@@ -13,8 +13,11 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
+#include <Mstng\Draw\Wave\ZigZag\DrawZigZagLineCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
@@ -117,6 +120,14 @@ public:
                 if (ZigZagElliotChartEventController::requestChartChange(this.chartRedrawSchedule,
                         this.timerManager.isBatchingEnabled())) {
                     this.processChartChange();
+                }
+                break;
+            case CHARTEVENT_OBJECT_DELETE:
+                // 削除イベントを受け取れるチャートでは定期巡回を待たず照合する。
+                if (StringFind(fromObjectName, DrawWaveObjectCache::getPrefix()) == 0) {
+                    DrawObjectCheckSchedule::noticeDeletion(fromObjectName, true);
+                } else if (StringFind(fromObjectName, DrawZigZagLineCache::getPrefix()) == 0) {
+                    DrawObjectCheckSchedule::noticeDeletion(fromObjectName, false);
                 }
                 break;
             case CHARTEVENT_OBJECT_DRAG:
@@ -233,7 +244,9 @@ public:
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
         if (tasks.timerUpdateDue) {
+            DrawSyncTiming::setTimerBudgetActive(true);
             this.executeTimerUpdate(measurement, drawBatch, tasks);
+            DrawSyncTiming::setTimerBudgetActive(false);
         } else {
             this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));

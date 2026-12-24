@@ -221,6 +221,15 @@ public class Fixture : MqlApi {
   return "PASS";
  }
  public string RunPositions(){
+    var sweep=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
+    sweep.reset();
+    Check(sweep.begin(391,15000,true,true,0),"marker sweep");
+    int visits=0;
+    for(int pos=sweep.nextIndex();pos>=0;pos=sweep.nextIndex()){
+      visits++;
+      sweep.isDue(pos,15000,14000,pos>=379);
+    }
+    Check(visits==391,"fresh history skips reverse sweep");
   Objects.Clear();Width=1400;Height=900;
   var rows=Enumerable.Range(0,391).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
   latest=rows.Last().barTime;

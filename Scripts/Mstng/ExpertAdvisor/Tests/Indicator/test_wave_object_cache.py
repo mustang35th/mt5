@@ -21,6 +21,7 @@ def with_check_schedule(source):
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
     body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = body.replace("static ulong slotMillis(", "public static ulong slotMillis(")
     body = body.replace(" : MqlApi", " : Api").replace("DrawObjectCheckBudget budget;", "DrawObjectCheckBudget budget=new DrawObjectCheckBudget();")
     body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
@@ -300,6 +301,20 @@ class WaveObjectCacheTests(unittest.TestCase):
   ResetCounts();DrawObjectCheckSchedule.beginPair();Many(cache,36);Check(finds==0,"yield first pass");
   DrawObjectCheckSchedule.beginWaves();Many(cache,36);DrawObjectCheckSchedule.endPair();
   Check(finds==1,"second pass cannot starve");
+  findCost=0;now+=120000;ResetCounts();
+  DrawObjectCheckSchedule.beginPair();Many(cache,36);Check(finds==12,"limit first pass");
+  DrawObjectCheckSchedule.beginWaves();Many(cache,36);DrawObjectCheckSchedule.endPair();
+  Check(finds==24,"limit combined");
+  cache.clear();Many(cache,4);
+  DrawObjectCheckSchedule.noticeDeletion(Name("Wave2"),true);
+  chart.Remove(Name("Wave2"));order.Remove(Name("Wave2"));
+  ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  Many(cache,4);DrawObjectCheckSchedule.endPair();
+  Check(creates==2 && finds==2 && probes[0]==Name("Wave2"),"repair missing element without waiting for next slot");
+  ResetCounts();DrawObjectCheckSchedule.noticeDeletion(Name("Wave2"),true);
+  DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  Many(cache,4);DrawObjectCheckSchedule.endPair();
+  Check(creates==0 && finds==1,"ignore stale deletion notification");
   return "OK";
  }
 }

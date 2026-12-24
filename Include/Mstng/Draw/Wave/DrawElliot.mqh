@@ -57,6 +57,9 @@ struct ElliotWaveDrawOptions {
     /** 表示範囲による除外を行う場合true。 */
     bool useViewport;
 
+    /** この波動のすべての点で表示・除外のどちらかが確定した場合true。 */
+    bool complete;
+
     /** 現在の波動が上位足ならtrue。 */
     bool isUpper;
 
@@ -260,11 +263,6 @@ public:
         bool trackFrame = this.canTrackFrame(waveTotal);
         if (trackFrame) {
             this.getFrameLayout(elliot, fromName, fontSize, upLevel, downLevel, capture.layout);
-            if (this.reuseOrStartFrame(elliot, fromEdgeLane, capture)) {
-                LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-
-                return;
-            }
         }
 
         ElliotWaveDrawOptions options;
@@ -277,13 +275,30 @@ public:
         DrawChartTextContext drawContext;
         drawContext.labelPositions = this.labelPositions;
         drawContext.labelTimeFrame = elliot.marketContext.timeFrame;
+        bool retained = false;
+        bool allReused = trackFrame;
         for (int i = 0; i < waveTotal; i++) {
+            int slot = i * 4 + fromEdgeLane;
+            if (trackFrame && this.reuseOrStartFrame(elliot, slot, capture)) {
+                if (!retained) {
+                    this.labelPositions.retainFrame(elliot.marketContext.timeFrame);
+                    retained = true;
+                }
+
+                continue;
+            }
+
+            allReused = false;
             Wave *wave = waveList.At(i);
+            options.complete = true;
             this.setWave(wave, fromName, options, drawContext, fromTiming);
+            if (trackFrame && options.complete && this.labelTexts.position() - capture.textStart == options.lastIndex) {
+                this.rememberFrame(elliot, slot, capture);
+            }
         }
 
         if (trackFrame) {
-            this.rememberFrame(elliot, fromEdgeLane, capture);
+            DrawSyncTiming::recordFrame(allReused);
         }
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
@@ -437,7 +452,7 @@ private:
      * 表示対象外のポイントは後続の座標計算を省く。
      */
     void drawPoint(Wave &fromWave, ZigZagPoint *fromPoint, const int fromIndex,
-            const ElliotWaveDrawOptions &fromOptions, DrawChartTextContext &fromContext,
+            ElliotWaveDrawOptions &fromOptions, DrawChartTextContext &fromContext,
             WaveDrawTiming *fromTiming) {
         WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
         ElliotWaveLabelAnchor anchor;
@@ -445,6 +460,10 @@ private:
             this.reservedRightWidth, fromOptions.useViewport, fromContext, anchor);
         WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
         if (!candidate) {
+            if (this.labelTexts != NULL) {
+                this.labelTexts.rememberHidden(fromPoint, fromOptions.isUpper);
+            }
+
             ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, fromOptions.objectPrefix, fromIndex);
             return;
         }
@@ -477,6 +496,7 @@ private:
             true, this.adjustRightBoundary, fromTiming);
         WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
         if (!fits) {
+            fromOptions.complete = false;
             ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, objectName);
             return;
         }
@@ -495,16 +515,14 @@ private:
     }
 
     /**
-     * 再利用できた時間足の座標を保持し、再描画する場合は登録開始位置を記録する。
+     * 波動単位で照合し、再描画する場合は登録開始位置を記録する。
      *
-     * @return 時間足全体を再利用できた場合true
+     * @return 波動全体を再利用できた場合true
      */
     bool reuseOrStartFrame(Elliot &fromElliot, const int fromLane, ElliotWaveFrameCapture &fromCapture) {
         bool reused = this.labelFrames.reuse(fromLane, fromCapture.layout, fromElliot, this.waveObjectCache, this.labelTexts);
-        DrawSyncTiming::recordFrame(reused);
+        DrawSyncTiming::recordWaveReuse(this.labelFrames.missReason());
         if (reused) {
-            this.labelPositions.retainFrame(fromElliot.marketContext.timeFrame);
-
             return true;
         }
 
@@ -516,7 +534,7 @@ private:
     }
 
     /**
-     * 座標変換に失敗した描画を除き、今回の時間足分だけを登録する。
+     * 座標変換に失敗した描画を除き、今回の波動分だけを登録する。
      */
     void rememberFrame(Elliot &fromElliot, const int fromLane, const ElliotWaveFrameCapture &fromCapture) {
         if (this.labelPositions.hasConversionFailure()) {

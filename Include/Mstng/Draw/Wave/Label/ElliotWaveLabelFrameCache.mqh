@@ -134,7 +134,7 @@ struct ElliotLabelWaveState {
 };
 
 /**
- * 一つの時間足が占める描画要求と本文の範囲。直前の描画だけを参照する。
+ * 時間足内の一つの波動が占める描画要求と本文の範囲。直前の描画だけを参照する。
  */
 struct ElliotLabelFrameState {
     /** 直前に描画した場合の世代番号。 */
@@ -152,13 +152,13 @@ struct ElliotLabelFrameState {
     /** 描画したラベル数。 */
     int count;
 
-    /** 波動の並びと各起点。 */
-    ElliotLabelWaveState waves[];
+    /** 非表示点を含む波動の構成と起点。 */
+    ElliotLabelWaveState wave;
 };
 
 /**
  * 上位足から現在足までの最大4段を独立して照合する。
- * 全点の入力と表示条件が一致した段だけ、反映済みの要求を元の順番で使用する。
+ * 全点の入力と表示条件が一致した波動だけ、反映済みの要求を元の順番で使用する。
  */
 class ElliotWaveLabelFrameCache {
 public:
@@ -175,10 +175,8 @@ public:
     void clear() {
         this.view = "";
         this.generation = 0;
-        for (int i = 0; i < ArraySize(this.frames); i++) {
-            this.frames[i].generation = 0;
-            ArrayFree(this.frames[i].waves);
-        }
+        ArrayFree(this.frames);
+        this.lastMiss = 1;
     }
 
     /**
@@ -194,74 +192,99 @@ public:
     }
 
     /**
-     * 上位足の欠落や並びの変化も確認し、要求の一括登録に成功した場合だけ本文位置を進める。
+     * 直前の照合結果。0は成功、1は未登録、2は配置、3は波動、4は描画要求の相違。
      */
-    bool reuse(const int fromLane, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
+    int missReason() const { return this.lastMiss; }
+
+    /**
+     * 4段の時間足を波動ごとに照合し、変化のない波動だけを描画順に登録する。
+     * 同じ画面・同じ入力なら画面外の点も含めて本文の位置を進める。
+     */
+    bool reuse(const int fromSlot, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
             DrawWaveObjectCache *fromObjects, ElliotWaveLabelTextCache *fromTexts) {
-        if (this.view == "" || fromLane < 0 || fromLane >= ArraySize(this.frames)
-                || this.frames[fromLane].generation == 0
-                || this.frames[fromLane].generation + 1 != this.generation
-                || !this.frames[fromLane].layout.matches(fromLayout)
-                || this.frames[fromLane].start != fromObjects.requestCount()
-                || this.frames[fromLane].textStart != fromTexts.position()
-                || !matchesWaves(this.frames[fromLane], fromElliot, fromTexts)
-                || !fromObjects.reuseTexts(this.frames[fromLane].start, this.frames[fromLane].count)) {
+        this.lastMiss = 1;
+        if (this.view == "" || fromSlot < 0 || fromSlot >= ArraySize(this.frames)
+                || this.frames[fromSlot].generation == 0
+                || this.frames[fromSlot].generation + 1 != this.generation) {
             return false;
         }
 
-        fromTexts.skip(this.frames[fromLane].count);
-        this.frames[fromLane].generation = this.generation;
+        this.lastMiss = 2;
+        if (!this.frames[fromSlot].layout.matches(fromLayout)
+                || this.frames[fromSlot].start != fromObjects.requestCount()
+                || this.frames[fromSlot].textStart != fromTexts.position()) {
+            return false;
+        }
+
+        this.lastMiss = 3;
+        Wave *wave = fromElliot.waveList.At(fromSlot / 4);
+        if (!matchesWave(this.frames[fromSlot], fromElliot, wave, fromTexts)) {
+            return false;
+        }
+
+        this.lastMiss = 4;
+        int count = this.frames[fromSlot].count;
+        if (count > 0 && !fromObjects.reuseTexts(this.frames[fromSlot].start, count)) {
+            return false;
+        }
+
+        fromTexts.skip(this.frames[fromSlot].wave.count - 1);
+        this.frames[fromSlot].generation = this.generation;
+        this.lastMiss = 0;
 
         return true;
     }
 
     /**
-     * 全ポイントの描画要求を作成できた足だけを保存する。画面外の除外や計測失敗時は再試行する。
+     * 画面外の除外を含む全点を照合できる場合だけ記録する。
+     * 表示要求と本文の件数は独立させ、実測失敗時は呼出元で登録を見送る。
      */
-    void remember(const int fromLane, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
+    void remember(const int fromSlot, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
             const int fromStart, const int fromTextStart, const int fromCount) {
-        int total = fromElliot.waveList.Total();
-        if (this.view == "" || fromLane < 0 || fromLane >= ArraySize(this.frames)
-                || fromCount <= 0 || total <= 0 || total > fromCount
-                || ArrayResize(this.frames[fromLane].waves, total) != total) {
+        if (this.view == "" || fromSlot < 0 || fromCount < 0 || fromTextStart >= 512) {
             return;
         }
 
-        int count = 0;
-        for (int i = 0; i < total; i++) {
-            Wave *wave = fromElliot.waveList.At(i);
-            if (wave == NULL || wave.zigZagPointList.Total() < 2 || !sameMarket(fromElliot, wave)) {
-                return;
-            }
-
-            ZigZagPoint *first = wave.zigZagPointList.At(0);
-            if (first == NULL) {
-                return;
-            }
-
-            this.frames[fromLane].waves[i].index = wave.index;
-            this.frames[fromLane].waves[i].confirmed = wave.isConfirmed;
-            this.frames[fromLane].waves[i].count = wave.zigZagPointList.Total();
-            this.frames[fromLane].waves[i].startTime = first.barTime;
-            this.frames[fromLane].waves[i].startRate = first.rate;
-            this.frames[fromLane].waves[i].startIndex = first.elliotIndex;
-            count += wave.zigZagPointList.Total() - 1;
-        }
-
-        if (count != fromCount) {
+        Wave *wave = fromElliot.waveList.At(fromSlot / 4);
+        if (wave == NULL || wave.zigZagPointList.Total() < 2 || !sameMarket(fromElliot, wave)) {
             return;
         }
 
-        this.frames[fromLane].start = fromStart;
-        this.frames[fromLane].textStart = fromTextStart;
-        this.frames[fromLane].count = count;
-        this.frames[fromLane].layout = fromLayout;
-        this.frames[fromLane].generation = this.generation;
+        ZigZagPoint *first = wave.zigZagPointList.At(0);
+        if (first == NULL) {
+            return;
+        }
+
+        int previous = ArraySize(this.frames);
+        if (fromSlot >= previous) {
+            if (ArrayResize(this.frames, fromSlot + 1, 16) != fromSlot + 1) {
+                return;
+            }
+
+            for (int i = previous; i < fromSlot; i++) {
+                this.frames[i].generation = 0;
+            }
+        }
+
+        this.frames[fromSlot].wave.index = wave.index;
+        this.frames[fromSlot].wave.confirmed = wave.isConfirmed;
+        this.frames[fromSlot].wave.count = wave.zigZagPointList.Total();
+        this.frames[fromSlot].wave.startTime = first.barTime;
+        this.frames[fromSlot].wave.startRate = first.rate;
+        this.frames[fromSlot].wave.startIndex = first.elliotIndex;
+        this.frames[fromSlot].start = fromStart;
+        this.frames[fromSlot].textStart = fromTextStart;
+        this.frames[fromSlot].count = fromCount;
+        this.frames[fromSlot].layout = fromLayout;
+        this.frames[fromSlot].generation = this.generation;
     }
 
 private:
-    /** 現在足と上位3足の照合情報。 */
-    ElliotLabelFrameState frames[4];
+    /** 波動の順番×4＋表示段で直前の描画と対応させる。 */
+    ElliotLabelFrameState frames[];
+
+    /** 最後に照合した波動の不一致区分。 */
+    int lastMiss;
 
     /** 価格系列と表示範囲の識別値。 */
     string view;
@@ -281,34 +304,25 @@ private:
     /**
      * 起点・確定状態・各点の時刻・価格・波番号と本文の入力を比較する。
      */
-    static bool matchesWaves(const ElliotLabelFrameState &fromFrame, Elliot &fromElliot,
-            ElliotWaveLabelTextCache *fromTexts) {
-        int total = fromElliot.waveList.Total();
-        if (total != ArraySize(fromFrame.waves)) {
+    static bool matchesWave(const ElliotLabelFrameState &fromFrame, Elliot &fromElliot,
+            Wave *fromWave, ElliotWaveLabelTextCache *fromTexts) {
+        if (fromWave == NULL || fromWave.index != fromFrame.wave.index
+                || fromWave.isConfirmed != fromFrame.wave.confirmed
+                || fromWave.zigZagPointList.Total() != fromFrame.wave.count || !sameMarket(fromElliot, fromWave)) {
             return false;
         }
 
-        int index = fromFrame.textStart;
+        ZigZagPoint *first = fromWave.zigZagPointList.At(0);
+        if (first == NULL || first.barTime != fromFrame.wave.startTime
+                || first.rate != fromFrame.wave.startRate || first.elliotIndex != fromFrame.wave.startIndex) {
+            return false;
+        }
+
         bool upper = fromElliot.marketContext.timeFrame > Period();
-        for (int i = 0; i < total; i++) {
-            Wave *wave = fromElliot.waveList.At(i);
-            if (wave == NULL || wave.index != fromFrame.waves[i].index
-                    || wave.isConfirmed != fromFrame.waves[i].confirmed
-                    || wave.zigZagPointList.Total() != fromFrame.waves[i].count || !sameMarket(fromElliot, wave)) {
+        for (int i = 1; i < fromFrame.wave.count; i++) {
+            ZigZagPoint *point = fromWave.zigZagPointList.At(i);
+            if (!fromTexts.matchesPoint(fromFrame.textStart + i - 1, point, upper)) {
                 return false;
-            }
-
-            ZigZagPoint *first = wave.zigZagPointList.At(0);
-            if (first == NULL || first.barTime != fromFrame.waves[i].startTime
-                    || first.rate != fromFrame.waves[i].startRate || first.elliotIndex != fromFrame.waves[i].startIndex) {
-                return false;
-            }
-
-            for (int j = 1; j < fromFrame.waves[i].count; j++) {
-                ZigZagPoint *point = wave.zigZagPointList.At(j);
-                if (!fromTexts.matchesPoint(index++, point, upper)) {
-                    return false;
-                }
             }
         }
 

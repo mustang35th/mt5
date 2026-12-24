@@ -486,7 +486,7 @@ def registry_fixture(base="MqlApi"):
     schedule = schedule.replace("public:", "").replace("private:", "").replace("const ", "")
     schedule = re.sub(r"^    (?=(?:void|bool|int) \w+\()", "    public ", schedule, flags=re.M)
     schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit").replace("::", ".")
-    body = schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
+    body = "public " + schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
     state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
     state = "public class DrawChartObjectProperties {\n"

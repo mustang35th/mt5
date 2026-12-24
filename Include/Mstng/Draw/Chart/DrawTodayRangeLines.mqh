@@ -54,6 +54,8 @@ public:
     void reset() {
         this.high.ready = false;
         this.low.ready = false;
+        this.dayStart = 0;
+        this.daySymbol = "";
         this.cleared = true;
         this.nextCheck = 0;
         this.checkIndex = 0;
@@ -73,7 +75,7 @@ public:
         }
 
         double pipSize = RateUtil::pipsToPrice(1.0, fromMarket);
-        datetime start = iTime(fromMarket.symbolName, PERIOD_D1, 0);
+        datetime start = this.resolveDayStart(fromMarket.symbolName, fromServerTime);
         int seconds = PeriodSeconds(fromMarket.timeFrame);
         if (pipSize <= 0.0 || start <= 0 || seconds <= 0 || fromServerTime < start
                 || fromServerTime >= start + PeriodSeconds(PERIOD_D1)) {
@@ -83,11 +85,24 @@ public:
 
         this.cleared = false;
         datetime labelTime = fromServerTime - (fromServerTime - start) % seconds;
+        this.checkMissing();
+        if (this.high.ready && this.low.ready && this.high.start == start && this.low.start == start
+                && this.high.labelTime == labelTime && this.low.labelTime == labelTime
+                && this.high.price == fromRate.high && this.low.price == fromRate.low
+                && this.lastBid == fromRate.bid && this.lastPip == pipSize
+                && this.highText == fromRate.highLabel && this.lowText == fromRate.lowLabel) {
+            return;
+        }
+
+        this.lastBid = fromRate.bid;
+        this.lastPip = pipSize;
+        this.highText = fromRate.highLabel;
+        this.lowText = fromRate.lowLabel;
+
         string range = DoubleToString((fromRate.high - fromRate.low) / pipSize, 1);
         string highTip = this.tooltip("当日高値 H", fromRate.highLabel, fromRate.high, fromRate.bid, range, pipSize);
         string lowTip = this.tooltip("当日安値 L", fromRate.lowLabel, fromRate.low, fromRate.bid, range, pipSize);
 
-        this.checkMissing();
         this.high.ready = this.apply(this.high, "H", clrLightSkyBlue, ANCHOR_RIGHT_LOWER,
             start, labelTime, fromRate.high, highTip);
         this.low.ready = this.apply(this.low, "L", clrLightPink, ANCHOR_RIGHT_UPPER,
@@ -95,6 +110,27 @@ public:
     }
 
 private:
+    /** 取得済みの日足始値時刻。 */
+    datetime dayStart;
+
+    /** 日足を取得した銘柄。 */
+    string daySymbol;
+
+    /** 日足を再確認するサーバー時刻。 */
+    datetime dayRefresh;
+
+    /** 前回のツールチップ計算に使ったBid。 */
+    double lastBid;
+
+    /** 前回の1pipの価格差。 */
+    double lastPip;
+
+    /** 表示桁数を含む高値文字列。 */
+    string highText;
+
+    /** 表示桁数を含む安値文字列。 */
+    string lowText;
+
     /** 高値の描画履歴。 */
     TodayRangeLineState high;
 
@@ -109,6 +145,20 @@ private:
 
     /** 線と文字を一つずつ確認する位置。 */
     int checkIndex;
+
+    /**
+     * 同一銘柄・日足内の始値時刻を再利用する。履歴の更新も1分ごとに確認する。
+     */
+    datetime resolveDayStart(const string fromSymbol, const datetime fromTime) {
+        if (this.dayStart <= 0 || this.daySymbol != fromSymbol || fromTime < this.dayStart
+                || fromTime >= this.dayStart + PeriodSeconds(PERIOD_D1) || fromTime >= this.dayRefresh) {
+            this.dayStart = iTime(fromSymbol, PERIOD_D1, 0);
+            this.daySymbol = fromSymbol;
+            this.dayRefresh = fromTime + 60;
+        }
+
+        return this.dayStart;
+    }
 
     /**
      * 当日内の値動きを確認する時間足だけを対象とする。

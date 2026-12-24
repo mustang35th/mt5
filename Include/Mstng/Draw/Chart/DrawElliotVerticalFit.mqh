@@ -109,7 +109,8 @@ public:
         }
 
         this.isEnabledValue = true;
-        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars, chartHeight);
+        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars,
+            chartHeight, fixedMin, fixedMax);
 
         return true;
     }
@@ -161,7 +162,8 @@ public:
             return false;
         }
 
-        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars, chartHeight);
+        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars,
+            chartHeight, fixedMin, fixedMax);
 
         return true;
     }

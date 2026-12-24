@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_INFO_LABELS_MQH
 #define MSTNG_DRAW_INFO_LABELS_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -86,7 +87,7 @@ public:
         this.infoLabelTooltips[fromIndex] = "";
         string objectName = this.getInfoLabelObjectName(fromObjectName);
 
-        return ObjectFind(0, objectName) < 0 || ObjectDelete(0, objectName);
+        return DrawSyncTiming::findObject(0, objectName) < 0 || ObjectDelete(0, objectName);
     }
 
     /**
@@ -101,11 +102,23 @@ public:
      * 銘柄・高安・値幅と時計の確認を別々に進める。補助表示を保留した回も順番を飛ばさない。
      */
     void beginLabelChecks(const bool fromClock) {
+        this.shareCheckTick = this.distributeChecks;
+        if (this.shareCheckTick) {
+            this.groupTick = GetTickCount64();
+        }
+
         if (fromClock) {
             this.clockGroup = (this.clockGroup + 1) % 3;
         } else {
             this.rateGroup = (this.rateGroup + 1) % 3;
         }
+    }
+
+    /**
+     * 単独で更新される処理時間ラベルには新しい時刻を使う。
+     */
+    void endLabelChecks() {
+        this.shareCheckTick = false;
     }
 
     /**
@@ -139,7 +152,11 @@ public:
     ) {
         bool checkExistence = true;
         if (this.distributeChecks || (fromIndex == infoExecTime && fromTimingEnabled)) {
-            ulong currentTick = GetTickCount64();
+            ulong currentTick = this.groupTick;
+            if (!this.shareCheckTick) {
+                currentTick = GetTickCount64();
+            }
+
             checkExistence = !this.infoLabelReady[fromIndex]
                 || currentTick < this.lastLabelCheckTicks[fromIndex]
                 || (currentTick - this.lastLabelCheckTicks[fromIndex] >= 5000 && this.isCheckGroup(fromIndex));
@@ -151,7 +168,7 @@ public:
         }
 
         string objectName = this.getInfoLabelObjectName(fromObjectName);
-        if (checkExistence && ObjectFind(0, objectName) < 0) {
+        if (checkExistence && DrawSyncTiming::findObject(0, objectName) < 0) {
             this.infoLabelReady[fromIndex] = false;
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return;
@@ -212,6 +229,12 @@ private:
     /** 銘柄と時間足、高安、値幅を順に巡回する。 */
     int rateGroup;
 
+    /** 銘柄・レートまたは時計の一括更新中に時刻を共有するか。 */
+    bool shareCheckTick;
+
+    /** 一括更新の開始時刻（ミリ秒）。 */
+    ulong groupTick;
+
     /** 時刻、見出し、時差を順に巡回する。 */
     int clockGroup;
 
@@ -252,6 +275,8 @@ private:
      * 各ラベルの反映履歴と確認時刻を初期化する。
      */
     void reset() {
+        this.shareCheckTick = false;
+        this.groupTick = 0;
         this.rateGroup = -1;
         this.clockGroup = -1;
         for (int i = 0; i < infoLabelCount; i++) {

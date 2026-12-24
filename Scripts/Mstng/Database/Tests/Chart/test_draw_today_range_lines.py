@@ -102,11 +102,11 @@ public class Test : Api {
   string tip=objects[h].text[OBJPROP_TOOLTIP];
   Check(tip==objects[hl].text[OBJPROP_TOOLTIP] && tip.Contains("157.850") && tip.Contains("32.5 pips")
     && tip.Contains("85.3 pips") && objects[l].text[OBJPROP_TOOLTIP].Contains("52.8 pips"),"tooltip");
-  writes=0;render();Check(writes==0 && creates==4 && moves==0,"no-op");
+  writes=0;render();Check(reads==1 && writes==0 && creates==4 && moves==0,"no-op");
   rate.bid+=0.01;render();Check(writes==4 && moves==0 && creates==4,"bid only");
   rate.high=157.900;rate.highLabel="157.900";render();
-  Check(moves==3 && objects[h].other==157.900 && objects[hl].price==157.900,"new high");
-  time+=300;render();Check(moves==5 && creates==4,"label only");
+  Check(reads==1 && moves==3 && objects[h].other==157.900 && objects[hl].price==157.900,"new high");
+  time+=300;render();Check(reads==2 && moves==5 && creates==4,"label only");
   day+=86400;time+=86400;render();
   Check(objects[h].start==day && objects[l].start==day && creates==4,"rollover with identical prices");
   fail=true;rate.low-=0.1;render();fail=false;render();Check(objects[l].price==rate.low,"retry");

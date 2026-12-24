@@ -63,13 +63,15 @@ public class Fixture {
 using System;
 ''' + draw_sync_policy_fixture() + r'''
 public class Fixture {
- static bool enabled;static ulong now=10,slowReadStarted;
+ static bool enabled,timerBudgetActive;static ulong now=10,slowReadStarted,timerWaitUs;
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
  const int syncFindObject=0,syncMarkers=12,syncAxis=16,syncMetricCount=20;
  static int owner=9;
  class DrawSyncStatistics {
   public int peakApi;
-  public ulong frameChecks,frameHits,offscreenSkips,axisFinds,markerFinds,rangeHits,syncDefers;
+  public ulong[] waveReuse=new ulong[5];
+  void ArrayInitialize(ulong[] items,int value){Array.Clear(items,0,items.Length);}
+  public ulong cumulativeLimits,frameChecks,frameHits,offscreenSkips,axisFinds,markerFinds,rangeHits,syncDefers;
   public ulong started,pendingWrites,peakSyncUs,peakWrites;
   public DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
   public void reset(){''' + method(stats,'reset') + r'''}
@@ -79,6 +81,7 @@ public class Fixture {
   void addSample(int fromIndex,ulong elapsed){''' + method(stats,'addSample') + r'''}
  }
  static DrawSyncStatistics statistics=new DrawSyncStatistics();
+ static void setTimerBudgetActive(bool fromActive){''' + method(src,'setTimerBudgetActive') + r'''}
  static bool hasSlowReadSince(ulong fromStarted){''' + method(src,'hasSlowReadSince') + r'''}
  static void recordFrame(bool fromReused){''' + method(src,'recordFrame') + r'''}
  static void recordOffscreenSkip(){''' + method(src,'recordOffscreenSkip') + r'''}
@@ -139,6 +142,14 @@ public class Fixture {
   if(hasSlowReadSince(1))throw new Exception("short wait");
   ulong start=now;findObject(0,"busy");
   if(!hasSlowReadSince(start)||hasSlowReadSince(now))throw new Exception("only same timer");
+  start=now;setTimerBudgetActive(true);
+  now+=12000;record(0,start);
+  if(hasSlowReadSince(start))throw new Exception("below timer budget");
+  now+=8000;record(0,now-8000);
+  if(!hasSlowReadSince(start)||statistics.cumulativeLimits!=1)throw new Exception("combined timer wait");
+  setTimerBudgetActive(false);setTimerBudgetActive(true);start=now;
+  now+=15000;record(0,start);
+  if(hasSlowReadSince(start))throw new Exception("no carry across timers");
   reset(false);if(hasSlowReadSince(start))throw new Exception("disabled");
   return "PASS";
  }

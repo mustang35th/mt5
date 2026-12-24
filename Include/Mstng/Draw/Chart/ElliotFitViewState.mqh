@@ -89,7 +89,8 @@ public:
     }
 
     /**
-     * 更新後のチャート表示状態を保存する。
+     * 反映要求直後の価格軸の同期取得を避け、次回は実測値と要求値を比較する。
+     * 手動変更や反映のずれは従来の許容幅で検出する。
      *
      * @param fromSymbol 銘柄名
      * @param fromFirstVisibleBar 左端表示バー
@@ -100,13 +101,15 @@ public:
             const string fromSymbol,
             int fromFirstVisibleBar,
             int fromVisibleBars,
-            int fromChartHeight
+            int fromChartHeight,
+            const double fromFixedMin,
+            const double fromFixedMax
     ) {
         this.lastFirstVisibleBar = fromFirstVisibleBar;
         this.lastVisibleBars = fromVisibleBars;
         this.lastChartHeight = fromChartHeight;
-        this.lastPriceMin = DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0);
-        this.lastPriceMax = DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0);
+        this.lastPriceMin = fromFixedMin;
+        this.lastPriceMax = fromFixedMax;
         this.lastPoint = SymbolInfoDouble(fromSymbol, SYMBOL_POINT);
     }
 

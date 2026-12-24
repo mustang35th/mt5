@@ -16,6 +16,12 @@ const ulong drawAuditLineBudgetUs = 2500;
 /** 波動・ZigZagの次の組を確認する間隔（ミリ秒）。 */
 const ulong drawAuditWaveSlotMs = 5000;
 
+/** 多数の波動と線を同時表示したときの巡回間隔（ミリ秒）。 */
+const ulong drawAuditLargeWaveSlotMs = 7500;
+
+/** 波動とZigZag線の合計確認数。先行する線は半数まで使用する。 */
+const int drawAuditPairChecks = 24;
+
 /** 表示中の保存マーカーのうち優先する直近件数。 */
 const int drawAuditRecentCount = 12;
 

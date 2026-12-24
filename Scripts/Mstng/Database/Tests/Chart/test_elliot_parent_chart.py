@@ -74,8 +74,8 @@ class ElliotParentChartTests(unittest.TestCase):
         cache = cache.replace("datetime ", "long ").replace("Period()", "Fixture.Period()")
         cache = cache.replace("class ElliotWaveLabelFrameCache {", "class ElliotWaveLabelFrameCache : MqlApi {")
         cache = re.sub(r"(Elliot|ElliotLabelFrameState|ElliotWaveLabelTextCache|DrawWaveObjectCache) [*&]", r"\1 ", cache)
-        cache = cache.replace("ElliotLabelWaveState waves[];", "public ElliotLabelWaveState[] waves;")
-        cache = cache.replace("ElliotLabelFrameState frames[4];", "ElliotLabelFrameState[] frames=new ElliotLabelFrameState[4];")
+        cache = cache.replace("ElliotLabelWaveState wave;", "public ElliotLabelWaveState wave;")
+        cache = cache.replace("ElliotLabelFrameState frames[];", "ElliotLabelFrameState[] frames=new ElliotLabelFrameState[0];")
         cache = re.sub(r"Array(Free|Resize)\(this.frames", r"Array\1(ref this.frames", cache)
         cache = re.sub(r"^    (?=(?:string |int |long |ulong |void |bool |double |ElliotWaveLabelFrameCache\())",
                        "    public ", cache, flags=re.M)
@@ -145,6 +145,7 @@ public class Fixture {
  Logger logger=new Logger();const string __FUNCTION__="setElliot";
  static class DrawSyncTiming {
   public static int checks,hits;
+  public static void recordWaveReuse(int miss){}
   public static void recordFrame(bool reused){checks++;if(reused)hits++;}
  }
  Properties drawProperties=new Properties();Positions labelPositions=new Positions();
@@ -178,7 +179,8 @@ public class Fixture {
   if(name==failFrame)labelPositions.failed=true;
   rebuilt+=options.objectPrefix;
   for(int i=1;i<=options.lastIndex;i++){
-   labelTexts.resolve(wave.zigZagPointList[i],options.isUpper);
+   if(clip && i==1)labelTexts.rememberHidden(wave.zigZagPointList[i],options.isUpper);
+   else labelTexts.resolve(wave.zigZagPointList[i],options.isUpper);
    if(!clip || i!=1)waveObjectCache.count++;
   }
  }
@@ -221,10 +223,21 @@ public class Fixture {
   parentInfoVisible=false;Draw("HL");drawProperties.elliotFontSize++;Draw("HL");Draw("");
   Draw("L",true);Draw("HL");Draw("");
   view="";Draw("HL");Draw("HL");view="normal";Draw("HL");Draw("");
-  labelFrames.clear();clip=true;Draw("HL");clip=false;Draw("HL");Draw("");
+  labelFrames.clear();clip=true;Draw("HL");Draw("");
+  lower.waveList[0].zigZagPointList[1].rate++;Draw("L");Draw("");
+  clip=false;view="revealed";Draw("HL");Draw("");
   failFrame="L";point.rate++;Draw("L");failFrame="";Draw("L");Draw("");
   labelFrames.clear();failFrame="H";Draw("HL");failFrame="";Draw("H");Draw("");
   labelFrames.clear();Draw("HL");Draw("");
+  var older=new Elliot(1).waveList[0];older.index=1;lower.waveList.Add(older);
+  for(int n=0;n<3;n++){
+   labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";
+   if(n==1)point.rate++;
+   if(n==2)older.zigZagPointList[1].rate++;
+   setElliot(lower,"L",0,0,1.5,1,null);
+   if(rebuilt!=(n==0?"LL":"L") || waveObjectCache.count!=6 || labelTexts.position()!=6)
+    throw new Exception("independent wave reuse");
+  }
   return "PASS";
  }
 }

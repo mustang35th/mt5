@@ -22,6 +22,7 @@ public:
      * 前回の線確認で使い切った場合は、今回だけ波動を優先する。
      */
     static void beginPair() {
+        checkingWaves = false;
         DrawObjectCheckBudget::beginPair();
     }
 
@@ -29,6 +30,7 @@ public:
      * 線の照合だけを差し引き、途中の描画やラベル計算は予算に含めない。
      */
     static void beginWaves() {
+        checkingWaves = true;
         DrawObjectCheckBudget::beginWaves();
     }
 
@@ -37,6 +39,18 @@ public:
      */
     static void endPair() {
         DrawObjectCheckBudget::endPair();
+    }
+
+    /**
+     * 削除通知は種類別にまとめ、次の照合で再作成済みかを確認する。
+     * 自身が削除・再生成した同名オブジェクトを再度破棄しない。
+     */
+    static void noticeDeletion(const string fromName, const bool fromWave) {
+        if (fromWave) {
+            deletedWave = fromName;
+        } else {
+            deletedLine = fromName;
+        }
     }
 
     /**
@@ -71,6 +85,28 @@ public:
             return fromCount;
         }
 
+        string deleted = deletedLine;
+        if (checkingWaves) {
+            deleted = deletedWave;
+        }
+
+        if (deleted != "") {
+            noticeDeletion("", checkingWaves);
+            for (int i = 0; i < fromCount; i++) {
+                if (fromApplied[i].name == deleted) {
+                    if (this.budget.canCheck() && DrawSyncTiming::findObject(0, deleted) < 0) {
+                        fromApplied[i].valid = false;
+                        this.trim(i);
+                        this.budget.finish();
+
+                        return i;
+                    }
+
+                    break;
+                }
+            }
+        }
+
         int retained = fromCount;
         for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
             if (DrawSyncTiming::findObject(0, fromApplied[index].name) < 0) {
@@ -101,7 +137,7 @@ public:
      * 前回途中で止まった組には、新しい期限が来ても未確認の位置を優先する。
      */
     void begin(const int fromCount) {
-        const ulong slotMillis = drawAuditWaveSlotMs;
+        ulong slotMillis = DrawObjectCheckBudget::slotMillis(fromCount);
         ulong now = GetTickCount64();
         ulong previousSlot = this.lastTick / slotMillis;
         ulong currentSlot = now / slotMillis;
@@ -179,6 +215,15 @@ public:
     }
 
 private:
+    /** 今回の確認対象が波動要素の場合true。 */
+    static bool checkingWaves;
+
+    /** 直近の波動要素の削除通知。 */
+    static string deletedWave;
+
+    /** 直近のZigZag線の削除通知。 */
+    static string deletedLine;
+
     /** この巡回に割り当てた確認時間。 */
     DrawObjectCheckBudget budget;
 
@@ -203,5 +248,9 @@ private:
     /** 今回確認する組数。 */
     int dueGroups;
 };
+
+bool DrawObjectCheckSchedule::checkingWaves = false;
+string DrawObjectCheckSchedule::deletedWave = "";
+string DrawObjectCheckSchedule::deletedLine = "";
 
 #endif // MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH

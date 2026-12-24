@@ -21,6 +21,8 @@ public:
      */
     static void beginPair() {
         paired = true;
+        remainingChecks = drawAuditPairChecks;
+        reservedChecks = drawAuditPairChecks / 2;
         remainingUs = drawAuditBudgetUs;
         limitUs = drawAuditLineBudgetUs;
         if (wavesFirst) {
@@ -32,6 +34,7 @@ public:
      * 線の照合だけを差し引き、途中の描画やラベル計算は予算に含めない。
      */
     static void beginWaves() {
+        reservedChecks = 0;
         wavesFirst = remainingUs == 0;
         limitUs = remainingUs;
     }
@@ -58,9 +61,28 @@ public:
     }
 
     /**
+     * 通常の組み合わせ描画でだけ、多数のラベルの巡回間隔を延ばす。
+     */
+    static ulong slotMillis(const int fromCount) {
+        if (paired && fromCount > drawAuditNormalThreshold) {
+            return drawAuditLargeWaveSlotMs;
+        }
+
+        return drawAuditWaveSlotMs;
+    }
+
+    /**
      * 最初の照会からの経過時間で、次の照会を開始できるか判断する。
      */
     bool canCheck() {
+        if (paired) {
+            if (remainingChecks <= reservedChecks) {
+                return false;
+            }
+
+            remainingChecks--;
+        }
+
         ulong now = GetMicrosecondCount();
         if (!this.started) {
             this.started = true;
@@ -90,6 +112,12 @@ public:
     }
 
 private:
+    /** 同じ描画で残っている存在確認の上限。 */
+    static int remainingChecks;
+
+    /** 後続の波動要素に確保する件数。 */
+    static int reservedChecks;
+
     /** 同じインジケーターの直列描画で時間を共有中の場合true。 */
     static bool paired;
 
@@ -109,6 +137,8 @@ private:
     ulong startMicros;
 };
 
+int DrawObjectCheckBudget::remainingChecks = 0;
+int DrawObjectCheckBudget::reservedChecks = 0;
 bool DrawObjectCheckBudget::paired = false;
 bool DrawObjectCheckBudget::wavesFirst = false;
 ulong DrawObjectCheckBudget::remainingUs = 0;

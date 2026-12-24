@@ -33,6 +33,7 @@ public:
     static void reset(const bool fromEnabled) {
         enabled = fromEnabled;
         slowReadStarted = 0;
+        setTimerBudgetActive(false);
         statistics.reset();
     }
 
@@ -63,6 +64,15 @@ public:
     }
 
     /**
+     * 時間足の成否とは別に、各波動を再利用できたか記録する。
+     */
+    static void recordWaveReuse(const int fromReason) {
+        if (enabled && fromReason >= 0 && fromReason < ArraySize(statistics.waveReuse)) {
+            statistics.waveReuse[fromReason]++;
+        }
+    }
+
+    /**
      * 画面外のため省略した価格逆変換数を集計する。
      */
     static void recordOffscreenSkip() {
@@ -78,6 +88,14 @@ public:
         if (enabled) {
             statistics.rangeHits++;
         }
+    }
+
+    /**
+     * 通常タイマー更新内だけ同期APIの累積待ち時間を集計する。
+     */
+    static void setTimerBudgetActive(const bool fromActive) {
+        timerBudgetActive = fromActive && enabled;
+        timerWaitUs = 0;
     }
 
     /**
@@ -254,6 +272,12 @@ public:
     }
 
 private:
+    /** タイマー内の同期APIを集計中か。 */
+    static bool timerBudgetActive;
+
+    /** 同一タイマー内での同期APIの累積時間。 */
+    static ulong timerWaitUs;
+
     /** 通常版の遅延診断が有効な場合true。 */
     static bool enabled;
 
@@ -286,14 +310,28 @@ private:
         }
 
         ulong now = GetMicrosecondCount();
-        if (now >= fromBefore && DrawSyncPolicy::isSlow(now - fromBefore)) {
-            slowReadStarted = fromBefore;
+        if (now >= fromBefore) {
+            ulong elapsed = now - fromBefore;
+            if (DrawSyncPolicy::isSlow(elapsed)) {
+                slowReadStarted = fromBefore;
+                timerBudgetActive = false;
+            } else if (timerBudgetActive) {
+                timerWaitUs += elapsed;
+                if (DrawSyncPolicy::isSlow(timerWaitUs)) {
+                    slowReadStarted = fromBefore;
+                    timerBudgetActive = false;
+                    statistics.cumulativeLimits++;
+                }
+            }
         }
+
 
         statistics.recordApi(fromIndex, owner, fromBefore, now);
     }
 };
 
+bool DrawSyncTiming::timerBudgetActive = false;
+ulong DrawSyncTiming::timerWaitUs = 0;
 bool DrawSyncTiming::enabled = false;
 ulong DrawSyncTiming::slowReadStarted = 0;
 DrawSyncStatistics DrawSyncTiming::statistics;

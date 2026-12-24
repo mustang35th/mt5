@@ -47,3 +47,15 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual(result["ObjectFindCalls"], 7)
         self.assertEqual(result["ChartXYToTimePriceCalls"], 4)
         self.assertEqual(result["markerFinds"], 2)
+
+    def test_legacy_and_new_windows_are_separate(self):
+        header = "A\t0\t09:00:00.000\tZigZagElliot (USDJPY,H1)\t"
+        result = summarize([header + "SLOW_TIMING BidAsk(count=4 maxMs=1000.0 ageMs=1) BidAskDetail(findUs=1000000)",
+                            header + "DRAW_SYNC SyncPeak(api=ObjectFind us=1000000) FrameMiss(noFrame=5) DrawBudget(skips=2)",
+                            header + "DRAW_SYNC SyncPeak(api=ChartGetInteger us=999999) FrameMiss(noFrame=3)"])
+        self.assertEqual(result["bidAskPeakAtLeast1000"], 1)
+        self.assertEqual(result["bidAskFindAtLeast1000"], 1)
+        self.assertEqual(result["syncPeakAtLeast1000"], 1)
+        self.assertEqual(result["syncPeakAtLeast1000_ObjectFind"], 1)
+        self.assertEqual(result["noFrame"], 8)
+        self.assertEqual(result["skips"], 2)

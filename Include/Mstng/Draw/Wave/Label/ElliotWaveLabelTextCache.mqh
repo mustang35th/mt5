@@ -175,6 +175,22 @@ public:
     }
 
     /**
+     * 右画面外の点は書式化せず、再表示時に本文を生成する。
+     */
+    void rememberHidden(ZigZagPoint *fromPoint, const bool fromUpper) {
+        int index = this.nextIndex++;
+        int count = ArraySize(this.entries);
+        if (index >= 512 || index > count
+                || (index == count && ArrayResize(this.entries, index + 1, 31) != index + 1)) {
+            return;
+        }
+
+        this.entries[index].capturePlacement(fromPoint);
+        this.entries[index].captureText(fromPoint, fromUpper, getTrendLabel(fromPoint));
+        this.entries[index].text = "";
+    }
+
+    /**
      * 表示に使う値がすべて同じ場合だけ、以前の本文を使用する。
      */
     string resolve(ZigZagPoint *fromPoint, const bool fromUpper) {
@@ -191,7 +207,7 @@ public:
 
         this.entries[index].capturePlacement(fromPoint);
         string trend = getTrendLabel(fromPoint);
-        if (index < count && this.entries[index].matchesText(fromPoint, fromUpper, trend)) {
+        if (index < count && this.entries[index].text != "" && this.entries[index].matchesText(fromPoint, fromUpper, trend)) {
             return this.entries[index].text;
         }
 

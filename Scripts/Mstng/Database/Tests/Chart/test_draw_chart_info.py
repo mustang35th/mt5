@@ -18,8 +18,8 @@ def production(name):
     if name == "UpdateTimingStats":
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
     body = csharp_class(DRAW / "Info" / (name + ".mqh"), name)
+    body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming.findObject", "ObjectFind")
     if name == "DrawProcessingTime":
-        body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming.findObject", "ObjectFind")
         body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
         body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
     body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
@@ -143,7 +143,8 @@ class ChartInfoTests(unittest.TestCase):
   var chart=new DrawChartInfo();var market=new MarketContext();var rate=new TodayRate();
   var time=new TradeTimeInfo();
   Action render=()=>{chart.drawTodayRate(market,rate);chart.drawTime(time,21,20);};
-  chart.configure(10,"font");render();
+  chart.configure(10,"font");clockReads=0;render();
+  Check(clockReads==2,"one clock read per group for 19 labels");
   Check(labels.Count==20 && positions[prefix+"TodayRateSymbol1"]==280,"all 19 labels");
   int count=measurements;writes=0;render();
   Check(writes==0 && count==measurements,"unchanged");

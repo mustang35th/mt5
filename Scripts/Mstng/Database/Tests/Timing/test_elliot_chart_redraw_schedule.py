@@ -284,6 +284,7 @@ public static class DrawChartViewCache {
  public static void observeSeries(long bar,int count,int previous){}
 }
 public static class DrawSyncTiming {
+ public static void setTimerBudgetActive(bool active){}
  public static bool slow;
  public static int deferred;
  public static bool hasSlowReadSince(ulong tick){return slow;}

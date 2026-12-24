@@ -41,6 +41,12 @@ def summarize(lines, tolerance=50, start=None, end=None):
                     counts[key + "AtLeast100"] += 1
             continue
         if "DRAW_SYNC " in message:
+            peak = re.search(r"SyncPeak\(api=(\w+) us=(\d+)", message)
+            if peak and int(peak[2]) >= 1_000_000:
+                counts["syncPeakAtLeast1000"] += 1
+                counts["syncPeakAtLeast1000_" + peak[1]] += 1
+            for detail in re.findall(r"\b(?:FrameMiss|DrawBudget)\(([^)]*)\)", message):
+                counts.update({key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", detail)})
             counts["syncWindows"] += 1
             for api, total in re.findall(r"\b(ChartTimePriceToXY|ChartXYToTimePrice|ObjectFind)\(count=(\d+)", message):
                 counts[api + "Calls"] += int(total)
@@ -53,6 +59,13 @@ def summarize(lines, tolerance=50, start=None, end=None):
         if "SLOW_TIMING " not in message or not clock:
             continue
         hour, minute, second, ms = map(int, clock.groups())
+        # 旧版との比較は同じ集計窓のピークだけを使用する。全呼び出し回数とは区別する。
+        slow_bid = re.search(r"\bBidAsk\(count=\d+ maxMs=([\d.]+)", message)
+        if slow_bid and float(slow_bid[1]) >= 1000:
+            counts["bidAskPeakAtLeast1000"] += 1
+            find = re.search(r"BidAskDetail\([^)]*\bfindUs=(\d+)", message)
+            if find and int(find[1]) >= 1_000_000:
+                counts["bidAskFindAtLeast1000"] += 1
         logged = ((hour * 60 + minute) * 60 + second) * 1000 + ms
         chart = re.search(r"\bchart=(\d+)", message)
         for stage, age in PEAK.findall(message):

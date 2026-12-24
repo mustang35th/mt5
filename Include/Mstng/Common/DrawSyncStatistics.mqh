@@ -77,6 +77,9 @@ struct DrawSyncStatistics {
     /** 描画を再利用できた時間足数。 */
     ulong frameHits;
 
+    /** 波動ごとの再利用成功・未登録・配置変更・入力変更・要求不一致の件数。 */
+    ulong waveReuse[5];
+
     /** 画面外のため省略した価格逆変換数。 */
     ulong offscreenSkips;
 
@@ -91,6 +94,9 @@ struct DrawSyncStatistics {
 
     /** 同期取得の遅延で見送った補助確認数。 */
     ulong syncDefers;
+
+    /** 同一タイマー内の累積待ち時間で閾値に達した回数。 */
+    ulong cumulativeLimits;
 
     /** API別・呼出元別の計測結果。 */
     DrawSyncSample samples[syncMetricCount];
@@ -112,11 +118,13 @@ struct DrawSyncStatistics {
         this.peakApi = 0;
         this.frameChecks = 0;
         this.frameHits = 0;
+        ArrayInitialize(this.waveReuse, 0);
         this.offscreenSkips = 0;
         this.axisFinds = 0;
         this.markerFinds = 0;
         this.rangeHits = 0;
         this.syncDefers = 0;
+        this.cumulativeLimits = 0;
     }
 
     /**

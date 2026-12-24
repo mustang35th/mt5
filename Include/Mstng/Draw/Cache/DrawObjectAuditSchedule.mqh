@@ -47,6 +47,7 @@ public:
         this.count = fromCount;
         this.distributed = fromDistributed;
         this.prioritized = fromPrioritized;
+        this.secondPassDue = false;
         this.priority = fromPrioritized && !this.historyFirst;
         this.remaining = fromCount;
         this.checks = 0;
@@ -93,7 +94,7 @@ public:
      * 優先巡回は直近・過去を各一巡し、時間切れの次回はもう一方から再開する。
      */
     int nextIndex() {
-        if (this.remaining <= 0) {
+        if (this.remaining <= 0 || (this.prioritized && this.remaining == this.count && !this.secondPassDue)) {
             if (this.prioritized) {
                 this.historyFirst = false;
             }
@@ -126,10 +127,6 @@ public:
             return !this.isFresh(fromIndex, fromNow, fromLast);
         }
 
-        if (this.priority != fromPriority) {
-            return false;
-        }
-
         ulong interval = drawAuditHistoryMs;
         if (fromPriority) {
             interval = drawAuditRecentMs;
@@ -139,7 +136,17 @@ public:
             interval = drawAuditLargeHistoryMs;
         }
 
-        return fromNow < fromLast || fromNow - fromLast >= interval;
+        bool due = fromNow < fromLast || fromNow - fromLast >= interval;
+        if (this.priority != fromPriority) {
+            // 1周目で反対側の対象も確認し、期限を迎えたものがなければ2周目を省略する。
+            if (due) {
+                this.secondPassDue = true;
+            }
+
+            return false;
+        }
+
+        return due;
     }
 
     /**
@@ -215,6 +222,9 @@ private:
 
     /** 今回の候補が優先要素の場合true。 */
     bool priority;
+
+    /** 逆順で調べるグループに確認期限を迎えた対象があるか。 */
+    bool secondPassDue;
 
     /**
      * 大幅な遅延後は休止明けに通常の1/4、予算超過後は半分の件数で確認する。

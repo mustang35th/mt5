@@ -203,7 +203,8 @@ public class Fixture {
  class DrawChartViewCache {
   public static long[] values={99,100,800,1,0,0};
   public static double priceMin,priceMax;
-  public static double getDouble(int id,int prop,int win){return prop==CHART_PRICE_MIN?priceMin:priceMax;}
+  public static int reads;
+  public static double getDouble(int id,int prop,int win){reads++;return prop==CHART_PRICE_MIN?priceMin:priceMax;}
   public static long getInteger(int id,int prop,int win){return values[prop];}
   public static bool getInteger(int id,int prop,int win,out long mode){mode=values[prop];return true;}
  }
@@ -221,7 +222,7 @@ public class Fixture {
  bool isFixedMode(){''' + mode + r'''}
  public string Run(){
   var data=new ElliotAll();
-  if(!update(data,true)||update(data,true)||sets!=1)throw new Exception("unchanged fit");
+  if(!update(data,true)||DrawChartViewCache.reads!=0||update(data,true)||sets!=1)throw new Exception("unchanged fit");
   high=111;if(!update(data,true))throw new Exception("new high");
   wave=113;if(!update(data,true))throw new Exception("new upper wave");
   layout=3;if(!update(data,true))throw new Exception("padding");

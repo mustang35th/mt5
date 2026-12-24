@@ -1203,7 +1203,10 @@ public class EventFixture : MqlApi {
         }
     }
     public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_OBJECT_CLICK=2,CHARTEVENT_CHART_CHANGE=3,
-        CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5;
+        CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5,CHARTEVENT_OBJECT_DELETE=6;
+    public static class DrawWaveObjectCache {public static string getPrefix(){return "Wave-";}}
+    public static class DrawZigZagLineCache {public static string getPrefix(){return "Line-";}}
+    public static class DrawObjectCheckSchedule {public static void noticeDeletion(string name,bool wave){}}
     const string stageChartEvent="event";
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;

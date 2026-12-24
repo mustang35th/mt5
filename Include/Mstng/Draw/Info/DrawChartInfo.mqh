@@ -43,6 +43,7 @@ public:
         string fontFace = this.infoLabels.getFontFace();
         this.symbolDraw.draw(this.infoLabels, fromMarketContext.symbolName, fontFace);
         this.todayDraw.draw(this.infoLabels, fromMarketContext.timeFrameLabel, fromRate);
+        this.infoLabels.endLabelChecks();
     }
 
     /**
@@ -51,6 +52,7 @@ public:
     void drawTime(const TradeTimeInfo &fromTime, const uint fromExecTime, const int fromIntervalSeconds) {
         this.infoLabels.beginLabelChecks(true);
         this.timeDraw.draw(this.infoLabels, fromTime, fromExecTime, fromIntervalSeconds);
+        this.infoLabels.endLabelChecks();
     }
 
     /**
