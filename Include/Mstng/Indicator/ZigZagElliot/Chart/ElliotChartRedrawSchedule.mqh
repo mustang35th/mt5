@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 #define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDisplayDeferralState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
@@ -40,26 +41,21 @@ public:
         this.pending = false;
         this.pendingSince = fromNow;
         this.lastTimerUpdate = fromNow;
-        this.savedDeferred = false;
-        this.auxiliaryDeferred = false;
-        this.idleDeferred = false;
-        this.recoveryPending = false;
+        this.deferrals.reset();
     }
 
     /**
      * 前回保留した保存表示は次の更新で必ず実行する。
      */
     bool hasDeferredSaved() {
-        return this.savedDeferred;
+        return this.deferrals.hasDeferredSaved();
     }
 
     /**
      * 保存観測の定期確認を最大1回だけ保留する。画面操作の再配置は省略しない。
      */
     bool deferSavedDisplay(const bool fromChartChange, const bool fromSlow) {
-        this.savedDeferred = !fromChartChange && fromSlow && !this.savedDeferred;
-
-        return this.savedDeferred;
+        return this.deferrals.deferSavedDisplay(fromChartChange, fromSlow);
     }
 
     /**
@@ -67,28 +63,21 @@ public:
      * 画面変更、再度の長い空白、既に補助表示を再開した場合は追加で待たせない。
      */
     bool resumeSavedFirst(const bool fromDelayed, const bool fromChartChange) {
-        bool resume = this.recoveryPending && this.auxiliaryDeferred && !fromDelayed && !fromChartChange;
-        this.recoveryPending = fromDelayed && this.savedDeferred;
-
-        return resume;
+        return this.deferrals.resumeSavedFirst(fromDelayed, fromChartChange);
     }
 
     /**
      * 日本時間軸と順位帯は通常の負荷超過時に1回保留する。遅延復帰の追加保留では状態を維持する。
      */
     bool deferAuxiliary(const bool fromSlow) {
-        this.auxiliaryDeferred = fromSlow && !this.auxiliaryDeferred;
-
-        return this.auxiliaryDeferred;
+        return this.deferrals.deferAuxiliary(fromSlow);
     }
 
     /**
      * 待機時の再描画のみを最大1回保留し、画面変更時と次回は実行可能に戻す。
      */
     bool deferIdleDisplay(const bool fromChartChange, const bool fromSlow) {
-        this.idleDeferred = !fromChartChange && !this.pending && fromSlow && !this.idleDeferred;
-
-        return this.idleDeferred;
+        return this.deferrals.deferIdleDisplay(fromChartChange || this.pending, fromSlow);
     }
 
     /**
@@ -159,17 +148,8 @@ public:
     }
 
 private:
-    /** 前回の通常更新で保存観測を保留した場合true。 */
-    bool savedDeferred;
-
-    /** 長い空白の直後に保存観測を保留している場合true。 */
-    bool recoveryPending;
-
-    /** 前回の通常更新で日本時間軸と順位帯を保留した場合true。 */
-    bool auxiliaryDeferred;
-
-    /** 前回の通常タイマーで待機時の描画を保留した場合true。 */
-    bool idleDeferred;
+    /** 通常タイマー間で引き継ぐ表示の保留状態。 */
+    ElliotDisplayDeferralState deferrals;
 
     /** 画面変更の要求が保留中の場合true。 */
     bool pending;

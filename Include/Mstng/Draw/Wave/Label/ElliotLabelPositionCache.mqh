@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelConversionState.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPositionIndex.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPriceScale.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelRightPositionCache.mqh>
@@ -35,8 +36,7 @@ public:
      * 初期化・履歴再取得時に基準点と行価格の引き継ぎを無効にする。
      */
     void clear() {
-        this.conversionFailed = true;
-        this.failedAttempts = 0;
+        this.conversion.reset(true);
         this.rightCache.clear();
         this.points.clear();
         this.priceScale.disable();
@@ -54,7 +54,6 @@ public:
     void begin(WaveDrawTiming *fromTiming = NULL) {
         this.rightCache.clear();
         this.timing = fromTiming;
-        this.failedAttempts = 0;
         if (this.timing != NULL) {
             this.timing.labelCache.active = true;
         }
@@ -94,7 +93,7 @@ public:
         this.latestBar = latest;
         this.barCount = count;
         this.positionIndex.rebuildIndex(this.points);
-        this.conversionFailed = false;
+        this.conversion.reset(false);
     }
 
     /**
@@ -112,13 +111,13 @@ public:
     /**
      * 変換の失敗や別ウィンドウの価格を含む描画結果は次回再計算する。
      */
-    bool hasConversionFailure() const { return this.conversionFailed; }
+    bool hasConversionFailure() const { return this.conversion.hasFailure(); }
 
     /**
      * 画面自体が未取得なら全足を再試行し、個別の変換失敗は該当の時間足に限定する。
      */
     void beginFrame() {
-        this.conversionFailed = this.chartWidth <= 0 || this.chartHeight <= 1;
+        this.conversion.beginFrame(this.chartWidth <= 0 || this.chartHeight <= 1);
     }
 
     /**
@@ -204,7 +203,7 @@ public:
     bool resolveRightPosition(const int fromX, const int fromY, const double fromPrice,
             datetime &toTime, int &toX) {
         if (!this.rightCache.resolve(fromX, fromY, fromPrice, toTime, toX)) {
-            this.conversionFailed = true;
+            this.conversion.markFailure();
 
             return false;
         }
@@ -263,17 +262,8 @@ private:
     /** 同じ描画内で使用するラベル右端補正の実測結果。 */
     ElliotLabelRightPositionCache rightCache;
 
-    /** 今回の描画中に座標を確定できなかった場合true。 */
-    bool conversionFailed;
-
-    /** 同一描画内で逆変換に失敗したX座標。 */
-    int failedX;
-
-    /** 同一描画内で逆変換に失敗したY座標。 */
-    int failedY;
-
-    /** 同一座標での連続失敗回数。次の描画では再試行する。 */
-    int failedAttempts;
+    /** 逆変換の再試行と時間足ごとの失敗状態。 */
+    ElliotLabelConversionState conversion;
 
     /** 描画ごとに渡される計測先。テスターなど計測無効時はNULL。 */
     WaveDrawTiming *timing;
@@ -367,9 +357,7 @@ private:
             return false;
         }
 
-        if (this.failedAttempts >= 2 && this.failedX == fromX && this.failedY == fromTargetY) {
-            this.conversionFailed = true;
-
+        if (this.conversion.shouldSkip(fromX, fromTargetY)) {
             return false;
         }
 
@@ -378,23 +366,14 @@ private:
         ulong started = WaveDrawTiming::startConversion(this.timing);
         bool converted = DrawSyncTiming::inverse(0, fromX, fromTargetY, window, time, fromPrice);
         WaveDrawTiming::finishConversion(this.timing, started, true);
-        if (converted) {
-            this.failedAttempts = 0;
-        } else {
-            if (this.failedAttempts == 0 || this.failedX != fromX || this.failedY != fromTargetY) {
-                this.failedAttempts = 0;
-                this.failedX = fromX;
-                this.failedY = fromTargetY;
-            }
-            this.failedAttempts++;
-        }
+        this.conversion.recordInverse(converted, fromX, fromTargetY);
 
         if (!converted || window != 0) {
             if (this.timing != NULL) {
                 this.timing.labelCache.inverseFail++;
             }
 
-            this.conversionFailed = true;
+            this.conversion.markFailure();
             if (fromSlot >= 0) {
                 this.priceScale.disable();
             }
@@ -433,7 +412,7 @@ private:
                 this.timing.labelCache.projectFail++;
             }
 
-            this.conversionFailed = true;
+            this.conversion.markFailure();
         }
 
         return converted;

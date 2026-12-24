@@ -43,7 +43,7 @@ public:
         int titleWidth = fromLayout.titleWidth;
         if (fromControls.savedMode && fromLayout.panelWidth >= 480) {
             navigationLabelWidth = 112;
-            if (fromLayout.headerHeight > 80) {
+            if (fromLayout.isHeaderStacked()) {
                 navigationOffset = navigationLabelWidth;
             } else {
                 titleWidth -= navigationLabelWidth;
@@ -56,14 +56,14 @@ public:
             fromLayout.contentLeft, fromLayout.getTitleTop(), titleWidth, 12, modeColor);
         fromElements.drawButton("Close", "×", "波動パネルを閉じる",
             fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
-        if (fromControls.widthSwitch && fromLayout.panelWidth >= 260) {
+        if (fromLayout.widthButtonLeft > 0) {
             string widthText = "コンパクト";
             if (fromControls.compact) {
                 widthText = "通常幅";
             }
 
             fromElements.drawButton("Width", widthText, "波動パネルの幅を切り替えます。選択中の波動・詳細・統計は維持します。",
-                fromLayout.getExpandLeft() - 100, fromLayout.getButtonTop(), 94, true);
+                fromLayout.widthButtonLeft, fromLayout.getButtonTop(), 94, true);
         }
 
         string expandText = "詳細 ▼";

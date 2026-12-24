@@ -480,6 +480,10 @@ def panel_fixture():
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
     body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
+    body += drawing_fixture("ElliotPanelRowSelection")
+    body += drawing_fixture("ElliotPanelDrawState").replace("restoreSize(int fromWidth, int fromHeight)",
+                                                            "restoreSize(ref int fromWidth, ref int fromHeight)")
+    body = body.replace("restoreSize(this.panelWidth, this.panelHeight)", "restoreSize(ref this.panelWidth, ref this.panelHeight)")
     body += drawing_fixture("ElliotPanelWarningBuilder") + drawing_fixture("ElliotPanelWidthPreference")
     body += drawing_fixture("ElliotStatisticsTableLayout") + drawing_fixture("ElliotStatisticsTableView")
     resolver = drawing_fixture("ElliotPanelDisplayDataResolver")
@@ -971,6 +975,18 @@ public class LayoutFixture : MqlApi {
         Check(layout.setChartSize(184,104),"minimum chart dimensions accept a 160 by 80 available panel");
         layout.calculate(8,true,0,false);
         Check(layout.panelLeft==12 && layout.panelTop==12 && layout.panelWidth==160 && layout.panelHeight==80 && !layout.showTable,"minimum panel bounds and hidden table");
+        foreach(int width in new int[]{259,260,759,760}) {
+            layout.setChartSize(width+24,1000);
+            layout.calculate(8,true,0,false);
+            int title=layout.titleWidth,nav=layout.navigationLeft;
+            layout.reserveWidthButton(false);
+            Check(layout.widthButtonLeft==0 && layout.titleWidth==title,"disabled width button");
+            layout.reserveWidthButton(true);
+            layout.reserveWidthButton(true);
+            Check(layout.widthButtonLeft==(width<260?0:layout.getExpandLeft()-100),"width button threshold");
+            Check(layout.titleWidth==title-(width<260?0:100),"reserve width once");
+            Check(layout.navigationLeft==nav-(width<760?0:100),"stacked header keeps navigation");
+        }
         foreach(int width in new int[]{639,640,759,760,827,828}) {
             Check(layout.setChartSize(width+24,1000),"valid chart width "+width);
             layout.calculate(8,true,0,true);

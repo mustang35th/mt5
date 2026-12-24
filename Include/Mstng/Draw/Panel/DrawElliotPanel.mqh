@@ -13,11 +13,13 @@
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelDrawState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelGeneration.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelMessage.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelRowSelection.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelStatistics.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelWarningBuilder.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelWidthPreference.mqh>
@@ -41,16 +43,11 @@ public:
         this.prefix = fromPrefix;
         this.elements.objectPrefix = fromPrefix;
         this.elements.objects = new DrawChartObjectRegistry(true);
-        this.drawBatchDepth = 0;
-        this.drawPending = false;
-        this.previousPanelWidth = 0;
-        this.previousPanelHeight = 0;
+        this.drawState.initialize();
         this.liveComparisonEnabled = false;
         this.savedComparisonEnabled = false;
         this.savedAutoReturnSeconds = 0;
         this.backgroundCheck.initialize();
-        this.auditWidth = 0;
-        this.auditHeight = 0;
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
@@ -122,7 +119,7 @@ public:
         this.savedComparisonEnabled = true;
         // 観測本体が同じでも、補正の再照合だけで切替可否や表示内容が変わる。
         if (this.controls.savedMode && this.controls.visible) {
-            this.drawPending = true;
+            this.drawState.setPending(true);
         }
     }
 
@@ -307,24 +304,19 @@ public:
      * 複数の更新要求を一回の描画へまとめる。
      */
     void beginDrawBatch() {
-        this.drawBatchDepth++;
+        this.drawState.beginBatch();
     }
 
     /**
      * 保留中の描画要求または前回失敗した描画の再試行がある場合true。
      */
-    bool isDrawPending() const { return this.drawPending; }
+    bool isDrawPending() const { return this.drawState.isPending(); }
 
     /**
      * 最外の更新区間を抜けた時だけ保留した描画を反映する。
      */
     bool endDrawBatch() {
-        if (this.drawBatchDepth <= 0) {
-            return true;
-        }
-
-        this.drawBatchDepth--;
-        if (this.drawBatchDepth == 0 && this.drawPending) {
+        if (this.drawState.endBatch()) {
             return this.draw();
         }
 
@@ -355,7 +347,7 @@ public:
     void clear() {
         this.backgroundCheck.invalidate();
         this.generation.clear(this.elements, this.chartId, this.prefix);
-        this.drawPending = false;
+        this.drawState.setPending(false);
         this.panelWidth = 0;
         this.panelHeight = 0;
     }
@@ -364,13 +356,10 @@ public:
      * 枠・操作・一覧・項目別詳細・通貨強弱を同じレイアウトで描画する。
      */
     bool draw() {
-        if (this.drawBatchDepth > 0) {
-            this.drawPending = true;
-
+        if (this.drawState.deferDraw()) {
             return true;
         }
 
-        this.drawPending = false;
         if (!this.controls.visible || StringLen(this.prefix) == 0) {
             this.clear();
 
@@ -388,8 +377,8 @@ public:
         }
 
         if (!this.prepareObjects(data, layout.rowCount, layout.showTable)) {
-            this.restorePanelSize();
-            this.drawPending = true;
+            this.drawState.restoreSize(this.panelWidth, this.panelHeight);
+            this.drawState.setPending(true);
 
             return false;
         }
@@ -460,12 +449,6 @@ private:
     /** チャート単位の表示幅設定。 */
     ElliotPanelWidthPreference widthPreference;
 
-    /** 前回の背景確認時のチャート幅。 */
-    int auditWidth;
-
-    /** 前回の背景確認時のチャート高さ。 */
-    int auditHeight;
-
     /** 詳細欄を表示できない場合に試す右側配置の左端。0は無効。 */
     int detailFallbackLeft;
 
@@ -481,20 +464,11 @@ private:
     /** このパネルだけが所有する接頭辞。 */
     string prefix;
 
+    /** 描画予約と前回の表示寸法。 */
+    ElliotPanelDrawState drawState;
+
     /** 旧表示を維持した描画世代の切替。 */
     ElliotPanelGeneration generation;
-
-    /** 描画を保留する更新区間の深さ。 */
-    int drawBatchDepth;
-
-    /** 更新区間の終了時に描画する場合true。 */
-    bool drawPending;
-
-    /** 新世代の作成に失敗した場合に戻す表示幅。 */
-    int previousPanelWidth;
-
-    /** 新世代の作成に失敗した場合に戻す表示高さ。 */
-    int previousPanelHeight;
 
     /** 最新の分析結果の表示用キャッシュ。 */
     ElliotPanelData liveData;
@@ -557,16 +531,11 @@ private:
     void selectClickedRow(const string fromName) {
         ElliotPanelData data = this.getDisplayData();
 
-        int rowCount = MathMax(0, MathMin(8, data.rowCount));
-        for (int i = 0; i < rowCount; i++) {
-            string rowPrefix = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix, data.frames[i].timeFrame);
-            if (StringFind(fromName, rowPrefix) == 0) {
-                this.controls.selectedTimeFrame = data.frames[i].timeFrame;
-                this.controls.expanded = true;
-                this.draw();
-
-                return;
-            }
+        int frame = ElliotPanelRowSelection::clickedFrame(data, this.elements.objectPrefix, fromName);
+        if (frame >= 0) {
+            this.controls.selectedTimeFrame = frame;
+            this.controls.expanded = true;
+            this.draw();
         }
     }
 
@@ -575,14 +544,10 @@ private:
      * @return 描画に必要なサイズを確保できた場合true
      */
     bool prepareLayout(const ElliotPanelData &fromData, ElliotPanelLayout &fromLayout, int &fromSelectedIndex) {
-        this.previousPanelWidth = this.panelWidth;
-        this.previousPanelHeight = this.panelHeight;
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        if (chartWidth != this.auditWidth || chartHeight != this.auditHeight) {
+        if (this.drawState.beginLayout(this.panelWidth, this.panelHeight, chartWidth, chartHeight)) {
             this.backgroundCheck.invalidate();
-            this.auditWidth = chartWidth;
-            this.auditHeight = chartHeight;
         }
 
         bool sizeAvailable = fromLayout.setChartSize(chartWidth,
@@ -596,7 +561,11 @@ private:
             return false;
         }
 
-        fromSelectedIndex = this.resolveSelectedIndex(fromData);
+        fromSelectedIndex = ElliotPanelRowSelection::resolveSelectedIndex(fromData, this.controls.selectedTimeFrame);
+        if (fromSelectedIndex >= 0) {
+            this.controls.selectedTimeFrame = fromData.frames[fromSelectedIndex].timeFrame;
+        }
+
         ElliotPanelLayout::calculatePanel(fromLayout, fromData, fromSelectedIndex, this.controls.expanded,
             this.controls.statisticsExpanded, chartWidth, chartHeight, this.detailFallbackLeft);
 
@@ -604,22 +573,9 @@ private:
         this.panelTop = fromLayout.panelTop;
         this.panelWidth = fromLayout.panelWidth;
         this.panelHeight = fromLayout.panelHeight;
-        if (this.controls.widthSwitch && this.panelWidth >= 260) {
-            fromLayout.titleWidth -= 100;
-            if (fromLayout.headerHeight <= 80) {
-                fromLayout.navigationLeft -= 100;
-            }
-        }
+        fromLayout.reserveWidthButton(this.controls.widthSwitch);
 
         return true;
-    }
-
-    /**
-     * オブジェクトの準備または表示世代の切り替えに失敗した場合に旧サイズへ戻す。
-     */
-    void restorePanelSize() {
-        this.panelWidth = this.previousPanelWidth;
-        this.panelHeight = this.previousPanelHeight;
     }
 
     /**
@@ -684,7 +640,7 @@ private:
     bool prepareObjects(const ElliotPanelData &fromData, const int fromRowCount, const bool fromShowTable) {
         bool replace = false;
         if (this.elements.objects != NULL && !this.elements.objects.isEmpty()) {
-            bool sameSize = this.panelWidth == this.previousPanelWidth && this.panelHeight == this.previousPanelHeight;
+            bool sameSize = this.drawState.sameSize(this.panelWidth, this.panelHeight);
             replace = this.backgroundCheck.needsReplacement(this.chartId, this.elements.objectPrefix, fromData,
                 fromRowCount, fromShowTable, this.generation.needsFront(), sameSize && this.elements.drawingSucceeded,
                 this.controls.statisticsExpanded, this.statistics);
@@ -701,35 +657,13 @@ private:
         bool success = this.generation.complete(this.elements);
         if (!success) {
             if (replacing) {
-                this.restorePanelSize();
+                this.drawState.restoreSize(this.panelWidth, this.panelHeight);
             }
 
-            this.drawPending = true;
+            this.drawState.setPending(true);
         }
 
         return success;
-    }
-
-    /**
-     * 切替先に同じ時間足がなければM5、さらに無ければ最後の行を選択する。
-     */
-    int resolveSelectedIndex(const ElliotPanelData &fromData) {
-        int rowCount = MathMax(0, MathMin(8, fromData.rowCount));
-        int fallbackIndex = rowCount - 1;
-        for (int i = 0; i < rowCount; i++) {
-            if (fromData.frames[i].timeFrame == this.controls.selectedTimeFrame) {
-                return i;
-            }
-            if (fromData.frames[i].timeFrame == PERIOD_M5) {
-                fallbackIndex = i;
-            }
-        }
-
-        if (fallbackIndex >= 0) {
-            this.controls.selectedTimeFrame = fromData.frames[fallbackIndex].timeFrame;
-        }
-
-        return fallbackIndex;
     }
 
     /**

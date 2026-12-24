@@ -1,0 +1,116 @@
+﻿//+------------------------------------------------------------------+
+//|                                         ElliotPanelDrawState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
+#define MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
+
+/**
+ * 一括描画の予約、背景確認用の寸法と世代切替前のサイズを保持する。
+ */
+class ElliotPanelDrawState {
+public:
+    /**
+     * パネル作成時に描画状態を初期化する。
+     */
+    void initialize() {
+        this.drawBatchDepth = 0;
+        this.drawPending = false;
+        this.previousPanelWidth = 0;
+        this.previousPanelHeight = 0;
+        this.auditWidth = 0;
+        this.auditHeight = 0;
+    }
+
+    /**
+     * 入れ子の描画区間を開始する。
+     */
+    void beginBatch() {
+        this.drawBatchDepth++;
+    }
+
+    /**
+     * 最外の区間を抜け、保留した描画がある場合だけtrueを返す。
+     */
+    bool endBatch() {
+        if (this.drawBatchDepth <= 0) {
+            return false;
+        }
+
+        this.drawBatchDepth--;
+
+        return this.drawBatchDepth == 0 && this.drawPending;
+    }
+
+    /**
+     * 区間内なら次の描画を保留し、区間外なら保留を消費する。
+     */
+    bool deferDraw() {
+        this.drawPending = this.drawBatchDepth > 0;
+
+        return this.drawPending;
+    }
+
+    /**
+     * 描画要求を記録する。表示を消す場合は解除する。
+     */
+    void setPending(const bool fromPending) {
+        this.drawPending = fromPending;
+    }
+
+    /**
+     * 保留中の描画または再試行があるか返す。
+     */
+    bool isPending() const { return this.drawPending; }
+
+    /**
+     * 旧表示の寸法を保存し、チャート寸法の変化を返す。
+     */
+    bool beginLayout(const int fromWidth, const int fromHeight, const int fromChartWidth, const int fromChartHeight) {
+        this.previousPanelWidth = fromWidth;
+        this.previousPanelHeight = fromHeight;
+        bool changed = this.auditWidth != fromChartWidth || this.auditHeight != fromChartHeight;
+        this.auditWidth = fromChartWidth;
+        this.auditHeight = fromChartHeight;
+
+        return changed;
+    }
+
+    /**
+     * 直前の表示と同じ寸法か確認する。
+     */
+    bool sameSize(const int fromWidth, const int fromHeight) const {
+        return fromWidth == this.previousPanelWidth && fromHeight == this.previousPanelHeight;
+    }
+
+    /**
+     * 世代切替に失敗した場合に旧表示の寸法を復元する。
+     */
+    void restoreSize(int &fromWidth, int &fromHeight) {
+        fromWidth = this.previousPanelWidth;
+        fromHeight = this.previousPanelHeight;
+    }
+
+private:
+    /** 描画を保留する更新区間の深さ。 */
+    int drawBatchDepth;
+
+    /** 更新区間の終了時に描画する場合true。 */
+    bool drawPending;
+
+    /** 新世代の作成に失敗した場合に戻す表示幅。 */
+    int previousPanelWidth;
+
+    /** 新世代の作成に失敗した場合に戻す表示高さ。 */
+    int previousPanelHeight;
+
+    /** 前回の背景確認時のチャート幅。 */
+    int auditWidth;
+
+    /** 前回の背景確認時のチャート高さ。 */
+    int auditHeight;
+};
+
+#endif // MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH

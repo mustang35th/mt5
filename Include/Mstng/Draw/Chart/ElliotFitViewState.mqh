@@ -1,0 +1,157 @@
+﻿//+------------------------------------------------------------------+
+//|                                           ElliotFitViewState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_FIT_VIEW_STATE_MQH
+#define MSTNG_ELLIOT_FIT_VIEW_STATE_MQH
+
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Chart\ElliotFitScaleController.mqh>
+
+/**
+ * 上下FITの表示範囲と適用済みの価格軸を保持する。
+ * 再計算から反映成功までの間は差分適用を許可しない。
+ */
+class ElliotFitViewState {
+public:
+    /**
+     * 表示範囲の取得を初回計算と変更判定で共用する。
+     */
+    void readGeometry(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight) {
+        toFirstVisibleBar = (int)DrawChartViewCache::getInteger(0, CHART_FIRST_VISIBLE_BAR, 0);
+        toVisibleBars = (int)DrawChartViewCache::getInteger(0, CHART_VISIBLE_BARS, 0);
+        toChartHeight = (int)DrawChartViewCache::getInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+    }
+
+    /**
+     * 前回の適用が完了しているか返す。
+     */
+    bool hasAppliedView() const {
+        return this.lastChartHeight > 0;
+    }
+
+    /**
+     * 余白計算の入力を記録し、反映成功まで高さを無効にする。
+     */
+    void beginApply(const double fromMin, const double fromMax, const int fromLayoutCount) {
+        this.lastChartHeight = -1;
+        this.lastRangeMin = fromMin;
+        this.lastRangeMax = fromMax;
+        this.lastLayoutCount = fromLayoutCount;
+    }
+
+    /**
+     * 表示位置・高さ・価格軸が変わらない場合だけ、余白計算の入力と固定モードを照合する。
+     */
+    bool canReuseFixedRange(const double fromMin, const double fromMax, const int fromLayoutCount,
+            ElliotFitScaleController &fromScale) {
+        if (this.lastRangeMin != fromMin || this.lastRangeMax != fromMax || this.lastLayoutCount != fromLayoutCount
+                || this.lastPriceMax <= this.lastPriceMin) {
+            return false;
+        }
+
+        return fromScale.isFixedMode();
+    }
+
+    /**
+     * 前回更新後に表示範囲が変化したか判定する。
+     *
+     * @param toFirstVisibleBar 同じ更新内の再計算にも使用する左端表示バー
+     * @param toVisibleBars 同じ更新内の再計算にも使用する表示バー数
+     * @param toChartHeight 同じ更新内の再計算にも使用するチャート高さ
+     * @return 変化した場合true
+     */
+    bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight) {
+        this.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
+
+        if (toFirstVisibleBar != this.lastFirstVisibleBar
+                || toVisibleBars != this.lastVisibleBars
+                || toChartHeight != this.lastChartHeight) {
+            return true;
+        }
+
+        double priceMin = DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0);
+        double priceMax = DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0);
+        double tolerance = this.lastPoint;
+
+        if (tolerance <= 0) {
+            tolerance = 0.00000001;
+        }
+
+        if (MathAbs(priceMin - this.lastPriceMin) > tolerance
+                || MathAbs(priceMax - this.lastPriceMax) > tolerance) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * 更新後のチャート表示状態を保存する。
+     *
+     * @param fromSymbol 銘柄名
+     * @param fromFirstVisibleBar 左端表示バー
+     * @param fromVisibleBars 表示バー数
+     * @param fromChartHeight チャート高さ
+     */
+    void saveChartView(
+            const string fromSymbol,
+            int fromFirstVisibleBar,
+            int fromVisibleBars,
+            int fromChartHeight
+    ) {
+        this.lastFirstVisibleBar = fromFirstVisibleBar;
+        this.lastVisibleBars = fromVisibleBars;
+        this.lastChartHeight = fromChartHeight;
+        this.lastPriceMin = DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0);
+        this.lastPriceMax = DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0);
+        this.lastPoint = SymbolInfoDouble(fromSymbol, SYMBOL_POINT);
+    }
+
+    /**
+     * 保存しているチャート表示状態をクリアする。
+     */
+    void clearChartView() {
+        this.lastRangeMin = 0;
+        this.lastRangeMax = 0;
+        this.lastLayoutCount = 0;
+        this.lastFirstVisibleBar = -1;
+        this.lastVisibleBars = -1;
+        this.lastChartHeight = -1;
+        this.lastPriceMin = 0;
+        this.lastPriceMax = 0;
+        this.lastPoint = 0;
+    }
+
+private:
+    /** 前回更新時の左端表示バー。 */
+    int lastFirstVisibleBar;
+
+    /** 前回更新時の表示バー数。 */
+    int lastVisibleBars;
+
+    /** 前回更新時のチャート高さ。 */
+    int lastChartHeight;
+
+    /** 前回更新時の表示下限価格。 */
+    double lastPriceMin;
+
+    /** 前回更新時の表示上限価格。 */
+    double lastPriceMax;
+
+    /** 価格変更比較用の最小価格単位。 */
+    double lastPoint;
+
+    /** 上下余白を加える前の表示対象の最安値。 */
+    double lastRangeMin;
+
+    /** 上下余白を加える前の表示対象の最高値。 */
+    double lastRangeMax;
+
+    /** 上下余白の計算に使用した上位時間足数。 */
+    int lastLayoutCount;
+};
+
+#endif // MSTNG_ELLIOT_FIT_VIEW_STATE_MQH

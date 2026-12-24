@@ -11,10 +11,10 @@
 #define __DRAW_ELLIOT_VERTICAL_FIT_MQH__
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
-#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\ElliotFitRangeCalculator.mqh>
 #include <Mstng\Draw\Chart\ElliotFitRateCache.mqh>
 #include <Mstng\Draw\Chart\ElliotFitScaleController.mqh>
+#include <Mstng\Draw\Chart\ElliotFitViewState.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**
@@ -38,7 +38,6 @@ public:
         int fromHigherTimeFrameDisplayCount = 2
     ) : scale(0) {
         this.logger.setLevel(LOG_INFO);
-        this.chartId = 0;
         this.useLabelClamp = fromUseLabelClamp;
         this.higherTimeFrameDisplayCount = fromHigherTimeFrameDisplayCount;
 
@@ -110,7 +109,7 @@ public:
         }
 
         this.isEnabledValue = true;
-        this.saveChartView(fromElliotAll, firstVisibleBar, visibleBars, chartHeight);
+        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars, chartHeight);
 
         return true;
     }
@@ -135,13 +134,13 @@ public:
         int firstVisibleBar = 0;
         int visibleBars = 0;
         int chartHeight = 0;
-        bool viewChanged = this.isChartViewChanged(firstVisibleBar, visibleBars, chartHeight);
+        bool viewChanged = this.viewState.isChartViewChanged(firstVisibleBar, visibleBars, chartHeight);
         if (!fromForce && !viewChanged) {
             return false;
         }
 
         // 計算後は反映成功まで高さを無効にするため、差分適用の可否を先に確定する。
-        bool allowDiff = this.lastChartHeight > 0;
+        bool allowDiff = this.viewState.hasAppliedView();
         double fixedMin = 0;
         double fixedMax = 0;
 
@@ -162,7 +161,7 @@ public:
             return false;
         }
 
-        this.saveChartView(fromElliotAll, firstVisibleBar, visibleBars, chartHeight);
+        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars, chartHeight);
 
         return true;
     }
@@ -210,9 +209,6 @@ private:
     /** 波動ポイントとラベル余白の計算。 */
     ElliotFitRangeCalculator rangeCalculator;
 
-    /** 操作対象チャートID。 */
-    long chartId;
-
     /** ラベル位置補正を使用する場合true。 */
     bool useLabelClamp;
 
@@ -225,32 +221,8 @@ private:
     /** 固定モードの保存・適用・復元を担当する。 */
     ElliotFitScaleController scale;
 
-    /** 前回更新時の左端表示バー。 */
-    int lastFirstVisibleBar;
-
-    /** 前回更新時の表示バー数。 */
-    int lastVisibleBars;
-
-    /** 前回更新時のチャート高さ。 */
-    int lastChartHeight;
-
-    /** 前回更新時の表示下限価格。 */
-    double lastPriceMin;
-
-    /** 前回更新時の表示上限価格。 */
-    double lastPriceMax;
-
-    /** 価格変更比較用の最小価格単位。 */
-    double lastPoint;
-
-    /** 上下余白を加える前の表示対象の最安値。 */
-    double lastRangeMin;
-
-    /** 上下余白を加える前の表示対象の最高値。 */
-    double lastRangeMax;
-
-    /** 上下余白の計算に使用した上位時間足数。 */
-    int lastLayoutCount;
+    /** 表示位置と価格軸の再利用状態。 */
+    ElliotFitViewState viewState;
 
     /**
      * 表示対象から固定価格範囲を算出する。
@@ -276,9 +248,7 @@ private:
             bool fromCanReuse = false
     ) {
         if (!fromChartViewReady) {
-            toFirstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
-            toVisibleBars = (int)DrawChartViewCache::getInteger(this.chartId, CHART_VISIBLE_BARS, 0);
-            toChartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+            this.viewState.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
         }
 
         if (toFirstVisibleBar < 0 || toVisibleBars <= 0 || toChartHeight <= 0) {
@@ -318,7 +288,8 @@ private:
             this.rateCache.getLeftTime()
         );
 
-        if (fromCanReuse && this.canReuseFixedRange(priceMin, priceMax, layoutHigherTimeFrameDisplayCount)) {
+        if (fromCanReuse && this.viewState.canReuseFixedRange(priceMin, priceMax, layoutHigherTimeFrameDisplayCount,
+                this.scale)) {
             return false;
         }
 
@@ -327,98 +298,17 @@ private:
             return false;
         }
 
-        // 適用に失敗した場合は、saveChartViewで高さが確定するまで再利用しない。
-        this.lastChartHeight = -1;
-        this.lastRangeMin = priceMin;
-        this.lastRangeMax = priceMax;
-        this.lastLayoutCount = layoutHigherTimeFrameDisplayCount;
+        this.viewState.beginApply(priceMin, priceMax, layoutHigherTimeFrameDisplayCount);
 
         return true;
     }
 
     /**
-     * 表示位置・高さ・価格軸が変わらない場合だけ、余白計算の入力と固定モードを照合する。
-     */
-    bool canReuseFixedRange(const double fromMin, const double fromMax, const int fromLayoutCount) {
-        if (this.lastRangeMin != fromMin || this.lastRangeMax != fromMax || this.lastLayoutCount != fromLayoutCount
-                || this.lastPriceMax <= this.lastPriceMin) {
-            return false;
-        }
-
-        return this.scale.isFixedMode();
-    }
-
-    /**
-     * 前回更新後に表示範囲が変化したか判定する。
-     *
-     * @param toFirstVisibleBar 同じ更新内の再計算にも使用する左端表示バー
-     * @param toVisibleBars 同じ更新内の再計算にも使用する表示バー数
-     * @param toChartHeight 同じ更新内の再計算にも使用するチャート高さ
-     * @return 変化した場合true
-     */
-    bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight) {
-        toFirstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
-        toVisibleBars = (int)DrawChartViewCache::getInteger(this.chartId, CHART_VISIBLE_BARS, 0);
-        toChartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-
-        if (toFirstVisibleBar != this.lastFirstVisibleBar
-                || toVisibleBars != this.lastVisibleBars
-                || toChartHeight != this.lastChartHeight) {
-            return true;
-        }
-
-        double priceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
-        double priceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
-        double tolerance = this.lastPoint;
-
-        if (tolerance <= 0) {
-            tolerance = 0.00000001;
-        }
-
-        if (MathAbs(priceMin - this.lastPriceMin) > tolerance
-                || MathAbs(priceMax - this.lastPriceMax) > tolerance) {
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * 更新後のチャート表示状態を保存する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @param fromFirstVisibleBar 左端表示バー
-     * @param fromVisibleBars 表示バー数
-     * @param fromChartHeight チャート高さ
-     */
-    void saveChartView(
-            ElliotAll *fromElliotAll,
-            int fromFirstVisibleBar,
-            int fromVisibleBars,
-            int fromChartHeight
-    ) {
-        this.lastFirstVisibleBar = fromFirstVisibleBar;
-        this.lastVisibleBars = fromVisibleBars;
-        this.lastChartHeight = fromChartHeight;
-        this.lastPriceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
-        this.lastPriceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
-        this.lastPoint = SymbolInfoDouble(fromElliotAll.marketContext.symbolName, SYMBOL_POINT);
-    }
-
-    /**
-     * 保存しているチャート表示状態をクリアする。
+     * 価格履歴と適用済みの表示状態を同時に破棄する。
      */
     void clearChartView() {
         this.invalidateRates();
-        this.lastRangeMin = 0;
-        this.lastRangeMax = 0;
-        this.lastLayoutCount = 0;
-        this.lastFirstVisibleBar = -1;
-        this.lastVisibleBars = -1;
-        this.lastChartHeight = -1;
-        this.lastPriceMin = 0;
-        this.lastPriceMax = 0;
-        this.lastPoint = 0;
+        this.viewState.clearChartView();
     }
 };
 

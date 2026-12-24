@@ -19,7 +19,12 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 def schedule_fixture():
     source = (DIRECTORY / "Chart/ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
     result = "public class ElliotTimerTasks {public bool timerUpdateDue,chartChangeDue;}\n"
-    result += "public class ElliotChartRedrawSchedule { bool pending,savedDeferred,auxiliaryDeferred,idleDeferred,recoveryPending;ulong pendingSince,lastTimerUpdate;\n"
+    state = (DIRECTORY / "Schedule/ElliotDisplayDeferralState.mqh").read_text(encoding="utf-8-sig")
+    state = state[state.index("class ElliotDisplayDeferralState"):state.rindex("};") + 1]
+    state = state.replace("public:", "").replace("private:", "").replace("const bool", "bool")
+    result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", state, flags=re.M) + "\n"
+    result += "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastTimerUpdate;\n"
+    result += "ElliotDisplayDeferralState deferrals=new ElliotDisplayDeferralState();\n"
     for name, signature in (
         ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
         ("isPending", "bool isPending()"), ("takeChartChange", "bool takeChartChange(ulong fromNow)"),
@@ -240,6 +245,7 @@ public class Fixture {
         stats = (ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh").read_text(encoding="utf-8-sig")
         decision = (DIRECTORY / "Analysis/ElliotBarDecision.mqh").read_text(encoding="utf-8-sig")
         timer = (DIRECTORY / "Schedule/ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
+        timer = timer.replace("ElliotScheduledAnalysisResult attemptedResult", "int attemptedResult")
         request = (DIRECTORY / "Schedule/ElliotAnalysisRequest.mqh").read_text(encoding="utf-8-sig")
         request = resolve_update_intervals(request[request.index("struct ElliotAnalysisRequest"):request.rindex("};") + 1])
         request = request.replace("struct ElliotAnalysisRequest", "public class ElliotAnalysisRequest")
@@ -252,6 +258,7 @@ public class Fixture {
         request = re.sub(r"^    (?=(?:int|bool|void|ulong) )", "    public ", request, flags=re.M)
         timer_update = (DIRECTORY / "Schedule/ZigZagElliotTimerUpdateController.mqh").read_text(encoding="utf-8-sig")
         deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
+        deferred = deferred.replace("ElliotChartController *", "Dependency ")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
         markers = (DIRECTORY / "Schedule/ElliotMarkerRestoreBatch.mqh").read_text(encoding="utf-8-sig")
@@ -409,6 +416,8 @@ public class Controller : Api {
   public static bool beginIfDue(ElliotAnalysisSchedule fromSchedule,Stats fromStats,int fromTimeFrame,
       ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromForceAttempt){
 ''' + method(timer, "beginIfDue") + r'''}
+  public static int attemptedResult(bool fromDrawn){
+''' + method(timer, "attemptedResult") + r'''}
   public static bool finish(ElliotDeferredWaveRedraw fromRedraw,TimerTrace fromTiming,bool fromDrawn){
 ''' + method(timer, "finish") + r'''}
  }
@@ -605,8 +614,8 @@ public class Fixture : Api {
   elapsed=99999;plan.resolveAuxiliary(measure,slots);
   Check(!plan.deferAuxiliary && !measure.isSlow(),"resume after one deferral");
   elapsed=100000;Check(measure.isSlow() && !measure.hasElapsed(200),"100ms saved display budget");
-  elapsed=200000;Check(slots.deferIdleDisplay(false,measure.hasElapsed(200))
-    && !slots.deferIdleDisplay(false,true) && !slots.deferIdleDisplay(true,true),"200ms idle resume and chart change");
+  elapsed=200000;Check(plan.resolveIdle(measure,slots) && measure.deferIdle,"200ms idle deferral");
+  Check(!plan.resolveIdle(measure,slots) && !measure.deferIdle && !slots.deferIdleDisplay(true,true),"idle resume and chart change");
   elapsed=0;
   DrawSyncTiming.slow=true;
   var savedTarget=new Controller();var savedPlan=new Controller.ElliotTimerDisplayPlan();
@@ -661,7 +670,15 @@ public class Fixture : Api {
    Check(!markerOwner.batchMarkers,"no hold for separate updates");
   }
   var held=new Dependency();
-  using(var scope=new ElliotDeferredWaveRedraw(held,true)){}
+  using(var scope=new ElliotDeferredWaveRedraw(held,false)){
+   scope.beginRecovery(held);
+   Check(held.recovering,"recovery applies inside analysis");
+  }
+  Check(!held.recovering,"early exit restores drawing mode");
+  using(var scope=new ElliotDeferredWaveRedraw(held,true)){
+   scope.beginRecovery(held);
+   Check(!held.recovering,"held wave excludes recovery mode");
+  }
   Check(held.holds==1 && held.rollbacks==1 && held.commits==0,"abandoned analysis restores result");
   using(var scope=new ElliotDeferredWaveRedraw(held,true)){
    Check(scope.finish(false) && !scope.finish(false),"redraw restored result once");

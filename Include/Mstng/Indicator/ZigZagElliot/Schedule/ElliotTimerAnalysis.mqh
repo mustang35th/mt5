@@ -76,11 +76,23 @@ public:
      */
     static bool finish(ElliotDeferredWaveRedraw &fromRedraw, ZigZagElliotEventTiming &fromTiming,
             const bool fromDrawn) {
+        fromRedraw.endRecovery();
         if (fromDrawn) {
             fromTiming.recordAnalysis(TimeLocal());
         }
 
         return fromRedraw.finish(fromDrawn);
+    }
+
+    /**
+     * 試行済みの分析を描画の成否で分類する。未実行は開始判定で処理する。
+     */
+    static ElliotScheduledAnalysisResult attemptedResult(const bool fromDrawn) {
+        if (fromDrawn) {
+            return scheduledAnalysisDrawn;
+        }
+
+        return scheduledAnalysisAttempted;
     }
 };
 

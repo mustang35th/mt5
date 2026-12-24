@@ -171,7 +171,18 @@ public class Fixture {
         calculate = method(src, 'calculateFixedRange').replace('this.rangeCalculator.', 'this.').replace('this.rateCache.', 'this.')
         calculate = calculate.replace("toChartHeight, toFixedMin, toFixedMax", "toChartHeight, ref toFixedMin, ref toFixedMax")
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
-        guard = method(src, 'canReuseFixedRange').replace("this.scale.", "this.")
+        view = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitViewState.mqh').read_text(encoding='utf-8-sig')
+        view = view[view.index('class ElliotFitViewState'):view.rindex('};') + 1]
+        view = view.replace('public:', '').replace('private:', '').replace('const ', '').replace(') const', ')')
+        view = re.sub(r'^    (?=(?:bool|void) )', '    public ', view, flags=re.M)
+        view = view.replace('int &to', 'ref int to').replace('ElliotFitScaleController &fromScale', 'Fixture fromScale')
+        view = view.replace('this.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight)',
+                            'this.readGeometry(ref toFirstVisibleBar, ref toVisibleBars, ref toChartHeight)')
+        view = view.replace('MathAbs(', 'Math.Abs(').replace('SymbolInfoDouble(fromSymbol, SYMBOL_POINT)', '0.01')
+        update = update.replace('fromElliotAll.marketContext.symbolName', '"USDJPY"')
+        calculate = calculate.replace('this.scale)', 'this)').replace(
+            'this.viewState.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight)',
+            'this.viewState.readGeometry(ref toFirstVisibleBar, ref toVisibleBars, ref toChartHeight)')
         scale = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitScaleController.mqh').read_text(encoding='utf-8-sig')
         mode = method(scale, 'isFixedMode').replace(', mode)', ', out mode)')
         fixture = r'''
@@ -179,20 +190,22 @@ using System;
 public class Fixture {
  const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_HEIGHT_IN_PIXELS=2,
      CHART_SCALEFIX=3,CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5;
- int chartId=0,lastChartHeight,lastLayoutCount,layout=2,sets;
- double lastPriceMin,lastPriceMax,lastRangeMin,lastRangeMax,high=110,low=100,wave=109;
- bool isEnabledValue=true,useLabelClamp=false,changed,fail,previousFail;
+ const int CHART_PRICE_MIN=6,CHART_PRICE_MAX=7;
+ ''' + view + r'''
+ ElliotFitViewState viewState=new ElliotFitViewState();
+ int chartId=0,layout=2,sets;
+ double high=110,low=100,wave=109;
+ bool isEnabledValue=true,useLabelClamp=false,fail,previousFail;
  class ElliotAll {public int marketContext=0;}
  class Metrics {public int fontPixelHeight=12,elliotFontSize=10,elliotPixelDistance=2;}
  Metrics drawProperties=new Metrics();
  static bool MathIsValidNumber(double value){return !Double.IsNaN(value);}
  class DrawChartViewCache {
   public static long[] values={99,100,800,1,0,0};
+  public static double priceMin,priceMax;
+  public static double getDouble(int id,int prop,int win){return prop==CHART_PRICE_MIN?priceMin:priceMax;}
   public static long getInteger(int id,int prop,int win){return values[prop];}
   public static bool getInteger(int id,int prop,int win,out long mode){mode=values[prop];return true;}
- }
- bool isChartViewChanged(ref int first,ref int visible,ref int height){
-  first=99;visible=100;height=800;return changed || height!=lastChartHeight;
  }
  int logger=0,higherTimeFrameDisplayCount=3;
  long getLeftTime(){return 0;}
@@ -201,21 +214,20 @@ public class Fixture {
  int getLayoutHigherTimeFrameDisplayCount(ElliotAll data,int configured){return layout;}
  bool getVisibleRateRange(int log,int market,int right,int first,ref double min,ref double max){min=low;max=high;return true;}
  void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){max=Math.Max(max,wave);}
- bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;lastPriceMin=min;lastPriceMax=max;return !fail;}
- void saveChartView(ElliotAll data,int first,int visible,int height){lastChartHeight=height;}
+ bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;DrawChartViewCache.priceMin=min;DrawChartViewCache.priceMax=max;return !fail;}
  bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}
  bool calculateFixedRange(ElliotAll fromElliotAll,ref double toFixedMin,ref double toFixedMax,
   ref int toFirstVisibleBar,ref int toVisibleBars,ref int toChartHeight,bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
  bool isFixedMode(){''' + mode + r'''}
- bool canReuseFixedRange(double fromMin,double fromMax,int fromLayoutCount){''' + guard + r'''}
  public string Run(){
   var data=new ElliotAll();
   if(!update(data,true)||update(data,true)||sets!=1)throw new Exception("unchanged fit");
   high=111;if(!update(data,true))throw new Exception("new high");
   wave=113;if(!update(data,true))throw new Exception("new upper wave");
   layout=3;if(!update(data,true))throw new Exception("padding");
-  changed=true;if(!update(data,false))throw new Exception("manual view");
-  changed=false;DrawChartViewCache.values[3]=0;if(!update(data,true))throw new Exception("unlocked");
+  DrawChartViewCache.priceMin+=0.005;if(update(data,false))throw new Exception("point tolerance");
+  DrawChartViewCache.priceMin+=0.01;if(!update(data,false))throw new Exception("manual view");
+  DrawChartViewCache.values[3]=0;if(!update(data,true))throw new Exception("unlocked");
   DrawChartViewCache.values[3]=1;low=90;fail=true;if(update(data,true))throw new Exception("failed");
   fail=false;if(!update(data,true)||update(data,true))throw new Exception("retry");
   return "PASS";

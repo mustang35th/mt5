@@ -164,7 +164,8 @@ public class StateFixture {
         self.assertIn('PASS state lifecycle', run_csharp(fixture, '(New-Object StateFixture).Run()'))
 
     def test_strength_application_range_reaches_saved_panel(self):
-        body = method(DISPLAY.read_text(encoding='utf-8-sig'), 'updateStrength').replace('NULL', 'null')
+        completion = DISPLAY.with_name('M5ObservationUpdateCompletion.mqh').read_text(encoding='utf-8-sig')
+        body = method(completion, 'updateStrength').replace('NULL', 'null')
         fixture = r'''
 using System;
 public class Context {public string symbolName="USDJPY";}
@@ -180,16 +181,16 @@ public class Fixture {
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return 0;}
  object config=new object();Context marketContext=new Context();int[] records=new int[0];
  Loader strengthLoader=new Loader();Drawer drawer=new Drawer();
- void updateStrength(long fromStart,long fromEnd,long fromKnownTime,bool fromForce,long fromRecordsChangedStart=0){
+ void updateStrength(long fromStart,long fromEnd,long fromKnownTime,bool fromForce,long fromRecordsChangedStart,Drawer fromDrawer){
 ''' + body + r'''}
  public string Run(){
-  updateStrength(3000,4200,3900,false,4200);
+  updateStrength(3000,4200,3900,false,4200,drawer);
   if(drawer.start!=3900 || drawer.end!=4200)throw new Exception("strength-only suffix invalidation");
-  strengthLoader.appliedStart=3000;updateStrength(3000,4200,3900,false,4200);
+  strengthLoader.appliedStart=3000;updateStrength(3000,4200,3900,false,4200,drawer);
   if(drawer.start!=3000)throw new Exception("failure/full recovery invalidation");
-  strengthLoader.appliedStart=4200;updateStrength(3000,4200,3900,false,4200);
+  strengthLoader.appliedStart=4200;updateStrength(3000,4200,3900,false,4200,drawer);
   if(drawer.start!=drawer.end)throw new Exception("unchanged strength has empty invalidation range");
-  drawer=null;updateStrength(3000,4200,3900,false);
+  drawer=null;updateStrength(3000,4200,3900,false,0,drawer);
   if(strengthLoader.calls!=4)throw new Exception("unbound drawer is safe");
   return "PASS";
  }
@@ -289,7 +290,10 @@ public class Reader {
 
     def test_production_refresh_skips_unchanged_but_recovers_on_changes_and_failure(self):
         source = DISPLAY.read_text(encoding='utf-8-sig')
-        self.assertIn('class M5ObservationDisplayController : public M5ObservationDisplayRead', source)
+        self.assertIn('class M5ObservationDisplayController : public M5ObservationUpdateCompletion', source)
+        completion = DISPLAY.with_name('M5ObservationUpdateCompletion.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('class M5ObservationUpdateCompletion : public M5ObservationDisplayRead', completion)
+        source += completion
         display_read = DISPLAY.with_name('M5ObservationDisplayRead.mqh').read_text(encoding='utf-8-sig')
         source += display_read.replace('ENUM_M5_OBSERVATION_PLAN_STATUS', 'int')
 
@@ -466,7 +470,7 @@ public class Fixture {
  static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;if(resizes==failResizeAt)return -1;Array.Resize(ref items,count);return count;}
  StrengthLoader strengthLoader=new StrengthLoader();
  long strengthApplyStart;
- void updateStrength(long start,long end,long knownTime,bool force,long changedStart=0){strengths++;strengthApplyStart=changedStart;}
+ void updateStrength(long start,long end,long knownTime,bool force,long changedStart,Drawer fromDrawer){strengths++;strengthApplyStart=changedStart;}
  void redraw(){
   draws++;idReadsAtDraw=M5ObservationHistoryRecord.idReads;
   int matched=0,supplemented=0;
@@ -591,8 +595,8 @@ public class Fixture {
         fixture += 'int recoveryReason(int fromResult){' + adapt('recoveryReason') + '}\n'
         fixture += 'bool shouldResetRange(int fromReason){' + adapt('shouldResetRange') + '}\n'
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
-        fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('applyObservationRange') + '}\n'
-        fixture += 'bool completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
+        fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('applyObservationRange') + '}\n'
+        fixture += 'bool completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false,bool fromRestoreMarkers=false){' + adapt('update') + '}\n'
         fixture += 'bool clearReadResult(string fromStatus){' + adapt('clearReadResult') + '}\n'

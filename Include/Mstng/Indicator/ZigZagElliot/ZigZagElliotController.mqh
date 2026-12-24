@@ -406,11 +406,9 @@ private:
         this.updateTimerContent(fromMeasurement, fromTasks, plan, wavesHandled);
 
         // 分析・アラート・保存処理後に、残った待機時描画だけを調整する。
-        fromMeasurement.deferIdle = this.chartRedrawSchedule.deferIdleDisplay(fromTasks.chartChangeDue,
-            fromMeasurement.deferIdle || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
-
+        bool skipIdleStatus = plan.resolveIdle(fromMeasurement, this.chartRedrawSchedule);
         fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
-            fromMeasurement.analysisAttempted || fromMeasurement.deferIdle, this.chartController,
+            skipIdleStatus, this.chartController,
             this.updateTimingStats, this.analysisSchedule,
             this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
 
@@ -429,7 +427,7 @@ private:
     void updateTimerContent(ElliotTimerMeasurement &fromMeasurement, const ElliotTimerTasks &fromTasks,
             ElliotTimerDisplayPlan &fromPlan, const bool fromWavesHandled) {
         ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), fromPlan.combineSaved);
-        if (!fromPlan.combineSaved && !fromPlan.deferSaved) {
+        if (fromPlan.shouldDrawSavedFirst()) {
             fromPlan.deferredWaves = this.updateTimerDisplays(fromTasks, fromWavesHandled);
         }
 
@@ -488,27 +486,17 @@ private:
         }
 
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromRequest.deferredWaves);
-        bool delayed = this.chartController != NULL
-            && fromRequest.needsRecovery(this.chartRedrawSchedule, this.updateTimingStats);
-        if (delayed) {
-            this.chartController.setRecoveryDrawing(true);
+        if (this.chartController != NULL && fromRequest.needsRecovery(this.chartRedrawSchedule, this.updateTimingStats)) {
+            waveRedraw.beginRecovery(this.chartController);
         }
 
         bool drawn = this.execute(fromRequest.source, fromRequest.analysisDataReady);
-        if (delayed) {
-            this.chartController.setRecoveryDrawing(false);
-        }
-
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
             ZigZagElliotChartEventController::redrawRecoveredWaves(this.chartController, this.analysisController,
                 this.currencyStrengthController, this.savedDisplays, this.elliotPanel, this.eventTiming);
         }
 
-        if (drawn) {
-            return scheduledAnalysisDrawn;
-        }
-
-        return scheduledAnalysisAttempted;
+        return ElliotTimerAnalysis::attemptedResult(drawn);
     }
 
     /**

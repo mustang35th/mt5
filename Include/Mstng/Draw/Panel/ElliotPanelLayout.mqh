@@ -25,6 +25,9 @@ public:
     /** パネル幅。 */
     int panelWidth;
 
+    /** 幅切替ボタンの左端。非表示時は0。 */
+    int widthButtonLeft;
+
     /** パネル高さ。 */
     int panelHeight;
 
@@ -236,6 +239,27 @@ public:
     }
 
     /**
+     * ボタンと履歴移動を上下に分ける場合true。
+     */
+    bool isHeaderStacked() const { return this.headerHeight > 80; }
+
+    /**
+     * 横置きへの切替も含めて確定した配置に幅ボタンの領域を確保する。
+     */
+    void reserveWidthButton(const bool fromEnabled) {
+        if (!fromEnabled || this.panelWidth < 260 || this.widthButtonLeft > 0) {
+            return;
+        }
+
+        int space = 100;
+        this.widthButtonLeft = this.getExpandLeft() - space;
+        this.titleWidth -= space;
+        if (!this.isHeaderStacked()) {
+            this.navigationLeft -= space;
+        }
+    }
+
+    /**
      * 閉じる・展開ボタンの上端を返す。
      */
     int getButtonTop() const { return this.panelTop + 6; }
@@ -439,13 +463,14 @@ private:
      * 幅に応じてタイトル・操作ボタン・日時を一段または二段へ配置する。
      */
     void calculateHeader() {
+        this.widthButtonLeft = 0;
         this.navigationTop = this.panelTop + 6;
         this.titleWidth = this.panelWidth - 390;
         this.timeTop = this.panelTop + 32;
         this.metadataTop = this.panelTop + 58;
         this.closeLeft = this.panelLeft + this.panelWidth - 34;
         this.navigationLeft = this.closeLeft - 86 - 230;
-        if (this.headerHeight > 80) {
+        if (this.isHeaderStacked()) {
             this.titleWidth = this.panelWidth - 140;
             this.navigationTop = this.panelTop + 32;
             this.timeTop = this.panelTop + 60;

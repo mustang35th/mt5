@@ -18,6 +18,9 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def label_cache_fixture():
     source = (DRAW / "Wave/Label/ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
+    conversion = (DRAW / "Wave/Label/ElliotLabelConversionState.mqh").read_text(encoding="utf-8-sig")
+    conversion_methods = extracted_methods(conversion.replace(") const", ")"), (
+        "reset", "beginFrame", "markFailure", "hasFailure", "shouldSkip", "recordInverse"))
     index = (DRAW / "Wave/Label/ElliotLabelPositionIndex.mqh").read_text(encoding="utf-8-sig")
     scale = (DRAW / "Wave/Label/ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("NULL", "null").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
@@ -102,8 +105,12 @@ public class LabelPositions : Chart {
 ''' + method(source, "hasConversionFailure") + r'''}
  public void clear(){
 ''' + method(source, "clear") + r'''}
- bool conversionFailed;
- int failedX,failedY,failedAttempts;
+ class Conversion {
+  bool conversionFailed;
+  int failedX,failedY,failedAttempts;
+''' + conversion_methods + r'''
+ }
+ Conversion conversion=new Conversion();
  public int skips;
  RightCache rightCache=new RightCache();
  public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){

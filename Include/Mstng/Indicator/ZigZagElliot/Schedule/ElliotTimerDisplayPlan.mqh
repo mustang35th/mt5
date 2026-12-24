@@ -15,7 +15,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
- * 通常タイマー1回分の表示判断を保持する。次回への保留状態は再描画予定側で管理する。
+ * 通常タイマー1回分の表示判断を保持する。次回への保留状態はElliotDisplayDeferralStateで管理する。
  * 保存表示・補助表示・アラートの直前で、それぞれの時点までの経過時間を使う。
  */
 struct ElliotTimerDisplayPlan {
@@ -50,6 +50,13 @@ struct ElliotTimerDisplayPlan {
     }
 
     /**
+     * アラートとまとめず、分析前に保存表示を更新する場合true。
+     */
+    bool shouldDrawSavedFirst() {
+        return !this.combineSaved && !this.deferSaved;
+    }
+
+    /**
      * 保存表示に要した時間を含めて判断する。優先復帰中は通常の保留状態を進めない。
      */
     void resolveAuxiliary(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
@@ -66,6 +73,16 @@ struct ElliotTimerDisplayPlan {
      */
     bool isAlertBusy(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
         return this.delayed || this.resumeSaved || this.chartChange || fromSchedule.isPending() || fromMeasurement.isSlow();
+    }
+
+    /**
+     * 分析・保存表示の終了時に待機描画を判断し、ステータスの補助更新を省くか返す。
+     */
+    bool resolveIdle(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
+        fromMeasurement.deferIdle = fromSchedule.deferIdleDisplay(this.chartChange,
+            fromMeasurement.deferIdle || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
+
+        return fromMeasurement.analysisAttempted || fromMeasurement.deferIdle;
     }
 
     /**

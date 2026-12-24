@@ -12,23 +12,20 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Observation\DrawZigZagElliotM5Observations.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRead.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationRedrawPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationUpdateCompletion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
  * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
-class M5ObservationDisplayController : public M5ObservationDisplayRead {
+class M5ObservationDisplayController : public M5ObservationUpdateCompletion {
 public:
     /**
      * 未接続・未表示の状態を設定する。
@@ -103,7 +100,7 @@ public:
         }
 
         if (refresh.reused) {
-            bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false);
+            bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false, this.drawer);
             this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, fromRestoreMarkers,
                 correctionRedrawRequired, fromViewChanged));
 
@@ -343,7 +340,7 @@ private:
             return false;
         }
 
-        this.completeObservationUpdate(fromSource, fromRefresh, updateInPlace);
+        this.completeObservationUpdate(fromSource, fromRefresh, updateInPlace, this.drawer);
 
         return true;
     }
@@ -361,63 +358,6 @@ private:
 
         this.clearDisplay(message);
         this.finishRecovery(fromReason);
-    }
-
-    /**
-     * 表示配列の補正を確認し、保存パネルと通貨強弱を更新する。既存配列の再利用時は読込位置を進めない。
-     * @return 補正の再取得または読込失敗によるマーカーの再描画が必要な場合true。
-     */
-    bool completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
-            const bool fromUpdateInPlace) {
-        bool correctionRedrawRequired = M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
-            this.correctionMarkers, this.records, this.updateTiming);
-        if (fromRefresh.reused) {
-            this.applyObservationRange(fromRefresh, false);
-
-            return correctionRedrawRequired;
-        }
-
-        this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
-            fromRefresh.readStartTime, fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseRange.isAvailable());
-
-        this.applyObservationRange(fromRefresh, fromUpdateInPlace);
-        this.status = M5ObservationDisplayStatus::build(this.sourceMode, this.readState.getResolvedRunId(),
-            this.recordCounts.getMatched(), this.recordCounts.getSupplemented(), this.marketContext.timeFrame,
-            fromRefresh.limited);
-
-        return correctionRedrawRequired;
-    }
-
-    /**
-     * 変更された観測に対応するパネルだけを無効化し、通貨強弱に同じ変更範囲を渡す。
-     * 観測の再利用時も通貨強弱そのものの更新確認は続ける。
-     */
-    void applyObservationRange(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
-        datetime changedStart = M5ObservationRefreshPolicy::resolveChangedStart(fromRefresh, fromUpdateInPlace);
-        bool forceStrength = false;
-        if (!fromRefresh.reused) {
-            this.drawer.invalidateSavedPanel(changedStart, fromRefresh.endTime);
-            forceStrength = fromRefresh.rangeInvalidated || Util::isStrategyTester();
-        }
-
-        this.updateStrength(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
-            forceStrength, changedStart);
-    }
-
-    /**
-     * 通貨強弱の表示範囲と直前M5をまとめて読み、観測時刻へ厳密に対応付ける。
-     * 失敗時は古いキャッシュを表示せず、波動とは独立した取得状態を残す。
-     */
-    void updateStrength(const datetime fromStart, const datetime fromEnd, const datetime fromKnownTime,
-            const bool fromForce, const datetime fromRecordsChangedStart = 0) {
-        this.updateTiming.enter(observationStrength, GetMicrosecondCount());
-        this.strengthLoader.update(this.config, this.marketContext.symbolName, this.records,
-            fromStart, fromEnd, fromKnownTime, fromForce, fromRecordsChangedStart);
-        if (this.drawer != NULL) {
-            this.drawer.invalidateSavedPanel(this.strengthLoader.getLastAppliedStartTime(), fromEnd);
-        }
-
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
     }
 
     /**
