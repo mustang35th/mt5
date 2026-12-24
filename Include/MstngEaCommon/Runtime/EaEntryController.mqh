@@ -75,6 +75,13 @@ public:
     bool isRestored() const { return this.countsRestored; }
 
     /**
+     * 全通貨巡回で確定済みの足を再選択しない。
+     */
+    bool isFinalized(const datetime fromBar) const {
+        return this.entryState.isFinalized(fromBar);
+    }
+
+    /**
      * 新しいバーを観測し、未確定のまま終了したバーを返す。
      */
     datetime observe(const datetime fromBar) {

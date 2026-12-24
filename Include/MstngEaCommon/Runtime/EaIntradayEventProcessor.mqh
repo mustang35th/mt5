@@ -55,11 +55,229 @@ public:
         }
     }
 
+    /**
+     * 親Timer向けに銘柄だけを登録する。排他やDBは時間足固有のinitializeで取得する。
+     */
+    bool initializePreparation(const string fromSymbol) {
+        if (this.initializationAttempted || fromSymbol == "") {
+            return false;
+        }
+
+        this.config.symbolName = fromSymbol;
+
+        return true;
+    }
+
+    /**
+     * 親の通知振り分けに使う。
+     */
+    string getSymbolName() const { return this.config.symbolName; }
+
+    /**
+     * 全通貨の起動時に、排他とRunの双方が取得済みであることを確認する。
+     * 価格履歴が未同期の場合は復元完了まで新規判定だけを待たせる。
+     */
+    bool canEnableProtection() {
+        return this.started && this.instanceLock.isHeld() && !this.leaseLost
+            && this.run.id > 0 && this.run.leaseExpiresAt > TimeLocal();
+    }
+
+    /**
+     * 全銘柄の起動成功後に親から保護処理を許可する。
+     */
+    void enableProtection() {
+        this.scheduledProtection = true;
+    }
+
+    /**
+     * 旧時間足の管理専用Controllerでは判定を有効にしない。
+     */
+    void enableEntry() {
+        this.scheduledEntry = this.scheduledProtection && !this.config.protectionOnly;
+    }
+
+    /**
+     * 取引照合の前に接続と管理権を保守する。
+     */
+    void processPersistencePreparation() {
+        if (this.started) {
+            this.maintainPersistence();
+        }
+    }
+
+    /**
+     * 親の周期変更後に保守を再開する。
+     */
+    void resetScheduledMaintenance() {
+        this.nextMaintenanceTick = 0;
+    }
+
+    /**
+     * 未処理の変更・決済を分析より優先する。
+     */
+    void processProtection(const datetime fromBar) {
+        if (this.scheduledProtection && this.executorInitialized) {
+            this.updateManagementAuthority();
+            this.executor.reconcile();
+            this.executor.processPending(fromBar);
+            if (!this.executor.isTrailEligible(fromBar)) {
+                this.trailController.observe(fromBar);
+            }
+        }
+    }
+
+    /**
+     * 旧時間足の管理中は自前のTimer更新やエントリーを実行しない。
+     */
+    void processExternalProtection() {
+        this.maintainPersistence();
+        if (this.executorInitialized) {
+            datetime bar = iTime(this.config.symbolName, this.timeFrame, 0);
+            this.updateManagementAuthority();
+            this.executor.reconcile();
+            this.executor.processPending(bar);
+            this.trailController.processTrail(bar, this.strategy, this.executor);
+        }
+    }
+
+    /**
+     * 表示・診断は復元状態と取引状態を別々に照会する。
+     */
+    bool isScheduledReady() {
+        return this.databaseReady && this.executorRestored && !this.leaseLost;
+    }
+
+    /**
+     * 分析用の履歴がそろったか返す。
+     */
+    bool hasScheduledHistory() {
+        return this.strategy.isHistoryPrepared();
+    }
+
+    /**
+     * 復元済みの保有・発注中・復旧待ちを返す。
+     */
+    bool hasScheduledTrade() {
+        return this.executorRestored && this.executor.hasActiveTrade();
+    }
+
+    /**
+     * 元の時間足でまだ保護・照合が必要か返す。
+     */
+    bool hasManagedWork() {
+        return !this.databaseReady || !this.executorRestored || this.leaseLost
+            || this.executor.hasActiveTrade() || this.executor.hasUnsavedEvents();
+    }
+
+    /**
+     * 管理権と復元の完了後に限り、未確定の足を巡回候補にする。
+     */
+    datetime getPendingEntryBar() {
+        if (!this.scheduledEntry || !this.canEnableProtection() || !this.databaseReady
+                || !this.executorRestored || !this.entryController.isRestored()
+                || EaClock::milliseconds() < this.nextScheduledCheck) {
+            return 0;
+        }
+
+        datetime bar = iTime(this.config.symbolName, this.timeFrame, 0);
+        if (this.entryController.isFinalized(bar)) {
+            return 0;
+        }
+
+        return bar;
+    }
+
+    /**
+     * 開始前は履歴だけを準備し、判定時は単体版と同じ確定・保存・送信順を使う。
+     */
+    void processScheduledEntry(const datetime fromBar, const double fromBufferPips) {
+        if (fromBar <= 0 || fromBar != this.getPendingEntryBar()) {
+            return;
+        }
+
+        if (this.config.isBeforeTesterTradeStart(TimeCurrent())) {
+            this.processTesterWarmup();
+            this.nextScheduledCheck = EaClock::milliseconds() + 1000;
+
+            return;
+        }
+
+        this.nextScheduledCheck = EaClock::milliseconds() + 30000;
+        if (this.config.isTester) {
+            this.nextScheduledCheck = EaClock::milliseconds() + 1000;
+        }
+
+        this.evaluateCurrentBar(fromBufferPips);
+    }
+
+    /**
+     * トレイル未処理の保有通貨だけを重い分析の候補にする。
+     */
+    datetime getPendingTrailBar() {
+        if (!this.scheduledProtection || !this.executorInitialized) {
+            return 0;
+        }
+
+        datetime bar = iTime(this.config.symbolName, this.timeFrame, 0);
+        if (this.trailController.isPending(bar) && this.executor.isTrailEligible(bar)) {
+            return bar;
+        }
+
+        return 0;
+    }
+
+    /**
+     * 保有のない足も単体版と同じく観測済みにする。
+     */
+    void processScheduledTrail(const datetime fromBar) {
+        if (this.scheduledProtection && this.executorInitialized && fromBar > 0
+                && fromBar == iTime(this.config.symbolName, this.timeFrame, 0)) {
+            this.trailController.processTrail(fromBar, this.strategy, this.executor);
+        }
+    }
+
+    /**
+     * 親が銘柄省略時に保存済みの識別子を照合する。
+     */
+    bool matchesTradeTransaction(const MqlTradeTransaction &fromTransaction,
+            const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
+        return this.executorInitialized && this.executor.matchesTradeTransaction(fromTransaction, fromRequest, fromResult);
+    }
+
+    /**
+     * 親が特定した銘柄の通知を記録し、照合は次回の保護巡回へ委ねる。
+     */
+    void queueTradeTransaction(const MqlTradeTransaction &fromTransaction,
+            const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
+        if (!this.executorInitialized) {
+            return;
+        }
+
+        MqlTradeTransaction transaction = fromTransaction;
+        if (transaction.type != TRADE_TRANSACTION_REQUEST && transaction.symbol == "") {
+            transaction.symbol = this.config.symbolName;
+        }
+
+        this.executor.observeTradeTransaction(transaction, fromRequest, fromResult);
+    }
+
+    /**
+     * 帰属不明の通知を次の照合対象に含める。
+     */
+    void requestTradeReconciliation() {
+        if (this.executorInitialized) {
+            this.executor.requestReconciliation();
+        }
+    }
+
 protected:
     /**
      * 初期化試行前の共通イベント状態を設定する。
      */
     EaIntradayEventProcessor() {
+        this.scheduledEntry = false;
+        this.scheduledProtection = false;
+        this.nextScheduledCheck = 0;
         this.initializationAttempted = false;
         this.started = false;
         this.nextEntryTick = 0;
@@ -97,6 +315,7 @@ protected:
 
         EaRunMapper::initialize(this.run, this.config,
             ConfigType::getProgramVersion(), ConfigType::getStrategyVersion());
+        this.run.sessionUid = this.config.parentSessionUid;
         if (StringLen(this.run.configHash) != 64 || StringLen(this.run.analysisInputHash) != 64) {
             this.logger.error(this.controllerName + ".initialize", "CONFIG_HASH_UNAVAILABLE");
             this.strategy.destroy();
@@ -237,6 +456,10 @@ protected:
      * 前の判定足の期限切れを保存し、現在足を評価する。通貨強弱待ちの区別はM5のみ。
      */
     void evaluateCurrentBar(const double fromBufferPips) {
+        if (this.config.protectionOnly) {
+            return;
+        }
+
         datetime barTime = iTime(this.config.symbolName, this.timeFrame, 0);
         if (barTime <= 0) {
             return;
@@ -272,6 +495,15 @@ protected:
      * 時間足ごとの待機ログを出力する。
      */
     virtual void logAnalysisWait(const datetime fromBar) = 0;
+
+    /** 親Timerによる保護処理の許可。 */
+    bool scheduledProtection;
+
+    /** 親Timerによる新規判定の許可。 */
+    bool scheduledEntry;
+
+    /** 全通貨巡回での次の判定可能時刻。 */
+    ulong nextScheduledCheck;
 
     /** 再初期化による保存先の取り違えを防ぐ。 */
     bool initializationAttempted;

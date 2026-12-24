@@ -45,7 +45,8 @@ public class Fixture {
     long accountLogin,testerTradeStartTime;
     ulong magicNumber;
     double lotSize=0.01,maxInitialStopLossPips=100,pointSize,tickSize,pipSize;
-    bool isTester,optimization;
+    bool isTester,optimization,protectionOnly=false;
+    string parentSessionUid="";
     int margin=2;
     static class Util { public static bool tester; public static bool isStrategyTester(){return tester;} }
     static class TimeUtil { public static string convertTimeFrameToString(int frame){return frame==60?"H1":"M"+frame;} }
@@ -95,7 +96,18 @@ public class Fixture {
         Check(initializeMarket(5,14,"") && pipSize==0.01 && tickSize==0.002,"market");
         Check(EaTextUtil.input=="LIVE|Server|123|42|100|200" && lockScope=="LIVE|Server|123|EURJPY|M5|14"
               && contextKey=="M5_EA_CONTEXT_V1|LIVE|Server|123|EURJPY|M5|14","LIVE identity");
+        Check(!initializeRuntime(15,"db",0),"normal LIVE chart guard");
+        protectionOnly=true;
+        Check(initializeRuntime(15,"db",0) && initializeMarket(15,13,"")
+              && contextKey=="M15_EA_CONTEXT_V1|LIVE|Server|123|EURJPY|M15|13","previous LIVE context");
+        Check(EaTextUtil.input.EndsWith("|PROTECTION|EURJPY|M15|13"),"per-symbol protection run");
         Util.tester=true;
+        Check(!initializeRuntime(15,"db",0) && lastError=="M15_CHART_REQUIRED","no tester handover");
+        protectionOnly=false;
+        parentSessionUid="group";
+        Check(initializeRuntime(5,"db",0) && initializeMarket(5,14,"")
+              && EaTextUtil.input=="group|EURJPY|M5|14","intraday group");
+        parentSessionUid="";
         Check(!initializeRuntime(15,"db",-1) && lastError=="INVALID_TESTER_TRADE_START_TIME","start first");
         Check(!initializeRuntime(15,"db",0) && lastError=="M15_CHART_REQUIRED","chart");
         _Period=PERIOD_M15;

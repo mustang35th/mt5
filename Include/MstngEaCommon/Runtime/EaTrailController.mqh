@@ -24,6 +24,22 @@ public:
     }
 
     /**
+     * 親巡回で保有がなかった足を記録し、同一足の新規取引へ遡って適用しない。
+     */
+    void observe(const datetime fromBar) {
+        if (fromBar > 0) {
+            this.lastTrailObservedBar = fromBar;
+        }
+    }
+
+    /**
+     * 起動時や処理済みの足を巡回候補から外す。
+     */
+    bool isPending(const datetime fromBar) const {
+        return fromBar > 0 && fromBar != this.lastTrailObservedBar;
+    }
+
+    /**
      * 分析中に基準足が変わったら候補を破棄し、分析失敗時は理由を実行部へ渡す。
      */
     template<typename Strategy, typename Executor>

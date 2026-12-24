@@ -25,6 +25,20 @@ template<typename ControllerType, typename TimerType, typename LoggerType, typen
 class EaMultiSymbolController : public EaMultiSymbolMetrics<LoggerType, MonitorState> {
 public:
     /**
+     * 他の時間足での保護・決済照合中は対象通貨の新規判定だけを保留する。
+     */
+    void setEntrySuspended(const string fromSymbol, const bool fromSuspended) {
+        if (!this.started) {
+            return;
+        }
+
+        int index = this.findSymbolIndex(fromSymbol);
+        if (index >= 0) {
+            this.entrySuspended[index] = fromSuspended;
+        }
+    }
+
+    /**
      * 親だけが1秒Timerを開始する。子のイベント入口は使用しない。
      */
     bool startTimer() {
@@ -56,7 +70,7 @@ public:
     }
 
     /**
-     * 全通貨の保護を先に実行し、重い履歴準備とトレイル/Entry分析は最大1通貨へ制限する。
+     * 全通貨の保護を先に実行し、履歴準備とトレイル/Entry分析は時間足ごとの上限で巡回する。
      */
     void onTimer() {
         if (!this.started || !this.timerStarted || this.fastWarmupActive) {
@@ -272,6 +286,7 @@ protected:
         this.logger.setLevel(LOG_INFO);
         for (int i = 0; i < ArraySize(this.controllers); i++) {
             this.controllers[i] = NULL;
+            this.entrySuspended[i] = false;
         }
     }
 
@@ -308,6 +323,7 @@ protected:
             this.chartSymbolIndex = fromIndex;
         }
 
+        this.entrySuspended[fromIndex] = false;
         this.controllers[fromIndex] = new ControllerType();
         if (this.controllers[fromIndex] == NULL
                 || !this.controllers[fromIndex].initializePreparation(fromSymbol)) {
@@ -364,7 +380,7 @@ protected:
     virtual bool isPreparationPending(const int fromIndex) = 0;
 
     /**
-     * 保護巡回後に選ばれた1通貨だけを処理する。
+     * 保護巡回後に選ばれた候補から時間足別の分析を開始する。
      */
     virtual void processScheduledCandidate(const EaScheduledCandidate &fromCandidate, const string fromMethod) = 0;
 
@@ -409,7 +425,9 @@ protected:
     /** 全体の起動・状態変化ログ。 */
     Logger logger;
 
-private:
+    /** 旧時間足の保有を管理している間の通貨別の新規判定停止。 */
+    bool entrySuspended[28];
+
     /** チャート検証・保護・巡回で共通の基準足。 */
     ENUM_TIMEFRAMES timeFrame;
 
@@ -427,7 +445,11 @@ private:
         for (int i = 0; i < ArraySize(this.controllers); i++) {
             int candidateIndex = this.scheduler.entryIndex(i);
             operationStartedMicros = GetMicrosecondCount();
-            datetime candidateBar = this.controllers[candidateIndex].getPendingEntryBar();
+            datetime candidateBar = 0;
+            if (!this.entrySuspended[candidateIndex]) {
+                candidateBar = this.controllers[candidateIndex].getPendingEntryBar();
+            }
+
             this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
                 "onTimer.getPendingEntryBar", operationStartedMicros);
             bool preparationPending = this.isPreparationPending(candidateIndex);
@@ -460,6 +482,7 @@ private:
         fromCandidate.trailBarTime = trailBarTime;
     }
 
+private:
     /**
      * 登録銘柄との完全一致だけで振り分ける。
      */

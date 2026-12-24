@@ -28,6 +28,10 @@ protected:
      * 対象バーの最初の分析成功時だけJudge・Entryを確定する。
      */
     void evaluateEntry(const bool fromNormalTimerReady) {
+        if (this.config.protectionOnly) {
+            return;
+        }
+
         if (this.scheduledTickWarmup) {
             return;
         }

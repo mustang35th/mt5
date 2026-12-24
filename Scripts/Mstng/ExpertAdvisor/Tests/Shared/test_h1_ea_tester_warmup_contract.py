@@ -178,7 +178,8 @@ class TesterWarmupWiringTests(unittest.TestCase):
     def test_entry_gate_returns_before_any_entry_state_or_decision_work(self):
         body = code_only(method(self.controller, "evaluateEntry"))
         gate = re.search(
-            r"\A\s*if\s*\(this\.scheduledTickWarmup\)\s*\{\s*return;\s*\}\s*"
+            r"\A\s*if\s*\(this\.config\.protectionOnly\)\s*\{\s*return;\s*\}\s*"
+            r"if\s*\(this\.scheduledTickWarmup\)\s*\{\s*return;\s*\}\s*"
             r"if\s*\(this\.config\.isBeforeTesterTradeStart\(TimeCurrent\(\)\)\)\s*\{",
             body,
         )

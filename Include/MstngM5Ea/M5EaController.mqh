@@ -62,7 +62,8 @@ public:
             return false;
         }
 
-        this.deferredWarmup = this.config.isBeforeTesterTradeStart(TimeCurrent())
+        this.deferredWarmup = this.config.parentSessionUid == ""
+            && this.config.isBeforeTesterTradeStart(TimeCurrent())
             && PositionsTotal() == 0 && OrdersTotal() == 0;
         if (this.deferredWarmup) {
             this.logger.info("M5EaController.initialize", "PREPARING DB_AND_TIMER_DEFERRED");

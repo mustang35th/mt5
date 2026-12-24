@@ -20,6 +20,20 @@
  */
 class EaConfigInitializer {
 public:
+    /** LIVEで旧時間足の建玉管理だけを引き継ぐ場合true。 */
+    bool protectionOnly;
+
+    /** 親Timerで管理する分足EAの起動ID。単体起動では空文字。 */
+    string parentSessionUid;
+
+    /**
+     * 時間足別EAは従来どおり表示足の一致を必須とする。
+     */
+    EaConfigInitializer() {
+        this.protectionOnly = false;
+        this.parentSessionUid = "";
+    }
+
     /** 対象シンボル。 */
     string symbolName;
 
@@ -123,7 +137,7 @@ protected:
             this.testerTradeStartTime = fromTesterTradeStartTime;
         }
 
-        if (_Period != fromTimeFrame) {
+        if (_Period != fromTimeFrame && (!this.protectionOnly || this.isTester)) {
             return this.fail(TimeUtil::convertTimeFrameToString(fromTimeFrame) + "_CHART_REQUIRED");
         }
 
@@ -169,6 +183,10 @@ protected:
 
         MarketContext context(this.symbolName, fromTimeFrame);
         this.magicNumber = MagicNumberUtil::build(fromEaCode, context, STRATEGY_TYPE_MTF_3IN3);
+
+        if (this.parentSessionUid != "") {
+            return this.initializeIdentity(context.timeFrameLabel, this.parentSessionUid);
+        }
 
         return this.initializeIdentity(context.timeFrameLabel, fromSessionUid);
     }
@@ -222,6 +240,9 @@ private:
             + EaTextUtil::ticket(GetTickCount64()));
         if (fromSessionUid != "") {
             this.runUid = EaTextUtil::hash(fromSessionUid + "|" + target);
+        } else if (this.protectionOnly) {
+            // 同じチャートから同一時刻に複数の旧取引を復元してもRunを重複させない。
+            this.runUid = EaTextUtil::hash(this.runUid + "|PROTECTION|" + target);
         }
 
         this.lockScope = this.sourceMode + "|" + identity + "|" + target;

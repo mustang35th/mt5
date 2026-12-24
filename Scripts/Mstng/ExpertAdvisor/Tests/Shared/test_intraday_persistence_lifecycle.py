@@ -56,6 +56,7 @@ public class RunFixture {
     const int PERIOD_M15=15;
     bool initializationAttempted,started,locked;
     int timeFrame,recoveryStartedAt,nextEntryTick;
+    string sessionUid="",parentSessionUid="group";
     string controllerName="ea",lockScope="scope",symbolName="USDJPY",events="";
     string configHash=new string('a',64),analysisInputHash=new string('b',64);
     RunFixture instanceLock,config,logger,strategy,run,trailController;
@@ -88,6 +89,7 @@ public class RunFixture {
                     i==3?"lock map trail ":"lock map CONFIG_HASH_UNAVAILABLE destroy release ";
                 if(f.events!=expected) throw new Exception(f.events);
                 if(f.recoveryStartedAt!=(period==15 && i!=0?71:0)) throw new Exception("origin");
+                if(f.sessionUid!=(i==0?"":"group")) throw new Exception("parent session");
                 if(f.nextEntryTick!=(i==3?1033:0)) throw new Exception("schedule");
             }
         }
