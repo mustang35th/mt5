@@ -48,6 +48,18 @@ def block_end(masked: str, opening: int) -> int:
     raise AssertionError("Unterminated MQL block")
 
 
+def h1_multi_symbol_source() -> str:
+    """Follow the actual H1 parent and inherited multi-symbol event methods."""
+    parent = (CONTROLLER.parent / "H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
+    base = (ROOT / "Include/MstngEaCommon/Runtime/EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
+    types = "EaMultiSymbolController<H1EaController, H1EaEventTimer, H1EaOperationLogger, H1EaMonitorState>"
+    if "class H1EaMultiSymbolController : public " + types not in parent or types + '(PERIOD_H1, "H1")' not in parent:
+        raise AssertionError("Missing H1 multi-symbol specialization")
+    if "class EaMultiSymbolController : public EaMultiSymbolMetrics<LoggerType, MonitorState>" not in base:
+        raise AssertionError("Missing multi-symbol metrics")
+    return parent + "\n" + base
+
+
 def with_h1_entry(controller: str) -> str:
     """Expand the actual call sites so ordering tests follow the H1 controller hierarchy."""
     if "class H1EaController : public H1EaEntryController" not in controller:

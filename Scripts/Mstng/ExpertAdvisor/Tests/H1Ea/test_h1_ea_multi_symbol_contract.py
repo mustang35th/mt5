@@ -1,4 +1,4 @@
-"""Stage-six source contracts. These do not run MT5 or send orders."""
+"""Source contracts and extracted scheduler/routing checks without MT5 or broker operations."""
 
 from pathlib import Path
 import unittest
@@ -7,8 +7,9 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Shared.test_mtf3in3_factory_config import run_csharp
 from Shared.test_h1_ea_tester_warmup_contract import with_h1_entry
-from Shared.test_h1_ea_tester_warmup_contract import code_only, method
+from Shared.test_h1_ea_tester_warmup_contract import code_only, h1_multi_symbol_source, method
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[5]
 def scheduled_timer(source):
     body = code_only(method(source, "onTimer"))
     for name in ("selectScheduledCandidate", "processScheduledCandidate"):
-        args = "candidate" if name == "selectScheduledCandidate" else "candidate, __FUNCTION__"
+        args = "candidate" if name == "selectScheduledCandidate" else "candidate, this.logSource(__FUNCTION__)"
         call = f"this.{name}({args});"
         if body.count(call) != 1:
             raise AssertionError(call)
@@ -28,21 +29,50 @@ def scheduled_timer(source):
 class MultiSymbolPreparationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scheduler = (ROOT / "Include/MstngH1Ea/Runtime/H1EaSymbolScheduler.mqh").read_text(encoding="utf-8-sig")
-        cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
+        cls.scheduler = (ROOT / "Include/MstngEaCommon/Runtime/EaSymbolScheduler.mqh").read_text(encoding="utf-8-sig")
+        cls.parent = h1_multi_symbol_source()
         cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.child = with_h1_entry((ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig"))
         cls.expert = (ROOT / "Experts/MstngH1EaAll.mq5").read_text(encoding="utf-8-sig")
 
     def test_shared_fixed_list_is_validated_before_allocating_children(self):
         body = code_only(method(self.parent, "initialize"))
-        self.assertIn("symbols.setAll();", body)
-        self.assertIn("symbols.size() != ArraySize(this.controllers)", body)
-        self.assertIn("previousSymbol.symbolName == symbol.symbolName", body)
-        self.assertLess(body.index("SymbolSelect("), body.index("new H1EaController()"))
-        self.assertIn("H1EaController *controllers[28];", self.parent)
-        self.assertIn("initializePreparation(symbol.symbolName)", body)
+        runtime = ROOT / "Include/MstngEaCommon/Runtime"
+        registry = method((runtime / "EaSymbolRegistry.mqh").read_text(encoding="utf-8-sig"), "prepare")
+        self.assertIn("fromSymbols.setAll();", registry)
+        self.assertIn("fromSymbols.size() != fromCount", registry)
+        self.assertIn("previousSymbol.symbolName == symbol.symbolName", registry)
+        self.assertIn("SymbolSelect(symbol.symbolName, true)", registry)
+        self.assertLess(body.index("!this.prepareSymbols(symbols, sourceMode)"),
+                        body.index("!this.registerSymbol(i, symbol.symbolName)"))
+        check = method(self.parent, "prepareSymbols")
+        self.assertLess(check.index("EaSymbolRegistry::prepare(fromSymbols, ArraySize(this.controllers))"),
+                        check.index("return this.fail(registryError);"))
+        self.assertIn("ControllerType *controllers[28];", self.parent)
+        register = method(self.parent, "registerSymbol")
+        self.assertLess(register.index("new ControllerType()"), register.index("initializePreparation(fromSymbol)"))
+        self.assertNotIn("strategy.initialize", register)
         self.assertNotIn("strategy.initialize", body)
+
+    def test_session_preserves_h1_key_and_notification_lookup_order(self):
+        runtime = ROOT / "Include/MstngEaCommon/Runtime"
+        session = method((runtime / "EaMultiSymbolSession.mqh").read_text(encoding="utf-8-sig"), "create")
+        init = method(self.parent, "initialize")
+        prepare = method(self.parent, "prepareSymbols")
+        self.assertLess(prepare.index("EaMultiSymbolSession::create(this.timeFrameLabel, fromSourceMode)"),
+                        prepare.index("isHash(this.sessionUid)"))
+        self.assertLess(init.index("this.prepareSymbols(symbols, sourceMode)"), init.index(".initializePersistencePreparation("))
+        parts = ['fromTimeFrameLabel + "_EA_SESSION_V1|" + fromSourceMode', "ACCOUNT_SERVER", "ACCOUNT_LOGIN",
+                 "ChartID()", "TimeLocal()", "GetTickCount64()", "GetMicrosecondCount()"]
+        self.assertEqual([session.index(x) for x in parts], sorted(session.index(x) for x in parts))
+        router = (runtime / "EaTradeTransactionRouter.mqh").read_text(encoding="utf-8-sig")
+        explicit = method(router, "explicitSymbol")
+        self.assertIn("fromTransaction.type == TRADE_TRANSACTION_REQUEST", explicit)
+        self.assertLess(explicit.index("return fromRequest.symbol"), explicit.index("return fromTransaction.symbol"))
+        route = method(self.parent, "onTradeTransaction")
+        steps = ["EaTradeTransactionRouter::explicitSymbol", ".matchesTradeTransaction(",
+                 "EaTradeTransactionRouter::resolveSymbol"]
+        self.assertEqual([route.index(x) for x in steps], sorted(route.index(x) for x in steps))
 
     def test_preparation_registration_never_activates_trading_or_resources(self):
         body = code_only(method(self.child, "initializePreparation"))
@@ -324,7 +354,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
 
     def test_trail_cannot_starve_entry_and_hour_rotation_is_deterministic(self):
         body = scheduled_timer(self.parent)
-        self.assertIn("this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers))", body)
+        self.assertIn("this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers), this.timeFrame)", body)
         self.assertIn("if (this.scheduler.canRunTrail())", body)
         self.assertIn("this.consecutiveTrailTasks < 2", method(self.scheduler, "canRunTrail"))
         choose = method(self.scheduler, "selectSymbol")
@@ -332,12 +362,107 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("this.nextEntrySymbolIndex = (fromEntry + 1) % this.symbolCount", choose)
         self.assertLess(choose.index("this.consecutiveTrailTasks = 0;"), choose.index("if (fromEntry >= 0)"))
         cycle = method(self.scheduler, "beginCycle")
-        self.assertIn("(long)fromTime / 3600", cycle)
-        self.assertIn("(long)scheduleHour % this.symbolCount", cycle)
+        self.assertIn("(long)fromTime / PeriodSeconds(fromTimeFrame)", cycle)
+        self.assertIn("(long)scheduleBar % this.symbolCount", cycle)
         body += code_only(self.scheduler)
         self.assertNotIn("GetTickCount", body)
         self.assertNotIn("MathRand", body)
-        self.assertIn("!candidateState.resourcesInitialized || candidateState.h1BarTime <= 0", body)
+        self.assertIn("bool preparationPending = this.isPreparationPending(candidateIndex);", body)
+        self.assertIn("candidateBar > 0 || preparationPending", body)
+        pending = method(self.parent, "isPreparationPending")
+        self.assertIn("this.controllers[fromIndex].getPreparationState(state);", pending)
+        self.assertIn("!state.resourcesInitialized || state.h1BarTime <= 0", pending)
+
+    def test_scheduler_rotates_once_per_bar_and_yields_after_two_trails(self):
+        def extract(name):
+            return method(self.scheduler, name).replace("datetime", "long")
+
+        fixture = r"""
+using System;
+public class Schedule {
+    int symbolCount,nextSymbolIndex,nextTrailSymbolIndex,nextEntrySymbolIndex,consecutiveTrailTasks;
+    long entryScheduleBar;
+    int PeriodSeconds(int frame){return frame==16385?3600:frame*60;}
+    void reset(){""" + extract("reset") + r"""}
+    void beginCycle(long fromTime,int fromCount,int fromTimeFrame){""" + extract("beginCycle") + r"""}
+    int entryIndex(int fromOffset){""" + extract("entryIndex") + r"""}
+    int trailIndex(int fromOffset){""" + extract("trailIndex") + r"""}
+    bool canRunTrail(){""" + extract("canRunTrail") + r"""}
+    int selectSymbol(int fromTrail,int fromEntry){""" + extract("selectSymbol") + r"""}
+    public string Run(){
+        foreach(int frame in new int[]{16385,15,5}){
+            reset();
+            long period=PeriodSeconds(frame);
+            beginCycle(27*period,28,frame);
+            if(entryIndex(0)!=27 || entryIndex(1)!=0)throw new Exception("wrap");
+            if(!canRunTrail() || selectSymbol(26,27)!=26 || trailIndex(0)!=27)throw new Exception("first trail");
+            if(!canRunTrail() || selectSymbol(27,27)!=27 || trailIndex(0)!=0)throw new Exception("second trail");
+            if(canRunTrail() || selectSymbol(-1,27)!=27 || !canRunTrail())throw new Exception("entry turn");
+            for(int i=0;i<28;i++){
+                beginCycle(28*period-1,28,frame);
+                if(entryIndex(0)!=i || selectSymbol(-1,i)!=i)throw new Exception("same bar");
+            }
+            selectSymbol(-1,4);
+            beginCycle(28*period,28,frame);
+            if(entryIndex(0)!=0 || selectSymbol(-1,-1)!=0 || selectSymbol(-1,-1)!=1)
+                throw new Exception("new bar or fallback");
+        }
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Schedule).Run()"))
+
+    def test_trade_notification_goes_to_one_child_or_schedules_reconciliation(self):
+        def extract(name):
+            return method(self.parent, name).replace("EaTradeTransactionRouter::", "")
+
+        fixture = r"""
+using System;
+public class Dispatch {
+    class Child {
+        public string name;
+        public bool matches;
+        public int queued,rechecks;
+        public string getSymbolName(){return name;}
+        public bool matchesTradeTransaction(string tx,int req,string result){return matches;}
+        public void queueTradeTransaction(string tx,int req,string result){queued++;}
+        public void requestTradeReconciliation(){rechecks++;}
+    }
+    Child[] controllers={new Child{name="A"},new Child{name="B"}};
+    bool started=true,timerStarted=true,fastWarmupActive=true;
+    long lastWarmupPreparationTime=1;
+    int restarts;
+    int ArraySize(Child[] children){return children.Length;}
+    string explicitSymbol(string tx,int req){return tx;}
+    string resolveSymbol(string tx,int req,string result){return result;}
+    void updateEventTimer(bool fast){if(!fast)restarts++;}
+    int findSymbolIndex(string fromSymbol){""" + extract("findSymbolIndex") + r"""}
+    void requestAllReconciliation(){""" + extract("requestAllReconciliation") + r"""}
+    void dispatch(string fromTransaction,int fromRequest,string fromResult){""" + extract("onTradeTransaction") + r"""}
+    void check(string symbol,string fallback,bool a,bool b,int first,int second,int all){
+        controllers[0].matches=a;controllers[1].matches=b;
+        foreach(Child child in controllers){child.queued=0;child.rechecks=0;}
+        dispatch(symbol,0,fallback);
+        if(controllers[0].queued!=first || controllers[1].queued!=second ||
+            controllers[0].rechecks!=all || controllers[1].rechecks!=all)throw new Exception("routing");
+    }
+    public string Run(){
+        check("B","A",true,false,0,1,0);
+        if(restarts!=1 || fastWarmupActive || lastWarmupPreparationTime!=0)throw new Exception("resume");
+        check("other","A",true,false,0,0,0);
+        check("","B",true,false,1,0,0);
+        check("","B",true,true,0,0,1);
+        check("","A",false,false,1,0,0);
+        check("","",false,false,0,0,1);
+        timerStarted=false;
+        check("A","",false,false,0,0,0);
+        if(restarts!=1)throw new Exception("repeated resume");
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Dispatch).Run()"))
 
     def test_entry_retry_is_throttled_and_tester_uses_simulated_clock(self):
         body = code_only(method(self.child, "processScheduledEntry"))

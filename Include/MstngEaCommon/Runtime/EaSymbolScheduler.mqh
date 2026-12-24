@@ -1,16 +1,16 @@
 ﻿//+------------------------------------------------------------------+
-//|                                          H1EaSymbolScheduler.mqh |
+//|                                            EaSymbolScheduler.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNGH1EA_RUNTIME_H1EASYMBOLSCHEDULER_MQH
-#define MSTNGH1EA_RUNTIME_H1EASYMBOLSCHEDULER_MQH
+#ifndef MSTNG_EA_COMMON_RUNTIME_EA_SYMBOL_SCHEDULER_MQH
+#define MSTNG_EA_COMMON_RUNTIME_EA_SYMBOL_SCHEDULER_MQH
 
 /**
  * 一巡で実行する銘柄と、候補を選んだ時点の確定前の足を保持する。
  */
-struct H1EaScheduledCandidate {
+struct EaScheduledCandidate {
     /** 実行する銘柄。 */
     int symbolIndex;
 
@@ -25,9 +25,9 @@ struct H1EaScheduledCandidate {
 };
 
 /**
- * 全銘柄の保護後に実施するH1の重い処理を、1回につき1銘柄に割り当てる。
+ * 全銘柄の保護後に実施する重い処理を、1回につき1銘柄に割り当てる。
  */
-class H1EaSymbolScheduler {
+class EaSymbolScheduler {
 public:
     /**
      * 起動・終了時にすべての巡回位置を初期化する。
@@ -36,7 +36,7 @@ public:
         this.nextSymbolIndex = 0;
         this.nextTrailSymbolIndex = 0;
         this.nextEntrySymbolIndex = 0;
-        this.entryScheduleHour = 0;
+        this.entryScheduleBar = 0;
         this.consecutiveTrailTasks = 0;
         this.symbolCount = 0;
     }
@@ -49,14 +49,14 @@ public:
     }
 
     /**
-     * 検証済みの固定銘柄数を使い、毎時の開始位置をサーバー時刻で決める。
+     * 検証済みの固定銘柄数を使い、各時間足の開始位置をサーバー時刻で決める。
      */
-    void beginCycle(const datetime fromTime, const int fromCount) {
+    void beginCycle(const datetime fromTime, const int fromCount, const ENUM_TIMEFRAMES fromTimeFrame) {
         this.symbolCount = fromCount;
-        datetime scheduleHour = (datetime)((long)fromTime / 3600);
-        if (scheduleHour != this.entryScheduleHour) {
-            this.entryScheduleHour = scheduleHour;
-            this.nextEntrySymbolIndex = (int)((long)scheduleHour % this.symbolCount);
+        datetime scheduleBar = (datetime)((long)fromTime / PeriodSeconds(fromTimeFrame));
+        if (scheduleBar != this.entryScheduleBar) {
+            this.entryScheduleBar = scheduleBar;
+            this.nextEntrySymbolIndex = (int)((long)scheduleBar % this.symbolCount);
         }
     }
 
@@ -115,11 +115,11 @@ private:
     /** 次に優先確認するトレイル対象の添字。 */
     int nextTrailSymbolIndex;
 
-    /** Entry候補を巡回する次の通貨。毎時の開始位置から順に進める。 */
+    /** Entry候補を巡回する次の通貨。各時間足の開始位置から順に進める。 */
     int nextEntrySymbolIndex;
 
-    /** 巡回開始位置を決めたサーバー時刻の時間番号。 */
-    datetime entryScheduleHour;
+    /** 巡回開始位置を決めたサーバー時刻の足番号。 */
+    datetime entryScheduleBar;
 
     /** 連続する重いトレイル処理の数。2回でEntry/履歴へ譲る。 */
     int consecutiveTrailTasks;

@@ -12,7 +12,7 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Shared.test_h1_ea_tester_warmup_contract import code_only, method
+from Shared.test_h1_ea_tester_warmup_contract import code_only, h1_multi_symbol_source, method
 from H1Ea.test_h1_ea_preparation_history_contract import branch, condition, evaluate
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[5]
 class MultiSymbolWarmupTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
+        cls.parent = h1_multi_symbol_source()
         cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
         cls.timer = (ROOT / "Include/MstngEaCommon/Runtime/EaEventTimer.mqh").read_text(encoding="utf-8-sig")
@@ -110,7 +110,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
             self.assertNotIn(forbidden, body)
         timer = code_only(method(self.parent, "onTimer"))
         self.assertNotIn("this.processWarmupPreparation()", timer)
-        self.assertIn("this.processScheduledCandidate(candidate, __FUNCTION__);", timer)
+        self.assertIn("this.processScheduledCandidate(candidate, this.logSource(__FUNCTION__));", timer)
         timer = code_only(method(self.parent, "processScheduledCandidate"))
         restore_branch = timer.split("if (!this.isBeforeTesterTradeStart()) {", 1)[1].split("}", 1)[0]
         self.assertIn("this.controllers[symbolIndex].restorePreparedDecision();", restore_branch)
@@ -131,7 +131,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
         self.assertIn("datetime now = TimeCurrent()", body)
         for forbidden in ("TimeLocal", "GetTickCount", "H1EaClock", "Sleep", "EventSetTimer"):
             self.assertNotIn(forbidden, body)
-        for name in ("H1EaMultiSymbolController", "initialize", "endFastTesterWarmup", "processFastTesterWarmup"):
+        for name in ("EaMultiSymbolController", "initialize", "endFastTesterWarmup", "processFastTesterWarmup"):
             self.assertIn("this.lastWarmupPreparationTime = 0", method(self.parent, name))
 
     def test_tick_rechecks_warmup_before_chart_filter_without_analysis_or_entry(self):

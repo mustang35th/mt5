@@ -1,17 +1,17 @@
 ﻿//+------------------------------------------------------------------+
-//|                                   H1EaTradeTransactionRouter.mqh |
+//|                                     EaTradeTransactionRouter.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNGH1EA_RUNTIME_TRADETRANSACTIONROUTER_MQH
-#define MSTNGH1EA_RUNTIME_TRADETRANSACTIONROUTER_MQH
+#ifndef MSTNG_EA_COMMON_RUNTIME_EA_TRADE_TRANSACTION_ROUTER_MQH
+#define MSTNG_EA_COMMON_RUNTIME_EA_TRADE_TRANSACTION_ROUTER_MQH
 
 /**
  * 取引通知から対象銘柄を特定する読取専用アダプター。
  * REQUESTではrequest/resultだけを参照し、magicで手動SL通知を除外しない。
  */
-class H1EaTradeTransactionRouter {
+class EaTradeTransactionRouter {
 public:
     /**
      * 通知に明示された銘柄を返す。REQUEST以外のrequest/resultは読まない。
@@ -30,37 +30,38 @@ public:
      */
     static string resolveSymbol(const MqlTradeTransaction &fromTransaction,
             const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
-        string symbol = H1EaTradeTransactionRouter::explicitSymbol(fromTransaction, fromRequest);
+        string symbol = EaTradeTransactionRouter::explicitSymbol(fromTransaction, fromRequest);
         if (symbol != "") {
             return symbol;
         }
 
         if (fromTransaction.type == TRADE_TRANSACTION_REQUEST) {
-            symbol = H1EaTradeTransactionRouter::positionSymbol(fromRequest.position);
+            symbol = EaTradeTransactionRouter::positionSymbol(fromRequest.position);
             if (symbol == "") {
-                symbol = H1EaTradeTransactionRouter::positionSymbol(fromRequest.position_by);
+                symbol = EaTradeTransactionRouter::positionSymbol(fromRequest.position_by);
             }
             if (symbol == "") {
-                symbol = H1EaTradeTransactionRouter::orderSymbol(fromRequest.order);
+                symbol = EaTradeTransactionRouter::orderSymbol(fromRequest.order);
             }
             if (symbol == "") {
-                symbol = H1EaTradeTransactionRouter::orderSymbol(fromResult.order);
+                symbol = EaTradeTransactionRouter::orderSymbol(fromResult.order);
             }
             if (symbol == "") {
-                symbol = H1EaTradeTransactionRouter::dealSymbol(fromResult.deal);
+                symbol = EaTradeTransactionRouter::dealSymbol(fromResult.deal);
             }
+
             return symbol;
         }
 
-        symbol = H1EaTradeTransactionRouter::dealSymbol(fromTransaction.deal);
+        symbol = EaTradeTransactionRouter::dealSymbol(fromTransaction.deal);
         if (symbol == "") {
-            symbol = H1EaTradeTransactionRouter::orderSymbol(fromTransaction.order);
+            symbol = EaTradeTransactionRouter::orderSymbol(fromTransaction.order);
         }
         if (symbol == "") {
-            symbol = H1EaTradeTransactionRouter::positionSymbol(fromTransaction.position);
+            symbol = EaTradeTransactionRouter::positionSymbol(fromTransaction.position);
         }
         if (symbol == "") {
-            symbol = H1EaTradeTransactionRouter::positionSymbol(fromTransaction.position_by);
+            symbol = EaTradeTransactionRouter::positionSymbol(fromTransaction.position_by);
         }
 
         return symbol;

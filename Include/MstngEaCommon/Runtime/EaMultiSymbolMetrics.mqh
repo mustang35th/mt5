@@ -1,23 +1,21 @@
 ﻿//+------------------------------------------------------------------+
-//|                                           H1EaRuntimeMetrics.mqh |
+//|                                         EaMultiSymbolMetrics.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNGH1EA_RUNTIME_H1EARUNTIMEMETRICS_MQH
-#define MSTNGH1EA_RUNTIME_H1EARUNTIMEMETRICS_MQH
+#ifndef MSTNG_EA_COMMON_RUNTIME_EA_MULTI_SYMBOL_METRICS_MQH
+#define MSTNG_EA_COMMON_RUNTIME_EA_MULTI_SYMBOL_METRICS_MQH
 
 #include <Mstng\Util\Util.mqh>
-#include <MstngH1Ea\Runtime\H1EaClock.mqh>
-#include <MstngH1Ea\Runtime\H1EaMonitorState.mqh>
-#include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
-#include <MstngH1Ea\Runtime\H1EaPreparationState.mqh>
-#include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
+#include <MstngEaCommon\Runtime\EaClock.mqh>
+#include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 
 /**
  * 全通貨のTimer・履歴準備・保護間隔を計測し、参照専用の監視情報から診断を記録する。
  */
-class H1EaRuntimeMetrics {
+template<typename LoggerType, typename MonitorState>
+class EaMultiSymbolMetrics {
 public:
     /**
      * 登録済み銘柄数を取得する。
@@ -25,14 +23,9 @@ public:
     virtual int getSymbolCount() const = 0;
 
     /**
-     * 銘柄別の履歴準備状態を読み取る。
-     */
-    virtual bool getPreparationState(const int fromIndex, H1EaPreparationState &fromState) = 0;
-
-    /**
      * 記録時刻に限って全体の状態を読み取る。
      */
-    virtual void getMonitorState(H1EaMonitorState &fromState) = 0;
+    virtual void getMonitorState(MonitorState &fromState) = 0;
 
 protected:
     /**
@@ -57,7 +50,7 @@ protected:
      * 全通貨を保護する巡回の開始間隔を記録する。単一通貨Tick補助は含めない。
      */
     void recordProtectionPass() {
-        ulong now = H1EaClock::milliseconds();
+        ulong now = EaClock::milliseconds();
         if (this.lastProtectionClock > 0 && now >= this.lastProtectionClock) {
             this.lastProtectionGapMs = now - this.lastProtectionClock;
             if (this.lastProtectionGapMs > this.maxProtectionGapMs) {
@@ -81,7 +74,7 @@ protected:
             return;
         }
 
-        this.timerLogger.info("H1EaMultiSymbolController.logSlowOperation",
+        this.timerLogger.info(this.controllerName + ".logSlowOperation",
             "SLOW_OPERATION symbol=" + fromSymbol + " operation=" + fromOperation
             + " elapsedMs=" + DoubleToString((double)elapsedMicros / 1000.0, 2) + " thresholdMs=1000");
     }
@@ -101,73 +94,16 @@ protected:
     }
 
     /**
-     * Tester内のサーバー日ごとに、取得済み履歴状態だけで28通貨の待機を1行に集約する。
-     * 初回一括準備後、または通常巡回28イベント後に集計する。履歴取得や売買判定は行わない。
+     * 必要な履歴の時間足と状態は各EAで集計する。
      */
-    void logHistoryWaitSummary() {
-        if (!Util::isStrategyTester() || (this.warmupCount == 0
-                && this.timerCount < (ulong)this.getSymbolCount())) {
-            return;
-        }
-
-        long currentDay = (long)TimeCurrent() / 86400;
-        if (currentDay == this.lastHistorySummaryDay) {
-            return;
-        }
-
-        this.lastHistorySummaryDay = currentDay;
-        int readyCount = 0;
-        int pendingCount = 0;
-        int errorCount = 0;
-        int missingCounts[5] = {0, 0, 0, 0, 0};
-        for (int i = 0; i < this.getSymbolCount(); i++) {
-            H1EaPreparationState state;
-            this.getPreparationState(i, state);
-            if (state.historyChecked && state.historyReady) {
-                readyCount++;
-            }
-            if (!state.historyChecked) {
-                pendingCount++;
-            }
-            if (state.status == "ERROR") {
-                errorCount++;
-            }
-            for (int j = 0; j < ArraySize(missingCounts); j++) {
-                if (state.historyChecked && (state.historyMissingMask & (1 << j)) != 0) {
-                    missingCounts[j]++;
-                }
-            }
-        }
-
-        if (readyCount == this.getSymbolCount()) {
-            return;
-        }
-
-        string message = "HISTORY_WAIT ready=" + IntegerToString(readyCount)
-            + "/" + IntegerToString(this.getSymbolCount());
-        string timeFrames[5] = {"MN1", "W1", "D1", "H4", "H1"};
-        for (int i = 0; i < ArraySize(missingCounts); i++) {
-            if (missingCounts[i] > 0) {
-                message += " " + timeFrames[i] + "不足=" + IntegerToString(missingCounts[i]);
-            }
-        }
-
-        if (pendingCount > 0) {
-            message += " pending=" + IntegerToString(pendingCount);
-        }
-        if (errorCount > 0) {
-            message += " error=" + IntegerToString(errorCount);
-        }
-
-        this.timerLogger.info(this.logSource(__FUNCTION__), message);
-    }
+    virtual void logHistoryWaitSummary() = 0;
 
     /**
      * LIVEは最短1分、Testerはテスト内1時間で状態を確認する。
      * Testerの全通貨準備中・管理取引なしでは日次出力に抑える。終了時は必ず残す。
      */
     void logRuntimeMetrics(const bool fromForce) {
-        ulong now = H1EaClock::milliseconds();
+        ulong now = EaClock::milliseconds();
         if (!fromForce && now < this.nextMetricsLogTick) {
             return;
         }
@@ -177,7 +113,7 @@ protected:
             this.nextMetricsLogTick = now + 3600000;
         }
 
-        H1EaMonitorState state;
+        MonitorState state;
         this.getMonitorState(state);
         if (Util::isStrategyTester() && state.symbolCount > 0
                 && state.preparingCount == state.symbolCount && state.activeTradeCount == 0) {
@@ -193,17 +129,17 @@ protected:
             + " historyReady=" + IntegerToString(state.historyReadyCount)
             + " watch=" + IntegerToString(state.watchingCount) + " preparing=" + IntegerToString(state.preparingCount)
             + " stopped=" + IntegerToString(state.stoppedCount) + " managedTrades=" + IntegerToString(state.activeTradeCount)
-            + " timerCount=" + H1EaTextUtil::ticket(state.timerCount)
+            + " timerCount=" + EaTextUtil::ticket(state.timerCount)
             + " timerMs=" + DoubleToString((double)state.lastTimerMicros / 1000.0, 2)
             + " timerMaxMs=" + DoubleToString((double)state.maxTimerMicros / 1000.0, 2)
-            + " warmupCount=" + H1EaTextUtil::ticket(state.warmupCount)
+            + " warmupCount=" + EaTextUtil::ticket(state.warmupCount)
             + " warmupMs=" + DoubleToString((double)state.lastWarmupMicros / 1000.0, 2)
             + " warmupMaxMs=" + DoubleToString((double)state.maxWarmupMicros / 1000.0, 2)
-            + " analysisCount=" + H1EaTextUtil::ticket(state.analysisCount)
+            + " analysisCount=" + EaTextUtil::ticket(state.analysisCount)
             + " analysisMs=" + DoubleToString((double)state.lastAnalysisMicros / 1000.0, 2)
             + " analysisMaxMs=" + DoubleToString((double)state.maxAnalysisMicros / 1000.0, 2)
-            + " protectionGapMs=" + H1EaTextUtil::ticket(state.lastProtectionGapMs)
-            + " protectionMaxGapMs=" + H1EaTextUtil::ticket(state.maxProtectionGapMs)
+            + " protectionGapMs=" + EaTextUtil::ticket(state.lastProtectionGapMs)
+            + " protectionMaxGapMs=" + EaTextUtil::ticket(state.maxProtectionGapMs)
             + " memoryMb=" + IntegerToString(state.memoryMb));
     }
 
@@ -220,6 +156,9 @@ protected:
         this.logRuntimeMetrics(false);
         this.logHistoryWaitSummary();
     }
+
+    /** 時間足別の親Controller名。運用ログの出力元に使う。 */
+    string controllerName;
 
     /** 表示・ログ専用のTimer処理回数。 */
     ulong timerCount;
@@ -239,13 +178,13 @@ protected:
     /** 起動後の最大保護巡回間隔。 */
     ulong maxProtectionGapMs;
 
-    /** 待機中の28通貨一括準備回数。初回のTimer経由も含み、Timer回数とは区別する。 */
+    /** 待機中の全通貨一括準備回数。初回のTimer経由も含み、Timer回数とは区別する。 */
     ulong warmupCount;
 
-    /** 直近の28通貨準備実時間。 */
+    /** 直近の全通貨準備実時間。 */
     ulong lastWarmupMicros;
 
-    /** 最大の28通貨準備実時間。 */
+    /** 最大の全通貨準備実時間。 */
     ulong maxWarmupMicros;
 
     /** 次の定期計測ログを出せる巡回時計。 */
@@ -258,17 +197,22 @@ protected:
     long lastHistorySummaryDay;
 
     /** session UID単位に記録する親Timerの運用ログ。 */
-    H1EaOperationLogger timerLogger;
+    LoggerType timerLogger;
 
-private:
     /**
      * メソッド移動前の運用ログの出力元を維持する。
      */
     string logSource(const string fromMethod) const {
-        string source = fromMethod;
-        StringReplace(source, "H1EaRuntimeMetrics", "H1EaMultiSymbolController");
+        int separator = StringFind(fromMethod, "::");
+        if (separator < 0) {
+            separator = StringFind(fromMethod, ".");
+        }
 
-        return source;
+        if (separator < 0) {
+            return fromMethod;
+        }
+
+        return this.controllerName + StringSubstr(fromMethod, separator);
     }
 };
 

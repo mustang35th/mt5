@@ -7,7 +7,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Shared.test_h1_ea_tester_warmup_contract import with_h1_entry
-from Shared.test_h1_ea_tester_warmup_contract import method, code_only
+from Shared.test_h1_ea_tester_warmup_contract import code_only, h1_multi_symbol_source, method
 
 ROOT = Path(__file__).resolve().parents[5]
 
@@ -18,8 +18,8 @@ class MonitorTests(unittest.TestCase):
             return (ROOT / name).read_text(encoding="utf-8-sig")
         cls.builder = read("Include/MstngH1Ea/Runtime/H1EaMonitorStateBuilder.mqh")
         cls.child = with_h1_entry(read("Include/MstngH1Ea/H1EaController.mqh"))
-        cls.metrics = (ROOT / "Include/MstngH1Ea/Runtime/H1EaRuntimeMetrics.mqh").read_text(encoding="utf-8-sig")
-        cls.parent = read("Include/MstngH1Ea/H1EaMultiSymbolController.mqh")
+        cls.metrics = (ROOT / "Include/MstngEaCommon/Runtime/EaMultiSymbolMetrics.mqh").read_text(encoding="utf-8-sig")
+        cls.parent = h1_multi_symbol_source()
         cls.panel = read("Include/MstngH1Ea/Presentation/H1EaStatusPanel.mqh")
         cls.expert = read("Experts/MstngH1EaAll.mq5")
         cls.config = read("Include/MstngH1Ea/Config/H1EaConfig.mqh")
@@ -99,7 +99,7 @@ class MonitorTests(unittest.TestCase):
             self.assertIn("this.lastProtectionClock = 0", body)
             self.assertIn("this.lastProtectionGapMs = 0", body)
         body = code_only(method(self.metrics, "recordProtectionPass"))
-        self.assertIn("H1EaClock::milliseconds()", body)
+        self.assertIn("EaClock::milliseconds()", body)
         self.assertNotIn("GetMicrosecondCount", body)
 
     def test_metrics_log_frequency_and_shutdown_record(self):
