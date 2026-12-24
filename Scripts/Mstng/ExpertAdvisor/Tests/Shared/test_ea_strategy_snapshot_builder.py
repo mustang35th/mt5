@@ -18,6 +18,7 @@ BUILDER = (COMMON / "Strategy/EaStrategySnapshotBuilder.mqh").read_text(encoding
 
 def body(name, source=BUILDER):
     code = method(source, name).replace("NULL", "null").replace("ZigZagPoint *", "Point ").replace("Elliot *", "Wave ")
+    code = code.replace("EaStrategySource::", "")
     code = code.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")
     code = code.replace("this.appendAnalysisSnapshot(fromSnapshot.", "this.appendAnalysisSnapshot(ref fromSnapshot.")
     return re.sub(r"\(int\)(available|pivot\.isPeak|latest\.isAddedPoint)", r"Convert.ToInt32(\1)", code)
@@ -85,6 +86,9 @@ public class Fixture {
         append = method(text, "appendField")
         source += "void appendField(ref string fromText,string fromName,string fromValue){" \
                   "int byteCount=Encoding.UTF8.GetByteCount(fromValue);" + append[append.index("fromText +="):] + "}\n"
+        capture = (COMMON / "Strategy/EaStrategySource.mqh").read_text(encoding="utf-8-sig")
+        source += "string direction(bool fromIsBuy){" + body("direction", capture) + "}\n"
+        source += "bool capture(Data fromElliotAll,Wave fromCurrent,Snapshot fromSnapshot){" + body("capture", capture) + "}\n"
         for signature in (
             "void init(int fromTimeFrame)",
             "bool prepareSource(Data fromElliotAll,int fromBarTime,Snapshot fromSnapshot,string fromVersion)",
@@ -92,7 +96,6 @@ public class Fixture {
             "void captureJudgmentPivot(Data fromJudgment,Snapshot fromSnapshot)",
             "void appendAnalysisSnapshot(ref string fromText,string fromPrefix,Data fromElliotAll)",
             "string number(double fromValue)",
-            "string direction(bool fromIsBuy)",
         ):
             name = signature.split("(")[0].split()[1]
             source += signature + "{" + body("EaStrategySnapshotBuilder" if name == "init" else name) + "}\n"
@@ -104,6 +107,52 @@ public class Fixture {
             source += f"bool {period}(Data fromElliotAll,int fromBarTime,Snapshot fromSnapshot)" \
                       + "{" + body("prepare", strategy) + "}\n"
         return source
+
+    def test_decision_result_precedence_and_consumption(self):
+        result = (COMMON / "Strategy/EaStrategyDecisionResult.mqh").read_text(encoding="utf-8-sig")
+        source = r"""
+using System;
+public class Fixture {
+    class Snapshot {
+        public bool isJudge,isEntryEvaluated,isEntry,isStrategyEntry,isSignalConsumed;
+        public int signalCount;
+        public string entryResult,reasonCode;
+        public Snapshot alertResult;
+    }
+    void apply(Snapshot fromSnapshot,bool fromAnalysisAvailable,string fromUnavailableReason) {
+""" + method(result, "apply") + r"""
+    }
+    public string Run() {
+        var row=new Snapshot();
+        foreach(bool available in new[]{true,false})
+        foreach(string reason in new[]{"","M5_REJECT"})
+        foreach(bool judge in new[]{true,false})
+        foreach(int count in new[]{0,1,2})
+        foreach(bool entry in new[]{true,false}) {
+            row.alertResult=new Snapshot{isJudge=judge,signalCount=count,isEntryEvaluated=available,isEntry=entry,entryResult="SKIP"};
+            apply(row,available,reason);
+            string expected=entry?"STRATEGY_ENTRY":"SKIP";
+            if(count>1)expected="SIGNAL_ALREADY_CONSUMED";
+            if(!judge)expected="JUDGE_REJECTED";
+            if(!available)expected=reason==""?"JUDGMENT_ANALYSIS_UNAVAILABLE":reason;
+            if(row.isJudge!=judge||row.signalCount!=count||row.isSignalConsumed!=(judge&&count==1)||
+               row.isStrategyEntry!=entry||row.isEntryEvaluated!=available||row.reasonCode!=expected)
+                throw new Exception("decision "+expected);
+        }
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+        for frame in ("M5", "M15", "H1"):
+            path = ROOT / f"Include/Mstng{frame}Ea/Strategy/{frame}EaStrategyDecision.mqh"
+            code = method(path.read_text(encoding="utf-8-sig"), "evaluate")
+            call = "EaStrategyDecisionResult::apply(fromSnapshot, "
+            if frame == "H1":
+                self.assertLess(code.index(call + "true)"), code.index("this.getJudgeRejectReason(fromSnapshot)"))
+            else:
+                suffix = ", judgmentRejectReason" if frame == "M5" else ""
+                self.assertIn(call + "fromSnapshot.isJudgmentAnalysisAvailable" + suffix + ");", code)
 
     def test_ea_decisions_skip_only_unused_csv_text(self):
         base = (ROOT / "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh").read_text(encoding="utf-8-sig")

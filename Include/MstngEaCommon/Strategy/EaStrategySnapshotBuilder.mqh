@@ -10,6 +10,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshot.mqh>
+#include <MstngEaCommon\Strategy\EaStrategySource.mqh>
 
 /**
  * M5・M15 EAの判定前に元分析の回数キーと価格を固定し、採用分析のSL基準点を別に記録する。
@@ -52,31 +53,9 @@ protected:
             return false;
         }
 
-        ZigZagPoint *pivot = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (pivot == NULL || pivot.barTime <= 0) {
+        if (!EaStrategySource::capture(fromElliotAll, fromElliotAll.elliotCurrent, fromSnapshot)) {
             return false;
         }
-
-        if (!MathIsValidNumber(fromElliotAll.todayRate.spread)
-                || fromElliotAll.todayRate.spread < 0.0
-                || !MathIsValidNumber(fromElliotAll.todayRate.bid)
-                || !MathIsValidNumber(fromElliotAll.todayRate.ask)
-                || fromElliotAll.todayRate.bid <= 0.0
-                || fromElliotAll.todayRate.ask < fromElliotAll.todayRate.bid
-                || fromElliotAll.todayRate.ask == EMPTY_VALUE) {
-            fromSnapshot.reasonCode = "PRICE_UNAVAILABLE";
-
-            return false;
-        }
-
-        fromSnapshot.isBuy = fromElliotAll.elliotCurrent.isBuy;
-        fromSnapshot.signalSide = this.direction(fromSnapshot.isBuy);
-        fromSnapshot.signalReferenceTime = pivot.barTime;
-        fromSnapshot.signalReferencePrice = pivot.rate;
-        fromSnapshot.signalReferenceIsHigh = pivot.isPeak;
-        fromSnapshot.spreadPips = fromElliotAll.todayRate.spread;
-        fromSnapshot.bid = fromElliotAll.todayRate.bid;
-        fromSnapshot.ask = fromElliotAll.todayRate.ask;
 
         fromSnapshot.analysisSnapshotText = fromVersion;
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SOURCE", fromElliotAll);
@@ -135,8 +114,8 @@ protected:
             Elliot *elliot = fromElliotAll.getElliot(this.timeFrames[i]);
             ZigZagPoint *latest = elliot.getLatestPoint();
             string prefix = fromPrefix + "_" + EnumToString(this.timeFrames[i]);
-            EaTextUtil::appendField(fromText, prefix + "_DIRECTION", this.direction(elliot.isBuy));
-            EaTextUtil::appendField(fromText, prefix + "_WAVE_DIRECTION", this.direction(elliot.isUptrend()));
+            EaTextUtil::appendField(fromText, prefix + "_DIRECTION", EaStrategySource::direction(elliot.isBuy));
+            EaTextUtil::appendField(fromText, prefix + "_WAVE_DIRECTION", EaStrategySource::direction(elliot.isUptrend()));
             EaTextUtil::appendField(fromText, prefix + "_EMA200", elliot.oscillator.ema200.getBuySellLabel());
             EaTextUtil::appendField(fromText, prefix + "_GMMA_TREND", IntegerToString(elliot.oscillator.gmmaTrendCount));
             EaTextUtil::appendField(fromText, prefix + "_GMMA_CROSS", IntegerToString(elliot.oscillator.gmmaCrossCount));
@@ -168,17 +147,6 @@ protected:
     }
 
 private:
-    /**
-     * 方向を監査用文字列へ変換する。
-     */
-    string direction(const bool fromIsBuy) {
-        if (fromIsBuy) {
-            return "BUY";
-        }
-
-        return "SELL";
-    }
-
     /** 元分析と採用分析に要求する基準足。 */
     ENUM_TIMEFRAMES anchorTimeFrame;
 

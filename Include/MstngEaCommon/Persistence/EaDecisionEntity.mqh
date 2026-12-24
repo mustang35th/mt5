@@ -7,6 +7,8 @@
 #ifndef MSTNGEACOMMON_PERSISTENCE_EADECISIONENTITY_MQH
 #define MSTNGEACOMMON_PERSISTENCE_EADECISIONENTITY_MQH
 
+#include <MstngEaCommon\Persistence\EaDecisionFields.mqh>
+
 /**
  * M5・M15 EA共通のDecisionの保存スナップショット。
  * 任意文字列は空文字、任意正値は0、数量・損益はEMPTY_VALUEをNULLとして扱う。
@@ -95,30 +97,8 @@ struct EaDecisionEntity {
      * 保存前の未取得状態へ戻す。
      */
     void reset() {
-        this.id = 0;
-        this.runId = 0;
-        this.contextKey = "";
-        this.marketSignalKey = "";
-        this.snapshotHash = "";
+        EaDecisionFields<EaDecisionEntity>::reset(this);
         this.barTime = 0;
-        this.evaluatedServerTime = 0;
-        this.createdAt = 0;
-        this.signalReferenceTime = 0;
-        this.decision = "SKIP";
-        this.reasonCode = "";
-        this.signalSide = "";
-        this.isJudgeMatched = false;
-        this.signalCount = 0;
-        this.entryCount = 1;
-        this.isEntryEvaluated = false;
-        this.isStrategyEntry = false;
-        this.isSignalConsumed = false;
-        this.spreadPips = EMPTY_VALUE;
-        this.requestedVolume = EMPTY_VALUE;
-        this.initialStopLoss = 0.0;
-        this.initialRiskPips = 0.0;
-        this.maxInitialRiskPips = 0.0;
-        this.analysisSnapshotText = "";
     }
 };
 

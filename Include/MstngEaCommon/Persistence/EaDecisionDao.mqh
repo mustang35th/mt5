@@ -8,6 +8,7 @@
 #define MSTNGEACOMMON_PERSISTENCE_EADECISIONDAO_MQH
 
 #include <MstngEaCommon\Persistence\EaDecisionFields.mqh>
+#include <MstngEaCommon\Persistence\EaDecisionReader.mqh>
 #include <MstngEaCommon\Persistence\EaSql.mqh>
 
 /**
@@ -139,26 +140,16 @@ public:
      * 一件を読み取る。0件とDB障害を区別して返す。
      */
     static bool load(const int fromHandle, const string fromWhere, DecisionEntity &fromEntity, bool &fromFound) {
-        fromFound = false;
+        return EaDecisionReader<Profile, DecisionEntity, EaDecisionDao<Profile, DecisionEntity> >::load(
+            fromHandle, fromWhere, fromEntity, fromFound);
+    }
 
-        int request = DatabasePrepare(fromHandle, "SELECT " + selectColumns()
-            + " FROM " + Profile::decisions() + " WHERE " + fromWhere + " LIMIT 1");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        ResetLastError();
-        if (!DatabaseRead(request)) {
-            int errorCode = GetLastError();
-            DatabaseFinalize(request);
-            return errorCode == ERR_DATABASE_NO_MORE_DATA;
-        }
-
-        bool success = read(request, fromEntity);
-        DatabaseFinalize(request);
-        fromFound = success;
-
-        return success;
+    /**
+     * 判定ハッシュと分析内容が同じ確定行だけを再利用する。
+     */
+    static bool matchesSnapshot(const DecisionEntity &fromExisting, const DecisionEntity &fromCandidate) {
+        return fromExisting.snapshotHash == fromCandidate.snapshotHash
+            && fromExisting.analysisSnapshotText == fromCandidate.analysisSnapshotText;
     }
 
 };

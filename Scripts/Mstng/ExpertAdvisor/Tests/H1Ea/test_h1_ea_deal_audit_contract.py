@@ -43,15 +43,23 @@ PERSISTENCE = ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh"
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
 
 
-def audit_where(full_audit, context, after_id):
+def audit_where(full_audit, context, after_id, period="H1"):
     """Extract the service's real WHERE expressions; bind its two scalar inputs.
 
     This executes the extracted predicate in SQLite, not the MQL service.
     Unsupported concatenation syntax fails instead of falling back to a
     separately maintained Python copy of the SQL predicate.
     """
-    source = PERSISTENCE.read_text(encoding="utf-8-sig")
-    body = WIRING.method(source, "loadClosedTradeForDealAudit")
+    shared = ROOT / "Include/MstngEaCommon/Persistence"
+    source = (shared / "EaClosedTradeQuery.mqh").read_text(encoding="utf-8-sig")
+    folder = ROOT / "Include" / f"Mstng{period}Ea/Persistence"
+    if period == "H1":
+        folder = ROOT / "Include/Mstng/Database/Dao/H1Ea"
+    profile = (folder / f"{period}EaDbProfile.mqh").read_text(encoding="utf-8-sig")
+    body = WIRING.method(source, "buildWhere")
+    for name in ("tradeEvents", "trades"):
+        literal = re.fullmatch(r'\s*return\s+("[^"]+");\s*', WIRING.method(profile, name)).group(1)
+        body = body.replace(f"Profile::{name}()", literal)
     masked = WIRING.code_only(body)
     condition = re.search(r"if\s*\(!fromFullAudit\)\s*\{", masked)
     if condition is None:
@@ -67,7 +75,7 @@ def audit_where(full_audit, context, after_id):
         ))
     expressions.extend(re.findall(r"where\s*\+=\s*(.*?);", body[condition_end + 1:], re.DOTALL))
     token = re.compile(
-        r'"(?:[^"\\]|\\.)*"|H1EaSql::text\(fromContext\)|IntegerToString\(fromAfterId\)'
+        r'"(?:[^"\\]|\\.)*"|EaSql::text\(fromContext\)|IntegerToString\(fromAfterId\)'
     )
     parts = []
     parameters = []
@@ -81,7 +89,7 @@ def audit_where(full_audit, context, after_id):
                 parts.append(json.loads(value))
             else:
                 parts.append("?")
-                if value == "H1EaSql::text(fromContext)":
+                if value == "EaSql::text(fromContext)":
                     parameters.append(context)
                 else:
                     parameters.append(after_id)
@@ -139,6 +147,23 @@ class DealAuditSchemaContractTests(unittest.TestCase):
         return [row[0] for row in self.db.execute(
             "SELECT id FROM h1_ea_trades WHERE " + where, parameters,
         )]
+
+    def test_audit_filters_use_each_ea_table_and_keep_the_same_boundaries(self):
+        self.add_endpoint_events()
+        pending = self.clone_trade(last_error="DEAL_EVENTS_PENDING")
+        for period in ("M5", "M15", "H1"):
+            prefix = period.lower() + "_ea_"
+            if period != "H1":
+                for table in ("trades", "trade_events"):
+                    self.db.execute(f"CREATE TEMP VIEW {prefix}{table} AS SELECT * FROM h1_ea_{table}")
+            for full, after, expected in ((False, 0, [pending]), (True, 0, [self.trade, pending]),
+                                          (True, self.trade, [pending]), (False, pending, [])):
+                where, parameters = audit_where(full, "ctx", after, period)
+                if not full:
+                    self.assertIn(prefix + "trade_events", where)
+                    self.assertIn(prefix + "trades.id", where)
+                rows = self.db.execute(f"SELECT id FROM {prefix}trades WHERE " + where, parameters)
+                self.assertEqual([row[0] for row in rows], expected)
 
     def add_endpoint_events(self):
         self.db.execute(
@@ -431,6 +456,11 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         )
         self.assertIsNotNone(service_signature)
         self.assertIn("const bool fromFullAudit = false", service_signature.group())
+        for path, profile in ((PERSISTENCE, "H1EaDbProfile"),
+                              (ROOT / "Include/MstngEaCommon/Persistence/EaPersistenceService.mqh", "Profile")):
+            query = WIRING.method(path.read_text(encoding="utf-8-sig"), "loadClosedTradeForDealAudit")
+            self.assertIn(f"EaClosedTradeQuery<{profile},", query)
+            self.assertIn("fromTrade, fromFound, fromFullAudit, failure", query)
 
     def test_restart_active_trade_also_forces_full_deal_reaggregation(self):
         body = WIRING.code_only(WIRING.method(self.executor, "reconcile"))

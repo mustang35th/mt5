@@ -10,6 +10,7 @@
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngM15Ea\Strategy\M15EaStrategySnapshot.mqh>
@@ -91,22 +92,7 @@ public:
 
         delete strategy;
 
-        fromSnapshot.isJudge = fromSnapshot.alertResult.isJudge;
-        fromSnapshot.signalCount = fromSnapshot.alertResult.signalCount;
-        fromSnapshot.isEntryEvaluated = fromSnapshot.alertResult.isEntryEvaluated;
-        fromSnapshot.isStrategyEntry = fromSnapshot.alertResult.isEntry;
-        fromSnapshot.isSignalConsumed = fromSnapshot.isJudge && fromSnapshot.signalCount == 1;
-        if (!fromSnapshot.isJudgmentAnalysisAvailable) {
-            fromSnapshot.reasonCode = "JUDGMENT_ANALYSIS_UNAVAILABLE";
-        } else if (!fromSnapshot.isJudge) {
-            fromSnapshot.reasonCode = "JUDGE_REJECTED";
-        } else if (fromSnapshot.signalCount > 1) {
-            fromSnapshot.reasonCode = "SIGNAL_ALREADY_CONSUMED";
-        } else if (!fromSnapshot.isStrategyEntry) {
-            fromSnapshot.reasonCode = fromSnapshot.alertResult.entryResult;
-        } else {
-            fromSnapshot.reasonCode = "STRATEGY_ENTRY";
-        }
+        EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable);
 
         return true;
     }

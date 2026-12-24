@@ -7,9 +7,11 @@
 #ifndef MSTNG_DATABASE_DAO_H1EADECISIONDAO_MQH
 #define MSTNG_DATABASE_DAO_H1EADECISIONDAO_MQH
 
+#include <Mstng\Database\Dao\H1Ea\H1EaDbProfile.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaSql.mqh>
 #include <Mstng\Database\Entity\H1Ea\H1EaDecisionEntity.mqh>
 #include <MstngEaCommon\Persistence\EaDecisionFields.mqh>
+#include <MstngEaCommon\Persistence\EaDecisionReader.mqh>
 
 /**
  * H1 EA DecisionのSQL保存と読み取りを担当する。
@@ -300,27 +302,17 @@ public:
      * 一件を読み取る。0件とDB障害を区別して返す。
      */
     static bool load(const int fromHandle, const string fromWhere, H1EaDecisionEntity &fromEntity, bool &fromFound) {
-        fromFound = false;
+        return EaDecisionReader<H1EaDbProfile, H1EaDecisionEntity, H1EaDecisionDao>::load(
+            fromHandle, fromWhere, fromEntity, fromFound);
+    }
 
-        int request = DatabasePrepare(fromHandle, "SELECT " + H1EaDecisionDao::selectColumns()
-            + " FROM h1_ea_decisions WHERE " + fromWhere + " LIMIT 1");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        ResetLastError();
-        if (!DatabaseRead(request)) {
-            int errorCode = GetLastError();
-            DatabaseFinalize(request);
-            return errorCode == ERR_DATABASE_NO_MORE_DATA;
-        }
-
-        bool success = H1EaDecisionDao::read(request, fromEntity);
-
-        DatabaseFinalize(request);
-        fromFound = success;
-
-        return success;
+    /**
+     * 判定ハッシュと分析内容に加えてD1のEMA200方向も照合する。
+     */
+    static bool matchesSnapshot(const H1EaDecisionEntity &fromExisting, const H1EaDecisionEntity &fromCandidate) {
+        return fromExisting.snapshotHash == fromCandidate.snapshotHash
+            && fromExisting.analysisSnapshotText == fromCandidate.analysisSnapshotText
+            && fromExisting.d1Ema200Direction == fromCandidate.d1Ema200Direction;
     }
 
     /**

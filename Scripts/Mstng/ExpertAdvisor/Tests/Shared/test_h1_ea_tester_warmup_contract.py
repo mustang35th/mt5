@@ -399,7 +399,10 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("this.run.leaseExpiresAt<=now", normal)
         self.assertIn("this.leaseLost=true;", normal)
         self.assertIn("this.persistence.heartbeat(this.run,now)", normal)
-        heartbeat = re.sub(r"\s+", "", code_only(method(self.persistence, "heartbeat")))
+        delegate = re.sub(r"\s+", "", code_only(method(self.persistence, "heartbeat")))
+        self.assertIn("this.runPersistence.heartbeat(this.getHandle(),fromRun,fromNow,failure)", delegate)
+        shared = (ROOT / "Include/MstngEaCommon/Persistence/EaRunPersistence.mqh").read_text(encoding="utf-8-sig")
+        heartbeat = re.sub(r"\s+", "", code_only(method(shared, "heartbeat")))
         self.assertIn("fromRun.leaseExpiresAt=(long)fromNow+60;", heartbeat)
 
     def test_warmup_bookkeeping_is_not_entry_bar_bookkeeping(self):

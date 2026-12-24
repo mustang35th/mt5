@@ -230,8 +230,12 @@ class ResultSchemaTest(unittest.TestCase):
     def test_context_migration_and_timeout_contract(self):
         source = CONTEXT.read_text(encoding="utf-8-sig")
         self.assertIn("const int fromBusyTimeoutMilliseconds = 5000", source)
-        self.assertIn('"PRAGMA busy_timeout=" + IntegerToString(fromBusyTimeoutMilliseconds)', source)
-        self.assertIn("timeout != fromBusyTimeoutMilliseconds", source)
+        settings = database_contract.ROOT / "Include/MstngEaCommon/Persistence/EaDatabaseSettings.mqh"
+        shared = settings.read_text(encoding="utf-8-sig")
+        self.assertIn('"PRAGMA busy_timeout=" + IntegerToString(fromBusyTimeoutMilliseconds)', shared)
+        self.assertIn("timeout == fromBusyTimeoutMilliseconds", shared)
+        self.assertLess(source.index("EaDatabaseSettings::apply(this.getHandle(), fromBusyTimeoutMilliseconds)"),
+                        source.index("this.prepareSchema(fromInitializeSchema)"))
         self.assertIn("fromBusyTimeoutMilliseconds < 0", source)
         migration = source.split("bool migrateResultTables() {", 1)[1].split("bool prepareSchema", 1)[0]
         self.assertLess(migration.index("this.validateSchema(false, false, true)"), migration.index("H1EaResultDao::createTables"))

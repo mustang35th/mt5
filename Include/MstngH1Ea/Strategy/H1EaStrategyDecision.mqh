@@ -12,7 +12,9 @@
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
+#include <MstngEaCommon\Strategy\EaStrategySource.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategySnapshot.mqh>
 
 /**
@@ -65,38 +67,16 @@ public:
             return false;
         }
 
-        ZigZagPoint *pivot = elliotH1.getLatestPoint2();
         ZigZagPoint *latest = elliotH1.getLatestPoint();
-
-        if (pivot == NULL || latest == NULL || pivot.barTime <= 0) {
+        if (latest == NULL || !EaStrategySource::capture(fromElliotAll, elliotH1, fromSnapshot)) {
             return false;
         }
 
-        if (!MathIsValidNumber(fromElliotAll.todayRate.spread)
-                || fromElliotAll.todayRate.spread < 0.0
-                || !MathIsValidNumber(fromElliotAll.todayRate.bid)
-                || !MathIsValidNumber(fromElliotAll.todayRate.ask)
-                || fromElliotAll.todayRate.bid <= 0.0
-                || fromElliotAll.todayRate.ask < fromElliotAll.todayRate.bid
-                || fromElliotAll.todayRate.ask == EMPTY_VALUE) {
-            fromSnapshot.reasonCode = "PRICE_UNAVAILABLE";
-
-            return false;
-        }
-
-        fromSnapshot.isBuy = elliotH1.isBuy;
-        fromSnapshot.signalSide = this.direction(elliotH1.isBuy);
-        fromSnapshot.signalReferenceTime = pivot.barTime;
-        fromSnapshot.signalReferencePrice = pivot.rate;
-        fromSnapshot.signalReferenceIsHigh = pivot.isPeak;
-        fromSnapshot.spreadPips = fromElliotAll.todayRate.spread;
-        fromSnapshot.bid = fromElliotAll.todayRate.bid;
-        fromSnapshot.ask = fromElliotAll.todayRate.ask;
-        fromSnapshot.mn1Direction = this.direction(elliotMn1.isBuy);
-        fromSnapshot.w1Direction = this.direction(elliotW1.isBuy);
-        fromSnapshot.d1Direction = this.direction(elliotD1.isBuy);
-        fromSnapshot.h4Direction = this.direction(elliotH4.isBuy);
-        fromSnapshot.h1Direction = this.direction(elliotH1.isBuy);
+        fromSnapshot.mn1Direction = EaStrategySource::direction(elliotMn1.isBuy);
+        fromSnapshot.w1Direction = EaStrategySource::direction(elliotW1.isBuy);
+        fromSnapshot.d1Direction = EaStrategySource::direction(elliotD1.isBuy);
+        fromSnapshot.h4Direction = EaStrategySource::direction(elliotH4.isBuy);
+        fromSnapshot.h1Direction = EaStrategySource::direction(elliotH1.isBuy);
         fromSnapshot.w1Ema200Direction = elliotW1.oscillator.ema200.getBuySellLabel();
         fromSnapshot.d1Ema200Direction = elliotD1.oscillator.ema200.getBuySellLabel();
         fromSnapshot.h4Ema200Direction = elliotH4.oscillator.ema200.getBuySellLabel();
@@ -105,7 +85,7 @@ public:
         fromSnapshot.h1GmmaCrossCount = elliotH1.oscillator.gmmaCrossCount;
         fromSnapshot.h1ElliotLabel = elliotH1.getLatestPointElliotLabel();
         fromSnapshot.h4ElliotLabel = elliotH4.getLatestPointElliotLabel();
-        fromSnapshot.h1WaveDirection = this.direction(elliotH1.isUptrend());
+        fromSnapshot.h1WaveDirection = EaStrategySource::direction(elliotH1.isUptrend());
 
         // 診断値だけを先に取り出す。Judge回数と詳細Entry実行順は変更しない。
         H1EntryWaveDecision waveDecision;
@@ -197,38 +177,15 @@ public:
         fromSnapshot.alertResult = strategy.getAlertResult();
         delete strategy;
 
-        fromSnapshot.isJudge = fromSnapshot.alertResult.isJudge;
-        fromSnapshot.signalCount = fromSnapshot.alertResult.signalCount;
-        fromSnapshot.isEntryEvaluated = fromSnapshot.alertResult.isEntryEvaluated;
-        fromSnapshot.isStrategyEntry = fromSnapshot.alertResult.isEntry;
-        fromSnapshot.isSignalConsumed = fromSnapshot.isJudge
-            && fromSnapshot.signalCount == 1;
-
+        EaStrategyDecisionResult::apply(fromSnapshot, true);
         if (!fromSnapshot.isJudge) {
             fromSnapshot.reasonCode = this.getJudgeRejectReason(fromSnapshot);
-        } else if (fromSnapshot.signalCount > 1) {
-            fromSnapshot.reasonCode = "SIGNAL_ALREADY_CONSUMED";
-        } else if (!fromSnapshot.isStrategyEntry) {
-            fromSnapshot.reasonCode = fromSnapshot.alertResult.entryResult;
-        } else {
-            fromSnapshot.reasonCode = "STRATEGY_ENTRY";
         }
 
         return true;
     }
 
 private:
-    /**
-     * 方向フラグを永続化用文字列へ変換する。
-     */
-    string direction(const bool fromIsBuy) {
-        if (fromIsBuy) {
-            return "BUY";
-        }
-
-        return "SELL";
-    }
-
     /**
      * 共通Judgeの評価順に沿って診断用のNG理由を選ぶ。
      */

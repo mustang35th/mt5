@@ -13,6 +13,8 @@
 #include <Mstng\Database\Dao\H1Ea\H1EaTradeDao.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaTradeEventDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
+#include <MstngEaCommon\Persistence\EaDatabaseSettings.mqh>
+#include <MstngEaCommon\Persistence\EaSql.mqh>
 
 /**
  * H1 EA専用接続と物理schemaの検証・移行を管理する。
@@ -51,22 +53,9 @@ public:
             return false;
         }
 
-        int handle = this.getHandle();
-        if (!H1EaSql::execute(handle, "PRAGMA foreign_keys=ON")
-                || !H1EaSql::execute(handle, "PRAGMA busy_timeout=" + IntegerToString(fromBusyTimeoutMilliseconds))
-                || !H1EaSql::execute(handle, "PRAGMA journal_mode=WAL")) {
+        if (!EaDatabaseSettings::apply(this.getHandle(), fromBusyTimeoutMilliseconds)) {
             this.close();
-            return false;
-        }
 
-        long foreignKeys = 0;
-        long timeout = 0;
-        string journalMode = "";
-        if (!H1EaSql::scalar(handle, "PRAGMA foreign_keys", foreignKeys)
-                || !H1EaSql::scalar(handle, "PRAGMA busy_timeout", timeout)
-                || !this.readText("PRAGMA journal_mode", journalMode)
-                || foreignKeys != 1 || timeout != fromBusyTimeoutMilliseconds || journalMode != "wal") {
-            this.close();
             return false;
         }
 
@@ -105,28 +94,12 @@ private:
     SqliteDatabase *database;
 
     /**
-     * 一件の文字列を正常取得した場合だけtrueを返す。
-     */
-    bool readText(const string fromSql, string &fromText) {
-        int request = DatabasePrepare(this.getHandle(), fromSql);
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool success = DatabaseRead(request) && DatabaseColumnText(request, 0, fromText);
-
-        DatabaseFinalize(request);
-
-        return success;
-    }
-
-    /**
      * schema原文を比較し、同じversion番号の列・CHECK欠落も拒否する。
      */
     bool matchesSchema(const string fromType, const string fromName, const string fromExpected) {
         string actual = "";
         string expected = fromExpected;
-        if (!this.readText("SELECT sql FROM sqlite_schema WHERE type="
+        if (!EaSql::readText(this.getHandle(), "SELECT sql FROM sqlite_schema WHERE type="
                 + H1EaSql::text(fromType) + " AND name=" + H1EaSql::text(fromName), actual)) {
             return false;
         }

@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
-from Common.test_m5_observation_history_reader import method
+from Common.test_m5_observation_history_reader import method, run_csharp
 
 COMMON = ROOT / "Include/MstngEaCommon/Persistence"
 # SHA-256 of the 4 CREATE TABLE and 25 CREATE INDEX statements before sharing (cbaf0f6a).
@@ -19,12 +19,26 @@ SCHEMA_HASH = {
 }
 
 
-def configured(period, name):
-    """Resolve the fixed string getters in the MQL DB profile for this EA."""
+def profile_folder(period):
     folder = ROOT / "Include" / f"Mstng{period}Ea" / "Persistence"
     if period == "H1":
         folder = ROOT / "Include/Mstng/Database/Dao/H1Ea"
-    profile = (folder / f"{period}EaDbProfile.mqh").read_text(encoding="utf-8-sig")
+    return folder
+
+
+def for_period(period, source):
+    """Resolve the fixed string getters in the MQL DB profile for this EA."""
+    profile = (profile_folder(period) / f"{period}EaDbProfile.mqh").read_text(encoding="utf-8-sig")
+
+    def resolve(match):
+        body = method(profile, match.group(1))
+        return re.fullmatch(r'\s*return\s+("[^"]+");\s*', body).group(1)
+
+    return re.sub(r"Profile::(\w+)\(\)", resolve, source)
+
+
+def configured(period, name):
+    folder = profile_folder(period)
     wrapper = (folder / f"{period}Ea{name}.mqh").read_text(encoding="utf-8-sig")
     parent = "Ea" + name
     if period == "H1" and name in ("TradeDao", "TradeEventDao"):
@@ -36,11 +50,7 @@ def configured(period, name):
         raise AssertionError(f"Wrong profile for {period} {name}")
     source = (COMMON / f"Ea{name}.mqh").read_text(encoding="utf-8-sig")
 
-    def resolve(match):
-        body = method(profile, match.group(1))
-        return re.fullmatch(r'\s*return\s+("[^"]+");\s*', body).group(1)
-
-    return re.sub(r"Profile::(\w+)\(\)", resolve, source)
+    return for_period(period, source)
 
 
 def literal_sql(expression):
@@ -77,12 +87,16 @@ class IntradayEaPersistenceTest(unittest.TestCase):
         self.assertLess(audit.index("::beginOwned(fromHandle, fromRuns,"), audit.index("TradeDao::load"))
         self.assertIn("fromTrade.contextKey != fromRun.contextKey", audit)
         self.assertIn('fromTrade.status != "CLOSED"', audit)
-        for period in SCHEMA_HASH:
-            service = configured(period, "PersistenceService")
-            for action in ("beginOwned", "beginClosedDealAudit"):
-                self.assertIn("EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::" + action, method(service, action))
-            self.assertIn("this.beginOwned(fromRunId, true,", method(service, "saveEntry"))
-            self.assertIn("this.beginOwned(fromRunId, fromRequireLease,", method(service, "saveTradeEvent"))
+        decision = (COMMON / "EaDecisionPersistence.mqh").read_text(encoding="utf-8-sig")
+        trade = (COMMON / "EaTradePersistence.mqh").read_text(encoding="utf-8-sig")
+        for period in ("M5", "M15", "H1"):
+            for source, action, lease, context in (
+                    (decision, "saveDecision", "true", "fromDecision"),
+                    (trade, "saveEntry", "true", "fromDecision"),
+                    (trade, "saveTradeEvent", "fromRequireLease", "fromTrade")):
+                call = " ".join(method(for_period(period, source), action).split())
+                self.assertIn(f'OwnershipGuard::beginOwned(fromHandle, "{period.lower()}_ea_runs", '
+                              f'fromRunId, {lease}, {context}.contextKey, fromFailure)', call)
 
     def test_restore_and_lease_mapping_across_periods(self):
         reader = (COMMON / "EaRecoveryReader.mqh").read_text(encoding="utf-8-sig")
@@ -103,11 +117,205 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 bar = "pending_stop_loss_bar_time"
             prefix = period.lower() + "_ea_"
             for name, table in (("loadSignalCounts", "decisions"), ("loadPendingRaw", "trades"),
-                                ("hasLease", "runs"), ("beginOwned", "runs"), ("beginClosedDealAudit", "runs")):
+                                ("hasLease", "runs"), ("beginClosedDealAudit", "runs")):
                 self.assertIn('"' + prefix + table + '"', method(service, name))
             self.assertIn('"' + bar + '"', method(service, "loadPendingRaw"))
-            self.assertIn("EaTransactionManager::begin(", method(service, "begin"))
+            if period == "H1":
+                self.assertIn("EaTransactionManager::begin(", method(service, "begin"))
+                self.assertIn("EaRunPersistence<H1EaDbProfile, H1EaRunEntity,", service)
+            else:
+                self.assertIn("EaRunPersistence<Profile, RunEntity,", service)
+            guard = ("EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>"
+                     if period == "H1" else
+                     "EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >")
+            self.assertIn(guard + "::beginClosedDealAudit", method(service, "beginClosedDealAudit"))
+            for member, action in (("run", "acquireRun"), ("run", "heartbeat"), ("run", "finishRun"),
+                                   ("decision", "saveDecision"), ("trade", "saveEntry"), ("trade", "saveTradeEvent")):
+                self.assertIn(f"{guard} > {member}Persistence;", service)
+                delegate = method(service, action)
+                self.assertIn(f"this.{member}Persistence.{action}(this.getHandle(),", delegate)
+                self.assertIn("return this.fail(failure)", delegate)
+                self.assertIn('this.lastError = ""', delegate)
+            acquisition = method(service, "acquireRun")
+            self.assertLess(acquisition.index("this.fail(beginFailure)"), acquisition.index("this.fail(failure)"))
             self.assertIn("EaTransactionManager::complete(", method(service, "complete"))
+
+    def test_acquisition_publishes_run_only_after_commit(self):
+        source = (COMMON / "EaRunPersistence.mqh").read_text(encoding="utf-8-sig")
+        code = re.sub(r"(EaSql|Profile|OwnershipGuard|EaTransactionManager)::", "", method(source, "acquireRun"))
+        code = re.sub(r", (fromFailure|fromBeginFailure|activeCount|candidate)(?=[,)])", r", ref \1", code)
+        fixture = r"""
+using System;
+public class Fixture {
+    struct RunEntity {
+        public long id;
+        public string sessionUid,runUid,configHash,configText,analysisInputHash,analysisInputText,contextKey;
+    }
+    string mode,steps;
+    bool isHash(string value){return value=="ok";}
+    string hash(string value){return value;}
+    string runs(){return "runs";}
+    long TimeLocal(){return 100;}
+    bool begin(int handle,ref string reason){
+        steps+="B";
+        if(mode!="begin")return true;
+        reason="TRANSACTION_BEGIN_FAILED";return false;
+    }
+    bool countActive(int handle,string table,string key,long now,ref long count){
+        steps+="Q";count=mode=="busy"?1:0;
+        return mode!="read" && handle==7 && table=="runs" && key=="ctx" && now==100;
+    }
+    bool insertRun(int handle,string table,ref RunEntity row,long now){
+        steps+="I";row.id=42;return mode!="insert";
+    }
+    void rollback(int handle){steps+="R";}
+    bool complete(int handle,bool ok,string reason,ref string failure){
+        if(ok && mode!="commit"){steps+="C";return true;}
+        rollback(handle);failure=reason;return false;
+    }
+    bool acquire(int fromHandle,ref RunEntity fromRun,ref string fromFailure,ref string fromBeginFailure){
+""" + code + r"""
+    }
+    void check(string scenario,string trace,string expected){
+        mode=scenario;steps="";
+        RunEntity row=new RunEntity {id=mode=="owned"?1:0,sessionUid="",runUid="ok",contextKey="ctx",
+            configHash="ok",configText=mode=="hash"?"changed":"ok",analysisInputHash="ok",analysisInputText="ok"};
+        long original=row.id;
+        string failure="",detail="stale";
+        bool ok=acquire(7,ref row,ref failure,ref detail);
+        if(ok!=(mode=="success") || row.id!=(ok?42:original) || steps!=trace || failure!=expected ||
+           detail!=(mode=="begin"?"TRANSACTION_BEGIN_FAILED":""))throw new Exception(mode+" "+steps+" "+failure);
+    }
+    public string Run(){
+        check("hash","","RUN_HASH_INVALID");
+        check("owned","","RUN_ALREADY_ACQUIRED_OR_BEGIN_FAILED");
+        check("begin","B","RUN_ALREADY_ACQUIRED_OR_BEGIN_FAILED");
+        check("read","BQR","RUN_CONTEXT_READ_FAILED");
+        check("busy","BQR","RUN_CONTEXT_ALREADY_ACTIVE");
+        check("insert","BQIR","RUN_LEASE_ACQUIRE_FAILED");
+        check("commit","BQIR","RUN_LEASE_ACQUIRE_FAILED");
+        check("success","BQIC","");
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+
+    def test_run_heartbeat_and_finish_use_only_the_current_running_row(self):
+        source = (COMMON / "EaRunPersistence.mqh").read_text(encoding="utf-8-sig")
+        heartbeat = method(source, "heartbeat")
+        self.assertIn('"SELECT changes()", changed) && changed == 1', heartbeat)
+        self.assertLess(heartbeat.index("EaTransactionManager::complete("), heartbeat.index("fromRun.heartbeatAt ="))
+        self.assertIn('fromStatus != "STOPPED" && fromStatus != "FAILED"', method(source, "finishRun"))
+
+        def query(action, table):
+            sql = method(source, action).split("string sql =", 1)[1].split(";", 1)[0]
+            for token, value in (("Profile::runs()", table), ("IntegerToString((long)fromNow)", ":now"),
+                                 ("IntegerToString((long)fromNow + 60)", "(:now + 60)"),
+                                 ("IntegerToString(fromRun.id)", ":id"), ("IntegerToString(fromRunId)", ":id"),
+                                 ("EaSql::text(fromStatus)", ":status"), ("IntegerToString(now)", ":now"),
+                                 ("EaSql::text(fromError)", ":error")):
+                sql = sql.replace(token, json.dumps(value))
+            return literal_sql(sql)
+
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        for period in ("M5", "M15", "H1"):
+            table = literal_sql(for_period(period, "Profile::runs()"))
+            self.assertEqual(table, period.lower() + "_ea_runs")
+            update = query("heartbeat", table)
+            finish = query("finishRun", table)
+            db.executescript(f"""
+                CREATE TABLE {table}(id, status, heartbeat_at, lease_expires_at, ended_at, error_text);
+                INSERT INTO {table} VALUES (1,'RUNNING',40,100,0,''),(2,'RUNNING',41,101,0,'');
+            """)
+            self.assertEqual(db.execute(update, dict(id=1, now=100)).rowcount, 0)
+            self.assertEqual(db.execute(update, dict(id=2, now=100)).rowcount, 1)
+            self.assertEqual(db.execute(finish, dict(id=2, status="FAILED", now=102, error="init")).rowcount, 1)
+            self.assertEqual(db.execute(update, dict(id=2, now=103)).rowcount, 0)
+            self.assertEqual(db.execute(finish, dict(id=2, status="STOPPED", now=103, error="")).rowcount, 0)
+            self.assertEqual(db.execute(f"SELECT * FROM {table} ORDER BY id").fetchall(),
+                             [(1, "RUNNING", 40, 100, 0, ""), (2, "FAILED", 100, 160, 102, "init")])
+
+    def test_decision_reuse_and_rollback(self):
+        source = (COMMON / "EaDecisionPersistence.mqh").read_text(encoding="utf-8-sig")
+        code = method(source, "saveDecision")
+        code = re.sub(r"(EaSql|Profile|OwnershipGuard|DecisionDao|EaTransactionManager)::", "", code)
+        code = code.replace("DecisionEntity existing;", "DecisionEntity existing = new DecisionEntity();")
+        code = re.sub(r", (fromFailure|existing|found|candidate)(?=[,)])", r", ref \1", code)
+        code = code.replace("matchesSnapshot(existing, ref candidate)", "matchesSnapshot(existing, candidate)")
+        self.assertIn('Profile::barTimeColumn()', method(source, "loadDecision"))
+        for period in ("M5", "M15", "H1"):
+            if period == "H1":
+                service = (ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh").read_text(encoding="utf-8-sig")
+                dao = (ROOT / "Include/Mstng/Database/Dao/H1Ea/H1EaDecisionDao.mqh").read_text(encoding="utf-8-sig")
+                bar = "h1BarTime"
+            else:
+                service = configured(period, "PersistenceService")
+                dao = configured(period, "DecisionDao")
+                bar = "barTime"
+            self.assertIn(f"fromRunId, fromDecision.{bar}, fromDecision, failure", method(service, "saveDecision"))
+            self.assertIn("this.decisionPersistence.loadDecision(", method(service, "loadDecision"))
+            if period == "M15":  # Same DAO and entity fields as M5.
+                continue
+            fixture = r"""
+using System;
+public class Fixture {
+    struct DecisionEntity {
+        public long id,runId;
+        public string decision,contextKey,snapshotHash,analysisSnapshotText,d1Ema200Direction;
+    }
+    string mode,trace;
+    string runs(){return "runs";}
+    bool isHash(string hash){return hash=="valid";}
+    bool beginOwned(int handle,string table,long run,bool lease,string key,ref string failure){
+        trace+="B";
+        if(mode=="lease"){failure="lost";return false;}
+        return handle==7 && table=="runs" && run==2 && lease && key=="ctx";
+    }
+    bool loadDecision(int handle,string key,long bar,ref DecisionEntity row,ref bool found){
+        trace+="L";
+        found=mode=="reuse" || mode=="hash" || mode=="text" || mode=="d1";
+        row=new DecisionEntity {id=1,runId=1,snapshotHash=mode=="hash"?"other":"valid",
+            analysisSnapshotText=mode=="text"?"other":"snapshot",d1Ema200Direction=mode=="d1"?"SELL":"BUY"};
+        return mode!="read" && key=="ctx" && bar==300;
+    }
+    bool matchesSnapshot(DecisionEntity fromExisting,DecisionEntity fromCandidate){
+""" + method(dao, "matchesSnapshot") + r"""
+    }
+    bool insert(int handle,ref DecisionEntity row){trace+="I";row.id=3;return mode!="insert";}
+    bool complete(int handle,bool ok,string reason,ref string failure){
+        if(ok && mode!="commit"){trace+="C";return true;}
+        trace+="R";failure=reason;return false;
+    }
+    bool save(int fromHandle,long fromRunId,long fromBar,ref DecisionEntity fromDecision,ref string fromFailure){
+""" + code + r"""
+    }
+    void check(string scenario,string expected,long id,long run,string reason){
+        mode=scenario;trace="";
+        DecisionEntity row=new DecisionEntity {decision=mode=="entry"?"BUY":"SKIP",contextKey="ctx",
+            snapshotHash=mode=="invalid"?"":"valid",analysisSnapshotText="snapshot",d1Ema200Direction="BUY"};
+        string error="";
+        bool ok=save(7,2,300,ref row,ref error);
+        if(ok!=(id>0) || row.id!=id || row.runId!=run || error!=reason || trace!=expected)
+            throw new Exception(mode+" "+trace+" "+error);
+    }
+    public string Run(bool h1){
+        const string failed="DECISION_SAVE_FAILED";
+        check("invalid","",0,0,"DECISION_HASH_INVALID");
+        check("entry","",0,0,"ENTRY_REQUIRES_ATOMIC_TRADE");
+        check("lease","B",0,0,"lost");
+        foreach(string test in new[]{"read","hash","text"})check(test,"BLR",0,0,failed);
+        foreach(string test in new[]{"insert","commit"})check(test,"BLIR",0,0,failed);
+        check("new","BLIC",3,2,"");
+        check("reuse","BLC",1,1,"");
+        if(h1)check("d1","BLR",0,0,failed);
+        return "PASS";
+    }
+}
+"""
+            flag = "$true" if period == "H1" else "$false"
+            self.assertIn("PASS", run_csharp(fixture, f"(New-Object Fixture).Run({flag})"))
 
     def test_event_write_guards_and_publication_order(self):
         writer = (COMMON / "EaTradeEventWriter.mqh").read_text(encoding="utf-8-sig")
@@ -118,13 +326,150 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                       'previous.status == "CLOSED" && fromTrade.status != "CLOSED"'):
             self.assertIn(token, prepare)
         self.assertLess(prepare.index("fromEvent = existingEvent;"), prepare.index("TradeDao::update("))
-        for path in (COMMON / "EaPersistenceService.mqh", ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh"):
-            save = method(path.read_text(encoding="utf-8-sig"), "saveTradeEvent")
-            steps = ["::permits(", "this.beginOwned(", "this.resolveRecoveryUid(", "::prepare(",
-                     "if (success && insert)", "this.insertEvent(event)", "this.complete(success,",
-                     "fromTrade = trade;", "fromEvent = event;"]
-            offsets = [save.index(step) for step in steps]
-            self.assertEqual(offsets, sorted(offsets))
+        shared = (COMMON / "EaTradePersistence.mqh").read_text(encoding="utf-8-sig")
+        save = method(shared, "saveTradeEvent")
+        steps = ["::permits(", "OwnershipGuard::beginOwned(", "this.resolveRecoveryUid(", "::prepare(",
+                 "if (success && insert)", "this.insertEvent(fromHandle, event)", "::complete(fromHandle, success,",
+                 "fromTrade = trade;", "fromEvent = event;"]
+        offsets = [save.index(step) for step in steps]
+        self.assertEqual(offsets, sorted(offsets))
+
+    def test_trade_transactions_publish_only_committed_copies(self):
+        shared = (COMMON / "EaTradePersistence.mqh").read_text(encoding="utf-8-sig")
+        writer = (COMMON / "EaTradeEventWriter.mqh").read_text(encoding="utf-8-sig")
+
+        def adapt(name):
+            code = re.sub(r"(EaEntryWriter|EaTradeEventWriter)<[^>]+>::", "", method(shared, name))
+            code = re.sub(r"(EaSql|Profile|OwnershipGuard|EaTransactionManager)::", "", code)
+            code = re.sub(r"\bevent\b", "evt", code)
+            code = code.replace("this.resolveRecoveryUid(trade,", "this.resolveRecoveryUid(ref trade,")
+            return re.sub(r", (fromFailure|decision|trade|evt|insert)(?=[,)])", r", ref \1", code)
+
+        fixture = r"""
+using System;
+public class Fixture {
+    struct DecisionEntity { public long id; public string snapshotHash,contextKey,decision; }
+    struct TradeEntity { public long id; public string status,contextKey,side; }
+    struct EventEntity { public long id; public string eventType,eventUid; }
+    string mode,trace;
+    bool isHash(string hash){return hash=="ok";}
+    string runs(){return "runs";}
+    bool beginOwned(int handle,string table,long run,bool lease,string key,ref string failure){
+        trace+=lease?"B":"A";
+        if(mode=="lost"){failure="lost";return false;}
+        return handle==7 && table=="runs" && key=="ctx" && run==2;
+    }
+    bool permits(string fromType,bool fromRequireLease,bool fromReplayQueuedRequest){
+""" + method(writer, "permits") + r"""
+    }
+    bool prepare(int handle,long run,ref DecisionEntity row,ref TradeEntity trade,ref EventEntity evt){
+        trace+="P";row.id=1;trade.id=2;evt.eventUid="request";return mode!="prepare";
+    }
+    bool prepare(int handle,long run,string key,ref TradeEntity trade,ref EventEntity evt,ref bool insert){
+        trace+="P";trade.id=2;insert=mode!="duplicate";
+        if(!insert)evt.id=4;
+        return mode!="prepare";
+    }
+    bool resolveRecoveryUid(ref TradeEntity trade,ref EventEntity evt){
+        trace+="U";evt.eventUid="uid"+trade.id;return mode!="uid";
+    }
+    bool insertEvent(int handle,ref EventEntity evt){trace+="I";evt.id=3;return mode!="insert";}
+    bool complete(int handle,bool ok,string reason,ref string failure){
+        if(ok && mode!="commit"){trace+="C";return true;}
+        trace+="R";failure=reason;return false;
+    }
+    bool entry(int fromHandle,long fromRunId,ref DecisionEntity fromDecision,ref TradeEntity fromTrade,
+               ref EventEntity fromEvent,ref string fromFailure){
+""" + adapt("saveEntry") + r"""
+    }
+    bool save(int fromHandle,long fromRunId,ref TradeEntity fromTrade,ref EventEntity fromEvent,
+              bool fromRequireLease,bool fromReplayQueuedRequest,ref string fromFailure){
+""" + adapt("saveTradeEvent") + r"""
+    }
+    void check(string scenario,string type,string expected,string reason,bool lease=true,bool replay=false){
+        mode=scenario;trace="";
+        bool opening=type=="";
+        DecisionEntity row=new DecisionEntity {snapshotHash=mode=="hash"?"":"ok",contextKey="ctx",decision="BUY"};
+        long original=opening || mode=="new"?0:2;
+        TradeEntity trade=new TradeEntity {id=original,status="OPEN_PENDING",contextKey="ctx",side=mode=="side"?"SELL":"BUY"};
+        EventEntity evt=new EventEntity {eventType=opening?"ENTRY_REQUEST":type,eventUid="old"};
+        string error="";
+        bool ok=opening?entry(7,2,ref row,ref trade,ref evt,ref error):save(7,2,ref trade,ref evt,lease,replay,ref error);
+        if(ok!=(reason=="") || reason!=error || trace!=expected || row.id!=(ok && opening?1:0)
+           || trade.id!=(ok?2:original) || evt.id!=(ok?(mode=="duplicate"?4:3):0)
+           || evt.eventUid!=(ok?(opening?"request":"uid2"):"old"))throw new Exception(mode+" "+trace+" "+error);
+    }
+    public string Run(){
+        const string entryFailed="ENTRY_ATOMIC_SAVE_FAILED",eventFailed="TRADE_EVENT_ATOMIC_SAVE_FAILED";
+        check("hash","","","DECISION_HASH_INVALID");
+        check("side","","","ENTRY_SNAPSHOT_INVALID");
+        check("lost","","B","lost");
+        check("prepare","","BPR",entryFailed);
+        check("insert","","BPIR",entryFailed);
+        check("commit","","BPIR",entryFailed);
+        check("success","","BPIC","");
+        check("denied","ENTRY_REQUEST","","REQUEST_REQUIRES_LEASE",false,true);
+        check("denied","EXIT_REQUEST","","REQUEST_REQUIRES_LEASE",false);
+        check("replay","EXIT_REQUEST","AUPUIC","",false,true);
+        check("lost","RECOVERY","B","lost");
+        check("uid","RECOVERY","BUR","RECOVERY_UID_RESOLUTION_FAILED");
+        check("new","RECOVERY","BPUIC","");
+        check("prepare","RECOVERY","BUPR",eventFailed);
+        check("insert","RECOVERY","BUPUIR",eventFailed);
+        check("commit","RECOVERY","BUPUIR",eventFailed);
+        check("duplicate","RECOVERY","BUPC","");
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+
+    def test_connection_settings_preserve_schema_gate_and_verify_readback(self):
+        for period in ("M5", "M15"):
+            code = method(configured(period, "DatabaseContext"), "open")
+            settings = code.index("EaDatabaseSettings::apply(this.getHandle(), 5000)")
+            self.assertLess(code.index("this.validateSchema()"), settings)
+            self.assertLess(settings, code.index("this.createSchema()"))
+        shared = (COMMON / "EaDatabaseSettings.mqh").read_text(encoding="utf-8-sig")
+        code = method(shared, "apply").replace("EaSql::", "")
+        for name in ("foreignKeys", "timeout", "journalMode"):
+            code = code.replace(", " + name + ")", ", ref " + name + ")")
+        source = r"""
+using System;
+public class Fixture {
+    int step,fail,timeoutMs;
+    string IntegerToString(int value){return value.ToString();}
+    bool check(string sql){
+        string[] expected={"PRAGMA foreign_keys=ON","PRAGMA busy_timeout="+timeoutMs,"PRAGMA journal_mode=WAL",
+                           "PRAGMA foreign_keys","PRAGMA busy_timeout","PRAGMA journal_mode"};
+        if(sql!=expected[step])throw new Exception(sql);
+        return ++step!=fail;
+    }
+    bool execute(int handle,string sql){return check(sql);}
+    bool scalar(int handle,string sql,ref long value){
+        value=step==3?1:timeoutMs;
+        if(step==3 && fail==7 || step==4 && fail==8)value++;
+        return check(sql);
+    }
+    bool readText(int handle,string sql,ref string value){value=fail==9?"delete":"wal";return check(sql);}
+    bool apply(int fromHandle,int fromBusyTimeoutMilliseconds){
+""" + code + r"""
+    }
+    public string Run(){
+        foreach(int timeout in new[]{0,250,5000}){
+            timeoutMs=timeout;
+            for(fail=0;fail<=9;fail++){
+                step=0;
+                if(apply(7,timeout)!=(fail==0)||step!=(fail>0&&fail<=6?fail:6))throw new Exception("settings "+fail);
+            }
+        }
+        step=0;
+        if(apply(7,-1)||step!=0)throw new Exception("negative timeout");
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_v1_schema_and_strict_sqlite_comparison(self):
         for period, digest in SCHEMA_HASH.items():
@@ -144,6 +489,41 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 self.assertEqual({row[0] for row in actual},
                                  {sql.replace("IF NOT EXISTS ", "").replace(";", "") for sql in statements})
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+
+    def test_decision_reader_releases_request_and_distinguishes_absence_from_failure(self):
+        reader = (COMMON / "EaDecisionReader.mqh").read_text(encoding="utf-8-sig")
+        code = method(reader, "load").replace("DecisionDao::", "").replace("Profile::", "")
+        source = r"""
+using System;
+public class Fixture {
+    const int INVALID_HANDLE=-1,ERR_DATABASE_NO_MORE_DATA=42;
+    int mode,finalized;
+    string selectColumns(){return "id,decision";}
+    string decisions(){return "decisions";}
+    int DatabasePrepare(int handle,string sql){
+        if(handle!=7 || sql!="SELECT id,decision FROM decisions WHERE id=1 LIMIT 1")throw new Exception(sql);
+        return mode==0?INVALID_HANDLE:8;
+    }
+    void ResetLastError(){}
+    int GetLastError(){return mode==1?ERR_DATABASE_NO_MORE_DATA:99;}
+    bool DatabaseRead(int request){return mode>=3;}
+    bool read(int request,object row){return mode==4;}
+    void DatabaseFinalize(int request){if(request!=8)throw new Exception("handle");finalized++;}
+    bool load(int fromHandle,string fromWhere,object fromEntity,ref bool fromFound){
+""" + code + r"""
+    }
+    public string Run(){
+        for(mode=0;mode<=4;mode++){
+            bool found=true;finalized=0;
+            bool ok=load(7,"id=1",new object(),ref found);
+            if(ok!=(mode==1||mode==4)||found!=(mode==4)||finalized!=(mode==0?0:1))
+                throw new Exception("query path "+mode);
+        }
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_decision_column_order_and_null_defaults(self):
         shared = (COMMON / "EaDecisionFields.mqh").read_text(encoding="utf-8-sig")
@@ -230,7 +610,9 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 else:
                     service = configured(period, "PersistenceService")
                     self.assertIn(f'"{period}" + "_EA_PENDING_RAW_V1"', method(service, "loadPendingRaw"))
-                self.assertIn(f'"{period}", fromTrade, fromEvent', method(service, "resolveRecoveryUid"))
+                shared = for_period(period, (COMMON / "EaTradePersistence.mqh").read_text(encoding="utf-8-sig"))
+                self.assertIn(f'"{period}", fromTrade, fromEvent', method(shared, "resolveRecoveryUid"))
+                self.assertIn(f'"{prefix}trade_events", fromEvent', method(shared, "insertEvent"))
                 for suffix in ("_EA_RECOVERY_SNAPSHOT_V1", "_EA_RECOVERY_V1|"):
                     self.assertIn(f'fromLabel + "{suffix}"', method(writer, "resolveRecoveryUid"))
                 args = method(service, "loadCrossBlockedBar")

@@ -73,6 +73,21 @@ public:
     }
 
     /**
+     * 一件の文字列を取得する。
+     */
+    static bool readText(const int fromHandle, const string fromSql, string &fromText) {
+        int request = DatabasePrepare(fromHandle, fromSql);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool success = DatabaseRead(request) && DatabaseColumnText(request, 0, fromText);
+        DatabaseFinalize(request);
+
+        return success;
+    }
+
+    /**
      * 任意件数のSQLを実行する。
      */
     static bool execute(const int fromHandle, const string fromSql) {

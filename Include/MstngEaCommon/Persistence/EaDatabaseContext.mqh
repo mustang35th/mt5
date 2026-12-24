@@ -8,6 +8,7 @@
 #define MSTNGEACOMMON_PERSISTENCE_EADATABASECONTEXT_MQH
 
 #include <Mstng\Database\SqliteDatabase.mqh>
+#include <MstngEaCommon\Persistence\EaDatabaseSettings.mqh>
 #include <MstngEaCommon\Persistence\EaDecisionDao.mqh>
 #include <MstngEaCommon\Persistence\EaRunDao.mqh>
 #include <MstngEaCommon\Persistence\EaSql.mqh>
@@ -63,20 +64,7 @@ public:
             return false;
         }
 
-        if (!EaSql::execute(this.getHandle(), "PRAGMA foreign_keys=ON")
-                || !EaSql::execute(this.getHandle(), "PRAGMA busy_timeout=5000")
-                || !EaSql::execute(this.getHandle(), "PRAGMA journal_mode=WAL")) {
-            this.close();
-            return false;
-        }
-
-        long foreignKeys = 0;
-        long timeout = 0;
-        string journalMode = "";
-        if (!EaSql::scalar(this.getHandle(), "PRAGMA foreign_keys", foreignKeys)
-                || !EaSql::scalar(this.getHandle(), "PRAGMA busy_timeout", timeout)
-                || !this.readText("PRAGMA journal_mode", journalMode)
-                || foreignKeys != 1 || timeout != 5000 || journalMode != "wal"
+        if (!EaDatabaseSettings::apply(this.getHandle(), 5000)
                 || (emptyDatabase && !this.createSchema())) {
             this.close();
             return false;
@@ -157,21 +145,6 @@ private:
     }
 
     /**
-     * 一件の文字列を取得する。
-     */
-    bool readText(const string fromSql, string &fromText) {
-        int request = DatabasePrepare(this.getHandle(), fromSql);
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool success = DatabaseRead(request) && DatabaseColumnText(request, 0, fromText);
-        DatabaseFinalize(request);
-
-        return success;
-    }
-
-    /**
      * 同じversion番号でも列・制約・索引の欠落や追加を拒否する。
      */
     bool validateSchema() {
@@ -193,7 +166,7 @@ private:
 
             string name = StringSubstr(expected, nameStart, nameEnd - nameStart);
             string actual = "";
-            if (!this.readText("SELECT sql FROM sqlite_schema WHERE name="
+            if (!EaSql::readText(this.getHandle(), "SELECT sql FROM sqlite_schema WHERE name="
                     + EaSql::text(name), actual)) {
                 return false;
             }

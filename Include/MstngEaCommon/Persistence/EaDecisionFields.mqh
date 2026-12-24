@@ -10,12 +10,41 @@
 #include <MstngEaCommon\Persistence\EaSql.mqh>
 
 /**
- * M5・M15・H1のDecisionに共通する先頭23列の並びとNULL変換を管理する。
+ * M5・M15・H1のDecisionに共通する初期値・先頭23列の並びとNULL変換を管理する。
  * 列23以降の形式とスナップショット検証は各DAOに残す。
  */
 template<typename DecisionEntity>
 class EaDecisionFields {
 public:
+    /**
+     * 時間足で名前が異なる基準時刻とH1専用の診断項目は各Entityで初期化する。
+     */
+    static void reset(DecisionEntity &fromEntity) {
+        fromEntity.id = 0;
+        fromEntity.runId = 0;
+        fromEntity.contextKey = "";
+        fromEntity.marketSignalKey = "";
+        fromEntity.snapshotHash = "";
+        fromEntity.evaluatedServerTime = 0;
+        fromEntity.createdAt = 0;
+        fromEntity.signalReferenceTime = 0;
+        fromEntity.decision = "SKIP";
+        fromEntity.reasonCode = "";
+        fromEntity.signalSide = "";
+        fromEntity.isJudgeMatched = false;
+        fromEntity.signalCount = 0;
+        fromEntity.entryCount = 1;
+        fromEntity.isEntryEvaluated = false;
+        fromEntity.isStrategyEntry = false;
+        fromEntity.isSignalConsumed = false;
+        fromEntity.spreadPips = EMPTY_VALUE;
+        fromEntity.requestedVolume = EMPTY_VALUE;
+        fromEntity.initialStopLoss = 0.0;
+        fromEntity.initialRiskPips = 0.0;
+        fromEntity.maxInitialRiskPips = 0.0;
+        fromEntity.analysisSnapshotText = "";
+    }
+
     /**
      * INSERTの先頭23列。基準足の列名は各DAOの固定値を使う。
      */
