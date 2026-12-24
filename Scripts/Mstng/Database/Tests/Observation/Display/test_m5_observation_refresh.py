@@ -350,10 +350,12 @@ public class M5ObservationCorrectionMarkerReader {
  public static int checks;
  public int rowCount,closes,invalidations;public long appliedStart,appliedEnd;public bool kept;
  public void close(){closes++;}
- public void apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
+ public int result=1;
+ public int apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
                    long start,long end,bool retained){
   checks++;rowCount=rows.Length;appliedStart=start;appliedEnd=end;kept=retained;
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
+  return result;
  }
  public void invalidate(){invalidations++;}
 }
@@ -539,10 +541,10 @@ public class Fixture {
         def correction_body(name):
             return method(updater, name).replace('M5ObservationCorrectionPlan plan;', 'var plan=new M5ObservationCorrectionPlan();')
 
-        fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
+        fixture += ('class M5ObservationCorrectionUpdater {const int M5_MARKER_READ_UNCHANGED=1;static ulong GetMicrosecondCount(){return 0;}'
                     'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,M5ObservationCorrectionPlan fromPlan){'
                     + correction_body('resolveCorrectionPlan') + '}'
-                    'static void applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
+                    'static bool applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
                     + correction_body('applyPlan') + '}'
                     'public static bool applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
@@ -723,6 +725,21 @@ public class Fixture {
    Check(records[i].barTime==time && records[i].id==expected,reason+" differs from full read at "+time);
   }
  }
+ public string RunH1ViewRanges(){
+  Util.tester=false;marketContext.timeFrame=PERIOD_H1;known=900000;bar=known;rangeStart=3000;rangeEnd=603000;
+  reader.data=new M5ObservationHistoryRecord[2020];
+  for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationHistoryRecord{id=i+1,barTime=300+i*300,runId=1};
+  reader.maxId=2020;update();ulong full=lastObservationFullRefreshTick;
+  now=full+60000;Scroll(2700,602700,1,1,"H1 stable overlap past 60 seconds");
+  now=full+298000;Scroll(3000,603000,1,1,"H1 previous range near deadline");
+  Check(lastObservationFullRefreshTick==full,"scroll does not slide H1 expiry");
+  now=full+299000;Scroll(2700,602700,2000,1,"H1 five minute reconciliation");
+  now+=60000;reader.version++;reader.data[20].id=6000;
+  Scroll(3000,603000,2000,1,"H1 external edit invalidates extended reuse");
+  now+=60000;reader.version++;reader.data[20].id=0;
+  Scroll(2700,602700,2000,1,"H1 removal invalidates extended reuse");
+  return "PASS H1 overlap";
+ }
  public string RunViewRanges(){
   Util.tester=false;known=900000;bar=known;rangeStart=3000;rangeEnd=603000;
   reader.data=new M5ObservationHistoryRecord[2020];
@@ -852,8 +869,14 @@ public class Fixture {
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd && drawer.panelChanges==1,"cached observations do not invalidate panel again");
   int corrections=M5ObservationCorrectionMarkerReader.checks;
-  for(int i=0;i<16;i++)Poll();
-  Check(draws==priorDraws+4,"correction checks still redraw");drawer.allowReuse=false;
+  for(int i=0;i<8;i++)Poll();
+  Check(draws==priorDraws,"two unchanged correction checks skip drawing");
+  correctionMarkers.result=2;
+  for(int i=0;i<4;i++)Poll();
+  Check(draws==priorDraws+1,"correction reload redraws");
+  correctionMarkers.result=0;
+  for(int i=0;i<4;i++)Poll();
+  Check(draws==priorDraws+2,"correction failure clears stale labels");drawer.allowReuse=false;
   Check(correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd,"retained corrections");
   Check(reader.reads==1 && drawer.invalidations==1 && M5ObservationCorrectionMarkerReader.checks==corrections+4,
    "only correction markers reload every minute while observations are unchanged");
@@ -968,7 +991,7 @@ public class Fixture {
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()
         fixture = with_read_paths(resolve_update_intervals(fixture))
-        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
+        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)

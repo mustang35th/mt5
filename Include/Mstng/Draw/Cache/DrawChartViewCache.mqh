@@ -70,6 +70,7 @@ public:
      */
     static void invalidate() {
         viewRevision++;
+        rangeRevision++;
         visibleRange.clear();
         integerCount = 0;
         doubleCount = 0;
@@ -92,6 +93,13 @@ public:
      */
     static long getViewRevision() {
         return viewRevision;
+    }
+
+    /**
+     * 表示足範囲の変更を判別する。上下FITだけの変更では進めない。
+     */
+    static long getRangeRevision() {
+        return rangeRevision;
     }
 
     /**
@@ -226,6 +234,9 @@ private:
     /** 画面変更または上下FITによる無効化の通し番号。 */
     static long viewRevision;
 
+    /** チャートの表示範囲または価格履歴の無効化番号。 */
+    static long rangeRevision;
+
     /** 通常チャートで表示設定を再利用する場合true。 */
     static bool reuseSize;
 
@@ -324,6 +335,7 @@ private:
 
 int DrawChartViewCache::depth = 0;
 long DrawChartViewCache::viewRevision = 0;
+long DrawChartViewCache::rangeRevision = 0;
 bool DrawChartViewCache::reuseSize = false;
 ulong DrawChartViewCache::sizeTick = 0;
 DrawVisibleRangeCache DrawChartViewCache::visibleRange;

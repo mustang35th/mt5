@@ -18,9 +18,17 @@ def summarize(lines, tolerance=50):
         if len(parts) != 5 or not parts[3].startswith("ZigZagElliot ("):
             continue
         message = parts[4]
+        if "M5_OBS_TIMING " in message:
+            counts["observationSamples"] += 1
+            for key, value in re.findall(r"\b(firstBarMs|markerCheckMs|dbMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
+                if float(value) >= 100:
+                    counts[key + "AtLeast100"] += 1
+            continue
         if "DRAW_SYNC " in message:
+            counts["syncWindows"] += 1
             reuse = re.search(r"DrawReuse\(([^)]*)\)", message)
             if reuse:
+                counts["reuseWindows"] += 1
                 counts.update({key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", reuse[1])})
             continue
         clock = CLOCK.fullmatch(parts[2])
@@ -42,6 +50,8 @@ def summarize(lines, tolerance=50):
                 shared.update((index, other))
     counts["peaks"] = len(peaks)
     counts["sharedPeaks"] = len(shared)
+    if peaks:
+        counts["sharedPeakPercent"] = round(100 * len(shared) / len(peaks), 2)
     if counts["frameChecks"]:
         counts["frameHitPercent"] = round(100 * counts["frameHits"] / counts["frameChecks"], 2)
     return counts

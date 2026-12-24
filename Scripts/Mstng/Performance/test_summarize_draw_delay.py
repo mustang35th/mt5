@@ -19,3 +19,17 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual(result["offscreenSkips"], 10)
         self.assertEqual(result["axisFinds"], 8)
         self.assertEqual(summarize(rows, 48)["sharedPeaks"], 0)
+
+    def test_observation_thresholds_and_missing_reuse_data(self):
+        header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
+        rows = [header + "M5_OBS_TIMING firstBarMs=100.0 markerCheckMs=99.9 drawMs=101.0 dbMs=0.0",
+                header + "DRAW_SYNC SyncPeak(api=ObjectFind us=100000)",
+                header + "DRAW_SYNC DrawReuse(frameChecks=0 frameHits=0)"]
+        result = summarize(rows)
+        self.assertEqual(result["syncWindows"], 2)
+        self.assertEqual(result["reuseWindows"], 1)
+        self.assertEqual(result["observationSamples"], 1)
+        self.assertEqual(result["firstBarMsAtLeast100"], 1)
+        self.assertEqual(result["drawMsAtLeast100"], 1)
+        self.assertEqual(result["markerCheckMsAtLeast100"], 0)
+        self.assertNotIn("frameHitPercent", result)

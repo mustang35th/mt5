@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_TIMER_MANAGER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_TIMER_MANAGER_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
@@ -33,9 +34,13 @@ public:
     string start(const bool fromTimerMode, const int fromAutoReturnSeconds,
             ElliotAnalysisSchedule &fromAnalysis, ElliotChartRedrawSchedule &fromRedraw) {
         this.batchingEnabled = false;
+        DrawSyncPolicy::setAnalysisSlot(-1);
         if (fromTimerMode) {
             fromAnalysis.reset(ZZE_TIMER_SECONDS);
-            fromAnalysis.setLiveSlot(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
+            string terminalPath = TerminalInfoString(TERMINAL_DATA_PATH);
+            long chartId = ChartID();
+            fromAnalysis.setLiveSlot(terminalPath, chartId);
+            DrawSyncPolicy::setAnalysisSlot(ElliotAnalysisSchedule::resolveLiveSlot(terminalPath, chartId));
             fromRedraw.reset(GetTickCount64());
             this.batchingEnabled = EventSetMillisecondTimer(ZZE_CHART_CHANGE_MS);
             if (!this.batchingEnabled && !EventSetTimer(fromAnalysis.getIntervalSeconds())) {

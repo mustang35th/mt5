@@ -35,10 +35,26 @@ public:
     }
 
     /**
-     * 画面内の行に対応する格納位置を返す。
+     * 同じ格納位置に複数の画面行が重なる場合、既存配列の半周先も照合する。
+     * 価格の再利用可否は行番号・描画世代・価格スケールで別途確認する。
      */
     int slotFor(const int fromRow) {
-        return fromRow % ArraySize(this.rowKeys);
+        int capacity = ArraySize(this.rowKeys);
+        int primary = fromRow % capacity;
+        if (this.rowKeys[primary] == fromRow) {
+            return primary;
+        }
+
+        int alternate = (primary + capacity / 2) % capacity;
+        if (this.rowKeys[alternate] == fromRow) {
+            return alternate;
+        }
+
+        if (this.rowKeys[primary] >= 0 && this.rowGenerations[primary] == this.rowGeneration) {
+            return alternate;
+        }
+
+        return primary;
     }
 
     /**

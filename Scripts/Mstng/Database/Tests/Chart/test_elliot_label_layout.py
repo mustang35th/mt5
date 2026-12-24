@@ -482,7 +482,7 @@ public class Fixture : Chart {
   Check(timing.labelCache.rounding==1 && timing.labelCache.sample==4 && timing.labelCache.scaleHits==2,"rounding fallback");
   cache.height=1024;axisStep=0.001;cache.points.prices[1]=0.176;cache.begin();inverse=0;
   foreach(int row in new[]{0,512,0,250})cache.offsetPrice(-1,10,row,0,out value);
-  Check(inverse==4,"slot collisions cannot qualify two rows as three samples");
+  Check(inverse==3,"collision keeps both rows and the repeated hit is not a third sample");
   cache.height=400;axisStep=0.0005;cache.points.prices[1]=1.0;
   for(int mode=0;mode<3;mode++){
    cache.points.failRead=mode==0;cache.begin();inverse=0;
@@ -570,15 +570,23 @@ public class Fixture : Chart {
   Check(cache.offsetPrice(-1,5,50,10,out value) && value==60 && inverse==1,"initial row");
   Check(cache.offsetPrice(-1,700,72,-12,out value) && value==60 && inverse==1,"same row at different x and offset");
   Check(cache.offsetPrice(-1,7,572,0,out value) && value==572 && inverse==2,"row collision");
-  Check(cache.offsetPrice(-1,7,60,0,out value) && value==60 && inverse==3,"replaced row");
-  Check(!cache.offsetPrice(-1,-1,60,0,out value) && !cache.offsetPrice(-1,1000,60,0,out value) && inverse==3,"outside x");
+  Check(cache.offsetPrice(-1,7,60,0,out value) && value==60 && inverse==2,"collision retains primary row");
+  for(int i=0;i<100;i++){
+   int row=60+(i%2)*512;
+   Check(cache.offsetPrice(-1,7,row,0,out value) && value==row && inverse==2,"alternating rows stay cached");
+  }
+  Check(!cache.offsetPrice(-1,-1,60,0,out value) && !cache.offsetPrice(-1,1000,60,0,out value) && inverse==2,"outside x");
   Check(cache.skips==2 && !cache.hasConversionFailure(),"both edges keep frame eligible");
-  Check(cache.offsetPrice(-1,50,-1,0,out value) && cache.offsetPrice(-1,20,-1,0,out value) && inverse==5,"outside y");
+  Check(cache.offsetPrice(-1,50,-1,0,out value) && cache.offsetPrice(-1,20,-1,0,out value) && inverse==4,"outside y");
   cache.begin();failInverse=true;
-  Check(!cache.offsetPrice(-1,2,60,0,out value) && inverse==6 && cache.hasConversionFailure(),"no stale rows or failed conversion");
+  Check(!cache.offsetPrice(-1,2,60,0,out value) && inverse==5 && cache.hasConversionFailure(),"no stale rows or failed conversion");
   failInverse=false;subwindow=1;
-  Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==7,"subwindow price not shared");
-  subwindow=0;Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==8,"main retry");
+  Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==6,"subwindow price not shared");
+  subwindow=0;Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==7,"main retry");
+  cache.begin();inverse=0;
+  foreach(int row in new[]{60,316,572,60,316,572}){
+   Check(cache.offsetPrice(-1,7,row,0,out value) && value==row,"three-way collision must not return another row");
+  }
   cache.begin();inverse=0;clampVertical=true;
   Check(DrawPrice(10,520,1,12,0,context)==518 && DrawPrice(20,520,1,12,2,context)==500
     && inverse==1,"shared price must be clamped independently for each timeframe");

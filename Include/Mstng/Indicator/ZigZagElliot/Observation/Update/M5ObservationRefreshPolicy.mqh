@@ -43,6 +43,9 @@ struct M5ObservationRefresh {
     /** 表示範囲の終了時刻（含まない）。 */
     datetime endTime;
 
+    /** 表示範囲の移動時にH1の重複区間を照合する場合true。 */
+    bool h1Display;
+
     /** 表示枠を上限までに制限した場合true。 */
     bool limited;
 
@@ -210,8 +213,8 @@ public:
         }
 
         datetime reusableEnd = 0;
-        if (fromViewChanged && fromRefresh.rangeInvalidated) {
-            reusableEnd = fromState.getReusableEnd(fromRefresh.nowTick);
+        if (fromRefresh.rangeInvalidated && (fromViewChanged || fromRefresh.h1Display)) {
+            reusableEnd = fromState.getReusableEnd(fromRefresh.nowTick, fromRefresh.h1Display);
         } else if (!fromViewChanged) {
             reusableEnd = fromState.getStablePrefixEnd(fromRefresh.nowTick, fromRefresh.knownTime);
         }

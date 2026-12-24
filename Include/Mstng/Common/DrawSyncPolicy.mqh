@@ -21,12 +21,31 @@ public:
     }
 
     /**
-     * 3秒に1回の時間軸の担当枠を、保存マーカーの巡回を休む枠と揃える。
+     * 通常版の分析と同じ端末・チャート別の担当秒を受け取る。単独表示は未指定のまま使う。
+     */
+    static void setAnalysisSlot(const int fromSlot) {
+        analysisSlot = fromSlot;
+    }
+
+    /**
+     * 通常版は分析の翌秒を時間軸に割り当てる。単独表示では従来の3秒周期を使う。
      */
     static bool isAxisSlot(const ulong fromNow, const long fromChartId) {
+        if (analysisSlot >= 0) {
+            return (fromNow / 1000) % 5 == (ulong)(analysisSlot + 1) % 5;
+        }
+
         const ulong slots = 3;
 
         return (fromNow / 1000) % slots == (ulong)fromChartId % slots;
+    }
+
+    /**
+     * 波動分析と時間軸確認の担当秒では、保存マーカーの定期確認を後に回す。
+     */
+    static bool skipMarkerSlot(const ulong fromNow, const long fromChartId) {
+        return (analysisSlot >= 0 && (fromNow / 1000) % 5 == (ulong)analysisSlot)
+            || isAxisSlot(fromNow, fromChartId);
     }
 
     /**
@@ -39,8 +58,24 @@ public:
 
         ulong elapsed = fromNow - fromPrevious;
 
-        return elapsed >= 5000 || (elapsed >= 3000 && isAxisSlot(fromNow, fromChartId));
+        if (elapsed < 3000) {
+            return false;
+        }
+
+        if (elapsed >= 5000 || isAxisSlot(fromNow, fromChartId)) {
+            return true;
+        }
+
+        // 初回や操作直後の確認が担当秒の直前なら、一度だけ中間の枠を使い次回から担当秒に揃える。
+        return analysisSlot >= 0 && !isAxisSlot(fromPrevious, fromChartId)
+            && (fromNow / 1000) % 5 == (ulong)(analysisSlot + 3) % 5;
     }
+
+private:
+    /** 通常版の5秒周期の分析枠。未指定は-1。 */
+    static int analysisSlot;
 };
+
+int DrawSyncPolicy::analysisSlot = -1;
 
 #endif // MSTNG_DRAW_SYNC_POLICY_MQH

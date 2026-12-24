@@ -50,10 +50,10 @@ public:
             return false;
         }
 
-        applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
+        bool redrawRequired = applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
 
-        return true;
+        return redrawRequired;
     }
 
     /**
@@ -87,13 +87,14 @@ private:
     /**
      * 選択した配列を計測対象に含めて一度だけ照合する。
      */
-    static void applyPlan(const M5ObservationReadSource &fromSource, const M5ObservationCorrectionPlan &fromPlan,
+    static bool applyPlan(const M5ObservationReadSource &fromSource, const M5ObservationCorrectionPlan &fromPlan,
             M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
             M5ObservationUpdateTiming &fromTiming) {
         fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
-        fromMarkers.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
+
+        return fromMarkers.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
             fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, fromPlan.startTime, fromPlan.endTime,
-            fromPlan.retained);
+            fromPlan.retained) != M5_MARKER_READ_UNCHANGED;
     }
 };
 

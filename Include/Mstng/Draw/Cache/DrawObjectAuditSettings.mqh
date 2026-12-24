@@ -37,6 +37,9 @@ const int drawAuditMarkerChecks = 8;
 /** 重い巡回の直後に次の照会を控える時間（ミリ秒）。 */
 const ulong drawAuditSlowPauseMs = 5000;
 
+/** 予算超過後に照会件数を抑える期間（ミリ秒）。 */
+const ulong drawAuditRecoveryMs = 20000;
+
 /** 過負荷時に過去の目印を再確認する間隔（ミリ秒）。 */
 const ulong drawAuditSlowHistoryMs = 60000;
 

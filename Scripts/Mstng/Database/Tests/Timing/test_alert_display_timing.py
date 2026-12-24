@@ -98,6 +98,24 @@ public class Fixture {
  static int findObject(long fromChart,string fromName){''' + method(src, 'findObject') + r'''}
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
+  for(int slot=0;slot<5;slot++){
+   DrawSyncPolicy.setAnalysisSlot(slot);
+   for(int second=0;second<5;second++){
+    ulong tick=(ulong)(second+10)*1000;
+    ulong previous=tick;
+    for(ulong sampleTick=tick+1000;sampleTick<=tick+12000;sampleTick+=1000){
+     if(DrawSyncPolicy.isAxisDue(sampleTick,previous,42)){
+      if(sampleTick-previous<3000||sampleTick-previous>5000)throw new Exception("audit cadence");
+      previous=sampleTick;
+     }
+    }
+    if(!DrawSyncPolicy.isAxisSlot(previous,42))throw new Exception("slot alignment after startup");
+    bool axis=second==(slot+1)%5;
+    if(DrawSyncPolicy.isAxisSlot(tick,42)!=axis||DrawSyncPolicy.skipMarkerSlot(tick,42)!=(axis||second==slot))
+     throw new Exception("terminal chart assignment");
+   }
+  }
+  DrawSyncPolicy.setAnalysisSlot(-1);
   if(DrawSyncPolicy.isSlow(19999)||!DrawSyncPolicy.isSlow(20000))throw new Exception("20ms boundary");
   reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
   reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);

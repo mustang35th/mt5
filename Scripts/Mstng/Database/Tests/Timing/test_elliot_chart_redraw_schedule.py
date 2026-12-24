@@ -137,10 +137,11 @@ public class Chart {
             ("isBatchingEnabled", "bool isBatchingEnabled()"),
         ):
             manager_code += "public " + signature + "{" + resolve_update_intervals(method(manager, name)) + "}"
-        manager_code += "}"
+        manager_code = manager_code.replace("::", ".") + "}"
         shutdown = method(controller, "destroy").split("this.releaseControllers();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
+public static class DrawSyncPolicy {public static int slot;public static void setAnalysisSlot(int value){slot=value;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
@@ -592,6 +593,13 @@ public class Fixture : Api {
   var slots=new ElliotChartRedrawSchedule();
   var measure=new ElliotTimerMeasurement();
   DrawSyncTiming.slow=true;
+  var savedTarget=new Controller();var savedPlan=new Controller.ElliotTimerDisplayPlan();
+  savedPlan.prepare(measure,false,new Stats(),slots,savedTarget);
+  Check(savedPlan.deferSaved,"slow sync defers saved display");
+  savedPlan.prepare(measure,false,new Stats(),slots,savedTarget);
+  Check(!savedPlan.deferSaved,"next timer resumes saved display");
+  savedPlan.prepare(measure,true,new Stats(),slots,savedTarget);
+  Check(!savedPlan.deferSaved,"chart change bypasses saved deferral");
   plan.resolveAuxiliary(measure,slots);
   Check(plan.deferAuxiliary && DrawSyncTiming.deferred==1,"slow sync defers auxiliary only");
   plan.resolveAuxiliary(measure,slots);

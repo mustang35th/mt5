@@ -17,7 +17,7 @@ const ulong M5_OBSERVATION_POLL_MS = 15000;
 const ulong M5_OBSERVATION_SCROLL_RETRY_MS = 250;
 
 /** 可視範囲のキャッシュを再利用できる期間（ミリ秒）。 */
-const ulong M5_OBSERVATION_RANGE_CACHE_MS = 15000;
+const ulong M5_OBSERVATION_RANGE_CACHE_MS = 30000;
 
 /** 保存観測を差分読込から全件読込に切り替える間隔（ミリ秒）。 */
 const ulong M5_OBSERVATION_FULL_REFRESH_MS = 60000;

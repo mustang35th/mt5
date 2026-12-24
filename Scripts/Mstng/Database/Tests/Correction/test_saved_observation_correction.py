@@ -88,6 +88,7 @@ public class SavedPair:MqlApi {
 
     def test_marker_query_limits_mode_range_and_source_without_loading_panels(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
+        reader = reader.replace("ENUM_M5_MARKER_READ_RESULT apply(", "int apply(")
         sql = history.sql_prepare(method(reader, 'apply'), 'SELECT o.bar_time,')
         source = history.DATABASE.read_text(encoding='utf-8-sig')
         fixture = history.CorrectionHistoryTests()
@@ -117,6 +118,7 @@ public class SavedPair:MqlApi {
 
     def test_refresh_cached_markers_clears_removed_rows_without_touching_observations(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
+        reader = reader.replace("ENUM_M5_MARKER_READ_RESULT apply(", "int apply(")
         methods = observation.extracted_methods(reader, ('apply', 'clearStates', 'ensureConnected', 'close'))
         # Exercise the actual connection and invalidation branches, substituting only the DB calls.
         start = methods.index('DatabasePrepare(this.handle,')
@@ -128,6 +130,7 @@ public struct M5ObservationHistoryRecord {
  public long id,barTime;public string correctionState;public int correctionTimeFrame,strength;
 }
 public class Refresh {
+ const int M5_MARKER_READ_FAILED=0,M5_MARKER_READ_UNCHANGED=1,M5_MARKER_READ_RELOADED=2;
  const int PERIOD_CURRENT=0,INVALID_HANDLE=-1,FILE_COMMON=1;
  const uint DATABASE_OPEN_COMMON=2,DATABASE_OPEN_READONLY=1;
  int handle=INVALID_HANDLE,opens,closes,queries;
@@ -151,7 +154,10 @@ public class Refresh {
  M5ObservationHistoryRecord[] rows={new M5ObservationHistoryRecord{id=8,barTime=300,strength=9}};
  void check(int expectedQueries,int expectedOpens,bool applied,bool retained=true,long start=300,
             string file="correction",string source="obs",string pair="USDJPY",bool shared=true,string kind="LIVE"){
-  apply(rows,file,source,shared,kind,pair,start,900,retained);
+  int before=queries;
+  int result=apply(rows,file,source,shared,kind,pair,start,900,retained);
+  int expected=missing||fail ? M5_MARKER_READ_FAILED : before==queries ? M5_MARKER_READ_UNCHANGED : M5_MARKER_READ_RELOADED;
+  if(result!=expected)throw new Exception("incorrect correction refresh status");
   if(queries!=expectedQueries || opens!=expectedOpens || rows[0].correctionState!=(applied?"APPLIED":"")
     || rows[0].correctionTimeFrame!=(applied?60:0) || rows[0].id!=8 || rows[0].strength!=9)
     throw new Exception("stale correction or unexpected DB work: "+queries+"/"+opens+" expected "+expectedQueries+"/"+expectedOpens);

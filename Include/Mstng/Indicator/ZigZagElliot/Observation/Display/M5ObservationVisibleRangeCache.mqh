@@ -7,10 +7,11 @@
 #ifndef MSTNG_M5_OBSERVATION_VISIBLE_RANGE_CACHE_MQH
 #define MSTNG_M5_OBSERVATION_VISIBLE_RANGE_CACHE_MQH
 
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
 
 /**
- * 同じチャート足・履歴本数の可視範囲を最大15秒保持する。
+ * 同じ表示状態・チャート足・履歴本数の可視範囲を最大30秒保持する。
  * 表示変更は呼出側で強制更新し、イベントを受け取れない場合も期限で再確認する。
  */
 class M5ObservationVisibleRangeCache {
@@ -36,6 +37,7 @@ public:
             const bool fromForce, datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
         if (!this.valid || fromForce || fromBarTime <= 0 || fromBarCount <= 0
                 || fromBarTime != this.barTime || fromBarCount != this.barCount
+                || this.rangeRevision != DrawChartViewCache::getRangeRevision()
                 || fromNowTick < this.capturedTick
                 || fromNowTick - this.capturedTick >= M5_OBSERVATION_RANGE_CACHE_MS) {
             return false;
@@ -55,6 +57,7 @@ public:
     void store(const ulong fromNowTick, const datetime fromBarTime, const int fromBarCount,
             const datetime fromStart, const datetime fromEnd, const bool fromLimited) {
         this.valid = fromBarTime > 0 && fromBarCount > 0 && fromStart > 0 && fromEnd > fromStart;
+        this.rangeRevision = DrawChartViewCache::getRangeRevision();
         this.capturedTick = fromNowTick;
         this.barTime = fromBarTime;
         this.barCount = fromBarCount;
@@ -64,6 +67,9 @@ public:
     }
 
 private:
+    /** 表示範囲を取得したときのチャート更新番号。 */
+    long rangeRevision;
+
     /** 成功済みの範囲がある場合true。 */
     bool valid;
 

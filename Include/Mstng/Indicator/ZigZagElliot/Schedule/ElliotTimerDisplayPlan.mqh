@@ -41,7 +41,9 @@ struct ElliotTimerDisplayPlan {
         this.chartChange = fromChartChange;
         this.delayed = fromStats.getElapsedSinceTimer(fromMeasurement.entryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
         this.mustResumeSaved = fromSchedule.hasDeferredSaved();
-        this.deferSaved = fromSchedule.deferSavedDisplay(this.chartChange, this.delayed || fromMeasurement.isSlow());
+        bool slowRead = !this.chartChange && !fromSchedule.isPending()
+            && DrawSyncTiming::hasSlowReadSince(fromMeasurement.startMicroseconds);
+        this.deferSaved = fromSchedule.deferSavedDisplay(this.chartChange, this.delayed || slowRead || fromMeasurement.isSlow());
         fromMeasurement.deferIdle = this.delayed && this.deferSaved;
         this.resumeSaved = fromSchedule.resumeSavedFirst(this.delayed, this.chartChange) && fromSaved.hasObservations();
         this.combineSaved = !this.deferSaved && !this.chartChange && !fromMeasurement.analysisAttempted

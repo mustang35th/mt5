@@ -13,6 +13,15 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
 /**
+ * 保存観測の補正照合結果。読込失敗時は消去した補正表示を反映する。
+ */
+enum ENUM_M5_MARKER_READ_RESULT {
+    M5_MARKER_READ_FAILED,
+    M5_MARKER_READ_UNCHANGED,
+    M5_MARKER_READ_RELOADED
+};
+
+/**
  * 観測の読込区間に対応する補正状態だけを読み、照合した目印へ反映する。
  * 前後パネルの復元は選択時に限定し、未作成・読込失敗時も通常観測を表示する。
  */
@@ -49,7 +58,7 @@ public:
      * 新規取得分は必ず照合し、既存の表示配列だけは同じ対象範囲・更新番号なら結果を保持する。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
      */
-    void apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
+    ENUM_M5_MARKER_READ_RESULT apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
             const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained) {
         int count = ArraySize(fromRecords);
@@ -57,7 +66,7 @@ public:
             this.close();
             clearStates(fromRecords);
 
-            return;
+            return M5_MARKER_READ_FAILED;
         }
 
         // 照合中に別接続がコミットした変更は次の定期確認で検出する。
@@ -66,7 +75,7 @@ public:
                 && fromStart == this.startTime && fromEnd == this.endTime
                 && fromObservationFile == this.observationFile && fromMode == this.mode
                 && fromSymbol == this.symbol) {
-            return;
+            return M5_MARKER_READ_UNCHANGED;
         }
 
         clearStates(fromRecords);
@@ -82,7 +91,7 @@ public:
         if (request == INVALID_HANDLE) {
             this.close();
 
-            return;
+            return M5_MARKER_READ_FAILED;
         }
 
         bool success = DatabaseBind(request, 0, fromMode) && DatabaseBind(request, 1, fromSymbol)
@@ -95,7 +104,7 @@ public:
             clearStates(fromRecords);
             this.close();
 
-            return;
+            return M5_MARKER_READ_FAILED;
         }
 
         this.dataVersion = version;
@@ -104,6 +113,8 @@ public:
         this.observationFile = fromObservationFile;
         this.mode = fromMode;
         this.symbol = fromSymbol;
+
+        return M5_MARKER_READ_RELOADED;
     }
 
 private:

@@ -25,6 +25,7 @@ public:
         this.historyFirst = false;
         this.auditTick = 0;
         this.slowTick = 0;
+        this.overBudgetTick = 0;
     }
 
     /**
@@ -38,7 +39,7 @@ public:
     void resumeAt(const int fromIndex) { this.auditIndex = fromIndex; }
 
     /**
-     * 分散時は前回から1秒空け、保存観測ではチャートごとに3秒中1秒を休止する。
+     * 分散時は前回から1秒空け、保存観測では分析・時間軸の担当秒を避ける。
      * 遅延で同じ枠に戻った場合や時計の巻き戻りは巡回を妨げない。
      */
     bool begin(const int fromCount, const ulong fromNow, const bool fromDistributed,
@@ -53,6 +54,11 @@ public:
             return true;
         }
 
+        if (fromPrioritized && this.overBudgetTick > 0
+                && (fromNow < this.overBudgetTick || fromNow - this.overBudgetTick >= drawAuditRecoveryMs)) {
+            this.overBudgetTick = 0;
+        }
+
         if (fromPrioritized && this.slowTick > 0) {
             if (fromNow < this.slowTick || fromNow - this.slowTick >= drawAuditSlowHistoryMs) {
                 this.slowTick = 0;
@@ -64,12 +70,13 @@ public:
         if (this.auditTick > 0 && fromNow >= this.auditTick) {
             ulong elapsed = fromNow - this.auditTick;
             if (elapsed < drawAuditMinimumMs || (fromPrioritized && elapsed < drawAuditResumeMs
-                    && DrawSyncPolicy::isAxisSlot(fromNow, fromChartId))) {
+                    && DrawSyncPolicy::skipMarkerSlot(fromNow, fromChartId))) {
                 return false;
             }
         }
 
         if (fromPrioritized) {
+            this.checkLimit = this.markerLimit(fromNow);
             this.auditTick = fromNow;
             this.remaining = fromCount * 2;
         } else if (fromCount > drawAuditNormalThreshold) {
@@ -145,11 +152,14 @@ public:
 
         this.checks++;
         ulong elapsed = GetMicrosecondCount() - this.started;
-        if (this.prioritized && DrawSyncPolicy::isSlow(elapsed)) {
-            this.slowTick = fromNow;
+        if (this.prioritized && elapsed >= drawAuditBudgetUs) {
+            this.overBudgetTick = fromNow;
+            if (DrawSyncPolicy::isSlow(elapsed)) {
+                this.slowTick = fromNow;
+            }
         }
 
-        if ((!this.prioritized || this.checks < drawAuditMarkerChecks)
+        if ((!this.prioritized || this.checks < this.checkLimit)
                 && elapsed < drawAuditBudgetUs) {
             return false;
         }
@@ -179,6 +189,12 @@ private:
     /** 保存観測の巡回で大きな同期待ちが発生した時刻。 */
     ulong slowTick;
 
+    /** 保存観測の確認が時間予算に達した直近の時刻。 */
+    ulong overBudgetTick;
+
+    /** 今回の保存観測の最大照会件数。 */
+    int checkLimit;
+
     /** 所有配列の件数。 */
     int count;
 
@@ -199,6 +215,21 @@ private:
 
     /** 今回の候補が優先要素の場合true。 */
     bool priority;
+
+    /**
+     * 大幅な遅延後は休止明けに通常の1/4、予算超過後は半分の件数で確認する。
+     */
+    int markerLimit(const ulong fromNow) {
+        if (this.slowTick > 0 && fromNow - this.slowTick < drawAuditSlowPauseMs * 2) {
+            return drawAuditMarkerChecks / 4;
+        }
+
+        if (this.overBudgetTick > 0) {
+            return drawAuditMarkerChecks / 2;
+        }
+
+        return drawAuditMarkerChecks;
+    }
 
     /**
      * 直近と過去の巡回位置を独立して進める。配列縮小で範囲を外れた場合は各巡回の開始位置へ戻す。

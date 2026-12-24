@@ -103,8 +103,8 @@ public:
         }
 
         if (refresh.reused) {
-            bool checkedCorrection = this.completeObservationUpdate(source, refresh, false);
-            if (M5ObservationRedrawPolicy::canKeepMarkers(this.drawer, fromRestoreMarkers, checkedCorrection)) {
+            bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false);
+            if (M5ObservationRedrawPolicy::canKeepMarkers(this.drawer, fromRestoreMarkers, correctionRedrawRequired)) {
                 this.viewKept = fromViewChanged;
 
                 return;
@@ -276,6 +276,7 @@ private:
             return false;
         }
 
+        fromRefresh.h1Display = this.marketContext.timeFrame == PERIOD_H1;
         plan.beginAttempt(this.readState, fromRefresh, ArraySize(this.records));
 
         return true;
@@ -369,16 +370,16 @@ private:
 
     /**
      * 表示配列の補正を確認し、保存パネルと通貨強弱を更新する。既存配列の再利用時は読込位置を進めない。
-     * @return 表示配列の補正状態を照合した場合true。
+     * @return 補正の再取得または読込失敗によるマーカーの再描画が必要な場合true。
      */
     bool completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const bool fromUpdateInPlace) {
-        bool checkedCorrection = M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
+        bool correctionRedrawRequired = M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
             this.correctionMarkers, this.records, this.updateTiming);
         if (fromRefresh.reused) {
             this.applyObservationRange(fromRefresh, false);
 
-            return checkedCorrection;
+            return correctionRedrawRequired;
         }
 
         this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
@@ -389,7 +390,7 @@ private:
             this.recordCounts.getMatched(), this.recordCounts.getSupplemented(), this.marketContext.timeFrame,
             fromRefresh.limited);
 
-        return checkedCorrection;
+        return correctionRedrawRequired;
     }
 
     /**

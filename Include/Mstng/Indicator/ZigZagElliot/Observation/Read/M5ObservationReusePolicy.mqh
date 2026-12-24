@@ -48,8 +48,8 @@ struct M5ObservationReusePolicy {
     /**
      * 操作時に再利用できる過去区間の終端を返す。通常の末尾差分後は過去の修正を見落とさないよう全件読む。
      */
-    datetime getReusableEnd(const ulong fromNowTick) const {
-        if (!this.rangeReusable || this.observationDataVersion <= 0 || !this.canReuseSnapshot(fromNowTick)) {
+    datetime getReusableEnd(const ulong fromNowTick, const bool fromH1 = false) const {
+        if (!this.rangeReusable || this.observationDataVersion <= 0 || !this.canReuseSnapshot(fromNowTick, fromH1)) {
             return 0;
         }
 
@@ -159,12 +159,17 @@ private:
 
     /**
      * 範囲再利用と末尾差分に共通する接続・確定Run・観測ID・全範囲照合期限を確認する。
-     * 同一範囲で更新番号に変化がない場合の延長判定は含めない。
+     * H1の重複範囲だけは、読込時に更新番号・Run・最大IDを再確認するため未変更時の期限を使う。
      */
-    bool canReuseSnapshot(const ulong fromNowTick) const {
+    bool canReuseSnapshot(const ulong fromNowTick, const bool fromH1 = false) const {
+        ulong deadline = M5_OBSERVATION_FULL_REFRESH_MS;
+        if (fromH1) {
+            deadline = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
+        }
+
         return this.connected && this.resolvedRunId > 0 && this.observationMaxId > 0
             && this.lastObservationFullRefreshTick > 0 && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < M5_OBSERVATION_FULL_REFRESH_MS;
+            && fromNowTick - this.lastObservationFullRefreshTick < deadline;
     }
 };
 

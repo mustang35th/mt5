@@ -125,8 +125,8 @@ public:
     /**
      * 操作時に再利用できる過去区間の終端を返す。通常の末尾差分後は過去の修正を見落とさないよう全件読む。
      */
-    datetime getReusableEnd(const ulong fromNowTick) {
-        return this.reuse.getReusableEnd(fromNowTick);
+    datetime getReusableEnd(const ulong fromNowTick, const bool fromH1 = false) {
+        return this.reuse.getReusableEnd(fromNowTick, fromH1);
     }
 
     /**

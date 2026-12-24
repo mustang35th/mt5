@@ -18,7 +18,7 @@ class VisibleRangeCacheTests(unittest.TestCase):
         cache = csharp_class(DIRECTORY / 'Observation/Display/M5ObservationVisibleRangeCache.mqh',
                              'M5ObservationVisibleRangeCache')
         cache = cache.replace('datetime &', 'ref long ').replace('bool &', 'ref bool ')
-        cache = cache.replace('datetime', 'long')
+        cache = cache.replace('datetime', 'long').replace('DrawChartViewCache::', 'DrawChartViewCache.')
         body = method((DIRECTORY / 'Observation/Display/M5ObservationDisplayRead.mqh').read_text(
             encoding='utf-8-sig'), 'getVisibleRange')
         body = direct_view_reads(body).replace('::', '.').replace('GetPointer(this.updateTiming)', 'this.updateTiming')
@@ -29,6 +29,7 @@ class VisibleRangeCacheTests(unittest.TestCase):
         source = r'''
 using System;
 public class Api {}
+public static class DrawChartViewCache {public static long revision;public static long getRangeRevision(){return revision;}}
 public class Context {public string symbolName="CHFJPY";public int timeFrame=16385;}
 public class Timing {public void enter(int phase,ulong time){}}
 public class M5ObservationDisplayRange {
@@ -52,9 +53,9 @@ public class Fixture {
  public string Run(){
   Check(Read() && M5ObservationDisplayRange.reads==1 && limited,"initial successful range");
   M5ObservationDisplayRange.start=3300;M5ObservationDisplayRange.limited=false;
-  for(int i=1;i<15;i++){now=1000+(ulong)i*1000;Check(Read() && start==3000 && limited,"cached range stays consistent");}
-  Check(M5ObservationDisplayRange.reads==1,"14 periodic calls avoid chart queries");
-  now=16000;Check(Read() && start==3300 && !limited && M5ObservationDisplayRange.reads==2,"15-second boundary without sliding expiry");
+  for(int i=1;i<30;i++){now=1000+(ulong)i*1000;Check(Read() && start==3000 && limited,"cached range stays consistent");}
+  Check(M5ObservationDisplayRange.reads==1,"29 periodic calls avoid chart queries");
+  now=31000;Check(Read() && start==3300 && !limited && M5ObservationDisplayRange.reads==2,"30-second boundary without sliding expiry");
   M5ObservationDisplayRange.start=3600;
   Check(Read(true) && start==3600 && M5ObservationDisplayRange.reads==3,"scroll and resize force a fresh range");
   Check(Read(true) && M5ObservationDisplayRange.reads==4,"tester can bypass reuse each time");
@@ -70,6 +71,8 @@ public class Fixture {
   visibleRangeCache.invalidate();Check(Read() && M5ObservationDisplayRange.reads==12,"reinitialization clears cache");
   bar=0;Read();Read();Check(M5ObservationDisplayRange.reads==14,"missing current bar cannot seed cache");
   bar=7200;bars=0;Read();Read();Check(M5ObservationDisplayRange.reads==16,"missing history cannot seed cache");
+  bars=10;now=1000;Check(Read(),"restore");
+  DrawChartViewCache.revision++;now++;Check(Read() && M5ObservationDisplayRange.reads==18,"view change invalidates immediately");
   return "PASS";
  }
 }

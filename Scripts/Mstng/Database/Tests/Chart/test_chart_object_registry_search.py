@@ -100,6 +100,18 @@ public class Fixture : MqlApi {
   registry.finish();Finds.Clear();
   DrawChartObjectRegistry.registryTick=24000;registry.refreshPrioritizedObjects(1);Expect("T3");
   DrawChartObjectRegistry.registryTick=61000;registry.refreshPrioritizedObjects(1,101,102);Expect("T1,T2");
+  foreach(ulong delay in new ulong[]{5000,20000}){
+   registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
+   for(int i=0;i<40;i++){registry.ensure("Delay"+i,OBJ_LABEL);registry.setAuditPriority(true);}
+   registry.finish();Finds.Clear();Cost=delay;DrawChartObjectRegistry.registryTick=31000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==1,"time budget stops queries");Finds.Clear();
+   Cost=0;DrawChartObjectRegistry.registryTick=36000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==(delay==20000?2:4),"bounded restart");Finds.Clear();
+   DrawChartObjectRegistry.registryTick=41000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==4,"half load");Finds.Clear();
+   DrawChartObjectRegistry.registryTick=51000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==8,"full recovery");Finds.Clear();
+  }
   for(long id=1;id<=3;id++){
    registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
    for(int i=0;i<4;i++){registry.ensure("P"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
