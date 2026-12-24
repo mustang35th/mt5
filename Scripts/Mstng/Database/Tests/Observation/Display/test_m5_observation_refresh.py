@@ -516,7 +516,13 @@ public class Fixture {
         fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource', 'releaseSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         redraw = DISPLAY.with_name('M5ObservationRedrawPolicy.mqh').read_text(encoding='utf-8-sig')
+        marker_actions = re.search(r'enum ENUM_M5_MARKER_ACTION\s*\{([^}]+)\}', redraw)[1].split(',')
+        fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(marker_actions)) + ';\n'
+        fixture += 'void applyMarkerAction(int fromAction){' + adapt('applyMarkerAction') + '}\n'
+        redraw = redraw.replace('static ENUM_M5_MARKER_ACTION ', 'static int ')
         fixture += 'class M5ObservationRedrawPolicy {'
+        fixture += 'public static int resolveWithoutRead(int fromAction,Drawer fromDrawer,bool fromRestoreMarkers,bool fromRangeChanged,Timing fromTiming){' + method(redraw, 'resolveWithoutRead') + '}'
+        fixture += 'public static int resolveReuse(Drawer fromDrawer,bool fromRestoreMarkers,bool fromInvalidated,bool fromViewChanged){' + method(redraw, 'resolveReuse') + '}'
         fixture += 'public static bool canKeepMarkers(Drawer fromDrawer,bool fromRestoreMarkers,bool fromInvalidated){' + method(redraw, 'canKeepMarkers') + '}'
         fixture += 'public static bool needsRepair(Drawer fromDrawer,bool fromRestoreMarkers,bool fromRangeChanged,Timing fromTiming){' + method(redraw, 'needsRepair').replace('GetMicrosecondCount()', '0UL') + '}}'
         fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged,bool fromRestoreMarkers){' + adapt('applyObservationReadAction') + '}\n'
@@ -603,6 +609,9 @@ public class Fixture {
   applyObservationReadAction(M5_OBSERVATION_READ_SKIP,true,false);
   Check(draws==before && drawer.checks==checks,"changed range skips checks");
   drawer.allowReuse=true;
+  Check(M5ObservationRedrawPolicy.resolveReuse(drawer,false,false,false)==M5_MARKER_ACTION_NONE,"routine reuse does not report a chart change");
+  Check(M5ObservationRedrawPolicy.resolveReuse(drawer,false,false,true)==M5_MARKER_ACTION_KEEP_VIEW,"confirmed view can be retained");
+  reuseChecks=drawer.reuseChecks;
   applyObservationReadAction(M5_OBSERVATION_READ_REDRAW,true,false);
   applyObservationReadAction(M5_OBSERVATION_READ_REDRAW,false,true);
   Check(draws==before+2 && drawer.reuseChecks==reuseChecks,"range and recovery force redraw without probing");

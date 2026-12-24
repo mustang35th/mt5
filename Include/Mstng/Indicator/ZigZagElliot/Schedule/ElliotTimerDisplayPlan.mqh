@@ -41,8 +41,7 @@ struct ElliotTimerDisplayPlan {
         this.chartChange = fromChartChange;
         this.delayed = fromStats.getElapsedSinceTimer(fromMeasurement.entryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
         this.mustResumeSaved = fromSchedule.hasDeferredSaved();
-        bool slowRead = !this.chartChange && !fromSchedule.isPending()
-            && DrawSyncTiming::hasSlowReadSince(fromMeasurement.startMicroseconds);
+        bool slowRead = this.hasSlowRead(fromMeasurement, fromSchedule);
         this.deferSaved = fromSchedule.deferSavedDisplay(this.chartChange, this.delayed || slowRead || fromMeasurement.isSlow());
         fromMeasurement.deferIdle = this.delayed && this.deferSaved;
         this.resumeSaved = fromSchedule.resumeSavedFirst(this.delayed, this.chartChange) && fromSaved.hasObservations();
@@ -54,8 +53,7 @@ struct ElliotTimerDisplayPlan {
      * 保存表示に要した時間を含めて判断する。優先復帰中は通常の保留状態を進めない。
      */
     void resolveAuxiliary(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
-        bool slowRead = !this.chartChange && !fromSchedule.isPending()
-            && DrawSyncTiming::hasSlowReadSince(fromMeasurement.startMicroseconds);
+        bool slowRead = this.hasSlowRead(fromMeasurement, fromSchedule);
         this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(
             this.delayed || slowRead || fromMeasurement.isSlow());
         if (slowRead && this.deferAuxiliary && !this.resumeSaved) {
@@ -97,6 +95,14 @@ private:
 
     /** 保存観測の表示を補助表示より先に復帰させる場合true。 */
     bool resumeSaved;
+
+    /**
+     * 保存表示と補助表示の直前でそれぞれ評価し、途中で発生した遅延も検出する。
+     */
+    bool hasSlowRead(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
+        return !this.chartChange && !fromSchedule.isPending()
+            && DrawSyncTiming::hasSlowReadSince(fromMeasurement.startMicroseconds);
+    }
 };
 
 #endif // MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH

@@ -368,8 +368,10 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertLess(masked.index("this.prepareCalculate()"), masked.index("this.chartController.startSlowOperation()"))
         gate = masked.index("this.checkWarmup(isAnalysisDataReady)")
         self.assertLess(masked.index("ZigZagElliotProcessingBatch processingBatch(this.chartController);"), gate)
-        self.assertLess(masked.index("processingBatch.finish();"), masked.index("this.chartController.completeSlowOperation(stageCalculate"))
-        self.assertRegex(masked, r"if\s*\(!this\.checkWarmup\(isAnalysisDataReady\)\)\s*\{\s*return 0;")
+        live_finish = masked.index("processingBatch.finish(true);")
+        self.assertLess(live_finish, masked.index("this.chartController.completeSlowOperation(stageCalculate"))
+        self.assertRegex(masked, r"if\s*\(!this\.checkWarmup\(isAnalysisDataReady\)\)\s*\{\s*"
+                                 r"processingBatch\.finish\(this\.timerMode\);\s*return 0;")
         waiting = code_only(method(self.controller, "checkWarmup"))
         self.assertRegex(waiting, r"if\s*\(!this\.historyReadiness\.isWarmingUp\(\)\)\s*\{\s*return true;")
         self.assertIn("fromAnalysisDataReady = this.isAnalysisDataReady();", waiting)
@@ -378,7 +380,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertLess(gate, update)
         live = masked.index("this.processLiveCalculate(fromCurrentBarTime, isAnalysisDataReady)")
         self.assertLess(update, live)
-        self.assertLess(live, masked.index("processingBatch.finish();"))
+        self.assertLess(live, live_finish)
         self.assertLess(update, masked.index("this.processTesterCalculate(isAnalysisDataReady)"))
         self.assertIn("this.execute(analysisTester, fromAnalysisDataReady)", method(self.controller, "processTesterCalculate"))
 

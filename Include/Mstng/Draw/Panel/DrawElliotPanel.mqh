@@ -416,41 +416,12 @@ public:
 
         this.backgroundCheck.invalidate();
         string key = StringSubstr(fromName, StringLen(this.elements.objectPrefix));
-        if (key == "Previous" || key == "Next") {
-            ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false);
-        }
-
-        bool redraw = false;
-        ENUM_ELLIOT_PANEL_ACTION action = this.controls.onButton(key, this.panelWidth, this.savedData,
-            this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
-            this.liveComparison.available, redraw);
+        ENUM_ELLIOT_PANEL_ACTION action = this.handleButtonClick(fromName, key);
         if (action != ELLIOT_PANEL_ACTION_NONE) {
-            if (action == ELLIOT_PANEL_ACTION_CLOSED) {
-                this.clear();
-            } else if (redraw) {
-                if (key == "Width") {
-                    this.widthPreference.save(this.controls.compact);
-                }
-
-                this.draw();
-            }
-
             return action;
         }
 
-        ElliotPanelData data = this.getDisplayData();
-
-        int rowCount = MathMax(0, MathMin(8, data.rowCount));
-        for (int i = 0; i < rowCount; i++) {
-            string rowPrefix = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix, data.frames[i].timeFrame);
-            if (StringFind(fromName, rowPrefix) == 0) {
-                this.controls.selectedTimeFrame = data.frames[i].timeFrame;
-                this.controls.expanded = true;
-                this.draw();
-
-                return ELLIOT_PANEL_ACTION_HANDLED;
-            }
-        }
+        this.selectClickedRow(fromName);
 
         return ELLIOT_PANEL_ACTION_HANDLED;
     }
@@ -554,6 +525,50 @@ private:
 
     /** 描画したパネルの高さ。 */
     int panelHeight;
+
+    /**
+     * ボタン操作を適用し、幅設定の保存と必要な再描画を行う。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleButtonClick(const string fromName, const string key) {
+        if (key == "Previous" || key == "Next") {
+            ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false);
+        }
+
+        bool redraw = false;
+        ENUM_ELLIOT_PANEL_ACTION action = this.controls.onButton(key, this.panelWidth, this.savedData,
+            this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
+            this.liveComparison.available, redraw);
+        if (action == ELLIOT_PANEL_ACTION_CLOSED) {
+            this.clear();
+        } else if (action != ELLIOT_PANEL_ACTION_NONE && redraw) {
+            if (key == "Width") {
+                this.widthPreference.save(this.controls.compact);
+            }
+
+            this.draw();
+        }
+
+        return action;
+    }
+
+    /**
+     * 表示中の時間足行に一致した場合に詳細を開く。
+     */
+    void selectClickedRow(const string fromName) {
+        ElliotPanelData data = this.getDisplayData();
+
+        int rowCount = MathMax(0, MathMin(8, data.rowCount));
+        for (int i = 0; i < rowCount; i++) {
+            string rowPrefix = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix, data.frames[i].timeFrame);
+            if (StringFind(fromName, rowPrefix) == 0) {
+                this.controls.selectedTimeFrame = data.frames[i].timeFrame;
+                this.controls.expanded = true;
+                this.draw();
+
+                return;
+            }
+        }
+    }
 
     /**
      * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。

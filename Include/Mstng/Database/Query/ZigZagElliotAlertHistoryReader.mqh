@@ -16,6 +16,10 @@
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertPointMapper.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertRunMapper.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertTimeFrameMapper.mqh>
+#include <Mstng\Database\Query\AlertAnalysisValidator.mqh>
+#include <Mstng\Database\Query\AlertCorrectionValidator.mqh>
+#include <Mstng\Database\Query\AlertMarkerMapper.mqh>
+#include <Mstng\Database\Query\AlertMarkerSqlBuilder.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
@@ -340,80 +344,10 @@ public:
             return false;
         }
 
-        string correctionColumns = "";
-        if (!this.tableColumns("zigzag_elliot_alert_corrections", correctionColumns, fromError)) {
+        string sql = "";
+        if (!this.prepareMarkerSql(sql, fromError)) {
             return false;
         }
-
-        string correctionProjection = "NULL,'',0,'','',''";
-        string correctionJoin = "";
-        if (correctionColumns != ",") {
-            string reason = "";
-            if (this.projection("zigzag_elliot_alert_corrections",
-                    "correction_status,selected_alert_text,correction_time_frame,original_direction,corrected_direction,selected_analysis",
-                    "c.", false, correctionProjection, reason, fromError)) {
-                correctionJoin = " LEFT JOIN zigzag_elliot_alert_corrections c ON c.alert_id=a.id";
-            } else {
-                if (fromError != "") {
-                    return false;
-                }
-
-                correctionProjection = "'INCOMPLETE','',0,'','',''";
-            }
-        }
-
-        string originalFrames = "";
-        string correctedFrames = "";
-        if (!this.markerFrameSource("zigzag_elliot_alert_timeframes", false, originalFrames, fromError)
-                || !this.markerFrameSource("zigzag_elliot_alert_corrected_timeframes", true, correctedFrames, fromError)) {
-            return false;
-        }
-
-        string frameFilter = " WHERE alert_id IN (SELECT id FROM selected)";
-        if (originalFrames != "") {
-            originalFrames += frameFilter;
-        }
-        if (correctedFrames != "") {
-            correctedFrames += frameFilter;
-        }
-        string frameSource = originalFrames;
-        if (correctedFrames != "") {
-            if (frameSource != "") {
-                frameSource += " UNION ALL ";
-            }
-            frameSource += correctedFrames;
-        }
-        if (frameSource == "") {
-            frameSource = "SELECT NULL AS alert_id,0 AS corrected,NULL AS time_frame,NULL AS is_buy,"
-                + "NULL AS is_ema200_buy,NULL AS is_ema200_sell,NULL AS latest_elliot_label,"
-                + "NULL AS latest_sub_elliot_index,NULL AS latest_sub_elliot_label,NULL AS is_wave_confirmed,"
-                + "NULL AS original_wave WHERE 0";
-        }
-        string selectedFrameKind = "0";
-        if (correctionJoin != "") {
-            selectedFrameKind = "CASE WHEN c.correction_status='APPLIED' AND c.selected_analysis='CORRECTED' THEN 1 ELSE 0 END";
-        }
-
-        string sql = "WITH candidates AS (SELECT id,run_id,current_bar_time,server_time,jst_time,side,is_entry,entry_result,alert_text,market_signal_key FROM zigzag_elliot_alerts ";
-        sql += "WHERE symbol_name=?1 AND time_frame=?9 AND is_alert=1 ";
-        sql += "AND (?2=0 OR run_id=?2) AND (?3=0 OR current_bar_time>=?3) ";
-        sql += "AND (?4=0 OR current_bar_time<?4) AND (?5=0 OR is_entry=1) ";
-        sql += "AND (?6='' OR EXISTS(SELECT 1 FROM zigzag_elliot_alert_runs r WHERE r.id=run_id AND r.source_mode=?6)) ";
-        sql += "AND (?7='' OR EXISTS(SELECT 1 FROM zigzag_elliot_alert_runs r WHERE r.id=run_id AND r.source_server=?7)) ";
-        sql += "AND (?8=0 OR (current_bar_time<=?8 AND server_time<=?8))) ";
-        sql += ",scoped AS (SELECT * FROM candidates WHERE ?10=1 OR run_id=(SELECT MAX(run_id) FROM candidates)) ";
-        // M1は検索条件内の同一シグナルについて、判定日時・IDが最新の保存値を採用する。
-        sql += ",ranked AS (SELECT * FROM scoped a WHERE ?9<>1 OR COALESCE(a.market_signal_key,'')='' ";
-        sql += "OR a.id=(SELECT b.id FROM scoped b WHERE b.market_signal_key=a.market_signal_key ORDER BY b.server_time DESC,b.id DESC LIMIT 1)) ";
-        sql += ",selected AS (SELECT * FROM ranked WHERE ?11=0 OR current_bar_time>=?11) ";
-        sql += "SELECT a.id,a.run_id,a.current_bar_time,a.server_time,a.jst_time,a.side,a.is_entry,a.entry_result,a.alert_text,";
-        sql += "(SELECT CASE WHEN COUNT(*)=1 THEN current_open ELSE NULL END ";
-        sql += "FROM zigzag_elliot_alert_timeframes WHERE alert_id=a.id AND time_frame=?9),";
-        sql += correctionProjection + ",tf.time_frame,tf.is_buy,tf.is_ema200_buy,tf.is_ema200_sell,"
-            + "tf.latest_elliot_label,tf.latest_sub_elliot_index,tf.latest_sub_elliot_label,tf.is_wave_confirmed,tf.original_wave";
-        sql += " FROM selected a" + correctionJoin;
-        sql += " LEFT JOIN (" + frameSource + ") tf ON tf.alert_id=a.id AND tf.corrected=" + selectedFrameKind;
-        sql += " ORDER BY a.current_bar_time,a.id,tf.time_frame";
 
         int request = this.prepare(sql, fromError);
         if (request == INVALID_HANDLE) {
@@ -457,7 +391,7 @@ public:
 
             int count = ArraySize(fromAlertIds);
             if (count > 0 && fromAlertIds[count - 1] == alertId) {
-                this.readMarkerWave(request, fromMarkers[count - 1]);
+                AlertMarkerMapper::readMarkerWave(request, fromMarkers[count - 1]);
                 continue;
             }
 
@@ -469,8 +403,8 @@ public:
             }
 
             fromAlertIds[count] = alertId;
-            this.readMarker(request, alertId, fromMarkers[count], fromTimeFrame);
-            this.readMarkerWave(request, fromMarkers[count]);
+            AlertMarkerMapper::readMarker(request, alertId, fromMarkers[count], fromTimeFrame);
+            AlertMarkerMapper::readMarkerWave(request, fromMarkers[count]);
             if (!fromAllRuns) {
                 fromResolvedRunId = runId;
             }
@@ -652,8 +586,7 @@ private:
      */
     bool isMarkerTailEmpty(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame,
             const datetime fromReadStart, const datetime fromKnownTime) {
-        string sql = "SELECT 1 FROM zigzag_elliot_alerts WHERE symbol_name=?1 AND time_frame=?2 ";
-        sql += "AND current_bar_time>=?3 AND current_bar_time<=?4 AND server_time<=?4 AND is_alert=1 LIMIT 1";
+        string sql = AlertMarkerSqlBuilder::getMarkerTailSql();
         string error = "";
         int request = this.prepare(sql, error);
         if (request == INVALID_HANDLE) {
@@ -675,7 +608,7 @@ private:
      * 同じSnapshotで保存IDの上限を取得する。後続コミットの追加を既読にしない。
      */
     bool readMarkerMaxId(long &fromMaxId, string &fromError) {
-        int request = this.prepare("SELECT COALESCE(MAX(id),0) FROM zigzag_elliot_alerts", fromError);
+        int request = this.prepare(AlertMarkerSqlBuilder::getMarkerMaxIdSql(), fromError);
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -692,28 +625,12 @@ private:
     }
 
     /**
-     * 追加IDと既知時刻の進行で新たに見える行を調べる。M1は同一キーの旧行まで戻す。
-     * Run等はここでは絞らず、安全側に範囲を広げてから通常の選択条件を適用する。
-     */
-    string getMarkerChangeStartSql() {
-        string sql = "WITH changed AS (SELECT current_bar_time,market_signal_key FROM zigzag_elliot_alerts ";
-        sql += "WHERE symbol_name=?1 AND time_frame=?2 AND (id>?3 ";
-        sql += "OR (current_bar_time>?4 AND current_bar_time<=?5) OR (server_time>?4 AND server_time<=?5))) ";
-        sql += "SELECT COALESCE(MIN(current_bar_time),-1) FROM (SELECT current_bar_time FROM changed ";
-        sql += "UNION ALL SELECT a.current_bar_time FROM zigzag_elliot_alerts a ";
-        sql += "WHERE ?2=1 AND a.symbol_name=?1 AND a.time_frame=?2 AND a.market_signal_key IN ";
-        sql += "(SELECT market_signal_key FROM changed WHERE COALESCE(market_signal_key,'')<>''))";
-
-        return sql;
-    }
-
-    /**
      * 遅れて追加された古い時刻やM1の置換元を、再読込範囲へ含める。
      */
     bool extendMarkerReadStart(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame,
             const long fromPreviousMaxId, const datetime fromPreviousKnownTime, const datetime fromKnownTime,
             datetime &fromReadStart, string &fromError) {
-        int request = this.prepare(this.getMarkerChangeStartSql(), fromError);
+        int request = this.prepare(AlertMarkerSqlBuilder::getMarkerChangeStartSql(), fromError);
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -801,87 +718,40 @@ private:
     }
 
     /**
-     * 一覧のラベル用保存値を検証する。採用文字が欠損した補正を元分析で代用しない。
+     * 同じ読取接続で列の有無を確認し、旧形式を含む一覧のSQLを準備する。
      */
-    void readMarker(const int fromRequest, const long fromAlertId, ZigZagElliotAlertHistoryMarker &fromMarker,
-            const ENUM_TIMEFRAMES fromTimeFrame) {
-        ZeroMemory(fromMarker);
-        for (int i = 0; i < ArraySize(fromMarker.waves); i++) {
-            fromMarker.waves[i].clear();
+    bool prepareMarkerSql(string &fromSql, string &fromError) {
+        string correctionColumns = "";
+        if (!this.tableColumns("zigzag_elliot_alert_corrections", correctionColumns, fromError)) {
+            return false;
         }
 
-        fromMarker.alertId = fromAlertId;
-        fromMarker.timeFrame = fromTimeFrame;
-        fromMarker.correctionStatus = "UNRECORDED";
+        bool hasCorrections = correctionColumns != ",";
+        string correctionProjection = "";
+        if (hasCorrections) {
+            string reason = "";
+            if (!this.projection("zigzag_elliot_alert_corrections",
+                    "correction_status,selected_alert_text,correction_time_frame,original_direction,corrected_direction,selected_analysis",
+                    "c.", false, correctionProjection, reason, fromError)) {
+                if (fromError != "") {
+                    return false;
+                }
 
-        if (!this.readTimeValue(fromRequest, 2, fromMarker.barTime)
-                || !this.readTimeValue(fromRequest, 3, fromMarker.serverTime)
-                || !this.readTimeValue(fromRequest, 4, fromMarker.jstTime)
-                || !this.readTextValue(fromRequest, 5, fromMarker.side)
-                || !this.readIntValue(fromRequest, 6, fromMarker.isEntry, true)
-                || !this.readTextValue(fromRequest, 7, fromMarker.entryResult)
-                || !this.readTextValue(fromRequest, 8, fromMarker.text)
-                || !this.readDoubleValue(fromRequest, 9, fromMarker.price)
-                || fromMarker.barTime <= 0 || fromMarker.serverTime <= 0
-                || fromMarker.price <= 0 || fromMarker.price == EMPTY_VALUE
-                || (fromMarker.side != "BUY" && fromMarker.side != "SELL")) {
-            return;
-        }
-
-        if (DatabaseColumnType(fromRequest, 10) == DATABASE_FIELD_TYPE_NULL) {
-            if (fromTimeFrame == PERIOD_H1) {
-                fromMarker.correctionStatus = "NONE";
-                fromMarker.correctionText = "補正なし・元分析採用";
-                fromMarker.available = fromMarker.text != "";
-                return;
+                // 必須列が途中まで見つかった場合も不完全な補正として扱う。
+                correctionProjection = "";
             }
-
-            fromMarker.correctionText = "補正情報未記録・元分析";
-            if (fromMarker.text != "") {
-                fromMarker.text += " [元分析]";
-                fromMarker.available = true;
-            }
-            return;
         }
 
-        string status = "";
-        string selectedAnalysis = "";
-        string selectedText = "";
-        string originalDirection = "";
-        string correctedDirection = "";
-        int correctionTimeFrame = 0;
-        if (!this.readTextValue(fromRequest, 10, status)
-                || !this.readTextValue(fromRequest, 11, selectedText)
-                || !this.readIntValue(fromRequest, 12, correctionTimeFrame)
-                || !this.readTextValue(fromRequest, 13, originalDirection)
-                || !this.readTextValue(fromRequest, 14, correctedDirection)
-                || !this.readTextValue(fromRequest, 15, selectedAnalysis) || selectedText == "") {
-            return;
+        string originalFrames = "";
+        string correctedFrames = "";
+        if (!this.markerFrameSource("zigzag_elliot_alert_timeframes", false, originalFrames, fromError)
+                || !this.markerFrameSource("zigzag_elliot_alert_corrected_timeframes", true, correctedFrames, fromError)) {
+            return false;
         }
 
-        if (status == "NONE" && selectedAnalysis == "ORIGINAL" && correctionTimeFrame == 0
-                && originalDirection == "" && correctedDirection == "") {
-            fromMarker.correctionText = "補正なし・元分析採用";
-        } else if (status == "APPLIED" && selectedAnalysis == "CORRECTED"
-                && this.isCorrectionTimeFrameValid(fromTimeFrame, correctionTimeFrame)
-                && (originalDirection == "BUY" || originalDirection == "SELL")
-                && originalDirection != correctedDirection && correctedDirection == fromMarker.side) {
-            string frame = "H1";
-            if (correctionTimeFrame == PERIOD_H4) {
-                frame = "H4";
-            } else if (correctionTimeFrame == PERIOD_D1) {
-                frame = "D1";
-            } else if (correctionTimeFrame == PERIOD_M15) {
-                frame = "M15";
-            }
-            fromMarker.correctionText = frame + " " + originalDirection + "→" + correctedDirection;
-        } else {
-            return;
-        }
+        fromSql = AlertMarkerSqlBuilder::build(hasCorrections, correctionProjection, originalFrames, correctedFrames);
 
-        fromMarker.correctionStatus = status;
-        fromMarker.text = selectedText;
-        fromMarker.available = true;
+        return true;
     }
 
     /**
@@ -899,18 +769,6 @@ private:
             return true;
         }
 
-        string fields[] = {"time_frame", "is_buy", "is_ema200_buy", "is_ema200_sell", "latest_elliot_label",
-            "latest_sub_elliot_index", "latest_sub_elliot_label", "is_wave_confirmed"};
-        fromSql = "SELECT sourceFrame.alert_id," + IntegerToString((int)fromCorrected) + " AS corrected";
-        for (int i = 0; i < ArraySize(fields); i++) {
-            fromSql += ",";
-            if (StringFind(columns, "," + fields[i] + ",") >= 0) {
-                fromSql += "sourceFrame." + fields[i];
-            } else {
-                fromSql += "NULL AS " + fields[i];
-            }
-        }
-
         string pointTable = "zigzag_elliot_alert_points";
         if (fromCorrected) {
             pointTable = "zigzag_elliot_alert_corrected_points";
@@ -920,91 +778,9 @@ private:
             return false;
         }
 
-        string originalWave = "NULL";
-        if (StringFind(columns, ",id,") >= 0 && StringFind(columns, ",latest_elliot_label,") >= 0
-                && StringFind(columns, ",latest_sub_elliot_index,") >= 0
-                && StringFind(columns, ",latest_sub_elliot_label,") >= 0
-                && StringFind(pointColumns, ",alert_timeframe_id,") >= 0
-                && StringFind(pointColumns, ",is_latest,") >= 0
-                && StringFind(pointColumns, ",is_original_elliot_available,") >= 0
-                && StringFind(pointColumns, ",org_elliot_label,") >= 0
-                && StringFind(pointColumns, ",elliot_label,") >= 0
-                && StringFind(pointColumns, ",sub_elliot_index,") >= 0
-                && StringFind(pointColumns, ",sub_elliot_label,") >= 0) {
-            originalWave = "(SELECT CASE WHEN COUNT(*)=1 AND MAX(point.is_original_elliot_available)=1"
-                + " AND MAX(point.elliot_label)=sourceFrame.latest_elliot_label"
-                + " AND MAX(point.sub_elliot_index)=sourceFrame.latest_sub_elliot_index"
-                + " AND MAX(point.sub_elliot_label)=sourceFrame.latest_sub_elliot_label"
-                + " THEN MAX(point.org_elliot_label) ELSE NULL END FROM " + pointTable + " point"
-                + " WHERE point.alert_timeframe_id=sourceFrame.id AND point.is_latest=1)";
-        }
-        fromSql += "," + originalWave + " AS original_wave FROM " + fromTable + " sourceFrame";
+        fromSql = AlertMarkerSqlBuilder::frameSource(fromTable, fromCorrected, columns, pointTable, pointColumns);
 
         return true;
-    }
-
-    /**
-     * 選択した元または補正テーブルの一行だけから概要を読む。
-     */
-    void readMarkerWave(const int fromRequest, ZigZagElliotAlertHistoryMarker &fromMarker) {
-        if (!fromMarker.available) {
-            return;
-        }
-
-        int timeFrame = 0;
-        if (!this.readIntValue(fromRequest, 16, timeFrame)) {
-            return;
-        }
-
-        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
-        int index = -1;
-        for (int i = 0; i < ArraySize(frames); i++) {
-            if (frames[i] == timeFrame) {
-                index = i;
-                break;
-            }
-        }
-
-        if (index < 0) {
-            return;
-        }
-
-        if (fromMarker.waves[index].recorded) {
-            fromMarker.waves[index].clear();
-            fromMarker.waves[index].recorded = true;
-            return;
-        }
-
-        fromMarker.waves[index].recorded = true;
-        int flag = 0;
-        if (this.readIntValue(fromRequest, 17, flag, true)) {
-            fromMarker.waves[index].direction = "S";
-            if (flag == 1) {
-                fromMarker.waves[index].direction = "B";
-            }
-        }
-        int emaBuy = 0;
-        int emaSell = 0;
-        if (timeFrame != PERIOD_MN1 && this.readIntValue(fromRequest, 18, emaBuy, true)
-                && this.readIntValue(fromRequest, 19, emaSell, true)) {
-            if (emaBuy == 1 && emaSell == 0) {
-                fromMarker.waves[index].emaDirection = "B";
-            } else if (emaBuy == 0 && emaSell == 1) {
-                fromMarker.waves[index].emaDirection = "S";
-            }
-        }
-        this.readTextValue(fromRequest, 20, fromMarker.waves[index].wave);
-        this.readTextValue(fromRequest, 24, fromMarker.waves[index].originalWave);
-        int subIndex = 0;
-        if (this.readIntValue(fromRequest, 21, subIndex) && subIndex > 0) {
-            this.readTextValue(fromRequest, 22, fromMarker.waves[index].subWave);
-        }
-        if (this.readIntValue(fromRequest, 23, flag, true)) {
-            fromMarker.waves[index].state = "未";
-            if (flag == 1) {
-                fromMarker.waves[index].state = "確";
-            }
-        }
     }
 
     /**
@@ -1404,133 +1180,6 @@ private:
     }
 
     /**
-     * M1は8足、M5は7足、M15は6足、H1は5足の所属・最新点・SL基準点を検証する。
-     */
-    bool validateAnalysis(ZigZagElliotAlertEntity &fromAlert,
-                          ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[], ZigZagElliotAlertPointEntity &fromPoints[],
-                          const datetime fromReferenceTime, const double fromReferenceRate,
-                          const bool fromCheckReferenceRate, string &fromReason) {
-        int frames[] = {49153, 32769, 16408, 16388, 16385, 15, 5, 1};
-        string labels[] = {"MN1", "W1", "D1", "H4", "H1", "M15", "M5", "M1"};
-        int frameCount = 7;
-        if (fromAlert.timeFrame == PERIOD_M1) {
-            frameCount = 8;
-        }
-        if (fromAlert.timeFrame == PERIOD_M15) {
-            frameCount = 6;
-        }
-        if (fromAlert.timeFrame == PERIOD_H1) {
-            frameCount = 5;
-        }
-
-        if (ArraySize(fromTimeFrames) != frameCount) {
-            fromReason = "MN1から現在足までの時間足が揃っていません。";
-            return false;
-        }
-
-        int pointIndex = 0;
-        int references = 0;
-        for (int i = 0; i < frameCount; i++) {
-            ZigZagElliotAlertTimeFrameEntity frame = fromTimeFrames[i];
-            string direction = "SELL";
-            if (frame.isBuy == 1) {
-                direction = "BUY";
-            }
-            if (frame.id <= 0 || frame.alertId != fromAlert.id || frame.timeFrame != frames[i]
-                    || frame.timeFrameText != labels[i] || frame.timeFrameOrder != i
-                    || frame.isCurrentTimeFrame != (int)(i == frameCount - 1) || frame.buySellLabel != direction
-                    || (i == frameCount - 1 && direction != fromAlert.side) || frame.pointCount <= 0) {
-                fromReason = "時間足の識別子・方向・ポイント数が不整合です。";
-                return false;
-            }
-
-            for (int j = 0; j < i; j++) {
-                if (frame.id == fromTimeFrames[j].id) {
-                    fromReason = "時間足の識別子が重複しています。";
-                    return false;
-                }
-            }
-
-            int latestCount = 0;
-            for (int j = 0; j < frame.pointCount; j++) {
-                if (pointIndex >= ArraySize(fromPoints)) {
-                    fromReason = "波動ポイントが不足しています。";
-                    return false;
-                }
-
-                ZigZagElliotAlertPointEntity point = fromPoints[pointIndex];
-                if (point.id <= 0 || point.alertTimeFrameId != frame.id || point.timeFrame != frame.timeFrame
-                        || point.pointOrder != j || point.barTime <= 0 || point.rate <= 0) {
-                    fromReason = "波動ポイントの所属・順序・日時・価格が不整合です。";
-                    return false;
-                }
-
-                for (int k = 0; k < pointIndex; k++) {
-                    if (point.id == fromPoints[k].id) {
-                        fromReason = "波動ポイントの識別子が重複しています。";
-                        return false;
-                    }
-                }
-
-                if (point.isLatest == 1) {
-                    latestCount++;
-                    if (j != frame.pointCount - 1 || point.elliotIndex != frame.latestElliotIndex
-                            || point.elliotLabel != frame.latestElliotLabel
-                            || point.subElliotIndex != frame.latestSubElliotIndex
-                            || point.subElliotLabel != frame.latestSubElliotLabel) {
-                        fromReason = "最新ポイントと時間足の波動情報が一致しません。";
-                        return false;
-                    }
-                }
-
-                if (point.isSignalReference == 1) {
-                    references++;
-                    if (i != frameCount - 1 || point.barTime != fromReferenceTime
-                            || (fromCheckReferenceRate && !this.samePrice(point.rate, fromReferenceRate))) {
-                        fromReason = "損切り基準ポイントが保存値と一致しません。";
-                        return false;
-                    }
-                }
-
-                pointIndex++;
-            }
-
-            if (latestCount != 1) {
-                fromReason = "最新ポイントを一意に特定できません。";
-                return false;
-            }
-        }
-
-        if (pointIndex != ArraySize(fromPoints) || references != 1) {
-            fromReason = "波動ポイント件数または損切り基準点の数が不整合です。";
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 保存価格を倍精度の誤差範囲で比較する。
-     */
-    bool samePrice(const double fromLeft, const double fromRight) {
-        return MathAbs(fromLeft - fromRight) <= MathMax(1.0e-10, MathMax(MathAbs(fromLeft), MathAbs(fromRight)) * 1.0e-12);
-    }
-
-    /**
-     * 現在足ごとに許可した上位の片足かを確認する。
-     */
-    bool isCorrectionTimeFrameValid(const int fromCurrentTimeFrame, const int fromCorrectionTimeFrame) {
-        if (fromCurrentTimeFrame == PERIOD_H1 || fromCurrentTimeFrame == PERIOD_M15) {
-            return fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4
-                || (fromCurrentTimeFrame == PERIOD_M15 && fromCorrectionTimeFrame == PERIOD_H1);
-        }
-
-        return (fromCurrentTimeFrame == PERIOD_M5 || fromCurrentTimeFrame == PERIOD_M1)
-            && (fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4 || fromCorrectionTimeFrame == PERIOD_H1
-                || fromCorrectionTimeFrame == PERIOD_M15);
-    }
-
-    /**
      * 補正メタデータを読み取る。テーブルや行がない場合は未記録。
      */
     bool loadCorrection(ZigZagElliotAlertHistorySnapshot &fromSnapshot, string &fromError) {
@@ -1579,55 +1228,6 @@ private:
     }
 
     /**
-     * 補正の状態・方向・SLと元Alertの対応を確認する。
-     */
-    bool validateCorrection(ZigZagElliotAlertHistorySnapshot &fromSnapshot) {
-        ZigZagElliotAlertCorrectionEntity correction = fromSnapshot.correction;
-        ZigZagElliotAlertEntity alert = fromSnapshot.alert;
-        if ((correction.correctionStatus != "APPLIED" && correction.correctionStatus != "NONE")
-                || correction.alertId != alert.id || correction.comparisonHash == ""
-                || correction.originalAnalysisText == "" || correction.selectedAlertText == ""
-                || correction.selectedWaveSummaryText == "" || correction.createdAt <= 0
-                || correction.selectedCurrentElliotLabel != alert.currentElliotLabel
-                || !this.samePrice(correction.referencePrice, alert.referencePrice)
-                || !this.samePrice(correction.originalLc5, alert.stopLoss) || correction.selectedRiskPips < 0
-                || correction.isSelectedStopLossAvailable != (int)(correction.referencePrice > 0 && correction.selectedStopLoss > 0)
-                || (correction.isSelectedStopLossAvailable == 0 && correction.selectedRiskPips != 0)) {
-            fromSnapshot.correctionReason = "元アラートと補正の状態・価格・波動情報が不整合です。";
-            return false;
-        }
-
-        if (correction.correctionStatus == "NONE") {
-            if (correction.selectedAnalysis != "ORIGINAL" || correction.correctionTimeFrame != 0
-                    || correction.originalDirection != "" || correction.correctedDirection != ""
-                    || correction.correctedReferencePointTime != 0 || correction.correctedAnalysisText != ""
-                    || correction.correctedElliotCsvText != "" || correction.correctedLc0 != 0
-                    || correction.correctedLc5 != 0 || correction.correctedLc10 != 0 || correction.correctedLc15 != 0
-                    || correction.correctedLossCutDiffPips != 0 || correction.correctedLossCutDiffJpy != 0
-                    || !this.samePrice(correction.selectedStopLoss, correction.originalLc5)
-                    || !this.samePrice(correction.selectedRiskPips, alert.riskPips)) {
-                fromSnapshot.correctionReason = "補正なしの記録に補正後の値が混在しています。";
-                return false;
-            }
-
-            return true;
-        }
-
-        if (correction.selectedAnalysis != "CORRECTED"
-                || !this.isCorrectionTimeFrameValid(alert.timeFrame, correction.correctionTimeFrame)
-                || (correction.originalDirection != "BUY" && correction.originalDirection != "SELL")
-                || correction.originalDirection == correction.correctedDirection || correction.correctedDirection != alert.side
-                || !this.samePrice(correction.selectedStopLoss, correction.correctedLc5)
-                || correction.correctedReferencePointTime <= 0 || correction.correctedAnalysisText == ""
-                || correction.correctedElliotCsvText == "") {
-            fromSnapshot.correctionReason = "補正した時間足・方向・採用損切りが不整合です。";
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * 一括読取を行い、壊れた分析配列は表示対象から除く。
      */
     bool loadSnapshotRows(const long fromAlertId, ZigZagElliotAlertHistorySnapshot &fromSnapshot, string &fromError) {
@@ -1663,7 +1263,7 @@ private:
         }
 
         if (fromSnapshot.originalReason == "") {
-            fromSnapshot.originalAvailable = this.validateAnalysis(fromSnapshot.alert, fromSnapshot.originalTimeFrames,
+            fromSnapshot.originalAvailable = AlertAnalysisValidator::validateAnalysis(fromSnapshot.alert, fromSnapshot.originalTimeFrames,
                 fromSnapshot.originalPoints, fromSnapshot.alert.signalReferencePointTime, 0, false, fromSnapshot.originalReason);
         }
 
@@ -1671,45 +1271,13 @@ private:
             return false;
         }
 
-        if (fromSnapshot.correctionStatus != "UNRECORDED" && fromSnapshot.correctionStatus != "INCOMPLETE") {
-            if (!this.validateCorrection(fromSnapshot)) {
-                fromSnapshot.correctionStatus = "INCOMPLETE";
-            } else {
-                if (fromSnapshot.originalAvailable
-                        && !this.validateAnalysis(fromSnapshot.alert, fromSnapshot.originalTimeFrames,
-                            fromSnapshot.originalPoints, fromSnapshot.alert.signalReferencePointTime,
-                            fromSnapshot.correction.originalLc0, true, fromSnapshot.originalReason)) {
-                    fromSnapshot.originalAvailable = false;
-                    fromSnapshot.correctionStatus = "INCOMPLETE";
-                    fromSnapshot.correctionReason = "補正前: " + fromSnapshot.originalReason;
-                }
-                if (fromSnapshot.correctionStatus == "INCOMPLETE") {
-                    ArrayFree(fromSnapshot.originalTimeFrames);
-                    ArrayFree(fromSnapshot.originalPoints);
-                    return true;
-                }
-
-                if (!this.loadAnalysis(fromAlertId, true, fromSnapshot.correctedTimeFrames, fromSnapshot.correctedPoints,
-                        fromSnapshot.correctionReason, fromError)) {
-                    return false;
-                }
-
-                if (fromSnapshot.correctionReason != "") {
-                    fromSnapshot.correctionStatus = "INCOMPLETE";
-                } else if (fromSnapshot.correctionStatus == "NONE") {
-                    if (fromSnapshot.originalAvailable
-                            && fromSnapshot.originalTimeFrames[ArraySize(fromSnapshot.originalTimeFrames) - 1].latestElliotLabel
-                                != fromSnapshot.correction.selectedCurrentElliotLabel) {
-                        fromSnapshot.correctionStatus = "INCOMPLETE";
-                        fromSnapshot.correctionReason = "採用した現在足の波動ラベルが元分析と一致しません。";
-                    } else if (ArraySize(fromSnapshot.correctedTimeFrames) > 0 || ArraySize(fromSnapshot.correctedPoints) > 0) {
-                        fromSnapshot.correctionStatus = "INCOMPLETE";
-                        fromSnapshot.correctionReason = "補正なしの記録に補正後の分析が混在しています。";
-                    }
-                } else {
-                    this.validateComparison(fromSnapshot);
-                }
+        if (AlertCorrectionValidator::shouldLoadCorrected(fromSnapshot)) {
+            if (!this.loadAnalysis(fromAlertId, true, fromSnapshot.correctedTimeFrames, fromSnapshot.correctedPoints,
+                    fromSnapshot.correctionReason, fromError)) {
+                return false;
             }
+
+            AlertCorrectionValidator::validateSelection(fromSnapshot);
         }
 
         if (!fromSnapshot.originalAvailable) {
@@ -1722,60 +1290,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * 元分析と補正分析を検証し、現在足ごとの指定片足だけの方向変更を確認する。
-     */
-    void validateComparison(ZigZagElliotAlertHistorySnapshot &fromSnapshot) {
-        fromSnapshot.correctionStatus = "INCOMPLETE";
-
-        if (!fromSnapshot.originalAvailable) {
-            fromSnapshot.correctionReason = "補正前: " + fromSnapshot.originalReason;
-            return;
-        }
-
-        string reason = "";
-        if (!this.validateAnalysis(fromSnapshot.alert, fromSnapshot.originalTimeFrames, fromSnapshot.originalPoints,
-                fromSnapshot.alert.signalReferencePointTime, fromSnapshot.correction.originalLc0, true, reason)) {
-            fromSnapshot.originalAvailable = false;
-            fromSnapshot.originalReason = reason;
-            fromSnapshot.correctionReason = "補正前: " + reason;
-            return;
-        }
-
-        if (!this.validateAnalysis(fromSnapshot.alert, fromSnapshot.correctedTimeFrames, fromSnapshot.correctedPoints,
-                fromSnapshot.correction.correctedReferencePointTime, fromSnapshot.correction.correctedLc0, true, reason)) {
-            fromSnapshot.correctionReason = "補正後: " + reason;
-            return;
-        }
-
-        int frameCount = ArraySize(fromSnapshot.originalTimeFrames);
-        for (int i = 0; i < frameCount; i++) {
-            ZigZagElliotAlertTimeFrameEntity original = fromSnapshot.originalTimeFrames[i];
-            ZigZagElliotAlertTimeFrameEntity corrected = fromSnapshot.correctedTimeFrames[i];
-            bool valid = original.isBuy == corrected.isBuy;
-            if (original.timeFrame == fromSnapshot.correction.correctionTimeFrame) {
-                valid = original.buySellLabel == fromSnapshot.correction.originalDirection
-                    && corrected.buySellLabel == fromSnapshot.correction.correctedDirection;
-            } else if ((this.isCorrectionTimeFrameValid(fromSnapshot.alert.timeFrame, original.timeFrame)
-                        && !(fromSnapshot.alert.timeFrame == PERIOD_M5 && original.timeFrame == PERIOD_D1))
-                    || (fromSnapshot.alert.timeFrame == PERIOD_M1 && original.timeFrame == PERIOD_M5)
-                    || (fromSnapshot.alert.timeFrame == PERIOD_M15 && original.timeFrame == PERIOD_H1)) {
-                valid = valid && original.buySellLabel == fromSnapshot.alert.side;
-            }
-            if (!valid) {
-                fromSnapshot.correctionReason = "指定した補正足以外にも方向変更があります。";
-                return;
-            }
-        }
-
-        if (fromSnapshot.correctedTimeFrames[frameCount - 1].latestElliotLabel != fromSnapshot.correction.selectedCurrentElliotLabel) {
-            fromSnapshot.correctionReason = "採用した現在足の波動ラベルが一致しません。";
-            return;
-        }
-
-        fromSnapshot.correctionStatus = "APPLIED";
     }
 
     /**

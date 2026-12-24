@@ -21,10 +21,16 @@ public:
     }
 
     /**
-     * 通常版の分析と同じ端末・チャート別の担当秒を受け取る。単独表示は未指定のまま使う。
+     * 通常版の分析と同じ端末・チャート別の担当秒と周期を受け取る。単独表示は未指定のまま使う。
      */
-    static void setAnalysisSlot(const int fromSlot) {
+    static void setAnalysisSlot(const int fromSlot, const int fromSlotSeconds) {
+        analysisSlot = -1;
+        if (fromSlot < 0 || fromSlot >= fromSlotSeconds) {
+            return;
+        }
+
         analysisSlot = fromSlot;
+        slotSeconds = (ulong)fromSlotSeconds;
     }
 
     /**
@@ -32,7 +38,7 @@ public:
      */
     static bool isAxisSlot(const ulong fromNow, const long fromChartId) {
         if (analysisSlot >= 0) {
-            return (fromNow / 1000) % 5 == (ulong)(analysisSlot + 1) % 5;
+            return isAnalysisOffset(fromNow, 1);
         }
 
         const ulong slots = 3;
@@ -44,8 +50,7 @@ public:
      * 波動分析と時間軸確認の担当秒では、保存マーカーの定期確認を後に回す。
      */
     static bool skipMarkerSlot(const ulong fromNow, const long fromChartId) {
-        return (analysisSlot >= 0 && (fromNow / 1000) % 5 == (ulong)analysisSlot)
-            || isAxisSlot(fromNow, fromChartId);
+        return isAnalysisOffset(fromNow, 0) || isAxisSlot(fromNow, fromChartId);
     }
 
     /**
@@ -68,14 +73,25 @@ public:
 
         // 初回や操作直後の確認が担当秒の直前なら、一度だけ中間の枠を使い次回から担当秒に揃える。
         return analysisSlot >= 0 && !isAxisSlot(fromPrevious, fromChartId)
-            && (fromNow / 1000) % 5 == (ulong)(analysisSlot + 3) % 5;
+            && isAnalysisOffset(fromNow, 3);
     }
 
 private:
-    /** 通常版の5秒周期の分析枠。未指定は-1。 */
+    /** 通常版の分析枠。未指定は-1。 */
     static int analysisSlot;
+
+    /** 通常版の分析枠を一巡する秒数。 */
+    static ulong slotSeconds;
+
+    /**
+     * 分析の担当秒を基準に、周期をまたぐ描画枠を判定する。
+     */
+    static bool isAnalysisOffset(const ulong fromNow, const int fromOffset) {
+        return analysisSlot >= 0 && (fromNow / 1000) % slotSeconds == (ulong)(analysisSlot + fromOffset) % slotSeconds;
+    }
 };
 
 int DrawSyncPolicy::analysisSlot = -1;
+ulong DrawSyncPolicy::slotSeconds = 0;
 
 #endif // MSTNG_DRAW_SYNC_POLICY_MQH

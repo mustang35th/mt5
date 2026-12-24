@@ -34,13 +34,13 @@ public:
     string start(const bool fromTimerMode, const int fromAutoReturnSeconds,
             ElliotAnalysisSchedule &fromAnalysis, ElliotChartRedrawSchedule &fromRedraw) {
         this.batchingEnabled = false;
-        DrawSyncPolicy::setAnalysisSlot(-1);
+        DrawSyncPolicy::setAnalysisSlot(-1, ZZE_SLOT_SECONDS);
         if (fromTimerMode) {
             fromAnalysis.reset(ZZE_TIMER_SECONDS);
             string terminalPath = TerminalInfoString(TERMINAL_DATA_PATH);
             long chartId = ChartID();
             fromAnalysis.setLiveSlot(terminalPath, chartId);
-            DrawSyncPolicy::setAnalysisSlot(ElliotAnalysisSchedule::resolveLiveSlot(terminalPath, chartId));
+            DrawSyncPolicy::setAnalysisSlot(fromAnalysis.getLiveSlot(), ZZE_SLOT_SECONDS);
             fromRedraw.reset(GetTickCount64());
             this.batchingEnabled = EventSetMillisecondTimer(ZZE_CHART_CHANGE_MS);
             if (!this.batchingEnabled && !EventSetTimer(fromAnalysis.getIntervalSeconds())) {

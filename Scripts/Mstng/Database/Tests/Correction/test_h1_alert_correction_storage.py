@@ -26,6 +26,7 @@ DAO = source("Database/Dao/Alert/ZigZagElliotAlertCorrectionDao.mqh")
 MIGRATION = source("Database/Dao/Migration/Alert/ZigZagElliotAlertCorrectionTimeFrameMigration.mqh")
 SERVICE = source("Database/Service/ZigZagElliotAlertPersistenceService.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
+CORRECTION = source("Database/Query/AlertCorrectionValidator.mqh")
 BUILDER = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh")
 TABLE = "zigzag_elliot_alert_corrections"
 CONSTANTS = dict(PERIOD_MN1=49153, PERIOD_W1=32769, PERIOD_D1=16408,
@@ -228,7 +229,7 @@ class DirectionContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.direction = staticmethod(translate_check(method(SERVICE, "isAppliedDirectionValid"),
             "fromOriginal, fromCorrected, fromCorrection, fromCurrentTimeFrame"))
-        cls.profile = staticmethod(translate_check(method(READER, "isCorrectionTimeFrameValid"),
+        cls.profile = staticmethod(translate_check(method(CORRECTION, "isCorrectionTimeFrameValid"),
             "fromCurrentTimeFrame, fromCorrectionTimeFrame"))
 
     def fixture(self, current, correction, buy):
@@ -333,11 +334,13 @@ class DirectionContractTests(unittest.TestCase):
         build = method(BUILDER, "isJudgmentSnapshotValid")
         self.assertIn("currentTimeFrame == PERIOD_H1", build)
         self.assertIn("fromOriginal.getElliot(currentTimeFrame)", build)
-        markers = method(READER, "selectMarkers")
+        markers = method(source("Database/Query/AlertMarkerSqlBuilder.mqh"), "build")
         self.assertIn("CASE WHEN c.correction_status='APPLIED' AND c.selected_analysis='CORRECTED'", markers)
         self.assertNotIn("if (fromTimeFrame == PERIOD_H1)", markers)
-        for name in ("validateAnalysis", "validateComparison", "loadSnapshotRows"):
-            self.assertNotIn("[6]", method(READER, name))
+        analysis = source("Database/Query/AlertAnalysisValidator.mqh")
+        for owner, name in ((analysis, "validateAnalysis"), (CORRECTION, "validateComparison"),
+                            (CORRECTION, "validateSelection"), (READER, "loadSnapshotRows")):
+            self.assertNotIn("[6]", method(owner, name))
 
 
 if __name__ == "__main__":

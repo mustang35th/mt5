@@ -17,13 +17,15 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 BASE = ROOT / "Include/Mstng"
 READER = (BASE / "Database/Query/ZigZagElliotAlertHistoryReader.mqh").read_text(encoding="utf-8-sig")
+ANALYSIS = (BASE / "Database/Query/AlertAnalysisValidator.mqh").read_text(encoding="utf-8-sig")
+SQL_BUILDER = (BASE / "Database/Query/AlertMarkerSqlBuilder.mqh").read_text(encoding="utf-8-sig")
 DISPLAY = (BASE / "Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh").read_text(encoding="utf-8-sig")
 
 PANEL = (BASE / "Indicator/ZigZagElliot/AlertHistory/DatabaseAlertPanel.mqh").read_text(encoding="utf-8-sig")
 
 
 def selection_sql():
-    body = method(READER, "selectMarkers")
+    body = method(SQL_BUILDER, "build")
     body = body[body.index('string sql = "WITH candidates'):body.index('sql += "SELECT a.id')]
     literals = re.findall(r'\bsql\s*(?:\+=|=)\s*("(?:[^"\\]|\\.)*")\s*;', body)
     return "".join(ast.literal_eval(value) for value in literals) + "SELECT id FROM selected ORDER BY current_bar_time,id"
@@ -71,6 +73,57 @@ class M1SelectionTests(unittest.TestCase):
         self.assertEqual(self.ids(), [1, 2, 3, 4, 5])
         self.assertEqual(self.ids(start=100, end=200), [1, 2, 3, 4])
         self.assertEqual(self.ids(start=200), [5])
+
+    def test_marker_sql_keeps_column_order_and_selects_only_the_adopted_frames(self):
+        """Run the production projection against SQLite, including a partial legacy schema."""
+        source = r"""
+using System;
+public class MarkerSql {
+    static int ArraySize(string[] items) { return items.Length; }
+    static string IntegerToString(int value) { return value.ToString(); }
+    static int StringFind(string value,string key) { return value.IndexOf(key,StringComparison.Ordinal); }
+    static string frameSource(string fromTable,bool fromCorrected,string fromColumns,
+            string fromPointTable,string fromPointColumns) {
+""" + method(SQL_BUILDER, "frameSource").replace("string fields[]", "string[] fields").replace(
+            "(int)fromCorrected", "Convert.ToInt32(fromCorrected)") + """
+    }
+    static string combineFrames(string fromOriginalFrames,string fromCorrectedFrames) {
+""" + method(SQL_BUILDER, "combineFrames") + """
+    }
+    static string build(bool fromHasCorrections,string fromCorrectionProjection,
+            string fromOriginalFrames,string fromCorrectedFrames) {
+""" + method(SQL_BUILDER, "build") + r"""
+    }
+    public static string[] Queries() {
+        string columns=",alert_id,time_frame,is_buy,latest_elliot_label,";
+        string original=frameSource("zigzag_elliot_alert_timeframes",false,columns,"",",");
+        string corrected=frameSource("zigzag_elliot_alert_corrected_timeframes",true,columns,"",",");
+        string projection="c.correction_status,c.selected_alert_text,c.correction_time_frame,c.original_direction,c.corrected_direction,c.selected_analysis";
+        return new[]{build(false,"",original,""),build(true,"",original,corrected),
+                     build(true,projection,original,corrected),build(false,"","","")};
+    }
+}
+"""
+        queries = run_csharp(source, "[MarkerSql]::Queries()").splitlines()
+        self.assertEqual(len(queries), 4)
+        self.add(1)
+        self.db.executescript("""
+            CREATE TABLE zigzag_elliot_alert_timeframes(alert_id,time_frame,is_buy,latest_elliot_label,current_open);
+            INSERT INTO zigzag_elliot_alert_timeframes VALUES (1,1,1,'3',150);
+            CREATE TABLE zigzag_elliot_alert_corrected_timeframes(alert_id,time_frame,is_buy,latest_elliot_label);
+            INSERT INTO zigzag_elliot_alert_corrected_timeframes VALUES (1,1,0,'5');
+            CREATE TABLE zigzag_elliot_alert_corrections(alert_id,correction_status,selected_alert_text,
+                correction_time_frame,original_direction,corrected_direction,selected_analysis);
+            INSERT INTO zigzag_elliot_alert_corrections VALUES (1,'APPLIED','selected',15,'SELL','BUY','CORRECTED');
+        """)
+        args = ("USDJPY", 0, 0, 0, 1, "LIVE", "A", 120, 1, 1, 0)
+        for sql, expected in zip(queries, [(None, 1, '3'), ('INCOMPLETE', 1, '3'),
+                                          ('APPLIED', 0, '5'), (None, None, None)]):
+            row, = self.db.execute(sql, args)
+            self.assertEqual(len(row), 25)
+            self.assertEqual((row[0], row[9]), (1, 150))
+            self.assertEqual((row[10], row[17], row[20]), expected)
+            self.assertEqual((row[18], row[19], row[23], row[24]), (None,) * 4)
 
     def test_other_timeframes_keep_existing_cross_run_rows(self):
         for frame in (5, 15, 16385):
@@ -179,12 +232,14 @@ public class Fixture {
             fields = re.findall(r"^\s*(long|int|double|bool|string|datetime)\s+(\w+);", text, re.M)
             source += "public class " + entity + " {" + "".join(
                 "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind, name in fields) + "}\n"
-        body = syntax(method(READER, "validateAnalysis")).replace("(int)(i == frameCount - 1)", "Convert.ToInt32(i == frameCount - 1)")
+        body = syntax(method(ANALYSIS, "validateAnalysis")).replace("(int)(i == frameCount - 1)", "Convert.ToInt32(i == frameCount - 1)")
         source += r'''
 public class ValidationFixture {
     const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
     static int ArraySize<T>(T[] values) { return values.Length; }
-    bool samePrice(double first,double second) { return first==second; }
+    static double MathAbs(double value) { return Math.Abs(value); }
+    static double MathMax(double first,double second) { return Math.Max(first,second); }
+    static bool samePrice(double fromLeft,double fromRight) {''' + method(ANALYSIS, "samePrice") + r'''}
     bool validateAnalysis(ZigZagElliotAlertEntity fromAlert,ZigZagElliotAlertTimeFrameEntity[] fromTimeFrames,
         ZigZagElliotAlertPointEntity[] fromPoints,long fromReferenceTime,double fromReferenceRate,
         bool fromCheckReferenceRate,ref string fromReason) {
@@ -204,6 +259,8 @@ public class ValidationFixture {
             }
             string reason="";
             if(!validateAnalysis(alert,rows,points,100,150,true,ref reason)) throw new Exception(reason);
+            if(!validateAnalysis(alert,rows,points,100,150+1e-11,true,ref reason)) throw new Exception("rounding tolerance");
+            if(validateAnalysis(alert,rows,points,100,150.01,true,ref reason)) throw new Exception("reference price mismatch");
             rows[count-1].timeFrame=0;
             if(validateAnalysis(alert,rows,points,100,150,true,ref reason)) throw new Exception("missing current frame accepted");
         }

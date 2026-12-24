@@ -122,6 +122,8 @@ def extracted_methods(source, names):
         if signature is None:
             raise AssertionError(f"Missing method: {name}")
         parameters = re.sub(r"\bconst\s+|&", "", signature[3])
+        if name in ("columnTooltipText", "waveTooltipText"):
+            parameters = parameters.replace("string text, color textColor", "ref string text, ref color textColor")
         if name == "findAdjacentRecordIndexes":
             parameters = parameters.replace("int fromPreviousIndex", "ref int fromPreviousIndex")
             parameters = parameters.replace("int fromNextIndex", "ref int fromNextIndex")
@@ -132,6 +134,8 @@ def extracted_methods(source, names):
         parameters = re.sub(r"\b(\w+)\s+(\w+)\[\]", r"\1[] \2", parameters)
         opening = signature.end() - 1
         body = source[opening + 1:block_end(code_only(source), opening)]
+        if name in ("drawCells", "drawElliotCells"):
+            body = body.replace(", text, textColor);", ", ref text, ref textColor);")
         if "ELLIOT_COL_" in body:
             constants = dict(re.findall(r"\b(ELLIOT_COL_\w+)\s*=\s*(\d+)", table_column_source()))
             body = re.sub(r"\bELLIOT_COL_\w+\b", lambda match: constants[match[0]], body)
@@ -455,8 +459,8 @@ def text_fit_cache_fixture(base="MqlApi"):
 def draw_sync_policy_fixture():
     """Use the production time thresholds and per-chart slots in every fixture."""
     policy = (ROOT / "Include/Mstng/Common/DrawSyncPolicy.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
-    return "public class DrawSyncPolicy {static int analysisSlot=-1;\n" + methods + "}\n"
+    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "isAnalysisOffset", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
+    return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds;\n" + methods + "}\n"
 
 
 def registry_fixture(base="MqlApi"):
@@ -519,7 +523,14 @@ def table_renderer_source():
     layout = (panel / "Table/ElliotTableLayout.mqh").read_text(encoding="utf-8-sig")
     renderer = (panel / "Table/ElliotTableCellRenderer.mqh").read_text(encoding="utf-8-sig")
     table = re.sub(r"    static string fitText\([^}]+\}", "", table)
-    return layout + renderer + table.replace("ElliotTableCellRenderer::", "")
+    helpers = ("ElliotTableCellRenderer", "ElliotTableTooltipFormatter", "ElliotWaveCellRenderer",
+               "ElliotGmmaCellRenderer", "ElliotParentCellRenderer")
+    source = layout + renderer + table
+    for helper in helpers[1:]:
+        source += (panel / "Table" / (helper + ".mqh")).read_text(encoding="utf-8-sig")
+    for helper in helpers:
+        source = source.replace(helper + "::", "")
+    return source
 
 
 def table_layout_fixture(source):
@@ -1694,6 +1705,12 @@ public class DrawElliotTable {
         Check(cell.texts[OBJPROP_TOOLTIP]=="ATR and spread details","chart-only movement tooltip survives shared drawing");
         live.columnVisible[2]=false;drawRow(0,"Hidden-",row,5,palette,live);
         Check(!objects.ContainsKey("Hidden-EMA200") && objects.ContainsKey("Hidden-Elliot"),"hidden column does not affect other cells");
+        row.parentRangeWarningText="parent";row.subWaveWarningText="sub";
+        panel.showParentWave=true;panel.showJpyPips=true;panel.jpyPipsText="14.0 pips";panel.jpyPipsTooltip="conversion";
+        Check(drawRow(0,"Warnings-",row,5,palette,panel),"combined warnings draw");
+        cell=objects["Warnings-Elliot"];
+        Check(cell.numbers[OBJPROP_COLOR]==clrOrange && cell.texts[OBJPROP_TOOLTIP].StartsWith("sub\nparent\n")
+            && cell.texts[OBJPROP_TOOLTIP].EndsWith(" JPY:14.0p\nconversion"),"combined warning order, color and JPY explanation");
         failName="Failed-BuySell";
         Check(!drawRow(0,"Failed-",row,5,palette,live),"object creation failure is reported");
         Check(objects.ContainsKey("Failed-Elliot"),"one failed cell does not suppress later cells");

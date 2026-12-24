@@ -43,6 +43,13 @@ public:
     }
 
     /**
+     * 描画側にも分析と同じ担当秒を渡す。未設定時は-1。
+     */
+    int getLiveSlot() {
+        return this.liveSlot;
+    }
+
+    /**
      * 分析と保存M5観測で基準にする通常チャートの担当秒を求める。
      */
     static int resolveLiveSlot(const string fromTerminalPath, const long fromChartId) {

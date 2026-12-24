@@ -45,7 +45,7 @@ def qualify_actions(source):
 
 
 def change_sql(name="getMarkerChangeStartSql"):
-    body = method(display_tests.READER, name)
+    body = method(display_tests.SQL_BUILDER, name)
     return "".join(ast.literal_eval(value) for value in re.findall(
         r'\bsql\s*(?:\+=|=)\s*("(?:[^"\\]|\\.)*")\s*;', body))
 
@@ -59,7 +59,7 @@ class IncrementalSqlTests(unittest.TestCase):
         return self.db.execute(change_sql(), ("USDJPY", frame, maximum, previous, known)).fetchone()[0]
 
     def test_empty_tail_probe_includes_late_rows_and_time_boundaries(self):
-        sql = change_sql("isMarkerTailEmpty")
+        sql = change_sql("getMarkerTailSql")
 
         def empty(start, known):
             return self.db.execute(sql, ("USDJPY", 1, start, known)).fetchone() is None
@@ -487,6 +487,7 @@ public class Fixture {
 
     def test_empty_tail_requires_a_successful_end_of_results(self):
         probe = syntax(method(display_tests.READER, "isMarkerTailEmpty"))
+        probe = probe.replace("AlertMarkerSqlBuilder.getMarkerTailSql()", '"'+change_sql("getMarkerTailSql")+'"')
         probe = probe.replace("this.prepare(sql, error)", "this.prepare(sql, ref error)")
         probe = probe.replace("this.readNext(request, hasRow, error)", "this.readNext(request, ref hasRow, ref error)")
         source = r'''

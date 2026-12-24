@@ -99,7 +99,7 @@ public class Fixture {
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
   for(int slot=0;slot<5;slot++){
-   DrawSyncPolicy.setAnalysisSlot(slot);
+   DrawSyncPolicy.setAnalysisSlot(slot,5);
    for(int second=0;second<5;second++){
     ulong tick=(ulong)(second+10)*1000;
     ulong previous=tick;
@@ -115,7 +115,12 @@ public class Fixture {
      throw new Exception("terminal chart assignment");
    }
   }
-  DrawSyncPolicy.setAnalysisSlot(-1);
+  DrawSyncPolicy.setAnalysisSlot(6,7);
+  if(!DrawSyncPolicy.isAxisSlot(7000,42)||!DrawSyncPolicy.skipMarkerSlot(13000,42))
+   throw new Exception("analysis window wraps at configured period");
+  DrawSyncPolicy.setAnalysisSlot(-1,5);
+  if(!DrawSyncPolicy.isAxisSlot(9000,42)||DrawSyncPolicy.isAxisSlot(10000,42))
+   throw new Exception("standalone uses three-second cadence");
   if(DrawSyncPolicy.isSlow(19999)||!DrawSyncPolicy.isSlow(20000))throw new Exception("20ms boundary");
   reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
   reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);

@@ -141,7 +141,7 @@ public class Chart {
         shutdown = method(controller, "destroy").split("this.releaseControllers();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
-public static class DrawSyncPolicy {public static int slot;public static void setAnalysisSlot(int value){slot=value;}}
+public static class DrawSyncPolicy {public static int slot,period;public static void setAnalysisSlot(int value,int seconds){slot=value;period=seconds;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
@@ -169,9 +169,11 @@ public class Fixture {
  public static string Run(){
   var test=new Fixture();Check(test.Start(true)==0 && test.timerManager.isBatchingEnabled() && fastCalls==1 && slowCalls==0,"live fast timer");
   test.chartRedrawSchedule.request(now);test.Stop();Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
+  Check(DrawSyncPolicy.slot==test.analysisSchedule.getLiveSlot() && DrawSyncPolicy.slot>=0 && DrawSyncPolicy.period==5,"drawing follows live analysis slot");
   fastSuccess=false;Check(test.Start(true)==0 && !test.timerManager.isBatchingEnabled() && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
   slowSuccess=false;Check(test.Start(true)==INIT_FAILED && test.logger.errors==1,"both timers failing reports initialization failure");
   int before=fastCalls+slowCalls;Check(test.Start(false)==0 && !test.timerManager.isBatchingEnabled() && fastCalls+slowCalls==before,"tester does not register either timer");
+  Check(DrawSyncPolicy.slot==-1,"tester clears live slot");
   Check(terminalReads==3,"one slot assignment per live startup, none in tester");
   Check(kills==5,"each lifecycle clears old timer");
   visual=true;Check(test.Start(false)==INIT_FAILED && slowCalls==before-fastCalls+1,"visual timer failure");
@@ -592,6 +594,8 @@ public class Fixture : Api {
   var plan=new Controller.ElliotTimerDisplayPlan();
   var slots=new ElliotChartRedrawSchedule();
   var measure=new ElliotTimerMeasurement();
+  plan.prepare(measure,false,new Stats(),slots,new Controller());
+  Check(!plan.deferSaved,"no delay before saved display");
   DrawSyncTiming.slow=true;
   var savedTarget=new Controller();var savedPlan=new Controller.ElliotTimerDisplayPlan();
   savedPlan.prepare(measure,false,new Stats(),slots,savedTarget);

@@ -104,12 +104,13 @@ public:
 
         if (refresh.reused) {
             bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false);
-            if (M5ObservationRedrawPolicy::canKeepMarkers(this.drawer, fromRestoreMarkers, correctionRedrawRequired)) {
-                this.viewKept = fromViewChanged;
+            this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, fromRestoreMarkers,
+                correctionRedrawRequired, fromViewChanged));
 
-                return;
-            }
-        } else if (!this.applyObservations(source, refresh, saved, barTimes)) {
+            return;
+        }
+
+        if (!this.applyObservations(source, refresh, saved, barTimes)) {
             return;
         }
 
@@ -288,39 +289,33 @@ private:
      */
     bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
             const bool fromRestoreMarkers) {
-        if (fromAction == M5_OBSERVATION_READ_SKIP || fromAction == M5_OBSERVATION_READ_REDRAW) {
-            bool redrawRequired = false;
-            if (fromAction == M5_OBSERVATION_READ_REDRAW) {
-                this.viewKept = M5ObservationRedrawPolicy::canKeepMarkers(
-                    this.drawer, fromRestoreMarkers, fromRangeChanged);
-                redrawRequired = !this.viewKept;
-            } else {
-                redrawRequired = M5ObservationRedrawPolicy::needsRepair(
-                    this.drawer, fromRestoreMarkers, fromRangeChanged, this.updateTiming);
-            }
-
-            if (redrawRequired) {
-                this.redraw();
-            }
-
-            return false;
-        }
-
-        if (fromAction == M5_OBSERVATION_READ_DEFER) {
-            if (fromRangeChanged) {
-                this.recoverDisplay(M5_OBSERVATION_WAIT_RANGE);
-            } else if (fromRestoreMarkers) {
-                this.redraw();
-            }
-
-            return false;
-        }
-
         if (fromAction == M5_OBSERVATION_READ_RESET) {
             this.resetSource();
+
+            return true;
         }
 
-        return true;
+        if (fromAction == M5_OBSERVATION_READ_FETCH) {
+            return true;
+        }
+
+        this.applyMarkerAction(M5ObservationRedrawPolicy::resolveWithoutRead(fromAction, this.drawer,
+            fromRestoreMarkers, fromRangeChanged, this.updateTiming));
+
+        return false;
+    }
+
+    /**
+     * 判定済みの表示処理を適用する。巡回確認だけのときは表示維持を通知しない。
+     */
+    void applyMarkerAction(const ENUM_M5_MARKER_ACTION fromAction) {
+        if (fromAction == M5_MARKER_ACTION_KEEP_VIEW) {
+            this.viewKept = true;
+        } else if (fromAction == M5_MARKER_ACTION_REDRAW) {
+            this.redraw();
+        } else if (fromAction == M5_MARKER_ACTION_WAIT_RANGE) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_RANGE);
+        }
     }
 
     /**
