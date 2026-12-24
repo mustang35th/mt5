@@ -107,7 +107,9 @@ public class LabelPositions : Chart {
 ''' + method(source, "clear") + r'''}
  class Conversion {
   bool conversionFailed;
-  int failedX,failedY,failedAttempts;
+  int[] failedX=new int[8],failedY=new int[8],failedAttempts=new int[8];
+  int nextSlot;
+  void ArrayInitialize(int[] values,int value){Array.Clear(values,0,values.Length);}
 ''' + conversion_methods + r'''
  }
  Conversion conversion=new Conversion();
@@ -335,12 +337,20 @@ public class Fixture : Chart {
     def test_conversion_failures_and_recovery(self):
         self.run_layout(r'''
   var cache=new LabelPositions();
+  cache.clear();cache.begin();inverse=0;
+  double result;
+  Check(!cache.offsetPrice(-1,25,5,-6,out result) && !cache.offsetPrice(-1,25,(int)cache.height-2,2,out result)
+    && inverse==0 && !cache.hasConversionFailure(),"skip vertical overflow with valid view");
+  Check(cache.offsetPrice(-1,25,5,-5,out result) && inverse==1,"first visible row");
   cache.clear();failInverse=true;
   cache.begin();inverse=0;double ignored;
   for(int i=0;i<5;i++)Check(!cache.offsetPrice(-1,25,80,0,out ignored),"failed inverse");
   Check(inverse==2 && cache.hasConversionFailure(),"only retry once per failed point");
+  cache.begin();inverse=0;
+  for(int i=0;i<8;i++)Check(!cache.offsetPrice(-1,25+i%2,80,0,out ignored),"alternate failures");
+  Check(inverse==4,"two attempts per distinct point");
   cache.begin();failInverse=false;
-  Check(cache.offsetPrice(-1,25,80,0,out ignored) && inverse==3,"recover next draw");
+  Check(cache.offsetPrice(-1,25,80,0,out ignored) && inverse==5,"recover next draw");
   cache.clear();failInverse=true;
   DrawBatchFallback(cache,1,1);
   failInverse=false;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);

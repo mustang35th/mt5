@@ -74,10 +74,12 @@ public class Fixture {
  static bool enabled;static ulong now=10;
  static DrawSyncBudget budget=new DrawSyncBudget();
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
- const int syncFindObject=0,syncMarkers=12,syncAxis=16,syncMetricCount=20;
+ const int syncFindObject=0,syncOther=9,syncChangePrepare=17,syncMarkers=12,syncAxis=16,syncMetricCount=20;
  static int owner=9;
  class DrawSyncStatistics {
   public int peakApi;
+  public ulong[] findCalls=new ulong[syncMetricCount],findUs=new ulong[syncMetricCount];
+  public ulong unchangedViews,fitChanges;
   public ulong[] waveReuse=new ulong[5];
   void ArrayInitialize(ulong[] items,int value){Array.Clear(items,0,items.Length);}
   public ulong cumulativeLimits,frameChecks,frameHits,offscreenSkips,axisFinds,markerFinds,rangeHits,syncDefers;
@@ -93,6 +95,7 @@ public class Fixture {
  static void setTimerBudgetActive(bool fromActive){''' + method(src,'setTimerBudgetActive') + r'''}
  static bool hasSlowReadSince(ulong fromStarted){''' + method(src,'hasSlowReadSince') + r'''}
  static void recordFrame(bool fromReused){''' + method(src,'recordFrame') + r'''}
+ static void recordViewChange(bool fromValid,bool fromHorizontal,bool fromFit){''' + method(src,'recordViewChange') + r'''}
  static void recordOffscreenSkip(){''' + method(src,'recordOffscreenSkip') + r'''}
  static void recordRangeHit(){''' + method(src,'recordRangeHit') + r'''}
  static void recordSyncDeferral(){''' + method(src,'recordSyncDeferral') + r'''}
@@ -138,7 +141,11 @@ public class Fixture {
   reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);
   if(!command(true)||command(false)||statistics.pendingWrites!=1)throw new Exception("accepted writes");
   selectOwner(10);int outer=selectOwner(11);findObject(0,"slow");selectOwner(outer);findObject(0,"fast");
+  recordViewChange(true,false,false);recordViewChange(false,false,false);recordViewChange(true,true,true);
+  if(statistics.unchangedViews!=1||statistics.fitChanges!=1||statistics.findCalls[10]!=1
+    ||statistics.findUs[10]!=1||statistics.findUs[11]!=20)throw new Exception("view and owner");
   string log=takeLog(now);
+  if(statistics.findCalls[10]!=0||statistics.findUs[11]!=0||statistics.fitChanges!=0)throw new Exception("scope reset");
   if(!log.Contains("ObjectFind 2 21 20") || !log.Contains("Panel 1 1 1")
      || !log.Contains("Statistics 1 20 20") || !log.Contains("ChangePrepare 1 3 3") || !log.Contains("ObjectFind 20 1") || takeLog(now)!="")throw new Exception("counters");
   selectOwner(syncAxis);findObject(0,"fast");recordFrame(true);recordFrame(false);

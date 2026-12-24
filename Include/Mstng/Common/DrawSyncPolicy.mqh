@@ -34,6 +34,13 @@ public:
     }
 
     /**
+     * 通常チャートごとに設定された波動分析の担当秒か判定する。
+     */
+    static bool isLiveAnalysisSlot(const ulong fromNow) {
+        return isAnalysisOffset(fromNow, 0);
+    }
+
+    /**
      * 通常版は分析の翌秒を時間軸に割り当てる。単独表示では従来の3秒周期を使う。
      */
     static bool isAxisSlot(const ulong fromNow, const long fromChartId) {

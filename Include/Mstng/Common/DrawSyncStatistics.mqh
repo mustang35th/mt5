@@ -108,6 +108,18 @@ struct DrawSyncStatistics {
     /** 同一タイマー内の累積待ち時間で閾値に達した回数。 */
     ulong cumulativeLimits;
 
+    /** 所有区分ごとのObjectFind呼出回数。 */
+    ulong findCalls[syncMetricCount];
+
+    /** 所有区分ごとのObjectFind累積待ち時間。 */
+    ulong findUs[syncMetricCount];
+
+    /** 表示範囲に変更のない通知回数。 */
+    ulong unchangedViews;
+
+    /** 上下FITが再描画を要求した回数。 */
+    ulong fitChanges;
+
     /** API別・呼出元別の計測結果。 */
     DrawSyncSample samples[syncMetricCount];
 
@@ -121,6 +133,10 @@ struct DrawSyncStatistics {
             this.samples[i].maxUs = 0;
         }
 
+        ArrayInitialize(this.findCalls, 0);
+        ArrayInitialize(this.findUs, 0);
+        this.unchangedViews = 0;
+        this.fitChanges = 0;
         this.started = 0;
         this.pendingWrites = 0;
         this.peakWrites = 0;
@@ -162,6 +178,11 @@ struct DrawSyncStatistics {
             this.peakSyncUs = fromNow - fromBefore;
             this.peakWrites = writes;
             this.peakApi = fromIndex;
+        }
+
+        if (fromIndex == syncFindObject) {
+            this.findCalls[fromOwner]++;
+            this.findUs[fromOwner] += fromNow - fromBefore;
         }
 
         this.addSample(fromIndex, fromNow - fromBefore);

@@ -33,6 +33,7 @@ public:
     void invalidateRates() {
         this.rangeBar = 0;
         this.leftTime = 0;
+        this.nextLeftTime = 0;
         this.retry.resume();
     }
 
@@ -87,11 +88,29 @@ public:
         if (this.rangeBar > 0 && fromRightVisibleBar == this.rangeRight && count == this.rangeCount
                 && now >= this.rangeTick && now - this.rangeTick < 60000
                 && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-                    fromRightVisibleBar, 1, rates) == 1 && rates[0].time == this.rangeBar && this.validRate(rates[0])) {
-            toPriceMin = MathMin(this.closedLow, rates[0].low);
-            toPriceMax = MathMax(this.closedHigh, rates[0].high);
+                    fromRightVisibleBar, 1, rates) == 1 && this.validRate(rates[0])) {
+            if (rates[0].time == this.rangeBar) {
+                toPriceMin = MathMin(this.closedLow, rates[0].low);
+                toPriceMax = MathMax(this.closedHigh, rates[0].high);
 
-            return true;
+                return true;
+            }
+
+            // 新しい足と直前の確定足を同時取得し、1本だけ進んだ場合に限り両端を入れ替える。
+            if (this.nextLeftTime > 0 && rates[0].time > this.rangeBar
+                    && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
+                        0, 2, rates) == 2 && rates[0].time == this.rangeBar && rates[1].time > this.rangeBar
+                    && this.validRate(rates[0]) && this.validRate(rates[1])) {
+                this.closedLow = MathMin(this.innerLow, rates[0].low);
+                this.closedHigh = MathMax(this.innerHigh, rates[0].high);
+                this.rangeBar = rates[1].time;
+                this.leftTime = this.nextLeftTime;
+                this.nextLeftTime = 0;
+                toPriceMin = MathMin(this.closedLow, rates[1].low);
+                toPriceMax = MathMax(this.closedHigh, rates[1].high);
+
+                return true;
+            }
         }
 
         this.invalidateRates();
@@ -117,6 +136,17 @@ public:
             }
 
             // CopyRatesの物理順は古い足から。右端の足を含める直前の範囲を保持する。
+            // 右端の更新と左端の脱落に備え、両端を除いた価格範囲を別に保持する。
+            if (complete && fromRightVisibleBar == 0 && i > 0 && i < copiedCount - 1) {
+                if (i == 1) {
+                    this.innerLow = rates[i].low;
+                    this.innerHigh = rates[i].high;
+                } else {
+                    this.innerLow = MathMin(this.innerLow, rates[i].low);
+                    this.innerHigh = MathMax(this.innerHigh, rates[i].high);
+                }
+            }
+
             if (complete && i == copiedCount - 1 && rates[i].time > rates[0].time && rates[0].time > 0) {
                 this.closedLow = toPriceMin;
                 this.closedHigh = toPriceMax;
@@ -125,6 +155,10 @@ public:
                 this.leftTime = rates[0].time;
                 this.rangeCount = count;
                 this.rangeTick = now;
+                if (fromRightVisibleBar == 0 && count > 2 && !Util::isStrategyTester()
+                        && rates[1].time > this.leftTime && rates[1].time < this.rangeBar) {
+                    this.nextLeftTime = rates[1].time;
+                }
             }
 
             if (!isRateFound) {
@@ -148,6 +182,15 @@ private:
 
     /** 全件取得できた表示範囲の左端時刻。取得不足は0。 */
     datetime leftTime;
+
+    /** 表示が1本進んだ場合の新しい左端。差分更新済みまたは利用不可なら0。 */
+    datetime nextLeftTime;
+
+    /** 両端を除いた最安値。 */
+    double innerLow;
+
+    /** 両端を除いた最高値。 */
+    double innerHigh;
 
     /** 表示右端のシフト。 */
     int rangeRight;

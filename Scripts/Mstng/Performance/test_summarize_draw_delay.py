@@ -5,6 +5,14 @@ from SummarizeDrawDelay import summarize
 
 
 class DrawDelayTest(unittest.TestCase):
+    def test_owner_find_times_and_fit(self):
+        header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
+        row = "DRAW_SYNC FindWave(count=3 totalUs=50) ViewChange(unchangedViews=9 fitChanges=1)"
+        result = summarize([header + row, header + row, header + "M5_OBS_TIMING drawProjectionMs=120"])
+        self.assertEqual((result["findWaveCalls"], result["findWaveUs"]), (6, 100))
+        self.assertEqual((result["unchangedViews"], result["fitChanges"]), (18, 2))
+        self.assertEqual(result["drawProjectionMsAtLeast100"], 1)
+
     def test_peak_age_and_window_boundaries(self):
         header = "A\t0\t00:00:10.000\tZigZagElliot (USDJPY,H1)\t"
         rows = [header + f"SLOW_TIMING WaveDraw(count=3 maxMs=130.0 ageMs={age}) chart={chart}"

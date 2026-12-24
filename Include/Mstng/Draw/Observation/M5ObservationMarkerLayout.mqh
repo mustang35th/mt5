@@ -84,7 +84,7 @@ public:
         this.markerLayoutComplete = ratesReady;
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         if (ratesReady) {
-            this.markerPositionCache.prepare(this.chartId, fromWidth, fromHeight, recordCount,
+            this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, recordCount,
                 this.markerPriceCache.canReusePositions());
         } else {
             this.markerPositionCache.clear();
@@ -184,7 +184,7 @@ private:
 
         int positionX = 0;
         int positionY = 0;
-        bool positioned = this.markerPositionCache.get(fromIndex, markerTime, low, positionX, positionY);
+        bool positioned = this.markerPositionCache.getMarker(fromIndex, markerTime, low, positionX, positionY);
         if (positioned) {
             if (fromTiming != NULL) {
                 fromTiming.countReusedPosition();

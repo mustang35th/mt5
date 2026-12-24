@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_MARKER_POSITION_CACHE_MQH
 #define MSTNG_DRAW_MARKER_POSITION_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 
 /**
@@ -37,6 +38,9 @@ public:
      */
     void clear() {
         this.viewKey = "";
+        this.markerShape = "";
+        this.previousCount = 0;
+        ArrayFree(this.previous);
         ArrayFree(this.points);
     }
 
@@ -47,7 +51,7 @@ public:
     void prepare(const long fromChartId, const int fromWidth, const int fromHeight,
             const int fromCount, const bool fromSeriesReused) {
         string key = this.getViewKey(fromChartId, fromWidth, fromHeight);
-        int previousCount = ArraySize(this.points);
+        int previousSize = ArraySize(this.points);
         if (key == "" || fromCount <= 0 || ArrayResize(this.points, fromCount) != fromCount) {
             this.clear();
 
@@ -56,7 +60,7 @@ public:
 
         int first = 0;
         if (fromSeriesReused && this.viewKey == key) {
-            first = previousCount;
+            first = previousSize;
         }
 
         for (int i = first; i < fromCount; i++) {
@@ -64,6 +68,76 @@ public:
         }
 
         this.viewKey = key;
+    }
+
+    /**
+     * 同じ系列の前回座標を時刻順に退避する。横移動時は先頭・中央・末尾の3点を照合する。
+     */
+    void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
+            const int fromCount, const bool fromSeriesReused) {
+        this.previousCount = 0;
+        this.shiftX = 0;
+        string oldKey = this.viewKey;
+        int count = ArraySize(this.points);
+        if (fromSeriesReused && oldKey != "" && count > 0 && ArrayResize(this.previous, count) == count) {
+            for (int i = 0; i < count; i++) {
+                if (this.points[i].barTime <= 0) {
+                    continue;
+                }
+
+                if (this.previousCount > 0 && this.previous[this.previousCount - 1].barTime >= this.points[i].barTime) {
+                    this.previousCount = 0;
+                    break;
+                }
+
+                this.previous[this.previousCount] = this.points[i];
+                this.previousCount++;
+            }
+        }
+
+        this.prepare(fromChartId, fromWidth, fromHeight, fromCount, false);
+        if (this.viewKey == "" || this.markerShape != this.readShape) {
+            this.previousCount = 0;
+        }
+
+        this.markerShape = this.readShape;
+        if (this.viewKey == oldKey) {
+            return;
+        }
+
+        if (this.previousCount < 3 || !this.verifyScroll(fromChartId, 0)
+                || !this.verifyScroll(fromChartId, this.previousCount / 2)
+                || !this.verifyScroll(fromChartId, this.previousCount - 1)) {
+            this.previousCount = 0;
+        }
+    }
+
+    /**
+     * 観測の添字が変わった場合も、足時刻と安値が一致する座標だけを今回の位置に引き継ぐ。
+     */
+    bool getMarker(const int fromIndex, const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
+        int left = 0;
+        int right = this.previousCount - 1;
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+            if (this.previous[middle].barTime < fromTime) {
+                left = middle + 1;
+            } else if (this.previous[middle].barTime > fromTime) {
+                right = middle - 1;
+            } else {
+                if (this.previous[middle].low != fromLow) {
+                    return false;
+                }
+
+                fromX = this.previous[middle].positionX + this.shiftX;
+                fromY = this.previous[middle].positionY;
+                this.store(fromIndex, fromTime, fromLow, fromX, fromY);
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -146,6 +220,21 @@ public:
     }
 
 private:
+    /** 直近の取得条件から先頭バーだけを除いた比較用キー。 */
+    string readShape;
+
+    /** マーカーの描画時に確定した比較用キー。 */
+    string markerShape;
+
+    /** 時刻順に詰めた前回のマーカー。波動ラベルのキャッシュでは使わない。 */
+    MarkerProjection previous[];
+
+    /** 前回の有効な座標数。 */
+    int previousCount;
+
+    /** 3点で確認した横移動量。 */
+    int shiftX;
+
     /** 前回の表示条件。 */
     string viewKey;
 
@@ -160,6 +249,23 @@ private:
 
     /** 観測添字に対応する変換結果。 */
     MarkerProjection points[];
+
+    /**
+     * 変換失敗・縦座標のずれ・横移動量の不一致があれば全件を実測に戻す。
+     */
+    bool verifyScroll(const long fromChartId, const int fromIndex) {
+        int pointX = 0;
+        int pointY = 0;
+        MarkerProjection point = this.previous[fromIndex];
+        if (!DrawSyncTiming::project(fromChartId, 0, point.barTime, point.low, pointX, pointY)
+                || pointY != point.positionY || (fromIndex > 0 && pointX - point.positionX != this.shiftX)) {
+            return false;
+        }
+
+        this.shiftX = pointX - point.positionX;
+
+        return true;
+    }
 
     /**
      * 横方向の表示範囲・縮尺・右余白と縦方向の価格範囲を描画ごとに一度確認する。
@@ -191,9 +297,11 @@ private:
         this.priceMinimum = minimum;
         this.priceMaximum = maximum;
 
-        return StringFormat("%I64d/%d/%d/%I64d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d/%.17g/%.17g",
-            fromChartId, fromWidth, fromHeight, first, visible, scale, shift, shiftSize,
+        this.readShape = StringFormat("%I64d/%d/%d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d/%.17g/%.17g",
+            fromChartId, fromWidth, fromHeight, visible, scale, shift, shiftSize,
             scaleFix, scalePoints, minimum, maximum);
+
+        return this.readShape + StringFormat("/%I64d", first);
     }
 };
 

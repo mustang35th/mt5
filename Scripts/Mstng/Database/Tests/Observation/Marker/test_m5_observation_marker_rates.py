@@ -23,9 +23,16 @@ def marker_renderer_source():
     return DRAWER.with_name("M5ObservationMarkerRenderer.mqh").read_text(encoding="utf-8-sig")
 
 
-def position_cache_fixture():
+def position_cache_fixture(markers=False):
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
+    if markers:
+        extra = extracted_methods(source, ("getMarker", "prepareMarkers", "verifyScroll"))
+        extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
+        extra = extra.replace("DrawSyncTiming.project(fromChartId,", "owner.ChartTimePriceToXY((int)fromChartId,")
+        extra = extra.replace("point.low, pointX, pointY)", "point.low, ref pointX, ref pointY)")
+        methods += "public Fixture owner; " + extra.replace("ArrayResize(this.previous,", "ArrayResize(ref this.previous,")
+    methods = methods.replace("ArrayFree(this.previous)", "this.previous=new MarkerProjection[0]")
     methods = direct_view_reads(methods)
     methods += 'public long getFirstVisibleBar(){' + method(source, "getFirstVisibleBar") + '}'
     methods += 'public string getProjectionKey(){' + method(source, "getProjectionKey") + '}'
@@ -39,7 +46,8 @@ def position_cache_fixture():
     return r'''
  MarkerPositionCache markerPositionCache=new MarkerPositionCache();
  public class MarkerPositionCache {
-  struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
+  public struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
+  public MarkerProjection[] previous=new MarkerProjection[0];public int previousCount,shiftX;public string readShape="",markerShape="";
   MarkerProjection[] points=new MarkerProjection[0];string viewKey="";long firstVisibleBar;double priceMinimum,priceMaximum;
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;
@@ -55,7 +63,7 @@ def position_cache_fixture():
 def position_syntax(methods):
     methods = methods.replace("DrawSyncTiming.project", "ChartTimePriceToXY").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
     methods = methods.replace("M5ObservationWaveFormatter.waveColor(", "waveColor(")
-    return re.sub(r"((?:ChartTimePriceToXY|markerPositionCache\.get)\([^\n]+, )positionX, positionY\)",
+    return re.sub(r"((?:ChartTimePriceToXY|markerPositionCache\.getMarker)\([^\n]+, )positionX, positionY\)",
                   r"\1ref positionX, ref positionY)", methods)
 
 
@@ -71,9 +79,9 @@ def rate_cache_fixture():
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
     methods = methods.replace("fromEndTime, this.markerRates)", "fromEndTime, ref this.markerRates)")
-    return position_cache_fixture() + r'''
+    return position_cache_fixture(True) + r'''
  MarkerPriceCache markerPriceCache;
- public Fixture(){markerPriceCache=new MarkerPriceCache(this);}
+ public Fixture(){markerPositionCache.owner=this;markerPriceCache=new MarkerPriceCache(this);}
  public class MarkerPriceCache {
   Fixture owner;
   public MqlRates[] markerRates=new MqlRates[0];

@@ -49,6 +49,15 @@ public:
                 fromStats.waveReuse[waveReuseInput], fromStats.waveReuse[waveReuseRequest]);
         }
 
+        for (int i = syncOther; i < syncChangePrepare; i++) {
+            if (fromStats.findCalls[i] > 0) {
+                message += StringFormat(" Find%s(count=%I64u totalUs=%I64u)",
+                    names[i], fromStats.findCalls[i], fromStats.findUs[i]);
+            }
+        }
+
+        message += StringFormat(" ViewChange(unchangedViews=%I64u fitChanges=%I64u)",
+            fromStats.unchangedViews, fromStats.fitChanges);
         message += StringFormat(" DrawReuse(frameChecks=%I64u frameHits=%I64u offscreenSkips=%I64u axisFinds=%I64u rangeHits=%I64u syncDefers=%I64u markerFinds=%I64u)",
             fromStats.frameChecks, fromStats.frameHits, fromStats.offscreenSkips,
             fromStats.axisFinds, fromStats.rangeHits, fromStats.syncDefers, fromStats.markerFinds);

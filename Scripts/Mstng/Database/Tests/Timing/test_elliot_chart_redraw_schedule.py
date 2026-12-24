@@ -9,7 +9,7 @@ if not __package__:
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.elliot_controller_fixture import delegate
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, draw_sync_policy_fixture, method, run_csharp
 
 from Timing.test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
 
@@ -23,7 +23,7 @@ def schedule_fixture():
     state = state[state.index("class ElliotDisplayDeferralState"):state.rindex("};") + 1]
     state = state.replace("public:", "").replace("private:", "").replace("const bool", "bool")
     result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", state, flags=re.M) + "\n"
-    result += "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastTimerUpdate;\n"
+    result += "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastRequest,lastFlush,lastTimerUpdate;\n"
     result += "ElliotDisplayDeferralState deferrals=new ElliotDisplayDeferralState();\n"
     for name, signature in (
         ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
@@ -48,7 +48,8 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         capture = direct_view_reads(method(state, "capture")).replace(", 0, this.", ", 0, out this.")
         declaration = "ElliotChartViewState view;"
         create_view = "var view=new ElliotChartViewState();"
-        change = method(chart, "onChartChange").replace(declaration, create_view)
+        change = method(chart, "onChartChange").replace(declaration, create_view).replace(
+            "DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);", "")
         redraw = method(chart, "redraw")
         after_draw = redraw[redraw.index(declaration):redraw.index("WaveDrawTiming::mark(timing, waveDrawView)")].replace(
             declaration, create_view)
@@ -217,8 +218,8 @@ public class Fixture {
    schedule.request(time);
    if(time%100==0){if(schedule.takeChartChange(time))draws++;if(schedule.takeTimerUpdate(time))regular++;}
   }
-  Check(draws==15 && regular==3 && schedule.isPending(),"continuous scroll draws periodically without speeding regular work");
-  Check(schedule.takeChartChange(3200) && !schedule.isPending(),"final request draws without more events");
+  Check(draws==10 && regular==3 && schedule.isPending(),"continuous scroll draws periodically without speeding regular work");
+  Check(schedule.takeChartChange(3100) && !schedule.isPending(),"final request draws without more events");
   schedule.reset(1000);Check(!schedule.takeTimerUpdate(1999) && schedule.takeTimerUpdate(2000),"one-second boundary");
   Check(schedule.takeTimerUpdate(4500) && !schedule.takeTimerUpdate(4501) && schedule.takeTimerUpdate(5000),"late callback skips missed intervals and preserves phase");
   schedule.request(6000);Check(schedule.takeChartChange(5) && schedule.takeTimerUpdate(5),"clock rollback handled");
@@ -387,7 +388,7 @@ public class Dependency : Api {
  public void draw(object history){bandCalls++;lastView=position;trace+="band ";elapsed+=5;}
  public void acquire(long chart){}
 }
-''' + batch + schedule_fixture() + analysis_schedule_fixture() + r'''
+''' + batch + draw_sync_policy_fixture() + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class MarketContext {public int timeFrame=5;public string symbolName="GBPUSD";}
 public class Band : Api {
  public Dependency rankDeltaRibbon=new Dependency(),rankDeltaBandMouseMove=new Dependency();
@@ -607,6 +608,24 @@ public class Fixture : Api {
   var plan=new Controller.ElliotTimerDisplayPlan();
   var slots=new ElliotChartRedrawSchedule();
   var measure=new ElliotTimerMeasurement();
+  DrawSyncPolicy.setAnalysisSlot(0,5);
+  plan.prepare(measure,false,new Stats(),slots,new Controller());
+  plan.resolveAuxiliary(measure,slots);
+  Check(plan.deferAuxiliary && !plan.deferSaved,"live slot only defers auxiliary");
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary,"resume even when the next timer hits the same slot");
+  plan.prepare(measure,true,new Stats(),slots,new Controller());
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary,"chart changes bypass slot");
+  plan.prepare(measure,false,new Stats(),slots,new Controller());
+  slots.request(0);
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary,"pending chart bypasses slot");
+  slots.reset(0);
+  DrawSyncPolicy.setAnalysisSlot(1,5);
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary,"other charts can draw");
+  DrawSyncPolicy.setAnalysisSlot(-1,5);
   var regular=new Controller.ElliotAnalysisRequest();
   plan.resolvePriority(measure,1,true);
   Check(plan.wavesHandled && !plan.prepareRegularAnalysis(measure,0,regular),"priority recovery prevents double analysis");

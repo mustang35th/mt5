@@ -22,6 +22,8 @@ def with_check_schedule(source):
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
     body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(schedule, "DrawObjectDeletionNotice")
     body += class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = body.replace("ArraySize(this.names)", "this.names.Length").replace(
+        "string names[16];", 'string[] names=new string[]{' + ','.join(['""']*16) + '};')
     body = body.replace("string take(", "public string take(").replace("static DrawObjectDeletionNotice deletions;",
         "static DrawObjectDeletionNotice deletions=new DrawObjectDeletionNotice();")
     body = body.replace("static ulong slotMillis(", "public static ulong slotMillis(")
@@ -311,7 +313,15 @@ class WaveObjectCacheTests(unittest.TestCase):
   cache.clear();Many(cache,4);
   var notices=new DrawObjectDeletionNotice();
   notices.remember("A",true);notices.remember("B",false);notices.remember("C",true);
-  Check(notices.take(true)=="C" && notices.take(true)=="" && notices.take(false)=="B","independent notifications");
+  notices.remember("C",true);
+  Check(notices.take(true)=="A" && notices.take(true)=="C" && !notices.pending(true)
+     && notices.take(false)=="B","independent notifications and duplicate");
+  for(int i=0;i<10;i++)notices.remember("n"+i,true);
+  for(int i=2;i<10;i++)Check(notices.take(true)=="n"+i,"bounded notices");
+  Check(!notices.pending(true),"drained");
+  DrawObjectCheckSchedule.beginPair();
+  Check(DrawObjectCheckBudget.slotMillis(32)==7500 && DrawObjectCheckBudget.slotMillis(33)==10000,"audit cadence");
+  DrawObjectCheckSchedule.endPair();
   DrawObjectCheckSchedule.noticeDeletion(Name("Wave2"),true);
   chart.Remove(Name("Wave2"));order.Remove(Name("Wave2"));
   ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
@@ -321,6 +331,14 @@ class WaveObjectCacheTests(unittest.TestCase):
   DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
   Many(cache,4);DrawObjectCheckSchedule.endPair();
   Check(creates==0 && finds==1,"ignore stale deletion notification");
+  DrawObjectCheckSchedule.noticeDeletion(Name("Wave0"),true);
+  DrawObjectCheckSchedule.noticeDeletion(Name("Wave1"),true);
+  findCost=8000;ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  Many(cache,4);DrawObjectCheckSchedule.endPair();
+  Check(finds==1 && probes[0]==Name("Wave0"),"slow notice suspends audit");
+  findCost=0;ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  Many(cache,4);DrawObjectCheckSchedule.endPair();
+  Check(finds==1 && probes[0]==Name("Wave1"),"unread notice retained");
   return "OK";
  }
 }

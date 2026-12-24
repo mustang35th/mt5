@@ -68,6 +68,10 @@ public:
             return drawAuditLargeWaveSlotMs;
         }
 
+        if (paired) {
+            return drawAuditPairedSlotMs;
+        }
+
         return drawAuditWaveSlotMs;
     }
 

@@ -80,17 +80,19 @@ public class Fixture {
  ''' + record + r'''}
  class MarketContext { public string symbolName="USDJPY"; public int timeFrame=1; }
  struct MqlRates { public long time; public double low,high; }
- long rangeBar,leftTime,current=300; int rangeCount,rangeRight,full,single;
+ long rangeBar,leftTime,nextLeftTime,current=300; double innerLow,innerHigh; bool roll; int pairs; int rangeCount,rangeRight,full,single;
  ulong rangeTick,now; double closedLow,closedHigh,latest=120;
  ulong GetTickCount64(){return now;}
  void error(string text){errors++;}
  bool MathIsValidNumber(double value){return !double.IsNaN(value);}
  int copyRates(string symbol,int frame,int start,int count,MqlRates[] rates){
-  if(count==1)single++;else full++;
+  if(count==1)single++;else if(count==2)pairs++;else full++;
   if(fail)return -1;
   for(int i=0;i<count;i++){
    bool last=i==count-1;
    rates[i]=new MqlRates{time=current-(start+count-1-i)*60,low=last?95:90,high=last?latest:110};
+   if(roll && count==3 && i==0){rates[i].low=70;rates[i].high=150;}
+   if(roll && count==2 && i==0){rates[i].low=85;rates[i].high=125;}
   }
   return count;
  }
@@ -106,10 +108,10 @@ public class Fixture {
  public string Run(){
   Check(1,120);latest=105;Check(1,110);latest=122;Check(1,122);
   if(single!=2 || leftTime!=180)throw new Exception("reuse");
-  current+=60;Check(2,122);invalidateRates();Check(3,122);
+  current+=120;Check(2,122);invalidateRates();Check(3,122);
   now=60000;Check(4,122);Check(5,122,1);
   latest=125;Check(5,125,1);
-  if(single!=4 || leftTime!=180)throw new Exception("historical right edge rechecked");
+  if(single!=4 || leftTime!=current-180)throw new Exception("historical right edge rechecked");
   latest=122;Check(6,122);
   fail=true;double low=0,high=0;var market=new MarketContext();
   foreach(ulong tick in new ulong[]{60000,60999,61000,65999,66000,95999}){
@@ -155,6 +157,16 @@ public class Fixture {
   Check(17,122);
   if(leftShift!=-1||ready)throw new Exception("latest view");
   tester=true;Check(18,122,50000);
+  tester=false;invalidateRates();roll=true;
+  if(!range(market,0,2,ref low,ref high)||low!=70||high!=150||full!=19)throw new Exception("old extremes");
+  current+=60;now+=100;
+  if(!range(market,0,2,ref low,ref high)||low!=85||high!=125||full!=19||leftTime!=current-120)
+   throw new Exception("drop oldest, refresh closed bar");
+  latest=140;
+  if(!range(market,0,2,ref low,ref high)||low!=85||high!=140||full!=19)throw new Exception("live price");
+  current+=60;roll=false;Check(20,140);
+  if(pairs!=2)throw new Exception("one roll per complete capture plus skipped bar probe");
+  now+=60000;current+=60;Check(21,140);
   return "PASS";
  }
 }'''

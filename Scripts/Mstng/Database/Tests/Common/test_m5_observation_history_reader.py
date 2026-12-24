@@ -459,7 +459,7 @@ def text_fit_cache_fixture(base="MqlApi"):
 def draw_sync_policy_fixture():
     """Use the production time thresholds and per-chart slots in every fixture."""
     policy = (ROOT / "Include/Mstng/Common/DrawSyncPolicy.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "isAnalysisOffset", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
+    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
     return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds;\n" + methods + "}\n"
 
 

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH
 #define MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
@@ -89,8 +90,11 @@ struct ElliotTimerDisplayPlan {
      */
     void resolveAuxiliary(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
         bool slowRead = this.hasSlowRead(fromMeasurement, fromSchedule);
+        // 分析の担当秒から時間軸・順位帯の定期更新を外す。操作中と保存表示の復帰時は従来の順序を守る。
+        bool analysisSlot = !this.chartChange && !fromSchedule.isPending() && !this.mustResumeSaved
+            && DrawSyncPolicy::isLiveAnalysisSlot(fromMeasurement.entryTick);
         this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(
-            this.delayed || slowRead || fromMeasurement.hasElapsed(ZZE_AUXILIARY_BUDGET_MS));
+            this.delayed || slowRead || analysisSlot || fromMeasurement.hasElapsed(ZZE_AUXILIARY_BUDGET_MS));
         if (slowRead && this.deferAuxiliary && !this.resumeSaved) {
             DrawSyncTiming::recordSyncDeferral();
         }

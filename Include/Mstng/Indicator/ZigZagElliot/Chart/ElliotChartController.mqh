@@ -11,6 +11,7 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CHART_CONTROLLER_MQH
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
@@ -302,6 +303,7 @@ public:
         bool horizontalChanged = view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame,
             this.lastHorizontalView);
         bool verticalChanged = this.verticalFit.updateView(fromElliotAll);
+        DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);
         if (!horizontalChanged && !verticalChanged) {
             return false;
         }

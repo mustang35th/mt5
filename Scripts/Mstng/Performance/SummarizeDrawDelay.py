@@ -36,7 +36,7 @@ def summarize(lines, tolerance=50, start=None, end=None):
             continue
         if "M5_OBS_TIMING " in message:
             counts["observationSamples"] += 1
-            for key, value in re.findall(r"\b(firstBarMs|markerCheckMs|dbMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
+            for key, value in re.findall(r"\b(firstBarMs|markerCheckMs|dbMs|drawMs|drawProjectionMs)=([0-9]+(?:\.[0-9]+)?)", message):
                 if float(value) >= 100:
                     counts[key + "AtLeast100"] += 1
             continue
@@ -45,8 +45,11 @@ def summarize(lines, tolerance=50, start=None, end=None):
             if peak and int(peak[2]) >= 1_000_000:
                 counts["syncPeakAtLeast1000"] += 1
                 counts["syncPeakAtLeast1000_" + peak[1]] += 1
-            for detail in re.findall(r"\b(?:FrameMiss|DrawBudget)\(([^)]*)\)", message):
+            for detail in re.findall(r"\b(?:FrameMiss|DrawBudget|ViewChange)\(([^)]*)\)", message):
                 counts.update({key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", detail)})
+            for owner, calls, elapsed in re.findall(r"\bFind(\w+)\(count=(\d+) totalUs=(\d+)\)", message):
+                counts["find" + owner + "Calls"] += int(calls)
+                counts["find" + owner + "Us"] += int(elapsed)
             counts["syncWindows"] += 1
             for api, total in re.findall(r"\b(ChartTimePriceToXY|ChartXYToTimePrice|ObjectFind)\(count=(\d+)", message):
                 counts[api + "Calls"] += int(total)
@@ -79,6 +82,7 @@ def summarize(lines, tolerance=50, start=None, end=None):
                 break
             if peaks[other][1] != chart:
                 shared.update((index, other))
+    counts["sharedTimerGapPeaks"] = sum(peaks[i][2] == "TimerGap" for i in shared)
     counts["peaks"] = len(peaks)
     counts["sharedPeaks"] = len(shared)
     if peaks:

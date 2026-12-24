@@ -12,46 +12,77 @@
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
 
 /**
- * 波動とZigZag線ごとに直近の削除通知を保持し、次の照合で一度だけ渡す。
+ * 波動とZigZag線の削除通知を各8件まで保持する。上限を超えた分も通常巡回で照合する。
  */
 class DrawObjectDeletionNotice {
 public:
     /**
-     * 同じ種類の通知は最新の名前に更新する。
+     * 同名の通知はまとめ、満杯の場合は最も古い通知を通常巡回に委ねる。
      */
     void remember(const string fromName, const bool fromWave) {
-        if (fromWave) {
-            this.wave = fromName;
-        } else {
-            this.line = fromName;
+        if (fromName == "") {
+            return;
         }
+
+        int start = this.first(fromWave);
+        int end = start + ArraySize(this.names) / 2;
+        for (int i = start; i < end; i++) {
+            if (this.names[i] == fromName) {
+                return;
+            }
+
+            if (this.names[i] == "") {
+                this.names[i] = fromName;
+                return;
+            }
+        }
+
+        this.take(fromWave);
+        this.names[end - 1] = fromName;
     }
 
     /**
-     * 対象の通知だけを取り出し、確認対象から外す。
+     * 指定した種類の未確認通知が残っているかを返す。
+     */
+    bool pending(const bool fromWave) {
+        return this.names[this.first(fromWave)] != "";
+    }
+
+    /**
+     * 最も古い通知を取り出し、残りを次の確認に引き継ぐ。
      */
     string take(const bool fromWave) {
-        string name = this.line;
-        if (fromWave) {
-            name = this.wave;
+        int start = this.first(fromWave);
+        int end = start + ArraySize(this.names) / 2;
+        string name = this.names[start];
+        for (int i = start; i < end - 1; i++) {
+            this.names[i] = this.names[i + 1];
         }
 
-        this.remember("", fromWave);
+        this.names[end - 1] = "";
 
         return name;
     }
 
 private:
-    /** 波動の削除通知。 */
-    string wave;
+    /** 前半はZigZag線、後半は波動の通知。 */
+    string names[16];
 
-    /** ZigZag線の削除通知。 */
-    string line;
+    /**
+     * 種類別の開始位置を返す。
+     */
+    int first(const bool fromWave) {
+        if (fromWave) {
+            return ArraySize(this.names) / 2;
+        }
+
+        return 0;
+    }
 };
 
 /**
  * 波動オブジェクトとZigZag線の消失確認を描画順の添字で分散する。
- * 5秒ごとに確認対象を追加し、時間切れの場合は各組の未確認位置を次の描画へ引き継ぐ。
+ * 対象数に応じた間隔で確認対象を追加し、時間切れの場合は各組の未確認位置を次の描画へ引き継ぐ。
  */
 class DrawObjectCheckSchedule {
 public:
@@ -119,11 +150,16 @@ public:
             return fromCount;
         }
 
-        string deleted = deletions.take(checkingWaves);
-        if (deleted != "") {
+        while (deletions.pending(checkingWaves)) {
+            if (!this.budget.canCheck()) {
+                this.budget.finish();
+                return fromCount;
+            }
+
+            string deleted = deletions.take(checkingWaves);
             for (int i = 0; i < fromCount; i++) {
                 if (fromApplied[i].name == deleted) {
-                    if (this.budget.canCheck() && DrawSyncTiming::findObject(0, deleted) < 0) {
+                    if (DrawSyncTiming::findObject(0, deleted) < 0) {
                         fromApplied[i].valid = false;
                         this.trim(i);
                         this.budget.finish();

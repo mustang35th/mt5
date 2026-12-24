@@ -238,7 +238,7 @@ public class Fixture : MqlApi {
    ResetCounts();timing.reset();
    Check(draw(rows,"ready",5,timing),"position draw");
    Check(Events.Count(e=>e.StartsWith("position:"))==expected,"expected projections "+expected+" got "+Events.Count(e=>e.StartsWith("position:")));
-   Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-expected)+" "),"position reuse count");
+   Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-(expected==3?0:expected))+" "),"position reuse count");
   };
   verify(391);verify(0);
   Check(canKeepMarkers(),"stable series and layout skip");
@@ -283,7 +283,8 @@ public class Fixture : MqlApi {
    "correction and selection refresh even on cached positions");
   latestLow=0.75;verify(1);
   Check(Events.Contains("position:"+latest) && markerYs[390]==72,"latest low updates only its own hit");
-  offset=8;markerPositionCache.settings[0]++;verify(391);
+  offset=8;markerPositionCache.settings[0]++;verify(3);
+  verify(0);
   Check(markerXs[0]==50,"scroll moves hits");
   for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);}
   for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);}
@@ -302,12 +303,19 @@ public class Fixture : MqlApi {
   Check(markerCount==391,"retry restores projection and hit");
   rows=rows.Concat(new[]{new M5ObservationHistoryRecord{barTime=latest}}).ToArray();
   verify(1);verify(0);
-  rows=rows.Take(391).ToArray();verify(391);verify(0);
+  rows=rows.Take(391).ToArray();verify(0);verify(0);
+  var original=rows;rows=rows.Skip(1).ToArray();verify(0);
+  Check(markerIndexes[0]==0 && markerXs[0]==51,"position follows timestamp after trim");
+  rows=original;verify(1);
+  failedPoint=rows[195].barTime;markerPositionCache.settings[0]++;
+  ResetCounts();draw(rows,"ready",5);
+  Check(Events.Count(e=>e.StartsWith("position:"))==393 && markerCount==390,"middle probe fails, redraw all");
+  failedPoint=0;verify(1);
   period=PERIOD_H1;rows=rows.Take(2).ToArray();rows[1].captureTime=4000;
   invalidateHourRepresentatives();draw(rows,"ready",5);ResetCounts();draw(rows,"ready",5);
   Check(!Events.Any(e=>e.StartsWith("position:")) && markerCount==1 && markerIndexes[0]==1,"cached H1 representative");
   rows[0].captureTime=4100;invalidateHourRepresentatives();ResetCounts();draw(rows,"ready",5);
-  Check(Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"new H1 representative");
+  Check(!Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"new H1 representative reuses same hourly low");
   return "PASS positions";
  }
  public string RunPanelCache(){

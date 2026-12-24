@@ -22,7 +22,7 @@ struct ElliotTimerTasks {
 };
 
 /**
- * 連続する画面変更を100ms単位でまとめ、通常タイマー処理は1秒周期に保つ。
+ * 連続する画面変更を初回100ms、継続中300ms単位でまとめ、通常タイマー処理は1秒周期に保つ。
  * 先頭の画面変更時刻を維持し、連続スクロール中も描画を先延ばしにしない。
  */
 class ElliotChartRedrawSchedule {
@@ -40,6 +40,8 @@ public:
     void reset(const ulong fromNow) {
         this.pending = false;
         this.pendingSince = fromNow;
+        this.lastRequest = fromNow;
+        this.lastFlush = 0;
         this.lastTimerUpdate = fromNow;
         this.deferrals.reset();
     }
@@ -84,10 +86,16 @@ public:
      * 最新の表示範囲で描画する要求を予約する。
      */
     void request(const ulong fromNow) {
-        if (!this.pending || fromNow < this.pendingSince) {
+        if (fromNow < this.lastRequest || fromNow < this.lastFlush) {
+            this.lastFlush = 0;
+            this.pending = false;
+        }
+
+        if (!this.pending) {
             this.pendingSince = fromNow;
         }
 
+        this.lastRequest = fromNow;
         this.pending = true;
     }
 
@@ -110,7 +118,7 @@ public:
     }
 
     /**
-     * 先頭要求から100ms経過した描画を一度だけ取り出す。
+     * 連続操作中は3周期ごと、操作停止後は最後の要求から1周期で描画する。
      */
     bool takeChartChange(const ulong fromNow) {
         if (!this.pending) {
@@ -120,6 +128,14 @@ public:
             return false;
         }
 
+        // 操作が続く間だけ描画を間引く。時刻の巻き戻りでは待たない。
+        if (this.lastFlush > 0 && fromNow >= this.lastFlush && fromNow >= this.lastRequest
+            && fromNow - this.lastFlush < 3 * (ulong)ZZE_CHART_CHANGE_MS
+            && fromNow - this.lastRequest < (ulong)ZZE_CHART_CHANGE_MS) {
+            return false;
+        }
+
+        this.lastFlush = fromNow;
         this.pending = false;
 
         return true;
@@ -156,6 +172,12 @@ private:
 
     /** 今回まとめる先頭要求の時刻。 */
     ulong pendingSince;
+
+    /** 最後の画面変更要求の時刻。 */
+    ulong lastRequest;
+
+    /** 前回描画を取り出した時刻。未実行時は0。 */
+    ulong lastFlush;
 
     /** 通常タイマーを処理した最後の1秒区間。 */
     ulong lastTimerUpdate;

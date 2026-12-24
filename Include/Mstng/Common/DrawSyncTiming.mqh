@@ -140,6 +140,21 @@ public:
     }
 
     /**
+     * 取得に失敗した表示範囲は変更なしの件数に含めない。
+     */
+    static void recordViewChange(const bool fromValid, const bool fromHorizontal, const bool fromFit) {
+        if (!enabled) {
+            return;
+        }
+
+        if (fromFit) {
+            statistics.fitChanges++;
+        } else if (fromValid && !fromHorizontal) {
+            statistics.unchangedViews++;
+        }
+    }
+
+    /**
      * 画面外のため省略した価格逆変換数を集計する。
      */
     static void recordOffscreenSkip() {

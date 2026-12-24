@@ -245,7 +245,7 @@ public:
         bool reused = slot >= 0 && this.rows.tryRowPrice(slot, targetY, this.priceScale, this.timing, fromPrice);
         if (!reused && !this.tryCalculatedPrice(slot, targetY, fromPrice)) {
             bool cacheable = false;
-            bool converted = this.convertOffsetPrice(slot, fromX, targetY, fromPrice, cacheable);
+            bool converted = this.convertOffsetPrice(slot, fromX, fromDistance, targetY, fromPrice, cacheable);
             if (!cacheable) {
                 return converted;
             }
@@ -335,7 +335,7 @@ private:
      * @param fromCacheable メイン窓の価格を取得した場合だけtrue
      * @return MT5の逆変換の成否
      */
-    bool convertOffsetPrice(const int fromSlot, const int fromX, const int fromTargetY,
+    bool convertOffsetPrice(const int fromSlot, const int fromX, const int fromDistance, const int fromTargetY,
             double &fromPrice, bool &fromCacheable) {
         fromCacheable = false;
         if (this.timing != NULL && fromSlot < 0) {
@@ -350,7 +350,10 @@ private:
 
         // 画面外のXは、同じ表示範囲の価格幅を使う呼出元に任せる。
         // 取得失敗とは区別し、表示範囲が変わるまで時間足の描画結果を保持する。
-        if ((fromX < 0 || fromX >= this.chartWidth) && this.chartWidth > 0
+        // 移動先がメインチャート外なら、別ウィンドウの価格を使わず呼出元の価格換算に任せる。
+        bool outsideX = fromX < 0 || fromX >= this.chartWidth;
+        bool outsideY = fromDistance != 0 && (fromTargetY < 0 || fromTargetY >= this.chartHeight);
+        if ((outsideX || outsideY) && this.chartWidth > 0
                 && this.chartHeight > 1 && this.points.getProjectionKey() != "") {
             DrawSyncTiming::recordOffscreenSkip();
 
