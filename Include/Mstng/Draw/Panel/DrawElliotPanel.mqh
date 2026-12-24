@@ -550,8 +550,9 @@ private:
             this.backgroundCheck.invalidate();
         }
 
-        bool sizeAvailable = fromLayout.setChartSize(chartWidth,
-            chartHeight - this.bottomReservedHeight, this.topOffset, 12, this.controls.compact);
+        bool sizeAvailable = ElliotPanelLayout::preparePanel(fromLayout, fromData, this.controls,
+            chartWidth, chartHeight, this.bottomReservedHeight, this.topOffset, this.detailFallbackLeft,
+            fromSelectedIndex);
         this.panelLeft = fromLayout.panelLeft;
         this.panelTop = fromLayout.panelTop;
         this.panelWidth = fromLayout.panelWidth;
@@ -561,19 +562,10 @@ private:
             return false;
         }
 
-        fromSelectedIndex = ElliotPanelRowSelection::resolveSelectedIndex(fromData, this.controls.selectedTimeFrame);
+        this.panelHeight = fromLayout.panelHeight;
         if (fromSelectedIndex >= 0) {
             this.controls.selectedTimeFrame = fromData.frames[fromSelectedIndex].timeFrame;
         }
-
-        ElliotPanelLayout::calculatePanel(fromLayout, fromData, fromSelectedIndex, this.controls.expanded,
-            this.controls.statisticsExpanded, chartWidth, chartHeight, this.detailFallbackLeft);
-
-        this.panelLeft = fromLayout.panelLeft;
-        this.panelTop = fromLayout.panelTop;
-        this.panelWidth = fromLayout.panelWidth;
-        this.panelHeight = fromLayout.panelHeight;
-        fromLayout.reserveWidthButton(this.controls.widthSwitch);
 
         return true;
     }

@@ -23,11 +23,11 @@
 #include <Mstng\Draw\Wave\DrawFiboExpansion.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
-#include <Mstng\Draw\Wave\Label\ElliotWaveLabelFrameCache.mqh>
-#include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelCaches.mqh>
 #include <Mstng\Draw\Wave\WaveDrawRecoveryState.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 #include <Mstng\Draw\Wave\ZigZag\DrawZigZag.mqh>
+#include <Mstng\Draw\Wave\ZigZag\DrawZigZagLineCache.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Common\ExpertAdvisorBuySell.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorEma200.mqh>
@@ -309,10 +309,19 @@ public:
      * 価格履歴の再取得で時刻と画面位置の対応が変わった場合に破棄する。
      */
     void clearLabelPositions() {
-        this.labelPositions.clear();
-        this.labelTexts.clear();
-        this.labelFrames.clear();
+        this.labelCaches.clear();
         this.zigZagDraw.invalidateHistory();
+    }
+
+    /**
+     * 削除イベントを受け取った波動・ZigZag線を次の描画時に優先照合する。
+     */
+    void noticeWaveDeletion(const string fromObjectName) {
+        if (StringFind(fromObjectName, DrawWaveObjectCache::getPrefix()) == 0) {
+            DrawObjectCheckSchedule::noticeDeletion(fromObjectName, true);
+        } else if (StringFind(fromObjectName, DrawZigZagLineCache::getPrefix()) == 0) {
+            DrawObjectCheckSchedule::noticeDeletion(fromObjectName, false);
+        }
     }
 
     /**
@@ -338,16 +347,7 @@ public:
         }
 
         if (this.recovery.takeWaveCheck()) {
-            DrawSyncScope syncScope(syncWave);
-
-            DrawObjectCheckSchedule::beginPair();
-            bool repairLines = this.zigZagDraw.needsRepair();
-            DrawObjectCheckSchedule::beginWaves();
-            bool repairWaves = this.waveObjectCache.needsRepair();
-
-            DrawObjectCheckSchedule::endPair();
-
-            return repairLines || repairWaves;
+            return this.needsWaveRepair();
         }
 
         this.recovery.complete();
@@ -380,14 +380,8 @@ private:
     /** 波動文字・水平線・FEを描画順に保持する。 */
     DrawWaveObjectCache waveObjectCache;
 
-    /** 表示条件と分析点が変わらない波動ラベルの座標。 */
-    ElliotLabelPositionCache labelPositions;
-
-    /** 波動ラベルの書式化済み本文。 */
-    ElliotWaveLabelTextCache labelTexts;
-
-    /** 時間足ごとの波動ラベル要求の照合情報。 */
-    ElliotWaveLabelFrameCache labelFrames;
+    /** 波動ラベルの描画開始と破棄を管理する。 */
+    ElliotWaveLabelCaches labelCaches;
 
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;
@@ -442,17 +436,27 @@ private:
     }
 
     /**
-     * 今回の表示範囲を基に波動ラベルの位置・時間足・本文のキャッシュを順に準備する。
+     * 復帰時は片方が欠けていても両方のキャッシュを順に確認する。
+     */
+    bool needsWaveRepair() {
+        DrawSyncScope syncScope(syncWave);
+
+        DrawObjectCheckSchedule::beginPair();
+        bool repairLines = this.zigZagDraw.needsRepair();
+        DrawObjectCheckSchedule::beginWaves();
+        bool repairWaves = this.waveObjectCache.needsRepair();
+
+        DrawObjectCheckSchedule::endPair();
+
+        return repairLines || repairWaves;
+    }
+
+    /**
+     * 波動ラベルのキャッシュと右側の余白を設定する。
      * 右側の情報欄とラベルの間には従来どおり12ピクセルの余白を確保する。
      */
     void prepareWaveLabels(DrawElliot &fromDrawElliot, WaveDrawTiming *fromTiming) {
-        this.labelPositions.begin(fromTiming);
-        fromDrawElliot.setLabelPositions(GetPointer(this.labelPositions));
-        this.labelFrames.begin(this.labelPositions.getFrameView());
-        fromDrawElliot.setLabelFrames(GetPointer(this.labelFrames));
-        this.labelTexts.begin();
-        fromDrawElliot.setLabelTexts(GetPointer(this.labelTexts));
-
+        this.labelCaches.prepare(fromDrawElliot, fromTiming);
         fromDrawElliot.setReservedRightWidth(
             DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
         );
@@ -492,7 +496,7 @@ private:
 
         DrawObjectCheckSchedule::beginWaves();
         if (!this.waveObjectCache.apply(this.recovery.hasWaveCheck())) {
-            this.labelFrames.clear();
+            this.labelCaches.invalidateFrames();
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }
 

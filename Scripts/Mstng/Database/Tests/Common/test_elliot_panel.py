@@ -184,6 +184,11 @@ def panel_layout_fixture():
     body = re.sub(r"^(\s{4})((?:int|bool)(?:\[\])?\s+\w+(?:\s*=\s*[^;\n]+)?;)",
                   r"\1public \2", body, flags=re.M)
     body = body.replace("calculatePanel(ElliotPanelLayout fromLayout,", "calculatePanel(ref ElliotPanelLayout fromLayout,")
+    body = body.replace("preparePanel(ElliotPanelLayout fromLayout,", "preparePanel(ref ElliotPanelLayout fromLayout,")
+    body = body.replace("calculatePanel(fromLayout,", "calculatePanel(ref fromLayout,")
+    body = body.replace("int fromSelectedIndex) {", "ref int fromSelectedIndex) {")
+    body = body.replace("ElliotPanelControls fromControls", "DrawElliotPanel.ElliotPanelControls fromControls")
+    body = body.replace("ElliotPanelRowSelection.", "DrawElliotPanel.ElliotPanelRowSelection.")
     return drawing_fixture("ElliotPanelColumnLayout") + "public class ElliotPanelLayout : MqlApi {\n" + body + "\n}\n"
 
 
@@ -471,7 +476,8 @@ def panel_fixture():
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
-    body = body.replace("ElliotPanelLayout.calculatePanel(fromLayout,", "ElliotPanelLayout.calculatePanel(ref fromLayout,")
+    body = body.replace("ElliotPanelLayout.preparePanel(fromLayout,", "ElliotPanelLayout.preparePanel(ref fromLayout,")
+    body = body.replace("            fromSelectedIndex);", "            ref fromSelectedIndex);")
     # Side-by-side fallback replaces the layout as well as returning a selected row.
     body = body.replace("prepareLayout(ElliotPanelData fromData, ElliotPanelLayout fromLayout, int fromSelectedIndex)",
                         "prepareLayout(ElliotPanelData fromData, ref ElliotPanelLayout fromLayout, ref int fromSelectedIndex)")
@@ -954,17 +960,13 @@ class ElliotPanelViewTests(unittest.TestCase):
 '''
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
-    def layout_source(self):
-        return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                + API + table_fixture() + panel_data_fixture() + panel_layout_fixture())
-
     def panel_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
                 + API + registry_fixture() + table_fixture() + panel_data_fixture() + table_renderer_fixture()
                 + panel_layout_fixture() + panel_fixture())
 
     def test_layout_size_and_column_boundaries_without_chart_objects(self):
-        source = self.layout_source() + r'''
+        source = self.panel_source() + r'''
 public class LayoutFixture : MqlApi {
     static int checks;
     static void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
@@ -1020,7 +1022,7 @@ public class LayoutFixture : MqlApi {
         self.assertRegex(run_csharp(source, "[LayoutFixture]::Run()\n"), r"PASS \d+ layout size assertions")
 
     def test_layout_height_boundaries_and_reused_result_clear_details(self):
-        source = self.layout_source() + r'''
+        source = self.panel_source() + r'''
 public class LayoutFixture : MqlApi {
     static int checks;
     static void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
@@ -1166,6 +1168,8 @@ public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";
     public int clicks,navigations;public bool canNavigate=true;
+    public void noticeWaveDeletion(string name) { deletedName=name; }
+    public static string deletedName;
     public void invalidateWaveObject(string name) { invalidatedName=name; }
     public DrawElliotPanel panel;public ElliotPanelData saved;
     public void redraw() { panel.draw();panel.draw();DrawChartRedrawBatch.request(); }
@@ -1204,9 +1208,6 @@ public class EventFixture : MqlApi {
     }
     public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_OBJECT_CLICK=2,CHARTEVENT_CHART_CHANGE=3,
         CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5,CHARTEVENT_OBJECT_DELETE=6;
-    public static class DrawWaveObjectCache {public static string getPrefix(){return "Wave-";}}
-    public static class DrawZigZagLineCache {public static string getPrefix(){return "Line-";}}
-    public static class DrawObjectCheckSchedule {public static void noticeDeletion(string name,bool wave){}}
     const string stageChartEvent="event";
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
@@ -1250,6 +1251,9 @@ public class EventFixture : MqlApi {
         Check(EventDependency.invalidatedName=="WaveFE" && DrawPasses==0 && RedrawCalls==0,"drag defers restoration to the next wave drawing");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CHANGE,"WaveText");
         Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"WaveRemoved");
+        Check(EventDependency.deletedName=="WaveRemoved" && EventDependency.invalidatedName=="WaveText"
+            && DrawPasses==0 && RedrawCalls==0,"deletion forwarded for next audit without immediate redraw");
         ResetCounts();controller.onChartEvent(99,"");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled event does not flush nonexistent work");
         Check(controller.savedInteractionCalls==3,"resize, hover and unrelated events do not extend idle time");

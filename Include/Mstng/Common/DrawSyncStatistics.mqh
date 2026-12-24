@@ -7,6 +7,16 @@
 #ifndef MSTNG_DRAW_SYNC_STATISTICS_MQH
 #define MSTNG_DRAW_SYNC_STATISTICS_MQH
 
+/** 波動ラベルの照合結果と集計配列の添字。 */
+enum WaveReuseResult {
+    waveReuseHit,
+    waveReuseMissing,
+    waveReuseLayout,
+    waveReuseInput,
+    waveReuseRequest,
+    waveReuseCount
+};
+
 /** 同期取得のAPI別集計の添字。 */
 enum DrawSyncApi {
     syncFindObject,
@@ -78,7 +88,7 @@ struct DrawSyncStatistics {
     ulong frameHits;
 
     /** 波動ごとの再利用成功・未登録・配置変更・入力変更・要求不一致の件数。 */
-    ulong waveReuse[5];
+    ulong waveReuse[waveReuseCount];
 
     /** 画面外のため省略した価格逆変換数。 */
     ulong offscreenSkips;

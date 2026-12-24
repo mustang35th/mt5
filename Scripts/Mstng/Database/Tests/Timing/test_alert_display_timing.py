@@ -1,5 +1,6 @@
 """Exercise production alert timing and peak selection with a deterministic clock."""
 import sys
+import re
 import unittest
 from pathlib import Path
 
@@ -58,12 +59,20 @@ public class Fixture {
         stats = STATS.with_name('DrawSyncStatistics.mqh').read_text(encoding='utf-8-sig')
         formatter = STATS.with_name('DrawSyncLogFormatter.mqh').read_text(encoding='utf-8-sig')
         log = method(formatter, 'format').replace("string names[syncMetricCount] =", "string[] names =").replace("ArraySize(names)", "names.Length")
+        names = re.search(r"enum WaveReuseResult\s*\{([^}]+)\}", stats)[1].split(",")
+        for value, name in enumerate(names):
+            log = log.replace(name.strip(), str(value))
         src = src.replace("DrawSyncLogFormatter::", "").replace("DrawSyncPolicy::", "DrawSyncPolicy.")
+        budget = src[src.index("class DrawSyncBudget {"):src.index("class DrawSyncTiming {")]
+        src = src[src.index("class DrawSyncTiming {"):]
+        budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
+        budget = re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", budget, flags=re.M)
         source = r'''
 using System;
-''' + draw_sync_policy_fixture() + r'''
+''' + budget + draw_sync_policy_fixture() + r'''
 public class Fixture {
- static bool enabled,timerBudgetActive;static ulong now=10,slowReadStarted,timerWaitUs;
+ static bool enabled;static ulong now=10;
+ static DrawSyncBudget budget=new DrawSyncBudget();
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
  const int syncFindObject=0,syncMarkers=12,syncAxis=16,syncMetricCount=20;
  static int owner=9;
@@ -150,6 +159,10 @@ public class Fixture {
   setTimerBudgetActive(false);setTimerBudgetActive(true);start=now;
   now+=15000;record(0,start);
   if(hasSlowReadSince(start))throw new Exception("no carry across timers");
+  now+=20000;record(0,now-20000);
+  if(!hasSlowReadSince(start)||statistics.cumulativeLimits!=1)throw new Exception("single wait counted separately");
+  start=now;now+=12000;record(0,start);now+=9000;record(0,now-9000);
+  if(hasSlowReadSince(start)||statistics.cumulativeLimits!=1)throw new Exception("stop accumulating after slow call");
   reset(false);if(hasSlowReadSince(start))throw new Exception("disabled");
   return "PASS";
  }

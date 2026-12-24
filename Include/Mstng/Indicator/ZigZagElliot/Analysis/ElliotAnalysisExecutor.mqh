@@ -138,8 +138,10 @@ protected:
             this.analysisState.prepareStrength(update);
         }
 
-        update.endBarTime = this.analyzeAndDrawUpdate(update, strengthBatch);
-        if (update.endBarTime == 0) {
+        this.analyzeAndDrawUpdate(update);
+        if (update.outcome != analysisWavesDrawn) {
+            this.handleAnalysisFailure(update, strengthBatch);
+
             return false;
         }
 
@@ -239,24 +241,26 @@ private:
      * @param fromUpdate 今回の計測開始時刻と分析対象の足。
      * @param fromStrengthBatch 分析未完了時に解除する再描画の保留。
      */
-    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ElliotAnalysisUpdate &fromUpdate,
+    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, ElliotAnalysisUpdate &fromUpdate,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ElliotUpdateDetailScope timing(detailAnalysisPrepare);
-        if (this.analysisController == NULL || this.currencyStrengthController == NULL
-                || (!fromAnalysisDataReady && !this.isAnalysisDataReady())) {
-            this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
-
-            return false;
+        if (this.analysisController == NULL || this.currencyStrengthController == NULL) {
+            fromUpdate.outcome = analysisDependenciesMissing;
+        } else if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
+            fromUpdate.outcome = analysisHistoryWaiting;
+        } else {
+            return true;
         }
 
-        return true;
+        this.handleAnalysisFailure(fromUpdate, fromStrengthBatch);
+
+        return false;
     }
 
     /**
-     * 波動分析・JPY換算・描画を順に実行し、分析後の現在足時刻を返す。
-     * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
+     * 波動分析と足時刻の確認を行い、描画できた場合だけ終了足を確定する。
      */
-    datetime analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+    void analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate) {
         if (fromUpdate.liveM1) {
             this.analysisSchedule.observeM1Bar(fromUpdate.startBarTime);
             this.analysisState.diagnostics.beginM1Analysis(fromUpdate.startBarTime);
@@ -266,9 +270,9 @@ private:
         bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);
         this.eventTiming.markTimer(timerAnalysis);
         if (!analysisSucceeded) {
-            this.handleAnalysisFailure(fromUpdate, true, fromStrengthBatch);
+            fromUpdate.outcome = analysisWaveFailed;
 
-            return 0;
+            return;
         }
 
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
@@ -279,16 +283,17 @@ private:
         );
 
         if (analysisEndBarTime == 0) {
-            this.handleAnalysisFailure(fromUpdate, false, fromStrengthBatch);
+            fromUpdate.outcome = analysisEndBarMissing;
 
-            return 0;
+            return;
         }
 
         this.eventTiming.markTimer(timerUpdate);
         this.drawAnalyzedWaves(elliotAll);
         this.eventTiming.markTimer(timerWaveDraw);
 
-        return analysisEndBarTime;
+        fromUpdate.endBarTime = analysisEndBarTime;
+        fromUpdate.outcome = analysisWavesDrawn;
     }
 
     /**
@@ -313,12 +318,16 @@ private:
     }
 
     /**
-     * 分析結果または分析終了時の足時刻が得られない場合に、同じ足を再試行できる状態へ戻す。
-     * @param fromAnalysisNotReady 波動分析自体が未完了で、再試行ログを出力する場合true。
+     * 準備待ちは補正比較を維持する。分析開始後の失敗だけ比較を破棄し、同じ足を再試行する。
      */
-    void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, const bool fromAnalysisNotReady,
-            ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        ElliotAnalysisCompletion::handleAnalysisFailure(fromUpdate, fromAnalysisNotReady,
+    void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        if (fromUpdate.outcome == analysisDependenciesMissing || fromUpdate.outcome == analysisHistoryWaiting) {
+            this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
+
+            return;
+        }
+
+        ElliotAnalysisCompletion::handleAnalysisFailure(fromUpdate, fromUpdate.outcome == analysisWaveFailed,
             this.elliotPanel, this.alertController, this.logger);
         this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);
     }

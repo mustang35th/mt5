@@ -30,6 +30,10 @@ class TodayRangeTests(unittest.TestCase):
         code = csharp_class(FILE, "DrawTodayRangeLines").replace("::", ".").replace("&from", "from")
         code = re.sub(r"\b(datetime|ENUM_TIMEFRAMES|ENUM_ANCHOR_POINT|color)\b", "int", code)
         code = re.sub(r"TodayRangeLineState (high|low);", r"TodayRangeLineState \1=new TodayRangeLineState();", code)
+        source = FILE.read_text(encoding="utf-8-sig")
+        state = source.split("struct TodayRangeLineState {", 1)[1].split("};", 1)[0]
+        state = state.replace("const ", "").replace(") const {", ") {").replace("datetime ", "int ")
+        state = re.sub(r"^    (?=(?:bool|int|double|string|void) )", "    public ", state, flags=re.M)
         fixture = r"""
 using System;
 using System.Collections.Generic;
@@ -42,7 +46,7 @@ public class Api {
   OBJPROP_ANCHOR=13,OBJPROP_FONTSIZE=14,STYLE_DASH=15;
  public const double EMPTY_VALUE=double.MaxValue;
  public class Constant {public const string PREFIX_FIXED="fixed-";}
- public class TodayRangeLineState {public bool ready;public int start,labelTime;public double price;public string tooltip;}
+ public class TodayRangeLineState {""" + state + r"""}
  public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;public double pip=0.01;}
  public class TodayRate {public double high=157.850,low=156.997,bid=157.525;public string highLabel="157.850",lowLabel="156.997";}
  public class RateUtil {public static double pipsToPrice(double value,MarketContext market){return value*market.pip;}}

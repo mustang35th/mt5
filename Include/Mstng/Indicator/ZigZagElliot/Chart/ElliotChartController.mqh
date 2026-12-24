@@ -418,6 +418,13 @@ public:
     }
 
     /**
+     * 削除イベントを受け取った波動・ZigZag線を次の描画時に優先照合する。
+     */
+    void noticeWaveDeletion(const string fromObjectName) {
+        this.draw.noticeWaveDeletion(fromObjectName);
+    }
+
+    /**
      * 手動編集した波動要素を次回の描画で復元する。
      */
     void invalidateWaveObject(const string fromName) {

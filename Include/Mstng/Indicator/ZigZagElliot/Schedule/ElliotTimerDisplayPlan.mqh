@@ -11,6 +11,7 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
@@ -30,6 +31,33 @@ struct ElliotTimerDisplayPlan {
 
     /** 時間軸・順位帯などを次回に回す場合true。 */
     bool deferAuxiliary;
+
+    /** 優先分析で波動の描画または復旧を処理済みか。 */
+    bool wavesHandled;
+
+    /**
+     * 優先分析がない場合も含め、通常分析と画面変更での二重処理を防ぐ。
+     */
+    void resolvePriority(ElliotTimerMeasurement &fromMeasurement,
+            const ElliotScheduledAnalysisResult fromResult, const bool fromDeferredWaves) {
+        fromMeasurement.analysisAttempted = fromResult != scheduledAnalysisSkipped;
+        this.wavesHandled = fromResult == scheduledAnalysisDrawn
+            || (fromDeferredWaves && fromMeasurement.analysisAttempted);
+    }
+
+    /**
+     * 未処理足をまだ試行していない場合だけ通常タイマーの分析要求を作る。
+     */
+    bool prepareRegularAnalysis(ElliotTimerMeasurement &fromMeasurement,
+            const ulong fromAuxiliaryMicroseconds, ElliotAnalysisRequest &fromRequest) {
+        if (fromMeasurement.analysisAttempted) {
+            return false;
+        }
+
+        fromRequest.prepareTimer(fromMeasurement.entryTick, fromAuxiliaryMicroseconds, this.deferredWaves);
+
+        return true;
+    }
 
     /**
      * 新規足の優先判定後に、保存観測の処理と待機中の表示更新を決める。

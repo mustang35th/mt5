@@ -7,9 +7,14 @@
 #ifndef MSTNG_DRAW_ELLIOT_WAVE_LABEL_FRAME_CACHE_MQH
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_FRAME_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelPositionCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
+
+/** 同時に表示する時間足のレーン数（現在足と上位足）。 */
+const int elliotWaveLaneCount = 4;
 
 /**
  * 波動ラベルの配置・書式・親情報の比較に使用する時間足ごとの表示条件。
@@ -176,7 +181,7 @@ public:
         this.view = "";
         this.generation = 0;
         ArrayFree(this.frames);
-        this.lastMiss = 1;
+        this.lastMiss = waveReuseMissing;
     }
 
     /**
@@ -192,7 +197,7 @@ public:
     }
 
     /**
-     * 直前の照合結果。0は成功、1は未登録、2は配置、3は波動、4は描画要求の相違。
+     * 直前の照合結果をWaveReuseResultの添字で返す。
      */
     int missReason() const { return this.lastMiss; }
 
@@ -202,27 +207,27 @@ public:
      */
     bool reuse(const int fromSlot, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
             DrawWaveObjectCache *fromObjects, ElliotWaveLabelTextCache *fromTexts) {
-        this.lastMiss = 1;
+        this.lastMiss = waveReuseMissing;
         if (this.view == "" || fromSlot < 0 || fromSlot >= ArraySize(this.frames)
                 || this.frames[fromSlot].generation == 0
                 || this.frames[fromSlot].generation + 1 != this.generation) {
             return false;
         }
 
-        this.lastMiss = 2;
+        this.lastMiss = waveReuseLayout;
         if (!this.frames[fromSlot].layout.matches(fromLayout)
                 || this.frames[fromSlot].start != fromObjects.requestCount()
                 || this.frames[fromSlot].textStart != fromTexts.position()) {
             return false;
         }
 
-        this.lastMiss = 3;
-        Wave *wave = fromElliot.waveList.At(fromSlot / 4);
+        this.lastMiss = waveReuseInput;
+        Wave *wave = fromElliot.waveList.At(fromSlot / elliotWaveLaneCount);
         if (!matchesWave(this.frames[fromSlot], fromElliot, wave, fromTexts)) {
             return false;
         }
 
-        this.lastMiss = 4;
+        this.lastMiss = waveReuseRequest;
         int count = this.frames[fromSlot].count;
         if (count > 0 && !fromObjects.reuseTexts(this.frames[fromSlot].start, count)) {
             return false;
@@ -230,7 +235,7 @@ public:
 
         fromTexts.skip(this.frames[fromSlot].wave.count - 1);
         this.frames[fromSlot].generation = this.generation;
-        this.lastMiss = 0;
+        this.lastMiss = waveReuseHit;
 
         return true;
     }
@@ -241,11 +246,11 @@ public:
      */
     void remember(const int fromSlot, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
             const int fromStart, const int fromTextStart, const int fromCount) {
-        if (this.view == "" || fromSlot < 0 || fromCount < 0 || fromTextStart >= 512) {
+        if (this.view == "" || fromSlot < 0 || fromCount < 0 || fromTextStart >= elliotLabelTextCapacity) {
             return;
         }
 
-        Wave *wave = fromElliot.waveList.At(fromSlot / 4);
+        Wave *wave = fromElliot.waveList.At(fromSlot / elliotWaveLaneCount);
         if (wave == NULL || wave.zigZagPointList.Total() < 2 || !sameMarket(fromElliot, wave)) {
             return;
         }
@@ -328,6 +333,100 @@ private:
 
         return true;
     }
+};
+
+/**
+ * 時間足ごとにラベルの再利用・登録を管理する。照合失敗時だけ点の描画を開始する。
+ */
+class ElliotWaveFrameCapture {
+public:
+    /** 今回の配置と書式。 */
+    ElliotWaveLabelLayout layout;
+
+    /**
+     * 対象の時間足の描画で使うキャッシュを参照する。
+     */
+    void begin(ElliotWaveLabelFrameCache *fromFrames, ElliotLabelPositionCache *fromPositions,
+            DrawWaveObjectCache *fromObjects, ElliotWaveLabelTextCache *fromTexts) {
+        this.frames = fromFrames;
+        this.positions = fromPositions;
+        this.objects = fromObjects;
+        this.texts = fromTexts;
+        this.retained = false;
+        this.allReused = true;
+    }
+
+    /**
+     * 同じ波動を再利用する。新規描画の場合は要求と文字列の開始位置を保存する。
+     */
+    bool reuseOrStart(Elliot &fromElliot, const int fromIndex, const int fromLane) {
+        this.slot = fromIndex * elliotWaveLaneCount + fromLane;
+        bool reused = this.frames.reuse(this.slot, this.layout, fromElliot, this.objects, this.texts);
+        DrawSyncTiming::recordWaveReuse(this.frames.missReason());
+        if (reused) {
+            if (!this.retained) {
+                this.positions.retainFrame(fromElliot.marketContext.timeFrame);
+                this.retained = true;
+            }
+
+            return true;
+        }
+
+        this.allReused = false;
+        this.positions.beginFrame();
+        this.start = this.objects.requestCount();
+        this.textStart = this.texts.position();
+
+        return false;
+    }
+
+    /**
+     * 座標変換に成功し、全点の表示または除外が確定した波動だけを登録する。
+     */
+    void remember(Elliot &fromElliot, const bool fromComplete, const int fromLastIndex) {
+        if (!fromComplete || this.texts.position() - this.textStart != fromLastIndex
+                || this.positions.hasConversionFailure()) {
+            return;
+        }
+
+        this.frames.remember(this.slot, this.layout, fromElliot, this.start,
+            this.textStart, this.objects.requestCount() - this.start);
+    }
+
+    /**
+     * 時間足ごとの再利用率を記録する。
+     */
+    void finish() {
+        DrawSyncTiming::recordFrame(this.allReused);
+    }
+
+private:
+    /** 波動ごとの照合条件。 */
+    ElliotWaveLabelFrameCache *frames;
+
+    /** ラベル位置。 */
+    ElliotLabelPositionCache *positions;
+
+    /** 描画要求。 */
+    DrawWaveObjectCache *objects;
+
+    /** ラベル本文。 */
+    ElliotWaveLabelTextCache *texts;
+
+    /** 今回の波動の登録先。 */
+    int slot;
+
+    /** 描画要求の先頭。 */
+    int start;
+
+    /** 本文の先頭。 */
+    int textStart;
+
+    /** この時間足の位置を保持済みか。 */
+    bool retained;
+
+    /** 全波動を再利用できたか。 */
+    bool allReused;
 };
 
 #endif // MSTNG_DRAW_ELLIOT_WAVE_LABEL_FRAME_CACHE_MQH

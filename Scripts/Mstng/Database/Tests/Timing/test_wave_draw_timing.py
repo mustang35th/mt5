@@ -271,7 +271,7 @@ public class Fixture {
         state = csharp_class(DRAW / 'Wave/WaveDrawRecoveryState.mqh', 'WaveDrawRecoveryState')
         state = state.replace(' : Api', '').replace('WaveRecoveryPhase phase', 'int phase')
         state = state.replace('public class WaveDrawRecoveryState {', 'public class WaveDrawRecoveryState { const int waveReady=0,waveCheckPending=1,waveRatePending=2;')
-        resume = method(owner, 'resumeDrawing').replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
+        resume = method(owner, 'resumeDrawing').replace("return this.needsWaveRepair();", method(owner, "needsWaveRepair")).replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
         resume = re.sub(r'DrawObjectCheckSchedule::\w+\(\);', '', resume)
         source = r'''
 using System;
@@ -316,10 +316,11 @@ public class Fixture {
         order = [waves.index(step) for step in (
             'this.prepareWaveLabels(fromDrawElliot, fromTiming);', 'fromDrawElliot.draw(',
             'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'if (!this.waveObjectCache.apply(this.recovery.hasWaveCheck()))',
-            'this.labelFrames.clear()', 'this.logger.error(fromMethod,', 'waveDrawApply')]
+            'this.labelCaches.invalidateFrames()', 'this.logger.error(fromMethod,', 'waveDrawApply')]
         self.assertEqual(order, sorted(order))
         draw = draw.replace('this.drawWaveObjects(', waves)
-        prepare = method(owner, 'prepareWaveLabels')
+        caches = (DRAW / 'Wave/Label/ElliotWaveLabelCaches.mqh').read_text(encoding='utf-8-sig')
+        prepare = method(owner, 'prepareWaveLabels').replace('this.labelCaches.prepare(fromDrawElliot, fromTiming);', method(caches, 'prepare'))
         order = [prepare.index(step) for step in (
             'this.labelPositions.begin(fromTiming)', 'setLabelPositions(', 'this.labelFrames.begin(',
             'setLabelFrames(', 'this.labelTexts.begin()', 'setLabelTexts(', 'setReservedRightWidth(')]

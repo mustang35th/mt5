@@ -12,6 +12,74 @@
 #include <Mstng\Common\DrawSyncStatistics.mqh>
 
 /**
+ * 同期取得の単発遅延と、通常タイマー内の累積待ち時間を判定する。
+ */
+class DrawSyncBudget {
+public:
+    /**
+     * 過去の遅延とタイマーの集計を破棄する。
+     */
+    void reset() {
+        this.slowReadStarted = 0;
+        this.setActive(false);
+    }
+
+    /**
+     * タイマー更新の開始・終了時に累積待ち時間を区切る。
+     */
+    void setActive(const bool fromActive) {
+        this.active = fromActive;
+        this.waitUs = 0;
+    }
+
+    /**
+     * 指定時刻以降に延期判定の対象となる同期取得があったか。
+     */
+    bool hasSlowReadSince(const ulong fromStarted) const {
+        return this.slowReadStarted > 0 && this.slowReadStarted >= fromStarted;
+    }
+
+    /**
+     * 単発の遅延は常に記録し、累積で初めて閾値を超えた場合だけtrueを返す。
+     */
+    bool observe(const ulong fromBefore, const ulong fromNow) {
+        if (fromNow < fromBefore) {
+            return false;
+        }
+
+        ulong elapsed = fromNow - fromBefore;
+        bool cumulative = false;
+        if (!DrawSyncPolicy::isSlow(elapsed)) {
+            if (!this.active) {
+                return false;
+            }
+
+            this.waitUs += elapsed;
+            if (!DrawSyncPolicy::isSlow(this.waitUs)) {
+                return false;
+            }
+
+            cumulative = true;
+        }
+
+        this.slowReadStarted = fromBefore;
+        this.active = false;
+
+        return cumulative;
+    }
+
+private:
+    /** タイマー内の同期取得を集計中か。 */
+    bool active;
+
+    /** 今回のタイマー内での累積待ち時間。 */
+    ulong waitUs;
+
+    /** 直近の遅延判定に該当した取得の開始時刻。 */
+    ulong slowReadStarted;
+};
+
+/**
  * 通常版の描画中に同期取得したAPIの回数と経過時間をインスタンス単位で集計する。
  * 呼出元が遅延診断を有効にした場合だけ時計を読む。待機と実処理は区別しない。
  */
@@ -32,8 +100,7 @@ public:
      */
     static void reset(const bool fromEnabled) {
         enabled = fromEnabled;
-        slowReadStarted = 0;
-        setTimerBudgetActive(false);
+        budget.reset();
         statistics.reset();
     }
 
@@ -94,15 +161,14 @@ public:
      * 通常タイマー更新内だけ同期APIの累積待ち時間を集計する。
      */
     static void setTimerBudgetActive(const bool fromActive) {
-        timerBudgetActive = fromActive && enabled;
-        timerWaitUs = 0;
+        budget.setActive(fromActive && enabled);
     }
 
     /**
      * 今回のタイマー内で同期取得に20ms以上を要したか確認する。
      */
     static bool hasSlowReadSince(const ulong fromStarted) {
-        return enabled && slowReadStarted > 0 && slowReadStarted >= fromStarted;
+        return enabled && budget.hasSlowReadSince(fromStarted);
     }
 
     /**
@@ -272,17 +338,11 @@ public:
     }
 
 private:
-    /** タイマー内の同期APIを集計中か。 */
-    static bool timerBudgetActive;
-
-    /** 同一タイマー内での同期APIの累積時間。 */
-    static ulong timerWaitUs;
+    /** 同期取得の遅延判定。 */
+    static DrawSyncBudget budget;
 
     /** 通常版の遅延診断が有効な場合true。 */
     static bool enabled;
-
-    /** 直近で20ms以上かかった同期取得の開始時刻（マイクロ秒）。 */
-    static ulong slowReadStarted;
 
     /** 現在の診断区間で集計中の時間と回数。 */
     static DrawSyncStatistics statistics;
@@ -310,30 +370,16 @@ private:
         }
 
         ulong now = GetMicrosecondCount();
-        if (now >= fromBefore) {
-            ulong elapsed = now - fromBefore;
-            if (DrawSyncPolicy::isSlow(elapsed)) {
-                slowReadStarted = fromBefore;
-                timerBudgetActive = false;
-            } else if (timerBudgetActive) {
-                timerWaitUs += elapsed;
-                if (DrawSyncPolicy::isSlow(timerWaitUs)) {
-                    slowReadStarted = fromBefore;
-                    timerBudgetActive = false;
-                    statistics.cumulativeLimits++;
-                }
-            }
+        if (budget.observe(fromBefore, now)) {
+            statistics.cumulativeLimits++;
         }
-
 
         statistics.recordApi(fromIndex, owner, fromBefore, now);
     }
 };
 
-bool DrawSyncTiming::timerBudgetActive = false;
-ulong DrawSyncTiming::timerWaitUs = 0;
+DrawSyncBudget DrawSyncTiming::budget;
 bool DrawSyncTiming::enabled = false;
-ulong DrawSyncTiming::slowReadStarted = 0;
 DrawSyncStatistics DrawSyncTiming::statistics;
 DrawSyncOwner DrawSyncTiming::owner = syncOther;
 

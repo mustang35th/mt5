@@ -42,6 +42,17 @@ struct ElliotTimerMeasurement {
     ulong labelMicroseconds;
 
     /**
+     * 入口で両方の時計を読み、今回の試行・延期状態を初期化する。
+     */
+    void start() {
+        this.startMicroseconds = GetMicrosecondCount();
+        this.entryTick = GetTickCount64();
+        this.analysisAttempted = false;
+        this.deferIdle = false;
+        this.labelMicroseconds = 0;
+    }
+
+    /**
      * タイマー内で完了済みの処理だけを計測し、実行中の処理は中断しない。
      */
     bool isSlow() {

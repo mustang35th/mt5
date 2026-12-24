@@ -32,6 +32,39 @@ struct TodayRangeLineState {
 
     /** 線とラベルに共通の説明。 */
     string tooltip;
+
+    /**
+     * 日足開始時刻または水平線の価格が変わったか。
+     */
+    bool needsLineMove(const datetime fromStart, const double fromPrice) const {
+        return this.start != fromStart || this.price != fromPrice;
+    }
+
+    /**
+     * ラベルの時刻または価格が変わったか。
+     */
+    bool needsLabelMove(const datetime fromLabelTime, const double fromPrice) const {
+        return this.labelTime != fromLabelTime || this.price != fromPrice;
+    }
+
+    /**
+     * 線・ラベルがともに描画済みで移動も不要か。
+     */
+    bool matches(const datetime fromStart, const datetime fromLabelTime, const double fromPrice) const {
+        return this.ready && !this.needsLineMove(fromStart, fromPrice)
+            && !this.needsLabelMove(fromLabelTime, fromPrice);
+    }
+
+    /**
+     * すべての描画要求が成功した時点で反映済みの値を保存する。
+     */
+    void remember(const datetime fromStart, const datetime fromLabelTime, const double fromPrice,
+            const string fromTooltip) {
+        this.start = fromStart;
+        this.labelTime = fromLabelTime;
+        this.price = fromPrice;
+        this.tooltip = fromTooltip;
+    }
 };
 
 /**
@@ -86,9 +119,8 @@ public:
         this.cleared = false;
         datetime labelTime = fromServerTime - (fromServerTime - start) % seconds;
         this.checkMissing();
-        if (this.high.ready && this.low.ready && this.high.start == start && this.low.start == start
-                && this.high.labelTime == labelTime && this.low.labelTime == labelTime
-                && this.high.price == fromRate.high && this.low.price == fromRate.low
+        if (this.high.matches(start, labelTime, fromRate.high)
+                && this.low.matches(start, labelTime, fromRate.low)
                 && this.lastBid == fromRate.bid && this.lastPip == pipSize
                 && this.highText == fromRate.highLabel && this.lowText == fromRate.lowLabel) {
             return;
@@ -260,14 +292,14 @@ private:
                 return false;
             }
         } else {
-            if (fromState.start != fromStart || fromState.price != fromPrice) {
+            if (fromState.needsLineMove(fromStart, fromPrice)) {
                 if (!ObjectMove(0, line, 0, fromStart, fromPrice)
                         || !ObjectMove(0, line, 1, end, fromPrice)) {
                     return false;
                 }
             }
 
-            if (fromState.labelTime != fromLabelTime || fromState.price != fromPrice) {
+            if (fromState.needsLabelMove(fromLabelTime, fromPrice)) {
                 if (!ObjectMove(0, label, 0, fromLabelTime, fromPrice)) {
                     return false;
                 }
@@ -281,10 +313,7 @@ private:
             }
         }
 
-        fromState.start = fromStart;
-        fromState.labelTime = fromLabelTime;
-        fromState.price = fromPrice;
-        fromState.tooltip = fromTooltip;
+        fromState.remember(fromStart, fromLabelTime, fromPrice, fromTooltip);
 
         return true;
     }

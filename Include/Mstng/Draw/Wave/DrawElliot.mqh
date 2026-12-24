@@ -25,20 +25,6 @@
 #include <Mstng\Util\UtilAll.mqh>
 
 /**
- * 各時間足の描画中だけ保持するキャッシュ照合条件と登録開始位置。
- */
-struct ElliotWaveFrameCapture {
-    /** 今回の配置と書式。 */
-    ElliotWaveLabelLayout layout;
-
-    /** 描画要求の先頭位置。 */
-    int start;
-
-    /** ラベル本文の先頭位置。 */
-    int textStart;
-};
-
-/**
  * 1つの時間足内で共有する配置と、各波動の描画開始時に確定するポイント共通の設定。
  */
 struct ElliotWaveDrawOptions {
@@ -262,6 +248,7 @@ public:
         ElliotWaveFrameCapture capture;
         bool trackFrame = this.canTrackFrame(waveTotal);
         if (trackFrame) {
+            capture.begin(this.labelFrames, this.labelPositions, this.waveObjectCache, this.labelTexts);
             this.getFrameLayout(elliot, fromName, fontSize, upLevel, downLevel, capture.layout);
         }
 
@@ -275,30 +262,21 @@ public:
         DrawChartTextContext drawContext;
         drawContext.labelPositions = this.labelPositions;
         drawContext.labelTimeFrame = elliot.marketContext.timeFrame;
-        bool retained = false;
-        bool allReused = trackFrame;
         for (int i = 0; i < waveTotal; i++) {
-            int slot = i * 4 + fromEdgeLane;
-            if (trackFrame && this.reuseOrStartFrame(elliot, slot, capture)) {
-                if (!retained) {
-                    this.labelPositions.retainFrame(elliot.marketContext.timeFrame);
-                    retained = true;
-                }
-
+            if (trackFrame && capture.reuseOrStart(elliot, i, fromEdgeLane)) {
                 continue;
             }
 
-            allReused = false;
             Wave *wave = waveList.At(i);
             options.complete = true;
             this.setWave(wave, fromName, options, drawContext, fromTiming);
-            if (trackFrame && options.complete && this.labelTexts.position() - capture.textStart == options.lastIndex) {
-                this.rememberFrame(elliot, slot, capture);
+            if (trackFrame) {
+                capture.remember(elliot, options.complete, options.lastIndex);
             }
         }
 
         if (trackFrame) {
-            DrawSyncTiming::recordFrame(allReused);
+            capture.finish();
         }
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
@@ -512,37 +490,6 @@ private:
     bool canTrackFrame(const int fromWaveTotal) {
         return this.labelFrames != NULL && this.labelTexts != NULL
             && this.waveObjectCache != NULL && this.labelPositions != NULL && fromWaveTotal > 0;
-    }
-
-    /**
-     * 波動単位で照合し、再描画する場合は登録開始位置を記録する。
-     *
-     * @return 波動全体を再利用できた場合true
-     */
-    bool reuseOrStartFrame(Elliot &fromElliot, const int fromLane, ElliotWaveFrameCapture &fromCapture) {
-        bool reused = this.labelFrames.reuse(fromLane, fromCapture.layout, fromElliot, this.waveObjectCache, this.labelTexts);
-        DrawSyncTiming::recordWaveReuse(this.labelFrames.missReason());
-        if (reused) {
-            return true;
-        }
-
-        this.labelPositions.beginFrame();
-        fromCapture.start = this.waveObjectCache.requestCount();
-        fromCapture.textStart = this.labelTexts.position();
-
-        return false;
-    }
-
-    /**
-     * 座標変換に失敗した描画を除き、今回の波動分だけを登録する。
-     */
-    void rememberFrame(Elliot &fromElliot, const int fromLane, const ElliotWaveFrameCapture &fromCapture) {
-        if (this.labelPositions.hasConversionFailure()) {
-            return;
-        }
-
-        this.labelFrames.remember(fromLane, fromCapture.layout, fromElliot, fromCapture.start,
-            fromCapture.textStart, this.waveObjectCache.requestCount() - fromCapture.start);
     }
 
     /**

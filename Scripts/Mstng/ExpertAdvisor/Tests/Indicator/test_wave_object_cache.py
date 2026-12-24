@@ -20,7 +20,10 @@ def with_check_schedule(source):
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
-    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(schedule, "DrawObjectDeletionNotice")
+    body += class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = body.replace("string take(", "public string take(").replace("static DrawObjectDeletionNotice deletions;",
+        "static DrawObjectDeletionNotice deletions=new DrawObjectDeletionNotice();")
     body = body.replace("static ulong slotMillis(", "public static ulong slotMillis(")
     body = body.replace(" : MqlApi", " : Api").replace("DrawObjectCheckBudget budget;", "DrawObjectCheckBudget budget=new DrawObjectCheckBudget();")
     body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
@@ -306,6 +309,9 @@ class WaveObjectCacheTests(unittest.TestCase):
   DrawObjectCheckSchedule.beginWaves();Many(cache,36);DrawObjectCheckSchedule.endPair();
   Check(finds==24,"limit combined");
   cache.clear();Many(cache,4);
+  var notices=new DrawObjectDeletionNotice();
+  notices.remember("A",true);notices.remember("B",false);notices.remember("C",true);
+  Check(notices.take(true)=="C" && notices.take(true)=="" && notices.take(false)=="B","independent notifications");
   DrawObjectCheckSchedule.noticeDeletion(Name("Wave2"),true);
   chart.Remove(Name("Wave2"));order.Remove(Name("Wave2"));
   ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();

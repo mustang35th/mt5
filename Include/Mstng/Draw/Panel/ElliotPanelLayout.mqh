@@ -7,7 +7,9 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_LAYOUT_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_LAYOUT_MQH
 
+#include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelRowSelection.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotPanelColumnLayout.mqh>
 
 /**
@@ -166,6 +168,26 @@ public:
         this.availableHeight = fromHeight - this.panelTop - 12;
 
         return this.panelWidth >= 160 && this.availableHeight >= 80;
+    }
+
+    /**
+     * 利用可能な領域から選択行と配置を決定する。操作状態は呼び出し側で更新する。
+     */
+    static bool preparePanel(ElliotPanelLayout &fromLayout, const ElliotPanelData &fromData,
+            const ElliotPanelControls &fromControls, const int fromChartWidth, const int fromChartHeight,
+            const int fromBottomReservedHeight, const int fromTop, const int fromFallbackLeft,
+            int &fromSelectedIndex) {
+        if (!fromLayout.setChartSize(fromChartWidth, fromChartHeight - fromBottomReservedHeight,
+                fromTop, 12, fromControls.compact)) {
+            return false;
+        }
+
+        fromSelectedIndex = ElliotPanelRowSelection::resolveSelectedIndex(fromData, fromControls.selectedTimeFrame);
+        calculatePanel(fromLayout, fromData, fromSelectedIndex, fromControls.expanded,
+            fromControls.statisticsExpanded, fromChartWidth, fromChartHeight, fromFallbackLeft);
+        fromLayout.reserveWidthButton(fromControls.widthSwitch);
+
+        return true;
     }
 
     /**

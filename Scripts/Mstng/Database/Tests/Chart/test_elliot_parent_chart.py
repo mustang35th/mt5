@@ -46,6 +46,8 @@ def viewport_fixture():
 
 def text_cache_fixture():
     source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelTextCache.mqh").read_text(encoding="utf-8-sig")
+    limit = re.search(r"const int elliotLabelTextCapacity = (\d+);", source)[1]
+    source = source.replace("elliotLabelTextCapacity", limit)
     body = adapt(source[source.index("struct ElliotWaveLabelText"):source.rindex("};") + 2])
     body = body.replace("struct ElliotWaveLabelText", "public struct ElliotWaveLabelText")
     body = body.replace("class ElliotWaveLabelTextCache {", "public class ElliotWaveLabelTextCache : MqlApi {")
@@ -62,10 +64,23 @@ class ElliotParentChartTests(unittest.TestCase):
     def test_reuse_only_complete_unchanged_frames(self):
         folder = ROOT / "Include/Mstng/Draw"
         owner = (folder / "Draw.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(owner, "prepareWaveLabels"))
-        self.assertIn("this.labelFrames.clear()", method(owner, "drawWaveObjects"))
-        self.assertIn("this.labelFrames.clear()", method(owner, "clearLabelPositions"))
+        caches = (folder / "Wave/Label/ElliotWaveLabelCaches.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.labelCaches.prepare(", method(owner, "prepareWaveLabels"))
+        self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(caches, "prepare"))
+        self.assertIn("this.labelCaches.invalidateFrames()", method(owner, "drawWaveObjects"))
+        self.assertIn("this.labelCaches.clear()", method(owner, "clearLabelPositions"))
+        self.assertIn("this.invalidateFrames()", method(caches, "clear"))
+        self.assertIn("this.labelFrames.clear()", method(caches, "invalidateFrames"))
         source = (folder / "Wave/Label/ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
+        text_source = (folder / "Wave/Label/ElliotWaveLabelTextCache.mqh").read_text(encoding="utf-8-sig")
+        stats = (folder.parent / "Common/DrawSyncStatistics.mqh").read_text(encoding="utf-8-sig")
+        names = re.search(r"enum WaveReuseResult\s*\{([^}]+)\}", stats)[1].split(",")
+        for value, name in enumerate(names):
+            source = source.replace(name.strip(), str(value))
+        for name in ("elliotWaveLaneCount", "elliotLabelTextCapacity"):
+            source = source.replace(name, re.search("const int " + name + r" = (\d+);", source + text_source)[1])
+        source = source.replace("ElliotLabelPositionCache *", "Positions ").replace("ElliotWaveLabelFrameCache *", "ElliotWaveLabelFrameCache ")
+        source = source.replace("DrawSyncTiming::", "Fixture.DrawSyncTiming.")
         cache = adapt(source[source.index("struct ElliotWaveLabelLayout"):source.rindex("};") + 2])
         cache = cache.replace(") const {", ") {").replace("color ", "int ").replace("uint ", "int ")
         cache = cache.replace("ElliotWaveLabelLayout &", "ElliotWaveLabelLayout ")
@@ -87,8 +102,6 @@ class ElliotParentChartTests(unittest.TestCase):
         frame = frame.replace("downLevel, capture.layout);", "downLevel, out capture.layout);")
         frame = frame.replace("ElliotWaveDrawOptions options;", "var options=new ElliotWaveDrawOptions();")
         track = adapt(method(source, "canTrackFrame"))
-        reuse = adapt(method(source, "reuseOrStartFrame"))
-        remember = adapt(method(source, "rememberFrame"))
         layout = adapt(method(source, "getFrameLayout"))
         self.assertNotIn("StringFormat", layout)
         program = "using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
@@ -143,7 +156,7 @@ class Properties {
 }
 public class Fixture {
  Logger logger=new Logger();const string __FUNCTION__="setElliot";
- static class DrawSyncTiming {
+ public static class DrawSyncTiming {
   public static int checks,hits;
   public static void recordWaveReuse(int miss){}
   public static void recordFrame(bool reused){checks++;if(reused)hits++;}
@@ -160,10 +173,7 @@ public class Fixture {
 ''' + layout + r'''
  }
 ''' + wave_options_fixture(source) + r'''
- class ElliotWaveFrameCapture {public ElliotWaveLabelLayout layout;public int start,textStart;}
  bool canTrackFrame(int fromWaveTotal){''' + track + r'''}
- bool reuseOrStartFrame(Elliot fromElliot,int fromLane,ElliotWaveFrameCapture fromCapture){''' + reuse + r'''}
- void rememberFrame(Elliot fromElliot,int fromLane,ElliotWaveFrameCapture fromCapture){''' + remember + r'''}
  void setElliot(Elliot elliot,string fromName,int fromFontSize,double upLevel,double downLevel,int fromEdgeLane,object fromTiming){
 ''' + frame + r'''
  }
@@ -300,10 +310,10 @@ public class Fixture {
         source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
         builder = adapt(method(source, "build")).replace("GetPointer(fromWave)", "fromWave")
         builder = builder.replace("parentSuffix, parentTooltip)", "ref parentSuffix, ref parentTooltip)")
-        owner = (ROOT / "Include/Mstng/Draw/Draw.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("this.labelTexts.begin()", method(owner, "prepareWaveLabels"))
-        self.assertIn("fromDrawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "prepareWaveLabels"))
-        self.assertIn("this.labelTexts.clear()", method(owner, "clearLabelPositions"))
+        owner = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelCaches.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.labelTexts.begin()", method(owner, "prepare"))
+        self.assertIn("fromDrawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "prepare"))
+        self.assertIn("this.labelTexts.clear()", method(owner, "clear"))
         point = point.replace("ElliotWaveLabel label;", "ElliotWaveLabel label=new ElliotWaveLabel();")
         point = point.replace("ElliotWaveLabelAnchor anchor;", "var anchor=new ElliotWaveLabelAnchor();")
         live = live_fixture().replace("public class Wave {", """public class Wave {

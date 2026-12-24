@@ -10,6 +10,9 @@
 #include <Mstng\Elliot\Wave.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 
+/** 描画順に保持する波動ラベル本文の上限。 */
+const int elliotLabelTextCapacity = 512;
+
 /**
  * 波動ラベル本文の入力値と書式化結果。分析オブジェクトへの参照は保持しない。
  */
@@ -180,7 +183,7 @@ public:
     void rememberHidden(ZigZagPoint *fromPoint, const bool fromUpper) {
         int index = this.nextIndex++;
         int count = ArraySize(this.entries);
-        if (index >= 512 || index > count
+        if (index >= elliotLabelTextCapacity || index > count
                 || (index == count && ArrayResize(this.entries, index + 1, 31) != index + 1)) {
             return;
         }
@@ -195,7 +198,7 @@ public:
      */
     string resolve(ZigZagPoint *fromPoint, const bool fromUpper) {
         int index = this.nextIndex++;
-        if (index >= 512) {
+        if (index >= elliotLabelTextCapacity) {
             return format(fromPoint, fromUpper);
         }
 

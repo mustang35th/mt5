@@ -270,6 +270,7 @@ public class Fixture {
         plan = plan.replace("UpdateTimingStats", "Stats").replace("ZigZagElliotSavedDisplays", "Controller")
         plan = re.sub(r"^    (?=(?:bool|void) )", "    public ", plan, flags=re.M)
         plan = plan.replace("private:", "").replace("&from", "from").replace("const bool", "bool")
+        plan = plan.replace("const ElliotScheduledAnalysisResult ", "int ").replace("const ulong ", "ulong ")
         band_methods = ""
         for name, signature in (
             ("draw", "public void draw(bool fromPending)"),
@@ -293,6 +294,7 @@ public static class DrawSyncTiming {
 public class ElliotTimerMeasurement : Api {
  public ulong startMicroseconds,entryTick,labelMicroseconds;
  public bool analysisAttempted,deferIdle;
+ public void start(){''' + method(timer_update, "start") + r'''}
  public bool hasElapsed(int fromBudgetMs){''' + method(timer_update, "hasElapsed") + r'''}
  public bool isSlow(){''' + resolve_update_intervals(method(timer_update, "isSlow")) + r'''}
 }
@@ -524,10 +526,10 @@ public class Controller : Api {
             ("onTimer", "void onTimer()"),
             ("prepareTimerTasks", "bool prepareTimerTasks(ulong fromEntryTick,ElliotTimerTasks fromTasks)"),
             ("updateTimerDisplays", "bool updateTimerDisplays(ElliotTimerTasks fromTasks,bool fromWavesHandled=false)"),
-            ("prioritizeBar", "bool prioritizeBar(ElliotTimerMeasurement fromMeasurement,bool fromChartChange)"),
+            ("prioritizeBar", "void prioritizeBar(ElliotTimerMeasurement fromMeasurement,bool fromChartChange,ElliotTimerDisplayPlan fromPlan)"),
             ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
-            ("updateTimerContent", "void updateTimerContent(ElliotTimerMeasurement fromMeasurement,ElliotTimerTasks fromTasks,ElliotTimerDisplayPlan fromPlan,bool fromWavesHandled)"),
+            ("updateTimerContent", "void updateTimerContent(ElliotTimerMeasurement fromMeasurement,ElliotTimerTasks fromTasks,ElliotTimerDisplayPlan fromPlan)"),
             ("updateTimerAnalysisAndAlerts", "void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan)"),
             ("executeTimerUpdate", "void executeTimerUpdate(ElliotTimerMeasurement fromMeasurement,ZigZagElliotDrawBatch fromDrawBatch,ElliotTimerTasks fromTasks)"),
             ("updateTimerStatus", "ulong updateTimerStatus(bool fromSkipIdle)"),
@@ -536,7 +538,6 @@ public class Controller : Api {
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick,bool fromDeferAuxiliary)"),
             ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
             ("executeScheduledAnalysis", "int executeScheduledAnalysis(ElliotAnalysisRequest fromRequest)"),
-            ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
             ("completeSlowOperation", "void completeSlowOperation(int fromStage,ulong fromStarted)"),
@@ -606,6 +607,13 @@ public class Fixture : Api {
   var plan=new Controller.ElliotTimerDisplayPlan();
   var slots=new ElliotChartRedrawSchedule();
   var measure=new ElliotTimerMeasurement();
+  var regular=new Controller.ElliotAnalysisRequest();
+  plan.resolvePriority(measure,1,true);
+  Check(plan.wavesHandled && !plan.prepareRegularAnalysis(measure,0,regular),"priority recovery prevents double analysis");
+  plan.resolvePriority(measure,1,false);
+  Check(!plan.wavesHandled && measure.analysisAttempted,"failed without deferred waves");
+  plan.resolvePriority(measure,0,false);
+  Check(!plan.wavesHandled && plan.prepareRegularAnalysis(measure,0,regular),"normal analysis after skipped priority");
   plan.prepare(measure,false,new Stats(),slots,new Controller());
   Check(!plan.deferSaved,"no delay before saved display");
   elapsed=49999;plan.resolveAuxiliary(measure,slots);
@@ -905,8 +913,14 @@ public class Fixture : Api {
 
   var retry=new Controller();retry.marketContext.timeFrame=1;
   retry.analysisSchedule.prepare(1);retry.analysisSchedule.recordAttempt(1000);retry.analysisSchedule.requestM1Retry();
-  now=5999;Check(!retry.executeTimerAnalysisIfDue(now,0,false) && retry.updateTimingStats.interval==0,"early retry skips timing");
-  now=6000;Check(retry.executeTimerAnalysisIfDue(now,0,false) && retry.updateTimingStats.interval==5
+  var retryPlan=new Controller.ElliotTimerDisplayPlan();
+  Func<bool> retryDue=()=>{
+    var attempt=new ElliotTimerMeasurement();attempt.start();
+    var timerRequest=new Controller.ElliotAnalysisRequest();
+    return retryPlan.prepareRegularAnalysis(attempt,0,timerRequest) && retry.executeScheduledAnalysis(timerRequest)!=0;
+  };
+  now=5999;Check(!retryDue() && retry.updateTimingStats.interval==0,"early retry skips timing");
+  now=6000;Check(retryDue() && retry.updateTimingStats.interval==5
     && retry.analysisSchedule.getIntervalSeconds()==15,"sample retry interval before clearing reservation");
 
   var detached=new Controller();detached.chartController=null;

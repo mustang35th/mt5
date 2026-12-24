@@ -13,11 +13,8 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
-#include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\Wave\ZigZag\DrawZigZagLineCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
@@ -123,11 +120,8 @@ public:
                 }
                 break;
             case CHARTEVENT_OBJECT_DELETE:
-                // 削除イベントを受け取れるチャートでは定期巡回を待たず照合する。
-                if (StringFind(fromObjectName, DrawWaveObjectCache::getPrefix()) == 0) {
-                    DrawObjectCheckSchedule::noticeDeletion(fromObjectName, true);
-                } else if (StringFind(fromObjectName, DrawZigZagLineCache::getPrefix()) == 0) {
-                    DrawObjectCheckSchedule::noticeDeletion(fromObjectName, false);
+                if (this.chartController != NULL) {
+                    this.chartController.noticeWaveDeletion(fromObjectName);
                 }
                 break;
             case CHARTEVENT_OBJECT_DRAG:
@@ -231,8 +225,7 @@ public:
         }
 
         ElliotTimerMeasurement measurement;
-        measurement.startMicroseconds = GetMicrosecondCount();
-        measurement.entryTick = GetTickCount64();
+        measurement.start();
 
         ElliotTimerTasks tasks;
         if (!ZigZagElliotTimerUpdateController::prepareTimerTasks(measurement.entryTick, tasks,
@@ -384,20 +377,21 @@ private:
      * 分析予定に達した未処理足を保存表示より先に判定する。再試行の間隔は変えない。
      * 画面変更と重なる場合は失敗時に直前の波動を復帰し、同じ波動を二度描かない。
      */
-    bool prioritizeBar(ElliotTimerMeasurement &fromMeasurement, const bool fromChartChange) {
+    void prioritizeBar(ElliotTimerMeasurement &fromMeasurement, const bool fromChartChange,
+            ElliotTimerDisplayPlan &fromPlan) {
         ElliotAnalysisRequest request;
         if (!request.preparePriority(fromMeasurement.entryTick, fromChartChange, this.marketContext,
                 this.analysisSchedule, this.analysisState.bars, this.analysisController)) {
-            return false;
+            fromPlan.resolvePriority(fromMeasurement, scheduledAnalysisSkipped, false);
+
+            return;
         }
 
         ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), true);
         ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(request);
         markers.finish();
-        fromMeasurement.analysisAttempted = result != scheduledAnalysisSkipped;
+        fromPlan.resolvePriority(fromMeasurement, result, request.deferredWaves);
         this.eventTiming.markTimer(timerUpdate);
-
-        return result == scheduledAnalysisDrawn || (request.deferredWaves && fromMeasurement.analysisAttempted);
     }
 
     /**
@@ -410,13 +404,12 @@ private:
         }
 
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
-        fromMeasurement.analysisAttempted = false;
-        bool wavesHandled = this.prioritizeBar(fromMeasurement, fromTasks.chartChangeDue);
         ElliotTimerDisplayPlan plan;
+        this.prioritizeBar(fromMeasurement, fromTasks.chartChangeDue, plan);
         plan.prepare(fromMeasurement, fromTasks.chartChangeDue, this.updateTimingStats,
             this.chartRedrawSchedule, this.savedDisplays);
 
-        this.updateTimerContent(fromMeasurement, fromTasks, plan, wavesHandled);
+        this.updateTimerContent(fromMeasurement, fromTasks, plan);
 
         // 分析・アラート・保存処理後に、残った待機時描画だけを調整する。
         bool skipIdleStatus = plan.resolveIdle(fromMeasurement, this.chartRedrawSchedule);
@@ -438,10 +431,10 @@ private:
      * 保留の解除と復元要求の消費は分け、処理時間超過時の次回復元を妨げない。
      */
     void updateTimerContent(ElliotTimerMeasurement &fromMeasurement, const ElliotTimerTasks &fromTasks,
-            ElliotTimerDisplayPlan &fromPlan, const bool fromWavesHandled) {
+            ElliotTimerDisplayPlan &fromPlan) {
         ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), fromPlan.combineSaved);
         if (fromPlan.shouldDrawSavedFirst()) {
-            fromPlan.deferredWaves = this.updateTimerDisplays(fromTasks, fromWavesHandled);
+            fromPlan.deferredWaves = this.updateTimerDisplays(fromTasks, fromPlan.wavesHandled);
         }
 
         this.updateTimerAnalysisAndAlerts(fromMeasurement, fromPlan);
@@ -462,9 +455,9 @@ private:
             this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
 
-        if (!fromMeasurement.analysisAttempted) {
-            fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
-                auxiliaryMicroseconds, fromPlan.deferredWaves);
+        ElliotAnalysisRequest request;
+        if (fromPlan.prepareRegularAnalysis(fromMeasurement, auxiliaryMicroseconds, request)) {
+            fromMeasurement.analysisAttempted = this.executeScheduledAnalysis(request) != scheduledAnalysisSkipped;
             this.eventTiming.markTimer(timerUpdate);
         }
 
@@ -474,19 +467,6 @@ private:
                 this.chartController, this.currencyStrengthController, this.elliotPanel)) {
             this.eventTiming.markTimer(timerSavedDisplay);
         }
-    }
-
-    /**
-     * 補助表示の更新後に分析時刻を確認し、試行開始を記録してから分析する。
-     *
-     * @return 分析結果の成否にかかわらず、今回のタイマーで分析を試行した場合はtrue。
-     */
-    bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
-            const bool fromDeferredWaves) {
-        ElliotAnalysisRequest request;
-        request.prepareTimer(fromEntryTick, fromAuxiliaryMicroseconds, fromDeferredWaves);
-
-        return this.executeScheduledAnalysis(request) != scheduledAnalysisSkipped;
     }
 
     /**

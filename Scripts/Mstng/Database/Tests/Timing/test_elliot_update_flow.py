@@ -87,7 +87,9 @@ def update_methods():
     record = re.sub(r'ElliotUpdateDiagnostics::recordUpdateProcessingTime\([^;]+\)', 'measure(fromUpdate, fromResult)', record)
     methods += 'void recordUpdateProcessingTime(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(record) + '}\n'
     update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
-    fields = re.findall(r'^    (\w+ \w+;)', update, re.M)
+    outcomes = re.search(r'enum ElliotAnalysisOutcome\s*\{([^}]+)\}', update)[1].split(',')
+    methods += ''.join(f'const int {name.strip()}={i};' for i, name in enumerate(outcomes))
+    fields = re.findall(r'^    (\w+ \w+;)', update.replace('ElliotAnalysisOutcome ', 'int '), re.M)
     methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ').replace('ElliotAnalysisSource ', 'int ') for field in fields) + '}\n'
     for name, signature in (
         ('execute', 'bool execute(int fromSource,bool fromAnalysisDataReady=false)'),
@@ -95,14 +97,14 @@ def update_methods():
         ('beginAnalysisUpdate', 'bool beginAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,string fromMethod)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
-        ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
+        ('analyzeAndDrawUpdate', 'void analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll)'),
         ('isLiveM1', 'bool isLiveM1()'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
         ('executeNewBarAlert', 'bool executeNewBarAlert(ElliotAll fromElliotAll)'),
-        ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate,bool fromAnalysisNotReady)'),
+        ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate)'),
         ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
         mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
@@ -110,7 +112,9 @@ def update_methods():
         body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         if name == 'executeAnalysis':
             body = strength_batch_scope(body)
-        if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate',
+        if name in ('handleAnalysisFailure', 'processAnalyzedBar'):
+            body = 'capturedOutcome=fromUpdate.outcome;' + body
+        if name in ('prepareAnalysisUpdate',
                     'handleAnalysisFailure', 'finishAnalysisUpdate'):
             signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
         methods += signature + '{' + body + '}\n'
@@ -651,6 +655,7 @@ public class Fixture : Api {
   Check(status.StartsWith("status:True:")?reason=="":status=="status:False:"+reason,"tester reason follows status");
  }
 ''' + update_methods() + r'''
+ int capturedOutcome=-1;
  void RunCase(int test){
   events.Clear();timeReads=0;startBar=endBar=1200;now=1250;
   ready=analysisOk=true;gap=waiting=expired=false;
@@ -673,6 +678,11 @@ public class Fixture : Api {
   if(test==17){gap=true;now=0;}
   int source=timerMode ? (test%2==1?analysisCalculateFallback:analysisTimer) : analysisTester;
   bool drawn=execute(source);
+  if(test==3||test==14)Check(capturedOutcome==analysisDependenciesMissing,"missing dependency");
+  if(test==4)Check(capturedOutcome==analysisHistoryWaiting,"history wait");
+  if(test==5)Check(capturedOutcome==analysisWaveFailed,"wave failure");
+  if(test==6)Check(capturedOutcome==analysisEndBarMissing,"missing end bar");
+  if(drawn)Check(capturedOutcome==analysisWavesDrawn,"drawn before entry checks");
   Check(timingDiagnostics.calls==(timerMode?1:0) && timingDiagnostics.lastSource==(timerMode?source:-1),"attempt source including early return");
   Check(barDiagnostics.calls==(timerMode && drawn?1:0),"only analyzed live bars have decisions");
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");

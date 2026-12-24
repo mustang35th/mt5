@@ -12,6 +12,44 @@
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
 
 /**
+ * 波動とZigZag線ごとに直近の削除通知を保持し、次の照合で一度だけ渡す。
+ */
+class DrawObjectDeletionNotice {
+public:
+    /**
+     * 同じ種類の通知は最新の名前に更新する。
+     */
+    void remember(const string fromName, const bool fromWave) {
+        if (fromWave) {
+            this.wave = fromName;
+        } else {
+            this.line = fromName;
+        }
+    }
+
+    /**
+     * 対象の通知だけを取り出し、確認対象から外す。
+     */
+    string take(const bool fromWave) {
+        string name = this.line;
+        if (fromWave) {
+            name = this.wave;
+        }
+
+        this.remember("", fromWave);
+
+        return name;
+    }
+
+private:
+    /** 波動の削除通知。 */
+    string wave;
+
+    /** ZigZag線の削除通知。 */
+    string line;
+};
+
+/**
  * 波動オブジェクトとZigZag線の消失確認を描画順の添字で分散する。
  * 5秒ごとに確認対象を追加し、時間切れの場合は各組の未確認位置を次の描画へ引き継ぐ。
  */
@@ -46,11 +84,7 @@ public:
      * 自身が削除・再生成した同名オブジェクトを再度破棄しない。
      */
     static void noticeDeletion(const string fromName, const bool fromWave) {
-        if (fromWave) {
-            deletedWave = fromName;
-        } else {
-            deletedLine = fromName;
-        }
+        deletions.remember(fromName, fromWave);
     }
 
     /**
@@ -85,13 +119,8 @@ public:
             return fromCount;
         }
 
-        string deleted = deletedLine;
-        if (checkingWaves) {
-            deleted = deletedWave;
-        }
-
+        string deleted = deletions.take(checkingWaves);
         if (deleted != "") {
-            noticeDeletion("", checkingWaves);
             for (int i = 0; i < fromCount; i++) {
                 if (fromApplied[i].name == deleted) {
                     if (this.budget.canCheck() && DrawSyncTiming::findObject(0, deleted) < 0) {
@@ -218,11 +247,8 @@ private:
     /** 今回の確認対象が波動要素の場合true。 */
     static bool checkingWaves;
 
-    /** 直近の波動要素の削除通知。 */
-    static string deletedWave;
-
-    /** 直近のZigZag線の削除通知。 */
-    static string deletedLine;
+    /** 未照合の削除通知。 */
+    static DrawObjectDeletionNotice deletions;
 
     /** この巡回に割り当てた確認時間。 */
     DrawObjectCheckBudget budget;
@@ -250,7 +276,6 @@ private:
 };
 
 bool DrawObjectCheckSchedule::checkingWaves = false;
-string DrawObjectCheckSchedule::deletedWave = "";
-string DrawObjectCheckSchedule::deletedLine = "";
+DrawObjectDeletionNotice DrawObjectCheckSchedule::deletions;
 
 #endif // MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
