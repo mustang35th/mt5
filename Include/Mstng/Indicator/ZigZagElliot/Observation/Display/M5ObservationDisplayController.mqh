@@ -12,6 +12,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Observation\DrawZigZagElliotM5Observations.mqh>
+#include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationRedrawPolicy.mqh>
@@ -196,7 +197,15 @@ public:
      */
     bool keptChartView() const { return this.viewKept; }
 
+    /**
+     * 旧世代の回収時に保護する描画名の接頭辞を返す。
+     */
+    string getObjectPrefix() const { return this.objectPrefix; }
+
 private:
+    /** 描画先に渡した現在の世代。 */
+    string objectPrefix;
+
     /** 直前の画面変更で配置を維持した場合true。 */
     bool viewKept;
 
@@ -237,8 +246,8 @@ private:
      * 描画先を作成できた場合だけ詳細の取得先を接続し、マウス移動を購読する。
      */
     bool initializeDrawer() {
-        string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
-        this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
+        this.objectPrefix = M5ObservationObjectName::createPrefix();
+        this.drawer = new DrawZigZagElliotM5Observations(0, this.objectPrefix);
         if (this.drawer != NULL) {
             this.drawer.setDetailSource(GetPointer(this.reader));
             this.mouseMoveSubscription.acquire(ChartID());

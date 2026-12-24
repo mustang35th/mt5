@@ -274,7 +274,7 @@ public:
     }
 
     /**
-     * 有効な表示の所有プレフィックスを保護して旧世代のアラートとパネルを回収する。
+     * 有効な表示の所有プレフィックスを保護して旧世代のアラート・パネル・保存観測を回収する。
      */
     void cleanupIfPending(ZigZagElliotObjectCleanup &fromCleanup, DrawElliotPanel *fromPanel) {
         if (!fromCleanup.isPending()) {
@@ -291,7 +291,12 @@ public:
             panelPrefix = fromPanel.getOwnerPrefix();
         }
 
-        fromCleanup.collect(keepPrefix, panelPrefix);
+        string observationPrefix = "";
+        if (this.m5ObservationDisplayController != NULL) {
+            observationPrefix = this.m5ObservationDisplayController.getObjectPrefix();
+        }
+
+        fromCleanup.collect(keepPrefix, panelPrefix, observationPrefix);
     }
 
     /**
