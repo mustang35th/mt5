@@ -11,6 +11,7 @@
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <MstngEaCommon\Runtime\EaMultiSymbolController.mqh>
+#include <MstngEaCommon\Runtime\EaSymbolRegistry.mqh>
 #include <MstngH1Ea\H1EaController.mqh>
 #include <MstngH1Ea\Runtime\H1EaEventTimer.mqh>
 #include <MstngH1Ea\Runtime\H1EaMonitorState.mqh>
@@ -46,7 +47,7 @@ public:
      * 履歴取得と分析ハンドル作成はTimer巡回へ委ねる。
      */
     bool initialize(const double fromLotSize, const double fromMaxInitialStopLossPips,
-            const datetime fromTesterTradeStartTime) {
+            const datetime fromTesterTradeStartTime, EaSymbolRegistry *fromRegistry = NULL) {
         if (this.started) {
             return false;
         }
@@ -58,7 +59,12 @@ public:
         this.lastWarmupPreparationTime = 0;
         this.resetMonitorMetrics();
 
-        SymbolNameInfoAll symbols;
+        EaSymbolRegistry localRegistry;
+        EaSymbolRegistry *symbols = fromRegistry;
+        if (symbols == NULL) {
+            symbols = GetPointer(localRegistry);
+        }
+
         string sourceMode = "LIVE";
         string databaseFileName = "mstng-h1-ea.sqlite";
         if (Util::isStrategyTester()) {
@@ -71,8 +77,8 @@ public:
         }
 
         for (int i = 0; i < symbols.size(); i++) {
-            SymbolNameInfo *symbol = symbols.getSymbolNameInfo(i);
-            if (!this.registerSymbol(i, symbol.symbolName)) {
+            string symbol = symbols.nameAt(i);
+            if (!this.registerSymbol(i, symbol)) {
                 return false;
             }
 
@@ -80,7 +86,7 @@ public:
                     fromMaxInitialStopLossPips, fromTesterTradeStartTime, this.sessionUid)) {
                 H1EaRestorationState state;
                 this.controllers[i].getRestorationState(state);
-                return this.fail("SYMBOL_CONFIGURATION_OR_LOCK_FAILED: " + symbol.symbolName + " " + state.reason);
+                return this.fail("SYMBOL_CONFIGURATION_OR_LOCK_FAILED: " + symbol + " " + state.reason);
             }
         }
 

@@ -9,8 +9,7 @@
 
 #include <Mstng\Database\Dao\H1Ea\H1EaDbProfile.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaControllerFactory.mqh>
-#include <MstngEaCommon\Persistence\EaSql.mqh>
-#include <MstngEaCommon\Persistence\EaTradeQuery.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaPendingChecker.mqh>
 #include <MstngEaCommon\Runtime\EaInstanceLock.mqh>
 #include <MstngM15Ea\Persistence\M15EaDbProfile.mqh>
 #include <MstngM5Ea\Persistence\M5EaDbProfile.mqh>
@@ -33,23 +32,19 @@ public:
      */
     bool restore(const ENUM_TIMEFRAMES fromPeriod, const EaConfigInitializer &fromIdentity,
             const string fromTable, const ZigZagElliotEaConfig &fromConfig) {
-        this.symbol = fromIdentity.symbolName;
-        this.magic = fromIdentity.magicNumber;
-        this.context = fromIdentity.contextKey;
-        this.database = fromIdentity.databaseFileName;
-        this.table = fromTable;
-        bool pending = false;
-        if (!this.findPending(pending)) {
+        this.checker.configure(fromIdentity, fromTable);
+        ZigZagElliotEaPendingState state = this.checker.findPending();
+        if (state == eaPendingError) {
             return false;
         }
 
-        if (!pending) {
+        if (state == eaPendingNone) {
             return true;
         }
 
         this.controller = ZigZagElliotEaControllerFactory::create(fromPeriod, ZIGZAG_ELLIOT_CHART_SYMBOL);
 
-        return this.controller != NULL && this.controller.initialize(this.symbol, fromConfig, true);
+        return this.controller != NULL && this.controller.initialize(fromIdentity.symbolName, fromConfig, true);
     }
 
     /**
@@ -61,8 +56,7 @@ public:
         }
 
         this.controller.onTimer();
-        bool pending = true;
-        if (!this.controller.hasManagedWork() && this.findPending(pending) && !pending) {
+        if (!this.controller.hasManagedWork() && this.checker.findPending() == eaPendingNone) {
             this.shutdown(REASON_CHARTCHANGE);
         }
     }
@@ -95,77 +89,15 @@ public:
      * 初期化失敗時も取得済みの管理権を解放する。
      */
     void shutdown(const int fromReason) {
-        if (this.controller != NULL) {
-            this.controller.shutdown(fromReason);
-            delete this.controller;
-            this.controller = NULL;
-        }
+        ZigZagElliotEaControllerFactory::release(this.controller, fromReason);
     }
 
 private:
     /** 新規エントリーを行わない旧時間足の制御本体。 */
     IZigZagElliotEaController *controller;
 
-    /** 復元対象銘柄。 */
-    string symbol;
-
-    /** 単体EAと共通のMagic。 */
-    ulong magic;
-
-    /** 口座・銘柄・時間足別の復元キー。 */
-    string context;
-
-    /** LIVE用のCommon DB名。 */
-    string database;
-
-    /** 時間足別の取引テーブル。 */
-    string table;
-
-    /**
-     * 照合不能時は完了扱いにしない。初回起動で存在しないDBは作成しない。
-     */
-    bool findPending(bool &fromPending) {
-        fromPending = true;
-        for (int i = PositionsTotal() - 1; i >= 0; i--) {
-            if (PositionGetTicket(i) == 0) {
-                return false;
-            }
-
-            if (PositionGetString(POSITION_SYMBOL) == this.symbol
-                    && (ulong)PositionGetInteger(POSITION_MAGIC) == this.magic) {
-                return true;
-            }
-        }
-
-        for (int i = OrdersTotal() - 1; i >= 0; i--) {
-            if (OrderGetTicket(i) == 0) {
-                return false;
-            }
-
-            if (OrderGetString(ORDER_SYMBOL) == this.symbol
-                    && (ulong)OrderGetInteger(ORDER_MAGIC) == this.magic) {
-                return true;
-            }
-        }
-
-        if (!FileIsExist(this.database, FILE_COMMON)) {
-            fromPending = false;
-            return true;
-        }
-
-        int handle = DatabaseOpen(this.database, DATABASE_OPEN_READONLY | DATABASE_OPEN_COMMON);
-        if (handle == INVALID_HANDLE) {
-            return false;
-        }
-
-        long count = 0;
-        bool success = EaSql::scalar(handle, "SELECT COUNT(*) FROM " + this.table
-            + " WHERE " + EaTradeQuery::active(this.context), count);
-        DatabaseClose(handle);
-        fromPending = !success || count > 0;
-
-        return success;
-    }
+    /** 起動時と保護中の旧取引照合。 */
+    ZigZagElliotEaPendingChecker checker;
 };
 
 /**
@@ -189,34 +121,38 @@ public:
             return false;
         }
 
-        if (_Period != PERIOD_M5) {
+        int currentIndex = ZigZagElliotEaPeriods::indexOf(_Period);
+        if (currentIndex != zigZagEaM5) {
             M5EaConfig identity;
             identity.protectionOnly = true;
             M5EaSettings settings;
-            settings.lotSize = fromConfig.settings.lotSize;
-            settings.maxInitialStopLossPips = fromConfig.settings.maxInitialStopLossPips;
+            settings.lotSize = fromConfig.trade.lotSize;
+            settings.maxInitialStopLossPips = fromConfig.trade.maxInitialStopLossPips;
             if (!identity.initialize(this.symbol, settings)
-                    || !this.previous[0].restore(PERIOD_M5, identity, M5EaDbProfile::trades(), fromConfig)) {
+                    || !this.previous[zigZagEaM5].restore(ZigZagElliotEaPeriods::periodAt(zigZagEaM5),
+                    identity, M5EaDbProfile::trades(), fromConfig)) {
                 return false;
             }
         }
 
-        if (_Period != PERIOD_M15) {
+        if (currentIndex != zigZagEaM15) {
             M15EaConfig identity;
             identity.protectionOnly = true;
-            if (!identity.initialize(this.symbol, fromConfig.settings.lotSize,
-                    fromConfig.settings.maxInitialStopLossPips)
-                    || !this.previous[1].restore(PERIOD_M15, identity, M15EaDbProfile::trades(), fromConfig)) {
+            if (!identity.initialize(this.symbol, fromConfig.trade.lotSize,
+                    fromConfig.trade.maxInitialStopLossPips)
+                    || !this.previous[zigZagEaM15].restore(ZigZagElliotEaPeriods::periodAt(zigZagEaM15),
+                    identity, M15EaDbProfile::trades(), fromConfig)) {
                 return false;
             }
         }
 
-        if (_Period != PERIOD_H1) {
+        if (currentIndex != zigZagEaH1) {
             H1EaConfig identity;
             identity.protectionOnly = true;
-            if (!identity.initialize(this.symbol, fromConfig.settings.lotSize,
-                    fromConfig.settings.maxInitialStopLossPips)
-                    || !this.previous[2].restore(PERIOD_H1, identity, H1EaDbProfile::trades(), fromConfig)) {
+            if (!identity.initialize(this.symbol, fromConfig.trade.lotSize,
+                    fromConfig.trade.maxInitialStopLossPips)
+                    || !this.previous[zigZagEaH1].restore(ZigZagElliotEaPeriods::periodAt(zigZagEaH1),
+                    identity, H1EaDbProfile::trades(), fromConfig)) {
                 return false;
             }
         }
@@ -233,7 +169,13 @@ public:
      * 1つでも保護対象が残る間は同一銘柄を保留する。
      */
     bool active() const {
-        return this.previous[0].active() || this.previous[1].active() || this.previous[2].active();
+        for (int i = 0; i < ArraySize(this.previous); i++) {
+            if (this.previous[i].active()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -286,7 +228,7 @@ private:
     string symbol;
 
     /** M5、M15、H1の保護専用制御。 */
-    ZigZagElliotEaPrevious previous[3];
+    ZigZagElliotEaPrevious previous[zigZagEaFrameCount];
 };
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_EA_HANDOVER_MQH

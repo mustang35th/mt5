@@ -44,11 +44,11 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("previousSymbol.symbolName == symbol.symbolName", registry)
         self.assertIn("SymbolSelect(symbol.symbolName, true)", registry)
         self.assertLess(body.index("!this.prepareSymbols(symbols, sourceMode)"),
-                        body.index("!this.registerSymbol(i, symbol.symbolName)"))
+                        body.index("!this.registerSymbol(i, symbol)"))
         check = method(self.parent, "prepareSymbols")
-        self.assertLess(check.index("EaSymbolRegistry::prepare(fromSymbols, ArraySize(this.controllers))"),
+        self.assertLess(check.index("fromSymbols.ensure(ArraySize(this.controllers))"),
                         check.index("return this.fail(registryError);"))
-        self.assertIn("ControllerType *controllers[28];", self.parent)
+        self.assertIn("ControllerType *controllers[MSTNG_EA_SYMBOL_COUNT];", self.parent)
         register = method(self.parent, "registerSymbol")
         self.assertLess(register.index("new ControllerType()"), register.index("initializePreparation(fromSymbol)"))
         self.assertNotIn("strategy.initialize", register)

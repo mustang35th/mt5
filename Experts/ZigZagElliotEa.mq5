@@ -50,21 +50,22 @@ ZigZagElliotEaRuntime *runtime = NULL;
  */
 int OnInit() {
     ZigZagElliotEaConfig config;
-    config.settings.lotSize = inpLotSize;
-    config.settings.maxInitialStopLossPips = inpMaxInitialStopLossPips;
-    config.settings.initialStopLossBufferPips = inpInitialStopLossBufferPips;
-    config.settings.trailStopLossBufferPips = inpTrailStopLossBufferPips;
-    config.settings.testerTradeStartTime = inpTesterTradeStartTime;
-    config.settings.currencyStrengthEnabled = inpCurrencyStrengthEnabled;
-    config.settings.currencyStrengthDatabaseFileName = inpCurrencyStrengthDatabaseFileName;
-    config.settings.currencyStrengthDatabaseSplitByYear = inpCurrencyStrengthDatabaseSplitByYear;
-    config.settings.currencyStrengthDatabaseUseCommonFolder = inpCurrencyStrengthDatabaseUseCommonFolder;
-    config.settings.currencyStrengthDatabaseProfile = inpCurrencyStrengthDatabaseProfile;
-    config.settings.currencyStrengthVoteWeightMode = inpCurrencyStrengthVoteWeightMode;
+    config.trade.lotSize = inpLotSize;
+    config.trade.maxInitialStopLossPips = inpMaxInitialStopLossPips;
+    config.trade.testerTradeStartTime = inpTesterTradeStartTime;
 
-    config.directionCorrectionEnabled = inpDirectionCorrectionEnabled;
-    config.h4Limit = inpH4Limit;
-    config.h1Limit = inpH1Limit;
+    config.m5.initialStopLossBufferPips = inpInitialStopLossBufferPips;
+    config.m5.trailStopLossBufferPips = inpTrailStopLossBufferPips;
+    config.m5.currencyStrengthEnabled = inpCurrencyStrengthEnabled;
+    config.m5.currencyStrengthDatabaseFileName = inpCurrencyStrengthDatabaseFileName;
+    config.m5.currencyStrengthDatabaseSplitByYear = inpCurrencyStrengthDatabaseSplitByYear;
+    config.m5.currencyStrengthDatabaseUseCommonFolder = inpCurrencyStrengthDatabaseUseCommonFolder;
+    config.m5.currencyStrengthDatabaseProfile = inpCurrencyStrengthDatabaseProfile;
+    config.m5.currencyStrengthVoteWeightMode = inpCurrencyStrengthVoteWeightMode;
+
+    config.m15.directionCorrectionEnabled = inpDirectionCorrectionEnabled;
+    config.m15.h4Limit = inpH4Limit;
+    config.m15.h1Limit = inpH1Limit;
 
     runtime = new ZigZagElliotEaRuntime();
     if (runtime == NULL || !runtime.initialize(inpScope, config, inpShowStatus)) {

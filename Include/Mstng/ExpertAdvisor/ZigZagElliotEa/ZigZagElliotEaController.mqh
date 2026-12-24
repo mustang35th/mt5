@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_CONTROLLER_MQH
 
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfig.mqh>
+#include <MstngEaCommon\Runtime\EaSymbolRegistry.mqh>
 #include <MstngH1Ea\H1EaMultiSymbolController.mqh>
 
 /**
@@ -24,7 +25,7 @@ public:
      * 管理専用の場合は子のTimerと新規判定を開始しない。
      */
     virtual bool initialize(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
-            const bool fromProtectionOnly) = 0;
+            const bool fromProtectionOnly, EaSymbolRegistry *fromRegistry = NULL) = 0;
 
     /**
      * Tickを処理する。
@@ -68,7 +69,7 @@ public:
      * 保護専用時は呼び出し側のTimerを共有する。
      */
     virtual bool initialize(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
-            const bool fromProtectionOnly) override {
+            const bool fromProtectionOnly, EaSymbolRegistry *fromRegistry = NULL) override {
         this.protectionOnly = fromProtectionOnly;
         this.blocked = false;
         if (!this.frame.configure(fromSymbol, fromConfig, "", fromProtectionOnly)) {
@@ -152,9 +153,9 @@ public:
     /**
      * H1全通貨版の既存入力を引き渡す。
      */
-    bool initialize(const ZigZagElliotEaConfig &fromConfig) {
-        return H1EaMultiSymbolController::initialize(fromConfig.settings.lotSize,
-            fromConfig.settings.maxInitialStopLossPips, fromConfig.settings.testerTradeStartTime);
+    bool initialize(const ZigZagElliotEaConfig &fromConfig, EaSymbolRegistry *fromRegistry = NULL) {
+        return H1EaMultiSymbolController::initialize(fromConfig.trade.lotSize,
+            fromConfig.trade.maxInitialStopLossPips, fromConfig.trade.testerTradeStartTime, fromRegistry);
     }
 };
 
@@ -168,8 +169,8 @@ public:
      * 28通貨すべてを初期化してから親Timerを設定する。
      */
     virtual bool initialize(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
-            const bool fromProtectionOnly) override {
-        return !fromProtectionOnly && this.parent.initialize(fromConfig) && this.parent.startTimer();
+            const bool fromProtectionOnly, EaSymbolRegistry *fromRegistry = NULL) override {
+        return !fromProtectionOnly && this.parent.initialize(fromConfig, fromRegistry) && this.parent.startTimer();
     }
 
     /**

@@ -24,10 +24,8 @@ public:
             const string fromSession, const bool fromProtectionOnly) {
         this.config.parentSessionUid = fromSession;
         this.config.protectionOnly = fromProtectionOnly;
-        M5EaSettings settings = fromConfig.settings;
-        if (fromProtectionOnly) {
-            settings.currencyStrengthEnabled = false;
-        }
+        M5EaSettings settings;
+        fromConfig.configureM5(settings, fromProtectionOnly);
 
         return this.initialize(fromSymbol, settings);
     }
@@ -58,9 +56,9 @@ public:
         this.config.parentSessionUid = fromSession;
         this.config.protectionOnly = fromProtectionOnly;
 
-        return this.initialize(fromSymbol, fromConfig.settings.lotSize, fromConfig.settings.maxInitialStopLossPips,
-            fromConfig.settings.testerTradeStartTime, fromConfig.directionCorrectionEnabled,
-            fromConfig.h4Limit, fromConfig.h1Limit);
+        return this.initialize(fromSymbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips,
+            fromConfig.trade.testerTradeStartTime, fromConfig.m15.directionCorrectionEnabled,
+            fromConfig.m15.h4Limit, fromConfig.m15.h1Limit);
     }
 
     /**
@@ -88,8 +86,8 @@ public:
             const string fromSession, const bool fromProtectionOnly) {
         this.config.protectionOnly = fromProtectionOnly;
 
-        return fromSession == "" && this.initialize(fromSymbol, fromConfig.settings.lotSize,
-            fromConfig.settings.maxInitialStopLossPips, fromConfig.settings.testerTradeStartTime);
+        return fromSession == "" && this.initialize(fromSymbol, fromConfig.trade.lotSize,
+            fromConfig.trade.maxInitialStopLossPips, fromConfig.trade.testerTradeStartTime);
     }
 
     /**

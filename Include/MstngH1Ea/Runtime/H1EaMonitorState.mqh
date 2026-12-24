@@ -7,6 +7,8 @@
 #ifndef MSTNGH1EA_RUNTIME_MONITORSTATE_MQH
 #define MSTNGH1EA_RUNTIME_MONITORSTATE_MQH
 
+#include <MstngEaCommon\Runtime\EaMonitorState.mqh>
+
 /**
  * 通貨別の表示専用コピー。巡回可否と取引の最終確認値を保持し、発注許可には使わない。
  */
@@ -117,7 +119,7 @@ struct H1EaMonitorSymbolState {
 /**
  * 全28通貨の画面と定期ログに渡す読取専用の状態。画面用コピーだけに評価損益を補う。
  */
-struct H1EaMonitorState {
+struct H1EaMonitorState : public EaMonitorState {
     /** 固定リスト順の通貨別状態。 */
     H1EaMonitorSymbolState symbols[28];
 
@@ -127,9 +129,6 @@ struct H1EaMonitorState {
     /** LIVEまたはTESTER。 */
     string sourceMode;
 
-    /** 状態を集計したサーバー時刻。 */
-    datetime serverTime;
-
     /** 売買開始前の期間。 */
     bool beforeTradeStart;
 
@@ -138,24 +137,6 @@ struct H1EaMonitorState {
 
     /** 最後に設定成功したTimer周期。0は失敗・未設定。 */
     int timerSeconds;
-
-    /** 登録通貨数。 */
-    int symbolCount;
-
-    /** 必要な価格履歴の準備が完了した通貨数。 */
-    int historyReadyCount;
-
-    /** WATCH通貨数。発注条件の成立数ではない。 */
-    int watchingCount;
-
-    /** 準備・分析待ち通貨数。 */
-    int preparingCount;
-
-    /** 新規停止通貨数。 */
-    int stoppedCount;
-
-    /** 管理対象取引数。実保有ポジション数とは異なる。 */
-    int activeTradeCount;
 
     /** 全対象の評価損益・実保有数を取得できたか。 */
     bool floatingProfitKnown;
@@ -175,80 +156,26 @@ struct H1EaMonitorState {
     /** 評価損益を最後に取得したサーバー時刻。 */
     datetime floatingProfitTime;
 
-    /** 処理を終えたTimer回数。 */
-    ulong timerCount;
-
-    /** 最後のTimer処理実時間。描画・定期ログは含めない。 */
-    ulong lastTimerMicros;
-
-    /** 最大Timer処理実時間。 */
-    ulong maxTimerMicros;
-
-    /** Tick起点の28通貨準備回数。 */
-    ulong warmupCount;
-
-    /** 直近の28通貨準備実時間。 */
-    ulong lastWarmupMicros;
-
-    /** 最大の28通貨準備実時間。 */
-    ulong maxWarmupMicros;
-
-    /** 全通貨の分析回数。 */
-    ulong analysisCount;
-
-    /** 全通貨で最後の分析実時間。 */
-    ulong lastAnalysisMicros;
-
-    /** 全通貨で最大の分析実時間。 */
-    ulong maxAnalysisMicros;
-
-    /** 通常保護巡回の直近開始間隔。Testerではテスト内時刻。 */
-    ulong lastProtectionGapMs;
-
-    /** 通常保護巡回の最大開始間隔。意図的な高速準備休止は除外。 */
-    ulong maxProtectionGapMs;
-
-    /** このEAが使用するメモリのMB値。 */
-    long memoryMb;
-
     /**
      * 全項目を初期化し、前回の表示値を持ち越さない。
      */
     void reset() {
+        EaMonitorState::reset();
         for (int i = 0; i < ArraySize(this.symbols); i++) {
             this.symbols[i].reset();
         }
 
         this.sessionUid = "";
         this.sourceMode = "LIVE";
-        this.serverTime = 0;
         this.beforeTradeStart = false;
         this.fastWarmup = false;
         this.timerSeconds = 0;
-        this.symbolCount = 0;
-        this.historyReadyCount = 0;
-        this.watchingCount = 0;
-        this.preparingCount = 0;
-        this.stoppedCount = 0;
-        this.activeTradeCount = 0;
         this.floatingProfitKnown = false;
         this.floatingProfit = 0.0;
         this.positionCount = 0;
         this.accountCurrency = "";
         this.currencyDigits = 2;
         this.floatingProfitTime = 0;
-        this.timerCount = 0;
-        this.lastTimerMicros = 0;
-        this.maxTimerMicros = 0;
-        this.warmupCount = 0;
-        this.lastWarmupMicros = 0;
-        this.maxWarmupMicros = 0;
-        this.analysisCount = 0;
-        this.lastAnalysisMicros = 0;
-        this.maxAnalysisMicros = 0;
-        this.lastProtectionGapMs = 0;
-        this.maxProtectionGapMs = 0;
-        this.memoryMb = 0;
     }
 };
 

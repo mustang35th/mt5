@@ -293,7 +293,7 @@ protected:
     /**
      * チャートと全銘柄を検証し、子を作る前に今回のセッションを確定する。
      */
-    bool prepareSymbols(SymbolNameInfoAll &fromSymbols, const string fromSourceMode) {
+    bool prepareSymbols(EaSymbolRegistry &fromSymbols, const string fromSourceMode) {
         if (_Period != this.timeFrame) {
             return this.fail(this.timeFrameLabel + "_CHART_REQUIRED");
         }
@@ -302,7 +302,7 @@ protected:
             return this.fail("OPTIMIZATION_NOT_SUPPORTED");
         }
 
-        string registryError = EaSymbolRegistry::prepare(fromSymbols, ArraySize(this.controllers));
+        string registryError = fromSymbols.ensure(ArraySize(this.controllers));
         if (registryError != "") {
             return this.fail(registryError);
         }
@@ -393,7 +393,7 @@ protected:
     datetime lastWarmupPreparationTime;
 
     /** 固定28通貨それぞれが所有する独立したController。 */
-    ControllerType *controllers[28];
+    ControllerType *controllers[MSTNG_EA_SYMBOL_COUNT];
 
     /** 全通貨の登録を完了したか。 */
     bool started;
@@ -426,7 +426,7 @@ protected:
     Logger logger;
 
     /** 旧時間足の保有を管理している間の通貨別の新規判定停止。 */
-    bool entrySuspended[28];
+    bool entrySuspended[MSTNG_EA_SYMBOL_COUNT];
 
     /** チャート検証・保護・巡回で共通の基準足。 */
     ENUM_TIMEFRAMES timeFrame;

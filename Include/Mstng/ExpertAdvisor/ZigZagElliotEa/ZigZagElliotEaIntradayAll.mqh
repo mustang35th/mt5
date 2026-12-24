@@ -10,8 +10,18 @@
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfig.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
+#include <MstngEaCommon\Runtime\EaMonitorState.mqh>
 #include <MstngEaCommon\Runtime\EaMultiSymbolController.mqh>
-#include <MstngH1Ea\Runtime\H1EaMonitorState.mqh>
+#include <MstngEaCommon\Runtime\EaSymbolRegistry.mqh>
+
+/** M5で1回の巡回に処理できる最大件数。 */
+const int zigZagEaM5CycleLimit = 4;
+
+/** M15で1回の巡回に処理できる最大件数。 */
+const int zigZagEaM15CycleLimit = 2;
+
+/** 2件目以降の開始前に確認する経過時間の上限。 */
+const ulong zigZagEaCycleBudgetUs = 100000;
 
 /**
  * 分足の親Timer。開始と終了は全通貨Controllerだけが所有する。
@@ -34,13 +44,13 @@ public:
  * 親の診断ログには既存のH1監視構造体の共通集計欄だけを使用する。
  */
 template<typename Child, typename OperationLogger>
-class ZigZagElliotEaIntradayAll : public EaMultiSymbolController<Child, ZigZagElliotEaTimer, OperationLogger, H1EaMonitorState> {
+class ZigZagElliotEaIntradayAll : public EaMultiSymbolController<Child, ZigZagElliotEaTimer, OperationLogger, EaMonitorState> {
 public:
     /**
      * 選択した時間足で1つの親を作る。
      */
     ZigZagElliotEaIntradayAll()
-            : EaMultiSymbolController<Child, ZigZagElliotEaTimer, OperationLogger, H1EaMonitorState>(
+            : EaMultiSymbolController<Child, ZigZagElliotEaTimer, OperationLogger, EaMonitorState>(
                 _Period, TimeUtil::convertTimeFrameToString(_Period)) {
         this.analysisCount = 0;
         this.lastAnalysisMicros = 0;
@@ -50,24 +60,29 @@ public:
     /**
      * 通貨ごとの排他・DB・復元を準備し、起動済みRunの管理権を延長する。
      */
-    bool initialize(const ZigZagElliotEaConfig &fromConfig) {
+    bool initialize(const ZigZagElliotEaConfig &fromConfig, EaSymbolRegistry *fromRegistry = NULL) {
         if (this.started) {
             return false;
         }
 
-        this.testerTradeStartTime = fromConfig.settings.testerTradeStartTime;
+        this.testerTradeStartTime = fromConfig.trade.testerTradeStartTime;
         string mode = "LIVE";
         if (Util::isStrategyTester()) {
             mode = "TESTER";
         }
 
-        SymbolNameInfoAll symbols;
+        EaSymbolRegistry localRegistry;
+        EaSymbolRegistry *symbols = fromRegistry;
+        if (symbols == NULL) {
+            symbols = GetPointer(localRegistry);
+        }
+
         if (!this.prepareSymbols(symbols, mode)) {
             return false;
         }
 
         for (int i = 0; i < symbols.size(); i++) {
-            string symbol = symbols.getSymbolNameInfo(i).symbolName;
+            string symbol = symbols.nameAt(i);
             if (!this.registerSymbol(i, symbol)) {
                 return false;
             }
@@ -90,7 +105,7 @@ public:
     /**
      * 定期ログにはメモリ上の状態だけを集計する。
      */
-    virtual void getMonitorState(H1EaMonitorState &fromState) override {
+    virtual void getMonitorState(EaMonitorState &fromState) override {
         fromState.reset();
         fromState.symbolCount = this.getSymbolCount();
         fromState.serverTime = TimeCurrent();
@@ -154,16 +169,13 @@ protected:
      */
     virtual void processScheduledCandidate(const EaScheduledCandidate &fromCandidate,
             const string fromMethod) override {
-        int limit = 2;
-        if (this.timeFrame == PERIOD_M5) {
-            limit = 4;
-        }
+        int limit = this.cycleLimit();
 
         ulong cycleStart = GetMicrosecondCount();
         EaScheduledCandidate candidate = fromCandidate;
         for (int i = 0; i < limit; i++) {
             if (i > 0) {
-                if (GetMicrosecondCount() - cycleStart >= 100000) {
+                if (GetMicrosecondCount() - cycleStart >= zigZagEaCycleBudgetUs) {
                     break;
                 }
 
@@ -199,6 +211,17 @@ private:
 
     /** 最長の分析・準備時間。 */
     ulong maxAnalysisMicros;
+
+    /**
+     * 保護を先に済ませた後の分析件数を時間足別に制限する。
+     */
+    int cycleLimit() const {
+        if (this.timeFrame == PERIOD_M5) {
+            return zigZagEaM5CycleLimit;
+        }
+
+        return zigZagEaM15CycleLimit;
+    }
 };
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_EA_INTRADAY_ALL_MQH
