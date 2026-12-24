@@ -170,12 +170,16 @@ public class Fixture {
             "bool openRun(string fromFileName,long fromStartedAt,bool fromPreparation,string fromCaller)",
             "void maintainLease(int fromHeartbeatSeconds,bool fromPreparation,string fromCaller,string fromExpiredMessage)",
             "bool beginMaintenance(ulong fromIntervalMilliseconds)",
+            "void maintainStorage(Fixture fromExecutor,ref bool fromInitialized,bool fromCanFlush)",
+            "void finishRunAudit(Fixture fromExecutor,bool fromInitialized,bool fromAuditLost,int fromReason,int fromTimeFrame,string fromCaller)",
             "void initializePersistenceState(int fromPeriod)", "bool connectAndRestore()", "bool restoreExecutor()",
             "void maintainPersistence()", "void updateManagementAuthority()", "void flushDecisions()",
             "void finishPersistence(int fromReason)", "void closePersistence()",
         ):
             name = signature.split("(")[0].split()[1]
             code = method(lifecycle, name).replace("datetime", "long").replace("EaClock::", "")
+            code = code.replace("maintainStorage(this.executor, this.executorInitialized,",
+                                "maintainStorage(this.executor, ref this.executorInitialized,")
             code = code.replace("EaDecisionQueue::", "").replace("::", ".")
             code = code.replace("this.databaseReady, this.leaseLost, this.logger", "ref this.databaseReady, this.leaseLost, this.logger")
             code = code.replace("EaShutdownAudit audit;", "var audit=new EaShutdownAudit();")
@@ -201,6 +205,8 @@ public class Fixture {
         f.clock=160;f.maintainLease(30,true,"H1","expired");
         Check(f.leaseLost && f.beats==1 && f.lastLog=="H1 expired","H1 expiration");
 
+        f=new Fixture();f.maintainStorage(f,ref f.executorInitialized,false);
+        Check(f.databaseReady && !f.events.Contains("decisions "),"preparation skips pending writes");
         f=new Fixture();f.canRestore=false;f.maintainPersistence();
         Check(f.executorInitialized && !f.executorRestored && !f.databaseReady,"partial restoration");
         f.canRestore=true;f.ticks=4999;f.maintainPersistence();

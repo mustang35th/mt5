@@ -51,6 +51,12 @@ public class Fixture {
         public void reset(){barTime=0;reasonCode="";}
     }
     class Decision {
+        public int calls;
+        public bool evaluate(ElliotAll data,int previous,Snapshot snapshot){
+            calls++;
+            snapshot.reasonCode="REJECTED";
+            return data!=null && previous==3;
+        }
         public bool prepare(ElliotAll data,long bar,Snapshot snapshot){
             decisions++;
             if(!data.isAnalysisSucceeded){snapshot.reasonCode="FAILED";return false;}
@@ -87,6 +93,7 @@ public class Fixture {
             (ANALYZER, "bool createAnalysis(int fromStartTimeFrame)"),
             (ANALYZER, "bool runAnalysis(long fromBarTime)"),
             (ANALYZER, "bool finishPreparation(bool fromSucceeded,string fromReason,bool fromForEntry=true)"),
+            (ANALYZER, "bool evaluateSnapshot(int fromPreviousCount,Snapshot fromSnapshot,Decision fromDecision)"),
             (ANALYZER, "bool beginEvaluation()"),
             (ANALYZER, "bool finishEvaluation(bool fromSucceeded,string fromReason)"),
         ):
@@ -95,9 +102,7 @@ public class Fixture {
         for period in ("M5", "M15", "H1"):
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategy.mqh"
             evaluation = body(path, "evaluate")
-            self.assertLess(evaluation.index("!this.beginEvaluation()"), evaluation.index("decision.evaluate("))
-            self.assertLess(evaluation.index("decision.evaluate("),
-                            evaluation.index("return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);"))
+            self.assertIn("return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);", evaluation)
             for name in (("analyze", "analyzeForTrail", "analyzeCore") if period == "M5" else ("analyze",)):
                 args = "Snapshot fromSnapshot" + (",bool fromForEntry" if name == "analyzeCore" else "")
                 implementation = body(path, name).replace(
@@ -117,8 +122,9 @@ public class Fixture {
         Check(!beginEvaluation() && lastError=="ANALYSIS_NOT_PREPARED","M5 trail cannot enter");
         marketContext.timeFrame=15;
         Check(M15(snapshot) && isPrepared && elliotAll.start==42 && !elliotAll.isCurrencyStrengthEntryFilterEnabled,"M15");
-        Check(beginEvaluation() && !isPrepared,"consume once");
-        Check(!finishEvaluation(false,"REJECTED") && lastError=="REJECTED","failure reason");
+        var judge=new Decision();
+        Check(!evaluateSnapshot(2,snapshot,judge) && !isPrepared && lastError=="REJECTED","consume once on failure");
+        Check(!evaluateSnapshot(3,snapshot,judge) && judge.calls==1,"no second evaluation");
         Check(!beginEvaluation() && lastError=="ANALYSIS_NOT_PREPARED","no evaluation retry");
         historyPreparation.ready=false;
         int previous=quotes;
@@ -135,7 +141,7 @@ public class Fixture {
         Check(H1(snapshot) && isPrepared && lastError=="" && elliotAll.start==42 && decisions==5,"H1 retry");
         Check(prepareHistory() && !isPrepared,"warmup invalidates evaluation");
         Check(!beginEvaluation(),"no warmup evaluation");
-        Check(finishPreparation(true,"ignored") && beginEvaluation() && finishEvaluation(true,"ignored")
+        Check(finishPreparation(true,"ignored") && evaluateSnapshot(3,snapshot,judge) && judge.calls==2
               && lastError=="" && !isPrepared,"successful evaluation");
     }
 }

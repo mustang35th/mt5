@@ -400,7 +400,10 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("this.leaseLost=true;", normal)
         self.assertIn("this.persistence.heartbeat(this.run,now)", normal)
         delegate = re.sub(r"\s+", "", code_only(method(self.persistence, "heartbeat")))
-        self.assertIn("this.runPersistence.heartbeat(this.getHandle(),fromRun,fromNow,failure)", delegate)
+        self.assertIn("this.session.heartbeat(fromRun,fromNow,failure)", delegate)
+        session = (ROOT / "Include/MstngEaCommon/Persistence/EaPersistenceSession.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.runPersistence.heartbeat(this.getHandle(), fromRun, fromNow, fromFailure)",
+                      method(session, "heartbeat"))
         shared = (ROOT / "Include/MstngEaCommon/Persistence/EaRunPersistence.mqh").read_text(encoding="utf-8-sig")
         heartbeat = re.sub(r"\s+", "", code_only(method(shared, "heartbeat")))
         self.assertIn("fromRun.leaseExpiresAt=(long)fromNow+60;", heartbeat)
@@ -470,9 +473,14 @@ class TesterWarmupWiringTests(unittest.TestCase):
                 source = code_only(path.read_text(encoding="utf-8-sig"))
                 self.assertIn(f"class {period}EaStrategy : public EaWaveAnalyzer", source)
                 init = method(source, "initialize")
-                symbol = "fromConfig.symbolName" if period == "M5" else "fromSymbol"
-                self.assertLess(init.index(f"this.initializeHistory({symbol}, PERIOD_{period})"),
-                                init.index("return this.initializeHandles();"))
+                if period == "M5":
+                    self.assertLess(init.index("this.initializeHistory(fromConfig.symbolName, PERIOD_M5)"),
+                                    init.index("this.strengthLoader.initialize("))
+                else:
+                    self.assertIn(f"this.initializeAnalysis(fromSymbol, PERIOD_{period})", init)
+                    init = method(self.preparation, "initializeAnalysis")
+                    self.assertIn("this.initializeHistory(fromSymbol, fromTimeFrame)", init)
+                self.assertLess(init.index("this.initializeHistory("), init.index("return this.initializeHandles();"))
                 self.assertIn("this.destroyAnalysis()", method(source, "destroy"))
         self.assertIn("class EaWaveAnalyzer : public EaAnalysisPreparation", self.analyzer)
         destroy = method(self.analyzer, "destroyAnalysis")

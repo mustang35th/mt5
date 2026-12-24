@@ -74,17 +74,9 @@ public:
      * @return Judgeを評価できた場合true。
      */
     bool evaluate(const int fromPreviousCount, M5EaStrategySnapshot &fromSnapshot) {
-        if (!this.beginEvaluation()) {
-            return false;
-        }
+        M5EaStrategyDecision decision(this.currencyStrengthMinimumRankDifference);
 
-        M5EaStrategyDecision decision;
-        bool isSucceeded = decision.evaluate(
-            this.elliotAll, fromPreviousCount, fromSnapshot,
-            this.currencyStrengthMinimumRankDifference
-        );
-
-        return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);
+        return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);
     }
 
     /**

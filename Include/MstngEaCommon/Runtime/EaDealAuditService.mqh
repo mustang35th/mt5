@@ -11,6 +11,7 @@
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaDealAggregator.mqh>
 #include <MstngEaCommon\Runtime\EaDealHistory.mqh>
+#include <MstngEaCommon\Runtime\EaDealScopeKey.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEventQueue.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
@@ -62,11 +63,8 @@ protected:
         fromEvent.orderTicket = EaTextUtil::ticket(fromDeal.orderTicket);
         fromEvent.positionIdentifier = fromTrade.positionIdentifier;
         fromEvent.brokerTimeMsc = fromDeal.timeMsc;
-        fromEvent.dealScopeKey = "LIVE|" + AccountInfoString(ACCOUNT_SERVER) + "|"
-            + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "|" + fromEvent.dealTicket;
-        if (Util::isStrategyTester()) {
-            fromEvent.dealScopeKey = "TESTER|" + this.runUid + "|" + fromEvent.dealTicket;
-        }
+        fromEvent.dealScopeKey = EaDealScopeKey::build(Util::isStrategyTester(), AccountInfoString(ACCOUNT_SERVER),
+            AccountInfoInteger(ACCOUNT_LOGIN), this.runUid, fromEvent.dealTicket);
         fromEvent.eventUid = fromEvent.dealScopeKey;
         fromEvent.side = "SELL";
         if (fromDeal.type == DEAL_TYPE_BUY) {

@@ -559,11 +559,13 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
 
     def test_closed_lookup_and_append_are_scoped_to_position_context_and_owner(self):
         raw = WIRING.method(self.persistence, "loadClosedTradeByPosition")
-        self.assertIn('"context_key=" + H1EaSql::text(fromContext)', raw)
+        self.assertIn("EaTradeQuery::closedByPosition(fromContext, fromPositionIdentifier)", raw)
+        query = ROOT / "Include/MstngEaCommon/Persistence/EaTradeQuery.mqh"
+        raw = WIRING.method(query.read_text(encoding="utf-8-sig"), "closedByPosition")
+        self.assertIn('"context_key=" + EaSql::text(fromContext)', raw)
         self.assertIn("status='CLOSED'", raw)
-        self.assertIn('" AND position_identifier=" + H1EaSql::text(fromPositionIdentifier)', raw)
-        begin = WIRING.method(self.persistence, "beginClosedDealAudit")
-        self.assertIn("H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::beginClosedDealAudit(", begin)
+        self.assertIn('" AND position_identifier=" + EaSql::text(fromPositionIdentifier)', raw)
+        self.assertIn("EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao> > closedDealPersistence;", self.persistence)
         guard = ROOT / "Include/MstngEaCommon/Persistence/EaRunOwnershipGuard.mqh"
         begin = WIRING.method(guard.read_text(encoding="utf-8-sig"), "beginClosedDealAudit")
         self.assertIn("fromRunId, false,", begin)
@@ -586,9 +588,12 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
     def test_shutdown_records_failed_run_if_audit_remains_after_final_reconciliation(self):
         self.assertIn("this.finishPersistence(fromReason);", WIRING.method(self.controller, "shutdown"))
         finish = WIRING.method(self.lifecycle, "finishPersistence")
-        self.assertLess(finish.index("this.flushDecisions()"), finish.index("audit.evaluate("))
-        self.assertIn("fromReason, PERIOD_H1)", finish)
+        self.assertLess(finish.index("this.flushDecisions()"), finish.index("this.finishRunAudit("))
+        self.assertIn('fromReason, PERIOD_H1, "H1EaController.shutdown"', finish)
+        session = ROOT / "Include/MstngEaCommon/Runtime/EaRunSession.mqh"
+        finish = WIRING.method(session.read_text(encoding="utf-8-sig"), "finishRunAudit")
         self.assertLess(finish.index("audit.evaluate("), finish.index("finishRun(this.run.id, audit.status, audit.errorText)"))
+        self.assertIn("if (fromTimeFrame != PERIOD_H1)", finish)
         path = ROOT / "Include/MstngEaCommon/Runtime/EaShutdownAudit.mqh"
         raw = WIRING.method(path.read_text(encoding="utf-8-sig"), "evaluate")
         body = WIRING.code_only(raw)
@@ -601,7 +606,10 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
 
     def test_closed_append_uses_event_insert_without_trade_snapshot_update(self):
         body = WIRING.code_only(WIRING.method(self.persistence, "appendClosedDealEvent"))
-        self.assertIn("this.beginClosedDealAudit(fromRunId, fromTradeId, run, trade)", body)
+        self.assertIn("this.closedDealPersistence.appendClosedDealEvent(", body)
+        closed = ROOT / "Include/MstngEaCommon/Persistence/EaClosedDealPersistence.mqh"
+        body = WIRING.code_only(WIRING.method(closed.read_text(encoding="utf-8-sig"), "appendClosedDealEvent"))
+        self.assertIn("OwnershipGuard::beginClosedDealAudit(fromHandle, Profile::runs(), fromRunId, fromTradeId,", body)
         self.assertIn("fromEvent.positionIdentifier != trade.positionIdentifier", body)
         self.assertIn("fromEvent.dealScopeKey != scope || fromEvent.eventUid != scope", body)
         self.assertIn("::appendClosedDeal(", body)

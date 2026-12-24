@@ -7,16 +7,15 @@
 #ifndef MSTNGEACOMMON_PERSISTENCE_EAPERSISTENCESERVICE_MQH
 #define MSTNGEACOMMON_PERSISTENCE_EAPERSISTENCESERVICE_MQH
 
-#include <Mstng\Log\Logger.mqh>
+#include <MstngEaCommon\Persistence\EaClosedDealPersistence.mqh>
 #include <MstngEaCommon\Persistence\EaClosedTradeQuery.mqh>
 #include <MstngEaCommon\Persistence\EaDatabaseContext.mqh>
 #include <MstngEaCommon\Persistence\EaDecisionPersistence.mqh>
+#include <MstngEaCommon\Persistence\EaPersistenceSession.mqh>
 #include <MstngEaCommon\Persistence\EaRecoveryReader.mqh>
 #include <MstngEaCommon\Persistence\EaRunOwnershipGuard.mqh>
-#include <MstngEaCommon\Persistence\EaRunPersistence.mqh>
-#include <MstngEaCommon\Persistence\EaTradeEventWriter.mqh>
 #include <MstngEaCommon\Persistence\EaTradePersistence.mqh>
-#include <MstngEaCommon\Persistence\EaTransactionManager.mqh>
+#include <MstngEaCommon\Persistence\EaTradeQuery.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\IEaTradeStore.mqh>
 
@@ -28,45 +27,34 @@ template<typename Profile, typename RunEntity, typename DecisionEntity>
 class EaPersistenceService : public IEaTradeStore {
 public:
     /**
-     * 未接続状態で初期化する。
-     */
-    EaPersistenceService() {
-        this.lastError = "";
-        this.logger.setLevel(LOG_INFO);
-    }
-
-    /**
      * DBと現行schemaを準備する。Run登録後の再接続時はfalseでDDLを禁止する。
      */
     bool open(const string fromFileName, const bool fromInitializeSchema = true) {
-        if (!this.context.open(fromFileName, fromInitializeSchema)) {
-            return this.fail("DATABASE_OPEN_OR_SCHEMA_FAILED");
-        }
+        string failure;
+        bool success = this.session.open(fromFileName, fromInitializeSchema, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
      * DBを閉じる。Run終了は明示的にfinishRunで保存する。
      */
     void close() {
-        this.context.close();
+        this.session.close();
     }
 
     /**
      * 接続ハンドルを返す。
      */
     int getHandle() const {
-        return this.context.getHandle();
+        return this.session.getHandle();
     }
 
     /**
      * 最後の保存エラーを取得する。
      */
     virtual string getLastError() const {
-        return this.lastError;
+        return this.session.getLastError();
     }
 
     /**
@@ -75,17 +63,9 @@ public:
     bool acquireRun(RunEntity &fromRun) {
         string failure;
         string beginFailure;
-        if (!this.runPersistence.acquireRun(this.getHandle(), fromRun, failure, beginFailure)) {
-            if (beginFailure != "") {
-                this.fail(beginFailure);
-            }
+        bool success = this.session.acquireRun(fromRun, failure, beginFailure);
 
-            return this.fail(failure);
-        }
-
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure, beginFailure);
     }
 
     /**
@@ -93,13 +73,9 @@ public:
      */
     bool heartbeat(RunEntity &fromRun, const datetime fromNow) {
         string failure;
-        if (!this.runPersistence.heartbeat(this.getHandle(), fromRun, fromNow, failure)) {
-            return this.fail(failure);
-        }
+        bool success = this.session.heartbeat(fromRun, fromNow, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -107,14 +83,9 @@ public:
      */
     virtual bool hasLease(const long fromRunId, const datetime fromNow) {
         string failure;
-        if (!EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::hasLease(
-                this.getHandle(), Profile::runs(), fromRunId, fromNow, failure)) {
-            return this.fail(failure);
-        }
+        bool success = this.session.hasLease(fromRunId, fromNow, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -122,13 +93,9 @@ public:
      */
     bool saveDecision(const long fromRunId, DecisionEntity &fromDecision) {
         string failure;
-        if (!this.decisionPersistence.saveDecision(this.getHandle(), fromRunId, fromDecision.barTime, fromDecision, failure)) {
-            return this.fail(failure);
-        }
+        bool success = this.decisionPersistence.saveDecision(this.getHandle(), fromRunId, fromDecision.barTime, fromDecision, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -137,14 +104,10 @@ public:
     bool saveEntry(const long fromRunId, DecisionEntity &fromDecision,
             EaTradeState &fromTrade, EaTradeEvent &fromEvent) {
         string failure;
-        if (!this.tradePersistence.saveEntry(this.getHandle(), fromRunId,
-                fromDecision, fromTrade, fromEvent, failure)) {
-            return this.fail(failure);
-        }
+        bool success = this.tradePersistence.saveEntry(this.getHandle(), fromRunId,
+            fromDecision, fromTrade, fromEvent, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -155,14 +118,10 @@ public:
             EaTradeEvent &fromEvent, const bool fromRequireLease = true,
             const bool fromReplayQueuedRequest = false) {
         string failure;
-        if (!this.tradePersistence.saveTradeEvent(this.getHandle(), fromRunId, fromTrade, fromEvent,
-                fromRequireLease, fromReplayQueuedRequest, failure)) {
-            return this.fail(failure);
-        }
+        bool success = this.tradePersistence.saveTradeEvent(this.getHandle(), fromRunId, fromTrade, fromEvent,
+            fromRequireLease, fromReplayQueuedRequest, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -179,9 +138,7 @@ public:
     virtual bool loadActiveTrade(const string fromContext,
             EaTradeState &fromTrade, bool &fromFound) {
         return EaTradeDao<Profile>::load(this.getHandle(),
-            "context_key=" + EaSql::text(fromContext)
-            + " AND status IN ('OPEN_PENDING','OPEN_PARTIAL','OPEN',"
-            + "'CLOSE_PENDING','CLOSE_PARTIAL','RECOVERY_REQUIRED')", fromTrade, fromFound);
+            EaTradeQuery::active(fromContext), fromTrade, fromFound);
     }
 
     /**
@@ -192,14 +149,10 @@ public:
     virtual bool loadClosedTradeForDealAudit(const string fromContext, const long fromAfterId,
             EaTradeState &fromTrade, bool &fromFound, const bool fromFullAudit = false) {
         string failure;
-        if (!EaClosedTradeQuery<Profile, EaTradeState, EaTradeDao<Profile> >::load(
-                this.getHandle(), fromContext, fromAfterId, fromTrade, fromFound, fromFullAudit, failure)) {
-            return this.fail(failure);
-        }
+        bool success = EaClosedTradeQuery<Profile, EaTradeState, EaTradeDao<Profile> >::load(
+            this.getHandle(), fromContext, fromAfterId, fromTrade, fromFound, fromFullAudit, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -215,15 +168,11 @@ public:
         }
 
         if (!EaTradeDao<Profile>::load(this.getHandle(),
-                "context_key=" + EaSql::text(fromContext) + " AND status='CLOSED'"
-                + " AND position_identifier=" + EaSql::text(fromPositionIdentifier),
-                fromTrade, fromFound)) {
+                EaTradeQuery::closedByPosition(fromContext, fromPositionIdentifier), fromTrade, fromFound)) {
             return this.fail("CLOSED_DEAL_POSITION_READ_FAILED");
         }
 
-        this.lastError = "";
-
-        return true;
+        return this.session.clearError();
     }
 
     /**
@@ -232,40 +181,11 @@ public:
      */
     virtual bool appendClosedDealEvent(const long fromRunId, const long fromTradeId,
             EaTradeEvent &fromEvent) {
-        if (fromEvent.eventType != "DEAL_ADD" || StringLen(fromEvent.dealTicket) == 0
-                || (fromEvent.tradeId != 0 && fromEvent.tradeId != fromTradeId)) {
-            return this.fail("CLOSED_DEAL_EVENT_INVALID");
-        }
+        string failure;
+        bool success = this.closedDealPersistence.appendClosedDealEvent(this.getHandle(), fromRunId, fromTradeId,
+            fromEvent, failure);
 
-        RunEntity run;
-        EaTradeState trade;
-        if (!this.beginClosedDealAudit(fromRunId, fromTradeId, run, trade)) {
-            return false;
-        }
-
-        string scope = "LIVE|" + run.accountServer + "|"
-            + IntegerToString(run.accountLogin) + "|" + fromEvent.dealTicket;
-        if (run.sourceMode == "TESTER") {
-            scope = "TESTER|" + run.runUid + "|" + fromEvent.dealTicket;
-        }
-
-        if (StringLen(trade.positionIdentifier) == 0
-                || fromEvent.positionIdentifier != trade.positionIdentifier
-                || fromEvent.dealScopeKey != scope || fromEvent.eventUid != scope) {
-            return this.complete(false, "CLOSED_DEAL_EVENT_SCOPE_INVALID");
-        }
-
-        EaTradeEvent event = fromEvent;
-        bool success = EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::appendClosedDeal(
-            this.getHandle(), Profile::tradeEvents(), fromRunId, fromTradeId, scope, trade, event);
-
-        if (!this.complete(success, "CLOSED_DEAL_EVENT_APPEND_FAILED")) {
-            return false;
-        }
-
-        fromEvent = event;
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -273,17 +193,11 @@ public:
      * 呼出側がbroker履歴の全件照合を完了した場合に限って使用する。
      */
     virtual bool completeClosedDealAudit(const long fromRunId, const long fromTradeId) {
-        RunEntity run;
-        EaTradeState trade;
-        if (!this.beginClosedDealAudit(fromRunId, fromTradeId, run, trade)) {
-            return false;
-        }
+        string failure;
+        bool success = this.closedDealPersistence.completeClosedDealAudit(this.getHandle(), fromRunId, fromTradeId,
+            failure);
 
-        bool success = EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::clearAuditMarker(
-            this.getHandle(), Profile::trades(), fromTradeId);
-
-        return this.complete(success,
-            "CLOSED_DEAL_AUDIT_COMPLETE_FAILED");
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -292,15 +206,11 @@ public:
      */
     virtual bool loadPendingRaw(const long fromTradeId, string &fromText) {
         string failure;
-        if (!EaRecoveryReader::loadPendingRaw(this.getHandle(), Profile::trades(), EaTradeDao<Profile>::pendingRawColumns(),
-                "pending_stop_loss_bar_time", Profile::label() + "_EA_PENDING_RAW_V1",
-                fromTradeId, fromText, failure)) {
-            return this.fail(failure);
-        }
+        bool success = EaRecoveryReader::loadPendingRaw(this.getHandle(), Profile::trades(), EaTradeDao<Profile>::pendingRawColumns(),
+            "pending_stop_loss_bar_time", Profile::label() + "_EA_PENDING_RAW_V1",
+            fromTradeId, fromText, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -309,8 +219,7 @@ public:
     virtual bool loadEvent(const string fromActionUid, const string fromEventType,
             EaTradeEvent &fromEvent, bool &fromFound) {
         return EaTradeEventDao<Profile>::load(this.getHandle(),
-            "action_uid=" + EaSql::text(fromActionUid)
-            + " AND event_type=" + EaSql::text(fromEventType), fromEvent, fromFound);
+            EaTradeQuery::eventByAction(fromActionUid, fromEventType), fromEvent, fromFound);
     }
 
     /**
@@ -319,16 +228,14 @@ public:
     virtual bool loadLatestTradeEvent(const long fromTradeId, const string fromEventType,
             EaTradeEvent &fromEvent, bool &fromFound) {
         return EaTradeEventDao<Profile>::load(this.getHandle(),
-            "trade_id=" + IntegerToString(fromTradeId)
-            + " AND event_type=" + EaSql::text(fromEventType)
-            + " ORDER BY sequence DESC", fromEvent, fromFound);
+            EaTradeQuery::latestEvent(fromTradeId, fromEventType), fromEvent, fromFound);
     }
 
     /**
      * 検出済みの監査欠落があるコンテキストでは初回回数を推測復元しない。
      */
     bool hasAuditGap(const string fromContext, bool &fromFound) {
-        return EaRecoveryReader::hasAuditGap(this.getHandle(), Profile::runs(), fromContext, fromFound);
+        return this.session.hasAuditGap(fromContext, fromFound);
     }
 
     /**
@@ -336,8 +243,7 @@ public:
      */
     bool loadSignalCount(const string fromContext, const long fromReferenceTime,
             const string fromSide, int &fromCount) {
-        return EaRecoveryReader::loadSignalCount(this.getHandle(), Profile::decisions(),
-            fromContext, fromReferenceTime, fromSide, fromCount);
+        return this.session.loadSignalCount(fromContext, fromReferenceTime, fromSide, fromCount);
     }
 
     /**
@@ -345,16 +251,14 @@ public:
      */
     bool loadSignalCounts(const string fromContext, long &fromTimes[],
             string &fromSides[], int &fromCounts[]) {
-        return EaRecoveryReader::loadSignalCounts(this.getHandle(), Profile::decisions(),
-            fromContext, fromTimes, fromSides, fromCounts);
+        return this.session.loadSignalCounts(fromContext, fromTimes, fromSides, fromCounts);
     }
 
     /**
      * 候補跨ぎ決済を要求した最後の対象バーを復元する。
      */
     bool loadCrossBlockedBar(const string fromContext, datetime &fromBar) {
-        return EaRecoveryReader::loadCrossBlockedBar(this.getHandle(), Profile::tradeEvents(), Profile::trades(),
-            Profile::barSeconds(), fromContext, fromBar);
+        return this.session.loadCrossBlockedBar(fromContext, fromBar);
     }
 
     /**
@@ -362,13 +266,9 @@ public:
      */
     bool finishRun(const long fromRunId, const string fromStatus, const string fromError) {
         string failure;
-        if (!this.runPersistence.finishRun(this.getHandle(), fromRunId, fromStatus, fromError, failure)) {
-            return this.fail(failure);
-        }
+        bool success = this.session.finishRun(fromRunId, fromStatus, fromError, failure);
 
-        this.lastError = "";
-
-        return true;
+        return this.applyResult(success, failure);
     }
 
     /**
@@ -422,19 +322,14 @@ protected:
      * エラー理由を保持し、時間足別の呼び出し元で運用ログへ出力する。
      */
     bool recordFailure(const string fromMethod, const string fromReason) {
-        this.lastError = fromReason;
-        this.logger.error(fromMethod, fromReason);
-
-        return false;
+        return this.session.recordFailure(fromMethod, fromReason);
     }
 
 private:
-    /** 接続とschema管理。 */
-    EaDatabaseContext<Profile, RunEntity, DecisionEntity> context;
-
-    /** 通常Runの取得・延長・終了。 */
-    EaRunPersistence<Profile, RunEntity,
-        EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> > > runPersistence;
+    /** DB接続と通常Runの管理。 */
+    EaPersistenceSession<EaDatabaseContext<Profile, RunEntity, DecisionEntity>,
+        Profile, RunEntity,
+        EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> > > session;
 
     /** 確定判定の保存・読込。 */
     EaDecisionPersistence<Profile, DecisionEntity, EaDecisionDao<Profile, DecisionEntity>,
@@ -445,40 +340,24 @@ private:
         EaDecisionDao<Profile, DecisionEntity>, EaTradeDao<Profile>, EaTradeEventDao<Profile>,
         EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> > > tradePersistence;
 
-    /** 最後のエラー識別値。 */
-    string lastError;
-
-    /** 運用ログ。 */
-    Logger logger;
-
-    /**
-     * 後発Runの所有権を維持し、同contextのCLOSEDをtransaction内で読み直す。
-     * Testerの別Runやactive Tradeを過去約定の補完対象にしない。
-     */
-    bool beginClosedDealAudit(const long fromRunId, const long fromTradeId,
-            RunEntity &fromRun, EaTradeState &fromTrade) {
-        string failure;
-        if (!EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::beginClosedDealAudit(
-                this.getHandle(), Profile::runs(),
-                fromRunId, fromTradeId, fromRun, fromTrade, failure)) {
-            return this.fail(failure);
-        }
-
-        return true;
-    }
+    /** 決済済み取引の約定監査。 */
+    EaClosedDealPersistence<Profile, RunEntity, EaTradeState, EaTradeEvent,
+        EaTradeDao<Profile>, EaTradeEventDao<Profile>,
+        EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> > > closedDealPersistence;
 
     /**
-     * commit失敗を含む途中失敗を必ずrollbackする。
+     * 取得開始失敗の詳細を先に出力し、最後に操作の失敗理由を残す。
      */
-    bool complete(const bool fromSuccess, const string fromReason) {
-        string failure;
-        if (!EaTransactionManager::complete(this.getHandle(), fromSuccess, fromReason, failure)) {
-            return this.fail(failure);
+    bool applyResult(const bool fromSuccess, const string fromFailure, const string fromBeginFailure = "") {
+        if (fromSuccess) {
+            return this.session.clearError();
         }
 
-        this.lastError = "";
+        if (fromBeginFailure != "") {
+            this.fail(fromBeginFailure);
+        }
 
-        return true;
+        return this.fail(fromFailure);
     }
 };
 

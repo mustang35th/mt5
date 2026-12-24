@@ -55,13 +55,7 @@ public:
         this.directionCorrectionEnabled = fromDirectionCorrectionEnabled;
         this.h4MaxFibonacciExpansionPercent = fromH4MaxFibonacciExpansionPercent;
         this.h1MaxFibonacciExpansionPercent = fromH1MaxFibonacciExpansionPercent;
-        if (!this.initializeHistory(fromSymbol, PERIOD_M15)) {
-            this.lastError = "ANALYSIS_HISTORY_CONFIGURATION_INVALID";
-
-            return false;
-        }
-
-        return this.initializeHandles();
+        return this.initializeAnalysis(fromSymbol, PERIOD_M15);
     }
 
     /**
@@ -91,18 +85,10 @@ public:
      * @return Judgeを評価できた場合true。
      */
     bool evaluate(const int fromPreviousCount, M15EaStrategySnapshot &fromSnapshot) {
-        if (!this.beginEvaluation()) {
-            return false;
-        }
+        M15EaStrategyDecision decision(this.directionCorrectionEnabled, this.h4MaxFibonacciExpansionPercent,
+            this.h1MaxFibonacciExpansionPercent);
 
-        M15EaStrategyDecision decision;
-        bool isSucceeded = decision.evaluate(
-            this.elliotAll, fromPreviousCount, fromSnapshot,
-            this.directionCorrectionEnabled, this.h4MaxFibonacciExpansionPercent,
-            this.h1MaxFibonacciExpansionPercent
-        );
-
-        return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);
+        return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);
     }
 
     /**

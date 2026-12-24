@@ -149,7 +149,10 @@ class TickWarmupLeaseContractTests(unittest.TestCase):
         self.assertIn("return false;", body[complete:body.index("fromRun.heartbeatAt =")])
         # Existing LIVE / single-symbol renewal retains its original short lease.
         delegate = method(self.service, "heartbeat")
-        self.assertIn("this.runPersistence.heartbeat(this.getHandle(), fromRun, fromNow, failure)", delegate)
+        self.assertIn("this.session.heartbeat(fromRun, fromNow, failure)", delegate)
+        session = (ROOT / "Include/MstngEaCommon/Persistence/EaPersistenceSession.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.runPersistence.heartbeat(this.getHandle(), fromRun, fromNow, fromFailure)",
+                      method(session, "heartbeat"))
         self.assertNotIn("TesterWarmup", delegate)
         shared = (ROOT / "Include/MstngEaCommon/Persistence/EaRunPersistence.mqh").read_text(encoding="utf-8-sig")
         normal = method(shared, "heartbeat")

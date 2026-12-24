@@ -86,6 +86,19 @@ public:
 
 protected:
     /**
+     * 履歴準備とハンドル生成の間に追加の初期化を必要としない時間足で使用する。
+     */
+    bool initializeAnalysis(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame) {
+        if (!this.initializeHistory(fromSymbol, fromTimeFrame)) {
+            this.lastError = "ANALYSIS_HISTORY_CONFIGURATION_INVALID";
+
+            return false;
+        }
+
+        return this.initializeHandles();
+    }
+
+    /**
      * 基準足を固定し、テスターでは必要本数も確認する。
      */
     bool initializeHistory(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame) {

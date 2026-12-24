@@ -75,7 +75,7 @@ class M5EaH1SnapshotTests(unittest.TestCase):
         evaluate = method(STRATEGY, "evaluate")
         self.assertIn("strategy.getEntryH1Range()", evaluate)
         self.assertIn("judgment.getElliot(PERIOD_H1)", evaluate)
-        self.assertLess(evaluate.index("this.appendH1Snapshot("), evaluate.index("delete strategy;"))
+        self.assertLess(evaluate.index("this.appendH1Snapshot("), evaluate.index("evaluator.release();"))
         builder = (EA / "Runtime/M5EaDecisionBuilder.mqh").read_text(encoding="utf-8-sig")
         self.assertIn('EaDecisionAudit::seal(fromDecision, "M5_EA_DECISION_V1", fromDigits, fromDiagnostics)',
                       method(builder, "seal"))

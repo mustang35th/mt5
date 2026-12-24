@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
-from Storage.test_intraday_ea_persistence import configured, literal_sql, method, schema_sql
+from Storage.test_intraday_ea_persistence import configured, literal_sql, method, schema_sql, table_sql
 
 DAO = ROOT / "Include" / "Mstng" / "Database" / "Dao"
 CONTEXT = ROOT / "Include" / "Mstng" / "Database" / "H1EaDatabaseContext.mqh"
@@ -50,9 +50,7 @@ def schema_statements():
             yield from schema_sql("H1", name + "Dao")
             continue
         source = (DAO / f"H1Ea/H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
-        body = source.split("static string createSql() {", 1)[1].split("return sql;", 1)[0]
-        literals = re.findall(r'sql\s*(?:=|\+=)\s*("(?:[^"\\]|\\.)*")', body)
-        yield "".join(json.loads(value) for value in literals)
+        yield table_sql(source)
         for value in re.findall(r'H1EaSql::execute\(fromHandle, ("CREATE (?:UNIQUE )?INDEX[^"]+")\)', source):
             yield json.loads(value)
 

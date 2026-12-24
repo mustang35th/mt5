@@ -14,6 +14,7 @@
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySource.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategySnapshot.mqh>
 
@@ -166,16 +167,12 @@ public:
             Mtf3In3H1Policy::getEma200ConfirmationMode()
         );
 
-        if (strategy == NULL) {
-            fromSnapshot.reasonCode = "STRATEGY_UNAVAILABLE";
-
+        EaStrategyEvaluator evaluator(strategy);
+        if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
             return false;
         }
 
-        // 判定結果を直接参照するため、詳細CSV文字列は生成しない。
-        strategy.analyze(fromElliotAll, GetPointer(signalCount), 1, EA_CSV_DISABLED);
-        fromSnapshot.alertResult = strategy.getAlertResult();
-        delete strategy;
+        evaluator.release();
 
         EaStrategyDecisionResult::apply(fromSnapshot, true);
         if (!fromSnapshot.isJudge) {

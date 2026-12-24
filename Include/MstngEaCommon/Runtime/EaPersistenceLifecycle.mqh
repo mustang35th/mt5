@@ -12,7 +12,6 @@
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
 #include <MstngEaCommon\Runtime\EaEntryController.mqh>
 #include <MstngEaCommon\Runtime\EaRunSession.mqh>
-#include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
 
 /**
@@ -41,7 +40,7 @@ protected:
     /**
      * 初回だけ回数・判定バー・取引を復元し、再接続でも再送しない。
      */
-    bool connectAndRestore() {
+    virtual bool connectAndRestore() {
         if (!this.openRun(this.config.databaseFileName, this.recoveryStartedAt,
                 false, this.controllerName + ".connectAndRestore")) {
             return false;
@@ -79,16 +78,7 @@ protected:
             return;
         }
 
-        if (!this.databaseReady && !this.leaseLost) {
-            this.connectAndRestore();
-        }
-
-        if (this.databaseReady) {
-            this.flushDecisions();
-            if (this.executorInitialized) {
-                this.executor.flushPendingEvents();
-            }
-        }
+        this.maintainStorage(this.executor, this.executorInitialized, true);
     }
 
     /**
@@ -108,7 +98,7 @@ protected:
     /**
      * Judgeを再評価せず、確定SKIPだけをFIFOで保存する。
      */
-    void flushDecisions() {
+    virtual void flushDecisions() {
         EaDecisionQueue::flushPending(this.decisionQueue, this.run.id, this.persistence,
             this.databaseReady, this.leaseLost, this.logger, this.controllerName + ".flushDecisions");
     }
@@ -119,16 +109,8 @@ protected:
      */
     void finishPersistence(const int fromReason) {
         this.flushDecisions();
-        EaShutdownAudit audit;
-        audit.evaluate(this.executor, this.executorInitialized,
-            ArraySize(this.decisionQueue) > 0 || this.auditStateLost, fromReason, this.timeFrame);
-        if (audit.shouldLog) {
-            this.logger.error(this.controllerName + ".shutdown", audit.errorText);
-        }
-
-        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, audit.status, audit.errorText)) {
-            this.logger.error(this.controllerName + ".shutdown", "RUN_END_UNSAVED " + this.persistence.getLastError());
-        }
+        this.finishRunAudit(this.executor, this.executorInitialized,
+            ArraySize(this.decisionQueue) > 0 || this.auditStateLost, fromReason, this.timeFrame, this.controllerName + ".shutdown");
     }
 
     /**

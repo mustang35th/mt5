@@ -12,6 +12,7 @@
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngM15Ea\Strategy\M15EaStrategySnapshot.mqh>
 
@@ -24,7 +25,13 @@ public:
     /**
      * M15までの時間足を判定と記録の対象にする。
      */
-    M15EaStrategyDecision() : EaStrategySnapshotBuilder(PERIOD_M15) {
+    M15EaStrategyDecision(const bool fromDirectionCorrectionEnabled = true,
+            const double fromH4MaxFibonacciExpansionPercent = 161.8,
+            const double fromH1MaxFibonacciExpansionPercent = 161.8)
+            : EaStrategySnapshotBuilder(PERIOD_M15) {
+        this.directionCorrectionEnabled = fromDirectionCorrectionEnabled;
+        this.h4Limit = fromH4MaxFibonacciExpansionPercent;
+        this.h1Limit = fromH1MaxFibonacciExpansionPercent;
     }
 
     /**
@@ -41,7 +48,7 @@ public:
      */
     bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount,
             M15EaStrategySnapshot &fromSnapshot,
-            const bool fromDirectionCorrectionEnabled = true,
+            const bool fromDirectionCorrectionEnabled,
             const double fromH4MaxFibonacciExpansionPercent = 161.8,
             const double fromH1MaxFibonacciExpansionPercent = 161.8) {
         if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
@@ -67,15 +74,11 @@ public:
             fromDirectionCorrectionEnabled,
             fromH4MaxFibonacciExpansionPercent, fromH1MaxFibonacciExpansionPercent
         );
-        if (strategy == NULL) {
-            fromSnapshot.reasonCode = "STRATEGY_UNAVAILABLE";
+        EaStrategyEvaluator evaluator(strategy);
+        if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
             return false;
         }
 
-        // 判定結果を直接参照するため、詳細CSV文字列は生成しない。
-        strategy.analyze(fromElliotAll, GetPointer(signalCount), 1, EA_CSV_DISABLED);
-
-        fromSnapshot.alertResult = strategy.getAlertResult();
         fromSnapshot.correctionTimeFrame = strategy.getCorrectionTimeFrame();
         ElliotAll *judgment = strategy.getJudgmentElliotAll();
         this.captureJudgmentPivot(judgment, fromSnapshot);
@@ -90,12 +93,30 @@ public:
             EnumToString(fromSnapshot.correctionTimeFrame));
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
 
-        delete strategy;
+        evaluator.release();
 
         EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable);
 
         return true;
     }
+
+    /**
+     * Strategy初期化時の設定を使い、共通の評価処理から判定する。
+     */
+    bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount, M15EaStrategySnapshot &fromSnapshot) {
+        return this.evaluate(fromElliotAll, fromPreviousCount, fromSnapshot,
+            this.directionCorrectionEnabled, this.h4Limit, this.h1Limit);
+    }
+
+private:
+    /** 上位足方向補正の有効設定。 */
+    bool directionCorrectionEnabled;
+
+    /** H4のFE上限。 */
+    double h4Limit;
+
+    /** H1のFE上限。 */
+    double h1Limit;
 };
 
 #endif

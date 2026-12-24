@@ -10,7 +10,6 @@
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
 #include <MstngEaCommon\Runtime\EaRunSession.mqh>
-#include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 #include <MstngH1Ea\Config\H1EaConfig.mqh>
 #include <MstngH1Ea\Runtime\H1EaClock.mqh>
 #include <MstngH1Ea\Runtime\H1EaEntryState.mqh>
@@ -26,7 +25,7 @@ protected:
     /**
      * DBを再接続し、初回だけRun・消費済みSKIP・保護状態を復元する。
      */
-    bool connectAndRestore() {
+    virtual bool connectAndRestore() {
         if (!this.openRun(this.config.databaseFileName, this.lockAcquiredAt,
                 this.persistencePreparation, "H1EaController.connectAndRestore")) {
             return false;
@@ -121,20 +120,7 @@ protected:
             return;
         }
 
-        if (!this.databaseReady && !this.leaseLost) {
-            this.connectAndRestore();
-        }
-
-        if (this.persistencePreparation && !this.protectionEnabled) {
-            return;
-        }
-
-        if (this.databaseReady) {
-            this.flushDecisions();
-            if (this.executorInitialized) {
-                this.executor.flushPendingEvents();
-            }
-        }
+        this.maintainStorage(this.executor, this.executorInitialized, !this.persistencePreparation || this.protectionEnabled);
     }
 
     /**
@@ -156,7 +142,7 @@ protected:
     /**
      * Judge回数・Entryを再評価せず、最初の確定値だけをFIFOで保存する。
      */
-    void flushDecisions() {
+    virtual void flushDecisions() {
         EaDecisionQueue::flushPending(this.decisionQueue, this.run.id, this.persistence,
             this.databaseReady, this.leaseLost, this.logger, "H1EaController.flushDecisions");
     }
@@ -166,16 +152,8 @@ protected:
      */
     void finishPersistence(const int fromReason) {
         this.flushDecisions();
-        EaShutdownAudit audit;
-        audit.evaluate(this.executor, this.executorInitialized,
-            ArraySize(this.decisionQueue) > 0 || this.auditStateLost, fromReason, PERIOD_H1);
-        if (audit.shouldLog) {
-            this.logger.error("H1EaController.shutdown", audit.errorText);
-        }
-
-        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, audit.status, audit.errorText)) {
-            this.logger.error("H1EaController.shutdown", "RUN_END_UNSAVED " + audit.errorText);
-        }
+        this.finishRunAudit(this.executor, this.executorInitialized,
+            ArraySize(this.decisionQueue) > 0 || this.auditStateLost, fromReason, PERIOD_H1, "H1EaController.shutdown");
 
         this.logger.info("H1EaController.shutdown", "STOP reason=" + IntegerToString(fromReason));
     }

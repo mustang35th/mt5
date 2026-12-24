@@ -130,6 +130,20 @@ protected:
     }
 
     /**
+     * 準備済みの分析を一度だけ消費し、時間足別の評価結果と失敗理由を反映する。
+     */
+    template<typename Snapshot, typename Decision>
+    bool evaluateSnapshot(const int fromPreviousCount, Snapshot &fromSnapshot, Decision &fromDecision) {
+        if (!this.beginEvaluation()) {
+            return false;
+        }
+
+        bool isSucceeded = fromDecision.evaluate(this.elliotAll, fromPreviousCount, fromSnapshot);
+
+        return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);
+    }
+
+    /**
      * 評価開始時に準備状態を消費し、失敗した場合も同じ分析の再使用を防ぐ。
      */
     bool beginEvaluation() {

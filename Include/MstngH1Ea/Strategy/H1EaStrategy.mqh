@@ -33,13 +33,7 @@ public:
     bool initialize(const string fromSymbol) {
         this.destroy();
 
-        if (!this.initializeHistory(fromSymbol, PERIOD_H1)) {
-            this.lastError = "ANALYSIS_HISTORY_CONFIGURATION_INVALID";
-
-            return false;
-        }
-
-        return this.initializeHandles();
+        return this.initializeAnalysis(fromSymbol, PERIOD_H1);
     }
 
     /**
@@ -62,16 +56,9 @@ public:
      * @return Judgeを評価できた場合true。
      */
     bool evaluate(const int fromPreviousCount, H1EaStrategySnapshot &fromSnapshot) {
-        if (!this.beginEvaluation()) {
-            return false;
-        }
-
         H1EaStrategyDecision decision;
-        bool isSucceeded = decision.evaluate(
-            this.elliotAll, fromPreviousCount, fromSnapshot
-        );
 
-        return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);
+        return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);
     }
 
     /**

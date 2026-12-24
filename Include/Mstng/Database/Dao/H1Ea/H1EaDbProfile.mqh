@@ -46,6 +46,11 @@ public:
      * トレイル理由の時間足識別子を返す。
      */
     static string label() { return "H1"; }
+
+    /**
+     * 決済要求のバー時刻を復元する秒数を返す。
+     */
+    static string barSeconds() { return "3600"; }
 };
 
 #endif

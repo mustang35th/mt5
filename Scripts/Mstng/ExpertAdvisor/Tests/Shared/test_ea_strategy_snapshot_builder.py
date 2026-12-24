@@ -164,7 +164,13 @@ public class Fixture {
             with self.subTest(period=period):
                 path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
                 evaluate = method(path.read_text(encoding="utf-8-sig"), "evaluate")
-                self.assertIn("strategy.analyze(fromElliotAll, GetPointer(signalCount), 1, EA_CSV_DISABLED);", evaluate)
+                self.assertIn("evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)", evaluate)
+                self.assertLess(evaluate.index("evaluator.analyze("), evaluate.index("evaluator.release();"))
+                evaluator = (COMMON / "Strategy/EaStrategyEvaluator.mqh").read_text(encoding="utf-8-sig")
+                run = method(evaluator, "analyze")
+                self.assertIn("this.strategy.analyze(fromElliotAll, GetPointer(fromSignalCount), 1, EA_CSV_DISABLED);", run)
+                self.assertIn("fromSnapshot.alertResult = this.strategy.getAlertResult()", run)
+                self.assertIn("delete this.strategy;", method(evaluator, "release"))
                 self.assertNotIn("strategy.csvText", evaluate)
 
     def test_legacy_entry_csv_is_saved_then_reused_for_both_close_paths(self):

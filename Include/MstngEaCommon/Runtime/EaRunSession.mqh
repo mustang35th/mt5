@@ -8,6 +8,7 @@
 #define MSTNG_EA_RUN_SESSION_MQH
 
 #include <MstngEaCommon\Runtime\EaClock.mqh>
+#include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 
 /**
  * 3EAのRun取得・管理権の確認・定期更新をまとめる。
@@ -92,6 +93,58 @@ protected:
         this.nextMaintenanceTick = EaClock::milliseconds() + fromIntervalMilliseconds;
 
         return true;
+    }
+
+    /**
+     * 時間足固有の取引状態・シグナルを復元する。
+     */
+    virtual bool connectAndRestore() = 0;
+
+    /**
+     * 確定した判定を時系列順に保存する。
+     */
+    virtual void flushDecisions() = 0;
+
+    /**
+     * 管理権が残っている間だけ再接続し、判定・イベントの順に保存を試す。
+     * @param fromInitialized 再接続で初期化された場合も同じ回で反映するため参照で受け取る。
+     * @param fromCanFlush H1の保護開始前は接続と復元だけを許可する。
+     */
+    void maintainStorage(EaTradeExecutor &fromExecutor, const bool &fromInitialized, const bool fromCanFlush) {
+        if (!this.databaseReady && !this.leaseLost) {
+            this.connectAndRestore();
+        }
+
+        if (!fromCanFlush || !this.databaseReady) {
+            return;
+        }
+
+        this.flushDecisions();
+        if (fromInitialized) {
+            fromExecutor.flushPendingEvents();
+        }
+    }
+
+    /**
+     * 判定キューの保存後に最終照合し、監査結果をRunへ反映する。
+     * H1の終了保存失敗時は従来どおり監査理由を出力する。
+     */
+    void finishRunAudit(EaTradeExecutor &fromExecutor, const bool fromInitialized, const bool fromAuditLost,
+            const int fromReason, const ENUM_TIMEFRAMES fromTimeFrame, const string fromCaller) {
+        EaShutdownAudit audit;
+        audit.evaluate(fromExecutor, fromInitialized, fromAuditLost, fromReason, fromTimeFrame);
+        if (audit.shouldLog) {
+            this.logger.error(fromCaller, audit.errorText);
+        }
+
+        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, audit.status, audit.errorText)) {
+            string reason = audit.errorText;
+            if (fromTimeFrame != PERIOD_H1) {
+                reason = this.persistence.getLastError();
+            }
+
+            this.logger.error(fromCaller, "RUN_END_UNSAVED " + reason);
+        }
     }
 
     /** 時間足別の運用ログ。 */

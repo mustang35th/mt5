@@ -8,6 +8,7 @@
 #define MSTNGM5EA_STRATEGY_DECISION_MQH
 
 #include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
@@ -30,7 +31,9 @@ public:
     /**
      * M5までの時間足を判定と記録の対象にする。
      */
-    M5EaStrategyDecision() : EaStrategySnapshotBuilder(PERIOD_M5) {
+    M5EaStrategyDecision(const int fromMinimumRankDifference = 4)
+            : EaStrategySnapshotBuilder(PERIOD_M5) {
+        this.configuredRankDifference = fromMinimumRankDifference;
     }
 
     /**
@@ -47,7 +50,7 @@ public:
      */
     bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount,
             M5EaStrategySnapshot &fromSnapshot,
-            const int fromMinimumRankDifference = 4) {
+            const int fromMinimumRankDifference) {
         if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
             return false;
         }
@@ -81,15 +84,11 @@ public:
 #else
         ExpertAdvisorMTF_3in3 *strategy = ZigZagElliotStrategyFactory::createM5(context, false);
 #endif
-        if (strategy == NULL) {
-            fromSnapshot.reasonCode = "STRATEGY_UNAVAILABLE";
+        EaStrategyEvaluator evaluator(strategy);
+        if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
             return false;
         }
 
-        // 判定結果を直接参照するため、詳細CSV文字列は生成しない。
-        strategy.analyze(fromElliotAll, GetPointer(signalCount), 1, EA_CSV_DISABLED);
-
-        fromSnapshot.alertResult = strategy.getAlertResult();
         fromSnapshot.correctionTimeFrame = strategy.getCorrectionTimeFrame();
         string judgmentRejectReason = strategy.getJudgmentAnalysisRejectReason();
         ElliotAll *judgment = strategy.getJudgmentElliotAll();
@@ -128,14 +127,24 @@ public:
 #endif
         this.appendCurrencyStrengthSnapshot(fromSnapshot.analysisSnapshotText, fromElliotAll);
 
-        delete strategy;
+        evaluator.release();
 
         EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable, judgmentRejectReason);
 
         return true;
     }
 
+    /**
+     * Strategy初期化時の設定を使い、共通の評価処理から判定する。
+     */
+    bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount, M5EaStrategySnapshot &fromSnapshot) {
+        return this.evaluate(fromElliotAll, fromPreviousCount, fromSnapshot, this.configuredRankDifference);
+    }
+
 private:
+    /** 比較検証用の通貨順位差。 */
+    int configuredRankDifference;
+
     /**
      * 採用分析のH1親区間と最新副次波を分け、実際に比較した閾値を判定時のまま保存する。
      * 初回シグナル未成立時は統計を再取得せず、波動情報だけを残す。

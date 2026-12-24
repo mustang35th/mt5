@@ -59,11 +59,24 @@ def literal_sql(expression):
     return "".join(map(json.loads, re.findall(r'"[^"]*"', expression)))
 
 
+def table_sql(source):
+    body = method(source, "createSql")
+    if "EaDecisionSchema::" in body:
+        schema = (COMMON / "EaDecisionSchema.mqh").read_text(encoding="utf-8-sig")
+
+        def expand(match):
+            fragment = method(schema, match[1]).split("return sql;")[0]
+            return fragment.replace("fromBarColumn", match[2] or "")
+
+        body = re.sub(r'sql \+= EaDecisionSchema::(columns|constraints)\(("[^"]+")?\);', expand, body)
+    parts = re.findall(r'^\s*(?:string )?sql \+?= (.*);$', body, re.M)
+    return "".join(map(literal_sql, parts))
+
+
 def schema_sql(period, name):
     source = configured(period, name)
-    parts = re.findall(r'^\s*(?:string )?sql \+?= (.*);$', method(source, "createSql"), re.M)
     indexes = re.findall(r'^\s*fromSql\[\d+\] = (.*);$', method(source, "indexSql"), re.M)
-    return ["".join(map(literal_sql, parts)), *map(literal_sql, indexes)]
+    return [table_sql(source), *map(literal_sql, indexes)]
 
 
 class IntradayEaPersistenceTest(unittest.TestCase):
@@ -116,29 +129,157 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 service = configured(period, "PersistenceService")
                 bar = "pending_stop_loss_bar_time"
             prefix = period.lower() + "_ea_"
-            for name, table in (("loadSignalCounts", "decisions"), ("loadPendingRaw", "trades"),
-                                ("hasLease", "runs"), ("beginClosedDealAudit", "runs")):
-                self.assertIn('"' + prefix + table + '"', method(service, name))
+            session = for_period(period, (COMMON / "EaPersistenceSession.mqh").read_text(encoding="utf-8-sig"))
+            for name, table in (("loadSignalCounts", "decisions"), ("loadSignalCount", "decisions"),
+                                ("hasAuditGap", "runs"), ("hasLease", "runs")):
+                self.assertIn(f"this.session.{name}(", method(service, name))
+                self.assertIn('"' + prefix + table + '"', method(session, name))
+            self.assertIn(f'"{prefix}trades"', method(service, "loadPendingRaw"))
             self.assertIn('"' + bar + '"', method(service, "loadPendingRaw"))
             if period == "H1":
                 self.assertIn("EaTransactionManager::begin(", method(service, "begin"))
-                self.assertIn("EaRunPersistence<H1EaDbProfile, H1EaRunEntity,", service)
+                self.assertIn("EaPersistenceSession<H1EaDatabaseContext,", service)
+                self.assertIn("H1EaDbProfile, H1EaRunEntity,", service)
             else:
-                self.assertIn("EaRunPersistence<Profile, RunEntity,", service)
+                self.assertIn("EaPersistenceSession<EaDatabaseContext<Profile, RunEntity, DecisionEntity>,", service)
+            self.assertIn("EaRunPersistence<Profile, RunEntity, OwnershipGuard> runPersistence;", session)
             guard = ("EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>"
                      if period == "H1" else
                      "EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >")
-            self.assertIn(guard + "::beginClosedDealAudit", method(service, "beginClosedDealAudit"))
-            for member, action in (("run", "acquireRun"), ("run", "heartbeat"), ("run", "finishRun"),
-                                   ("decision", "saveDecision"), ("trade", "saveEntry"), ("trade", "saveTradeEvent")):
+            closed = for_period(period, (COMMON / "EaClosedDealPersistence.mqh").read_text(encoding="utf-8-sig"))
+            self.assertIn(f"{guard} > closedDealPersistence;", service)
+            for action in ("appendClosedDealEvent", "completeClosedDealAudit"):
+                self.assertIn(f"this.closedDealPersistence.{action}(this.getHandle(),", method(service, action))
+                self.assertIn(f'OwnershipGuard::beginClosedDealAudit(fromHandle, "{prefix}runs"', method(closed, action))
+                self.assertIn("EaTransactionManager::complete(", method(closed, action))
+            self.assertIn(f"{guard} > session;", service)
+            for action in ("acquireRun", "heartbeat", "finishRun"):
+                self.assertIn(f"this.session.{action}(", method(service, action))
+                self.assertIn(f"this.runPersistence.{action}(this.getHandle(),", method(session, action))
+            for member, action in (("decision", "saveDecision"), ("trade", "saveEntry"), ("trade", "saveTradeEvent")):
                 self.assertIn(f"{guard} > {member}Persistence;", service)
-                delegate = method(service, action)
-                self.assertIn(f"this.{member}Persistence.{action}(this.getHandle(),", delegate)
-                self.assertIn("return this.fail(failure)", delegate)
-                self.assertIn('this.lastError = ""', delegate)
+                self.assertIn(f"this.{member}Persistence.{action}(this.getHandle(),", method(service, action))
+            for action in ("open", "hasLease", "heartbeat", "finishRun", "saveDecision", "saveEntry",
+                           "saveTradeEvent", "appendClosedDealEvent", "completeClosedDealAudit",
+                           "loadPendingRaw", "loadClosedTradeForDealAudit"):
+                self.assertIn("return this.applyResult(success, failure);", method(service, action))
             acquisition = method(service, "acquireRun")
-            self.assertLess(acquisition.index("this.fail(beginFailure)"), acquisition.index("this.fail(failure)"))
-            self.assertIn("EaTransactionManager::complete(", method(service, "complete"))
+            self.assertIn("this.session.acquireRun(fromRun, failure, beginFailure)", acquisition)
+            self.assertIn("this.applyResult(success, failure, beginFailure)", acquisition)
+            result = method(service, "applyResult")
+            self.assertIn("if (fromSuccess)", result)
+            self.assertIn("return this.session.clearError();", result)
+            self.assertIn('this.lastError = ""', method(session, "clearError"))
+            self.assertLess(result.index("this.fail(fromBeginFailure)"), result.index("this.fail(fromFailure)"))
+            if period == "H1":
+                self.assertIn("EaTransactionManager::complete(", method(service, "complete"))
+
+    def test_trade_query_filters_and_latest_sequence(self):
+        source = (COMMON / "EaTradeQuery.mqh").read_text(encoding="utf-8-sig")
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE trades(context_key, status, position_identifier)")
+        db.execute("CREATE TABLE events(trade_id, sequence, action_uid, event_type)")
+        active = ["OPEN_PENDING", "OPEN_PARTIAL", "OPEN", "CLOSE_PENDING", "CLOSE_PARTIAL", "RECOVERY_REQUIRED"]
+        db.executemany("INSERT INTO trades VALUES(?,?,?)",
+                       [(ctx, status, pos) for ctx in ("ctx", "other") for status in active + ["CLOSED"]
+                        for pos in ("A", "B")])
+        db.executemany("INSERT INTO events VALUES(?,?,?,?)",
+                       [(1, 5, "late", "DEAL_ADD"), (1, 2, "first", "DEAL_ADD"),
+                        (1, 7, "first", "EXIT_REQUEST"), (2, 8, "other", "DEAL_ADD")])
+
+        def select(columns, name, *args):
+            expr = method(source, name).split("return ", 1)[1].split(";")[0]
+            expr = re.sub(r"(?:EaSql::text|IntegerToString)\(from\w+\)", '"?"', expr)
+            return db.execute("SELECT " + columns + " WHERE " + literal_sql(expr), args).fetchall()
+
+        self.assertCountEqual(select("status FROM trades", "active", "ctx"), [(x,) for x in active * 2])
+        self.assertEqual(select("* FROM trades", "closedByPosition", "ctx", "B"), [("ctx", "CLOSED", "B")])
+        self.assertEqual(select("sequence FROM events", "eventByAction", "first", "DEAL_ADD"), [(2,)])
+        self.assertEqual(select("sequence FROM events", "latestEvent", 1, "DEAL_ADD"), [(5,), (2,)])
+
+    def test_closed_deal_scope_and_transaction_outcomes(self):
+        key = (COMMON.parent / "Runtime/EaDealScopeKey.mqh").read_text(encoding="utf-8-sig")
+        closed = (COMMON / "EaClosedDealPersistence.mqh").read_text(encoding="utf-8-sig")
+
+        def audit_method(name):
+            code = re.sub(r"(EaDealScopeKey|EaTransactionManager|OwnershipGuard|Profile|EaTradeEventWriter<[^>]+>)::",
+                          "", method(closed, name))
+            code = re.sub(r"\bevent\b", "evt", code)
+            code = re.sub(r"(\s)run, trade, fromFailure", r"\1out run, out trade, fromFailure", code)
+            return code.replace(", fromFailure)", ", ref fromFailure)").replace("trade, evt);", "trade, ref evt);")
+
+        fixture = r"""
+using System;
+public class Fixture {
+    struct RunEntity {public string sourceMode,accountServer,runUid; public long accountLogin;}
+    struct TradeEntity {public string positionIdentifier;}
+    struct EventEntity {public long tradeId; public string eventType,dealTicket,dealScopeKey,eventUid,positionIdentifier;}
+    string mode,trace;
+    int StringLen(string text){return text.Length;}
+    string IntegerToString(long value){return value.ToString();}
+    string runs(){return "runs";}
+    string trades(){return "trades";}
+    string tradeEvents(){return "events";}
+    string build(bool fromTester,string fromServer,long fromLogin,string fromRunUid,string fromTicket){
+""" + method(key, "build") + r"""
+    }
+    bool beginClosedDealAudit(int handle,string table,long runId,long id,out RunEntity run,
+                              out TradeEntity trade,ref string failure){
+        trace+="B";
+        run=new RunEntity {sourceMode=mode=="tester"?"TESTER":"LIVE",accountServer="srv",accountLogin=42,runUid="run"};
+        trade=new TradeEntity {positionIdentifier="pos"};
+        if(mode=="owner"){failure="OWNER";return false;}
+        return handle==7 && table=="runs" && runId==5 && id==9;
+    }
+    bool appendClosedDeal(int handle,string table,long runId,long id,string scope,TradeEntity trade,ref EventEntity evt){
+        trace+="A";evt.tradeId=id;
+        return mode!="insert" && table=="events" && scope==evt.eventUid;
+    }
+    bool clearAuditMarker(int handle,string table,long id){
+        trace+="M";return table=="trades" && id==9 && mode!="marker";
+    }
+    bool complete(int handle,bool success,string reason,ref string failure){
+        if(success && mode!="commit"){trace+="C";return true;}
+        trace+="R";failure=reason;return false;
+    }
+    bool append(int fromHandle,long fromRunId,long fromTradeId,ref EventEntity fromEvent,ref string fromFailure){
+""" + audit_method("appendClosedDealEvent") + r"""
+    }
+    bool clear(int fromHandle,long fromRunId,long fromTradeId,ref string fromFailure){
+""" + audit_method("completeClosedDealAudit") + r"""
+    }
+    void check(string scenario,string steps,string reason){
+        mode=scenario;trace="";
+        string failure="",scope=mode=="tester"?"TESTER|run|1":"LIVE|srv|42|1";
+        EventEntity evt=new EventEntity {eventType="DEAL_ADD",dealTicket="1",tradeId=0,
+            eventUid=scope,dealScopeKey=mode=="scope"?"LIVE|srv|43|1":scope,
+            positionIdentifier=mode=="position"?"other":"pos"};
+        if(mode=="invalid")evt.eventType="ENTRY_REQUEST";
+        bool ok=append(7,5,9,ref evt,ref failure);
+        if(ok!=(reason=="") || evt.tradeId!=(ok?9:0) || trace!=steps || failure!=reason)
+            throw new Exception(mode+" "+trace+" "+failure);
+    }
+    public string Run(){
+        check("invalid","","CLOSED_DEAL_EVENT_INVALID");
+        check("owner","B","OWNER");
+        check("scope","BR","CLOSED_DEAL_EVENT_SCOPE_INVALID");
+        check("position","BR","CLOSED_DEAL_EVENT_SCOPE_INVALID");
+        check("insert","BAR","CLOSED_DEAL_EVENT_APPEND_FAILED");
+        check("commit","BAR","CLOSED_DEAL_EVENT_APPEND_FAILED");
+        check("live","BAC","");
+        check("tester","BAC","");
+        string reason="";
+        mode="marker";trace="";
+        if(clear(7,5,9,ref reason) || trace!="BMR" || reason!="CLOSED_DEAL_AUDIT_COMPLETE_FAILED")
+            throw new Exception(trace+" "+reason);
+        mode="success";trace="";
+        if(!clear(7,5,9,ref reason) || trace!="BMC")throw new Exception(trace);
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
 
     def test_acquisition_publishes_run_only_after_commit(self):
         source = (COMMON / "EaRunPersistence.mqh").read_text(encoding="utf-8-sig")
@@ -615,7 +756,9 @@ public class Fixture {
                 self.assertIn(f'"{prefix}trade_events", fromEvent', method(shared, "insertEvent"))
                 for suffix in ("_EA_RECOVERY_SNAPSHOT_V1", "_EA_RECOVERY_V1|"):
                     self.assertIn(f'fromLabel + "{suffix}"', method(writer, "resolveRecoveryUid"))
-                args = method(service, "loadCrossBlockedBar")
+                self.assertIn("this.session.loadCrossBlockedBar(fromContext, fromBar)", method(service, "loadCrossBlockedBar"))
+                session = for_period(period, (COMMON / "EaPersistenceSession.mqh").read_text(encoding="utf-8-sig"))
+                args = method(session, "loadCrossBlockedBar")
                 self.assertIn(f'"{prefix}trade_events", "{prefix}trades",', args)
                 self.assertIn(f'"{seconds}", fromContext, fromBar', args)
                 body = method(reader, "loadCrossBlockedBar").replace("fromSeconds", f'"{seconds}"')
