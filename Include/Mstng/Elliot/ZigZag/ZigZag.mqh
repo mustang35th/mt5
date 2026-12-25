@@ -183,27 +183,25 @@ public:
             return false;
         }
 
-        // 最新足を添字0にそろえ、全ポイントの足時刻を一度に取得する。
+        // 共有系列は取得・拡張時に全時刻を検証済み。非共有時だけ時刻配列を別に取得する。
         datetime barTimes[];
+        if (this.priceData == NULL) {
+            if (!ArraySetAsSeries(barTimes, true)) {
+                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
-        if (!ArraySetAsSeries(barTimes, true)) {
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+                return false;
+            }
 
-            return false;
-        }
+            ResetLastError();
+            int copiedTimes = CopyTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, barTimes);
+            int copyTimeError = GetLastError();
+            if (copiedTimes != ratesTotal) {
+                this.logger.error(__FUNCTION__, StringFormat("Failed to copy bar times. requested=%d copied=%d error=%d", ratesTotal, copiedTimes, copyTimeError));
+                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
-        ResetLastError();
-        int copiedTimes = 0;
-        if (this.priceData != NULL) {
-            copiedTimes = this.priceData.copyTimes(ratesTotal, barTimes);
-        } else {
-            copiedTimes = CopyTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, barTimes);
-        }
-
-        int copyTimeError = GetLastError();
-
-        if (copiedTimes != ratesTotal) {
-            this.logger.error(__FUNCTION__, StringFormat("Failed to copy bar times. requested=%d copied=%d error=%d", ratesTotal, copiedTimes, copyTimeError));
+                return false;
+            }
+        } else if (!this.priceData.hasRange(0, ratesTotal)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;
@@ -212,7 +210,7 @@ public:
         int periodSeconds = PeriodSeconds(this.marketContext.timeFrame);
 
         // 計算中に新しい足へ切り替わった場合は、価格と時刻を混在させず次回再試行する。
-        if (barTimes[0] != calculationBarTime || periodSeconds <= 0) {
+        if (this.getCalculationTime(barTimes, 0) != calculationBarTime || periodSeconds <= 0) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;
@@ -221,8 +219,8 @@ public:
         for (int i = ratesTotal - 1; i >= 0; i--) {
             int relativeIndex = (ratesTotal - 1) - i; // 相対インデックス（最新足を0とする）。
 
-            if (barTimes[relativeIndex] <= 0
-                    || (relativeIndex > 0 && barTimes[relativeIndex] >= barTimes[relativeIndex - 1])) {
+            if (this.priceData == NULL && (barTimes[relativeIndex] <= 0
+                    || (relativeIndex > 0 && barTimes[relativeIndex] >= barTimes[relativeIndex - 1]))) {
                 this.clearPoints();
                 LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
@@ -242,13 +240,13 @@ public:
                 zigZagPoint.rate = zigZagLogic.zigZagBuffer[i];
                 zigZagPoint.isPeak = this.isPeak(zigZagLogic.searchModeBuffer[i]);
                 zigZagPoint.barIndex = relativeIndex;
-                zigZagPoint.barTime = barTimes[relativeIndex];
+                zigZagPoint.barTime = this.getCalculationTime(barTimes, relativeIndex);
 
                 // 過去足は週末などの間隔を含む実際の隣接足、最新足だけは従来どおり秒数加算とする。
                 if (relativeIndex > 0) {
-                    zigZagPoint.barTimeNext = barTimes[relativeIndex - 1];
+                    zigZagPoint.barTimeNext = this.getCalculationTime(barTimes, relativeIndex - 1);
                 } else {
-                    zigZagPoint.barTimeNext = barTimes[0] + periodSeconds;
+                    zigZagPoint.barTimeNext = zigZagPoint.barTime + periodSeconds;
                 }
 
                 if (!this.zigZagPointList.Add(zigZagPoint)) {
@@ -318,6 +316,17 @@ private:
         this.deviation = fromDeviation;
         this.backstep = fromBackstep;
         this.setMarketContext(fromMarketContext);
+    }
+
+    /**
+     * 最新足を0として、価格と同じ系列の足時刻を参照する。
+     */
+    datetime getCalculationTime(const datetime &fromTimes[], const int fromShift) {
+        if (this.priceData != NULL) {
+            return this.priceData.getTime(fromShift);
+        }
+
+        return fromTimes[fromShift];
     }
 
     /**

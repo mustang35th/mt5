@@ -97,6 +97,36 @@ public:
     }
 
     /**
+     * 同じパネルの固定要素を使用中として残す。未登録・復旧待ち・欠落時は通常のensureへ戻す。
+     * 背景は別途巡回し、期限が来た文字だけを通常描画と同じ確認予算で照合する。
+     */
+    bool retainPanelObject(const string fromName, const bool fromManagedCheck, const int fromExtraAuditMs) {
+        if (!this.stablePanel || !this.cacheProperties) {
+            return false;
+        }
+
+        int index = this.findName(fromName);
+        if (index < 0 || !this.properties[index].existenceReady) {
+            return false;
+        }
+
+        ulong currentTick = GetTickCount64();
+        if (!this.canReuseObject(index, currentTick, fromManagedCheck, fromExtraAuditMs)
+                && !this.shouldDeferAudit(true, currentTick)) {
+            if (!this.checkExistingObject(index, false, true)) {
+                this.properties[index].reset();
+                return false;
+            }
+
+            this.markObjectReady(index, currentTick);
+        }
+
+        this.used[index] = true;
+
+        return true;
+    }
+
+    /**
      * 名前を使用中として記録し、通常描画では存在しない要素だけを作成する。
      * 非表示で組み立てる次世代の新規名は、個別の同期照会を挟まずshowで公開前に確認する。
      * @param fromManagedCheck 背景の欠落を描画前に別途確認し、世代ごと復旧する場合true。

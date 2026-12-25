@@ -802,6 +802,19 @@ public:
         return this.activeFileName;
     }
 
+    /**
+     * ペア検索で採用した年別DBを選び直す。別年の同じRun IDは使用しない。
+     */
+    bool selectRankSource(const int fromYear, const string fromFileName) {
+        if (fromYear < 1970 || fromFileName == "") {
+            return false;
+        }
+
+        bool exists = false;
+
+        return this.openForYear(fromYear, exists) && exists && this.activeFileName == fromFileName;
+    }
+
 private:
     /** 年を付与する前のファイル名。 */
     string baseFileName;

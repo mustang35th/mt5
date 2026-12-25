@@ -10,7 +10,6 @@
 #include <Mstng\Database\Query\M5ObservationColumn.mqh>
 #include <Mstng\Database\Query\M5ObservationQuery.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
-#include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
 
 /**
  * H1マーカーの銘柄照合結果と、接続ごとの照合SQLの利用可否を管理する。
@@ -28,6 +27,7 @@ public:
     /**
      * 実際のマーカー取得と同じRun・時刻上限で先頭の照合行を読む。
      * @param fromQuery 照合に成功したときだけ後続行を読める状態で返す。
+     * @param fromSql 現在の列構成に対応する生成済みの銘柄照合SQL。
      */
     void openSymbolRows(M5ObservationQuery &fromQuery, const int fromHandle, const string fromSql,
             const M5ObservationReadRequest &fromRequest,
@@ -37,7 +37,7 @@ public:
             return;
         }
 
-        int request = DatabasePrepare(fromHandle, M5ObservationSqlBuilder::buildSymbolSql(fromSql));
+        int request = DatabasePrepare(fromHandle, fromSql);
         if (request == INVALID_HANDLE) {
             this.symbolCheckDisabled = true;
 

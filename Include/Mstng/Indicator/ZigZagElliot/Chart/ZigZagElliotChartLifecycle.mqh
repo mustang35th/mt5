@@ -8,6 +8,7 @@
 #define MSTNG_ZZE_ZIG_ZAG_ELLIOT_CHART_LIFECYCLE_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Draw\Info\DrawLabelCheckSchedule.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisExecutor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
@@ -134,6 +135,7 @@ protected:
             this.restoreDeleteEvents = ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, true);
         }
 
+        DrawLabelCheckSchedule::setDeleteEvents(this.timerMode && (subscribed != 0 || this.restoreDeleteEvents));
         this.savedDisplays.connectPanel(this.elliotPanel);
     }
 
@@ -160,12 +162,14 @@ protected:
         this.eventTiming.reset();
         this.normalTimerEvent = false;
         this.analysisState.reset();
+        this.idleAnalysis.reset();
     }
 
     /**
      * タイマー停止後、保存表示から先に解放して参照先の寿命を守る。
      */
     void releaseControllers() {
+        DrawLabelCheckSchedule::setDeleteEvents(false);
         if (this.restoreDeleteEvents) {
             ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, false);
             this.restoreDeleteEvents = false;

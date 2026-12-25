@@ -653,7 +653,7 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     adapted = "using System; public class M5ObservationSqlBuilder {\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
-    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordsSql", "buildSymbolSql"))
+    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql", "buildSymbolSql"))
     adapted += "\n}" + projection_fixture()
     for name, methods in (("M5ObservationProjection", ("selectColumns", "optionalColumn", "detailColumns")),
                           ("M5ObservationHourlySql", ("ranked", "joinFrames")),
@@ -664,7 +664,7 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
         adapted += "}\n"
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
-        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); hourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
+        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); hourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
     )
     return json.loads(run_csharp(adapted, script, dict(observations=observation_columns, frames=frame_columns, metrics=metrics_columns)))
 
@@ -724,6 +724,31 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         actual = sorted(tuple(row) for row in compact if row[6] is not None)
         self.assertEqual(expected, actual)
         self.assertLess(len(compact), len(original))
+
+    def test_hourly_stamp_and_parent_order_match_before_and_after_skipping_inner_sort(self):
+        start = BASE_TIME // 3600 * 3600
+        for slot in reversed(range(48)):
+            # A displaced slot preserves its entire hour; tied capture times use the observation ID.
+            bar = start + slot * 300 + int(slot == 13)
+            add_observation(self.database, bar=bar, capture=start + 3500 if slot < 12 else None)
+        params = (1, "EURUSD", "LIVE", "Fixture-Server", start, start + 14400, start + 14399)
+        queries = self.queries()
+        order = "ORDER BY s.anchor_bar_time,s.id"
+        self.assertTrue(queries["hourly"].endswith(order))
+        rows = queries["hourly"][:-len(order)]
+        self.assertIn(rows, queries["symbolRows"])
+        self.assertNotIn(order, queries["symbolRows"])
+        ordered = queries["symbolRows"].replace(rows, queries["hourly"])
+        before = self.database.execute(ordered, params).fetchall()
+        after = self.database.execute(queries["symbolRows"], params).fetchall()
+        self.assertTrue(after[0][-1])
+        self.assertEqual(before[0], after[0])
+        self.assertEqual(sorted(map(tuple, before[1:])), sorted(map(tuple, after[1:])))
+        keys = [(row[2], row[0]) for row in after[1:]]
+        self.assertEqual(keys, sorted(keys))
+        detailed = {row[2] for row in after[1:] if row[6] is not None}
+        bars = {start + slot * 300 + int(slot == 13) for slot in range(12, 48)}
+        self.assertEqual(detailed, bars | {start})
 
     def test_symbol_comparison_includes_frames_metrics_and_deletes(self):
         add_observation(self.database, capture=BASE_TIME+2)
@@ -1381,8 +1406,8 @@ public class QueryCache {
         public void clear(){SNAPSHOT_CLEAR}
     }
     Snapshot snapshot=new Snapshot();
-    string runColumns,columnSignature,runSql,recordsSql,markerSql,hourlySql,insertedRangeSql,lastReadSignature;
-    int inspections,builds;
+    string runColumns,columnSignature,runSql,recordsSql,markerSql,hourlySql,symbolSql,insertedRangeSql,lastReadSignature;
+    int inspections,builds,symbolBuilds;
     bool valid=true;
     long readVersion(string sql){return schema;}
     bool inspectColumns(ref string parent,ref string frame,ref string metrics,string error){
@@ -1392,21 +1417,31 @@ public class QueryCache {
     int indexChecks;
     bool hasRunIndex(){indexChecks++;return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
-    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers,bool hourly=false){if(hourly)return "hourly"+frame;builds++;return markers?"marker"+frame:frame;}
+    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers){builds++;return markers?"marker"+frame:frame;}
+    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool hourly){
+        if(!markers||!hourly)throw new Exception("not hourly");
+        return frame;
+    }
+    string orderRecords(string rows){return "hourly"+rows;}
+    string buildSymbolSql(string rows){symbolBuilds++;return "stamp"+rows;}
     string buildInsertedRangeSql(){builds++;return "range";}
     public string Run(){
         if(!prepareQueries("")||!prepareQueries("")||inspections!=1||builds!=4||indexChecks!=1||runSql!="metrics")throw new Exception("cache hit");
+        if(symbolBuilds!=1||symbolSql!="stampframe1")throw new Exception("repeated symbol SQL");
         schema=2;
         if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||hourlySql!="hourlyframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
+        if(symbolBuilds!=2||symbolSql!="stampframe2")throw new Exception("stale symbol SQL");
         detailContext.runId=17;detailContext.symbol="EURUSD";detailContext.server="test";detailContext.mode="LIVE";
         detailContext.knownTime=300;detailContext.analysisVersion="v";detailContext.analysisHash="hash";
         lastResult.reusedRange=true;close();
+        if(symbolSql!="")throw new Exception("retained symbol SQL");
         if(detailContext.server!=null||detailContext.mode!=null||detailContext.knownTime!=0
             ||detailContext.analysisVersion!=null||detailContext.analysisHash!=null)throw new Exception("stale detail context");
         if(snapshot.symbolRows!=""||snapshot.symbolCheckDisabled||lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
+        if(symbolBuilds!=3||symbolSql!="stampframe2")throw new Exception("reopened symbol SQL");
         schema=3;valid=false;
-        if(prepareQueries("")||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
+        if(prepareQueries("")||symbolSql!=""||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");
         valid=true;
         if(!prepareQueries("")||builds!=16)throw new Exception("retry");

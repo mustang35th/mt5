@@ -17,10 +17,11 @@ public:
      */
     static string ranked() {
         // M5の件数と補正照合用の親行を維持し、代表選択はH1ObservationRepresentativeCacheと揃える。
-        string sql = ", ranked AS (SELECT selected.*,ROW_NUMBER() OVER (PARTITION BY anchor_bar_time/3600 ";
+        // 代表を決める時刻順を同じ時間帯のずれ検出にも利用できるよう、時間帯だけの集計を先に記述する。
+        string sql = ", ranked AS (SELECT selected.*,MAX(anchor_bar_time%300) OVER (PARTITION BY anchor_bar_time/3600) AS offset_sec,";
+        sql += "ROW_NUMBER() OVER (PARTITION BY anchor_bar_time/3600 ";
         sql += "ORDER BY CASE WHEN recorded_capture_time>0 THEN recorded_capture_time ELSE anchor_bar_time END DESC,";
-        sql += "id DESC) AS hourly_rank,MAX(anchor_bar_time%300) OVER (PARTITION BY anchor_bar_time/3600) AS offset_sec ";
-        sql += "FROM selected) ";
+        sql += "id DESC) AS hourly_rank FROM selected) ";
 
         return sql;
     }

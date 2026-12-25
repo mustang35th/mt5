@@ -19,6 +19,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotHistoryReadiness.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotIdleAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAnalysisDrawController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
@@ -91,6 +92,9 @@ protected:
 
     /** 分析の再試行をまたぐ足の処理状態・順位待ち・診断。 */
     ElliotAnalysisBarState analysisState;
+
+    /** 処理済み足の配信停止中だけ有効な照合結果。 */
+    ElliotIdleAnalysis idleAnalysis;
 
     /** 共有パネルに接続する保存アラートと保存M5観測の表示。 */
     ZigZagElliotSavedDisplays savedDisplays;
@@ -267,7 +271,9 @@ private:
         }
 
         this.eventTiming.markTimer(timerUpdate);
-        bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);
+        bool reused = this.idleAnalysis.tryReuse(fromUpdate, this.analysisState.bars.isProcessed(fromUpdate.startBarTime),
+            this.analysisController.getElliotAll(), this.logger);
+        bool analysisSucceeded = reused || this.runWaveAnalysis(fromUpdate.executionInfo);
         this.eventTiming.markTimer(timerAnalysis);
         if (!analysisSucceeded) {
             fromUpdate.outcome = analysisWaveFailed;
@@ -281,6 +287,17 @@ private:
             this.marketContext.timeFrame,
             0
         );
+
+        if (reused) {
+            this.liveJpyConversion.clear();
+            // 照合中に足が切り替わっても処理済み足の結果を新足判定に渡さない。
+            if (analysisEndBarTime != fromUpdate.startBarTime) {
+                this.idleAnalysis.reset();
+                fromUpdate.outcome = analysisEndBarMissing;
+
+                return;
+            }
+        }
 
         if (analysisEndBarTime == 0) {
             fromUpdate.outcome = analysisEndBarMissing;
@@ -417,6 +434,10 @@ private:
      * @param fromResult 分析更新の終了理由
      */
     void recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
+        if (fromResult != updateNormal) {
+            this.idleAnalysis.reset();
+        }
+
         string reason = ElliotUpdateDiagnostics::recordUpdateProcessingTime(fromUpdate, fromResult,
             this.timingDiagnostics, this.updateTimingStats, this.chartController, this.analysisState.diagnostics);
         this.logTesterProgress(reason);

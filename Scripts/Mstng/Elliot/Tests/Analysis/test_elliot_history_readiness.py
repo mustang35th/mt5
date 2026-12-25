@@ -385,7 +385,9 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("this.execute(analysisTester, fromAnalysisDataReady)", method(self.controller, "processTesterCalculate"))
 
     def test_analysis_failure_does_not_advance_processed_bar(self):
-        self.assertIn("class ZigZagElliotController : public ZigZagElliotChartLifecycle", self.controller)
+        timer = (DIRECTORY / "Schedule/ElliotTimerExecutor.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("class ZigZagElliotController : public ElliotTimerExecutor", self.controller)
+        self.assertIn("class ElliotTimerExecutor : public ZigZagElliotChartLifecycle", timer)
         self.assertIn("class ZigZagElliotChartLifecycle : public ElliotAnalysisExecutor", self.controller)
         self.assertEqual(code_only(method(self.controller, "execute")).strip(),
                          "return this.executeAnalysis(fromSource, fromAnalysisDataReady, __FUNCTION__);")
@@ -399,7 +401,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("fromUpdate.outcome = analysisHistoryWaiting;", preparation)
         self.assertIn("this.handleAnalysisFailure(fromUpdate, fromStrengthBatch);", preparation)
         masked = code_only(method(self.executor, "analyzeAndDrawUpdate"))
-        self.assertIn("bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);", masked)
+        self.assertIn("bool analysisSucceeded = reused || this.runWaveAnalysis(fromUpdate.executionInfo);", masked)
         wave = code_only(method(self.executor, "runWaveAnalysis"))
         self.assertIn("bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());", wave)
         self.assertIn("return analysisSucceeded;", wave)

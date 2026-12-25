@@ -32,6 +32,7 @@ public:
             return;
         }
 
+        recordOperation(workloadAllFind, fromElapsed);
         int index = DrawWorkloadGroup::findGroup(fromOwner, fromName);
         if (index >= 0) {
             recordOperation((ENUM_DRAW_WORKLOAD_GROUP)index, fromElapsed);

@@ -145,8 +145,8 @@ public:
             int loaded = fromPriceData.load(this.marketContext, ratesTotal);
             highError = GetLastError();
             lowError = highError;
-            copiedHigh = fromPriceData.copyPrices(true, 0, loaded, high);
-            copiedLow = fromPriceData.copyPrices(false, 0, loaded, low);
+            copiedHigh = fromPriceData.copyHighLow(loaded, high, low);
+            copiedLow = copiedHigh;
         } else {
             ResetLastError();
             copiedHigh = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, high);

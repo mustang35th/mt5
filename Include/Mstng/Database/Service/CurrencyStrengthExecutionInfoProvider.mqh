@@ -391,15 +391,8 @@ private:
                 liveInfo
             );
         string liveFileName = this.queryService.getActiveFileName();
+        int liveYear = this.queryService.getActiveYear();
         liveStatus = this.applyExactMode(liveStatus, liveInfo, fromInfo);
-
-        CurrencyStrengthRankInfo liveRanks[];
-
-        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
-            if (!this.loadCurrencyRanks(liveInfo.runId, liveRanks)) {
-                ArrayResize(liveRanks, 0);
-            }
-        }
 
         string testerSourceMode =
             CurrencyStrengthCalculationProfile::getSourceMode(true);
@@ -415,16 +408,7 @@ private:
                 fromQuoteCurrency,
                 testerInfo
             );
-        string testerFileName = this.queryService.getActiveFileName();
         testerStatus = this.applyExactMode(testerStatus, testerInfo, fromInfo);
-
-        CurrencyStrengthRankInfo testerRanks[];
-
-        if (testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
-            if (!this.loadCurrencyRanks(testerInfo.runId, testerRanks)) {
-                ArrayResize(testerRanks, 0);
-            }
-        }
 
         if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR
                 || testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
@@ -434,41 +418,34 @@ private:
             return;
         }
 
-        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND
-                && testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
-            if (testerInfo.m5BarTime > liveInfo.m5BarTime) {
-                fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
+        bool liveFound = liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        bool testerFound = testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        if (liveFound || testerFound) {
+            // 同時刻はLIVE優先。両方を照合してから採用したRunの8通貨だけを読む。
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
+            if (testerFound && (!liveFound || testerInfo.m5BarTime > liveInfo.m5BarTime)) {
                 fromInfo.sourceMode = testerSourceMode;
-                fromInfo.sourceFileName = testerFileName;
+                fromInfo.sourceFileName = this.queryService.getActiveFileName();
                 fromInfo.pairRankInfo = testerInfo;
-                this.copyCurrencyRanks(testerRanks, fromInfo);
             } else {
-                fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
                 fromInfo.sourceMode = liveSourceMode;
                 fromInfo.sourceFileName = liveFileName;
                 fromInfo.pairRankInfo = liveInfo;
-                this.copyCurrencyRanks(liveRanks, fromInfo);
+                if (this.queryService.getActiveFileName() != liveFileName
+                        && !this.queryService.selectRankSource(liveYear, liveFileName)) {
+                    this.logger.error(__FUNCTION__, "failed to reopen selected LIVE rank database.");
+                    fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
+
+                    return;
+                }
             }
 
-            return;
-        }
+            CurrencyStrengthRankInfo ranks[];
+            if (!this.loadCurrencyRanks(fromInfo.pairRankInfo.runId, ranks)) {
+                ArrayResize(ranks, 0);
+            }
 
-        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
-            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
-            fromInfo.sourceMode = liveSourceMode;
-            fromInfo.sourceFileName = liveFileName;
-            fromInfo.pairRankInfo = liveInfo;
-            this.copyCurrencyRanks(liveRanks, fromInfo);
-
-            return;
-        }
-
-        if (testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
-            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
-            fromInfo.sourceMode = testerSourceMode;
-            fromInfo.sourceFileName = testerFileName;
-            fromInfo.pairRankInfo = testerInfo;
-            this.copyCurrencyRanks(testerRanks, fromInfo);
+            this.copyCurrencyRanks(ranks, fromInfo);
 
             return;
         }

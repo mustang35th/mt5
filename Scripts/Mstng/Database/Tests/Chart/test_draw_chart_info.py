@@ -33,6 +33,9 @@ def production(name):
     body = body.replace("periodic, this.labels[", "periodic, ref this.labels[")
     # Avoid the simulated chart dictionary Api.labels in the C# fixture.
     body = re.sub(r"\blabels\b", "labelStates", body)
+    if name == "DrawLabelCheckSchedule":
+        body = body.replace("    static void setDeleteEvents", "    public static void setDeleteEvents")
+        body = body.replace("    static ulong fixedInterval", "    public static ulong fixedInterval")
     if name == "DrawProcessingTime":
         body = body.replace("DrawAuditBudget::find(0, fromName, fromPeriodic)", "ObjectFind(0, fromName)")
         body = body.replace("DrawWorkload::recordTimerLabelSkip();", "skipped++;")
@@ -328,6 +331,25 @@ class ChartInfoTests(unittest.TestCase):
   string name=prefix+"TimeFrame";labels.Remove(name);view.noticeDeletion(name);render();
   Check(finds==16 && labels[name]=="M5","title deletion bypasses delay");
 """))
+
+    def test_delete_subscription_keeps_periodic_fallback_and_immediate_repair(self):
+        self.assertIn("PASS", exercise(r"""
+  DrawLabelCheckSchedule.setDeleteEvents(true);
+  Action render=()=>view.update(infoHighTitle,"HighTitle",5,14,"H",0,20);
+  render();now=6000;render();now=66000;render();
+  Check(finds==2,"skip stable title");
+  string title=prefix+"HighTitle";labels.Remove(title);now=186000;render();
+  Check(finds==3 && labels[title]=="H","periodic fallback");
+  labels.Remove(title);view.noticeDeletion(title);render();
+  Check(finds==4 && labels[title]=="H","notice repair");
+  var panel=new DrawProcessingTime();panel.initialize(200,"font");
+  string header="fixed-ZigZagElliotProcessingTime0";
+  now+=15000;panel.endUpdateBatch();Check(finds==7,"only the changing row is due");
+  labels.Remove(header);panel.noticeDeletion(header);panel.endUpdateBatch();
+  Check(finds==8 && labels.ContainsKey(header),"header notification");
+  DrawLabelCheckSchedule.setDeleteEvents(false);
+  Check(DrawLabelCheckSchedule.fixedInterval(60000)==60000,"legacy fallback");
+""", ["DrawProcessingTime"]))
 
     def test_stable_interval_delete_notice_and_partial_hide(self):
         self.assertIn("PASS", exercise(r"""

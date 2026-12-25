@@ -398,8 +398,13 @@ private:
      * @return 存在確認が必要な場合true
      */
     bool shouldCheckLabel(int fromIndex, ulong fromCurrentTick) {
+        ulong interval = 15000;
+        if (fromIndex == 0) {
+            interval = DrawLabelCheckSchedule::fixedInterval(interval);
+        }
+
         if (!this.labelCheckThrottled || this.checkSchedule.due(fromCurrentTick,
-                this.lastLabelCheckTicks[fromIndex], this.labelReady[fromIndex], true, true)) {
+                this.lastLabelCheckTicks[fromIndex], this.labelReady[fromIndex], true, true, interval)) {
             return true;
         }
 

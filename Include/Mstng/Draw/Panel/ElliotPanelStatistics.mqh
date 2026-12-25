@@ -30,6 +30,7 @@ public:
     ElliotPanelStatistics() {
         this.backgroundCheck.initialize();
         this.columns.prepare(false, 100);
+        this.cachedDpi = 0;
     }
 
     /**
@@ -62,6 +63,7 @@ public:
         fromElements.drawButton("StatisticsFrameH4", h4Label, "H4・EXCLUDEの統計を表示します。",
             fromLayout.contentLeft + 202, fromLayout.statisticsTop, 42, true);
         if (fromLayout.compact && !fromLayout.showStatistics) {
+            this.cachedDpi = 0;
             this.drawRangeRemaining(fromData, fromLayout, fromControls, fromElements);
 
             return;
@@ -76,11 +78,13 @@ public:
             fromLayout.contentLeft + 252, fromLayout.statisticsTop + 3, fromLayout.contentWidth - 252, 9, clrSilver,
             "元通貨pips。保存当時までの統計ではありません。\n" + this.statistics.getQuality());
         if (!fromLayout.showStatistics) {
+            this.cachedDpi = 0;
             return;
         }
 
         this.drawRangeRemaining(fromData, fromLayout, fromControls, fromElements);
         if (this.statistics.getStatus() != "") {
+            this.cachedDpi = 0;
             fromElements.drawText("StatisticsStatus", fromData.symbolName + " / " + this.statistics.getStatus(),
                 fromLayout.contentLeft, fromLayout.statisticsTop + 56, fromLayout.contentWidth, 10, clrSilver);
 
@@ -110,14 +114,7 @@ public:
                 rightLeft + 66 + i * 52, fromLayout.statisticsTop + 51, 48, true);
         }
 
-        bool changed = this.cachedSymbol != fromData.symbolName || this.cachedFrame != fromControls.statisticsTimeFrame;
-        this.tableView.draw(fromElements, this.columns, this.statistics, true, -1, fromLayout.contentLeft,
-            fromLayout.statisticsTop + 80, changed);
-        this.tableView.draw(fromElements, this.columns, this.statistics, false, fromControls.statisticsParent, rightLeft,
-            fromLayout.statisticsTop + 80, changed || this.cachedParent != fromControls.statisticsParent);
-        this.cachedSymbol = fromData.symbolName;
-        this.cachedFrame = fromControls.statisticsTimeFrame;
-        this.cachedParent = fromControls.statisticsParent;
+        this.drawFixedTables(fromData, fromLayout, fromControls, fromElements, rightLeft);
         fromElements.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / 採用条件は各行の説明",
             fromLayout.contentLeft, fromLayout.statisticsTop + 204, fromLayout.contentWidth, 9, clrSilver);
     }
@@ -150,6 +147,53 @@ private:
 
     /** 副次波の親番号。 */
     int cachedParent;
+
+    /** 直近の固定表の左端。 */
+    int cachedLeft;
+
+    /** 直近の統計領域の上端。 */
+    int cachedTop;
+
+    /** 直近の統計領域の幅。 */
+    int cachedWidth;
+
+    /** 直近の固定表がコンパクト表示の場合true。 */
+    bool cachedCompact;
+
+    /** 直近の固定表を描画したDPI。再利用できない場合は0。 */
+    int cachedDpi;
+
+    /**
+     * 同じ統計と配置なら固定セルを再利用する。残り値幅・操作ボタン・背景監査は別途更新する。
+     */
+    void drawFixedTables(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
+            const ElliotPanelControls &fromControls, ElliotPanelElements &fromElements, const int fromRightLeft) {
+        bool changed = this.cachedSymbol != fromData.symbolName || this.cachedFrame != fromControls.statisticsTimeFrame;
+        bool subChanged = changed || this.cachedParent != fromControls.statisticsParent;
+        int dpi = (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
+        if (!subChanged && dpi > 0 && this.cachedDpi == dpi && this.cachedCompact == fromLayout.compact
+                && this.cachedLeft == fromLayout.contentLeft && this.cachedTop == fromLayout.statisticsTop
+                && this.cachedWidth == fromLayout.contentWidth && this.tableView.retain(fromElements)) {
+            return;
+        }
+
+        this.tableView.draw(fromElements, this.columns, this.statistics, true, -1, fromLayout.contentLeft,
+            fromLayout.statisticsTop + 80, changed);
+        this.tableView.draw(fromElements, this.columns, this.statistics, false, fromControls.statisticsParent, fromRightLeft,
+            fromLayout.statisticsTop + 80, subChanged);
+
+        this.cachedSymbol = fromData.symbolName;
+        this.cachedFrame = fromControls.statisticsTimeFrame;
+        this.cachedParent = fromControls.statisticsParent;
+        this.cachedLeft = fromLayout.contentLeft;
+        this.cachedTop = fromLayout.statisticsTop;
+        this.cachedWidth = fromLayout.contentWidth;
+        this.cachedCompact = fromLayout.compact;
+        this.cachedDpi = 0;
+        if (fromElements.drawingSucceeded) {
+            this.cachedDpi = dpi;
+        }
+    }
 
     /**
      * M5保存観測のH1とすべてのH4は、画面で選択した親区間を参考P50と比較する。

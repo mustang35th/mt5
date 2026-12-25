@@ -1158,7 +1158,7 @@ public class Fixture {
         fixture = fixture.replace("QUERY_METHODS", "public void attach(int fromRequest){" + method(query, "attach")
                                   + "} public void close(){" + method(query, "close") + "}")
         split = split.replace("M5ObservationQuery query;", "var query=new M5ObservationQuery{owner=this};")
-        split = split.replace("this.snapshot.openSymbolRows(query, this.database.getHandle(), this.hourlySql,", "this.openSymbolRows(query,")
+        split = split.replace("this.snapshot.openSymbolRows(query, this.database.getHandle(), this.symbolSql,", "this.openSymbolRows(query,")
         split = split.replace("fromRequest, runId, currentRows)", "fromRequest, runId, out currentRows)")
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)

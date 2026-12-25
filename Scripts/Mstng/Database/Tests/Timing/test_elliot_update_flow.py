@@ -677,6 +677,14 @@ public class Fixture : Api {
  Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  Schedule analysisSchedule=new Schedule();
+ class Idle {
+  public bool allow;public int resets;
+  public void reset(){allow=false;resets++;}
+  public bool tryReuse(ElliotAnalysisUpdate update,bool processed,ElliotAll previous,Logger logger){
+   return allow && processed && update.source==analysisTimer;
+  }
+ }
+ Idle idleAnalysis=new Idle();
  ElliotAnalysisBarState analysisState=new ElliotAnalysisBarState();
  ElliotBarProcessingState barProcessingState {get{return analysisState.bars;}}
  bool timerMode=true;
@@ -799,9 +807,15 @@ public class Fixture : Api {
    test.barProcessingState.getLastProcessedTime()==0 && test.analysisSchedule.retries==3,"correction waits");
   test.alertController.pending=false;test.Attempt(1200,1200,1216);
   Check(events.Contains("alert") && test.barProcessingState.isProcessed(1200),"recovered on same bar");
-  test.Attempt(1200,1200,1231);
+  test.idleAnalysis.allow=true;test.Attempt(1200,1200,1231);
+  Check(!events.Contains("analyze") && events.Contains("strength") && events.Contains("capture")
+   && events.Contains("draw") && events.Contains("completeDraw"),"reuse keeps rank and drawing work");
   Check(!events.Contains("alert") && test.analysisSchedule.retries==3,"no duplicate after recovery");
-  test.Attempt(1260,1320,1320);
+  test.Attempt(1200,1260,1259);
+  Check(!test.idleAnalysis.allow && !events.Contains("alert") && !events.Contains("draw")
+   && test.barProcessingState.isProcessed(1200),"never use old waves on a new bar");
+  test.idleAnalysis.allow=true;test.Attempt(1260,1320,1320);
+  Check(events.Contains("analyze"),"unprocessed bar always analyzed");
   Check(!events.Contains("alert") && test.analysisSchedule.retries==4,"bar changed during analysis");
   test.Attempt(1320,1320,1325);
   Check(events.Contains("alert") && test.barProcessingState.isProcessed(1320),"new bar within same M5");

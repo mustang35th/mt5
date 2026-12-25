@@ -318,6 +318,9 @@ private:
     /** 完全なH1単位で読み込む場合のマーカーSQL。 */
     string hourlySql;
 
+    /** H1マーカーの銘柄照合と取得をまとめたSQL。 */
+    string symbolSql;
+
     /** 新規観測の範囲とID上限の取得SQL。 */
     string insertedRangeSql;
 
@@ -441,7 +444,7 @@ private:
         bool hourly = fromRead.plan.canUseHourlyProjection(fromRequest);
         M5ObservationQuery query;
         if (hourly && fromRequest.reuseVersion > 0) {
-            this.snapshot.openSymbolRows(query, this.database.getHandle(), this.hourlySql,
+            this.snapshot.openSymbolRows(query, this.database.getHandle(), this.symbolSql,
                 fromRequest, fromRead.runId, fromRead.currentRows);
             fromResult.symbolUnchanged = this.snapshot.matches(fromRequest, fromRead.runId, fromRead.maxId,
                 fromRead.sameSignature, fromRead.currentRows)
@@ -538,6 +541,7 @@ private:
         this.recordsSql = "";
         this.markerSql = "";
         this.hourlySql = "";
+        this.symbolSql = "";
         ZeroMemory(this.detailContext);
         this.insertedRangeSql = "";
         this.lastReadSignature = "";
@@ -568,8 +572,12 @@ private:
             frameColumns, metricsColumns, false);
         this.markerSql = M5ObservationSqlBuilder::buildRecordsSql(this.runColumns, observationColumns,
             frameColumns, metricsColumns, true);
-        this.hourlySql = M5ObservationSqlBuilder::buildRecordsSql(this.runColumns, observationColumns,
+
+        string hourlyRows = M5ObservationSqlBuilder::buildRecordRows(this.runColumns, observationColumns,
             frameColumns, metricsColumns, true, true);
+        this.hourlySql = M5ObservationSqlBuilder::orderRecords(hourlyRows);
+        this.symbolSql = M5ObservationSqlBuilder::buildSymbolSql(hourlyRows);
+
         this.insertedRangeSql = M5ObservationSqlBuilder::buildInsertedRangeSql();
         this.querySchemaVersion = schemaVersion;
 

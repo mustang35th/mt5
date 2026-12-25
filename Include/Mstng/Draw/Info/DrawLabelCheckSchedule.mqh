@@ -15,6 +15,24 @@
 class DrawLabelCheckSchedule {
 public:
     /**
+     * 通常版で削除通知を有効にした場合だけ固定ラベルの再確認を減らす。
+     */
+    static void setDeleteEvents(const bool fromEnabled) {
+        deleteEvents = fromEnabled;
+    }
+
+    /**
+     * 通知を取りこぼした場合にも定期的に再確認する。
+     */
+    static ulong fixedInterval(const ulong fromDefault) {
+        if (deleteEvents) {
+            return 180000;
+        }
+
+        return fromDefault;
+    }
+
+    /**
      * 未作成または時計の巻き戻り時は巡回順にかかわらず確認する。
      */
     bool due(const ulong fromNow, const ulong fromLast, const bool fromReady,
@@ -45,8 +63,13 @@ public:
     }
 
 private:
+    /** このインジケーターでチャートの削除通知を受け取る場合true。 */
+    static bool deleteEvents;
+
     /** 情報欄ごとに保持する確認の延期状態。 */
     DrawAuditBudget auditBudget;
 };
+
+bool DrawLabelCheckSchedule::deleteEvents = false;
 
 #endif // MSTNG_DRAW_LABEL_CHECK_SCHEDULE_MQH

@@ -177,6 +177,35 @@ public:
     }
 
     /**
+     * 最新足から指定本数分の高値・安値を一度の走査で各配列の向きに合わせて展開する。
+     * @return コピー本数。範囲不足・確保失敗時は-1。
+     */
+    int copyHighLow(const int fromCount, double &fromHigh[], double &fromLow[]) {
+        if (!this.hasRange(0, fromCount) || ArrayResize(fromHigh, fromCount) != fromCount
+                || ArrayResize(fromLow, fromCount) != fromCount) {
+            return -1;
+        }
+
+        bool highSeries = ArrayGetAsSeries(fromHigh);
+        bool lowSeries = ArrayGetAsSeries(fromLow);
+        for (int i = 0; i < fromCount; i++) {
+            int highIndex = fromCount - 1 - i;
+            int lowIndex = highIndex;
+            if (highSeries) {
+                highIndex = i;
+            }
+            if (lowSeries) {
+                lowIndex = i;
+            }
+
+            fromHigh[highIndex] = this.rates[i].high;
+            fromLow[lowIndex] = this.rates[i].low;
+        }
+
+        return fromCount;
+    }
+
+    /**
      * 高値または安値を呼出側の配列方向に合わせてコピーする。
      * @return コピー本数。範囲不足・確保失敗時は-1。
      */

@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
@@ -36,6 +37,7 @@ public:
      */
     void setEnabled(const bool fromEnabled) {
         this.slowTimingEnabled = fromEnabled;
+        this.initialDraw = true;
         DrawSyncTiming::reset(fromEnabled);
     }
 
@@ -110,7 +112,15 @@ public:
             return;
         }
 
-        this.slowOperationTimes.record(fromStage, GetMicrosecondCount() - fromStartMicroseconds);
+        ulong elapsed = GetMicrosecondCount() - fromStartMicroseconds;
+        this.slowOperationTimes.record(fromStage, elapsed);
+        if (fromStage == stageElliotAnalysis) {
+            DrawWorkload::recordOperation(workloadWaveAnalysis, elapsed);
+        } else if (fromStage == stageStrengthUpdate) {
+            DrawWorkload::recordOperation(workloadStrengthUpdate, elapsed);
+        } else if (fromStage == stageM5ObservationUpdate) {
+            DrawWorkload::recordOperation(workloadObservationUpdate, elapsed);
+        }
     }
 
     /**
@@ -249,7 +259,19 @@ public:
      * 描画時間を記録し、最大時間を更新した回の内訳だけを保持する。
      */
     void completeWaveDrawTiming(WaveDrawTiming *fromTiming) {
-        if (fromTiming != NULL && this.slowOperationTimes.record(stageWaveDraw, fromTiming.total())) {
+        if (fromTiming == NULL) {
+            return;
+        }
+
+        ulong elapsed = fromTiming.total();
+        if (this.initialDraw) {
+            DrawWorkload::recordOperation(workloadInitialDraw, elapsed);
+            this.initialDraw = false;
+        } else {
+            DrawWorkload::recordOperation(workloadWaveDraw, elapsed);
+        }
+
+        if (this.slowOperationTimes.record(stageWaveDraw, elapsed)) {
             fromTiming.keepPeak();
         }
     }
@@ -281,6 +303,9 @@ public:
 private:
     /** 通常チャートで遅延診断を記録する場合true。 */
     bool slowTimingEnabled;
+
+    /** 初回描画を定常描画の区間合計から分ける。 */
+    bool initialDraw;
 
     /** 未出力の遅延件数・最大経過時間。 */
     SlowOperationTimingStats slowOperationTimes;

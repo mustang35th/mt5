@@ -309,7 +309,7 @@ private:
                 return 30000;
         }
 
-        return 60000;
+        return DrawLabelCheckSchedule::fixedInterval(60000);
     }
 
     /**

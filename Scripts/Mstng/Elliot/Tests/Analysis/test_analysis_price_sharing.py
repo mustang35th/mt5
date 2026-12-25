@@ -21,6 +21,10 @@ def wrap(path, name, signature):
     body = body.replace('ArrayFree(this.rates)', 'ArrayFree(ref this.rates)')
     for array in ('high', 'low', 'highs', 'lows', 'prices', 'this.rates'):
         body = body.replace(', ' + array + ')', ', ref ' + array + ')')
+    body = body.replace('copyHighLow(loaded, high, ref low)', 'copyHighLow(loaded, ref high, ref low)')
+    body = body.replace('ratesTotal, barTimes)', 'ratesTotal, ref barTimes)')
+    body = body.replace('ZigZagLogic zigZagLogic(', 'ZigZagLogic zigZagLogic=new ZigZagLogic(')
+    body = body.replace('delete zigZagPoint;', 'zigZagPoint=null;')
     body = body.replace('                synchronized\n', '                ref synchronized\n')
     return 'public ' + signature + '{\n' + body + '\n}\n'
 
@@ -41,6 +45,14 @@ public class LogUtil {public static void printMethodStart(Logger log,string name
 public class Api {
  public const int SERIES_SYNCHRONIZED=1,Extremum=0,Peak=1,Bottom=-1;
  public static MqlRates[] live;public static int rateCalls,highCalls,lowCalls,timeCalls,partial,extraBars;public static bool fail,rollover,synchronized=true,failResize;
+ public static int copiedTimes;
+ public static int CopyTime(string symbol,int frame,int start,int count,ref long[] values){
+  copiedTimes++;
+  int size=Math.Min(count,live.Length-start);
+  if(ArrayResize(ref values,size)!=size)return -1;
+  for(int i=0;i<size;i++)values[i]=live[start+i].time;
+  return size;
+ }
  public static HashSet<object> series=new HashSet<object>();
  public static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  public static void Reset(int count){
@@ -91,6 +103,7 @@ public class ZigZagPriceData : Api {
             ('clear', 'void clear()'), ('load', 'int load(MarketContext fromMarketContext,int fromCount)'),
             ('matches', 'bool matches(MarketContext fromMarketContext)'), ('isCurrent', 'bool isCurrent()'),
             ('hasRange', 'bool hasRange(int fromStart,int fromCount)'),
+            ('copyHighLow', 'int copyHighLow(int fromCount,ref double[] fromHigh,ref double[] fromLow)'),
             ('copyPrices', 'int copyPrices(bool fromIsHigh,int fromStart,int fromCount,ref double[] fromPrices)'),
             ('copyTimes', 'int copyTimes(int fromCount,ref long[] fromTimes)'), ('getTime', 'long getTime(int fromShift)')]:
             source += wrap(price, name, signature)
@@ -98,6 +111,10 @@ public class ZigZagPriceData : Api {
 public class ZigZagLogic : Api {
  public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();
  public int depth=12,deviation=5,backstep=3;double pointSize=0.001;
+ public ZigZagLogic(){}
+ public ZigZagLogic(MarketContext context,int depth,int deviation,int backstep){
+  marketContext=context;this.depth=depth;this.deviation=deviation;this.backstep=backstep;
+ }
  public double[] zigZagBuffer=new double[0];public int[] searchModeBuffer=new int[0];bool[] highMapBuffer=new bool[0],lowMapBuffer=new bool[0];
 '''
         source += wrap(logic, 'calculate', 'int calculate(int fromRatesTotal,ZigZagPriceData fromPriceData=null)')
@@ -105,13 +122,25 @@ public class ZigZagLogic : Api {
         source += wrap(logic, 'getLowestIndex', 'int getLowestIndex(double[] array,int fromDepth,int start)')
         source += r'''}
 public class ZigZagPoint : Api {
+ public ZigZagPoint(){}public ZigZagPoint(MarketContext context){}
  public double rate;public bool isPeak,isCorrect;public int barIndex;public long barTime,barTimeNext;
  public void setBarIndexAndTime(MarketContext context,int position){barIndex=position;barTime=iTime(context.symbolName,context.timeFrame,position);barTimeNext=position>0?iTime(context.symbolName,context.timeFrame,position-1):barTime+PeriodSeconds(context.timeFrame);}
  public override string ToString(){return "point";}public string toString(){return "point";}
 }
+public class Turns {
+ public List<ZigZagPoint> items=new List<ZigZagPoint>();
+ public int Total(){return items.Count;}
+ public bool Add(ZigZagPoint point){items.Add(point);return true;}
+}
 public class ZigZag : Api {
+ int depth=12,deviation=5,backstep=3;
+ public Turns zigZagPointList=new Turns();
+ void clearPoints(){zigZagPointList.items.Clear();}
  public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();public ZigZagPriceData priceData;
 '''
+        source += wrap(zigzag, 'update', 'bool update(int fromMaxBars,ZigZagPriceData fromPriceData=null)')
+        source += wrap(zigzag, 'isPeak', 'bool isPeak(int fromSearchMode)')
+        source += wrap(zigzag, 'getCalculationTime', 'long getCalculationTime(long[] fromTimes,int fromShift)')
         source += wrap(zigzag, 'getZigZagHigh', 'bool getZigZagHigh(int start,int end,ZigZagPoint zigZagPoint)')
         source += wrap(zigzag, 'getZigZagLow', 'bool getZigZagLow(int start,int end,ZigZagPoint zigZagPoint)')
         source += wrap(zigzag, 'setPointTime', 'bool setPointTime(ZigZagPoint fromPoint,int fromPosition)')
@@ -174,6 +203,38 @@ public class Fixture : Api {
     Check(newCorrect.correctPoint(higher) && copies==highCalls+lowCalls && reads==timeCalls,"correction reuses both prices and times");Same(oldCorrect.orgZigZagPointList.point,newCorrect.orgZigZagPointList.point);
    }
   }
+  Reset(36);live[0].high=999;live[0].low=500;live[10].low=1;
+  var priceData=new ZigZagPriceData();var legacy=new ZigZag();var current=new ZigZag();
+  Check(legacy.update(36) && copiedTimes==1,"non-shared path still requests all times");
+  Check(current.update(36,priceData) && rateCalls==1 && copiedTimes==1,"shared series supplies turn times");
+  Check(legacy.zigZagPointList.Total()==current.zigZagPointList.Total(),"same turn count");
+  bool weekend=false,latest=false;
+  for(int i=0;i<legacy.zigZagPointList.Total();i++){
+   var turn=current.zigZagPointList.items[i];var original=legacy.zigZagPointList.items[i];
+   Same(turn,original);Check(turn.isPeak==original.isPeak,"same turn type");
+   if(turn.barIndex==10)weekend=turn.barTimeNext==live[9].time;
+   if(turn.barIndex==0)latest=turn.barTimeNext==live[0].time+60;
+  }
+  Check(weekend && latest,"actual adjacent bar across weekend and synthetic next time on latest");
+  double[] highs=new double[0],lows=new double[0];
+  foreach(bool highSeries in new[]{true,false})foreach(bool lowSeries in new[]{true,false}){
+   ArraySetAsSeries(highs,highSeries);ArraySetAsSeries(lows,lowSeries);
+   Check(priceData.copyHighLow(17,ref highs,ref lows)==17,"combined price copy");
+   for(int i=0;i<17;i++){
+    int highIndex=16-i,lowIndex=16-i;
+    if(highSeries)highIndex=i;
+    if(lowSeries)lowIndex=i;
+    Check(highs[highIndex]==live[i].high && lows[lowIndex]==live[i].low,"independent high and low order");
+   }
+  }
+  Check(priceData.copyHighLow(37,ref highs,ref lows)==-1,"oversized combined request");
+  failResize=true;
+  Check(priceData.copyHighLow(17,ref highs,ref lows)==-1,"combined copy allocation failure");
+  failResize=false;
+  live[34].time=live[33].time;
+  Check(!legacy.update(36) && !current.update(36,priceData),"bad time outside turns still rejected");
+  Check(legacy.zigZagPointList.Total()==0 && current.zigZagPointList.Total()==0,"no stale points after failure");
+
   Reset(30);var frozen=new ZigZagPriceData();var first=live[0];var previous=live[1];
   frozen.beginObservation(first,previous);
   live[0].high+=2;live[1].low-=4;

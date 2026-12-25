@@ -57,11 +57,14 @@ class WaveDrawTimingTests(unittest.TestCase):
                        'beginWaveDrawTiming')
         begin = begin.replace('WaveDrawTiming *timing', 'WaveDrawTiming timing').replace('NULL', 'null')
         begin = begin.replace('GetPointer(this.waveDrawTiming)', 'this.timing')
-        complete = method(controller, 'completeWaveDrawTiming')
+        complete = method(controller, 'completeWaveDrawTiming').replace('DrawWorkload::', '')
         complete = complete.replace('this.slowOperationTimes', 'this.stats').replace('NULL', 'null')
         source = api + draw + stats + r'''
 public class Fixture : Api {
- bool slowTimingEnabled;
+ bool slowTimingEnabled,initialDraw=true;
+ const int workloadInitialDraw=0,workloadWaveDraw=1;
+ ulong[] totals=new ulong[2];
+ void recordOperation(int index,ulong elapsed){totals[index]+=elapsed;}
  WaveDrawTiming beginWaveDrawTiming(bool fromAnalysis){''' + begin + r'''}
  void completeWaveDrawTiming(WaveDrawTiming fromTiming){''' + complete + r'''}
  WaveDrawTiming timing=new WaveDrawTiming();
@@ -86,6 +89,7 @@ public class Fixture : Api {
   Draw(false,99999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
   Check(!stats.record(stageTimerGap,4999999) && stats.record(stageTimerGap,5000000),"gap threshold");
   Draw(false,100000);
+  Check(totals[0]==99999 && totals[1]==100000,"initial draw counted only once");
   string first=stats.takeLog(0);
   Check(first.Contains("WaveDraw(count=1 maxMs=100.0 ageMs=0)") && first.Contains("TimerGap(count=1 maxMs=5000.0"),"100ms boundary");
   Check(timing.takeLog().Contains("path=redraw"),"100ms detail");

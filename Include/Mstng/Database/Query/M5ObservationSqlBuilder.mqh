@@ -65,6 +65,19 @@ public:
     static string buildRecordsSql(const string fromRunColumns, const string fromObservationColumns,
             const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
             const bool fromHourly = false) {
+        string rows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
+            fromFrameColumns, fromMetricsColumns, fromMarkersOnly, fromHourly);
+
+        return M5ObservationSqlBuilder::orderRecords(rows);
+    }
+
+    /**
+     * H1の通常読込と銘柄照合が共有する、出力順を確定する前の取得SQLを生成する。
+     * 時刻ごとのRun選択と件数制限に必要な並び順は維持する。
+     */
+    static string buildRecordRows(const string fromRunColumns, const string fromObservationColumns,
+            const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
+            const bool fromHourly) {
         string capture = M5ObservationSqlBuilder::captureExpression(fromMetricsColumns);
         string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationProjection::optionalColumn(fromRunColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
@@ -102,10 +115,14 @@ public:
             sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         }
 
-        // 子行はreadFrameでtime_frame_orderの位置に格納するため、親観測の順序だけを指定する。
-        sql += "ORDER BY s.anchor_bar_time,s.id";
-
         return sql;
+    }
+
+    /**
+     * 通常読込では親観測順に返す。銘柄照合は外側のSQLで順序を決めるため適用しない。
+     */
+    static string orderRecords(const string fromRows) {
+        return fromRows + "ORDER BY s.anchor_bar_time,s.id";
     }
 
     /**

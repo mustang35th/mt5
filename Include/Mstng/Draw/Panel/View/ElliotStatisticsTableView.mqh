@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_STATISTICS_TABLE_VIEW_MQH
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelAuditPolicy.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotStatisticsTableLayout.mqh>
 
@@ -17,6 +18,24 @@
 class ElliotStatisticsTableView {
 public:
     /**
+     * 前回と同じ固定表の背景と文字を使用中にする。途中で照合できなければ同じ表を通常描画する。
+     */
+    bool retain(ElliotPanelElements &fromElements) {
+        if (this.objectCount <= 0 || !fromElements.drawingSucceeded) {
+            return false;
+        }
+
+        int delay = ElliotPanelAuditPolicy::labelDelayMs("Statistics");
+        for (int i = 0; i < this.objectCount; i++) {
+            if (!fromElements.objects.retainPanelObject(this.objectNames[i], this.backgrounds[i], delay)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 親波3行または副次波4行を描画する。集計対象が変わったときだけ値を読み直す。
      */
     void draw(ElliotPanelElements &fromElements, const ElliotStatisticsTableLayout &fromColumns,
@@ -25,6 +44,7 @@ public:
         string group = "StatisticsSub";
         if (fromParent) {
             group = "StatisticsMain";
+            this.objectCount = 0;
         }
 
         string waves[] = {"i", "iii", "v", "CHANGED"};
@@ -58,6 +78,29 @@ private:
     /** 親3行と副次4行の各行に説明と5つの集計値を保持する。 */
     string rowValues[42];
 
+    /** 見出し2行とデータ7行の各6列に背景・文字、中央値の追加文字2件。 */
+    string objectNames[110];
+
+    /** 背景は統計表の専用巡回で確認する。 */
+    bool backgrounds[110];
+
+    /** 親・副次両表の要素数。容量を超えた描画は再利用しない。 */
+    int objectCount;
+
+    /**
+     * 描画した世代の名前を記録する。表示列・位置を変更した場合は親表から記録し直す。
+     */
+    void remember(const string fromName, const bool fromBackground) {
+        if (this.objectCount < 0 || this.objectCount >= ArraySize(this.objectNames)) {
+            this.objectCount = -1;
+            return;
+        }
+
+        this.objectNames[this.objectCount] = fromName;
+        this.backgrounds[this.objectCount] = fromBackground;
+        this.objectCount++;
+    }
+
     /**
      * 統計項目とパーセンタイルの説明を配置する。
      */
@@ -82,16 +125,21 @@ private:
                 tooltip = "P90：集計した値幅の90％がこの値以下になる境目。波動が終了する確率ではありません。";
             }
 
-            fromElements.drawBackground(fromGroup + "Header" + IntegerToString(i) + "Background",
+            string key = fromGroup + "Header" + IntegerToString(i);
+            string name = fromElements.objectPrefix + key;
+            this.remember(name + "Background", true);
+            fromElements.drawBackground(key + "Background",
                 left, fromTop, width + 1, 37, C'45,53,66', 31, tooltip);
             int textTop = fromTop + 11;
             if (i == 2) {
                 textTop = fromTop + 3;
+                this.remember(fromElements.objectPrefix + fromGroup + "MedianPercentile", false);
                 fromElements.drawText(fromGroup + "MedianPercentile", "（P50）", left + 4, fromTop + 19,
                     width - 8, 9, clrWhiteSmoke, tooltip, 1);
             }
 
-            fromElements.drawText(fromGroup + "Header" + IntegerToString(i), labels[i], left + 4, textTop,
+            this.remember(name, false);
+            fromElements.drawText(key, labels[i], left + 4, textTop,
                 width - 8, 9, clrWhiteSmoke, tooltip, 1);
         }
     }
@@ -129,6 +177,9 @@ private:
                 background = C'35,43,55';
             }
 
+            string name = fromElements.objectPrefix + key;
+            this.remember(name + "Background", true);
+            this.remember(name, false);
             fromElements.drawBackground(key + "Background", left, top, width + 1, 21, background, 31, tooltip);
             int alignment = 2;
             if (j == 0) {

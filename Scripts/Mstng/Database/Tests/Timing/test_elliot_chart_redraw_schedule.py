@@ -482,6 +482,8 @@ public class Controller : Api {
  public long currentBar;
  long iTime(string symbol,int frame,int shift){return currentBar;}
  public int executions,completions,redraws;
+ class Idle { public void reset(){} }
+ Idle idleAnalysis=new Idle();
  Controller analysisState {get{return this;}}
  Controller bars {get{return this;}}
  Controller diagnostics {get{return this;}}

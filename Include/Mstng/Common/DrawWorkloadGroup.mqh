@@ -30,6 +30,13 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadTooltip,
     workloadCorrectionSql,
     workloadCorrectionApply,
+    workloadAllFind,
+    workloadWaveAnalysis,
+    workloadInitialDraw,
+    workloadWaveDraw,
+    workloadStrengthUpdate,
+    workloadObservationUpdate,
+    workloadIdleReuse,
     workloadGroupCount
 };
 
@@ -78,6 +85,13 @@ public:
      */
     static string logName(const int fromGroup) {
         switch (fromGroup) {
+            case workloadIdleReuse: return "idleReuse";
+            case workloadAllFind: return "allFind";
+            case workloadWaveAnalysis: return "waveAnalysis";
+            case workloadInitialDraw: return "initialDraw";
+            case workloadWaveDraw: return "waveDraw";
+            case workloadStrengthUpdate: return "strengthUpdate";
+            case workloadObservationUpdate: return "observationUpdate";
             case workloadPanelBack: return "panelBack";
             case workloadPanelRow: return "panelRow";
             case workloadPanelOther: return "panelOther";

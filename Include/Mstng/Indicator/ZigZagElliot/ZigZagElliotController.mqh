@@ -187,6 +187,7 @@ public:
      */
     int onCalculate(const int fromRatesTotal, const int fromPrevCalculated = 0,
             const datetime fromCurrentBarTime = 0) {
+        this.idleAnalysis.reset();
         DrawChartViewCache::observeSeries(fromCurrentBarTime, fromRatesTotal, fromPrevCalculated);
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         if (!this.prepareCalculate()) {
