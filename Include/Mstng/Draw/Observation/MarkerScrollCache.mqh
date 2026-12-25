@@ -33,16 +33,26 @@ public:
         this.previousCount = 0;
         this.nextIndex = 0;
         this.shiftX = 0;
+        this.unavailable = markerMissTime;
         int count = ArraySize(fromPoints);
 
         // 価格軸や縮尺が変わる場合は、直後に破棄する座標の退避を省く。
         if (fromReuse && count > 0 && fromNextShape != "" && this.markerShape != fromNextShape) {
+            this.unavailable = markerMissShape;
             DrawWorkload::recordMarker(true, false, false);
 
             return;
         }
 
         if (!fromReuse || count <= 0 || ArrayResize(this.previous, count) != count) {
+            if (count <= 0) {
+                this.unavailable = markerMissCold;
+            } else if (!fromReuse) {
+                this.unavailable = markerMissSeries;
+            } else {
+                this.unavailable = markerMissStorage;
+            }
+
             DrawWorkload::recordMarker(false, false, false);
 
             return;
@@ -102,6 +112,7 @@ public:
         }
 
         if (!this.verifyShift(fromChartId, this.previous, this.previousCount)) {
+            this.unavailable = markerMissVerify;
             this.previousCount = 0;
 
             return;
@@ -115,17 +126,28 @@ public:
     /**
      * 観測の添字が変わった場合も、足時刻と安値が一致する座標だけを今回の位置に引き継ぐ。
      */
-    bool find(const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
+    bool find(const datetime fromTime, const double fromLow, int &fromX, int &fromY,
+            MarkerPositionResult &fromResult) {
+        if (this.previousCount == 0) {
+            fromResult = this.unavailable;
+
+            return false;
+        }
+
         int index = this.nextIndex;
         if (index >= this.previousCount || this.previous[index].barTime != fromTime) {
             index = this.findPreviousIndex(fromTime);
             if (index < 0) {
+                fromResult = markerMissTime;
+
                 return false;
             }
         }
 
         this.nextIndex = index + 1;
         if (this.previous[index].low != fromLow) {
+            fromResult = markerMissLow;
+
             return false;
         }
 
@@ -136,6 +158,9 @@ public:
     }
 
 private:
+    /** 前回の座標をまとめて利用できない理由。 */
+    MarkerPositionResult unavailable;
+
     /** マーカーの描画時に確定した比較用キー。 */
     string markerShape;
 

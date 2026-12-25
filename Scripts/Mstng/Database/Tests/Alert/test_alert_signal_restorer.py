@@ -158,8 +158,11 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
         fixture = r'''
 using System;
 public class Session {
- const int MQL_OPTIMIZATION=1;
- static bool optimizing;static int failure,opens,closes,saves;
+ const int MQL_OPTIMIZATION=1,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ static bool optimizing,tester;static int failure,opens,closes,saves,expectedFrame=PERIOD_M5;
+ static ulong tick;ulong nextOpenTick;
+ static ulong GetTickCount64(){return tick;}
+ class Util {public static bool isStrategyTester(){return tester;}}
  static bool MQLInfoInteger(int key){return optimizing;}
  static string StringFormat(string format,params object[] args){return format;}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
@@ -177,7 +180,7 @@ public class Session {
  }
  class Mtf3In3AlertRunBuilder {
   public static void build(Config config,int frame,long start,RunData run){
-   Check(frame==5 && start==300 && run.id==0,"clean Run input");run.runUid="run-"+opens;
+   Check(frame==expectedFrame && start==300 && run.id==0,"clean Run input");run.runUid="run-"+opens;
   }
  }
  class ZigZagElliotAlertPersistenceService {
@@ -198,6 +201,8 @@ public class Session {
 '''
         for name, signature in (
             ('open', 'bool open(Config fromConfig,int fromTimeFrame,Logger fromLogger,string fromMethod)'),
+            ('handleOpenFailure', 'void handleOpenFailure(int fromTimeFrame)'),
+            ('retryLiveOpenIfDue', 'void retryLiveOpenIfDue(Config fromConfig,int fromTimeFrame,Logger fromLogger,string fromMethod)'),
             ('isReady', 'bool isReady()'),
             ('openContext', 'bool openContext(Config fromConfig)'),
             ('registerRun', 'bool registerRun(Config fromConfig,int fromTimeFrame)'),
@@ -207,6 +212,34 @@ public class Session {
         ):
             fixture += signature + '{' + adapt(method(session, name)) + '}\n'
         fixture += r'''
+ void CheckRecovery(int frame){
+  Config config=new Config();config.mtf3In3AlertDatabaseEnabled=true;Logger logger=new Logger();
+  expectedFrame=frame;int initialOpens=opens,initialSaves=saves;
+  failure=1;Check(!open(config,frame,logger,"init"),"initial connection failed");
+  tick+=29999;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(opens==initialOpens+1 && logger.errors==1,"no retry before 30 seconds");
+  failure=3;tick++;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(!isReady() && closes==opens && saves==initialSaves+1 && databaseRun.id==0,"failed Run released");
+  failure=0;tick+=29999;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(!isReady() && opens==initialOpens+2,"failed Run restarts wait");
+  tick++;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(isReady() && databaseRun.id==initialSaves+2 && logger.errors==2,"ready for current judgment");
+  tick+=60000;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(opens==initialOpens+3 && saves==initialSaves+2 && logger.infos==2,"recovery registers one Run");
+  releaseDatabase();
+  failure=1;Check(!open(config,frame,logger,"init"),"another failure");releaseDatabase();
+  tick+=30000;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(opens==initialOpens+4 && closes==opens,"release cancels pending retry");
+ }
+ void CheckNoRetry(int frame,bool enabled,bool testing,bool optimizingRun){
+  Config config=new Config();config.mtf3In3AlertDatabaseEnabled=enabled;Logger logger=new Logger();
+  expectedFrame=frame;tester=testing;optimizing=optimizingRun;failure=1;
+  Check(!open(config,frame,logger,"init"),"unavailable or disabled");
+  int previousOpens=opens,previousInfos=logger.infos;
+  failure=0;tick+=30000;retryLiveOpenIfDue(config,frame,logger,"judge");
+  Check(previousOpens==opens && logger.infos==previousInfos && nextOpenTick==0,"no live save retry");
+  releaseDatabase();tester=false;optimizing=false;
+ }
  public string Run(){
   Config config=new Config();Logger logger=new Logger();
   Check(!open(config,5,logger,"init") && opens==0,"disabled");
@@ -222,7 +255,16 @@ public class Session {
   Check(logger.infos==3,"ready and policy logged once per new connection");
   releaseDatabase();releaseDatabase();Check(!isReady() && closes==4 && databaseRun.id==0,"idempotent close");
   Check(open(config,5,logger,"init") && databaseRun.id==3 && databaseRun.runUid=="run-5","fresh Run after reopen");
-  releaseDatabase();Check(closes==opens,"all connections closed");return "PASS";
+  releaseDatabase();Check(closes==opens,"all connections closed");
+  foreach(int frame in new int[]{PERIOD_M1,PERIOD_M15}){
+   CheckRecovery(frame);
+   CheckNoRetry(frame,false,false,false);
+   CheckNoRetry(frame,true,true,false);
+   CheckNoRetry(frame,true,false,true);
+  }
+  CheckNoRetry(PERIOD_M5,true,false,false);
+  CheckNoRetry(PERIOD_H1,true,false,false);
+  return "PASS";
  }
 }'''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Session).Run()'))
@@ -238,6 +280,10 @@ public class Session {
         self.assertNotIn('signalRestorer.reset', method(session, 'releaseDatabase'))
         execute = method(source.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'bool executeWithResult('), 'executeWithResult')
         self.assertLess(execute.index('if (!this.prepareSignal(fromElliotAll))'), execute.index('this.evaluateSignal('))
+        retry = 'this.databaseSession.retryLiveOpenIfDue(this.config, this.marketContext.timeFrame, this.logger, __FUNCTION__);'
+        self.assertEqual(execute.count(retry), 1)
+        self.assertLess(execute.index('this.evaluateSignal('), execute.index(retry))
+        self.assertLess(execute.index(retry), execute.index('this.databaseSession.isSaveAllowed('))
         prepare = method(source, 'prepareSignal')
         self.assertIn('!this.restoreAlertSignalCount(', prepare)
         self.assertIn('sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy', prepare)

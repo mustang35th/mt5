@@ -237,6 +237,9 @@ private:
             M5ObservationDrawTiming *fromTiming = NULL) {
         if (fromRecord.barTime <= 0) {
             this.markerLayoutComplete = false;
+            if (fromTiming != NULL) {
+                fromTiming.countPosition(markerNoPrice);
+            }
 
             return false;
         }
@@ -246,6 +249,10 @@ private:
         double low = 0.0;
         if (!this.markerPriceCache.getLow(markerTime, low) || low <= 0.0) {
             this.markerLayoutComplete = false;
+            if (fromTiming != NULL) {
+                fromTiming.countPosition(markerNoPrice);
+            }
+
             M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
 
             return false;
@@ -253,12 +260,13 @@ private:
 
         int positionX = 0;
         int positionY = 0;
-        bool positioned = this.markerPositionCache.getMarker(fromIndex, markerTime, low, positionX, positionY);
-        if (positioned) {
-            if (fromTiming != NULL) {
-                fromTiming.countReusedPosition();
-            }
-        } else {
+        MarkerPositionResult result;
+        bool positioned = this.markerPositionCache.getMarker(fromIndex, markerTime, low, positionX, positionY, result);
+        if (fromTiming != NULL) {
+            fromTiming.countPosition(result);
+        }
+
+        if (!positioned) {
             phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
             positioned = DrawSyncTiming::project(this.chartId, 0, markerTime, low, positionX, positionY);
             phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerProjection, phaseStarted);

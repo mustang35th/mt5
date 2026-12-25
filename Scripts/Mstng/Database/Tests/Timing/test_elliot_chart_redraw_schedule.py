@@ -58,6 +58,7 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         change = method(chart, "onChartChange").replace("DrawWorkload::recordViewSame();", "").replace(
             "DrawWorkload::recordViewMoved();", "").replace(declaration, create_view).replace(
             "DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);", "")
+        change = re.sub(r"ElliotUpdateDetailScope \w+\([^;]+\);", "", change)
         redraw = method(chart, "redraw")
         after_draw = redraw[redraw.index(declaration):redraw.index("WaveDrawTiming::mark(timing, waveDrawView)")].replace(
             declaration, create_view)
@@ -843,6 +844,17 @@ public class Fixture : Api {
    now=1000;edge.onTimer();edge.processed=60;Controller.server=120+second;
    edge.onCalculate(101,100,120);
    Check(edge.advanced==(second>=45 && second<60),"next attempt vs exclusive M1 deadline");
+  }
+  foreach(int second in new int[]{58,59,60}){
+   var due=new Controller();due.chartRedrawSchedule.reset(0);due.marketContext.timeFrame=1;
+   now=1000;due.onTimer();due.processed=60;
+   now=15500;due.onTimer();Controller.server=120+second;
+   now=16000;due.onCalculate(101,100,120);
+   int expected=Convert.ToInt32(second==59);
+   Check(due.executions==1+expected && due.advanced==(second==59),
+    "an already due M1 attempt can still miss the final timer tick");
+   now=16050;due.onCalculate(101,101,120);
+   Check(due.fallbackCalls==expected,"only one fallback on the first tick of a due bar");
   }
   var early=new Controller();early.chartRedrawSchedule.reset(0);early.marketContext.timeFrame=1;
   now=1000;early.onTimer();early.processed=60;now=1001;Controller.server=165;early.onCalculate(101,100,120);

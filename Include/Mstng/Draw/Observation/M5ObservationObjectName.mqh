@@ -24,6 +24,17 @@ public:
     }
 
     /**
+     * 保存観測専用の数字の世代番号と末尾の区切りが揃った接頭辞だけを許可する。
+     */
+    static bool isGenerationPrefix(const string fromPrefix) {
+        int start = StringLen(PREFIX);
+        int end = StringLen(fromPrefix) - 1;
+
+        return end > start && StringFind(fromPrefix, PREFIX) == 0
+            && StringGetCharacter(fromPrefix, end) == '-' && digits(fromPrefix, start, end);
+    }
+
+    /**
      * 表示足によらず、記録したM5時刻から世代接頭辞を除く目印名を作る。
      */
     static string markerKey(const datetime fromTime) {

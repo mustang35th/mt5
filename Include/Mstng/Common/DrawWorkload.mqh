@@ -217,7 +217,7 @@ public:
     }
 
     /**
-     * 新しい保存マーカー世代で省略した存在確認数を記録する。
+     * 専用接頭辞の保存マーカー新規登録で省略した存在確認数を記録する。
      */
     static void recordMarkerFindSkip() {
         increment(totals.markerFindSkip);

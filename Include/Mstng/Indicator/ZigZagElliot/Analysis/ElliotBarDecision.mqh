@@ -42,10 +42,7 @@ public:
      * 通常タイマーの次の確認までに期限を跨ぎ得る場合だけ、初検出したM1足を前倒しする。
      */
     static bool wouldMissM1Deadline(const datetime fromBar, const ulong fromDelayMs) {
-        if (fromDelayMs == 0) {
-            return false;
-        }
-
+        // 予約時刻を過ぎていても、次のタイマーまでに判定期限を迎える場合がある。
         datetime now = serverNow();
         datetime deadline = m1Deadline(fromBar);
         if (now < fromBar || now >= deadline) {

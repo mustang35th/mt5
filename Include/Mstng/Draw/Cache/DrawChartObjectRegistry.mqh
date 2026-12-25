@@ -27,7 +27,7 @@ public:
     DrawChartObjectRegistry(const bool fromCacheProperties = false) {
         this.chartId = 0;
         this.hidden = false;
-        this.newMarkerPass = false;
+        this.ownedMarkers = false;
         this.cacheProperties = fromCacheProperties;
         this.panelAudit.reset();
         this.stablePanel = false;
@@ -39,8 +39,8 @@ public:
     /**
      * 今回使用する名前の記録を開始する。
      */
-    void begin(const long fromChartId, const bool fromHidden = false, const bool fromNewMarkers = false) {
-        this.newMarkerPass = fromNewMarkers && this.isEmpty();
+    void begin(const long fromChartId, const bool fromHidden = false, const bool fromOwnedMarkers = false) {
+        this.ownedMarkers = fromOwnedMarkers && this.cacheProperties && !fromHidden;
         this.auditPrepared = false;
         this.stablePanel = false;
         if (this.chartId != fromChartId) {
@@ -386,8 +386,8 @@ private:
     /** 今回の世代を非表示で組み立てる場合true。 */
     bool hidden;
 
-    /** 専用接頭辞を発行した保存観測の初回描画だけ存在確認を省略する。 */
-    bool newMarkerPass;
+    /** 専用接頭辞を使う保存観測で未登録名と回収名の事前照会を省略する。 */
+    bool ownedMarkers;
 
     /** 作成順に保持する所有オブジェクト名。 */
     string names[];
@@ -447,15 +447,16 @@ private:
     }
 
     /**
-     * 未使用の要素が残っていれば削除する。削除に失敗した場合は再試行のため登録を残す。
+     * 保存マーカーは削除要求を先に送り、失敗時だけ既に消失したか確認する。
+     * 削除できず残っている要素は、次回の再試行のため登録を残す。
      */
     bool deleteIfPresent(const int fromIndex) {
-        if (DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0) {
+        if (!this.ownedMarkers && DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0) {
             return true;
         }
 
         if (!DrawSyncTiming::command(ObjectDelete(this.chartId, this.names[fromIndex]))) {
-            return false;
+            return this.ownedMarkers && DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0;
         }
 
         this.propertiesChanged = true;
@@ -536,9 +537,9 @@ private:
     bool appendObjectSlot(const int fromCount) {
         int nextCount = fromCount + 1;
 
-        // 前面化では多数の要素を一度に追加するため、管理配列の領域を64件単位で確保する。
+        // 前面化と保存マーカーの範囲切替では、管理配列の領域を64件単位で確保する。
         int reserve = 0;
-        if (this.hidden) {
+        if (this.hidden || this.ownedMarkers) {
             reserve = 63;
         }
 
@@ -618,14 +619,14 @@ private:
     }
 
     /**
-     * 初回の専用マーカーと非表示の次世代だけ同期検索を省略する。
+     * 専用マーカーと非表示の次世代で未登録の名前だけ同期検索を省略する。
      */
     bool canSkipLookup(const bool fromNewName) {
         if (!fromNewName) {
             return false;
         }
 
-        if (this.newMarkerPass) {
+        if (this.ownedMarkers) {
             DrawWorkload::recordMarkerFindSkip();
 
             return true;
@@ -635,7 +636,7 @@ private:
     }
 
     /**
-     * 非表示の新規名と専用接頭辞を発行した初回マーカーは存在確認を省く。
+     * 非表示の新規名と専用接頭辞のマーカーの新規名は存在確認を省く。
      */
     bool checkExistingObject(const int fromIndex, const bool fromNewName, const bool fromPeriodic) {
         if (this.canSkipLookup(fromNewName)) {

@@ -143,8 +143,9 @@ public class HourSql {
     def test_refresh_cached_markers_clears_removed_rows_without_touching_observations(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
         reader = reader.replace("ENUM_M5_MARKER_READ_RESULT apply(", "int apply(")
-        methods = observation.extracted_methods(reader, ('apply', 'clearStates', 'ensureConnected', 'close'))
+        methods = observation.extracted_methods(reader, ('apply', 'clearStates', 'rememberTarget', 'ensureConnected', 'close'))
         # Exercise the actual connection and invalidation branches, substituting only the DB calls.
+        methods = methods.replace('clearStates(fromRecords);', 'clearCalls++;clearStates(fromRecords);')
         start = methods.index('DatabasePrepare(this.handle,')
         methods = methods[:start] + 'prepare()' + methods[methods.index(';', start):]
         builder = observation.READER.with_name('M5ObservationCorrectionSqlBuilder.mqh').read_text(encoding='utf-8-sig')
@@ -160,13 +161,13 @@ public class Refresh {
  const int M5_MARKER_READ_FAILED=0,M5_MARKER_READ_UNCHANGED=1,M5_MARKER_READ_RELOADED=2;
  const int PERIOD_CURRENT=0,INVALID_HANDLE=-1,FILE_COMMON=1;
  const uint DATABASE_OPEN_COMMON=2,DATABASE_OPEN_READONLY=1;
- int handle=INVALID_HANDLE,opens,closes,queries;
+ int handle=INVALID_HANDLE,opens,closes,queries,clearCalls,existenceChecks;
  long dataVersion,startTime,endTime,version=1;
- bool common,hourly,missing,removed,fail,commitDuringRead;
+ bool common,hourly,missing,missingFileCleared,removed,fail,commitDuringRead,openError;
  string fileName,observationFile,mode,symbol;
  static int ArraySize<T>(T[] rows){return rows.Length;}
- bool FileIsExist(string file,int folder){return !missing;}
- int DatabaseOpen(string file,uint flags){opens++;return opens;}
+ bool FileIsExist(string file,int folder){existenceChecks++;return !missing;}
+ int DatabaseOpen(string file,uint flags){if(openError)return INVALID_HANDLE;opens++;return opens;}
  long readDataVersion(){return version;}
  int prepare(){queries++;return 1;}
  static bool DatabaseBind(int request,int index,object value){return true;}
@@ -183,11 +184,26 @@ public class Refresh {
             string file="correction",string source="obs",string pair="USDJPY",bool shared=true,string kind="LIVE"){
   int before=queries;
   int result=apply(rows,file,source,shared,kind,pair,start,900,retained);
-  int expected=missing||fail ? M5_MARKER_READ_FAILED : before==queries ? M5_MARKER_READ_UNCHANGED : M5_MARKER_READ_RELOADED;
+  int expected=missing||openError||fail ? M5_MARKER_READ_FAILED : before==queries ? M5_MARKER_READ_UNCHANGED : M5_MARKER_READ_RELOADED;
   if(result!=expected)throw new Exception("incorrect correction refresh status");
   if(queries!=expectedQueries || opens!=expectedOpens || rows[0].correctionState!=(applied?"APPLIED":"")
     || rows[0].correctionTimeFrame!=(applied?60:0) || rows[0].id!=8 || rows[0].strength!=9)
     throw new Exception("stale correction or unexpected DB work: "+queries+"/"+opens+" expected "+expectedQueries+"/"+expectedOpens);
+ }
+ void checkMissing(bool shouldClear,bool retained=true,long start=300,long end=900,
+                   string file="correction",string source="obs",string pair="USDJPY",bool shared=true,
+                   string kind="LIVE",bool hourlyOnly=false){
+  int previousClears=clearCalls,previousChecks=existenceChecks;
+  int result=apply(rows,file,source,shared,kind,pair,start,end,retained,hourlyOnly);
+  if(existenceChecks!=previousChecks+1 || handle!=INVALID_HANDLE)
+   throw new Exception("missing correction file must be checked each time without an open connection");
+  if(shouldClear){
+   if(result!=M5_MARKER_READ_FAILED || clearCalls!=previousClears+1)
+    throw new Exception("disappearance or a changed target must clear corrections");
+  }else if(result!=M5_MARKER_READ_UNCHANGED || clearCalls!=previousClears)
+   throw new Exception("repeated absence must keep the same cleared display");
+  if(rows[0].correctionState!="" || rows[0].correctionTimeFrame!=0 || rows[0].strength!=9 || rows[0].id!=8)
+   throw new Exception("clearing markers must preserve the observation and strength");
  }
  public string Run(){
   check(1,1,true,false);check(1,1,true);
@@ -198,10 +214,22 @@ public class Refresh {
   check(7,1,true,source:"other");check(8,1,true,pair:"EURUSD");
   check(9,1,true,pair:"EURUSD",kind:"TESTER");
   check(10,2,true,file:"second");check(11,3,true,shared:false);
-  missing=true;check(11,3,false);missing=false;check(12,4,true);
+  missing=true;checkMissing(true,shared:false);checkMissing(false,shared:false);
+  checkMissing(true);checkMissing(false);
+  checkMissing(true,retained:false);checkMissing(false);
+  checkMissing(true,start:600);checkMissing(true,start:600,end:1200);
+  checkMissing(true);checkMissing(true,file:"second");checkMissing(true);
+  checkMissing(true,source:"other");checkMissing(true);checkMissing(true,pair:"EURUSD");checkMissing(true);
+  checkMissing(true,kind:"TESTER");checkMissing(true);checkMissing(true,hourlyOnly:true);
+  checkMissing(false,hourlyOnly:true);close();checkMissing(true,hourlyOnly:true);
+  checkMissing(true);checkMissing(false);missing=false;check(12,4,true);
   version++;fail=true;check(13,4,false);fail=false;check(14,5,true);
   version=0;check(15,5,true);check(16,5,true);
   version=9;commitDuringRead=true;check(17,5,true);check(18,5,false);
+  missing=true;checkMissing(true);checkMissing(false);
+  missing=false;openError=true;check(18,5,false);check(18,5,false);
+  openError=false;removed=false;fail=true;check(19,6,false);check(20,7,false);
+  fail=false;check(21,8,true);
   close();close();if(opens!=closes)throw new Exception("connection leak");
   return "PASS";
  }

@@ -35,6 +35,7 @@ public:
     M5ObservationCorrectionMarkerReader() {
         this.handle = INVALID_HANDLE;
         this.dataVersion = 0;
+        this.missingFileCleared = false;
     }
 
     /**
@@ -54,10 +55,12 @@ public:
         }
 
         this.dataVersion = 0;
+        this.missingFileCleared = false;
     }
 
     /**
      * 新規取得分は必ず照合し、既存の表示配列だけは同じ対象範囲・更新番号なら結果を保持する。
+     * 補正DBの不在が続く間も毎回存在を確認し、同じ配列の消去と再配置だけを省く。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
      * @param fromHourly H1表示では結合後の代表記録だけを照合する。
      */
@@ -66,19 +69,37 @@ public:
             const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained,
             const bool fromHourly = false) {
         int count = ArraySize(fromRecords);
-        if (count == 0 || fromFile == "" || !this.ensureConnected(fromFile, fromCommon)) {
+        bool sameTarget = fromRetained && (this.missingFileCleared || this.dataVersion > 0)
+            && fromFile == this.fileName && fromCommon == this.common
+            && fromStart == this.startTime && fromEnd == this.endTime
+            && fromObservationFile == this.observationFile && fromMode == this.mode
+            && fromSymbol == this.symbol && fromHourly == this.hourly;
+        int folder = 0;
+        if (fromCommon) {
+            folder = FILE_COMMON;
+        }
+
+        bool missing = count > 0 && (fromFile == "" || !FileIsExist(fromFile, folder));
+        if (missing && this.missingFileCleared && sameTarget) {
+            return M5_MARKER_READ_UNCHANGED;
+        }
+
+        if (count == 0 || missing || !this.ensureConnected(fromFile, fromCommon)) {
             this.close();
             clearStates(fromRecords);
+            if (missing) {
+                this.missingFileCleared = true;
+                this.fileName = fromFile;
+                this.common = fromCommon;
+                this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
+            }
 
             return M5_MARKER_READ_FAILED;
         }
 
         // 照合中に別接続がコミットした変更は次の定期確認で検出する。
         long version = this.readDataVersion();
-        if (fromRetained && version > 0 && version == this.dataVersion
-                && fromStart == this.startTime && fromEnd == this.endTime
-                && fromObservationFile == this.observationFile && fromMode == this.mode
-                && fromSymbol == this.symbol && fromHourly == this.hourly) {
+        if (sameTarget && version > 0 && version == this.dataVersion) {
             return M5_MARKER_READ_UNCHANGED;
         }
 
@@ -103,12 +124,7 @@ public:
         }
 
         this.dataVersion = version;
-        this.startTime = fromStart;
-        this.endTime = fromEnd;
-        this.observationFile = fromObservationFile;
-        this.mode = fromMode;
-        this.symbol = fromSymbol;
-        this.hourly = fromHourly;
+        this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
 
         return M5_MARKER_READ_RELOADED;
     }
@@ -117,8 +133,11 @@ private:
     /** 読み取り専用の補正DB接続。 */
     int handle;
 
-    /** 接続中の補正DBファイル名。 */
+    /** 接続中または不在を確認した補正DBファイル名。 */
     string fileName;
+
+    /** 補正DBが見つからず、対象の補正状態を消去済みの場合true。 */
+    bool missingFileCleared;
 
     /** 共通フォルダーを参照する場合true。 */
     bool common;
@@ -145,21 +164,29 @@ private:
     bool hourly;
 
     /**
-     * ファイルの存在を確認し、同じ補正DBの接続だけを再利用する。
+     * 照合成功時とファイル不在による消去時に、結果を保持できる対象を記録する。
+     */
+    void rememberTarget(const string fromObservationFile, const string fromMode, const string fromSymbol,
+            const datetime fromStart, const datetime fromEnd, const bool fromHourly) {
+        this.startTime = fromStart;
+        this.endTime = fromEnd;
+        this.observationFile = fromObservationFile;
+        this.mode = fromMode;
+        this.symbol = fromSymbol;
+        this.hourly = fromHourly;
+    }
+
+    /**
+     * 存在確認済みの同じ補正DBの接続だけを再利用する。
      */
     bool ensureConnected(const string fromFile, const bool fromCommon) {
-        uint flags = DATABASE_OPEN_READONLY;
-        int folder = 0;
-        if (fromCommon) {
-            flags |= DATABASE_OPEN_COMMON;
-            folder = FILE_COMMON;
-        }
-        if (!FileIsExist(fromFile, folder)) {
-            return false;
-        }
-
         if (this.handle != INVALID_HANDLE && this.fileName == fromFile && this.common == fromCommon) {
             return true;
+        }
+
+        uint flags = DATABASE_OPEN_READONLY;
+        if (fromCommon) {
+            flags |= DATABASE_OPEN_COMMON;
         }
 
         this.close();

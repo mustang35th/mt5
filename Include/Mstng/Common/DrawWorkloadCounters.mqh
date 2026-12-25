@@ -142,7 +142,7 @@ struct DrawWorkloadCounters {
     /** 前回の座標配列のコピー省略回数。 */
     ulong markerCopySkip;
 
-    /** 新しい保存マーカー世代で省略した存在確認数。 */
+    /** 専用接頭辞の保存マーカー新規登録で省略した存在確認数。 */
     ulong markerFindSkip;
 
     /** 座標の検証後に計算で代替したマーカー変換数。 */

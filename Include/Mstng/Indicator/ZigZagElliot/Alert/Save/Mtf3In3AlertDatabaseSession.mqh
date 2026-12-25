@@ -29,6 +29,7 @@ public:
      */
     Mtf3In3AlertDatabaseSession() {
         this.databaseContext = NULL;
+        this.nextOpenTick = 0;
         ZeroMemory(this.databaseRun);
     }
 
@@ -77,21 +78,35 @@ public:
 
         if (!this.openContext(fromConfig)) {
             fromLogger.error(fromMethod, "ZigZagElliot database initialization failed");
-            this.releaseDatabase();
+            this.handleOpenFailure(fromTimeFrame);
 
             return false;
         }
 
         if (!this.registerRun(fromConfig, fromTimeFrame)) {
             fromLogger.error(fromMethod, "ZigZagElliot database run save failed");
-            this.releaseDatabase();
+            this.handleOpenFailure(fromTimeFrame);
 
             return false;
         }
 
+        this.nextOpenTick = 0;
         this.logReady(fromConfig, fromLogger, fromMethod);
 
         return true;
+    }
+
+    /**
+     * 通常チャートのM1・M15で再接続の期限を迎えたら、今回の保存判定前に一度だけ試行する。
+     * 接続できなくてもシグナルの表示・通知は継続する。
+     */
+    void retryLiveOpenIfDue(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
+            Logger &fromLogger, const string fromMethod) {
+        if (this.nextOpenTick == 0 || GetTickCount64() < this.nextOpenTick) {
+            return;
+        }
+
+        this.open(fromConfig, fromTimeFrame, fromLogger, fromMethod);
     }
 
     /**
@@ -162,6 +177,7 @@ public:
      * ZigZagElliotデータベース関連リソースを解放する。
      */
     void releaseDatabase() {
+        this.nextOpenTick = 0;
         this.snapshotWriter.reset();
         ZeroMemory(this.databaseRun);
 
@@ -173,6 +189,9 @@ public:
     }
 
 private:
+    /** 接続・Run登録失敗後の再試行可能時刻（ミリ秒）。予約なしは0。 */
+    ulong nextOpenTick;
+
     /** Run登録に失敗した場合も解放する所有接続。 */
     ZigZagElliotAlertDatabaseContext *databaseContext;
 
@@ -181,6 +200,16 @@ private:
 
     /** 保存期間の判定とスナップショット保存。 */
     Mtf3In3AlertSnapshotWriter snapshotWriter;
+
+    /**
+     * 失敗した接続を解放し、回数復元で接続し直すM5・H1とは別にM1・M15の再試行を予約する。
+     */
+    void handleOpenFailure(const ENUM_TIMEFRAMES fromTimeFrame) {
+        this.releaseDatabase();
+        if ((fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M15) && !Util::isStrategyTester()) {
+            this.nextOpenTick = GetTickCount64() + 30000;
+        }
+    }
 
     /**
      * 保存が有効な通常チャートのM5・H1だけでアラート回数を照合する。

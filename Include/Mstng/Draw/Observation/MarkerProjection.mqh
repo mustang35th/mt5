@@ -8,6 +8,28 @@
 #define MSTNG_MARKER_PROJECTION_MQH
 
 /**
+ * 保存マーカー1点の座標を再利用した経路、または再利用できなかった理由。
+ * 価格の欠測は座標照合前の除外として区別する。
+ */
+enum MarkerPositionResult {
+    markerHitDirect,
+    markerHitOverlap,
+    markerHitScroll,
+    markerHitAdvance,
+    markerHitRefresh,
+    markerMissCold,
+    markerMissSeries,
+    markerMissShape,
+    markerMissVerify,
+    markerMissTime,
+    markerMissLow,
+    markerMissView,
+    markerMissStorage,
+    markerNoPrice,
+    markerPositionResultCount
+};
+
+/**
  * 変換に成功した基準点。表示範囲判定と上下位置補正を行う前の座標を保持する。
  */
 struct MarkerProjection {

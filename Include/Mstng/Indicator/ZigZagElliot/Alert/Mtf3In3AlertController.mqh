@@ -156,6 +156,7 @@ public:
         this.evaluateSignal(fromElliotAll, judgment);
         this.captureCorrection(fromElliotAll, judgment);
 
+        this.databaseSession.retryLiveOpenIfDue(this.config, this.marketContext.timeFrame, this.logger, __FUNCTION__);
         bool isDatabaseSaveAllowed = this.databaseSession.isSaveAllowed(fromElliotAll,
             this.config.mtf3In3AlertDatabaseEnabled);
 

@@ -38,10 +38,23 @@ def summarize(lines, tolerance=50, start=None, end=None):
                 samples = list(map(int, buckets.groups()))
                 counts["timerSamples"] += sum(samples)
                 counts["timerAtLeast100"] += sum(samples[2:])
+                counts["timerAtLeast500"] += sum(samples[3:])
                 counts["timerAtLeast1000"] += samples[4]
+            continue
+        if "EVENT_TIMING " in message:
+            # 60秒ごとの最長タイマーの内訳。chartMsへの重複加算を避ける。
+            chart_detail = re.search(r"\bChartChangeDetail\(([^)]*)\)", message)
+            if chart_detail:
+                counts["chartChangePeaks"] += 1
+                for key, value in re.findall(r"(\w+)Ms=(\d+(?:\.\d+)?)", chart_detail[1]):
+                    counts["chartPeak_" + key + "Us"] += round(1000 * float(value))
             continue
         if "M5_OBS_TIMING " in message:
             counts["observationSamples"] += 1
+            positions = re.search(r"\bMarkerPos\(([^)]*)\)", message)
+            if positions:
+                counts["markerPositionPeaks"] += 1
+                counts.update({"markerPeak_" + key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", positions[1])})
             for key, value in re.findall(r"\b(firstBarMs|markerCheckMs|dbMs|drawMs|drawProjectionMs)=([0-9]+(?:\.[0-9]+)?)", message):
                 if float(value) >= 100:
                     counts[key + "AtLeast100"] += 1
@@ -94,7 +107,7 @@ def summarize(lines, tolerance=50, start=None, end=None):
     if peaks:
         counts["sharedPeakPercent"] = round(100 * len(shared) / len(peaks), 2)
     if counts["timerSamples"]:
-        for key in ("timerAtLeast100", "timerAtLeast1000"):
+        for key in ("timerAtLeast100", "timerAtLeast500", "timerAtLeast1000"):
             counts[key + "Percent"] = round(100 * counts[key] / counts["timerSamples"], 4)
     if counts["frameChecks"]:
         counts["frameHitPercent"] = round(100 * counts["frameHits"] / counts["frameChecks"], 2)

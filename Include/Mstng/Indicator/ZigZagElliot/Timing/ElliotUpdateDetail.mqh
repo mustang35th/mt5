@@ -18,6 +18,12 @@ enum ElliotUpdatePart {
     detailAlertDisplay,
     detailPanelRestore,
     detailMarkerRestore,
+    detailChangePrepare,
+    detailChangeView,
+    detailChangeFit,
+    detailChangeHorizontal,
+    detailChangeWaves,
+    detailChangeLayers,
     detailPartCount
 };
 

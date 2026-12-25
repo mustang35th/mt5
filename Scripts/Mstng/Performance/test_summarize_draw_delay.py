@@ -10,6 +10,20 @@ class DrawDelayTest(unittest.TestCase):
         counts = summarize([line, line])
         self.assertEqual((counts["work_sqlRows"], counts["work_panelRowUs"], counts["buildWindows_123"]), (14, 12, 2))
 
+    def test_chart_change_and_marker_peaks_stay_separate_from_timer_totals(self):
+        header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H4)\t"
+        counts = summarize([
+            header + "EVENT_TIMING TimerDetail(chartMs=40.0) ChartChangeDetail(viewMs=1.2 fitMs=8.5 layersMs=4.5)",
+            header + "EVENT_TIMING ChartChangeDetail(viewMs=2.1 fitMs=0.5 layersMs=3.3)",
+            header + "M5_OBS_TIMING MarkerPos( direct=20 shape=3 low=1)",
+            header + "M5_OBS_TIMING MarkerPos( direct=3 cold=2)",
+            header + "M5_OBS_TIMING drawProjectionMs=59.0",
+            header + "TIMING timerMs=2 timerBuckets=90,6,1,2,1",
+        ])
+        self.assertEqual((counts["chartChangePeaks"], counts["chartPeak_fitUs"], counts["chartPeak_viewUs"]), (2, 9000, 3300))
+        self.assertEqual((counts["markerPositionPeaks"], counts["markerPeak_direct"], counts["markerPeak_shape"]), (2, 23, 3))
+        self.assertEqual((counts["timerSamples"], counts["timerAtLeast500Percent"]), (100, 3.0))
+
     def test_owner_find_times_and_fit(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
         row = "DRAW_SYNC FindWave(count=3 totalUs=50) ViewChange(unchangedViews=9 fitChanges=1)"

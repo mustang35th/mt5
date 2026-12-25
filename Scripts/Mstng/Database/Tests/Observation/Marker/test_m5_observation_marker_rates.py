@@ -10,7 +10,7 @@ if TESTS_DIR not in sys.path:
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_m5_observation_history_reader import marker_name_fixture, marker_symbol_fixture, DRAWER, observation_drawer_source, extracted_methods, method, run_csharp, marker_hit_fixture
-from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
+from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class, position_result_syntax
 
 
 def marker_layout_source():
@@ -33,15 +33,18 @@ def position_cache_fixture(markers=False):
                                         "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     if markers:
         extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers", "prepareDirectMarkers"))
-        extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
-        extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY)", "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY)")
+        extra = extra.replace("int fromX, int fromY,", "ref int fromX, ref int fromY,")
+        extra = extra.replace("MarkerPositionResult fromResult", "ref int fromResult")
+        extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY, fromResult)",
+                              "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY, ref fromResult)")
         extra = extra.replace("DrawWorkload.recordMarkerProjectionSkip();", "refreshHits++;")
         cache = DRAWER.with_name("MarkerScrollCache.mqh").read_text(encoding="utf-8-sig")
         cache = extracted_methods(cache, ("clear", "capture", "align", "validate", "find", "verifyShift", "findPreviousIndex"))
         cache = cache.replace("this.previous[this.previousCount] = fromPoints[i];",
                               "parent.copiedPoints++; this.previous[this.previousCount] = fromPoints[i];")
         cache = cache.replace("int right = this.previousCount", "parent.coordinateSearches++; int right = this.previousCount")
-        cache = cache.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
+        cache = cache.replace("int fromX, int fromY,", "ref int fromX, ref int fromY,")
+        cache = cache.replace("MarkerPositionResult fromResult", "ref int fromResult")
         cache = cache.replace("ArrayFree(this.previous)", "this.previous=new MarkerProjection[0]")
         cache = cache.replace("ArrayResize(this.previous,", "parent.ArrayResize(ref this.previous,")
         cache = cache.replace("ArraySize(fromPoints)", "fromPoints.Length")
@@ -52,6 +55,7 @@ def position_cache_fixture(markers=False):
         verifier = verifier.replace("point.low, pointX, pointY)", "point.low, ref pointX, ref pointY)")
         methods += """
  public Fixture owner;
+ int lookupResult;
  MarkerScrollCache scroll;
  public int refreshHits,coordinateSearches,copiedPoints;
  public MarkerPositionCache(){scroll=new MarkerScrollCache{parent=this};}
@@ -59,8 +63,9 @@ def position_cache_fixture(markers=False):
  """ + verifier + """}
  class DrawWorkload {public static void recordAdvance(){} public static void recordMarker(bool series,bool shape,bool shift){}}
  class MarkerScrollCache { public MarkerPositionCache parent;
+ int unavailable;
  MarkerProjection[] previous=new MarkerProjection[0];int previousCount,shiftX,nextIndex;string markerShape="";
- """ + cache + "}" + extra
+ """ + position_result_syntax(cache + "}" + extra)
     else:
         methods = methods.replace("this.scroll.clear();", "")
     methods = methods.replace("this.get(fromIndex, fromTime, fromLow, fromX, fromY)", "this.get(fromIndex, fromTime, fromLow, ref fromX, ref fromY)")
@@ -122,6 +127,8 @@ class ProjectionRevisionTests(unittest.TestCase):
 
 
 def position_syntax(methods):
+    methods = position_result_syntax(methods.replace("MarkerPositionResult result;", "int result=0;"))
+    methods = methods.replace("low, positionX, positionY, result)", "low, ref positionX, ref positionY, ref result)")
     methods = methods.replace("long fromStartTime, long fromEndTime", "ref long fromStartTime, ref long fromEndTime")
     methods = methods.replace("resolveRateRange(fromRecords, fromPeriod, startTime, endTime)",
                               "resolveRateRange(fromRecords, fromPeriod, ref startTime, ref endTime)")

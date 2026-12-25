@@ -127,7 +127,7 @@ public:
             (double)this.peakTimerElapsed[timerStatus] / 1000.0,
             (double)this.getPanelTotal() / 1000.0,
             (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)this.getOtherTime(fromMaximum) / 1000.0)
-            + this.buildDrawFinishDetail() + this.buildUpdateDetail();
+            + this.buildDrawFinishDetail() + this.buildUpdateDetail() + this.buildChartChangeDetail();
     }
 
 private:
@@ -146,6 +146,23 @@ private:
             (double)this.peakDetail[detailAlertDisplay] / 1000.0,
             (double)this.peakDetail[detailPanelRestore] / 1000.0,
             (double)this.peakDetail[detailMarkerRestore] / 1000.0);
+    }
+
+    /**
+     * 最長タイマーで画面変更に使った時間の内訳。chartMsと重なるため合計には加算しない。
+     */
+    string buildChartChangeDetail() {
+        if (this.peakTimerElapsed[timerChartChange] == 0) {
+            return "";
+        }
+
+        return StringFormat(" ChartChangeDetail(prepareMs=%.1f viewMs=%.1f fitMs=%.1f horizontalMs=%.1f wavesMs=%.1f layersMs=%.1f)",
+            (double)this.peakDetail[detailChangePrepare] / 1000.0,
+            (double)this.peakDetail[detailChangeView] / 1000.0,
+            (double)this.peakDetail[detailChangeFit] / 1000.0,
+            (double)this.peakDetail[detailChangeHorizontal] / 1000.0,
+            (double)this.peakDetail[detailChangeWaves] / 1000.0,
+            (double)this.peakDetail[detailChangeLayers] / 1000.0);
     }
 
     /**

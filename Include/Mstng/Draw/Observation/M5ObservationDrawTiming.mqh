@@ -7,6 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_DRAW_TIMING_MQH
 #define MSTNG_M5_OBSERVATION_DRAW_TIMING_MQH
 
+#include <Mstng\Draw\Observation\MarkerProjection.mqh>
+
 /**
  * 保存マーカー描画の重ならない計測区間を表す。
  */
@@ -44,6 +46,7 @@ public:
      */
     void reset() {
         ArrayInitialize(this.elapsed, 0);
+        ArrayInitialize(this.positions, 0);
         this.attempted = 0;
         this.visible = 0;
         this.reusedPositions = 0;
@@ -92,6 +95,16 @@ public:
     }
 
     /**
+     * 配置対象ごとに1つの結果を数える。座標の再利用数には画面外の点も含む。
+     */
+    void countPosition(const MarkerPositionResult fromResult) {
+        this.positions[fromResult]++;
+        if (fromResult < markerMissCold) {
+            this.countReusedPosition();
+        }
+    }
+
+    /**
      * 外側のdrawMsを内訳と残余時間へ分解する。抑止されたログ用の文字列は作らない。
      * 幅と高さはdrawLayoutMs、描画前の存在確認はdrawLabelsMsの内数。
      * 座標キャッシュ準備と座標変換はdrawPositionMsの内数。
@@ -122,7 +135,8 @@ public:
                 (double)this.elapsed[markerLayout] / 1000.0, (double)this.elapsed[markerHeight] / 1000.0,
                 (double)this.elapsed[markerCheck] / 1000.0)
             + StringFormat(" drawViewMs=%.1f drawProjectionMs=%.1f",
-                (double)this.elapsed[markerView] / 1000.0, (double)this.elapsed[markerProjection] / 1000.0);
+                (double)this.elapsed[markerView] / 1000.0, (double)this.elapsed[markerProjection] / 1000.0)
+            + this.formatPositions();
     }
 
 private:
@@ -137,6 +151,35 @@ private:
 
     /** キャッシュから取得できた座標の件数。 */
     int reusedPositions;
+
+    /** 配置対象ごとの再利用経路・再計算理由・欠測数。 */
+    int positions[markerPositionResultCount];
+
+    /**
+     * 最長更新のログにだけ、今回発生した結果を出力する。
+     */
+    string formatPositions() {
+        string names[markerPositionResultCount] = {"direct", "overlap", "scroll", "advance", "refresh",
+            "cold", "series", "shape", "verify", "time", "low", "view", "storage", "noPrice"};
+        string result = "";
+        for (int i = 0; i < markerPositionResultCount; i++) {
+            if (this.positions[i] <= 0) {
+                continue;
+            }
+
+            if (result != "") {
+                result += " ";
+            }
+
+            result += StringFormat("%s=%d", names[i], this.positions[i]);
+        }
+
+        if (result == "") {
+            return "";
+        }
+
+        return " MarkerPos(" + result + ")";
+    }
 };
 
 #endif

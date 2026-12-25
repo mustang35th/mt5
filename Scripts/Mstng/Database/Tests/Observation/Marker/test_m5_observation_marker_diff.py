@@ -30,6 +30,7 @@ class MarkerDiffTests(unittest.TestCase):
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
+        self.assertIn("this.ownedMarkers = M5ObservationObjectName::isGenerationPrefix(fromPrefix);", marker_renderer_source())
         renderer = extracted_methods(marker_renderer_source(), (
             "begin", "drawPreparedMarkers", "drawStatus", "finish", "noticeMarkerDeletion", "checkMarkerObjects",
             "hasCreatedObjects", "hasChanges", "clear", "isSelectedMarker", "getMarkerColor", "drawMarker", "drawLabel"))
@@ -37,7 +38,7 @@ class MarkerDiffTests(unittest.TestCase):
  class M5ObservationMarkerRenderer : MqlApi {
   long chartId=0,auditChartId=0;
   string prefix="Saved-";
-  bool labelsSucceeded=true,firstPass=true;
+  bool labelsSucceeded=true,ownedMarkers=true;
   DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
   ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
 """ + renderer.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ") + "}\n"
@@ -67,6 +68,8 @@ class MarkerDiffTests(unittest.TestCase):
                           'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
         api = api.replace('SetIntegerCalls++;', 'SetIntegerCalls++;Events.Add("write:"+name);')
         api = api.replace('SetStringCalls++;', 'SetStringCalls++;Events.Add("write:"+name);')
+        api = api.replace('public class MqlApi {', 'public class MqlApi { public static string FailDeleteName="";')
+        api = api.replace('DeleteCalls++;bool removed=', 'DeleteCalls++;if(name==FailDeleteName)return false;bool removed=')
         source = r'''
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;using System.Text.RegularExpressions;
 '''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+marker_symbol_fixture()+api+registry_fixture()+cached_label_fixture()+r'''
@@ -109,10 +112,12 @@ public class Fixture : MqlApi {
  ulong coordinateDelay;
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
  long latest,failedPoint;
+ long seriesCount=1;
  double latestLow=1;
  ulong tick;
  long SeriesInfoInteger(string symbol,int frame,int property){
   if(latest==0)return 0;
+  if(property==SERIES_BARS_COUNT)return seriesCount;
   return property==SERIES_LASTBAR_DATE ? latest : 1;
  }
  ulong GetTickCount64(){return tick;}
@@ -275,6 +280,50 @@ public class Fixture : MqlApi {
   Check(DrawChartObjectRegistry.markerRestored==2,"count only successful recreations");
   return "PASS deletion";
  }
+ public string RunBulkSwitch(){
+  Objects.Clear();Width=1400;Height=900;
+  var rows=Enumerable.Range(0,782).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  var left=rows.Take(391).ToArray();var right=rows.Skip(391).ToArray();latest=rows.Last().barTime;
+  Func<int> finds=()=>Events.Count(e=>e.StartsWith("find:"));
+  ObjectCreate(0,"Other-Marker-3600",OBJ_LABEL,0,0,0);
+  ResetCounts();Check(draw(left,"ready",5) && finds()==0 && CreatedCount==392,"initial marker batch");
+  var status=Objects["Saved-Status"];
+  ResetCounts();Check(draw(right,"ready",5) && markerCount==391,"switch 391 markers");
+  Check(finds()==0,"full switch lookups "+finds());
+  Check(CreatedCount==391 && DeletedCount==391 && Objects.Count==393
+       && ReferenceEquals(status,Objects["Saved-Status"]) && Objects.ContainsKey("Other-Marker-3600"),"only owned departed markers removed");
+  ResetCounts();Check(draw(right,"ready",5) && !needsRedraw() && finds()==0 && CreateCalls==0
+       && DeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,"same window remains idle");
+  string first="Saved-Marker-3600",second="Saved-Marker-3900";
+  string departed="Saved-Marker-"+right[0].barTime;
+  ObjectCreate(0,first,OBJ_LABEL,0,0,0);
+  var residual=Objects[first];residual.texts[OBJPROP_TEXT]="old";
+  ResetCounts();Check(draw(left,"ready",5) && finds()==0 && CreatedCount==390 && DeletedCount==391
+       && ReferenceEquals(residual,Objects[first]) && residual.texts[OBJPROP_TEXT]=="●" && Objects.Count==393,
+       "returning to a residual owned name reapplies properties without duplication");
+  ObjectDelete(0,second);FailDeleteName=first;FailName=departed;
+  ResetCounts();Check(!draw(right,"ready",5) && markerCount==390 && finds()==2
+       && Events.Contains("find:"+first) && Events.Contains("find:"+second) && Objects.ContainsKey(first)
+       && !Objects.ContainsKey(second) && !Objects.ContainsKey(departed),"failed deletion and creation plus external removal");
+  FailDeleteName="";FailName="";
+  ResetCounts();Check(draw(right,"ready",5) && markerCount==391 && finds()==1 && Events.Contains("find:"+departed)
+       && CreateCalls==1 && DeleteCalls==1 && Objects.Count==393 && !Objects.ContainsKey(first)
+       && Objects.ContainsKey(departed),"retry only retained failure slots, no stale ownership");
+  ResetCounts();Check(draw(right,"ready",5) && !needsRedraw() && finds()==0 && CreateCalls==0 && DeleteCalls==0,
+       "successful retry settles");
+  var regular=new DrawChartObjectRegistry(true);
+  regular.begin(0);ResetCounts();Check(regular.ensure("Other-Marker-3600",OBJ_LABEL) && regular.finish()
+       && finds()==1 && CreateCalls==0,"ordinary registries still check existing names");
+  regular.begin(0);ResetCounts();Check(regular.finish() && finds()==1 && DeleteCalls==1,"ordinary cleanup keeps precheck");
+  clear();FailName=first;ResetCounts();
+  var fresh=new Fixture();
+  Check(!fresh.draw(left,"ready",5) && finds()==0 && CreatedCount==391 && !Objects.ContainsKey(first),
+       "initial batch propagates failed creation");
+  FailName="";ResetCounts();
+  Check(fresh.draw(left,"ready",5) && finds()==1 && Events.Contains("find:"+first) && CreateCalls==1
+       && CreatedCount==1 && Objects.Count==392,"initial failure rechecks and repairs only one registration");
+  return "PASS bulk";
+ }
  public string RunPositions(){
     var sweep=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
     sweep.reset();
@@ -295,7 +344,12 @@ public class Fixture : MqlApi {
    Check(Events.Count(e=>e.StartsWith("position:"))==expected,"expected projections "+expected+" got "+Events.Count(e=>e.StartsWith("position:")));
    Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-(expected==3?0:expected))+" "),"position reuse count");
   };
-  verify(391);verify(0);
+  Action<string> reasons=expected=>{
+   string text=timing.format(1000000);
+   Check(text.Contains("MarkerPos("+expected+")"),"expected position reasons "+expected+" got "+text);
+  };
+  verify(391);reasons("cold=391");
+  verify(0);reasons("direct=391");
   Check(markerPositionCache.skips>0,"unchanged records skip copy");
   Check(canKeepMarkers(),"stable series and layout skip");
   Width--;Check(!canKeepMarkers(),"resized view");Width++;
@@ -338,19 +392,22 @@ public class Fixture : MqlApi {
   Check(Objects["Saved-Marker-3600"].texts[OBJPROP_TEXT]=="◆" && Objects["Saved-Marker-3900"].numbers[OBJPROP_COLOR]==clrGold,
    "correction and selection refresh even on cached positions");
   latestLow=0.75;verify(1);
+  reasons("direct=390 low=1");
   Check(Events.Contains("position:"+latest) && markerYs[390]==72,"latest low updates only its own hit");
   markerPositionCache.copiedPoints=0;
   offset=8;markerPositionCache.settings[0]++;verify(3);
+  reasons("scroll=391");
   Check(markerPositionCache.copiedPoints==391,"horizontal scroll keeps the old coordinates for lookup");
   markerPositionCache.copiedPoints=0;
   verify(0);
   Check(markerXs[0]==50,"scroll moves hits");
-  for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);}
-  for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);}
+  for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);reasons("shape=391");}
+  for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);reasons("shape=391");}
   Width--;verify(391);Height--;verify(391);verify(0);
   Check(markerPositionCache.copiedPoints==0,"zoom and price range changes skip unusable backups");
   markerPriceCache.rateSearches=markerPositionCache.coordinateSearches=0;
   tick=60000;verify(3);
+  reasons("refresh=391");
   Check(markerPriceCache.rateSearches==0 && markerPositionCache.coordinateSearches==0,
     "391 ordered rates and coordinates need no binary searches on refresh");
   double low=1;
@@ -367,21 +424,25 @@ public class Fixture : MqlApi {
   offset+=6;tick=240000;verify(3);verify(0);
   Check(markerPositionCache.copiedPoints==0 && markerXs[0]==56 && markerXs[390]==446,
     "uniform translation on aligned refresh updates every position without copies");
-  offset-=6;tick=300000;failedPoint=rows[195].barTime;ResetCounts();draw(rows,"ready",5);
+  offset-=6;tick=300000;failedPoint=rows[195].barTime;ResetCounts();timing.reset();draw(rows,"ready",5,timing);
+  reasons("verify=391");
   Check(Events.Count(e=>e.StartsWith("position:"))==393 && markerCount==390 && markerXs[0]==50,
     "failed middle probe invalidates all cached coordinates and leaves no stale hit");
   failedPoint=0;tick=360000;markerPositionCache.copiedPoints=0;
   ResetCounts();timing.reset();Check(draw(rows,"ready",5,timing),"recover a missing coordinate on refresh");
+  reasons("refresh=390 time=1");
   Check(markerPositionCache.copiedPoints==390 && markerCount==391
     && Events.Count(e=>e.StartsWith("position:"))==4 && timing.format(1000000).Contains("positionsReused=390 "),
     "sparse refresh verifies three samples and projects the one missing point");
   verify(0);
   latest+=300;verify(391);verify(0);
-  chartSymbol="GBPJPY";verify(391);verify(0);
+  chartSymbol="GBPJPY";verify(391);reasons("series=391");verify(0);
   period=1;verify(391);verify(0);
   markerPositionCache.failRead=true;verify(391);verify(391);
+  reasons("view=391");
   markerPositionCache.failRead=false;verify(391);verify(0);
   markerPositionCache.failResize=true;verify(391);
+  reasons("storage=391");
   markerPositionCache.failResize=false;verify(391);verify(0);
   failedPoint=3900;Width++;verify(391);verify(1);
   Check(markerCount==390 && !Objects.ContainsKey("Saved-Marker-3900"),"failed projection not retained");
@@ -392,13 +453,16 @@ public class Fixture : MqlApi {
   rows=rows.Take(391).ToArray();verify(0);verify(0);
   markerPositionCache.coordinateSearches=0;
   var original=rows;rows=rows.Skip(1).ToArray();verify(0);
+  reasons("overlap=390");
   Check(markerPositionCache.coordinateSearches==1,"trim realigns once then resumes sequential lookup");
   Check(markerIndexes[0]==0 && markerXs[0]==51,"position follows timestamp after trim");
   rows=original;verify(1);
   failedPoint=rows[195].barTime;markerPositionCache.settings[0]++;
-  ResetCounts();draw(rows,"ready",5);
+  ResetCounts();timing.reset();draw(rows,"ready",5,timing);reasons("verify=391");
   Check(Events.Count(e=>e.StartsWith("position:"))==393 && markerCount==390,"middle probe fails, redraw all");
   failedPoint=0;verify(1);
+  latest+=60;seriesCount++;verify(3);reasons("advance=391");
+  rows[1].barTime++;timing.reset();draw(rows,"ready",5,timing);reasons("overlap=390 noPrice=1");rows[1].barTime--;
   period=PERIOD_H1;rows=rows.Take(2).ToArray();rows[1].captureTime=4000;
   invalidateHourRepresentatives();draw(rows,"ready",5);ResetCounts();draw(rows,"ready",5);
   Check(!Events.Any(e=>e.StartsWith("position:")) && markerCount==1 && markerIndexes[0]==1,"cached H1 representative");
@@ -463,7 +527,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture()+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch()")
+        self.assertIn("PASS bulk", result)
         self.assertIn("PASS deletion", result)
         self.assertIn("PASS positions", result)
         self.assertIn("PASS panel cache", result)

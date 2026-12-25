@@ -349,6 +349,7 @@ public class M5ObservationObjectName:Api {
  static string StringSubstr(string value,int start){return value.Substring(start);}
  static bool digits(string fromText,int fromStart,int fromEnd){''' + adapted("digits", observations) + r'''}
  static bool indexed(string fromKey,string fromPrefix){''' + adapted("indexed", observations) + r'''}
+ public static bool isGenerationPrefix(string fromPrefix){''' + adapted("isGenerationPrefix", observations) + r'''}
  public static bool matches(string fromName,int fromType){''' + adapted("matches", observations) + r'''}
 }
 public class ZigZagElliotObjectCleanup:Api {
@@ -438,6 +439,9 @@ public class ZigZagElliotObjectCleanup:Api {
 
   objects.Clear();
   string old="ZzeM5Obs-1815-",active="ZzeM5Obs-18150-";
+  Check(M5ObservationObjectName.isGenerationPrefix(active),"dedicated generation prefix");
+  foreach(string other in new[]{"","Other-1815-","ZzeM5Obs-","ZzeM5Obs--","ZzeM5Obs-1815","ZzeM5Obs-18B5-",old+"Marker-"})
+   Check(!M5ObservationObjectName.isGenerationPrefix(other),"reject foreign or incomplete prefix: "+other);
   Check(M5ObservationObjectName.matches(old+"Marker-0001",OBJ_LABEL),"legacy marker cleanup accepts digit suffix");
   objects[old+"Status"]=OBJ_LABEL;
   for(int i=0;i<294;i++)objects[old+"Marker-"+(1796945400+300*i)]=OBJ_LABEL;

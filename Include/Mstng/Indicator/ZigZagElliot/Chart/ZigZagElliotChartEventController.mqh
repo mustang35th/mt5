@@ -18,6 +18,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 
 /**
@@ -108,17 +109,23 @@ public:
         ulong startMicroseconds = fromChart.startSlowOperation();
         ulong phaseStarted = DrawSyncTiming::startPhase();
         ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);
-        ZigZagElliotLayerController::prepareChartChange(fromBand, fromSchedule.isPending(),
-            fromStrength);
+        {
+            ElliotUpdateDetailScope timing(detailChangePrepare);
+            ZigZagElliotLayerController::prepareChartChange(fromBand, fromSchedule.isPending(),
+                fromStrength);
+        }
+
         DrawSyncTiming::markPhase(syncChangePrepare, phaseStarted);
 
         bool needsRedraw = fromChart.onChartChange(fromAnalysis.getElliotAll(), fromDeferWaves);
         DrawSyncTiming::markPhase(syncChangeWave, phaseStarted);
 
-        bool restoreLayers = fromSaved.restoreFixedLayers(needsRedraw,
-            fromStrength, fromPanel);
+        {
+            ElliotUpdateDetailScope timing(detailChangeLayers);
+            bool restoreLayers = fromSaved.restoreFixedLayers(needsRedraw, fromStrength, fromPanel);
+            strengthBatch.finish(restoreLayers);
+        }
 
-        strengthBatch.finish(restoreLayers);
         DrawSyncTiming::markPhase(syncChangeLayers, phaseStarted);
         fromChart.completeSlowOperation(stageChartEvent, startMicroseconds);
 
@@ -133,8 +140,16 @@ public:
             CurrencyStrengthPairRankController *fromStrength, ZigZagElliotSavedDisplays &fromSaved,
             DrawElliotPanel *fromPanel, ZigZagElliotEventTiming &fromTiming) {
         fromTiming.markTimer(timerUpdate);
-        fromChart.redrawDeferredWaves(fromAnalysis.getElliotAll());
-        completeRedraw(fromChart, fromStrength, fromSaved, fromPanel);
+        {
+            ElliotUpdateDetailScope timing(detailChangeWaves);
+            fromChart.redrawDeferredWaves(fromAnalysis.getElliotAll());
+        }
+
+        {
+            ElliotUpdateDetailScope timing(detailChangeLayers);
+            completeRedraw(fromChart, fromStrength, fromSaved, fromPanel);
+        }
+
         fromTiming.markTimer(timerChartChange);
     }
 

@@ -32,6 +32,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotChartTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -301,9 +302,19 @@ public:
      */
     bool onChartChange(ElliotAll *fromElliotAll, const bool fromDeferRedraw = false) {
         ElliotChartViewState view;
-        bool horizontalChanged = view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame,
-            this.lastHorizontalView);
-        bool verticalChanged = this.verticalFit.updateView(fromElliotAll);
+        bool horizontalChanged;
+        {
+            ElliotUpdateDetailScope timing(detailChangeView);
+            horizontalChanged = view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame,
+                this.lastHorizontalView);
+        }
+
+        bool verticalChanged;
+        {
+            ElliotUpdateDetailScope timing(detailChangeFit);
+            verticalChanged = this.verticalFit.updateView(fromElliotAll);
+        }
+
         DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);
         if (!horizontalChanged && !verticalChanged) {
             DrawWorkload::recordViewSame();
@@ -314,10 +325,12 @@ public:
         DrawWorkload::recordViewMoved();
 
         if (horizontalChanged) {
+            ElliotUpdateDetailScope timing(detailChangeHorizontal);
             this.updateHorizontalView(view);
         }
 
         if (!fromDeferRedraw) {
+            ElliotUpdateDetailScope timing(detailChangeWaves);
             this.redraw(fromElliotAll);
         }
 

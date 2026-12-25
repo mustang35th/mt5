@@ -73,18 +73,42 @@ public:
         this.preparePoints(key, fromCount, false);
         this.scroll.validate(fromChartId, shape, this.viewKey != "",
             this.refreshed || this.viewKey != oldKey, fromMode == markerPositionAdvanced);
+        this.lookupResult = markerHitOverlap;
+        if (key == "") {
+            this.lookupResult = markerMissView;
+        } else if (this.viewKey == "") {
+            this.lookupResult = markerMissStorage;
+        } else if (this.refreshed) {
+            this.lookupResult = markerHitRefresh;
+        } else if (fromMode == markerPositionAdvanced) {
+            this.lookupResult = markerHitAdvance;
+        } else if (this.viewKey != oldKey) {
+            this.lookupResult = markerHitScroll;
+        }
     }
 
     /**
      * 観測の添字が変わった場合も、足時刻と安値が一致する座標だけを今回の位置に引き継ぐ。
      */
-    bool getMarker(const int fromIndex, const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
+    bool getMarker(const int fromIndex, const datetime fromTime, const double fromLow, int &fromX, int &fromY,
+            MarkerPositionResult &fromResult) {
+        fromResult = this.lookupResult;
+        if (this.viewKey == "") {
+            return false;
+        }
+
         if (this.direct) {
             if (!this.get(fromIndex, fromTime, fromLow, fromX, fromY)) {
+                if (this.getBarTime(fromIndex) == fromTime) {
+                    fromResult = markerMissLow;
+                } else if (this.lookupResult != markerMissVerify) {
+                    fromResult = markerMissTime;
+                }
+
                 return false;
             }
         } else {
-            if (!this.scroll.find(fromTime, fromLow, fromX, fromY)) {
+            if (!this.scroll.find(fromTime, fromLow, fromX, fromY, fromResult)) {
                 return false;
             }
 
@@ -178,6 +202,9 @@ public:
     }
 
 private:
+    /** 今回の座標照合経路。時刻・安値の不一致などは各点で上書きする。 */
+    MarkerPositionResult lookupResult;
+
     /** 表示範囲の取得結果。 */
     MarkerViewKeyCache view;
 
@@ -202,6 +229,15 @@ private:
     void prepareDirectMarkers(const long fromChartId, const string fromKey, const int fromCount) {
         bool keep = !this.refreshed || this.scroll.align(fromChartId, this.points);
         this.preparePoints(fromKey, fromCount, keep);
+        this.lookupResult = markerHitDirect;
+        if (this.viewKey == "") {
+            this.lookupResult = markerMissStorage;
+        } else if (!keep) {
+            this.lookupResult = markerMissVerify;
+        } else if (this.refreshed) {
+            this.lookupResult = markerHitRefresh;
+        }
+
         if (this.direct && keep) {
             DrawWorkload::recordMarkerCopySkip();
         }

@@ -106,8 +106,9 @@ class MonitorResizeScheduleTests(unittest.TestCase):
   Check(!test.monitoring && test.resets==1,"pause keeps baselines");
   now=0;test=new Controller();test.startTimer();
   for(ulong time=0;time<=3000;time+=10){now=time;size=(int)time;test.handleChartEvent(CHARTEVENT_CHART_CHANGE,"");if(time%100==0)test.onTimer();}
-  Check(test.draws==15 && test.cycles==3,"continuous resize never starves drawing and keeps one-second monitoring");
-  now=3200;test.onTimer();Check(test.draws==16 && test.lastSize==3000,"last size flush without another change event");
+  // First paint at 100 ms, then every three 100 ms ticks through 2800 ms.
+  Check(test.draws==10 && test.lastSize==2800 && test.cycles==3,"continuous resize follows the three-tick cadence and keeps one-second monitoring");
+  now=3200;test.onTimer();Check(test.draws==11 && test.lastSize==3000,"last size flush without another change event");
   now=3999;test.onTimer();Check(test.cycles==3,"no premature monitoring");
   now=4000;test.slowWork=2500;test.onTimer();Check(test.cycles==4 && now==6500,"slow monitoring finishes once");
   test.slowWork=0;test.onTimer();Check(test.cycles==5,"late callback skips missed periods");

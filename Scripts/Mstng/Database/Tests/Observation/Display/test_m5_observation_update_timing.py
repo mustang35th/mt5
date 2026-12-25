@@ -21,6 +21,7 @@ public class Api {
  protected static M5ObservationDrawTiming GetPointer(M5ObservationDrawTiming value){return value;}
  public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationVisibleBars=12,observationPhaseCount=13;
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
+ protected static void ArrayInitialize(int[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
   int index=0;return Regex.Replace(format,@"%\.1f|%s|%d|%I64u",match=>{
    object value=args[index++];return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",CultureInfo.InvariantCulture):Convert.ToString(value,CultureInfo.InvariantCulture);
@@ -28,6 +29,16 @@ public class Api {
  }
 }
 '''
+
+projection = (DIRECTORY.parents[1] / 'Draw/Observation/MarkerProjection.mqh').read_text(encoding='utf-8-sig')
+position_results = re.findall(r'\bmarker\w+', re.search(r'enum MarkerPositionResult\s*\{([^}]+)', projection)[1])
+TIMING_API = TIMING_API.replace('public class Api {', 'public class Api { public const int ' +
+                                ','.join(f'{name}={i}' for i, name in enumerate(position_results)) + ';')
+
+
+def position_result_syntax(source):
+    """Expose production position codes in the independent chart and timing stubs."""
+    return re.sub(r'\b(' + '|'.join(position_results) + r')\b', r'Api.\1', source.replace('MarkerPositionResult', 'int'))
 
 
 def with_read_paths(source):
@@ -44,7 +55,9 @@ def draw_timing_class():
     timing = timing.replace('ulong elapsed[markerPhaseCount];', 'ulong[] elapsed=new ulong[markerPhaseCount];')
     timing = timing.replace('M5ObservationDrawTiming *', 'M5ObservationDrawTiming ').replace('NULL', 'null')
     timing = timing.replace('    static ulong record(', '    public static ulong record(')
-    return timing
+    timing = timing.replace('int positions[markerPositionResultCount];', 'int[] positions=new int[markerPositionResultCount];')
+    timing = timing.replace('string names[markerPositionResultCount]', 'string[] names')
+    return position_result_syntax(timing)
 
 
 class ObservationTimingTests(unittest.TestCase):
@@ -115,14 +128,17 @@ public class Fixture : Api {
   draw.add(markerCheck,400000,420000);draw.add(markerLabels,420000,500000);draw.add(markerLabels,500000,600000);
   draw.add(markerCleanup,600000,700000);draw.add(markerPanel,700000,800000);
   draw.add(markerHover,800000,900000);draw.add(markerHover,1000,999);
-  draw.countMarker(true);draw.countMarker(false);draw.countMarker(true);draw.countReusedPosition();
+  draw.countMarker(true);draw.countMarker(false);draw.countMarker(true);
+  draw.countPosition(markerHitDirect);draw.countPosition(markerNoPrice);draw.countPosition(markerMissLow);
   text=timing.finish(16000000,300001,3);
   Check(text.Contains("drawMs=1000.0"),"draw details remain inside draw total");
+  Check(text.Contains("MarkerPos(direct=1 low=1 noPrice=1)") && text.Length<920,"compact per-position reasons");
   Check(text.Contains("drawLayoutMs=100.0 drawPrepareMs=100.0 drawRatesMs=100.0 drawPositionMs=100.0 drawLabelsMs=200.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawHoverMs=100.0 drawOtherMs=100.0 positionsReused=1 markerAttempts=3 markersVisible=2 drawWidthMs=40.0 drawHeightMs=60.0 drawCheckMs=20.0 drawViewMs=30.0 drawProjectionMs=50.0"),"accumulation, residual, failed attempts and rollback");
   timing.begin(17000000,false);timing.enter(observationDraw,17000000);
   draw=timing.getDrawTiming();draw.add(markerRates,0,99999);draw.countMarker(true);
   Check(timing.finish(17099999,360000,1)=="","fast draw does not log");
   timing.begin(18000000,false);text=timing.finish(19000000,360001,0);
+  Check(!text.Contains("MarkerPos("),"position reasons belong only to the selected update");
   Check(text.Contains("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0 drawWidthMs=0.0 drawHeightMs=0.0 drawCheckMs=0.0 drawViewMs=0.0 drawProjectionMs=0.0"),"no previous draw carried to early exit");
   timing.begin(20000000,false);timing.setQueryTimes(700000,400000,100000);
   timing.enter(observationDatabase,20000000);
