@@ -210,6 +210,7 @@ private:
         );
 
         if (fromUpdate.startBarTime == 0) {
+            this.idleAnalysis.finishUpdate(updatePreparing);
             this.recordUpdateProcessingTime(fromUpdate, updatePreparing);
 
             return false;
@@ -292,7 +293,6 @@ private:
             this.liveJpyConversion.clear();
             // 照合中に足が切り替わっても処理済み足の結果を新足判定に渡さない。
             if (analysisEndBarTime != fromUpdate.startBarTime) {
-                this.idleAnalysis.reset();
                 fromUpdate.outcome = analysisEndBarMissing;
 
                 return;
@@ -404,6 +404,7 @@ private:
             LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, true);
         }
 
+        this.idleAnalysis.finishUpdate(fromResult);
         this.recordUpdateProcessingTime(fromUpdate, fromResult);
         if (!pending && !succeeded) {
             LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
@@ -434,10 +435,6 @@ private:
      * @param fromResult 分析更新の終了理由
      */
     void recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
-        if (fromResult != updateNormal) {
-            this.idleAnalysis.reset();
-        }
-
         string reason = ElliotUpdateDiagnostics::recordUpdateProcessingTime(fromUpdate, fromResult,
             this.timingDiagnostics, this.updateTimingStats, this.chartController, this.analysisState.diagnostics);
         this.logTesterProgress(reason);

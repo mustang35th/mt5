@@ -39,7 +39,7 @@ def syntax(source):
     source = re.sub(r"\b(\w+)\s*&\s*(\w+)", r"\1 \2", source)
     source = re.sub(r"\b(\w+)\s+(\w+)\[\]\s*=\s*\{", r"\1[] \2 = new \1[] {", source)
     source = re.sub(r"\b(string|int|double|bool|long|Elliot\w+|M5\w+)\s+(\w+)\[\]", r"\1[] \2", source)
-    source = re.sub(r"\b(string|int|bool|long|double)\s+(\w+)\[(\d+)\]\s*;",
+    source = re.sub(r"\b(string|int|bool|long|double)\s+(\w+)\[(\d+|statistics\w+)\]\s*;",
                     r"\1[] \2 = new \1[\3];", source)
     source = re.sub(r"C'(\d+),(\d+),(\d+)'",
                     lambda match: str(int(match[1]) + 256 * int(match[2]) + 65536 * int(match[3])), source)
@@ -465,6 +465,10 @@ def drawing_fixture(name):
     body = body.replace("string[] labels;", "string[] labels=null;")
     body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
     body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
+    if name in ("ElliotStatisticsTableLayout", "ElliotStatisticsTableView", "ElliotStatisticsBackgroundCheck"):
+        layout = (DRAW / "Panel/Table/ElliotStatisticsTableLayout.mqh").read_text(encoding="utf-8-sig")
+        sizes = re.search(r"enum ENUM_ELLIOT_STATISTICS_SIZE\s*\{([^}]+)\}", layout)[1]
+        body = "    const int " + sizes.strip() + ";\n" + body
     return "public class " + name + " : MqlApi {\n" + body + "}\n"
 
 
@@ -532,6 +536,7 @@ def panel_fixture():
     controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body += drawing_fixture("ElliotPanelClickHandler").replace("fromLiveAvailable, this.redraw)", "fromLiveAvailable, ref this.redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
+    body += drawing_fixture("ElliotStatisticsTableState")
     body += drawing_fixture("ElliotStatisticsBackgroundCheck")
     body += drawing_fixture("ElliotPanelBackgroundCheck")
     body += drawing_fixture("ElliotPanelCheckSchedule").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")

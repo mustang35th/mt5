@@ -534,11 +534,8 @@ public:
             return false;
         }
 
-        int barsToCopy = trendLookback + 1;
-        if (crossLookback + 1 > barsToCopy) {
-            barsToCopy = crossLookback + 1;
-        }
-
+        // CopyBufferは対象足から取得するので、シフトは取得可能本数だけに反映する。
+        int barsToCopy = GmmaUtil::getRequiredBars(trendLookback, crossLookback, 0);
         int availableBars = bars - shift;
         if (barsToCopy > availableBars) {
             barsToCopy = availableBars;

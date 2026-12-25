@@ -38,6 +38,12 @@ public class Fixture : MqlApi {
   DrawChartObjectRegistry.registryTick=1;before=FindCalls;registry.ensure("A",OBJ_LABEL);registry.ensure("B",OBJ_LABEL);Check(FindCalls==before+2,"clock rollback forces checks");
   registry.begin(2);before=FindCalls;registry.ensure("A",OBJ_LABEL);Check(FindCalls==before+1,"chart change invalidates checks");
   registry.clear();before=FindCalls;registry.ensure("A",OBJ_LABEL);Check(FindCalls==before+1,"clear invalidates checks");
+  var fixedPanel=new DrawChartObjectRegistry(true);fixedPanel.begin(0);fixedPanel.setStablePanel(true);
+  Check(!fixedPanel.retainPanelObject("Fixed",false,0) && !Objects.ContainsKey("Fixed"),"retain never creates");
+  Check(fixedPanel.ensure("Fixed",OBJ_LABEL),"ensure creates missing element");
+  ObjectDelete(0,"Fixed");DrawChartObjectRegistry.registryTick+=40000;
+  Check(!fixedPanel.retainPanelObject("Fixed",false,0) && !Objects.ContainsKey("Fixed"),"expired missing element");
+  Check(fixedPanel.ensure("Fixed",OBJ_LABEL) && Objects.ContainsKey("Fixed"),"ensure repairs after retain");
   var legacy=new DrawChartObjectRegistry();legacy.begin(0);before=FindCalls;
   legacy.ensure("Legacy",OBJ_LABEL);legacy.ensure("Legacy",OBJ_LABEL);Check(FindCalls==before+2,"default registry retains immediate checks");
   return "OK";

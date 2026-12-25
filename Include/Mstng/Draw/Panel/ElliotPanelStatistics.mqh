@@ -15,6 +15,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelRangeReference.mqh>
 #include <Mstng\Draw\Panel\ElliotStatisticsBackgroundCheck.mqh>
+#include <Mstng\Draw\Panel\ElliotStatisticsTableState.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotStatisticsTableLayout.mqh>
 #include <Mstng\Draw\Panel\View\ElliotStatisticsTableView.mqh>
 
@@ -30,7 +31,7 @@ public:
     ElliotPanelStatistics() {
         this.backgroundCheck.initialize();
         this.columns.prepare(false, 100);
-        this.cachedDpi = 0;
+        this.tableState.invalidateLayout();
     }
 
     /**
@@ -63,7 +64,7 @@ public:
         fromElements.drawButton("StatisticsFrameH4", h4Label, "H4・EXCLUDEの統計を表示します。",
             fromLayout.contentLeft + 202, fromLayout.statisticsTop, 42, true);
         if (fromLayout.compact && !fromLayout.showStatistics) {
-            this.cachedDpi = 0;
+            this.tableState.invalidateLayout();
             this.drawRangeRemaining(fromData, fromLayout, fromControls, fromElements);
 
             return;
@@ -78,13 +79,13 @@ public:
             fromLayout.contentLeft + 252, fromLayout.statisticsTop + 3, fromLayout.contentWidth - 252, 9, clrSilver,
             "元通貨pips。保存当時までの統計ではありません。\n" + this.statistics.getQuality());
         if (!fromLayout.showStatistics) {
-            this.cachedDpi = 0;
+            this.tableState.invalidateLayout();
             return;
         }
 
         this.drawRangeRemaining(fromData, fromLayout, fromControls, fromElements);
         if (this.statistics.getStatus() != "") {
-            this.cachedDpi = 0;
+            this.tableState.invalidateLayout();
             fromElements.drawText("StatisticsStatus", fromData.symbolName + " / " + this.statistics.getStatus(),
                 fromLayout.contentLeft, fromLayout.statisticsTop + 56, fromLayout.contentWidth, 10, clrSilver);
 
@@ -139,41 +140,18 @@ private:
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
 
-    /** 表示文字列を作成した銘柄。 */
-    string cachedSymbol;
-
-    /** 統計の集計時間足。 */
-    ENUM_TIMEFRAMES cachedFrame;
-
-    /** 副次波の親番号。 */
-    int cachedParent;
-
-    /** 直近の固定表の左端。 */
-    int cachedLeft;
-
-    /** 直近の統計領域の上端。 */
-    int cachedTop;
-
-    /** 直近の統計領域の幅。 */
-    int cachedWidth;
-
-    /** 直近の固定表がコンパクト表示の場合true。 */
-    bool cachedCompact;
-
-    /** 直近の固定表を描画したDPI。再利用できない場合は0。 */
-    int cachedDpi;
+    /** 統計値と固定セルの再利用状態。 */
+    ElliotStatisticsTableState tableState;
 
     /**
      * 同じ統計と配置なら固定セルを再利用する。残り値幅・操作ボタン・背景監査は別途更新する。
      */
     void drawFixedTables(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
             const ElliotPanelControls &fromControls, ElliotPanelElements &fromElements, const int fromRightLeft) {
-        bool changed = this.cachedSymbol != fromData.symbolName || this.cachedFrame != fromControls.statisticsTimeFrame;
-        bool subChanged = changed || this.cachedParent != fromControls.statisticsParent;
+        bool changed = this.tableState.valuesChanged(fromData.symbolName, fromControls.statisticsTimeFrame);
+        bool subChanged = changed || this.tableState.parentChanged(fromControls.statisticsParent);
         int dpi = (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
-        if (!subChanged && dpi > 0 && this.cachedDpi == dpi && this.cachedCompact == fromLayout.compact
-                && this.cachedLeft == fromLayout.contentLeft && this.cachedTop == fromLayout.statisticsTop
-                && this.cachedWidth == fromLayout.contentWidth && this.tableView.retain(fromElements)) {
+        if (!subChanged && this.tableState.matchesLayout(fromLayout, dpi) && this.tableView.retain(fromElements)) {
             return;
         }
 
@@ -182,17 +160,7 @@ private:
         this.tableView.draw(fromElements, this.columns, this.statistics, false, fromControls.statisticsParent, fromRightLeft,
             fromLayout.statisticsTop + 80, subChanged);
 
-        this.cachedSymbol = fromData.symbolName;
-        this.cachedFrame = fromControls.statisticsTimeFrame;
-        this.cachedParent = fromControls.statisticsParent;
-        this.cachedLeft = fromLayout.contentLeft;
-        this.cachedTop = fromLayout.statisticsTop;
-        this.cachedWidth = fromLayout.contentWidth;
-        this.cachedCompact = fromLayout.compact;
-        this.cachedDpi = 0;
-        if (fromElements.drawingSucceeded) {
-            this.cachedDpi = dpi;
-        }
+        this.tableState.remember(fromData, fromLayout, fromControls, dpi, fromElements.drawingSucceeded);
     }
 
     /**

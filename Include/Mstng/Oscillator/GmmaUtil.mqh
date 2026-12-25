@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -23,6 +24,19 @@ enum ENUM_GMMA_TREND {
  */
 class GmmaUtil {
 public:
+    /**
+     * トレンド・交差の長い方に比較用の1本と、取得起点からのずれを加える。
+     * @param fromShift 対象足から取得する場合は0、最新足から照合する場合は対象足のシフト。
+     */
+    static int getRequiredBars(const int fromTrendLookback, const int fromCrossLookback, const int fromShift) {
+        int lookback = fromTrendLookback;
+        if (fromCrossLookback > lookback) {
+            lookback = fromCrossLookback;
+        }
+
+        return lookback + 1 + fromShift;
+    }
+
     /**
      * GMMA長期線のトレンド方向を取得する。
      *

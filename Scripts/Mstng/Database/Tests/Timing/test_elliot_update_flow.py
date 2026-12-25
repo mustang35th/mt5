@@ -680,6 +680,7 @@ public class Fixture : Api {
  class Idle {
   public bool allow;public int resets;
   public void reset(){allow=false;resets++;}
+  public void finishUpdate(ElliotUpdateResult result){if(result!=ElliotUpdateResult.updateNormal){reset();}}
   public bool tryReuse(ElliotAnalysisUpdate update,bool processed,ElliotAll previous,Logger logger){
    return allow && processed && update.source==analysisTimer;
   }
@@ -740,6 +741,7 @@ public class Fixture : Api {
   if(test==17){gap=true;now=0;}
   int source=timerMode ? (test%2==1?analysisCalculateFallback:analysisTimer) : analysisTester;
   bool drawn=execute(source);
+  if(test==1 || test==5 || test==6)Check(idleAnalysis.resets==1,"invalidate once including early failure");
   if(test==3||test==14)Check(capturedOutcome==analysisDependenciesMissing,"missing dependency");
   if(test==4)Check(capturedOutcome==analysisHistoryWaiting,"history wait");
   if(test==5)Check(capturedOutcome==analysisWaveFailed,"wave failure");

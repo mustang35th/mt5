@@ -82,6 +82,7 @@ public class GmmaConfirmedBarCache : Api {
 public class GmmaHandlePool {public GmmaConfirmedBarCache cache=new GmmaConfirmedBarCache();public GmmaConfirmedBarCache getConfirmedM5Cache(){return cache;}}
 public class GmmaUtil : Api {
 '''
+        fixture += wrap(util, 'getRequiredBars', 'static int getRequiredBars(int fromTrendLookback,int fromCrossLookback,int fromShift)')
         fixture += wrap(util, 'getGmmaTrend', 'static ENUM_GMMA_TREND getGmmaTrend(double ema30Before,double ema30Current,double ema60Before,double ema60Current)')
         fixture += '''}
 public class Gmma : Api {

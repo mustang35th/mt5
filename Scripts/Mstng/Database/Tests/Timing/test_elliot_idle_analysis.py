@@ -7,24 +7,34 @@ import unittest
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
 
 
 def idle_fixture():
-    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotIdleAnalysis.mqh").read_text(encoding="utf-8-sig")
+    folder = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Analysis"
+    source = (folder / "ElliotIdleAnalysis.mqh").read_text(encoding="utf-8-sig")
+    matcher = (folder / "ElliotIdleStrengthMatcher.mqh").read_text(encoding="utf-8-sig")
+    gmma = (ROOT / "Include/Mstng/Oscillator/GmmaUtil.mqh").read_text(encoding="utf-8-sig")
+    cache = (folder / "ElliotIdlePriceCache.mqh").read_text(encoding="utf-8-sig")
     body = source[source.index("class ElliotIdleAnalysis "):source.rindex("};")]
+    body += cache[cache.index("class ElliotIdlePriceCache "):cache.rindex("};") + 1]
+    body = body.replace("ElliotIdlePriceCache priceCache;", "ElliotIdlePriceCache priceCache=new ElliotIdlePriceCache();")
+    body = body.replace("void reset()", "public void reset()").replace("bool matchesOrCapture(", "public bool matchesOrCapture(")
     body = body.replace("class ElliotIdleAnalysis ", "public class ElliotIdleAnalysis ").replace("public:", "").replace("private:", "").replace("::", ".")
     body = body.replace("const ", "").replace("&from", "from").replace(" *from", " from")
+    body = body.replace("ElliotUpdateResult ", "int ")
     body = body.replace("Elliot *", "Elliot ").replace("NULL", "null").replace("ENUM_TIMEFRAMES", "int")
     body = re.sub(r'    (\w+) (\w+)\[(\d*)\];', lambda m: f'    {m[1]}[] {m[2]}=new {m[1]}[{m[3] or "16384"}];', body)
     body = body.replace("TodayRate today(", "var today=new TodayRate(").replace("LossCut loss(", "var loss=new LossCut(")
+    body += "static class ElliotIdleStrengthMatcher {" + extracted_methods(matcher, ("matches", "sameGap")) + "}"
+    body += "static class GmmaUtil {" + extracted_methods(gmma, ("getRequiredBars",)) + "}"
     return re.sub(r'SymbolInfoTick\(symbol, (\w+)\)', r'SymbolInfoTick(symbol, out \1)', body)
 
 
 class IdleAnalysisTests(unittest.TestCase):
     def test_closed_market_and_invalidation(self):
         source = "using System;\n" + idle_fixture() + r"""
- const int analysisTimer=0,workloadIdleReuse=1,SERIES_SYNCHRONIZED=2,CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED=0;
+ const int updateNormal=2,analysisTimer=0,workloadIdleReuse=1,SERIES_SYNCHRONIZED=2,CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED=0;
  class Logger{}
  class MarketContext {public string symbolName="USDJPY";public int timeFrame=1;}
  class Elliot {public MarketContext marketContext=new MarketContext();public long currentOhlcBarTime=1200;}
@@ -66,16 +76,16 @@ class IdleAnalysisTests(unittest.TestCase):
   public static int getGmmaShift(){return 0;}public static int getZigZagHighestMaxBars(){return 300;}
  }
  static class ElliotWithHigherUtil {public static int getBars(Logger log,Elliot higher,MarketContext market){return 1100;}}
- int MathMax(int a,int b){return Math.Max(a,b);}int MathMin(int a,int b){return Math.Min(a,b);}
- int ArraySize(Array array){return array.Length;}int ArrayResize(Array array,int count,int reserve){return count;}
- int ArrayCopy(Array to,Array src,int offset,int start,int count){Array.Copy(src,start,to,offset,count);return count;}
- ulong now=100;long clock=1210;int barCount=1250,changed=-1;bool sync=true,missing,midChange;
- ulong GetTickCount64(){return now;}ulong GetMicrosecondCount(){return now*1000;}
- long TimeCurrent(){return clock;}int Bars(string symbol,int tf){return barCount;}
- bool SeriesInfoInteger(string symbol,int tf,int what){return sync;}
- MqlTick quote=new MqlTick{time_msc=1210000,bid=100,ask=101};
- bool SymbolInfoTick(string symbol,out MqlTick result){result=quote;return true;}
- int CopyRates(string symbol,int frame,int start,int length,MqlRates[] output){
+ static int MathMax(int a,int b){return Math.Max(a,b);}static int MathMin(int a,int b){return Math.Min(a,b);}
+ static int ArraySize(Array array){return array.Length;}static int ArrayResize(Array array,int count,int reserve){return count;}
+ static int ArrayCopy(Array to,Array src,int offset,int start,int count){Array.Copy(src,start,to,offset,count);return count;}
+ static ulong now=100;static long clock=1210;static int barCount=1250,changed=-1;static bool sync=true,missing,midChange;
+ static ulong GetTickCount64(){return now;}static ulong GetMicrosecondCount(){return now*1000;}
+ static long TimeCurrent(){return clock;}static int Bars(string symbol,int tf){return barCount;}
+ static bool SeriesInfoInteger(string symbol,int tf,int what){return sync;}
+ static MqlTick quote=new MqlTick{time_msc=1210000,bid=100,ask=101};
+ static bool SymbolInfoTick(string symbol,out MqlTick result){result=quote;return true;}
+ static int CopyRates(string symbol,int frame,int start,int length,MqlRates[] output){
   for(int i=0;i<length;i++)output[i]=new MqlRates{time=i+10,high=frame+1};
   if(frame==60 && changed>=0 && changed<length)output[length-1-changed].high++;
   if(midChange)quote.time_msc++;
@@ -87,28 +97,37 @@ class IdleAnalysisTests(unittest.TestCase):
  public static string Run(){
   var item=new ElliotIdleAnalysis();item.previous.elliotList.data[1].marketContext.timeFrame=60;
   check(!item.test() && item.test() && quotes==1 && losses==1,"prime and refresh");
-  item.now+=59999;check(item.test(),"reuse before deadline");item.now++;
+  item.finishUpdate(updateNormal);check(item.test(),"normal result keeps history");
+  for(int result=0;result<8;result++){
+   if(result==updateNormal){continue;}
+   item.finishUpdate(result);check(!item.test() && item.test(),"reset after result "+result);
+  }
+  now+=59999;check(item.test(),"reuse before deadline");now++;
   check(!item.test() && item.test(),"fixed deadline");
-  item.now=80;check(!item.test() && item.test(),"clock rewind");
-  item.changed=960;check(!item.test(),"upper frame GMMA history");
-  item.changed=-1;check(!item.test() && item.test(),"prime after correction");
-  item.barCount++;check(!item.test(),"history length");
-  item.test();item.quote.ask++;check(!item.test(),"same millisecond price change");
-  item.quote.time_msc++;check(!item.test(),"new tick");item.midChange=true;
-  check(!item.test(),"race during validation");item.midChange=false;
+  now=80;check(!item.test() && item.test(),"clock rewind");
+  changed=1001;check(!item.test(),"upper frame GMMA history");
+  changed=-1;check(!item.test() && item.test(),"prime after correction");
+  barCount++;check(!item.test(),"history length");
+  item.test();quote.ask++;check(!item.test(),"same millisecond price change");
+  quote.time_msc++;check(!item.test(),"new tick");midChange=true;
+  check(!item.test(),"race during validation");midChange=false;
   item.test();item.update.executionInfo.pairRankInfo.runId++;check(!item.test(),"rank run");
   item.update.executionInfo.pairRankInfo.runId--;item.test();
   item.update.executionInfo.currencyRankInfos[7].mediumShortTermAverageRank++;
   check(!item.test(),"rank value");item.update.executionInfo.currencyRankInfos[7].mediumShortTermAverageRank--;
   item.test();item.update.executionInfo.longMediumGapDirection.waiting=true;check(!item.test(),"rank wait");
   item.update.executionInfo.longMediumGapDirection.waiting=false;item.test();
-  item.sync=false;check(!item.test(),"unsynchronized");item.sync=true;item.test();
-  item.missing=true;check(!item.test(),"partial history");item.missing=false;item.test();
+  item.update.executionInfo.mediumShortGapDirection.lastChangeBeforeGap++;check(!item.test(),"gap history");
+  item.update.executionInfo.mediumShortGapDirection.lastChangeBeforeGap--;item.test();
+  item.update.executionInfo.sourceFileName="prior";check(!item.test(),"rank source");
+  item.update.executionInfo.sourceFileName="file";item.test();
+  sync=false;check(!item.test(),"unsynchronized");sync=true;item.test();
+  missing=true;check(!item.test(),"partial history");missing=false;item.test();
   check(!item.test(false),"unprocessed");item.test();item.update.source=1;check(!item.test(),"fallback");
   item.update.source=0;item.test();item.update.timerMode=false;check(!item.test(),"tester");
   item.update.timerMode=true;item.test();item.update.startBarTime+=60;check(!item.test(),"new bar");
-  item.update.startBarTime-=60;item.test();item.clock++;check(!item.test(),"server time");
-  item.clock--;item.test();item.previous.isAnalysisSucceeded=false;check(!item.test(),"failure");
+  item.update.startBarTime-=60;item.test();clock++;check(!item.test(),"server time");
+  clock--;item.test();item.previous.isAnalysisSucceeded=false;check(!item.test(),"failure");
   return "OK";
  }
 }"""

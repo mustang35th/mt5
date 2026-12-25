@@ -14,7 +14,7 @@ class ElliotStatisticsReuseTests(unittest.TestCase):
         source = panel.ElliotPanelViewTests().panel_source()
         source = source.replace('public static long TerminalInfoInteger(int property) { return 96; }',
                                 'public static int screenDpi=96, tables; public static long TerminalInfoInteger(int property) { return screenDpi; }')
-        source = source.replace('string group = "StatisticsSub";', 'tables++;string group = "StatisticsSub";')
+        source = source.replace('string group = fromColumns.groupName(fromParent);', 'tables++;string group = fromColumns.groupName(fromParent);')
         source += panel.PANEL_SETUP + r'''
     public static string Run() {
         Width=1400;Height=1200;

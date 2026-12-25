@@ -604,6 +604,21 @@ def detail_context_fixture():
     return "struct M5ObservationDetailContext {" + fields + "}\n"
 
 
+def projection_fixture():
+    source = READER.read_text(encoding="utf-8-sig")
+    return "public " + re.search(r"enum M5ObservationReadMode \{[^}]+\}", source)[0] + "\n"
+
+
+def qualify_projection(source):
+    return re.sub(r"\b(observation(?:Detail|Marker|Hourly)Rows)\b", r"M5ObservationReadMode.\1", source)
+
+
+def record_types_fixture():
+    plan = READER.with_name("M5ObservationReadPlan.mqh").read_text(encoding="utf-8-sig")
+    interval = re.search(r"struct M5ObservationReadInterval \{[^}]+\}", plan)[0]
+    return projection_fixture() + "public " + detail_context_fixture() + "public " + interval.replace("datetime ", "public long ") + "\n"
+
+
 def observation_columns():
     source = READER.with_name("M5ObservationColumn.mqh").read_text(encoding="utf-8-sig")
     return {name: int(value) for name, value in re.findall(r"(M5_OBS_COL_\w+)\s*=\s*(\d+)", source)}
@@ -1202,6 +1217,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         query_methods = query_methods.replace("DatabaseBind(", "owner.DatabaseBind(").replace("DatabaseFinalize(", "owner.DatabaseFinalize(")
         records = READER.with_name("M5ObservationRecordReader.mqh").read_text(encoding="utf-8-sig")
         methods = extracted_methods(resolve_observation_columns(source + records + frames), ("loadRecords", "appendRow", "readFrame"))
+        methods = qualify_projection(methods)
         methods = methods.replace("M5ObservationRecordReader.", "").replace("static bool appendRow(", "bool appendRow(")
         methods = methods.replace("M5ObservationFrameReader.", "").replace("static bool readFrame(", "bool readFrame(")
         methods = methods.replace("M5ObservationColumnReader.", "")
@@ -1217,6 +1233,7 @@ public class M5ObservationHistoryRecord {
     public class Frame { public bool hasData; public int timeFrame; }
     public void clear(){for(int i=0;i<7;i++)frames[i]=new Frame{timeFrame=10+i};}
 }
+''' + record_types_fixture() + r'''
 public class AppendFixture {
     int sqlRows;
     public class M5ObservationQuery {
@@ -1238,10 +1255,18 @@ public class AppendFixture {
     int capacity,resizes,order=6;
     bool failAllocation,failTrim;
     const int INVALID_HANDLE=-1;
-    string markerSql="markers",hourlySql="hourly",recordsSql="records";
+    class Cache {public string markerSql="markers",hourlySql="hourly",recordsSql="records";}
+    Cache queryCache=new Cache();
+    M5ObservationDetailContext context=new M5ObservationDetailContext{
+        runId=1,symbol="USDJPY",mode="LIVE",server="server",knownTime=9999,analysisVersion="v",analysisHash="h"
+    };
+    M5ObservationReadInterval interval=new M5ObservationReadInterval{startTime=0,endTime=9000};
     int currentId,remaining;
-    int prepare(string sql,string error){return 0;}
+    string lastSql;
+    int prepare(string sql,string error){lastSql=sql;return 0;}
     bool DatabaseBind(int request,int column,object value){
+        if(value.ToString()!=new[]{"1","USDJPY","LIVE","server","0","9000","9999"}[column])
+            throw new Exception("range bind values");
         if(column!=bindings%7)throw new Exception("range bind order");
         bindings++;return !failBind;
     }
@@ -1257,7 +1282,10 @@ public class AppendFixture {
         remaining=size;
         var query=new M5ObservationQuery{owner=this};
         int before=finalizations;
-        bool ok=loadRecords(query,"USDJPY","LIVE","server",1,1,9999,9999,"v","h",rows,"",markers,0);
+        var projection=M5ObservationReadMode.observationMarkerRows;
+        if(!markers){projection=M5ObservationReadMode.observationDetailRows;}
+        bool ok=loadRecords(query,context,interval,projection,rows,"",0);
+        if(lastSql!=(markers?"markers":"records"))throw new Exception("projection");
         query.close();
         if(finalizations!=before+1||query.getHandle()!=INVALID_HANDLE)throw new Exception("statement lifetime");
         return ok;
@@ -1316,11 +1344,14 @@ public class AppendFixture {
         if(!load(1,false)||capacity!=1||rows[0].id!=1444)throw new Exception("one detail");
         failTrim=true;capacity=0;
         if(load(3))throw new Exception("trim failure");
+        var hourly=new M5ObservationQuery{owner=this};remaining=0;
+        if(!loadRecords(hourly,context,interval,M5ObservationReadMode.observationHourlyRows,rows,"",0) || lastSql!="hourly")
+            throw new Exception("hourly projection");
         failBind=true;
         if(load(0))throw new Exception("bind failure");
         var query=new M5ObservationQuery{owner=this};
         query.attach(0);int before=finalizations;capacity=0;
-        if(!loadRecords(query,"USDJPY","LIVE","server",1,1,9999,9999,"v","h",rows,"",true,0,true))
+        if(!loadRecords(query,context,interval,M5ObservationReadMode.observationHourlyRows,rows,"",0))
             throw new Exception("reuse already bound statement");
         query.close();
         if(finalizations!=before+1)throw new Exception("shared statement lifetime");
@@ -1335,10 +1366,10 @@ public class AppendFixture {
         identity = READER.with_name("M5ObservationIdentity.mqh").read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("loadDetail",)).replace(
             "M5ObservationHistoryRecord records[];", "M5ObservationHistoryRecord[] records;").replace(
-            "detailContext.analysisHash, records,", "detailContext.analysisHash, out records,").replace(
+            "records, error, elapsed)", "out records, error, elapsed)").replace(
             "fromDetail = records[0];", "fromDetail = records[0].copy();").replace(
             "M5ObservationHistoryRecord fromDetail", "ref M5ObservationHistoryRecord fromDetail")
-        methods = methods.replace("M5ObservationQuery query;", "var query=new object();")
+        methods = qualify_projection(methods.replace("M5ObservationQuery query;", "var query=new object();"))
         fixture = r"""
 using System;
 public class M5ObservationHistoryRecord {
@@ -1352,17 +1383,18 @@ public class M5ObservationIdentity {
 }
 public class DetailFixture {
     object database=new object();
-""" + detail_context_fixture() + r"""
+""" + record_types_fixture() + r"""
     M5ObservationDetailContext detailContext=new M5ObservationDetailContext {
         runId=2,knownTime=305,symbol="USDJPY",mode="LIVE",server="server",analysisVersion="v",analysisHash="h"
     };
     M5ObservationHistoryRecord[] rows={new M5ObservationHistoryRecord()};
     int ArraySize(M5ObservationHistoryRecord[] values){return values.Length;}
-    bool loadRecords(object query,string symbol,string mode,string server,long run,long start,long end,long known,
-            string version,string hash,out M5ObservationHistoryRecord[] result,string error,bool markers,ulong elapsed){
+    bool loadRecords(object query,M5ObservationDetailContext ctx,M5ObservationReadInterval interval,
+            M5ObservationReadMode projection,out M5ObservationHistoryRecord[] result,string error,ulong elapsed){
         result=rows;
-        return !markers && start==300 && end==301 && known==305 && run==2 && symbol=="USDJPY"
-            && mode=="LIVE" && server=="server" && version=="v" && hash=="h";
+        return projection==M5ObservationReadMode.observationDetailRows && interval.startTime==300 && interval.endTime==301
+            && ctx.knownTime==305 && ctx.runId==2 && ctx.symbol=="USDJPY" && ctx.mode=="LIVE" && ctx.server=="server"
+            && ctx.analysisVersion=="v" && ctx.analysisHash=="h";
     }
     public string Run(){
         var marker=new M5ObservationHistoryRecord{strength=7,correctionState="ok",correctionTimeFrame=15};
@@ -1385,16 +1417,18 @@ public class DetailFixture {
     def test_query_cache_reuses_only_validated_schema_on_same_connection(self):
         source = READER.read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("prepareQueries", "clearQueryCache", "close"))
-        methods = methods.replace("M5ObservationSqlBuilder.", "this.")
+        cache = READER.with_name("M5ObservationQueryCache.mqh").read_text(encoding="utf-8-sig")
+        operations = extracted_methods(cache.replace("fromVersion) const", "fromVersion)"), ("clear", "matches", "build"))
+        operations = operations.replace("M5ObservationSqlBuilder.", "owner.")
         methods = methods.replace("ZeroMemory(this.detailContext);", "this.detailContext=new M5ObservationDetailContext();")
         methods = methods.replace("ZeroMemory(this.lastResult);", "this.lastResult=new M5ObservationReadResult();")
         methods = methods.replace("delete this.database;", "").replace(
-            "inspectColumns(observationColumns, frameColumns, metricsColumns,",
-            "inspectColumns(ref observationColumns, ref frameColumns, ref metricsColumns,")
+            "inspectColumns(runColumns, observationColumns, frameColumns, metricsColumns,",
+            "inspectColumns(ref runColumns, ref observationColumns, ref frameColumns, ref metricsColumns,")
         fixture = r'''
 using System;
 public class QueryCache {
-    long schema=1,querySchemaVersion;
+    long schema=1;
     struct M5ObservationReadResult { public bool reusedRange; }
     M5ObservationReadResult lastResult;
     object database=new object();
@@ -1406,11 +1440,19 @@ public class QueryCache {
         public void clear(){SNAPSHOT_CLEAR}
     }
     Snapshot snapshot=new Snapshot();
-    string runColumns,columnSignature,runSql,recordsSql,markerSql,hourlySql,symbolSql,insertedRangeSql,lastReadSignature;
+    string lastReadSignature;
+    class Cache {
+        public QueryCache owner;
+        public long querySchemaVersion;
+        public string columnSignature,runSql,recordsSql,markerSql,hourlySql,symbolSql,insertedRangeSql;
+        CACHE_OPERATIONS
+    }
+    Cache queryCache;
+    public QueryCache(){queryCache=new Cache{owner=this};}
     int inspections,builds,symbolBuilds;
     bool valid=true;
     long readVersion(string sql){return schema;}
-    bool inspectColumns(ref string parent,ref string frame,ref string metrics,string error){
+    bool inspectColumns(ref string runColumns,ref string parent,ref string frame,ref string metrics,string error){
         inspections++;runColumns="runs";parent="parent";frame="frame"+schema;metrics="metrics";
         return valid;
     }
@@ -1426,22 +1468,22 @@ public class QueryCache {
     string buildSymbolSql(string rows){symbolBuilds++;return "stamp"+rows;}
     string buildInsertedRangeSql(){builds++;return "range";}
     public string Run(){
-        if(!prepareQueries("")||!prepareQueries("")||inspections!=1||builds!=4||indexChecks!=1||runSql!="metrics")throw new Exception("cache hit");
-        if(symbolBuilds!=1||symbolSql!="stampframe1")throw new Exception("repeated symbol SQL");
+        if(!prepareQueries("")||!prepareQueries("")||inspections!=1||builds!=4||indexChecks!=1||queryCache.runSql!="metrics")throw new Exception("cache hit");
+        if(symbolBuilds!=1||queryCache.symbolSql!="stampframe1")throw new Exception("repeated symbol SQL");
         schema=2;
-        if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||hourlySql!="hourlyframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
+        if(!prepareQueries("")||queryCache.recordsSql!="frame2"||queryCache.markerSql!="markerframe2"||queryCache.hourlySql!="hourlyframe2"||builds!=8||indexChecks!=2||queryCache.runSql!="indexed"||queryCache.columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
-        if(symbolBuilds!=2||symbolSql!="stampframe2")throw new Exception("stale symbol SQL");
+        if(symbolBuilds!=2||queryCache.symbolSql!="stampframe2")throw new Exception("stale symbol SQL");
         detailContext.runId=17;detailContext.symbol="EURUSD";detailContext.server="test";detailContext.mode="LIVE";
         detailContext.knownTime=300;detailContext.analysisVersion="v";detailContext.analysisHash="hash";
         lastResult.reusedRange=true;close();
-        if(symbolSql!="")throw new Exception("retained symbol SQL");
+        if(queryCache.symbolSql!="")throw new Exception("retained symbol SQL");
         if(detailContext.server!=null||detailContext.mode!=null||detailContext.knownTime!=0
             ||detailContext.analysisVersion!=null||detailContext.analysisHash!=null)throw new Exception("stale detail context");
         if(snapshot.symbolRows!=""||snapshot.symbolCheckDisabled||lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
-        if(symbolBuilds!=3||symbolSql!="stampframe2")throw new Exception("reopened symbol SQL");
+        if(symbolBuilds!=3||queryCache.symbolSql!="stampframe2")throw new Exception("reopened symbol SQL");
         schema=3;valid=false;
-        if(prepareQueries("")||symbolSql!=""||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
+        if(prepareQueries("")||queryCache.symbolSql!=""||queryCache.recordsSql!=""||queryCache.markerSql!=""||queryCache.runSql!=""||queryCache.insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");
         valid=true;
         if(!prepareQueries("")||builds!=16)throw new Exception("retry");
@@ -1451,7 +1493,7 @@ public class QueryCache {
     }
 ''' + methods + "\n}"
         snapshot = READER.with_name("M5ObservationSymbolSnapshot.mqh").read_text(encoding="utf-8-sig")
-        fixture = fixture.replace("SNAPSHOT_CLEAR", method(snapshot, "clear"))
+        fixture = fixture.replace("SNAPSHOT_CLEAR", method(snapshot, "clear")).replace("CACHE_OPERATIONS", operations)
         self.assertIn("PASS", run_csharp(fixture, "(New-Object QueryCache).Run()"))
 
     def test_reader_receives_extra_parent_for_explicit_limit_detection(self):

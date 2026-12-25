@@ -111,14 +111,10 @@ public:
         }
 
         ulong currentTick = GetTickCount64();
-        if (!this.canReuseObject(index, currentTick, fromManagedCheck, fromExtraAuditMs)
-                && !this.shouldDeferAudit(true, currentTick)) {
-            if (!this.checkExistingObject(index, false, true)) {
-                this.properties[index].reset();
-                return false;
-            }
+        if (!this.verifyExisting(index, currentTick, fromManagedCheck, fromExtraAuditMs, false)) {
+            this.properties[index].reset();
 
-            this.markObjectReady(index, currentTick);
+            return false;
         }
 
         this.used[index] = true;
@@ -143,22 +139,13 @@ public:
 
         this.used[index] = true;
         ulong currentTick = GetTickCount64();
-        if (this.canReuseObject(index, currentTick, fromManagedCheck, fromExtraAuditMs)) {
+        if (this.verifyExisting(index, currentTick, fromManagedCheck, fromExtraAuditMs, index == count)) {
             this.currentIndex = index;
 
             return true;
         }
 
-        bool periodic = this.stablePanel && this.cacheProperties && this.properties[index].existenceReady;
-        if (this.shouldDeferAudit(periodic, currentTick)) {
-            this.currentIndex = index;
-
-            return true;
-        }
-
-        bool skipLookup = this.canSkipLookup(index == count);
-        if (!this.checkExistingObject(index, skipLookup, periodic)
-                && !this.createObject(index, fromType)) {
+        if (!this.createObject(index, fromType)) {
             return false;
         }
 
@@ -456,6 +443,30 @@ private:
         this.nameIndex.insert(this.names, count);
 
         return count;
+    }
+
+    /**
+     * 固定セルの維持と通常描画で同じ確認期限と時間制限を使う。
+     * 期限内・延期時は確認時刻を延長しない。未確認または欠落時の作成はensureに任せる。
+     */
+    bool verifyExisting(const int fromIndex, const ulong fromTick, const bool fromManagedCheck,
+            const int fromExtraAuditMs, const bool fromNewName) {
+        if (this.canReuseObject(fromIndex, fromTick, fromManagedCheck, fromExtraAuditMs)) {
+            return true;
+        }
+
+        bool periodic = this.stablePanel && this.cacheProperties && this.properties[fromIndex].existenceReady;
+        if (this.shouldDeferAudit(periodic, fromTick)) {
+            return true;
+        }
+
+        if (!this.checkExistingObject(fromIndex, this.canSkipLookup(fromNewName), periodic)) {
+            return false;
+        }
+
+        this.markObjectReady(fromIndex, fromTick);
+
+        return true;
     }
 
     /**

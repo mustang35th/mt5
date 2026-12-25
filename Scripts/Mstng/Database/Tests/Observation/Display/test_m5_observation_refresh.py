@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 from Common.test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods, marker_symbol_fixture, observation_limit_fixture
-from Common.test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
+from Common.test_m5_observation_history_reader import m5_bar_time_fixture, projection_fixture, qualify_projection, resolve_refresh_intervals
 from Timing.test_auxiliary_update_schedule import schedule_class
 from Timing.test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
 from Observation.Display.test_m5_observation_update_timing import with_read_paths
@@ -69,7 +69,7 @@ def record_updater_class():
 def read_data_fixture():
     source = READER.with_name('M5ObservationReadData.mqh').read_text(encoding='utf-8-sig')
     result = ''
-    for name, body in re.findall(r'struct (M5ObservationRead\w+) \{([^}]+)\};', source):
+    for name, body in re.findall(r'struct (M5ObservationRead\w+|M5ObservationDetailContext) \{([^}]+)\};', source):
         fields = re.sub(r'^    (?=(?:long|string|bool|M5ObservationReuseRange) )', '    public ',
                         body.replace('datetime', 'long'), flags=re.M)
         result += 'public struct ' + name + '{' + fields + '}\n'
@@ -87,7 +87,7 @@ def read_plan_fixture():
 
 
 def read_types_fixture():
-    return 'public ' + reuse_range_fixture() + read_data_fixture() + read_plan_fixture()
+    return projection_fixture() + 'public ' + reuse_range_fixture() + read_data_fixture() + read_plan_fixture()
 
 
 def reuse_range_fixture():
@@ -216,9 +216,9 @@ public class Fixture {
         methods = methods.replace('M5ObservationReadSnapshot state = {};', 'var state=new M5ObservationReadSnapshot();')
         methods = methods.replace('ZeroMemory(fromResult);', 'fromResult=new M5ObservationReadResult();')
         methods = methods.replace('M5ObservationReadResult fromResult', 'ref M5ObservationReadResult fromResult')
-        methods = methods.replace('acceptReadResult(fromRequest, state, fromResult)', 'acceptReadResult(fromRequest, state, ref fromResult)')
-        methods = methods.replace('fromRead.runId, fromRead.analysisVersion, fromRead.analysisHash, fromError',
-                                  'out fromRead.runId, out fromRead.analysisVersion, out fromRead.analysisHash, fromError')
+        methods = methods.replace('acceptReadResult(state, fromResult)', 'acceptReadResult(state, ref fromResult)')
+        methods = methods.replace('fromRead.context.runId, fromRead.context.analysisVersion, fromRead.context.analysisHash, fromError',
+                                  'out fromRead.context.runId, out fromRead.context.analysisVersion, out fromRead.context.analysisHash, fromError')
         methods = methods.replace('fromRead.maxId, insertedStart, fromError', 'out fromRead.maxId, out insertedStart, fromError')
         methods = methods.replace('M5ObservationHistoryRecord[] fromRecords', 'List<int> fromRecords')
         methods = methods.replace('ArrayFree(fromRecords);', 'fromRecords.Clear();')
@@ -226,14 +226,15 @@ public class Fixture {
         program = 'using System;using System.Collections.Generic;\n' + read_types_fixture() + r'''
 public class SnapshotReader {
  class M5ObservationReadSnapshot {
-  public long runId,maxId;public string analysisVersion,analysisHash,signature,currentRows="";
+  public M5ObservationDetailContext context;public long maxId;public string signature,currentRows="";
   public bool sameSignature;public M5ObservationReadPlan plan=new M5ObservationReadPlan();
  }
  class Database {public bool isOpen(){return true;}public int getHandle(){return 1;}}
- class Context {public long runId,knownTime;public string symbol,mode,server,analysisVersion,analysisHash;}
  class Snapshot {public int accepted;public void accept(string rows){accepted++;}}
- Database database=new Database();Context detailContext=new Context();Snapshot snapshot=new Snapshot();
- M5ObservationReadResult lastResult;string columnSignature="v",lastReadSignature="",failure,trace;
+ Database database=new Database();M5ObservationDetailContext detailContext;Snapshot snapshot=new Snapshot();
+ class Cache {public string columnSignature="v";}
+ Cache queryCache=new Cache();
+ M5ObservationReadResult lastResult;string lastReadSignature="",failure,trace;
  public ulong runMicroseconds;void resetQueryTiming(){}void ResetLastError(){}ulong GetMicrosecondCount(){return 0;}
  void databaseError(string phase,string error){}void clearQueryCache(){trace+="clear ";}
  bool step(string name){trace+=name+" ";return failure!=name;}
@@ -260,7 +261,8 @@ public class SnapshotReader {
   var rows=new List<int>{99};
   if(readRecords(req,ref result,rows,"")!=ok || trace.Trim()!=expected
      || snapshot.accepted!=before+(ok?1:0) || rows.Count!=(ok && run>0?1:0)
-     || result.resolvedRunId!=(ok?run:0) || (ok && (result.readStartTime!=300 || detailContext.runId!=run)))
+     || result.resolvedRunId!=(ok?run:0) || (ok && (result.readStartTime!=300 || detailContext.runId!=run
+         || detailContext.symbol!=req.symbol || detailContext.knownTime!=req.knownTime)))
    throw new Exception(fail+" "+trace);
  }
  public string Run(){
@@ -496,10 +498,11 @@ public class Reader {
  string lastReadSignature="same";ulong restoreMicroseconds=0;
  public bool hasReusedRange(){return reuse;}
  public long getLastReadStartTime(){return readStart;}
- bool loadRecords(M5ObservationQuery query,string symbol,string mode,string server,long run,long start,long end,long known,
-    string version,string hash,ref M5ObservationHistoryRecord[] rows,string error,bool markers,ulong restore,bool hourly){
+ bool loadRecords(M5ObservationQuery query,M5ObservationDetailContext context,M5ObservationReadInterval interval,
+    M5ObservationReadMode projection,ref M5ObservationHistoryRecord[] rows,string error,ulong restore){
+  if(projection==M5ObservationReadMode.observationDetailRows)throw new Exception("unexpected detail query");
   query.close();queries++;
-  var part=Array.FindAll(data,row=>row.barTime>=start && row.barTime<end && row.barTime<=known);
+  var part=Array.FindAll(data,row=>row.barTime>=interval.startTime && row.barTime<interval.endTime && row.barTime<=context.knownTime);
   int at=rows.Length;Array.Resize(ref rows,at+part.Length);part.CopyTo(rows,at);fetched+=part.Length;
   return true;
  }
@@ -524,7 +527,8 @@ public class Reader {
   if(data!=null){
    long runId=selected;
    var plan=new M5ObservationReadPlan();
-   string analysisVersion="",analysisHash="",fromError=error;
+   var context=new M5ObservationDetailContext{runId=runId,knownTime=fromRequest.knownTime};
+   string fromError=error;
    string signature=profileChanged?"changed":"same";
    rows=new M5ObservationHistoryRecord[0];
    bool sameSignature=signature==this.lastReadSignature;
@@ -1150,6 +1154,7 @@ public class Fixture {
         # Use the production transaction's split logic, substituting only the row source.
         select = method(READER.read_text(encoding='utf-8-sig'), 'loadPlannedRanges').replace('fromRead.', '')
         split = select[select.index('if (plan.canReuseRange('):select.index('this.sqlMicroseconds =')]
+        split = qualify_projection(split.replace("context.runId", "runId"))
         split = split.replace("bool success = true;", "").replace("fromResult.symbolUnchanged", "result.symbolUnchanged")
         snapshot = READER.with_name("M5ObservationSymbolSnapshot.mqh").read_text(encoding="utf-8-sig")
         fixture = fixture.replace("SNAPSHOT_MATCH", method(snapshot, "matches"))
@@ -1158,7 +1163,7 @@ public class Fixture {
         fixture = fixture.replace("QUERY_METHODS", "public void attach(int fromRequest){" + method(query, "attach")
                                   + "} public void close(){" + method(query, "close") + "}")
         split = split.replace("M5ObservationQuery query;", "var query=new M5ObservationQuery{owner=this};")
-        split = split.replace("this.snapshot.openSymbolRows(query, this.database.getHandle(), this.symbolSql,", "this.openSymbolRows(query,")
+        split = split.replace("this.snapshot.openSymbolRows(query, this.database.getHandle(), this.queryCache.symbolSql,", "this.openSymbolRows(query,")
         split = split.replace("fromRequest, runId, currentRows)", "fromRequest, runId, out currentRows)")
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)

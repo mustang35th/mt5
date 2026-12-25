@@ -20,6 +20,26 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
+ * 通貨ペア順位の検索時点の候補。年別DBを切り替えても取得元とRunを対応付ける。
+ */
+struct CurrencyStrengthRankCandidate {
+    /** 完全一致条件を適用した後の検索結果。 */
+    ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS status;
+
+    /** 集計元のプロファイル。 */
+    string sourceMode;
+
+    /** 検索に使用した年別DBのファイル名。 */
+    string sourceFileName;
+
+    /** 採用時に再接続する年。 */
+    int year;
+
+    /** 検索した通貨ペアの順位。 */
+    CurrencyStrengthPairRankInfo pairRankInfo;
+};
+
+/**
  * EAとインジケータで共有する実行時通貨強弱情報を取得する。
  *
  * 年別データベース接続と同一M5バーの検索結果を保持し、呼び出し元へ
@@ -319,39 +339,10 @@ private:
         const string fromQuoteCurrency,
         CurrencyStrengthExecutionInfo &fromInfo
     ) {
-        bool useTesterProfile = this.usesTesterDatabaseProfile(
-            fromRuntimeTester
-        );
-        string sourceMode = CurrencyStrengthCalculationProfile::getSourceMode(
-            useTesterProfile
-        );
-        CurrencyStrengthPairRankInfo pairRankInfo;
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus =
-            this.queryService.findLatestPairRanksAtOrBefore(
-                fromTargetM5BarTime,
-                fromInfo.calculationVersion,
-                sourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                pairRankInfo
-            );
-
-        string sourceFileName = this.queryService.getActiveFileName();
-        fromInfo.sourceMode = sourceMode;
-        this.applyQueryResult(queryStatus, pairRankInfo, fromInfo);
-
-        if (fromInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND) {
-            CurrencyStrengthRankInfo currencyRanks[];
-
-            if (!this.loadCurrencyRanks(pairRankInfo.runId, currencyRanks)) {
-                ArrayResize(currencyRanks, 0);
-            }
-
-            this.copyCurrencyRanks(currencyRanks, fromInfo);
-            fromInfo.sourceFileName = sourceFileName;
-        }
+        CurrencyStrengthRankCandidate candidate;
+        this.queryCandidate(this.usesTesterDatabaseProfile(fromRuntimeTester), fromTargetM5BarTime,
+            fromSourceServer, fromSourceLogin, fromBaseCurrency, fromQuoteCurrency, fromInfo, candidate);
+        this.applyCandidate(candidate, fromInfo, __FUNCTION__);
     }
 
     /**
@@ -375,94 +366,104 @@ private:
         const string fromQuoteCurrency,
         CurrencyStrengthExecutionInfo &fromInfo
     ) {
-        string liveSourceMode = CurrencyStrengthCalculationProfile::getSourceMode(
-            false
-        );
-        CurrencyStrengthPairRankInfo liveInfo;
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS liveStatus =
-            this.queryService.findLatestPairRanksAtOrBefore(
-                fromTargetM5BarTime,
-                fromInfo.calculationVersion,
-                liveSourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                liveInfo
-            );
-        string liveFileName = this.queryService.getActiveFileName();
-        int liveYear = this.queryService.getActiveYear();
-        liveStatus = this.applyExactMode(liveStatus, liveInfo, fromInfo);
-
-        string testerSourceMode =
-            CurrencyStrengthCalculationProfile::getSourceMode(true);
-        CurrencyStrengthPairRankInfo testerInfo;
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS testerStatus =
-            this.queryService.findLatestPairRanksAtOrBefore(
-                fromTargetM5BarTime,
-                fromInfo.calculationVersion,
-                testerSourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                testerInfo
-            );
-        testerStatus = this.applyExactMode(testerStatus, testerInfo, fromInfo);
-
-        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR
-                || testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
-            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
-            fromInfo.sourceMode = "LIVE>TESTER";
-
-            return;
-        }
-
-        bool liveFound = liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        bool testerFound = testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        if (liveFound || testerFound) {
-            // 同時刻はLIVE優先。両方を照合してから採用したRunの8通貨だけを読む。
-            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
-            if (testerFound && (!liveFound || testerInfo.m5BarTime > liveInfo.m5BarTime)) {
-                fromInfo.sourceMode = testerSourceMode;
-                fromInfo.sourceFileName = this.queryService.getActiveFileName();
-                fromInfo.pairRankInfo = testerInfo;
-            } else {
-                fromInfo.sourceMode = liveSourceMode;
-                fromInfo.sourceFileName = liveFileName;
-                fromInfo.pairRankInfo = liveInfo;
-                if (this.queryService.getActiveFileName() != liveFileName
-                        && !this.queryService.selectRankSource(liveYear, liveFileName)) {
-                    this.logger.error(__FUNCTION__, "failed to reopen selected LIVE rank database.");
-                    fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
-
-                    return;
-                }
-            }
-
-            CurrencyStrengthRankInfo ranks[];
-            if (!this.loadCurrencyRanks(fromInfo.pairRankInfo.runId, ranks)) {
-                ArrayResize(ranks, 0);
-            }
-
-            this.copyCurrencyRanks(ranks, fromInfo);
-
-            return;
-        }
+        CurrencyStrengthRankCandidate live;
+        CurrencyStrengthRankCandidate tester;
+        this.queryCandidate(false, fromTargetM5BarTime, fromSourceServer, fromSourceLogin,
+            fromBaseCurrency, fromQuoteCurrency, fromInfo, live);
+        this.queryCandidate(true, fromTargetM5BarTime, fromSourceServer, fromSourceLogin,
+            fromBaseCurrency, fromQuoteCurrency, fromInfo, tester);
 
         fromInfo.sourceMode = "LIVE>TESTER";
+        if (live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR
+                || tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
 
-        if (liveStatus
-                == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND
-                && testerStatus
-                    == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND) {
-            fromInfo.status =
-                CURRENCY_STRENGTH_EXECUTION_STATUS_DATABASE_NOT_FOUND;
+            return;
+        }
+
+        bool liveFound = live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        bool testerFound = tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        if (testerFound && (!liveFound || tester.pairRankInfo.m5BarTime > live.pairRankInfo.m5BarTime)) {
+            this.applyCandidate(tester, fromInfo, __FUNCTION__);
+
+            return;
+        }
+
+        if (liveFound) {
+            this.applyCandidate(live, fromInfo, __FUNCTION__);
+
+            return;
+        }
+
+        if (live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND
+                && tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND) {
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_DATABASE_NOT_FOUND;
 
             return;
         }
 
         fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_RECORD_NOT_FOUND;
+    }
+
+    /**
+     * 取得元と時刻を確定して候補に保持する。全通貨の順位取得は採用後に行う。
+     */
+    void queryCandidate(const bool fromTester, const datetime fromTargetM5BarTime,
+            const string fromSourceServer, const long fromSourceLogin, const string fromBaseCurrency,
+            const string fromQuoteCurrency, CurrencyStrengthExecutionInfo &fromInfo,
+            CurrencyStrengthRankCandidate &fromCandidate) {
+        fromCandidate.sourceMode = CurrencyStrengthCalculationProfile::getSourceMode(fromTester);
+        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS status = this.queryService.findLatestPairRanksAtOrBefore(
+            fromTargetM5BarTime, fromInfo.calculationVersion, fromCandidate.sourceMode, fromSourceServer,
+            fromSourceLogin, fromBaseCurrency, fromQuoteCurrency, fromCandidate.pairRankInfo);
+
+        fromCandidate.sourceFileName = this.queryService.getActiveFileName();
+        fromCandidate.year = this.queryService.getActiveYear();
+        fromCandidate.status = this.applyExactMode(status, fromCandidate.pairRankInfo, fromInfo);
+    }
+
+    /**
+     * 単一・併用の両方で採用結果を反映し、採用元のDBからだけ全通貨順位を取得する。
+     * 全通貨順位が取得できない場合も、取得済みのペア順位は保持する。
+     */
+    void applyCandidate(const CurrencyStrengthRankCandidate &fromCandidate, CurrencyStrengthExecutionInfo &fromInfo,
+            const string fromMethod) {
+        fromInfo.sourceMode = fromCandidate.sourceMode;
+        if (fromCandidate.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND) {
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_DATABASE_NOT_FOUND;
+
+            return;
+        }
+
+        if (fromCandidate.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND) {
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_RECORD_NOT_FOUND;
+
+            return;
+        }
+
+        if (fromCandidate.status != CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
+
+            return;
+        }
+
+        fromInfo.sourceFileName = fromCandidate.sourceFileName;
+        fromInfo.pairRankInfo = fromCandidate.pairRankInfo;
+        if (this.queryService.getActiveFileName() != fromCandidate.sourceFileName
+                && !this.queryService.selectRankSource(fromCandidate.year, fromCandidate.sourceFileName)) {
+            this.logger.error(fromMethod, "failed to reopen selected LIVE rank database.");
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
+
+            return;
+        }
+
+        fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
+        CurrencyStrengthRankInfo ranks[];
+        if (!this.loadCurrencyRanks(fromInfo.pairRankInfo.runId, ranks)) {
+            ArrayResize(ranks, 0);
+        }
+
+        this.copyCurrencyRanks(ranks, fromInfo);
     }
 
     /**
@@ -573,46 +574,6 @@ private:
                 fromInfo.currencyRankInfos[i].reset();
             }
         }
-    }
-
-    /**
-     * DAO検索結果を実行時情報へ反映する。
-     *
-     * @param fromQueryStatus DAO検索結果。
-     * @param fromPairRankInfo 取得した通貨ペア順位。
-     * @param fromInfo 反映先の実行時情報。
-     */
-    void applyQueryResult(
-        const ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS fromQueryStatus,
-        CurrencyStrengthPairRankInfo &fromPairRankInfo,
-        CurrencyStrengthExecutionInfo &fromInfo
-    ) {
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus =
-            this.applyExactMode(fromQueryStatus, fromPairRankInfo, fromInfo);
-
-        if (queryStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
-            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
-            fromInfo.pairRankInfo = fromPairRankInfo;
-
-            return;
-        }
-
-        if (queryStatus
-                == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND) {
-            fromInfo.status =
-                CURRENCY_STRENGTH_EXECUTION_STATUS_DATABASE_NOT_FOUND;
-
-            return;
-        }
-
-        if (queryStatus
-                == CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND) {
-            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_RECORD_NOT_FOUND;
-
-            return;
-        }
-
-        fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
     }
 
     /**

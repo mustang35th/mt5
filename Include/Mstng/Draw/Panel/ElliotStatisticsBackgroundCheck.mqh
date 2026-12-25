@@ -35,27 +35,25 @@ public:
         }
 
         this.auditStep = 0;
-        string groups[] = {"StatisticsMain", "StatisticsSub"};
         for (int i = 0; i < 2; i++) {
-            string group = groups[i];
-            if (DrawSyncTiming::findObject(fromChartId, fromPrefix + group + "Header0") < 0) {
+            string group = fromPrefix + fromColumns.groupName(i == 0);
+            if (DrawSyncTiming::findObject(fromChartId, fromColumns.headerName(group, 0)) < 0) {
                 continue;
             }
 
-            int rowCount = 3 + i;
-            for (int j = 0; j < 6; j++) {
+            int rowCount = fromColumns.rowCount(i == 0);
+            for (int j = 0; j < statisticsColumns; j++) {
                 if (!fromColumns.isColumnVisible(j)) {
                     continue;
                 }
 
-                string header = fromPrefix + group + "Header" + IntegerToString(j) + "Background";
+                string header = fromColumns.backgroundName(fromColumns.headerName(group, j));
                 if (DrawSyncTiming::findObject(fromChartId, header) < 0) {
                     return true;
                 }
 
                 for (int k = 0; k < rowCount; k++) {
-                    string cell = fromPrefix + group + "Row" + IntegerToString(k)
-                        + "Cell" + IntegerToString(j) + "Background";
+                    string cell = fromColumns.backgroundName(fromColumns.cellName(group, k, j));
                     if (DrawSyncTiming::findObject(fromChartId, cell) < 0) {
                         return true;
                     }
@@ -89,22 +87,25 @@ private:
         }
 
         ulong now = GetTickCount64();
-        while (this.auditStep < 11) {
+        // 各表の先頭ラベル、見出し背景、行背景を順に確認する。
+        int parentEnd = fromColumns.rowCount(true) + 2;
+        int total = parentEnd + fromColumns.rowCount(false) + 2;
+        while (this.auditStep < total) {
             if (!this.auditBudget.allow(now)) {
                 return false;
             }
 
-            string group = fromPrefix + "StatisticsMain";
+            bool parent = this.auditStep < parentEnd;
+            string group = fromPrefix + fromColumns.groupName(parent);
             int part = this.auditStep;
-            int end = 5;
-            if (this.auditStep >= 5) {
-                group = fromPrefix + "StatisticsSub";
-                part -= 5;
-                end = 11;
+            int end = parentEnd;
+            if (!parent) {
+                part -= parentEnd;
+                end = total;
             }
 
             if (part == 0) {
-                if (DrawAuditBudget::find(fromChartId, group + "Header0", true) < 0) {
+                if (DrawAuditBudget::find(fromChartId, fromColumns.headerName(group, 0), true) < 0) {
                     this.auditStep = end;
                 } else {
                     this.auditStep++;
@@ -112,12 +113,14 @@ private:
                 continue;
             }
 
-            string name = group + "Header" + IntegerToString(column) + "Background";
-            if (part >= 2) {
-                name = group + "Row" + IntegerToString(part - 2) + "Cell" + IntegerToString(column) + "Background";
+            string key;
+            if (part == 1) {
+                key = fromColumns.headerName(group, column);
+            } else {
+                key = fromColumns.cellName(group, part - 2, column);
             }
 
-            if (DrawAuditBudget::find(fromChartId, name, true) < 0) {
+            if (DrawAuditBudget::find(fromChartId, fromColumns.backgroundName(key), true) < 0) {
                 this.advanceColumn();
 
                 return true;
@@ -135,7 +138,7 @@ private:
      * 確認した列の次に進め、親波の先頭から巡回する。
      */
     void advanceColumn() {
-        this.auditColumn = (this.auditColumn + 1) % 6;
+        this.auditColumn = (this.auditColumn + 1) % statisticsColumns;
         this.auditStep = 0;
     }
 };

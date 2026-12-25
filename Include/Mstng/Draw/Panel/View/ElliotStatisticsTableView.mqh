@@ -41,31 +41,25 @@ public:
     void draw(ElliotPanelElements &fromElements, const ElliotStatisticsTableLayout &fromColumns,
             ElliotWaveStatistics &fromStatistics, const bool fromParent, const int fromParentNumber,
             const int fromLeft, const int fromTop, const bool fromChanged) {
-        string group = "StatisticsSub";
+        string group = fromColumns.groupName(fromParent);
         if (fromParent) {
-            group = "StatisticsMain";
             this.objectCount = 0;
         }
 
         string waves[] = {"i", "iii", "v", "CHANGED"};
-        int count = 4;
         if (fromParent) {
             waves[0] = "1";
             waves[1] = "3";
             waves[2] = "5";
-            count = 3;
         }
 
         this.drawHeader(fromElements, fromColumns, group, fromLeft, fromTop);
+        int count = fromColumns.rowCount(fromParent);
         for (int i = 0; i < count; i++) {
-            int offset = i * 6;
-            if (!fromParent) {
-                offset += 18;
-            }
-
+            int offset = fromColumns.rowOffset(fromParent, i);
             if (fromChanged) {
                 this.rowValues[offset] = fromStatistics.getTooltip(fromParent, fromParentNumber, waves[i]);
-                for (int k = 1; k < 6; k++) {
+                for (int k = 1; k < statisticsColumns; k++) {
                     this.rowValues[offset + k] = fromStatistics.getCell(fromParent, fromParentNumber, waves[i], k - 1);
                 }
             }
@@ -76,13 +70,13 @@ public:
 
 private:
     /** 親3行と副次4行の各行に説明と5つの集計値を保持する。 */
-    string rowValues[42];
+    string rowValues[statisticsValues];
 
     /** 見出し2行とデータ7行の各6列に背景・文字、中央値の追加文字2件。 */
-    string objectNames[110];
+    string objectNames[statisticsObjects];
 
     /** 背景は統計表の専用巡回で確認する。 */
-    bool backgrounds[110];
+    bool backgrounds[statisticsObjects];
 
     /** 親・副次両表の要素数。容量を超えた描画は再利用しない。 */
     int objectCount;
@@ -109,7 +103,7 @@ private:
         string labels[] = {"波動", "件数", "中央値", "平均", "P75", "P90"};
 
         // 隣接セルの境界を1px重ね、外枠・縦罫線・横罫線の太さを揃える。
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < statisticsColumns; i++) {
             if (!fromColumns.isColumnVisible(i)) {
                 continue;
             }
@@ -125,10 +119,11 @@ private:
                 tooltip = "P90：集計した値幅の90％がこの値以下になる境目。波動が終了する確率ではありません。";
             }
 
-            string key = fromGroup + "Header" + IntegerToString(i);
+            string key = fromColumns.headerName(fromGroup, i);
             string name = fromElements.objectPrefix + key;
-            this.remember(name + "Background", true);
-            fromElements.drawBackground(key + "Background",
+            string backgroundKey = fromColumns.backgroundName(key);
+            this.remember(fromElements.objectPrefix + backgroundKey, true);
+            fromElements.drawBackground(backgroundKey,
                 left, fromTop, width + 1, 37, C'45,53,66', 31, tooltip);
             int textTop = fromTop + 11;
             if (i == 2) {
@@ -156,7 +151,7 @@ private:
                 + " pips\n" + tooltip;
         }
 
-        for (int j = 0; j < 6; j++) {
+        for (int j = 0; j < statisticsColumns; j++) {
             if (!fromColumns.isColumnVisible(j)) {
                 continue;
             }
@@ -170,7 +165,7 @@ private:
 
             int left = fromLeft + fromColumns.left(j);
             int width = fromColumns.width(j);
-            string key = fromGroup + "Row" + IntegerToString(fromRow) + "Cell" + IntegerToString(j);
+            string key = fromColumns.cellName(fromGroup, fromRow, j);
             int top = fromTop + 36 + fromRow * 20;
             color background = C'29,36,47';
             if (fromRow % 2 == 1) {
@@ -178,9 +173,10 @@ private:
             }
 
             string name = fromElements.objectPrefix + key;
-            this.remember(name + "Background", true);
+            string backgroundKey = fromColumns.backgroundName(key);
+            this.remember(fromElements.objectPrefix + backgroundKey, true);
             this.remember(name, false);
-            fromElements.drawBackground(key + "Background", left, top, width + 1, 21, background, 31, tooltip);
+            fromElements.drawBackground(backgroundKey, left, top, width + 1, 21, background, 31, tooltip);
             int alignment = 2;
             if (j == 0) {
                 alignment = 0;

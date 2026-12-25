@@ -7,6 +7,16 @@
 #ifndef MSTNG_ELLIOT_STATISTICS_TABLE_LAYOUT_MQH
 #define MSTNG_ELLIOT_STATISTICS_TABLE_LAYOUT_MQH
 
+/** 親波・副次波の表と背景確認に共通の配列サイズ。 */
+enum ENUM_ELLIOT_STATISTICS_SIZE {
+    statisticsColumns = 6,
+    statisticsParentRows = 3,
+    statisticsSubRows = 4,
+    statisticsEdges = statisticsColumns + 1,
+    statisticsValues = (statisticsParentRows + statisticsSubRows) * statisticsColumns,
+    statisticsObjects = (statisticsValues + 2 * statisticsColumns) * 2 + 2
+};
+
 /**
  * 親波・副次波の統計表で列の境界を共有し、幅ゼロの列を描画・背景確認から外す。
  */
@@ -25,9 +35,64 @@ public:
             positions[5] = 76;
         }
 
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < statisticsEdges; i++) {
             this.edges[i] = fromWidth * positions[i] / 100;
         }
+    }
+
+    /**
+     * 表示対象の波動数を返す。
+     */
+    int rowCount(const bool fromParent) const {
+        if (fromParent) {
+            return statisticsParentRows;
+        }
+
+        return statisticsSubRows;
+    }
+
+    /**
+     * 親波に続けて副次波を格納したときの行の先頭位置を返す。
+     */
+    int rowOffset(const bool fromParent, const int fromRow) const {
+        int row = fromRow;
+        if (!fromParent) {
+            row += statisticsParentRows;
+        }
+
+        return row * statisticsColumns;
+    }
+
+    /**
+     * パネルの接頭辞を除いた表名を返す。
+     */
+    string groupName(const bool fromParent) const {
+        if (fromParent) {
+            return "StatisticsMain";
+        }
+
+        return "StatisticsSub";
+    }
+
+    /**
+     * 描画と欠落確認で同じ見出し名を使う。
+     */
+    string headerName(const string fromGroup, const int fromColumn) const {
+        return fromGroup + "Header" + IntegerToString(fromColumn);
+    }
+
+    /**
+     * 描画と欠落確認で同じセル名を使う。
+     */
+    string cellName(const string fromGroup, const int fromRow, const int fromColumn) const {
+        return fromGroup + "Row" + IntegerToString(fromRow) + "Cell" + IntegerToString(fromColumn);
+    }
+
+    /**
+     * 見出しまたはセルに対応する背景名を返す。
+     */
+    string backgroundName(const string fromName) const {
+        return fromName + "Background";
     }
 
     /**
@@ -53,7 +118,7 @@ public:
 
 private:
     /** 波動・件数・中央値・平均・P75・P90の左端と表の右端。 */
-    int edges[7];
+    int edges[statisticsEdges];
 };
 
 #endif // MSTNG_ELLIOT_STATISTICS_TABLE_LAYOUT_MQH
