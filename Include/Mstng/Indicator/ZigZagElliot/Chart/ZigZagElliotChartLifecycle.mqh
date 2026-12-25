@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Info\DrawLabelCheckSchedule.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\JapanTimeAxisView.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisExecutor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
@@ -207,6 +208,7 @@ private:
         DrawLabelCheckSchedule::setDeleteEvents(fromEnabled);
         DrawObjectAuditSchedule::setDeleteEvents(fromEnabled);
         DrawObjectCheckSchedule::setDeleteEvents(fromEnabled);
+        JapanTimeAxisView::setDeleteEvents(fromEnabled);
     }
 
     /**

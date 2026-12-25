@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ZIGZAG_LINE_CACHE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
@@ -61,7 +62,7 @@ struct DrawZigZagLineValue {
 
 /**
  * ZigZag線の順序と反映値を保持し、変更されたプロパティだけを更新する。
- * 線の追加・削除・消失時は、最初に構成が変わった位置以降を作り直して重なり順を守る。
+ * 中間の連続削除では後続の順序を維持し、追加・並べ替え・消失時は変更位置以降を作り直す。
  */
 class DrawZigZagLineCache {
 public:
@@ -146,7 +147,7 @@ public:
     }
 
     /**
-     * 構成が同じ先頭の線を再利用し、構成変更以降だけ描画順に再作成する。
+     * 構成が同じ先頭の線と、中間削除後も順序を保てる後続の線を再利用する。
      * 反映失敗時は未反映状態を保持し、次回の描画で復旧する。
      */
     bool apply(const bool fromDeferCheck = false) {
@@ -167,18 +168,26 @@ public:
             retainedCount++;
         }
 
+        // 途中の連続した線だけが減った場合は、後続の主波・上位足の線も差分更新する。
+        int removed = oldCount - count;
+        if (removed > 0 && retainedCount > 0 && retainedCount < count
+                && this.matchesSuffix(retainedCount, count, removed)) {
+            if (!this.deleteRange(retainedCount, retainedCount + removed)
+                    || !ArrayRemove(this.applied, retainedCount, removed)) {
+                return false;
+            }
+
+            oldCount = count;
+            retainedCount = count;
+        }
+
         // 定期照合だけを待機時に回す。構成変更と設定失敗の復旧は保留しない。
         if (!fromDeferCheck) {
             retainedCount = this.checks.audit(this.applied, retainedCount);
         }
 
-        for (int i = oldCount - 1; i >= retainedCount; i--) {
-            if (!DrawSyncTiming::command(ObjectDelete(0, this.applied[i].name)) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
-                return false;
-            }
-
-            // 後続の削除・配列確保に失敗しても、削除済みの線を再利用しない。
-            this.applied[i].valid = false;
+        if (retainedCount < oldCount && !this.deleteRange(retainedCount, oldCount)) {
+            return false;
         }
 
         if (oldCount != count && ArrayResize(this.applied, count) != count) {
@@ -205,6 +214,13 @@ public:
             if (!this.create(this.requested[i])) {
                 this.applied[i].valid = false;
                 succeeded = false;
+                continue;
+            }
+
+            // 初回や末尾追加と、既存の描画範囲を作り直した本数を分ける。
+            DrawWorkload::recordCheck(zigZagCreates);
+            if (i < oldCount) {
+                DrawWorkload::recordCheck(zigZagRebuilds);
             }
         }
 
@@ -254,6 +270,37 @@ private:
 
     /** 今回の要求配列の準備に失敗した場合true。 */
     bool requestFailed;
+
+    /**
+     * 中間の削除候補を除いた後続の線がすべて有効で、名前と描画順が要求に一致する場合true。
+     */
+    bool matchesSuffix(const int fromStart, const int fromCount, const int fromRemoved) {
+        for (int i = fromStart; i < fromCount; i++) {
+            int previous = i + fromRemoved;
+            if (!this.applied[previous].valid || this.applied[previous].name != this.requested[i].name) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 終端を含まない範囲を後ろから削除し、途中で削除や配列更新に失敗しても削除済みの線を再利用しない。
+     */
+    bool deleteRange(const int fromStart, const int fromEnd) {
+        for (int i = fromEnd - 1; i >= fromStart; i--) {
+            if (DrawSyncTiming::command(ObjectDelete(0, this.applied[i].name))) {
+                DrawWorkload::recordCheck(zigZagDeletes);
+            } else if (DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
+                return false;
+            }
+
+            this.applied[i].valid = false;
+        }
+
+        return true;
+    }
 
     /**
      * 名前と順序を確認済みの線で、端点・色・幅がすべて同じか判定する。

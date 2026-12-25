@@ -65,6 +65,13 @@ public:
     }
 
     /**
+     * 日本時間軸の削除通知を次回の更新へ反映する。
+     */
+    void noticeAxisDeletion(const string fromName) {
+        this.timeAxis.noticeAxisDeletion(fromName);
+    }
+
+    /**
      * 横方向の表示範囲が変わったときにEMA200ラベルを再配置する。
      */
     void refreshEmaLabels() {

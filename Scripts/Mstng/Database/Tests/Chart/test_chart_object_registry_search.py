@@ -137,14 +137,32 @@ public class Fixture : MqlApi {
    registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
    for(int i=0;i<4;i++){registry.ensure("Event"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
    registry.finish();Finds.Clear();
+   DrawChartObjectRegistry.markerRecentChecks=DrawChartObjectRegistry.markerHistoryChecks=0;
+   DrawChartObjectRegistry.markerMissing=0;
    for(int step=1;step<=18;step++){
     DrawChartObjectRegistry.registryTick+=10000;
     registry.refreshPrioritizedObjects(0);
    }
-   Check(Finds.Count==(subscribed?16:42),"fallback sweep count "+Finds.Count);
+   Check(Finds.Count==(subscribed?14:42),"fallback sweep count "+Finds.Count);
+   Check(DrawChartObjectRegistry.markerRecentChecks==(subscribed?12:36)
+       && DrawChartObjectRegistry.markerHistoryChecks==(subscribed?2:6),"recent/history checks");
    Finds.Clear();ObjectDelete(0,"Event2");DrawChartObjectRegistry.registryTick+=90000;
    Check(registry.refreshPrioritizedObjects(0),"missed deletion event recovered");Finds.Clear();
+   Check(DrawChartObjectRegistry.markerMissing==1,"one fallback recovery");
   }
+  var sweep=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
+  sweep.reset();
+  Check(sweep.begin(2,11000,true,true,0),"start full sweep");
+  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())
+    Check(!sweep.isDue(index,11000,1000,index==0,true),"fresh");
+  Check(!sweep.begin(2,30999,true,true,0),"skip the entire scan until earliest deadline");
+  Check(sweep.begin(2,31000,true,true,0),"resume at earliest deadline");
+  Check(sweep.begin(2,100,true,true,0),"rewind");
+  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,100,100,false,true);
+  sweep.invalidateDeadline();
+  Check(sweep.begin(2,31000,true,true,0,false),"priority change cancels wait");
+  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,31000,31000,false,true);
+  Check(sweep.begin(2,35000,true,true,0),"partial sweep must not cache a deadline");
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
 
   // Each chart skips a different second, without blocking a delayed or rewound timer.

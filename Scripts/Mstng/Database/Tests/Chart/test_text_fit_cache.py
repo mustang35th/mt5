@@ -84,6 +84,9 @@ public class Fixture : MqlApi {
   cache.clear();cache.fitText("WWWW",40,"MS Gothic",10);
   previous=calls;cache.fitText("WWWW",39,"MS Gothic",10);Check(calls==previous,"new clipping width reuses candidate widths");
   TextSetFont("Arial",-300);previous=calls;
+  int selections=fontCalls;
+  for(int i=0;i<100;i++)Check(cache.fitText("WWWW",40,"MS Gothic",10,true)=="WW…","cached panel clip");
+  Check(calls==previous && fontCalls==selections && font=="Arial" && size==-300,"panel hits avoid font changes");
   cache.fitText("WWWW",40,"MS Gothic",10);Check(calls==previous && font=="MS Gothic" && size==-100,"cache hit still restores font selection");
   screenDpi=144;string changed=Legacy("WWWW",40,"MS Gothic",10);previous=calls;
   Check(cache.fitText("WWWW",40,"MS Gothic",10)==changed && calls>previous,"DPI invalidates prior results");
@@ -106,7 +109,9 @@ public class Fixture : MqlApi {
  public static string Run(){
   var cache=new DrawTextFitCache();cache.fitText("WWWW",40,"MS Gothic",10);
   failFont=true;Check(cache.fitText("WWWW",40,"MS Gothic",10)==Legacy("WWWW",40,"MS Gothic",10),"font failure bypasses cached fit");
+  Check(cache.fitText("WWWW",41,"MS Gothic",10,true)==Legacy("WWWW",41,"MS Gothic",10),"panel miss fallback");
   failFont=false;Check(cache.fitText("WWWW",40,"MS Gothic",10)=="WW…","font recovery");
+  Check(cache.fitText("WWWW",41,"MS Gothic",10,true)=="WW…","retry panel miss");
   cache.clear();failText="WWWW";
   Check(cache.fitText("WWWW",40,"MS Gothic",10)==Legacy("WWWW",40,"MS Gothic",10) && cache.entries.Length==0,"failed original measurement not cached");
   failText=null;Check(cache.fitText("WWWW",40,"MS Gothic",10)=="WW…","original measurement retried");

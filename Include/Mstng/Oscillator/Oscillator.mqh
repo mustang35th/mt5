@@ -339,7 +339,7 @@ public:
 
         OscillatorHistory history;
         int availableBars = history.capture(this.marketContext, fromRates);
-        if (!this.updateRequiredIndicators(oscillatorHandlePool, availableBars)) {
+        if (!this.updateRequiredIndicators(oscillatorHandlePool, availableBars, fromRates)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;
@@ -492,7 +492,9 @@ public:
             return false;
         }
 
-        return this.setEma200(fromOscillatorHandlePool);
+        MqlRates empty[];
+
+        return this.setEma200(fromOscillatorHandlePool, -1, empty);
     }
 
     /**
@@ -828,12 +830,13 @@ private:
     /**
      * 通常分析の必須指標を順に更新し、最初の失敗で後続の取得を打ち切る。
      */
-    bool updateRequiredIndicators(OscillatorHandlePool *fromOscillatorHandlePool, const int fromAvailableBars) {
+    bool updateRequiredIndicators(OscillatorHandlePool *fromOscillatorHandlePool, const int fromAvailableBars,
+            const MqlRates &fromRates[]) {
         return this.setStochasticShort(fromOscillatorHandlePool, fromAvailableBars)
             && this.setStochasticMiddle(fromOscillatorHandlePool, fromAvailableBars)
             && this.setStochasticLong(fromOscillatorHandlePool, fromAvailableBars)
             && this.setGmma(fromOscillatorHandlePool, fromAvailableBars)
-            && this.setEma200(fromOscillatorHandlePool, fromAvailableBars)
+            && this.setEma200(fromOscillatorHandlePool, fromAvailableBars, fromRates)
             && this.setAtr14(fromOscillatorHandlePool);
     }
 
@@ -918,9 +921,12 @@ private:
      * MN1はEMA200を算出せず、未判定値のまま成功とする。
      *
      * @param oscillatorHandlePool オシレーターハンドルプール。
+     * @param fromAvailableBars 同一分析の履歴本数。単独更新時は-1。
+     * @param fromRates 同一分析のOHLC。単独更新時は空配列。
      * @return 設定できた場合は true。
      */
-    bool setEma200(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars = -1) {
+    bool setEma200(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars,
+            const MqlRates &fromRates[]) {
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         uint startTick = 0;
         if (isDebugOutputEnabled) {
@@ -956,7 +962,8 @@ private:
                 ZigZagElliotAnalysisProfile::getEma200CountBars(),
                 ZigZagElliotAnalysisProfile::getEma200MinSlopePips(),
                 ZigZagElliotAnalysisProfile::getEma200CloseShift(),
-                fromAvailableBars
+                fromAvailableBars,
+                fromRates
             )) {
             this.logger.error(__FUNCTION__, "ema200.update failed.");
 

@@ -30,9 +30,31 @@ enum ENUM_DRAW_FRONT_REASON {
 };
 
 /**
+ * 定期確認と欠損、削除通知からの再作成、線の増減を区別する診断項目。
+ */
+enum ENUM_DRAW_CHECK_DETAIL {
+    markerRecentChecks,
+    markerHistoryChecks,
+    markerMissing,
+    markerRestored,
+    axisTextChecks,
+    axisLineChecks,
+    axisRemainingChecks,
+    axisMissing,
+    axisRestored,
+    zigZagDeletes,
+    zigZagCreates,
+    zigZagRebuilds,
+    drawCheckDetailCount
+};
+
+/**
  * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
  */
 struct DrawWorkloadCounters {
+    /** 定期確認・復旧・線の描画の内訳。 */
+    ulong checkDetails[drawCheckDetailCount];
+
     /** 原因別の前面復元要求数。 */
     ulong frontRequests[frontReasonCount];
 

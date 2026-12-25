@@ -32,9 +32,15 @@ public class Api {
  public static ulong GetMicrosecondCount(){return micros;}
  public static void ArrayInitialize(int[] array,int value){for(int i=0;i<array.Length;i++)array[i]=value;}
  public static int resizes,updates,failAfter=-1;
- public static bool failCreate,failMove,failSet,failDelete,failResize;
+ public static bool failCreate,failMove,failSet,failDelete,failResize,failRemove;
  public static int ArraySize<T>(T[] values){return values.Length;}
  public static int ArrayResize<T>(ref T[] values,int count,int reserve=0){resizes++;if(failResize){failResize=false;return -1;}Array.Resize(ref values,count);return count;}
+ public static bool ArrayRemove<T>(ref T[] values,int start,int count){
+  if(failRemove){failRemove=false;return false;}
+  if(start<0 || count<0 || start+count>values.Length)return false;
+  Array.Copy(values,start+count,values,start,values.Length-start-count);
+  Array.Resize(ref values,values.Length-count);return true;
+ }
  public static void ArrayFree<T>(ref T[] values){values=new T[0];}
  public static ulong GetTickCount64(){return now;}
  public static int ObjectsDeleteAll(int id,string prefix,int window,int type){
@@ -58,6 +64,7 @@ public class Api {
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 }
 public class Cache : Api {
+ public int zigZagDeletes,zigZagCreates,zigZagRebuilds;
  public DrawZigZagLineValue[] requested=new DrawZigZagLineValue[0],applied=new DrawZigZagLineValue[0];
  public bool requestFailed,initialized;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int requestedCount,previousCount;
 '''
@@ -70,12 +77,15 @@ public class Cache : Api {
             ('apply', 'bool apply(bool fromDeferCheck=false)'),
             ('needsRepair', 'bool needsRepair()'),
             ('clear', 'void clear()'),
+            ('matchesSuffix', 'bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)'),
+            ('deleteRange', 'bool deleteRange(int fromStart,int fromEnd)'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
             ('create', 'bool create(DrawZigZagLineValue fromLine)'),
             ('update', 'bool update(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
         ):
             body = syntax(method(text, name).replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind"))
-            body = re.sub(r'Array(Resize|Free)\((this\.\w+)', r'Array\1(ref \2', body)
+            body = re.sub(r'Array(Resize|Free|Remove)\((this\.\w+)', r'Array\1(ref \2', body)
+            body = re.sub(r'DrawWorkload\.recordCheck\((zigZag\w+)\);', r'\1++;', body)
             if name == 'update':
                 body = 'updates++;' + body
             source += 'public ' + signature + '{' + body + '}\n'
@@ -179,7 +189,42 @@ public class Fixture : Api {
   cache.begin();foreach(string name in names)cache.add(name,100,1,200,end,color,width);return cache.apply();
  }
  static void Ordered(string[] names){Check(order.Count==names.Length,"object count");for(int i=0;i<names.Length;i++)Check(order[i]==Name(names[i]),"layer order");}
+ static void CheckMiddleDeletion(){
+  var cache=new Cache();var all=new string[100];
+  for(int i=0;i<all.Length;i++)all[i]=(i<40?"detail":i<70?"main":"upper")+i;
+  var remaining=new List<string>(all);remaining.RemoveAt(19);var one=remaining.ToArray();
+  remaining.RemoveAt(19);var two=remaining.ToArray();
+  Check(Draw(cache,all) && cache.zigZagCreates==100 && cache.zigZagRebuilds==0,"100 original lines");
+  DrawLayerOrder.take();ResetCounts();
+  Check(Draw(cache,one) && deletes==1 && creates+moves+sets+finds+updates==0,"remove only twentieth line");
+  Check(cache.zigZagDeletes==1 && cache.zigZagCreates==100 && cache.zigZagRebuilds==0
+        && !DrawLayerOrder.take(),"no suffix rebuild or front restoration");Ordered(one);
+  ResetCounts();cache.begin();
+  foreach(string name in two)cache.add(name,100,1,200,name=="upper99"?4:2,name=="main42"?11:10,1);
+  Check(cache.apply(true) && deletes==1 && creates+finds==0 && moves==1 && sets==1 && updates==2,
+        "deferred audit still updates retained lines");
+  Check(chart[Name("upper99")].end==4 && chart[Name("main42")].props[OBJPROP_COLOR]==11,"retained values");Ordered(two);
+
+  Check(Draw(cache,all),"restore before failed deletion");failAfter=1;ResetCounts();
+  Check(!Draw(cache,two) && deletes==2 && !cache.applied[20].valid && cache.applied[19].valid,
+        "partial deletion invalidates only the removed line");
+  ResetCounts();Check(Draw(cache,two) && creates==0,"retry consecutive removal");Ordered(two);
+  Check(Draw(cache,all),"restore before failed compaction");failRemove=true;
+  Check(!Draw(cache,one) && cache.applied.Length==100 && !cache.applied[19].valid,"failed compaction");
+  Check(Draw(cache,all),"restore original lines after compaction failure");Ordered(all);
+
+  chart.Remove(Name("upper98"));order.Remove(Name("upper98"));
+  DrawObjectCheckSchedule.noticeDeletion(Name("upper98"),false);ResetCounts();
+  Check(Draw(cache,one) && creates==2 && chart.ContainsKey(Name("upper98")),
+        "deletion notice repairs shifted suffix from the missing line");Ordered(one);
+  Check(Draw(cache,all),"restore before invalid suffix");cache.applied[75].valid=false;ResetCounts();
+  Check(Draw(cache,one) && deletes==81 && creates==80,"invalid suffix forces ordered reconstruction");Ordered(one);
+  Check(Draw(cache,all),"restore before reordered suffix");one[97]=all[99];one[98]=all[98];ResetCounts();
+  Check(Draw(cache,one) && deletes==81 && creates==80,"reordered suffix forces reconstruction");Ordered(one);
+  cache.clear();DrawLayerOrder.take();ResetCounts();
+ }
  public static string Run(){
+  CheckMiddleDeletion();
   var cache=new Cache();string[] initial={"detail","main","upper"};
   Check(Draw(cache,initial),"initial");Ordered(initial);
   Check(DrawLayerOrder.take() && DrawLayerOrder.reason=="frontZigZag","line creation restores order");

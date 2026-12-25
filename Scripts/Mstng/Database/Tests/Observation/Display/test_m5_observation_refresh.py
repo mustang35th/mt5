@@ -61,6 +61,7 @@ def record_updater_class():
     source = 'public ' + counts.replace('&fromRecord', 'fromRecord') + '\n' + source
     source = source.replace('M5ObservationHistoryRecord previous[];', 'M5ObservationHistoryRecord[] previous=new M5ObservationHistoryRecord[0];')
     source = re.sub(r'ArrayResize\((fromPrevious|fromRecords),', r'ArrayResize(ref \1,', source)
+    source = source.replace('ArraySwap(fromRecords, fromPrevious)', 'ArraySwap(ref fromRecords, ref fromPrevious)')
     return source.replace('M5ObservationReuseRange &fromRange', 'M5ObservationReuseRange fromRange')
 
 
@@ -566,7 +567,7 @@ public class Fixture {
  M5ObservationCorrectionMarkerReader savedCorrection=new M5ObservationCorrectionMarkerReader();
  M5ObservationCorrectionMarkerReader correctionMarkers=new M5ObservationCorrectionMarkerReader();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
- M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes,failResizeAt;
+ M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes,failResizeAt,swaps,failSwapAt;
  M5ObservationRecordCounts recordCounts=new M5ObservationRecordCounts();
  int idReadsAtDraw;
  long[] displayTimes;
@@ -583,6 +584,10 @@ public class Fixture {
  static int ArraySize<T>(T[] items){return items.Length;}
  static void ArrayFree<T>(ref T[] items){items=new T[0];}
  static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;if(resizes==failResizeAt)return -1;Array.Resize(ref items,count);return count;}
+ static bool ArraySwap(ref M5ObservationHistoryRecord[] current,ref M5ObservationHistoryRecord[] previous){
+  swaps++;if(swaps==failSwapAt)return false;
+  var old=current;current=previous;previous=old;return true;
+ }
  StrengthLoader strengthLoader=new StrengthLoader();
  long strengthApplyStart;
  void updateStrength(long start,long end,long knownTime,bool force,long changedStart,Drawer fromDrawer){strengths++;strengthApplyStart=changedStart;}
@@ -774,19 +779,21 @@ public class Fixture {
   return "PASS apply retry";
  }
  public string RunAllocationFailures(){
-  Util.tester=false;update();var original=records;int matched=recordCounts.getMatched(),supplemented=recordCounts.getSupplemented();
+  Util.tester=false;reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1,isPreviousRun=true,strength=8}};
+  update();var original=records;int swapsBefore=swaps;
+  Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"initial supplemental record");
   var times=new long[]{3000,3300};var saved=new M5ObservationHistoryRecord[0];
   failResizeAt=resizes+1;
   int result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,recordCounts,new M5ObservationReuseRange());
-  Check(result==M5_OBSERVATION_UPDATE_PREVIOUS_FAILED && Object.ReferenceEquals(original,records),"previous allocation failure preserves input");
-  Check(recordCounts.getMatched()==matched && recordCounts.getSupplemented()==supplemented,"previous allocation keeps counts");
-  failResizeAt=resizes+2;
+  Check(result==M5_OBSERVATION_UPDATE_RECORDS_FAILED && Object.ReferenceEquals(original,records) && swaps==swapsBefore,"failed allocation never swaps");
+  Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"failed resize keeps counts");
+  failResizeAt=0;failSwapAt=swaps+1;
   result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,recordCounts,new M5ObservationReuseRange());
-  Check(result==M5_OBSERVATION_UPDATE_RECORDS_FAILED && Object.ReferenceEquals(original,records),"record allocation failure remains distinct");
-  Check(recordCounts.getMatched()==matched && recordCounts.getSupplemented()==supplemented,"failed resize keeps counts");
-  failResizeAt=0;
+  Check(result==M5_OBSERVATION_UPDATE_PREVIOUS_FAILED && Object.ReferenceEquals(original,records),"failed swap preserves input");
+  Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"failed swap keeps counts");
+  failSwapAt=0;
   Check(M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,recordCounts,new M5ObservationReuseRange())==M5_OBSERVATION_UPDATE_OK
-   && records.Length==2 && records[0].id==1 && records[1].id==0,"allocation retry preserves old prefix and missing tail");
+   && records.Length==2 && records[0].id==1 && records[0].strength==8 && records[1].id==0,"retry preserves old prefix and missing tail");
   return "PASS allocation";
  }
  public string RunIncremental(){
@@ -828,7 +835,7 @@ public class Fixture {
    new M5ObservationHistoryRecord{id=2,barTime=3300,runId=1},new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
   update();records[0].strength=9;
   displayTimes=new long[]{3000,3600,3750,3900};reader.version++;int before=M5ObservationHistoryRecord.clears,resizeBefore=resizes;
-  Poll();Check(resizes-resizeBefore==2 && M5ObservationHistoryRecord.clears-before==2,"changed interior rebuilds and clears only the two missing slots");
+  Poll();Check(resizes-resizeBefore==1 && M5ObservationHistoryRecord.clears-before==2,"changed interior rebuilds and clears only the two missing slots");
   Check(records[0].id==1 && records[0].strength==9 && records[1].id==0 && records[2].barTime==3750,"rebuild joins preserved prefix by time");
   displayTimes=new long[]{3000,3600,3900};reader.version++;Poll();
   Check(records.Length==3 && records[2].id==3,"removed chart bar rebuilds");
@@ -838,8 +845,9 @@ public class Fixture {
   return "PASS grid changes";
  }
  void Scroll(long start,long end,long fetched,int queries,string reason){
-  int checks=M5ObservationCorrectionMarkerReader.checks;
+  int checks=M5ObservationCorrectionMarkerReader.checks,resizeBefore=resizes,swapsBefore=swaps;
   rangeStart=start;rangeEnd=end;now+=1000;update(true);
+  Check(resizes-resizeBefore==1 && swaps-swapsBefore==Convert.ToInt32(reader.reuse),reason+" one resize, swap only on overlap reuse");
   Check(M5ObservationCorrectionMarkerReader.checks==checks+1,reason+" one correction lookup");
   Check(reader.fetched==fetched && reader.queries==queries,reason+" fetched="+reader.fetched+" queries="+reader.queries);
   Check(records.Length==(end-start)/300 && strengthApplyStart==start && drawer.panelInvalidStart==start && drawer.panelInvalidEnd==end,reason+" display range");

@@ -14,8 +14,14 @@ struct DrawChartObjectProperties {
     /** 存在確認または作成要求が成功した場合true。 */
     bool existenceReady;
 
+    /** 保存マーカーの削除通知後、同名要素の有無を確認するまでtrue。 */
+    bool deletionPending;
+
     /** 優先巡回で短い確認周期を使う場合true。 */
     bool priorityCheck;
+
+    /** 過去マーカーとして定期確認に成功し、安定時の確認周期を使える場合true。 */
+    bool historyVerified;
 
     /** 保存マーカーの並び順を示す時刻。状態表示などは0。 */
     long auditTime;
@@ -112,7 +118,9 @@ struct DrawChartObjectProperties {
      */
     void reset() {
         this.existenceReady = false;
+        this.deletionPending = false;
         this.priorityCheck = false;
+        this.historyVerified = false;
         this.auditTime = 0;
         this.lastExistenceCheckTick = 0;
         this.integerCount = 0;

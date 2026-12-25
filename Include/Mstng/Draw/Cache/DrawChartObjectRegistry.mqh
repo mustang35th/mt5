@@ -72,6 +72,11 @@ public:
      */
     void setAuditPriority(const bool fromPriority, const long fromTime = 0) {
         if (this.cacheProperties && this.currentIndex >= 0) {
+            if (this.properties[this.currentIndex].priorityCheck != fromPriority) {
+                this.properties[this.currentIndex].historyVerified = false;
+                this.audit.invalidateDeadline();
+            }
+
             this.properties[this.currentIndex].priorityCheck = fromPriority;
             this.properties[this.currentIndex].auditTime = fromTime;
         }
@@ -143,8 +148,17 @@ public:
             return true;
         }
 
+        bool restoring = this.cacheProperties && this.properties[index].deletionPending;
         if (!this.createObject(index, fromType)) {
+            if (restoring) {
+                this.properties[index].deletionPending = true;
+            }
+
             return false;
+        }
+
+        if (restoring) {
+            DrawWorkload::recordCheck(markerRestored);
         }
 
         this.markObjectReady(index, currentTick);
@@ -327,6 +341,8 @@ public:
         }
 
         this.properties[index].reset();
+        this.properties[index].deletionPending = true;
+        this.audit.invalidateDeadline();
 
         return true;
     }
@@ -647,6 +663,11 @@ private:
      */
     void markObjectReady(const int fromIndex, const ulong fromTick) {
         if (this.cacheProperties) {
+            if (!this.properties[fromIndex].existenceReady) {
+                this.audit.invalidateDeadline();
+            }
+
+            this.properties[fromIndex].deletionPending = false;
             this.properties[fromIndex].existenceReady = true;
             this.properties[fromIndex].lastExistenceCheckTick = fromTick;
         }
@@ -669,7 +690,7 @@ private:
         }
 
         ulong now = GetTickCount64();
-        if (!this.audit.begin(count, now, fromDistributed, fromPrioritized, fromChartId)) {
+        if (!this.audit.begin(count, now, fromDistributed, fromPrioritized, fromChartId, fromFirst == 0)) {
             return false;
         }
 
@@ -682,7 +703,8 @@ private:
             }
 
             if (!this.properties[index].existenceReady || !this.audit.isDue(index, now,
-                    this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck)) {
+                    this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck,
+                    this.properties[index].historyVerified)) {
                 continue;
             }
 
@@ -691,9 +713,24 @@ private:
                 break;
             }
 
+            if (fromPrioritized) {
+                if (this.properties[index].priorityCheck) {
+                    DrawWorkload::recordCheck(markerRecentChecks);
+                } else {
+                    DrawWorkload::recordCheck(markerHistoryChecks);
+                }
+            }
+
             if (DrawAuditBudget::find(this.chartId, this.names[index], fromDistributed) >= 0) {
                 this.properties[index].lastExistenceCheckTick = now;
+                if (fromPrioritized && !this.properties[index].priorityCheck) {
+                    this.properties[index].historyVerified = true;
+                }
             } else {
+                if (fromPrioritized) {
+                    DrawWorkload::recordCheck(markerMissing);
+                }
+
                 this.properties[index].reset();
                 missing = true;
             }

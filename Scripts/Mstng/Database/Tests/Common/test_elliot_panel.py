@@ -1249,6 +1249,7 @@ public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";
     public int clicks,navigations;public bool canNavigate=true;
+    public void noticeAxisDeletion(string name){}
     public void noticeTimingDeletion(string name){}
     public void noticeWaveDeletion(string name) { deletedName=name; }
     public static string deletedName;

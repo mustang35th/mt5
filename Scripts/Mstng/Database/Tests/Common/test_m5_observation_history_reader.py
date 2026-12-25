@@ -457,7 +457,7 @@ def text_fit_cache_fixture(base="MqlApi"):
     result += "public class DrawTextFitCache : " + base + " {\n"
     result += "public DrawTextFitEntry[] entries=new DrawTextFitEntry[0];protected int dpi;\n"
     for name, signature in (
-        ("fitText", "string fitText(string fromText,int fromWidth,string fromFontFace,int fromSize)"),
+        ("fitText", "string fitText(string fromText,int fromWidth,string fromFontFace,int fromSize,bool fromSkipFontOnHit=false)"),
         ("clear", "void clear()"), ("find", "int find(string fromKey)"),
         ("measure", "bool measure(string fromContext,string fromText,ref uint toWidth)"),
         ("store", "void store(string fromKey,string fromText,uint fromWidth)"),
@@ -467,8 +467,7 @@ def text_fit_cache_fixture(base="MqlApi"):
         body = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", body)
         body = re.sub(r"this\.measure\(([^,]+), ([^,]+), width\)", r"this.measure(\1, \2, ref width)", body)
         body = body.replace("TextGetSize(fromText, toWidth, height)", "TextGetSize(fromText, out toWidth, out height)")
-        modifier = "new " if base == "DrawElliotTable" and name == "fitText" else ""
-        result += "public " + modifier + signature + " {" + body + "}\n"
+        result += "public " + signature + " {" + body + "}\n"
     return result + "}\n"
 
 
@@ -502,6 +501,7 @@ def registry_fixture(base="MqlApi"):
     source = source.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
     source = source.replace(", workloadRepairFind)", ")")
     source = source.replace("DrawWorkload::recordMarkerFindSkip();", "")
+    source = re.sub(r'DrawWorkload::recordCheck\((marker\w+)\);', r'\1++;', source)
     source = source.replace("(ObjectDelete(this.chartId, this.names[i]));", "ObjectDelete(this.chartId, this.names[i]);")
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
     body = source[opening:block_end(code_only(source), opening - 1)]
@@ -555,6 +555,7 @@ def registry_fixture(base="MqlApi"):
     body = body.replace("this.properties[fromTarget] = this.properties[fromSource];",
                         "this.properties[fromTarget] = this.properties[fromSource].Copy();")
     helpers = """
+    public static int markerRecentChecks,markerHistoryChecks,markerMissing,markerRestored;
     public static ulong registryTick=1000;
     public static ulong registryMicros;
     static ulong GetMicrosecondCount() { return registryMicros; }

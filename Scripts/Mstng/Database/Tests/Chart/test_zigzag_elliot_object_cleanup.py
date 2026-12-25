@@ -48,7 +48,7 @@ public class Cleanup {
         self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", connect)
         self.assertIn("this.subscribeDeleteEvents();", connect)
         apply = method(lifecycle, "applyDeleteEvents")
-        for schedule in ("DrawLabelCheckSchedule", "DrawObjectAuditSchedule", "DrawObjectCheckSchedule"):
+        for schedule in ("DrawLabelCheckSchedule", "DrawObjectAuditSchedule", "DrawObjectCheckSchedule", "JapanTimeAxisView"):
             self.assertIn(schedule + "::setDeleteEvents(fromEnabled);", apply)
         self.assertIn("this.savedDisplays.noticeMarkerDeletion(fromObjectName);", controller)
         source = r'''
@@ -134,7 +134,7 @@ public class Fixture {
         body = body.replace("this.releaseControllers();", method(lifecycle, "releaseControllers"))
         apply = method(lifecycle, "applyDeleteEvents")
         for schedule, flag in (("DrawLabelCheckSchedule", "deleteEvents"), ("DrawObjectAuditSchedule", "markerEvents"),
-                               ("DrawObjectCheckSchedule", "waveEvents")):
+                               ("DrawObjectCheckSchedule", "waveEvents"), ("JapanTimeAxisView", "axisEvents")):
             apply = apply.replace(schedule + "::setDeleteEvents(fromEnabled);", flag + "=fromEnabled;")
         subscribe = method(lifecycle, "subscribeDeleteEvents").replace("0, subscribed)", "0, ref subscribed)")
         body = body.replace("this.savedDisplays.release();", method(saved, "release"))
@@ -166,7 +166,7 @@ public class Fixture {
  bool batchMarkers,markerRestorePending;
  class Cleanup {public bool pending;public void reset(){pending=true;}}
  Cleanup savedObjectCleanup=new Cleanup();
- bool restoreDeleteEvents,deleteEvents,markerEvents,waveEvents;
+ bool restoreDeleteEvents,deleteEvents,markerEvents,waveEvents,axisEvents;
  const int CHART_EVENT_OBJECT_DELETE=1;
  int restores,requests;
  bool timerMode,readOk,writeOk,alreadyEnabled;
@@ -190,10 +190,10 @@ public class Fixture {
    timerMode=mode!=0;readOk=mode!=1;writeOk=mode!=2;alreadyEnabled=mode==3;
    requests=restores=0;subscribeDeleteEvents();
    bool active=mode>=3;
-   if(deleteEvents!=active || markerEvents!=active || waveEvents!=active || requests!=(mode==2||mode==4?1:0))
+   if(deleteEvents!=active || markerEvents!=active || waveEvents!=active || axisEvents!=active || requests!=(mode==2||mode==4?1:0))
     throw new Exception("subscription "+mode);
    unsubscribeDeleteEvents();unsubscribeDeleteEvents();
-   if(deleteEvents || markerEvents || waveEvents || restores!=(mode==4?1:0))throw new Exception("restore "+mode);
+   if(deleteEvents || markerEvents || waveEvents || axisEvents || restores!=(mode==4?1:0))throw new Exception("restore "+mode);
   }
   for(int mask=0;mask<128;mask++){
    actual.Clear();

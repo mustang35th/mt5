@@ -1,4 +1,5 @@
 """Exercise the production axis and countdown checks with a counted chart API."""
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from Common.test_m5_observation_history_reader import ROOT, draw_sync_policy_fix
 
 AXIS = (ROOT / "Include/Mstng/Indicator/JapanTimeAxisView.mqh").read_text(encoding="utf-8-sig")
 AXIS = AXIS.replace("DrawSyncTiming::findObject", "ObjectFind")
+AXIS = re.sub(r'DrawWorkload::recordCheck\((axis\w+)\);', r'\1++;', AXIS)
 
 
 class JapanTimeAxisChecks(unittest.TestCase):
@@ -98,7 +100,7 @@ public class Axis {
 public class Axis:ChartViewApi {
  class Market {public string symbolName=_Symbol;public int timeFrame=_Period;}
  Market marketContext=new Market();
- bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false;
+ bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false,deleteEvents;
  long lastLatestBarTime=123,lastViewRevision;
  ulong lastViewCheck=100,lastAxisCheck=100;
  bool due(bool fromForce,ulong fromNow,long fromRevision){''' + method(AXIS, 'isAxisCheckDue').replace('::', '.') + r'''}
@@ -108,6 +110,9 @@ public class Axis:ChartViewApi {
   if(due(false,3099,lastViewRevision)||!due(false,3100,lastViewRevision)||!due(false,99,lastViewRevision)
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("axis interval");
   if(due(false,4100,lastViewRevision)||!due(false,5100,lastViewRevision))throw new Exception("marker slot and overdue recovery");
+  deleteEvents=true;
+  if(due(false,10099,lastViewRevision)||!due(false,10100,lastViewRevision)||!due(false,99,lastViewRevision)
+     ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("event backup interval");
   timeAxisUpdatePending=true;
   if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");
   timeAxisUpdatePending=false;
@@ -137,7 +142,7 @@ public class Axis:ChartViewApi {
         source = "using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n" + api + r'''
 public class Axis:MqlApi {
  class Item {
-  public bool isUsed=true,isReady=true;
+  public bool isUsed=true,isReady=true,isLine,deletionPending;
   public string objectName,text;
   public double price;
   public int lineColor,lineStyle,lineWidth;
@@ -149,6 +154,10 @@ public class Axis:MqlApi {
  void label(long fromBarTime,double fromDrawPrice,string fromText){''' + method(AXIS, 'updateTimeLabel') + r'''}
  void line(long fromBarTime,int fromLineColor,int fromLineStyle,int fromLineWidth){
  ''' + method(AXIS[AXIS.rindex("    void drawVerticalLine("):], 'drawVerticalLine') + r'''}
+ int axisLineChecks,axisTextChecks,axisRemainingChecks,axisMissing,axisRestored;
+ bool deleteEvents,remainingDeletionPending,timeAxisUpdatePending,timeAxisViewReady=true;
+ string timeLabelPrefix="0",verticalLinePrefix="1";
+ void notice(string fromName){''' + method(AXIS, 'noticeAxisDeletion') + r'''}
  Item[] timeAxisObjects=new Item[5];
  const int CORNER_RIGHT_LOWER=3;
  int chartId=0,nextAxisCheck=0,remainingXDistance=10,fontColor=1,remainingFontSize=9;
@@ -165,7 +174,7 @@ public class Axis:MqlApi {
  void tick(){remainingTimeUpdateSucceeded=false;''' + method(AXIS, 'updateRemainingTimeLabel') + r'''}
  public string Run(){
   for(int i=0;i<5;i++){
-   timeAxisObjects[i]=new Item{objectName=i.ToString()};
+   timeAxisObjects[i]=new Item{objectName=i.ToString(),isLine=i==1};
    ObjectCreate(0,i.ToString(),OBJ_LABEL,0,0,0);
   }
   if(!ready(true)||finds!=5)throw new Exception("standalone checks all");
@@ -175,6 +184,7 @@ public class Axis:MqlApi {
   if(!ready(true)||finds!=3||nextAxisCheck!=3)throw new Exception("resume without repeating");
   nextAxisCheck=0;finds=0;Objects.Remove("4");
   if(!ready(true)||!ready(true)||ready(true)||finds!=5)throw new Exception("rotation");
+  if(axisLineChecks!=2||axisTextChecks!=6||axisMissing!=1)throw new Exception("axis audit breakdown");
   if(timeAxisObjects[4].isReady)throw new Exception("missing element must be rebuilt even when properties match");
   label(1,10,"JST");line(1,3,4,1);finds=0;
   label(1,10,"JST");line(1,3,4,1);
@@ -200,12 +210,27 @@ public class Axis:MqlApi {
   timeAxisObjects=new Item[]{new Item{objectName="0"}};
   if(!ready(true)||finds!=1)throw new Exception("countdown has priority");
   tick();
+  if(axisRemainingChecks!=1||axisMissing!=4)throw new Exception("countdown versus initial create");
   if(finds!=2||!Objects.ContainsKey("clock"))throw new Exception("repair at ten seconds");
   now=11000;if(!ready(true)||finds!=3)throw new Exception("resume axis check");
   now=1;tick();if(finds!=4)throw new Exception("clock rewind");
   now=2000;FailSetName="clock";FailSetProperty=OBJPROP_TEXT;tick();
   if(remainingLabelReady || remainingTimeUpdateSucceeded)throw new Exception("failed text write");
   FailSetName="";tick();if(finds!=5||!remainingLabelReady)throw new Exception("retry");
+  timeAxisObjects=new[]{new Item{objectName="0"},new Item{objectName="1",isLine=true}};
+  notice("0");deleteEvents=true;notice("unknown");notice("1x");
+  if(!timeAxisViewReady||timeAxisUpdatePending)throw new Exception("ignore unrelated deletes");
+  finds=0;now=12000;tick();
+  if(finds!=0||remainingLabelText!="12")throw new Exception("countdown without find");
+  now=32000;tick();if(finds!=1)throw new Exception("countdown backup");
+  Objects.Remove("clock");Objects.Remove("0");Objects.Remove("1");
+  notice("clock");notice("clock");notice("0");notice("1");
+  if(finds!=1||timeAxisViewReady||!timeAxisUpdatePending||remainingLabelReady)throw new Exception("event only invalidates");
+  tick();label(1,11,"JST");line(1,3,4,2);
+  if(finds!=4||axisRestored!=3||!Objects.ContainsKey("0")||!Objects.ContainsKey("1")||!Objects.ContainsKey("clock"))
+    throw new Exception("restore on next draw");
+  notice("0");notice("clock");tick();label(1,11,"JST");
+  if(axisRestored!=3||remainingDeletionPending||timeAxisObjects[0].deletionPending)throw new Exception("stale notice");
   return "PASS";
  }
 }'''

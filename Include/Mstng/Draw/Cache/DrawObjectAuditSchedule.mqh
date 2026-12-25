@@ -27,6 +27,7 @@ public:
      * 初期化・チャート変更・全件解放時に再開位置を破棄する。
      */
     void reset() {
+        this.invalidateDeadline();
         this.auditIndex = 0;
         this.priorityIndex = 0;
         this.historyFirst = false;
@@ -39,6 +40,13 @@ public:
      * 配列を詰める前の通常巡回位置を返す。
      */
     int position() { return this.auditIndex; }
+
+    /**
+     * 新規作成・優先度変更・削除通知で前回の確認期限を破棄する。
+     */
+    void invalidateDeadline() {
+        this.nextMarkerTick = 0;
+    }
 
     /**
      * 共有上限で未確認の要素を次回の同じ巡回で再試行する。
@@ -58,14 +66,25 @@ public:
     /**
      * 削除件数を差し引いた位置に通常巡回を合わせる。
      */
-    void resumeAt(const int fromIndex) { this.auditIndex = fromIndex; }
+    void resumeAt(const int fromIndex) {
+        this.invalidateDeadline();
+        this.auditIndex = fromIndex;
+    }
 
     /**
      * 分散時は前回から1秒空け、保存観測では分析・時間軸の担当秒を避ける。
      * 遅延で同じ枠に戻った場合や時計の巻き戻りは巡回を妨げない。
      */
     bool begin(const int fromCount, const ulong fromNow, const bool fromDistributed,
-            const bool fromPrioritized, const long fromChartId) {
+            const bool fromPrioritized, const long fromChartId, const bool fromFullRange = true) {
+        if (fromDistributed && fromPrioritized && deleteEvents && this.count == fromCount
+                && fromNow >= this.auditTick && fromNow < this.nextMarkerTick) {
+            return false;
+        }
+
+        this.nextMarkerTick = 0;
+        this.earliestTick = 0;
+        this.trackDeadline = fromDistributed && fromPrioritized && deleteEvents && fromFullRange;
         this.count = fromCount;
         this.distributed = fromDistributed;
         this.prioritized = fromPrioritized;
@@ -119,6 +138,10 @@ public:
         if (this.remaining <= 0 || (this.prioritized && this.remaining == this.count && !this.secondPassDue)) {
             if (this.prioritized) {
                 this.historyFirst = false;
+                // 全件が期限内の一巡だけを採用する。時間切れ・予算待ち・部分照合では保存しない。
+                if (this.trackDeadline && this.checks == 0) {
+                    this.nextMarkerTick = this.earliestTick;
+                }
             }
 
             return -1;
@@ -145,7 +168,8 @@ public:
      * 保存マーカーは削除通知を優先し、通知の取りこぼしに備えて定期確認も残す。
      * 未購読時は直近10秒、過去45〜60秒の確認を維持する。
      */
-    bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority) {
+    bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority,
+            const bool fromHistoryVerified = false) {
         if (!this.prioritized) {
             return !this.isFresh(fromIndex, fromNow, fromLast);
         }
@@ -155,6 +179,8 @@ public:
             interval = drawAuditNotifiedHistoryMs;
             if (fromPriority) {
                 interval = drawAuditNotifiedRecentMs;
+            } else if (fromHistoryVerified) {
+                interval = drawAuditStableHistoryMs;
             }
         } else if (fromPriority) {
             interval = drawAuditRecentMs;
@@ -165,6 +191,13 @@ public:
         }
 
         bool due = fromNow < fromLast || fromNow - fromLast >= interval;
+        if (this.trackDeadline && !due) {
+            ulong deadline = fromLast + interval;
+            if (this.earliestTick == 0 || deadline < this.earliestTick) {
+                this.earliestTick = deadline;
+            }
+        }
+
         if (this.priority != fromPriority) {
             // 1周目で反対側の対象も確認し、期限を迎えたものがなければ2周目を省略する。
             if (due) {
@@ -211,6 +244,15 @@ public:
 private:
     /** 通常版で削除通知を受け取れる場合true。 */
     static bool deleteEvents;
+
+    /** すべての保存マーカーが期限内だった場合の次回確認時刻。 */
+    ulong nextMarkerTick;
+
+    /** 今回の巡回で見つけた最も早い期限。 */
+    ulong earliestTick;
+
+    /** 削除通知が有効で、画面範囲による絞り込みのない巡回の場合true。 */
+    bool trackDeadline;
 
     /** 分散存在確認を再開する位置。 */
     int auditIndex;

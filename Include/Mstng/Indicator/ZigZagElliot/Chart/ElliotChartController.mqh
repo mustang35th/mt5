@@ -425,6 +425,13 @@ public:
     }
 
     /**
+     * 日本時間軸の削除通知を次回の更新へ反映する。
+     */
+    void noticeAxisDeletion(const string fromName) {
+        this.auxiliary.noticeAxisDeletion(fromName);
+    }
+
+    /**
      * 処理時間ラベルの削除を通知する。
      */
     void noticeTimingDeletion(const string fromName) {

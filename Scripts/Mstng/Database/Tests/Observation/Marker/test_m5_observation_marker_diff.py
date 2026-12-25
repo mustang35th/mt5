@@ -255,6 +255,7 @@ public class Fixture : MqlApi {
   saved.noticeMarkerDeletion("Saved-Marker-9999");
   Check(!saved.markerRestorePending,"inactive, unrelated and unregistered names are ignored");
   ObjectDelete(0,name);ObjectDelete(0,"Saved-Status");ResetCounts();
+  DrawChartObjectRegistry.markerRestored=0;
   saved.noticeMarkerDeletion(name);
   saved.noticeMarkerDeletion("Saved-Status");
   Check(saved.markerRestorePending && !noticeMarkerDeletion(name),"batch recovery and duplicate event suppression");
@@ -270,6 +271,7 @@ public class Fixture : MqlApi {
   saved.noticeMarkerDeletion(name);
   Check(draw(rows,"ready",5) && ReferenceEquals(replacement,Objects[name]) && DeleteCalls==0 && CreateCalls==0,
       "delayed event does not delete or recreate a same-name replacement");
+  Check(DrawChartObjectRegistry.markerRestored==2,"count only successful recreations");
   return "PASS deletion";
  }
  public string RunPositions(){

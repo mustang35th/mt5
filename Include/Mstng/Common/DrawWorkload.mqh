@@ -245,6 +245,13 @@ public:
     }
 
     /**
+     * 存在確認の内訳を記録する。同期照会回数と待ち時間は加算しない。
+     */
+    static void recordCheck(const ENUM_DRAW_CHECK_DETAIL fromDetail) {
+        increment(totals.checkDetails[fromDetail]);
+    }
+
+    /**
      * 確認周期内のため省略した処理時間ラベル確認数を記録する。
      */
     static void recordTimerLabelSkip() {

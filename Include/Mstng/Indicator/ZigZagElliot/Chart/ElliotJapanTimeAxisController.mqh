@@ -53,6 +53,15 @@ public:
     }
 
     /**
+     * 日本時間軸の削除通知を次回の更新へ反映する。
+     */
+    void noticeAxisDeletion(const string fromName) {
+        if (this.japanTimeAxisView != NULL) {
+            this.japanTimeAxisView.noticeAxisDeletion(fromName);
+        }
+    }
+
+    /**
      * 通常チャートの履歴再計算を次のタイマー更新へ反映する。
      */
     void requestFullUpdate() {

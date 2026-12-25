@@ -12,6 +12,7 @@
 
 #include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -35,6 +36,9 @@ struct JapanTimeAxisObjectState {
 
     /** 固定設定と表示属性の反映が完了している場合true。 */
     bool isReady;
+
+    /** 削除通知後に同名要素の再作成を待つ場合true。 */
+    bool deletionPending;
 
     /** 時刻ラベルの反映済み描画価格。 */
     double price;
@@ -129,6 +133,47 @@ public:
      */
     void enableScheduledChecks() {
         this.scheduledChecks = true;
+    }
+
+    /**
+     * 通常版で削除イベントの購読に成功した場合だけ定期照合を間引く。
+     */
+    static void setDeleteEvents(const bool fromEnabled) {
+        deleteEvents = fromEnabled;
+    }
+
+    /**
+     * 現在の表示に含まれる削除名だけを無効化し、次の更新で同名の再作成済み要素も確認する。
+     */
+    void noticeAxisDeletion(const string fromName) {
+        if (!this.scheduledChecks || !deleteEvents) {
+            return;
+        }
+
+        if (fromName == this.remainingObjectName) {
+            if (this.remainingLabelReady) {
+                this.remainingLabelReady = false;
+                this.remainingDeletionPending = true;
+                this.remainingTimeUpdateSucceeded = false;
+            }
+
+            return;
+        }
+
+        if (StringFind(fromName, this.timeLabelPrefix) != 0 && StringFind(fromName, this.verticalLinePrefix) != 0) {
+            return;
+        }
+
+        for (int i = 0; i < ArraySize(this.timeAxisObjects); i++) {
+            if (this.timeAxisObjects[i].objectName == fromName && this.timeAxisObjects[i].isReady) {
+                this.timeAxisObjects[i].isReady = false;
+                this.timeAxisObjects[i].deletionPending = true;
+                this.timeAxisUpdatePending = true;
+                this.timeAxisViewReady = false;
+
+                return;
+            }
+        }
     }
 
     /**
@@ -228,6 +273,7 @@ public:
         this.timeAxisUpdatePending = false;
         this.timeAxisViewReady = false;
         this.remainingLabelReady = false;
+        this.remainingDeletionPending = false;
         this.remainingLabelText = "";
         this.remainingTimeUpdateSucceeded = false;
         this.remainingTimeDataReady = false;
@@ -235,6 +281,12 @@ public:
     }
 
 private:
+    /** 通常版で削除通知を利用できる場合true。 */
+    static bool deleteEvents;
+
+    /** 残り時間の削除通知を受けて再作成を待つ場合true。 */
+    bool remainingDeletionPending;
+
     /** 通常タイマーで存在確認を分散する場合true。 */
     bool scheduledChecks;
 
@@ -396,6 +448,7 @@ private:
         this.verticalLinePrefix = objectPrefix + "Line";
         this.remainingObjectName = objectPrefix + "Remaining";
         this.remainingLabelReady = false;
+        this.remainingDeletionPending = false;
         this.remainingLabelText = "";
         this.remainingTimeUpdateSucceeded = false;
         this.remainingTimeDataReady = false;
@@ -433,12 +486,18 @@ private:
     }
 
     /**
-     * 静止中は保存マーカーの休止枠で巡回する。枠を逃したら5秒で再開し、画面変更・再試行は待たせない。
+     * 削除通知を利用できる静止中は10秒ごとに巡回する。画面変更・再試行時は待たせない。
      */
     bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
-        return fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
-            || this.lastViewRevision != fromRevision
-            || DrawSyncPolicy::isAxisDue(fromNow, this.lastAxisCheck, ChartID());
+        if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending || this.lastViewRevision != fromRevision) {
+            return true;
+        }
+
+        if (deleteEvents) {
+            return this.lastAxisCheck == 0 || fromNow < this.lastAxisCheck || fromNow - this.lastAxisCheck >= 10000;
+        }
+
+        return DrawSyncPolicy::isAxisDue(fromNow, this.lastAxisCheck, ChartID());
     }
 
     /**
@@ -606,7 +665,14 @@ private:
                 }
 
                 int index = this.nextAxisCheck++;
+                if (this.timeAxisObjects[index].isLine) {
+                    DrawWorkload::recordCheck(axisLineChecks);
+                } else {
+                    DrawWorkload::recordCheck(axisTextChecks);
+                }
+
                 if (DrawSyncTiming::findObject(this.chartId, this.timeAxisObjects[index].objectName) < 0) {
+                    DrawWorkload::recordCheck(axisMissing);
                     this.timeAxisObjects[index].isReady = false;
 
                     return false;
@@ -747,6 +813,7 @@ private:
         this.timeAxisObjects[leftIndex].objectName = objectPrefix + IntegerToString((int)fromBarTime);
         this.timeAxisObjects[leftIndex].isUsed = true;
         this.timeAxisObjects[leftIndex].isReady = false;
+        this.timeAxisObjects[leftIndex].deletionPending = false;
         this.timeAxisObjects[leftIndex].price = 0.0;
         this.timeAxisObjects[leftIndex].text = "";
         this.timeAxisObjects[leftIndex].lineColor = clrNONE;
@@ -811,8 +878,13 @@ private:
             if (!ObjectCreate(this.chartId, objectName, OBJ_TEXT, 0, fromBarTime, fromDrawPrice)) {
                 return;
             }
+
+            if (this.timeAxisObjects[objectIndex].deletionPending) {
+                DrawWorkload::recordCheck(axisRestored);
+            }
         }
 
+        this.timeAxisObjects[objectIndex].deletionPending = false;
         bool initializeProperties = !this.timeAxisObjects[objectIndex].isReady;
         this.timeAxisObjects[objectIndex].isReady = false;
         if (initializeProperties) {
@@ -983,8 +1055,13 @@ private:
             if (!ObjectCreate(this.chartId, objectName, OBJ_VLINE, 0, fromBarTime, 0)) {
                 return;
             }
+
+            if (this.timeAxisObjects[objectIndex].deletionPending) {
+                DrawWorkload::recordCheck(axisRestored);
+            }
         }
 
+        this.timeAxisObjects[objectIndex].deletionPending = false;
         bool initializeProperties = !this.timeAxisObjects[objectIndex].isReady;
         this.timeAxisObjects[objectIndex].isReady = false;
         if (initializeProperties) {
@@ -1052,8 +1129,15 @@ private:
      * 残り時間の文字更新とは独立してラベルの存在を確認する。
      */
     bool isRemainingCheckDue(const ulong fromNow) {
-        return !this.scheduledChecks || !this.remainingLabelReady || fromNow < this.lastRemainingCheck
-            || fromNow - this.lastRemainingCheck >= 10000;
+        if (!this.scheduledChecks || !this.remainingLabelReady || fromNow < this.lastRemainingCheck) {
+            return true;
+        }
+
+        if (deleteEvents) {
+            return fromNow - this.lastRemainingCheck >= 30000;
+        }
+
+        return fromNow - this.lastRemainingCheck >= 10000;
     }
 
     /**
@@ -1066,13 +1150,27 @@ private:
         ulong now = GetTickCount64();
         if (this.isRemainingCheckDue(now)) {
             this.lastRemainingCheck = now;
+            if (this.scheduledChecks && this.remainingLabelReady) {
+                DrawWorkload::recordCheck(axisRemainingChecks);
+            }
+
             if (DrawSyncTiming::findObject(this.chartId, this.remainingObjectName) < 0) {
+                if (this.scheduledChecks && this.remainingLabelReady) {
+                    DrawWorkload::recordCheck(axisMissing);
+                }
+
                 this.remainingLabelReady = false;
 
                 if (!ObjectCreate(this.chartId, this.remainingObjectName, OBJ_LABEL, 0, 0, 0)) {
                     return;
                 }
+
+                if (this.remainingDeletionPending) {
+                    DrawWorkload::recordCheck(axisRestored);
+                }
             }
+
+            this.remainingDeletionPending = false;
         }
 
         if (!this.remainingLabelReady) {
@@ -1757,5 +1855,7 @@ private:
         return "残り: " + IntegerToString(fromRemainingSeconds) + "秒";
     }
 };
+
+bool JapanTimeAxisView::deleteEvents = false;
 
 #endif

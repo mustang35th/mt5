@@ -36,10 +36,10 @@ public:
 
     /**
      * 実測で収まる最長の省略文字列を返す。計測失敗を含む結果は保存しない。
-     * 他の描画によるフォント切替を考慮し、フォント選択は毎回行う。
+     * @param fromSkipFontOnHit 省略結果だけを使う呼出元で、再利用時のフォント選択を省略する。
      */
     string fitText(const string fromText, const int fromWidth,
-            const string fromFontFace, const int fromSize) {
+            const string fromFontFace, const int fromSize, const bool fromSkipFontOnHit = false) {
         if (fromWidth <= 0) {
             return "";
         }
@@ -50,16 +50,17 @@ public:
             this.dpi = currentDpi;
         }
 
-        if (!TextSetFont(fromFontFace, -10 * fromSize)) {
-            return this.fallback(fromText, fromWidth, fromSize);
-        }
-
         // フォント名の長さを含め、区切り文字を含む名前でも別条件と衝突させない。
         string context = IntegerToString(StringLen(fromFontFace)) + ":" + fromFontFace
             + ":" + IntegerToString(fromSize) + ":";
         string key = "F:" + IntegerToString(fromWidth) + ":" + context + fromText;
         int index = this.find(key);
-        if (index < ArraySize(this.entries) && this.entries[index].key == key) {
+        bool cached = index < ArraySize(this.entries) && this.entries[index].key == key;
+        if ((!cached || !fromSkipFontOnHit) && !TextSetFont(fromFontFace, -10 * fromSize)) {
+            return this.fallback(fromText, fromWidth, fromSize);
+        }
+
+        if (cached) {
             return this.entries[index].text;
         }
 

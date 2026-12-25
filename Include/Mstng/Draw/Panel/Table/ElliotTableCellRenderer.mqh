@@ -63,7 +63,7 @@ public:
             const string fromFontFace, const int fromSize) {
         static DrawTextFitCache cache;
 
-        return cache.fitText(fromText, fromWidth, fromFontFace, fromSize);
+        return cache.fitText(fromText, fromWidth, fromFontFace, fromSize, true);
     }
 
     /**

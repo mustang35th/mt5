@@ -125,6 +125,7 @@ public:
                     this.elliotPanel.noticePanelDeletion(fromObjectName);
                 }
                 if (this.chartController != NULL) {
+                    this.chartController.noticeAxisDeletion(fromObjectName);
                     this.chartController.noticeTimingDeletion(fromObjectName);
                     this.chartController.noticeWaveDeletion(fromObjectName);
                 }

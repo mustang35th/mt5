@@ -29,7 +29,7 @@ public:
     /**
      * 保存値・既存値を表示時刻へ対応付け、置換範囲の件数だけを更新する。
      * @param fromUpdateInPlace 同一時刻配列の差分区間だけを更新する場合true。
-     * @return 領域確保の失敗箇所、または更新完了。
+     * @return 表示枠の確保・旧配列の退避の失敗、または更新完了。
      */
     static ENUM_M5_OBSERVATION_UPDATE_RESULT update(M5ObservationHistoryRecord &fromRecords[],
             const datetime &fromTimes[], const M5ObservationHistoryRecord &fromSaved[],
@@ -134,20 +134,21 @@ public:
 
 private:
     /**
-     * 全体更新で必要な場合だけ既存値を退避し、表示配列を確保する。
-     * 失敗時は退避用・表示用のどちらで失敗したかを返す。
+     * 既存値を引き継ぐ場合は新しい表示枠を先に確保し、配列交換で旧表示を退避する。
+     * 確保または交換が失敗した場合は、元の表示配列を維持する。
      */
     static ENUM_M5_OBSERVATION_UPDATE_RESULT prepareRecords(M5ObservationHistoryRecord &fromRecords[],
             M5ObservationHistoryRecord &fromPrevious[], const int fromCount, const bool fromRetainPrevious) {
         if (fromRetainPrevious) {
-            int previousCount = ArraySize(fromRecords);
-            if (ArrayResize(fromPrevious, previousCount) != previousCount) {
+            if (ArrayResize(fromPrevious, fromCount) != fromCount) {
+                return M5_OBSERVATION_UPDATE_RECORDS_FAILED;
+            }
+
+            if (!ArraySwap(fromRecords, fromPrevious)) {
                 return M5_OBSERVATION_UPDATE_PREVIOUS_FAILED;
             }
 
-            for (int i = 0; i < previousCount; i++) {
-                fromPrevious[i] = fromRecords[i];
-            }
+            return M5_OBSERVATION_UPDATE_OK;
         }
 
         if (ArrayResize(fromRecords, fromCount) != fromCount) {

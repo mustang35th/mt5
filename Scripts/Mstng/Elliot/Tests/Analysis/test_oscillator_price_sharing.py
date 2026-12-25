@@ -1,4 +1,4 @@
-"""Compare shared OHLC and standalone price movement using extracted MQL methods."""
+"""Compare shared OHLC, EMA200 close and standalone price movement using extracted MQL methods."""
 from pathlib import Path
 import re
 import sys
@@ -24,6 +24,8 @@ def wrap(source, signature):
     body = body.replace('!= null, rates)', '!= null, ref rates)').replace('required - 1, rates)', 'required - 1, ref rates)')
     body = body.replace('getRequiredRateCount(), fromRates)', 'getRequiredRateCount(), ref fromRates)')
     body = body.replace('0, 2, fromRates)', '0, 2, ref fromRates)')
+    body = body.replace('double closeBuffer[];', 'double[] closeBuffer=new double[1];')
+    body = body.replace('fromCloseShift, closeValue, fromAvailableBars)', 'fromCloseShift, ref closeValue, fromAvailableBars)')
     return 'public ' + signature + '{' + body + '}\n'
 
 
@@ -32,6 +34,7 @@ class OscillatorPriceSharingTests(unittest.TestCase):
         folder = ROOT / 'Include/Mstng'
         elliot = (folder / 'Elliot/Elliot.mqh').read_text(encoding='utf-8-sig')
         osc = (folder / 'Oscillator/Oscillator.mqh').read_text(encoding='utf-8-sig')
+        ema = (folder / 'Oscillator/Ema200.mqh').read_text(encoding='utf-8-sig')
         history = (folder / 'Oscillator/OscillatorHistory.mqh').read_text(encoding='utf-8-sig')
         pm = (folder / 'Analysis/PriceMovementAnalyzer.mqh').read_text(encoding='utf-8-sig')
         profile = (folder / 'Elliot/Profile/ZigZagElliotAnalysisProfile.mqh').read_text(encoding='utf-8-sig')
@@ -39,7 +42,7 @@ class OscillatorPriceSharingTests(unittest.TestCase):
 using System;
 public class ZigZagElliotAnalysisProfile {
 ''' + wrap(profile, 'static int getAtrPeriod()') + r'''}
-public struct MqlRates { public double high,low;public long time; }
+public struct MqlRates { public double high,low,close;public long time; }
 public struct MqlTick { public double bid,ask; }
 public class MarketContext { public string symbolName="USDJPY";public int timeFrame=5; }
 public class Logger { public bool isDebugOutputEnabled(){return false;}public void debug(string a,string b){}public void error(string a,string b){} }
@@ -58,6 +61,7 @@ public class Api {
  public static MqlRates[] live=new MqlRates[5];
  public static string copies;public static int first,closed,changed;public static bool series,atrOk,quoteOk;
  public static int history,barReads,stages,failStage,atrReads,headReads;public static bool grow,resizePartial;
+ public static int closeCopies,closedReads;public static bool closeOk;
  public static int Bars(string s,int tf){barReads++;return history;}
  public static bool Stage(int number,int available){
   Check(available==history,"same stage count");
@@ -66,7 +70,8 @@ public class Api {
  }
  public static void Reset(){
   history=120;barReads=stages=failStage=atrReads=headReads=0;grow=resizePartial=false;
-  for(int i=0;i<5;i++)live[i]=new MqlRates{time=2000-300*i,high=100+(i==0||i==4?90:i),low=100};
+  closeCopies=closedReads=0;closeOk=true;
+  for(int i=0;i<5;i++)live[i]=new MqlRates{time=2000-300*i,high=100+(i==0||i==4?90:i),low=100,close=100+i};
   copies="";first=5;closed=4;changed=-1;series=atrOk=quoteOk=true;
  }
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message+" "+copies);}
@@ -78,8 +83,15 @@ public class Api {
  }
  public static int ArraySize(MqlRates[] rates){return rates.Length;}
  public static void ArraySetAsSeries(MqlRates[] rates,bool flag){series=flag;}
+ public static void ArraySetAsSeries(double[] rates,bool flag){}
+ public static void ResetLastError(){}public static int GetLastError(){return 0;}
+ public static int CopyClose(string s,int tf,int shift,int count,double[] output){
+  closeCopies++;Check(s=="USDJPY" && tf==5 && count==1,"close data source");
+  if(!closeOk)return -1;
+  output[0]=live[shift].close;return 1;
+ }
  public static bool ArrayGetAsSeries(MqlRates[] rates){return series;}
- public static long iTime(string s,int tf,int i){if(i==0)headReads++;return live[i].time+(i==changed?300:0);}
+ public static long iTime(string s,int tf,int i){if(i==0)headReads++;if(i==1)closedReads++;return live[i].time+(i==changed?300:0);}
  public static bool MathIsValidNumber(double d){return !double.IsNaN(d) && !double.IsInfinity(d);}
  public static bool SymbolInfoTick(string s,ref MqlTick q){q.bid=100;q.ask=100.5;return quoteOk;}
  public static uint GetTickCount(){return 0;}public static string StringFormat(string s,params object[] args){return s;}
@@ -108,8 +120,15 @@ public class PriceMovementAnalyzer : Api {
 public class OscillatorHistory : Api {
  int availableBars;long barTime;
 '''
+        source += wrap(history, 'static int resolveBars(MarketContext fromMarketContext,int fromAvailableBars)')
         source += wrap(history, 'int capture(MarketContext fromMarketContext,MqlRates[] fromRates)')
         source += wrap(history, 'bool isUnchanged(MarketContext fromMarketContext)')
+        source += r'''}
+public class Ema200 : Api {
+'''
+        source += wrap(ema, 'bool resolveCloseValue(int fromCloseShift,int fromAvailableBars,MqlRates[] fromRates,ref double closeValue)')
+        source += wrap(ema[ema.rindex('bool getCloseValue('):],
+                       'bool getCloseValue(MarketContext fromMarketContext,int fromShiftValue,ref double closeValue,int fromAvailableBars)')
         source += r'''}
 public class Oscillator : Api {
  public PriceMovementInfo priceMovement=new PriceMovementInfo();public bool isBuy;
@@ -119,11 +138,14 @@ public class Oscillator : Api {
  bool setStochasticMiddle(OscillatorHandlePool p,int bars){return Stage(2,bars);}
  bool setStochasticLong(OscillatorHandlePool p,int bars){return Stage(3,bars);}
  bool setGmma(OscillatorHandlePool p,int bars){return Stage(4,bars);}
- bool setEma200(OscillatorHandlePool p,int bars){return Stage(5,bars);}
+ public double emaClose;
+ bool setEma200(OscillatorHandlePool p,int bars,MqlRates[] rates){
+  return Stage(5,bars) && new Ema200().resolveCloseValue(1,bars,rates,ref emaClose);
+ }
  bool setAtr14(OscillatorHandlePool p){if(grow)history++;return Stage(6,history);}
 '''
         args = 'MarketContext fromMarketContext,OscillatorHandlePool oscillatorHandlePool'
-        source += wrap(osc, 'bool updateRequiredIndicators(OscillatorHandlePool fromOscillatorHandlePool,int fromAvailableBars)')
+        source += wrap(osc, 'bool updateRequiredIndicators(OscillatorHandlePool fromOscillatorHandlePool,int fromAvailableBars,MqlRates[] fromRates)')
         osc = osc[osc.index('bool update(MarketContext'):]
         source += wrap(osc, 'bool update(' + args + ')')
         source += wrap(osc[osc.index('bool update(MarketContext', 1):], 'bool update(' + args + ',MqlRates[] fromRates)')
@@ -156,8 +178,9 @@ public class Elliot : Api {
       "required failure stops before optional movement and final history read");
   }
   Reset();Check(reader.oscillator.update(reader.marketContext,pool) && copies=="1/4 "
-    && barReads==2 && headReads==2,"standalone snapshots the opening time and checks again");
+    && barReads==2 && headReads==2 && closeCopies==1 && reader.oscillator.emaClose==101,"standalone close");
   Reset();Check(reader.analyze(null,pool,true) && copies=="0/5 ","combined request");
+  Check(closeCopies==0 && reader.oscillator.emaClose==101,"EMA200 uses only the previous close");
   Check(stages==6 && barReads==2 && headReads==1,"one opening and closing history read");
   Check(reader.currentOhlcBarTime==2000 && reader.previousOhlcBarTime==1700 && result.referenceBarTime==1700,"OHLC shifts");
   Check(result.isValid && result.isSpreadValid && result.rangeSpreadRatio==4 && result.averageRangePips==200
@@ -170,7 +193,27 @@ public class Elliot : Api {
    Check(reader.analyze(null,pool) && result.isValid && copies=="0/5 0/2 1/4 ","allocated size differs from result");
    Reset();first=count;resizePartial=true;
    Check(reader.analyze(null,pool) && result.isValid && copies==(count<2?"0/5 0/2 1/4 ":"0/5 1/4 "),"partial OHLC fallback");
+   Check(closeCopies==0 && reader.oscillator.emaClose==101,"two bars suffice for EMA200");
   }
+  Reset();live[1].close=100.25;
+  Check(reader.analyze(null,pool) && closeCopies==0 && reader.oscillator.emaClose==100.25,"fresh close per analysis");
+  Reset();changed=1;closeOk=false;
+  Check(!reader.analyze(null,pool) && closeCopies==1 && stages==5 && atrReads==0,"replacement close unavailable");
+  Reset();var ema=new Ema200();var rates=(MqlRates[])live.Clone();double price=0;
+  rates[1].close=100.75;
+  Check(ema.resolveCloseValue(1,history,rates,ref price) && price==100.75 && closeCopies==0 && closedReads==1,"shared close");
+  changed=1;
+  Check(ema.resolveCloseValue(1,history,rates,ref price) && price==101 && closeCopies==1,"stale close ignored");
+  Reset();series=false;
+  Check(ema.resolveCloseValue(1,history,rates,ref price) && price==101 && closeCopies==1,"non-series");
+  series=true;
+  Check(ema.resolveCloseValue(2,history,rates,ref price) && price==102 && closeCopies==2,"other shift");
+  Check(ema.resolveCloseValue(0,history,rates,ref price) && price==100 && closeCopies==3,"forming bar");
+  foreach(double bad in new[]{double.NaN,double.PositiveInfinity,EMPTY_VALUE,0.0}){
+   rates[1].close=bad;
+   Check(ema.resolveCloseValue(1,history,rates,ref price) && price==101,"invalid shared close");
+  }
+  Check(closeCopies==7 && closedReads==0,"no time lookup for ineligible inputs");
   Reset();first=3;resizePartial=true;changed=0;
   Check(!reader.analyze(null,pool) && !result.isValid && copies=="0/5 1/4 ","partial OHLC also checks current bar");
   Reset();first=3;closed=2;Check(reader.analyze(null,pool) && !result.isValid,"missing range stays optional");

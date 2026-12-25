@@ -278,6 +278,25 @@ public:
         int fromCloseShift = 1,
         const int fromAvailableBars = -1
     ) {
+        MqlRates empty[];
+
+        return this.update(fromMarketContext, fromCompareBarIndex, fromCountBars, fromMinSlopePips,
+            fromCloseShift, fromAvailableBars, empty);
+    }
+
+    /**
+     * 同じ銘柄・時間足の分析で取得したOHLCを使い、EMA200状態を更新する。
+     * OHLCはこの呼び出しに限り参照し、次の分析には持ち越さない。
+     */
+    bool update(
+        MarketContext &fromMarketContext,
+        int fromCompareBarIndex,
+        int fromCountBars,
+        double fromMinSlopePips,
+        int fromCloseShift,
+        const int fromAvailableBars,
+        const MqlRates &fromRates[]
+    ) {
         this.resetValues();
         this.initializeMarketContext(fromMarketContext);
 
@@ -317,12 +336,7 @@ public:
 
         double closeValue = 0.0;
 
-        if (!this.getCloseValue(
-                this.marketContext,
-                fromCloseShift,
-                closeValue,
-                fromAvailableBars
-            )) {
+        if (!this.resolveCloseValue(fromCloseShift, fromAvailableBars, fromRates, closeValue)) {
             this.logger.error(__FUNCTION__, "getCloseValue failed.");
 
             return false;
@@ -1049,6 +1063,26 @@ private:
         }
 
         return true;
+    }
+
+    /**
+     * 直近確定足が分析開始時と同じ場合だけ終値を共有する。
+     * 足の差し替えや単独更新では従来どおり指定シフトの終値を取得する。
+     */
+    bool resolveCloseValue(const int fromCloseShift, const int fromAvailableBars,
+            const MqlRates &fromRates[], double &closeValue) {
+        if (fromCloseShift == 1 && fromAvailableBars > 1
+                && ArraySize(fromRates) >= 2 && ArrayGetAsSeries(fromRates)
+                && fromRates[0].time > fromRates[1].time && fromRates[1].time > 0
+                && MathIsValidNumber(fromRates[1].close) && fromRates[1].close != EMPTY_VALUE
+                && fromRates[1].close > 0.0
+                && fromRates[1].time == iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 1)) {
+            closeValue = fromRates[1].close;
+
+            return true;
+        }
+
+        return this.getCloseValue(this.marketContext, fromCloseShift, closeValue, fromAvailableBars);
     }
 
     /**
