@@ -287,9 +287,9 @@ public class Registry {
     def test_restores_only_previous_frames_and_skips_tester(self):
         config = source("Config")
         handover = source("Handover")
-        initialize = "bool initialize(string fromSymbol, RestoreFrames fromConfig){" + method(handover, "initialize") + "}"
+        initialize = "bool initialize(string fromSymbol, RestoreFrames fromConfig, bool fromProtectionOnly=false){" + method(handover, "initialize") + "}"
         initialize += "bool acquireSymbolLock(){" + method(handover, "acquireSymbolLock") + "}"
-        initialize += "bool restorePreviousFrames(RestoreFrames fromConfig){" + method(handover, "restorePreviousFrames") + "}"
+        initialize += "bool restorePreviousFrames(RestoreFrames fromConfig, bool fromProtectionOnly){" + method(handover, "restorePreviousFrames") + "}"
         initialize += "bool restoreFrame(int fromIndex,RestoreFrames fromConfig){" + method(handover, "restoreFrame") + "}"
         for name in ("restoreStandard", "restorePrevious"):
             initialize += "bool " + name + "(int fromIndex,Identity fromIdentity,int fromTable,RestoreFrames fromConfig){" \
@@ -335,8 +335,11 @@ public class RestoreFrames {
         foreach(int period in new int[]{5,15,16385,1}){
             var f=new RestoreFrames{_Period=period};
             if(!f.initialize("A",f) || f.locks!=1)throw new Exception("lock");
+            var old=new RestoreFrames{_Period=period};
+            if(!old.initialize("A",old,true) || old.locks!=1)throw new Exception("excluded lock");
             for(int i=0;i<3;i++){
                 int frame=f.periodAt(i);
+                if(old.previous[i].frame!=frame)throw new Exception("missing excluded frame "+frame);
                 if(f.previous[i].frame!=(frame==period?0:frame))throw new Exception("restore "+frame);
             }
         }
@@ -376,6 +379,10 @@ public class PendingCheck {
     string OrderGetString(int key){return selected;}
     ulong PositionGetInteger(int key){return selectedMagic;}
     ulong OrderGetInteger(int key){return selectedMagic;}
+    const int ERR_FILE_NOT_EXIST=5019;
+    int fileError;
+    void ResetLastError(){}
+    int GetLastError(){return fileError;}
     bool FileIsExist(string name,int flags){return exists;}
     int DatabaseOpen(string name,int flags){if(!exists || flags!=3)throw new Exception("open");return handle;}
     void DatabaseClose(int id){closed++;}
@@ -393,6 +400,8 @@ public class PendingCheck {
         f.ticket=1; f.check(eaPendingOrder,0);
         f.positions=1; f.selected="B"; f.check(eaPendingNone,0);
         f.selected="A"; f.selectedMagic=8; f.check(eaPendingNone,0);
+        f.fileError=ERR_FILE_NOT_EXIST; f.check(eaPendingNone,0);
+        f.fileError=5004; f.check(eaPendingError,0);
         f.exists=true; f.handle=-1; f.check(eaPendingError,0);
         f.handle=2; f.check(eaPendingError,1);
         f.success=true; f.rows=1; f.check(eaPendingDatabase,2);
@@ -401,6 +410,40 @@ public class PendingCheck {
 }
 """
         run_csharp(code, "[PendingCheck]::Run()")
+
+    def test_pending_sources_start_only_the_original_symbol_in_protection_mode(self):
+        restore = method(source("Previous"), "restore").replace("ZigZagElliotEaPendingState ", "int ").replace(
+            "ZigZagElliotEaControllerFactory::", "").replace("NULL", "null")
+        code = r"""
+using System;
+public class Protection {
+    const int eaPendingError=0,eaPendingNone=1,ZIGZAG_ELLIOT_CHART_SYMBOL=0;
+    int state,created;
+    public string symbolName="USDJPY";
+    Protection checker {get{return this;}}
+    Protection controller;
+    void configure(Protection identity,string table){
+        if(identity!=this || table!="oldTrades")throw new Exception("context");
+    }
+    int findPending(){return state;}
+    Protection create(int period,int scope){
+        if(period!=15 || scope!=0)throw new Exception("wrong scope");
+        created++;return this;
+    }
+    bool initialize(string symbol,Protection config,bool only){
+        return symbol=="USDJPY" && config==this && only;
+    }
+    bool restore(int fromPeriod,Protection fromIdentity,string fromTable,Protection fromConfig){""" + restore + r"""}
+    public static void Run(){
+        for(int state=0;state<=4;state++){
+            var f=new Protection{state=state};
+            if(f.restore(15,f,"oldTrades",f)!=(state!=eaPendingError))throw new Exception("restore "+state);
+            if(f.created!=(state>eaPendingNone?1:0))throw new Exception("activation "+state);
+        }
+    }
+}
+"""
+        run_csharp(code, "[Protection]::Run()")
 
     def test_handover_retains_protection_during_db_failure_and_releases_each_symbol(self):
         previous = source("Previous")
@@ -425,6 +468,8 @@ public class HandoverFixture {
             "NULL", "null") + r"""}
     }
     class Symbol {
+        public int releases;
+        public void shutdown(int reason){if(active())throw new Exception("early unlock");releases++;}
         public string name;
         public Old[] previous={new Old(),new Old(),new Old()};
         public string getSymbol(){return name;}
@@ -440,7 +485,11 @@ public class HandoverFixture {
         public void onTimer(){events+=".";}
     }
     Symbol[] handover={new Symbol{name="A"},new Symbol{name="B"}};
-    int count=2,pending=2;
+    int count=2,pending=2,targetCount=2,saves;
+    bool saveScope(){saves++;return true;}
+    HandoverFixture logger {get{return this;}}
+    void error(string method,string message){throw new Exception(message);}
+    bool isTarget(string fromSymbol){""" + method(source("HandoverManager"), "isTarget") + r"""}
     Selected current=new Selected();
     HandoverFixture manager {get{return this;}}
     int pendingCount(){""" + method(source("HandoverManager"), "pendingCount") + r"""}
@@ -475,6 +524,22 @@ public class HandoverFixture {
         f.onTimer(); f.onTimer();
         if(f.pending!=0 || f.current.events!=".B.A.." || a[1].visits!=3)throw new Exception("resume");
         if(f.kills!=0)throw new Exception("current timer stopped");
+        var subset=new HandoverFixture{targetCount=1};
+        foreach(var symbol in subset.handover)foreach(var item in symbol.previous){
+            item.work=false; item.pending=false; item.readable=true;
+        }
+        var outside=subset.handover[1];
+        outside.previous[0].readable=false;
+        subset.onTimer();
+        if(subset.pending!=1 || outside.releases!=0 || subset.saves!=0)throw new Exception("DB unavailable");
+        outside.previous[0].readable=true;
+        outside.previous[0].pending=true;
+        subset.onTimer();
+        if(outside.releases!=0)throw new Exception("trade still pending");
+        outside.previous[0].pending=false;
+        subset.onTimer(); subset.onTimer();
+        if(subset.pending!=0 || outside.releases!=1 || subset.saves!=1 || subset.handover[0].releases!=0
+           || subset.current.events!="A....")throw new Exception("excluded resume or lock");
         var g=new HandoverFixture();
         g.current=null;
         foreach(var symbol in g.handover)foreach(var item in symbol.previous){
@@ -491,9 +556,95 @@ public class HandoverFixture {
 """
         run_csharp(code, "[HandoverFixture]::Run()")
 
+    def test_scope_history_isolation_and_atomic_replace(self):
+        history = source("ScopeHistory").replace("Util::isStrategyTester", "isStrategyTester").replace("EaTextUtil::", "")
+        load = method(history, "load").replace("ArrayFree(fromSymbols);", "fromSymbols=new string[0];").replace(
+            "StringSplit(names, '|', fromSymbols)", "(fromSymbols=names.Split('|')).Length")
+        code = r"""
+using System;
+using System.Collections.Generic;
+public class ScopeFiles {
+    const int ACCOUNT_LOGIN=1, ACCOUNT_SERVER=2, ERR_FILE_NOT_EXIST=5019, FILE_READ=1, FILE_WRITE=2,
+        FILE_TXT=4, FILE_UNICODE=8, FILE_REWRITE=16, INVALID_HANDLE=-1;
+    Dictionary<string,string> files=new Dictionary<string,string>();
+    string path,opened,server="Broker";
+    int offset,login=123,chart=1;
+    bool tester,shortWrite,locked;
+    string AccountInfoString(int key){return server;}
+    int AccountInfoInteger(int key){return login;}
+    int ChartID(){return chart;}
+    string IntegerToString(long value){return value.ToString();}
+    string hash(string text){return text;}
+    bool isStrategyTester(){return tester;}
+    void FolderCreate(string folder){if(tester)throw new Exception("tester I/O");}
+    bool FileIsExist(string file){return files.ContainsKey(file);}
+    void ResetLastError(){}
+    int GetLastError(){return 0;}
+    int FileOpen(string file,int flags){
+        if(tester)throw new Exception("tester I/O");
+        opened=file;offset=0;
+        if((flags&FILE_WRITE)!=0)files[file]="";
+        return files.ContainsKey(file)?1:INVALID_HANDLE;
+    }
+    void FileClose(int handle){}
+    void FileFlush(int handle){}
+    int FileTell(int handle){return offset;}
+    int FileSize(int handle){return files[opened].Length;}
+    uint FileWriteString(int handle,string data){
+        files[opened]=shortWrite?data.Substring(0,data.Length-1):data;
+        return (uint)files[opened].Length;
+    }
+    string FileReadString(int handle){
+        string data=files[opened];
+        int end=data.IndexOf("\r\n",offset);
+        int start=offset;
+        offset=end<0?data.Length:end+2;
+        return data.Substring(start,(end<0?offset:end)-start);
+    }
+    bool FileMove(string file,int location,string dest,int flags){
+        if(locked)return false;
+        files[dest]=files[file];files.Remove(file);return true;
+    }
+    void FileDelete(string file){files.Remove(file);}
+    string signature(string fromNames){""" + method(history, "signature") + r"""}
+    bool load(out string[] fromSymbols){""" + load + r"""}
+    string readNames(string fromPath){""" + method(history, "readNames") + r"""}
+    bool save(string fromNames){""" + method(history, "save") + r"""}
+    void expect(string expected){
+        string[] names;
+        if(!load(out names) || String.Join("|",names)!=expected)throw new Exception("load "+expected);
+    }
+    public static void Run(){
+        var f=new ScopeFiles();
+        f.expect("");
+        if(!f.save("USDJPY|EURUSD"))throw new Exception("first save");
+        f.login++; f.expect(""); f.login--;
+        f.server="Other"; f.expect(""); f.server="Broker";
+        f.chart++; f.expect(""); f.chart--;
+        f.expect("USDJPY|EURUSD");
+        f.shortWrite=true;
+        if(f.save("AUDJPY"))throw new Exception("short write");
+        f.shortWrite=false; f.locked=true;
+        if(f.save("AUDJPY") || f.files.Count!=1)throw new Exception("replace failure");
+        f.expect("USDJPY|EURUSD");
+        f.locked=false;
+        if(!f.save("EURUSD"))throw new Exception("replace");
+        f.expect("EURUSD");
+        f.files[f.path]+="X";
+        string[] invalid;
+        if(f.load(out invalid))throw new Exception("corrupt history");
+        f.tester=true; f.expect("");
+        if(!f.save("GBPJPY") || f.files.Count!=1)throw new Exception("tester save");
+    }
+}
+"""
+        run_csharp(code, "[ScopeFiles]::Run()")
+
     def test_failed_startup_and_repeated_shutdown_release_only_owned_resources(self):
         manager = source("HandoverManager")
-        initialize = method(manager, "initialize").replace("ArraySize(this.handover)", "this.handover.Length")
+        initialize = method(manager, "initialize").replace("string previous[];", "string[] previous;").replace(
+            "load(previous)", "load(out previous)").replace("ArraySize(previous)", "previous.Length")
+        excluded = method(manager, "restoreExcluded").replace("ArraySize(fromPrevious)", "fromPrevious.Length")
         release = method(source("ControllerFactory"), "release").replace("NULL", "null").replace(
             "delete fromController;", "fromController.disposals++;")
         shutdown = method(source("Runtime"), "shutdown")
@@ -506,22 +657,43 @@ public class HandoverFixture {
         code = r"""
 using System;
 public class Cleanup {
-    const int ZIGZAG_ELLIOT_ALL_SYMBOLS=1;
-    string _Symbol="chart";
+    const int ZIGZAG_ELLIOT_ALL_SYMBOLS=1,MSTNG_EA_SYMBOL_COUNT=28,REASON_CHARTCHANGE=3;
+    string _Symbol="chart",saved="";
+    bool readable=true;
+    Cleanup history {get{return this;}}
+    bool load(out string[] names){names=saved==""?new string[0]:saved.Split('|');return readable;}
+    bool save(string names){saved=names;return true;}
+    int ArrayResize(Child[] old,int capacity){
+        handover=new Child[capacity];
+        for(int i=0;i<capacity;i++)handover[i]=new Child();
+        return capacity;
+    }
     class Child {
         public int releases,disposals;
         public string name;
-        public bool initialize(string symbol,int fail){name=symbol;return symbol!="s"+fail;}
-        public bool active(){return true;}
-        public void shutdown(int reason){if(reason!=8)throw new Exception("reason");releases++;}
+        public bool outside,held;
+        public string getSymbol(){return name;}
+        public bool initialize(string symbol,int fail,bool only=false){
+            if(held)throw new Exception("lock reuse");
+            held=true; name=symbol; outside=only;
+            return symbol!="s"+fail;
+        }
+        public bool active(){return held && name!="flat";}
+        public void shutdown(int reason){if(!held)throw new Exception("double release");held=false;releases++;}
     }
     Child[] handover=new Child[28];
-    int count,pending;
+    int count,pending,targetCount;
+    string suspended="";
+    void suspend(string symbol,bool state){if(!state)throw new Exception();suspended+=symbol+"|";}
+    void applyEntrySuspension(Cleanup fromCurrent){""" + method(manager, "applyEntrySuspension") + r"""}
+    bool isTarget(string fromSymbol){""" + method(manager, "isTarget") + r"""}
+    bool saveScope(){""" + method(manager, "saveScope") + r"""}
+    bool restoreExcluded(string[] fromPrevious,int fromConfig,Cleanup fromLogger,string fromMethod){""" + excluded + r"""}
     void error(string method,string message){}
     void info(string method,string message){}
     string nameAt(int i){return "s"+i;}
     bool initialize(int fromTarget,int fromConfig){
-        int fromScope=1;
+        int fromScope=fromTarget==1?0:1;
         string fromMethod="startup";
         var fromSymbols=this;
         var fromLogger=this;
@@ -532,7 +704,6 @@ public class Cleanup {
     public static void Run(){
         foreach(int fail in new int[]{0,8,27,28}){
             var f=new Cleanup();
-            for(int i=0;i<28;i++)f.handover[i]=new Child();
             if(f.initialize(28,fail)!=(fail==28) || f.pending!=fail)throw new Exception("startup");
             f.shutdown(8); f.shutdown(8);
             if(f.count!=0 || f.pending!=0)throw new Exception("reset");
@@ -540,7 +711,39 @@ public class Cleanup {
                 if(f.handover[i].releases!=(i<=fail?1:0))throw new Exception("release "+i);
             }
         }
-        var owner=new Child();
+        var scope=new Cleanup{_Symbol="s0"};
+        if(!scope.initialize(28,99) || !scope.saveScope())throw new Exception("start all");
+        scope.shutdown(3);
+        if(!scope.initialize(1,99) || scope.targetCount!=1 || scope.count!=28 || scope.pending!=28)
+            throw new Exception("all to chart");
+        scope.applyEntrySuspension(scope);
+        if(scope.suspended!="s0|")throw new Exception("entry scope");
+        for(int i=0;i<28;i++)if(scope.handover[i].outside!=(i!=0))throw new Exception("scope "+i);
+        if(!scope.saveScope())throw new Exception("persist protected");
+        scope.shutdown(3);
+        if(!scope.initialize(28,99) || scope.pending!=28 || scope.count!=28)throw new Exception("rejoin");
+        foreach(var child in scope.handover)if(child.held && child.outside)throw new Exception("duplicate");
+
+        var moved=new Cleanup{_Symbol="USDJPY"};
+        if(!moved.initialize(1,99) || !moved.saveScope())throw new Exception("start single");
+        moved.shutdown(3);
+        moved._Symbol="EURUSD";
+        if(!moved.initialize(1,99) || !moved.saveScope() || moved.saved!="EURUSD|USDJPY"
+            || !moved.handover[1].outside)throw new Exception("change symbol");
+        moved.shutdown(3);
+        moved._Symbol="GBPJPY";
+        if(!moved.initialize(1,99) || !moved.saveScope() || moved.saved!="GBPJPY|EURUSD|USDJPY")
+            throw new Exception("preserve earlier protection");
+        moved.shutdown(3);
+        moved.saved="flat|s1|s2";
+        if(moved.initialize(1,2) || moved.count!=3 || moved.handover[1].releases!=1)
+            throw new Exception("restore failure");
+        moved.shutdown(8); moved.shutdown(8);
+        foreach(var child in moved.handover)if(child.held)throw new Exception("leaked lock");
+        if(moved.saved!="flat|s1|s2")throw new Exception("history overwritten");
+        moved.readable=false;
+        if(moved.initialize(1,99) || moved.count!=0)throw new Exception("unreadable history");
+        var owner=new Child{held=true};
         var original=owner;
         release(ref owner,8); release(ref owner,8);
         if(owner!=null || original.disposals!=1 || original.releases!=1)throw new Exception("dispose");

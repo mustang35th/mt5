@@ -55,7 +55,7 @@ public:
         }
 
         if (fromPending > 0) {
-            text += "  旧時間足を管理中 " + IntegerToString(fromPending) + "通貨";
+            text += "  既存取引を保護中 " + IntegerToString(fromPending) + "通貨";
         }
 
         fromLogger.info(fromMethod, text);

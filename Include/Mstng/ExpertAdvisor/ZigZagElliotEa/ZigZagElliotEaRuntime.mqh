@@ -46,6 +46,11 @@ public:
             return false;
         }
 
+        if (!this.manager.saveScope()) {
+            this.logger.error(__FUNCTION__, "SCOPE_HISTORY_SAVE_FAILED");
+            return false;
+        }
+
         if (fromShowStatus && (!Util::isStrategyTester() || MQLInfoInteger(MQL_VISUAL_MODE))) {
             this.status.createStatus();
         }
@@ -163,13 +168,20 @@ private:
     void maintainHandovers(const string fromMethod) {
         int index = 0;
         string symbol;
+        bool scopeChanged = false;
         while (this.manager.maintainNext(index, symbol)) {
             this.logger.info(fromMethod, "HANDOVER_COMPLETE: " + symbol);
-            if (this.current != NULL) {
+            if (!this.manager.isTarget(symbol)) {
+                scopeChanged = true;
+            } else if (this.current != NULL) {
                 this.current.suspend(symbol, false);
             }
 
             this.updateStatus();
+        }
+
+        if (scopeChanged && !this.manager.saveScope()) {
+            this.logger.error(fromMethod, "SCOPE_HISTORY_SAVE_FAILED");
         }
     }
 

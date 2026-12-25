@@ -20,9 +20,10 @@
 class ZigZagElliotEaHandover : public EaInstanceLock {
 public:
     /**
-     * 表示時間足以外の復元対象を確認する。非対応足では3足とも確認する。
+     * 新規対象は現在足を通常Controllerに任せる。監視範囲外と非対応足では3足とも保護する。
      */
-    bool initialize(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig) {
+    bool initialize(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
+            const bool fromProtectionOnly = false) {
         this.symbol = fromSymbol;
         if (Util::isStrategyTester()) {
             return true;
@@ -32,7 +33,7 @@ public:
             return false;
         }
 
-        return this.restorePreviousFrames(fromConfig);
+        return this.restorePreviousFrames(fromConfig, fromProtectionOnly);
     }
 
     /**
@@ -116,10 +117,14 @@ private:
     }
 
     /**
-     * 現在足を除き、復元失敗時は後続の時間足を開始しない。
+     * 通常Controllerの担当足だけを除き、復元失敗時は後続の時間足を開始しない。
      */
-    bool restorePreviousFrames(const ZigZagElliotEaConfig &fromConfig) {
-        int currentIndex = ZigZagElliotEaPeriods::indexOf(_Period);
+    bool restorePreviousFrames(const ZigZagElliotEaConfig &fromConfig, const bool fromProtectionOnly) {
+        int currentIndex = -1;
+        if (!fromProtectionOnly) {
+            currentIndex = ZigZagElliotEaPeriods::indexOf(_Period);
+        }
+
         for (int i = 0; i < zigZagEaFrameCount; i++) {
             if (i != currentIndex && !this.restoreFrame(i, fromConfig)) {
                 return false;

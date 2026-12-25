@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_HANDOVER_MANAGER_MQH
 
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaHandover.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaScopeHistory.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <MstngEaCommon\Runtime\EaSymbolRegistry.mqh>
 
@@ -20,6 +21,7 @@ public:
      * 解放対象と引継ぎ中の銘柄数を初期化する。
      */
     ZigZagElliotEaHandoverManager() {
+        this.targetCount = 0;
         this.count = 0;
         this.pending = 0;
     }
@@ -29,10 +31,24 @@ public:
      */
     bool initialize(const ZigZagElliotEaScope fromScope, EaSymbolRegistry &fromSymbols,
             const int fromTarget, const ZigZagElliotEaConfig &fromConfig, Logger &fromLogger, const string fromMethod) {
-        if (this.count != 0 || fromTarget < 1 || fromTarget > ArraySize(this.handover)) {
+        if (this.count != 0 || fromTarget < 1 || fromTarget > MSTNG_EA_SYMBOL_COUNT) {
             return false;
         }
 
+        string previous[];
+        if (!this.history.load(previous)) {
+            fromLogger.error(fromMethod, "SCOPE_HISTORY_READ_FAILED");
+            return false;
+        }
+
+        // ロック取得後は管理中のインスタンスを移動しない。
+        int capacity = fromTarget + ArraySize(previous);
+        if (ArrayResize(this.handover, capacity) != capacity) {
+            fromLogger.error(fromMethod, "HANDOVER_ALLOCATION_FAILED");
+            return false;
+        }
+
+        this.targetCount = fromTarget;
         for (int i = 0; i < fromTarget; i++) {
             string symbol = _Symbol;
             if (fromScope == ZIGZAG_ELLIOT_ALL_SYMBOLS) {
@@ -51,13 +67,45 @@ public:
             }
         }
 
-        return true;
+        return this.restoreExcluded(previous, fromConfig, fromLogger, fromMethod);
     }
 
     /**
-     * 登録した銘柄数を返す。
+     * 保護専用の銘柄を除いた監視対象数を返す。
      */
-    int size() const { return this.count; }
+    int size() const { return this.targetCount; }
+
+    /**
+     * 監視対象の銘柄だけ新規判定の再開を許可する。
+     */
+    bool isTarget(const string fromSymbol) const {
+        for (int i = 0; i < this.targetCount; i++) {
+            if (this.handover[i].getSymbol() == fromSymbol) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 次回起動では監視対象と保護中の銘柄を再照合する。
+     */
+    bool saveScope() {
+        string names = "";
+        for (int i = 0; i < this.count; i++) {
+            if (i >= this.targetCount && !this.handover[i].active()) {
+                continue;
+            }
+
+            if (names != "") {
+                names += "|";
+            }
+            names += this.handover[i].getSymbol();
+        }
+
+        return this.history.save(names);
+    }
 
     /**
      * 旧取引を管理中の銘柄数を返す。
@@ -68,7 +116,7 @@ public:
      * 旧時間足が管理中の銘柄だけ新規エントリーを保留する。
      */
     void applyEntrySuspension(IZigZagElliotEaController *fromCurrent) {
-        for (int i = 0; i < this.count; i++) {
+        for (int i = 0; i < this.targetCount; i++) {
             if (this.handover[i].active()) {
                 fromCurrent.suspend(this.handover[i].getSymbol(), true);
             }
@@ -101,6 +149,9 @@ public:
             if (!this.handover[index].active()) {
                 this.pending--;
                 fromSymbol = this.handover[index].getSymbol();
+                if (index >= this.targetCount) {
+                    this.handover[index].shutdown(REASON_CHARTCHANGE);
+                }
 
                 return true;
             }
@@ -129,19 +180,57 @@ public:
             this.handover[i].shutdown(fromReason);
         }
 
+        this.targetCount = 0;
         this.count = 0;
         this.pending = 0;
     }
 
 private:
     /** 口座別・銘柄別の統合EA管理権。 */
-    ZigZagElliotEaHandover handover[MSTNG_EA_SYMBOL_COUNT];
+    ZigZagElliotEaHandover handover[];
+
+    /** 起動前の監視範囲と保護継続銘柄の保存先。 */
+    ZigZagElliotEaScopeHistory history;
+
+    /** 先頭から通常Controllerが担当する銘柄数。 */
+    int targetCount;
 
     /** 解放が必要な銘柄数。 */
     int count;
 
     /** 旧取引を管理中の銘柄数。 */
     int pending;
+
+    /**
+     * 前回の対象から外れた銘柄は全時間足を照合し、未完了取引がある間だけ排他を維持する。
+     */
+    bool restoreExcluded(const string &fromPrevious[], const ZigZagElliotEaConfig &fromConfig,
+            Logger &fromLogger, const string fromMethod) {
+        for (int i = 0; i < ArraySize(fromPrevious); i++) {
+            string symbol = fromPrevious[i];
+            if (this.isTarget(symbol)) {
+                continue;
+            }
+
+            int index = this.count;
+            this.count++;
+            if (!this.handover[index].initialize(symbol, fromConfig, true)) {
+                fromLogger.error(fromMethod, "PROTECTION_RESTORE_FAILED: " + symbol);
+                return false;
+            }
+
+            if (!this.handover[index].active()) {
+                this.handover[index].shutdown(REASON_CHARTCHANGE);
+                this.count--;
+                continue;
+            }
+
+            this.pending++;
+            fromLogger.info(fromMethod, "PROTECTION_ONLY: " + symbol);
+        }
+
+        return true;
+    }
 };
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_EA_HANDOVER_MANAGER_MQH

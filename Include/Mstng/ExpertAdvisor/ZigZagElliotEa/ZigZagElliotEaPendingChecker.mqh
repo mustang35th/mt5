@@ -111,7 +111,13 @@ private:
      * 既存DBを読み取り専用で開き、復旧が必要な取引を調べる。
      */
     ZigZagElliotEaPendingState checkDatabase() {
+        ResetLastError();
         if (!FileIsExist(this.database, FILE_COMMON)) {
+            int error = GetLastError();
+            if (error != 0 && error != ERR_FILE_NOT_EXIST) {
+                return eaPendingError;
+            }
+
             return eaPendingNone;
         }
 
