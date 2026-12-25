@@ -15,15 +15,16 @@
 
 /**
  * 通常版M15の判定。M15の片足補正・GMMA・通知を継承し、M5と同じ段階で
- * H4 EMA200とH1親波の値幅を確認する。EA・ListのM15には適用しない。
+ * H4 EMA200とH1親波の値幅を確認する。従来の単体EA・ListのM15には適用しない。
  */
 class ExpertAdvisorMtf3In3M15Indicator : public ExpertAdvisorMtf3In3M15 {
 public:
     /**
      * 通常版のRun設定と同じ上位足条件を使用する。FE・距離・長中期限定の制限は使わない。
      */
-    ExpertAdvisorMtf3In3M15Indicator(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig)
-            : ExpertAdvisorMtf3In3M15(fromMarketContext, true, fromConfig.h1DirectionCorrectionEnabled,
+    ExpertAdvisorMtf3In3M15Indicator(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig,
+            const bool fromIsDrawArrow = true)
+            : ExpertAdvisorMtf3In3M15(fromMarketContext, fromIsDrawArrow, fromConfig.h1DirectionCorrectionEnabled,
                 fromConfig.m15H4MaxFibonacciExpansionPercent, fromConfig.m15H1MaxFibonacciExpansionPercent,
                 fromConfig.h1Mn1AndW1Ema200Required, fromConfig.h1H4WaveRestrictionEnabled,
                 fromConfig.m15CurrencyEma200DistanceEnabled, fromConfig.m15LongMediumCurrencyStrengthEnabled) {

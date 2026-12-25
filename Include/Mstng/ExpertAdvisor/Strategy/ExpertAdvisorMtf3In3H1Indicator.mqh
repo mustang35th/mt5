@@ -22,8 +22,9 @@ public:
     /**
      * 通常版のRunに記録する判定条件を適用する。
      */
-    ExpertAdvisorMtf3In3H1Indicator(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig)
-            : ExpertAdvisorMtf3In3H1(fromMarketContext, true, fromConfig.h1DirectionCorrectionEnabled,
+    ExpertAdvisorMtf3In3H1Indicator(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig,
+            const bool fromIsDrawArrow = true)
+            : ExpertAdvisorMtf3In3H1(fromMarketContext, fromIsDrawArrow, fromConfig.h1DirectionCorrectionEnabled,
                 fromConfig.h1Mn1AndW1Ema200Required, fromConfig.h1H4WaveRestrictionEnabled) {
         this.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
         this.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;

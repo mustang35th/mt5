@@ -72,6 +72,14 @@ public:
     }
 
     /**
+     * 単一通貨・全通貨ともにRun生成と分析準備より先に判定設定を固定する。
+     */
+    void setIndicatorSettings(const EaIndicatorSettings &fromSettings) {
+        this.config.indicator = fromSettings;
+        this.strategy.setIndicatorSettings(fromSettings);
+    }
+
+    /**
      * 設定と排他Lockを取得してRunを復元する。ここでは発注しない。
      */
     bool initialize(const string fromSymbol, const double fromLotSize,
@@ -783,7 +791,7 @@ public:
             if (this.executor.isTrailEligible(fromBarTime)) {
                 H1EaStrategySnapshot trailSnapshot;
                 ulong analysisStarted = GetMicrosecondCount();
-                if (this.strategy.analyze(trailSnapshot)) {
+                if (this.strategy.analyzeForTrail(trailSnapshot)) {
                     this.recordAnalysisDuration(analysisStarted);
                     if (this.persistencePreparation && (trailSnapshot.h1BarTime != fromBarTime
                             || iTime(this.config.symbolName, PERIOD_H1, 0) != fromBarTime)) {
@@ -1066,6 +1074,10 @@ private:
     void initializeRun() {
         EaRunMapper::initialize(this.run, this.config,
             H1EaConfig::getProgramVersion(), H1EaConfig::getStrategyVersion());
+        if (this.config.indicator.enabled) {
+            this.run.strategyVersion = "H1_ZIGZAG_ELLIOT_SHARED_ENTRY_V1";
+        }
+
         this.run.sessionUid = this.config.sessionUid;
     }
 };

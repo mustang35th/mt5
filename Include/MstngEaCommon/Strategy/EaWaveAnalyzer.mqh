@@ -44,7 +44,7 @@ protected:
      */
     template<typename Snapshot, typename Decision>
     bool analyzeSnapshot(Snapshot &fromSnapshot, Decision &fromDecision,
-            const ENUM_TIMEFRAMES fromStartTimeFrame) {
+            const ENUM_TIMEFRAMES fromStartTimeFrame, const bool fromForEntry = true) {
         fromSnapshot.reset();
         datetime barTime = 0;
         if (!this.beginAnalysis(barTime)
@@ -55,7 +55,7 @@ protected:
 
         bool prepared = fromDecision.prepare(this.elliotAll, barTime, fromSnapshot);
 
-        return this.finishPreparation(prepared, fromSnapshot.reasonCode);
+        return this.finishPreparation(prepared, fromSnapshot.reasonCode, fromForEntry);
     }
 
     /**

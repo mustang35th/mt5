@@ -53,6 +53,7 @@ public:
 
         this.logger.initialize(this.config.symbolName, this.config.magicNumber, this.config.runUid);
 
+        this.strategy.setIndicatorSettings(this.config.indicator);
         if (!this.strategy.initialize(this.config.symbolName, this.config.directionCorrectionEnabled,
                 this.config.h4MaxFibonacciExpansionPercent, this.config.h1MaxFibonacciExpansionPercent)) {
             this.logger.error("M15EaController.initialize", this.strategy.getLastError());
@@ -61,6 +62,10 @@ public:
 
         if (!this.prepareRun()) {
             return false;
+        }
+
+        if (this.config.indicator.enabled) {
+            this.run.strategyVersion = "M15_ZIGZAG_ELLIOT_SHARED_ENTRY_V1";
         }
 
         return this.startPersistence(false);

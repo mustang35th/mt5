@@ -13,12 +13,16 @@
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <MstngEaCommon\Config\EaConfigInitializer.mqh>
+#include <MstngEaCommon\Config\EaIndicatorSettings.mqh>
 
 /**
  * H1専用EAの固定仕様・取引input・Testerの売買開始日時を管理する。
  */
 class H1EaConfig : public EaConfigInitializer {
 public:
+    /** 統合EAで通常版の判定を使用する場合の設定。 */
+    EaIndicatorSettings indicator;
+
     /** 複数通貨の共通起動ID。単一通貨では空文字。 */
     string sessionUid;
 
@@ -42,6 +46,10 @@ public:
             return false;
         }
 
+        if (!this.indicator.isValid()) {
+            return this.fail("INVALID_CURRENCY_STRENGTH_SOURCE");
+        }
+
         return this.initializeMarket(PERIOD_H1, 12, this.sessionUid);
     }
 
@@ -58,6 +66,17 @@ public:
             testerEvaluationTrigger = "TIMER";
             operatingText = "|OPERATING_MODE=MULTI_SYMBOL_ENTRY"
                 + "|SYMBOL_LIST=M5_FIXED_28_V1|SCHEDULE=TIMER_1S_TRAIL2_ENTRY1_HOUR_ROTATE_V1|ENTRY_ENABLED=1|PROTECTION_ENABLED=1|GLOBAL_POSITION_LIMIT=0|TESTER_FAST_WARMUP=ALL_IDLE_TICK_HOUR_V2";
+        }
+
+        if (this.indicator.enabled) {
+            return "H1_EA_CONFIG_V1|LOT_SIZE=" + DoubleToString(this.lotSize, 8)
+                + "|MAX_INITIAL_SL_PIPS=" + DoubleToString(this.maxInitialStopLossPips, 1)
+                + "|ZIGZAG_SL_BUFFER_PIPS=10.0|MAX_SPREAD_PIPS=5.0|ANALYSIS_START_TIME_FRAME="
+                + analysisStartTimeFrame
+                + this.indicator.entryText(PERIOD_H1)
+                + "|ENTRY_COUNT=1|LIVE_FIRST_EVALUATION_SECONDS=1|LIVE_EVALUATION_INTERVAL_SECONDS=30"
+                + "|TESTER_EVALUATION_TRIGGER=" + testerEvaluationTrigger
+                + "|TESTER_TRADE_START_TIME=" + IntegerToString(this.testerTradeStartTime) + operatingText;
         }
 
         return "H1_EA_CONFIG_V1|LOT_SIZE=" + DoubleToString(this.lotSize, 8)

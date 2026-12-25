@@ -54,6 +54,13 @@ public:
     string getMessage() const { return this.lastAnalysisLogText; }
 
     /**
+     * 期限切れになった判定足の通貨強弱待ちを識別する。
+     */
+    bool wasWaitingForStrength(const datetime fromBar) const {
+        return this.lastAnalysisErrorBar == fromBar && this.lastAnalysisLogText == "CURRENCY_STRENGTH_WAITING";
+    }
+
+    /**
      * 履歴待機はINFOで最大1時間に1回、変化がない場合は1日に1回だけ出力する。
      * その他の分析エラーも同一理由・同一H1バーで重複出力しない。
      */

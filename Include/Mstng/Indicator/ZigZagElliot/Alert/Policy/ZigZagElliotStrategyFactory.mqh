@@ -17,7 +17,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
- * 通常版の時間足別判定を生成し、M1はMonitor、M5はMstngM5Eaと共有する。
+ * 通常版の時間足別判定を生成し、M1はMonitor、M5・M15・H1は統合EAと共有する。
  */
 class ZigZagElliotStrategyFactory {
 public:
@@ -35,11 +35,11 @@ public:
         }
 
         if (fromMarketContext.timeFrame == PERIOD_M15 && fromConfig.m15D1ToM15EntryPolicyEnabled) {
-            return new ExpertAdvisorMtf3In3M15Indicator(fromMarketContext, fromConfig);
+            return ZigZagElliotStrategyFactory::createM15(fromMarketContext, fromConfig, true);
         }
 
         if (fromMarketContext.timeFrame == PERIOD_H1 && fromConfig.h1D1ToH1EntryPolicyEnabled) {
-            return new ExpertAdvisorMtf3In3H1Indicator(fromMarketContext, fromConfig);
+            return ZigZagElliotStrategyFactory::createH1(fromMarketContext, fromConfig, true);
         }
 
         ExpertAdvisorMtf3In3Config strategyConfig;
@@ -71,6 +71,30 @@ public:
         }
 
         return new ExpertAdvisorMtf3In3M5Indicator(fromMarketContext, fromIsDrawArrow);
+    }
+
+    /**
+     * 通常版と統合EAのM15判定を生成する。別時間足への誤適用を防ぐ。
+     */
+    static ExpertAdvisorMTF_3in3 *createM15(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow) {
+        if (fromMarketContext.timeFrame != PERIOD_M15) {
+            return NULL;
+        }
+
+        return new ExpertAdvisorMtf3In3M15Indicator(fromMarketContext, fromConfig, fromIsDrawArrow);
+    }
+
+    /**
+     * 通常版と統合EAのH1判定を生成する。別時間足への誤適用を防ぐ。
+     */
+    static ExpertAdvisorMTF_3in3 *createH1(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow) {
+        if (fromMarketContext.timeFrame != PERIOD_H1) {
+            return NULL;
+        }
+
+        return new ExpertAdvisorMtf3In3H1Indicator(fromMarketContext, fromConfig, fromIsDrawArrow);
     }
 
     /**

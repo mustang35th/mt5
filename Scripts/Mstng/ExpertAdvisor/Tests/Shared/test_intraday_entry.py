@@ -36,7 +36,7 @@ class IntradayEntryTests(unittest.TestCase):
                 entry += method(runtime("IntradayEntry"), "evaluateBar")
                 self.assertIn("this.auditStateLost, storageReady, fromBufferPips", entry)
                 self.assertIn("!this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0", entry)
-                self.assertRegex(shared, r'if \(this\.timeFrame == PERIOD_M5\s*&& '
+                self.assertRegex(shared, r'if \('
                                  r'this\.entryController\.hasAnalysisError\(expiredBar, "CURRENCY_STRENGTH_WAITING"\)\) '
                                  r'\{\s*unavailable\.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";')
                 self.assertEqual(entry.count("CURRENCY_STRENGTH_WAIT_EXPIRED"), 1)

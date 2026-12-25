@@ -469,8 +469,7 @@ protected:
             DecisionType unavailable;
             EaDecisionMapper::initialize(unavailable, expiredBar, this.run.id, this.config);
             unavailable.reasonCode = "ANALYSIS_UNAVAILABLE";
-            if (this.timeFrame == PERIOD_M5
-                    && this.entryController.hasAnalysisError(expiredBar, "CURRENCY_STRENGTH_WAITING")) {
+            if (this.entryController.hasAnalysisError(expiredBar, "CURRENCY_STRENGTH_WAITING")) {
                 unavailable.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";
             }
 

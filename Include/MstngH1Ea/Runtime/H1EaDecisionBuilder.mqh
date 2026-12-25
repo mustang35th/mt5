@@ -58,6 +58,7 @@ public:
             append(text, "is_ema200_confirmation_passed", flag(fromDecision.isEma200ConfirmationPassed));
         }
 
+        text += fromDecision.indicatorSnapshotText;
         fromDecision.analysisSnapshotText = text;
         append(text, "analysis_version", ZigZagElliotAnalysisProfile::getAnalysisVersion());
         append(text, "analysis_input_hash", ZigZagElliotAnalysisProfile::createHash());

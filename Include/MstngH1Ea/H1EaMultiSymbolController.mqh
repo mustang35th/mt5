@@ -10,6 +10,7 @@
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <MstngEaCommon\Config\EaIndicatorSettings.mqh>
 #include <MstngEaCommon\Runtime\EaMultiSymbolController.mqh>
 #include <MstngEaCommon\Runtime\EaSymbolRegistry.mqh>
 #include <MstngH1Ea\H1EaController.mqh>
@@ -82,6 +83,7 @@ public:
                 return false;
             }
 
+            this.controllers[i].setIndicatorSettings(this.indicatorSettings);
             if (!this.controllers[i].initializePersistencePreparation(fromLotSize,
                     fromMaxInitialStopLossPips, fromTesterTradeStartTime, this.sessionUid)) {
                 H1EaRestorationState state;
@@ -210,6 +212,9 @@ public:
     }
 
 protected:
+    /** 統合EAから受け取った子Controller共通の判定設定。 */
+    EaIndicatorSettings indicatorSettings;
+
     /**
      * Tester内のサーバー日ごとに、取得済み履歴状態だけで28通貨の待機を1行に集約する。
      * 初回一括準備後、または通常巡回28イベント後に集計する。履歴取得や売買判定は行わない。

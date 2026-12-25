@@ -16,7 +16,7 @@ BUILDER = (ROOT / "Include/MstngEaCommon/Strategy/EaStrategySnapshotBuilder.mqh"
 
 
 def snapshots():
-    body = method(STRATEGY, "appendH1Snapshot").replace("ZigZagPoint *", "Point ")
+    body = method(BUILDER, "appendH1Snapshot").replace("ZigZagPoint *", "Point ")
     body = body.replace("ElliotParentWaveData parent;", "Parent parent = new Parent();")
     body = body.replace("ElliotParentWaveCalculator::fill", "fill")
     body = body.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")

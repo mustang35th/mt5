@@ -146,6 +146,9 @@ struct H1EaDecisionEntity {
     /** 追加診断値のCanonical Text。 */
     string analysisSnapshotText;
 
+    /** 統合EAの判定値。再封印時にも同じ内容を既存の分析文字列へ一度だけ付加する。 */
+    string indicatorSnapshotText;
+
     /**
      * 未取得値と有効な0を区別して初期化する。
      */
@@ -178,6 +181,7 @@ struct H1EaDecisionEntity {
         this.d1Ema200Direction = "";
         this.isEma200ConfirmationPassed = false;
         this.hasEma200ConfirmationDiagnostics = false;
+        this.indicatorSnapshotText = "";
         this.h1DirectionAlignmentMode = "";
         this.isH1DirectionAlignmentPassed = false;
     }

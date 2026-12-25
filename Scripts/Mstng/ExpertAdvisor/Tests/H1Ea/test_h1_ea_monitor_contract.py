@@ -88,7 +88,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("fromState.symbols[i].activeTrade", body)
 
     def test_analysis_timing_covers_success_and_failure_without_clocking_retry(self):
-        for name, call in (("evaluateEntry", "this.strategy.analyze(snapshot)"), ("processTrail", "this.strategy.analyze(trailSnapshot)")):
+        for name, call in (("evaluateEntry", "this.strategy.analyze(snapshot)"), ("processTrail", "this.strategy.analyzeForTrail(trailSnapshot)")):
             body = code_only(method(self.child, name))
             self.assertLess(body.index("GetMicrosecondCount()"), body.index(call))
             self.assertEqual(body.count("this.recordAnalysisDuration(analysisStarted)"), 2)

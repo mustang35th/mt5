@@ -56,9 +56,12 @@ public:
         this.config.parentSessionUid = fromSession;
         this.config.protectionOnly = fromProtectionOnly;
 
+        if (!fromProtectionOnly) {
+            this.config.indicator = fromConfig.indicator;
+        }
+
         return this.initialize(fromSymbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips,
-            fromConfig.trade.testerTradeStartTime, fromConfig.m15.directionCorrectionEnabled,
-            fromConfig.m15.h4Limit, fromConfig.m15.h1Limit);
+            fromConfig.trade.testerTradeStartTime, fromConfig.indicator.directionCorrectionEnabled, 0.0, 0.0);
     }
 
     /**
@@ -85,6 +88,10 @@ public:
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
         this.config.protectionOnly = fromProtectionOnly;
+
+        if (!fromProtectionOnly) {
+            this.setIndicatorSettings(fromConfig.indicator);
+        }
 
         return fromSession == "" && this.initialize(fromSymbol, fromConfig.trade.lotSize,
             fromConfig.trade.maxInitialStopLossPips, fromConfig.trade.testerTradeStartTime);

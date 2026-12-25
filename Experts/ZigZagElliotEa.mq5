@@ -23,7 +23,7 @@ input group "M5のSL設定"
 input(name="初期SLの余白（pips）") double inpInitialStopLossBufferPips = 10.0;
 input(name="M5トレーリングの余白（pips）") double inpTrailStopLossBufferPips = 10.0;
 
-input group "M5通貨強弱"
+input group "共通通貨強弱"
 input(name="通貨強弱をエントリー条件に使用") bool inpCurrencyStrengthEnabled = true;
 input(name="通貨強弱DB名") string inpCurrencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
 input(name="通貨強弱DBを年別に参照") bool inpCurrencyStrengthDatabaseSplitByYear = true;
@@ -33,10 +33,8 @@ CurrencyStrengthRankDatabaseProfile inpCurrencyStrengthDatabaseProfile = CURRENC
 input(name="通貨強弱の集計方式")
 CurrencyStrengthVoteWeightMode inpCurrencyStrengthVoteWeightMode = CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
 
-input group "M15判定設定"
-input(name="D1・H4・H1の方向補正") bool inpDirectionCorrectionEnabled = true;
-input(name="H4 FE上限（%、0=無効）") double inpH4Limit = 161.8;
-input(name="H1 FE上限（%、0=無効）") double inpH1Limit = 161.8;
+input group "M15・H1判定設定"
+input(name="上位足の方向補正（1足）") bool inpDirectionCorrectionEnabled = true;
 
 input group "テスター設定"
 input(name="売買開始日時（サーバー時刻、0=制限なし）")
@@ -56,16 +54,15 @@ int OnInit() {
 
     config.m5.initialStopLossBufferPips = inpInitialStopLossBufferPips;
     config.m5.trailStopLossBufferPips = inpTrailStopLossBufferPips;
-    config.m5.currencyStrengthEnabled = inpCurrencyStrengthEnabled;
-    config.m5.currencyStrengthDatabaseFileName = inpCurrencyStrengthDatabaseFileName;
-    config.m5.currencyStrengthDatabaseSplitByYear = inpCurrencyStrengthDatabaseSplitByYear;
-    config.m5.currencyStrengthDatabaseUseCommonFolder = inpCurrencyStrengthDatabaseUseCommonFolder;
-    config.m5.currencyStrengthDatabaseProfile = inpCurrencyStrengthDatabaseProfile;
-    config.m5.currencyStrengthVoteWeightMode = inpCurrencyStrengthVoteWeightMode;
 
-    config.m15.directionCorrectionEnabled = inpDirectionCorrectionEnabled;
-    config.m15.h4Limit = inpH4Limit;
-    config.m15.h1Limit = inpH1Limit;
+    config.indicator.enabled = true;
+    config.indicator.currencyStrengthEnabled = inpCurrencyStrengthEnabled;
+    config.indicator.currencyStrengthDatabaseFileName = inpCurrencyStrengthDatabaseFileName;
+    config.indicator.currencyStrengthDatabaseSplitByYear = inpCurrencyStrengthDatabaseSplitByYear;
+    config.indicator.currencyStrengthDatabaseUseCommonFolder = inpCurrencyStrengthDatabaseUseCommonFolder;
+    config.indicator.currencyStrengthDatabaseProfile = inpCurrencyStrengthDatabaseProfile;
+    config.indicator.currencyStrengthVoteWeightMode = inpCurrencyStrengthVoteWeightMode;
+    config.indicator.directionCorrectionEnabled = inpDirectionCorrectionEnabled;
 
     runtime = new ZigZagElliotEaRuntime();
     if (runtime == NULL || !runtime.initialize(inpScope, config, inpShowStatus)) {

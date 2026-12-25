@@ -1,0 +1,214 @@
+"""Compare the normal and integrated EA entry paths without connecting to MT5."""
+
+from pathlib import Path
+import re
+import sys
+import unittest
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Shared.test_mtf3in3_factory_config import (
+    DIRECTORY, ROOT, caller_fixture, class_fixture, method, production_fixture, run_csharp, syntax,
+)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+COMMON = ROOT / "Include/MstngEaCommon/Strategy"
+NORMAL = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
+INTEGRATED = DIRECTORY / "ZigZagElliotEa"
+
+
+class ZigZagElliotEaParityTests(unittest.TestCase):
+    def test_strategy_and_configuration_match(self):
+        # Run both production configuration paths and the production factory.
+        source = production_fixture().replace("base(context,config)", "base(context,config,draw)")
+        header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
+        source = source.replace(header, header + """
+    public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled;
+    public bool currencyStrengthEnabled,currencyStrengthEntryFilterEnabled;
+    public void applyH1EntryPolicy() {}
+""")
+        source += caller_fixture()
+        for path, name in ((NORMAL / "Alert/Policy", "ZigZagElliotTimeFramePolicy"), (COMMON, "EaIndicatorPolicy")):
+            body = read(path / (name + ".mqh")).replace("ENUM_TIMEFRAMES", "int")
+            source += class_fixture(body.replace("ZigZagElliotConfig", "ExpertAdvisorMtf3In3Config"), name)
+
+        indicator = read(ROOT / "Indicators/ZigZagElliot.mq5")
+        normal = method(indicator, "applyEntrySettings")
+        normal = re.sub(r"^\s*fromConfig\.(?:m1Direction|h1Display|m5Long|m15Long|m1Currency|currencyStrengthGap).*?;",
+                        "", normal, flags=re.M)
+        limits = "\n".join(re.findall(r"const double m15H[14]MaxFibonacciExpansionPercent = [^;]+;", indicator))
+        source += """
+public class Compare : MqlApi {
+    static ExpertAdvisorMtf3In3Config settings(int _Period,bool h1DirectionCorrectionEnabled,bool strength) {
+        var fromConfig=new ExpertAdvisorMtf3In3Config();
+        bool currencyStrengthEnabled=strength,currencyStrengthEntryFilterEnabled=false;
+        bool h1CurrencyStrengthEntryFilterEnabled=strength,m15CurrencyStrengthEntryFilterEnabled=strength;
+        bool m1CurrencyStrengthEntryFilterEnabled=true,m5CurrencyStrengthEntryFilterEnabled=true;
+        int m5CurrencyStrengthMinimumRankDifference=1;
+""" + limits + syntax(normal) + """
+        return fromConfig;
+    }
+    public static void Run(){
+        foreach(int frame in new[]{PERIOD_H1,PERIOD_M15})
+        foreach(bool correction in new[]{false,true})
+        foreach(bool strength in new[]{false,true}){
+            var market=new MarketContext(frame);
+            var normal=ZigZagElliotStrategyFactory.create(market,settings(frame,correction,strength));
+            var ea=EaIndicatorPolicy.create(market,correction,strength);
+            if(normal.GetType()!=ea.GetType() || !(bool)normal.Args[1] || (bool)ea.Args[1])
+                throw new Exception("strategy or drawing mismatch");
+            var left=normal.Args[0]; var right=ea.Args[0];
+            foreach(var field in left.GetType().GetFields()){
+                if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference")continue;
+                if(!Object.Equals(field.GetValue(left),field.GetValue(right)))throw new Exception(field.Name);
+            }
+            var config=(ExpertAdvisorMtf3In3Config)right;
+            if(config.h1H4WaveRestrictionEnabled || config.h1DirectionCorrectionEnabled!=correction
+               || config.currencyStrengthEntryFilterEnabled!=strength || config.h1W1ConfirmationMode!=0
+               || config.h1Ema200ConfirmationMode!=1 || config.m15H4MaxFibonacciExpansionPercent!=0
+               || config.m15H1MaxFibonacciExpansionPercent!=0)throw new Exception("entry policy");
+        }
+        if(EaIndicatorPolicy.create(new MarketContext(PERIOD_M1),true,true)!=null)throw new Exception("M1");
+    }
+}
+"""
+        run_csharp(source, "[Compare]::Run()")
+
+    def test_strength_reference_bar_and_completeness(self):
+        matches = method(read(COMMON / "EaCurrencyStrengthLoader.mqh"), "matchesBar")
+        source = """
+using System;
+public class Matches {
+    const int PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60;
+    static int PeriodSeconds(int frame){return frame*60;}
+    class Info {
+        public long targetM5BarTime=36000,actual=36000;
+        public bool medium=true;
+        public bool isExactLongMediumM5Bar(){return actual==targetM5BarTime;}
+        public bool isExactM5Bar(){return medium && isExactLongMediumM5Bar();}
+    }
+    static bool check(int fromPeriod,long fromBarTime,long fromExecutionTime,Info fromInfo){
+""" + matches.replace("datetime ", "long ") + """
+    }
+    public static void Run(){
+        var info=new Info();
+        foreach(int frame in new[]{5,15,60}){
+            if(!check(frame,36000,36001,info))throw new Exception("on time");
+            info.actual=35700;
+            if(check(frame,36000,36001,info))throw new Exception("stale");
+            info.actual=36000;
+        }
+        info.targetM5BarTime=info.actual=36300;
+        if(!check(15,36000,36301,info)||check(15,36000,36299,info))throw new Exception("M5 roll");
+        info.medium=false;
+        if(!check(60,36000,36301,info)||check(15,36000,36301,info))throw new Exception("H1 only");
+        info.medium=true;
+        info.targetM5BarTime=info.actual=36900;
+        if(check(15,36000,36900,info)||!check(60,36000,36900,info))throw new Exception("M15 roll");
+        info.targetM5BarTime=info.actual=39600;
+        if(check(60,36000,39600,info))throw new Exception("H1 roll");
+    }
+}
+"""
+        run_csharp(source, "[Matches]::Run()")
+
+    def test_indicator_to_ea_first_signal_and_range_rejection(self):
+        # Execute the production signal-count branch and EA mapping against controlled gate results.
+        analyze = method(read(DIRECTORY / "AbstractExpertAdvisor.mqh"), "analyze")
+        count = analyze[analyze.index("if (this.isCurrencyStrengthEntryAllowed())"):analyze.index("if (this.isAlert)")]
+        count = re.sub(r"this.sourceElliotAll.mailTitile = .*?;", "", count)
+        result = method(read(DIRECTORY / "ExpertAdvisorMTF_3in3.mqh").replace("Mtf3In3AlertResult", "int"),
+                        "getAlertResult")
+        result = result[result.index("result.isJudge ="):result.index("result.isSendMail =")]
+        evaluate = method(read(COMMON / "EaStrategyDecisionResult.mqh"), "apply")
+        check_range = method(read(DIRECTORY / "Entry/Mtf3In3IndicatorEntryFilter.mqh"), "isH1RangeAllowed")
+        check_range = check_range[check_range.index('if (fromRange.status == "WARN")'):
+                                  check_range.index('if (fromRange.status == "UNKNOWN")')]
+        check_range = check_range.replace("fromRange.status", "status").replace(
+            "ElliotEntryReason::H1_RANGE_REJECTED", '"H1_RANGE_REJECTED"')
+        source = """
+using System;
+public class Decision {
+    class Row {
+        public bool isJudge,isEntryEvaluated,isAlert,isEntry,isEntryCountMatch,isStrategyEntry,isSignalConsumed;
+        public int signalCount,entryCount;
+        public string reasonCode,entryResult;
+        public Row alertResult;
+    }
+    bool isJudgeMatched,isEntryEvaluated,isAlert,isEntry,judge,strength;
+    int signalCountResult,entryCountResult=1,previous;
+    string status,reason="NOT_EVALUATED";
+    bool isCurrencyStrengthEntryAllowed(){return strength;}
+    bool isJudge(){return judge;}
+    int addCount(int time,bool buy){return previous+1;}
+    bool allowed(ref string fromRejectReason){""" + check_range + """
+        return true;
+    }
+    void setEntry(){isEntry=allowed(ref reason);if(isEntry)reason="ENTRY";}
+    void setCsvText(){}
+    void setStopLoss(){}
+    void apply(Row fromSnapshot,bool fromAnalysisAvailable,string fromUnavailableReason){""" + evaluate + """
+    }
+    void compare(){
+        const int fromCsvMode=0,EA_CSV_ON_MATCH=1,EA_CSV_ON_ENTRY=2,entryCount=1,sourceSignalTime=123;
+        const bool sourceIsBuy=true;
+        var fromSignalCount=this;
+""" + count + """
+        var result=new Row();
+""" + result + """
+        result.entryResult=reason;
+        var ea=new Row {alertResult=result};
+        apply(ea,true,"");
+        bool first=judge && strength && previous==0;
+        if(ea.isJudge!=(judge && strength) || result.isAlert!=first || ea.isSignalConsumed!=first
+           || ea.isEntryEvaluated!=first || ea.isStrategyEntry!=result.isEntry
+           || ea.isStrategyEntry!=(first && status!="WARN")) throw new Exception("entry mismatch");
+        if(first && status=="WARN" && ea.reasonCode!="H1_RANGE_REJECTED")throw new Exception("P50 rejection");
+        if(judge && strength && previous>0 && ea.reasonCode!="SIGNAL_ALREADY_CONSUMED")
+            throw new Exception("repeated signal");
+    }
+    public static void Run(){
+        foreach(bool judge in new[]{false,true})
+        foreach(bool strength in new[]{false,true})
+        foreach(int previous in new[]{0,1,2})
+        foreach(string status in new[]{"CLEAR","WARN","UNKNOWN"})
+            new Decision {judge=judge,strength=strength,previous=previous,status=status}.compare();
+    }
+}
+"""
+        run_csharp(source, "[Decision]::Run()")
+
+    def test_integrated_only_and_recorded_before_release(self):
+        entry = read(ROOT / "Experts/ZigZagElliotEa.mq5")
+        self.assertIn("config.indicator.enabled = true;", entry)
+        self.assertNotRegex(entry, r"inpH[14]Limit")
+        frames = read(INTEGRATED / "ZigZagElliotEaFrames.mqh")
+        self.assertIn("this.config.indicator = fromConfig.indicator;", frames)
+        self.assertIn("this.setIndicatorSettings(fromConfig.indicator);", frames)
+        self.assertIn("this.indicatorSettings = fromConfig.indicator;",
+                      read(INTEGRATED / "Controller/ZigZagElliotEaH1All.mqh"))
+        self.assertIn("this.enabled = false;", read(COMMON.parent / "Config/EaIndicatorSettings.mqh"))
+        for frame in ("M15", "H1"):
+            root = ROOT / f"Include/Mstng{frame}Ea"
+            config = read(root / f"Config/{frame}EaConfig.mqh")
+            self.assertIn(f"this.indicator.entryText(PERIOD_{frame})", config)
+            decision = method(read(root / f"Strategy/{frame}EaStrategyDecision.mqh"), "evaluate")
+            self.assertIn("if (this.useIndicator)", decision)
+            self.assertIn("EaIndicatorPolicy::create(", decision)
+            self.assertIn("ExpertAdvisorMtf3In3Factory::create(", decision)
+            self.assertLess(decision.index("this.recordIndicatorResult("), decision.index("evaluator.release()"))
+        runtime = ROOT / "Include/MstngH1Ea/Runtime"
+        seal = method(read(runtime / "H1EaDecisionBuilder.mqh"), "seal")
+        self.assertLess(seal.index("text += fromDecision.indicatorSnapshotText;"),
+                        seal.index("fromDecision.analysisSnapshotText = text;"))
+        self.assertNotIn("text += fromDecision.analysisSnapshotText;", seal)
+        self.assertIn("CURRENCY_STRENGTH_WAIT_EXPIRED", read(runtime / "H1EaEntryController.mqh"))
+
+
+if __name__ == "__main__":
+    unittest.main()

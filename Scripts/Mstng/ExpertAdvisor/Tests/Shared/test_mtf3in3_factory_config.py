@@ -81,13 +81,13 @@ public class ExpertAdvisorMtf3In3H1 : ExpertAdvisorMTF_3in3 {
     public ExpertAdvisorMtf3In3H1(MarketContext context,params object[] args) : base(context,args) {}
 }
 public class ExpertAdvisorMtf3In3H1Indicator : ExpertAdvisorMtf3In3H1 {
-    public ExpertAdvisorMtf3In3H1Indicator(MarketContext context,ExpertAdvisorMtf3In3Config config) : base(context,config) {}
+    public ExpertAdvisorMtf3In3H1Indicator(MarketContext context,ExpertAdvisorMtf3In3Config config,bool draw) : base(context,config) {}
 }
 public class ExpertAdvisorMtf3In3M15 : ExpertAdvisorMTF_3in3 {
     public ExpertAdvisorMtf3In3M15(MarketContext context,params object[] args) : base(context,args) {}
 }
 public class ExpertAdvisorMtf3In3M15Indicator : ExpertAdvisorMtf3In3M15 {
-    public ExpertAdvisorMtf3In3M15Indicator(MarketContext context,ExpertAdvisorMtf3In3Config config) : base(context,config) {}
+    public ExpertAdvisorMtf3In3M15Indicator(MarketContext context,ExpertAdvisorMtf3In3Config config,bool draw) : base(context,config) {}
 }
 public class ExpertAdvisorMtf3In3M5 : ExpertAdvisorMTF_3in3 {
     public ExpertAdvisorMtf3In3M5(MarketContext context,params object[] args) : base(context,args) {}

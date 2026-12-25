@@ -38,7 +38,7 @@ class EaDecisionTest(unittest.TestCase):
                         buffer = "this.config.initialStopLossBufferPips"
                     self.assertIn(f"this.evaluateCurrentBar({buffer})", build)
                     shared = method(runtime("IntradayEventProcessor"), "evaluateCurrentBar")
-                    self.assertIn("this.timeFrame == PERIOD_M5", shared)
+                    self.assertNotIn("this.timeFrame == PERIOD_M5", shared)
                     self.assertIn('hasAnalysisError(expiredBar, "CURRENCY_STRENGTH_WAITING")', shared)
                     self.assertIn('unavailable.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED"', shared)
                     self.assertLess(shared.index("this.flushDecisions()"), shared.index("this.evaluateBar(barTime, fromBufferPips"))

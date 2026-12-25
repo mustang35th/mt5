@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_EA_CONFIG_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_CONFIG_MQH
 
+#include <MstngEaCommon\Config\EaIndicatorSettings.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 
 /** 引継ぎ配列とController生成で共有する時間足の順序。 */
@@ -75,7 +76,7 @@ struct ZigZagElliotEaTradeSettings {
 };
 
 /**
- * M5のSLと通貨強弱の入力。
+ * M5のSLの入力。
  */
 struct ZigZagElliotEaM5Settings {
     /** 初期SLのZigZag基準点からの余白。 */
@@ -83,38 +84,6 @@ struct ZigZagElliotEaM5Settings {
 
     /** トレイルSLの確定ZigZagからの余白。 */
     double trailStopLossBufferPips;
-
-    /** 通貨強弱をエントリー条件として使用する場合true。 */
-    bool currencyStrengthEnabled;
-
-    /** 通貨強弱順位を参照するDB名。 */
-    string currencyStrengthDatabaseFileName;
-
-    /** 年別の通貨強弱DBを参照する場合true。 */
-    bool currencyStrengthDatabaseSplitByYear;
-
-    /** 通貨強弱DBをCommonから読む場合true。 */
-    bool currencyStrengthDatabaseUseCommonFolder;
-
-    /** 通貨強弱のLIVE・TESTER参照元。 */
-    CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile;
-
-    /** 通貨強弱の票重み付け方式。 */
-    CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode;
-};
-
-/**
- * M15の方向補正とFE上限の入力。
- */
-struct ZigZagElliotEaM15Settings {
-    /** M15の上位足補正。 */
-    bool directionCorrectionEnabled;
-
-    /** M15判定時のH4 FE上限。 */
-    double h4Limit;
-
-    /** M15判定時のH1 FE上限。 */
-    double h1Limit;
 };
 
 /**
@@ -124,11 +93,11 @@ struct ZigZagElliotEaConfig {
     /** 共通取引設定。 */
     ZigZagElliotEaTradeSettings trade;
 
+    /** 通常版のエントリー条件と順位DBの参照先。 */
+    EaIndicatorSettings indicator;
+
     /** M5専用の入力。 */
     ZigZagElliotEaM5Settings m5;
-
-    /** M15専用の入力。 */
-    ZigZagElliotEaM15Settings m15;
 
     /**
      * 入力にない順位差条件はM5EaSettingsの既定値を維持する。
@@ -139,12 +108,12 @@ struct ZigZagElliotEaConfig {
         fromSettings.testerTradeStartTime = this.trade.testerTradeStartTime;
         fromSettings.initialStopLossBufferPips = this.m5.initialStopLossBufferPips;
         fromSettings.trailStopLossBufferPips = this.m5.trailStopLossBufferPips;
-        fromSettings.currencyStrengthEnabled = this.m5.currencyStrengthEnabled;
-        fromSettings.currencyStrengthDatabaseFileName = this.m5.currencyStrengthDatabaseFileName;
-        fromSettings.currencyStrengthDatabaseSplitByYear = this.m5.currencyStrengthDatabaseSplitByYear;
-        fromSettings.currencyStrengthDatabaseUseCommonFolder = this.m5.currencyStrengthDatabaseUseCommonFolder;
-        fromSettings.currencyStrengthDatabaseProfile = this.m5.currencyStrengthDatabaseProfile;
-        fromSettings.currencyStrengthVoteWeightMode = this.m5.currencyStrengthVoteWeightMode;
+        fromSettings.currencyStrengthEnabled = this.indicator.currencyStrengthEnabled;
+        fromSettings.currencyStrengthDatabaseFileName = this.indicator.currencyStrengthDatabaseFileName;
+        fromSettings.currencyStrengthDatabaseSplitByYear = this.indicator.currencyStrengthDatabaseSplitByYear;
+        fromSettings.currencyStrengthDatabaseUseCommonFolder = this.indicator.currencyStrengthDatabaseUseCommonFolder;
+        fromSettings.currencyStrengthDatabaseProfile = this.indicator.currencyStrengthDatabaseProfile;
+        fromSettings.currencyStrengthVoteWeightMode = this.indicator.currencyStrengthVoteWeightMode;
         if (fromProtectionOnly) {
             fromSettings.currencyStrengthEnabled = false;
         }

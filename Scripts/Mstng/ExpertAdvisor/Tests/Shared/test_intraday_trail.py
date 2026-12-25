@@ -52,8 +52,13 @@ class IntradayTrailTest(unittest.TestCase):
                 self.assertEqual(offsets, sorted(offsets))
                 self.assertNotIn("processTrail(", method(shared, "onTimer"))
                 strategy = (folder / "Strategy" / f"{period}EaStrategy.mqh").read_text(encoding="utf-8-sig")
-                call = "analyzeCore(fromSnapshot, false)" if period == "M5" else "analyze(fromSnapshot)"
-                self.assertEqual(method(strategy, "analyzeForTrail").strip(), f"return this.{call};")
+                trail = method(strategy, "analyzeForTrail")
+                if period == "M5":
+                    self.assertEqual(trail.strip(), "return this.analyzeCore(fromSnapshot, false);")
+                else:
+                    self.assertIn("return this.analyzeSnapshot(", trail)
+                    self.assertNotIn("prepareEntryStrength", trail)
+                    self.assertIn("prepareEntryStrength", method(strategy, "analyze"))
 
     def test_bar_changes_and_failed_analysis(self):
         controller = runtime("TrailController")

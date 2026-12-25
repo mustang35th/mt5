@@ -19,6 +19,8 @@ public:
      * H1全通貨版の既存入力を引き渡す。
      */
     bool initialize(const ZigZagElliotEaConfig &fromConfig, EaSymbolRegistry *fromRegistry = NULL) {
+        this.indicatorSettings = fromConfig.indicator;
+
         return H1EaMultiSymbolController::initialize(fromConfig.trade.lotSize,
             fromConfig.trade.maxInitialStopLossPips, fromConfig.trade.testerTradeStartTime, fromRegistry);
     }

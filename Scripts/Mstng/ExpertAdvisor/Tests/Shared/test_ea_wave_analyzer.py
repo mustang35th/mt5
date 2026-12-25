@@ -20,7 +20,7 @@ def body(path, name):
 
 
 class EaWaveAnalyzerTest(unittest.TestCase):
-    def test_analysis_gate_and_m5_trailing(self):
+    def test_analysis_gate_and_trailing(self):
         source = r"""
 using System;
 public class Fixture {
@@ -46,7 +46,7 @@ public class Fixture {
         public void Dispose(){disposed++;}
     }
     class Snapshot {
-        public long barTime;
+        public long barTime,h1BarTime;
         public string reasonCode;
         public void reset(){barTime=0;reasonCode="";}
     }
@@ -58,6 +58,7 @@ public class Fixture {
             return data!=null && previous==3;
         }
         public bool prepare(ElliotAll data,long bar,Snapshot snapshot){
+            snapshot.barTime=snapshot.h1BarTime=bar;
             decisions++;
             if(!data.isAnalysisSucceeded){snapshot.reasonCode="FAILED";return false;}
             return true;
@@ -69,6 +70,8 @@ public class Fixture {
     object handlePool=new object();
     ElliotAll elliotAll;
     bool currencyStrengthEnabled=true,waiting,isPrepared,rollover;
+    class Settings {public bool enabled,currencyStrengthEnabled=true;}
+    Settings indicator=new Settings();
     static bool success=true;
     static int decisions,disposed;
     int quotes,loads;
@@ -85,12 +88,18 @@ public class Fixture {
     }
     static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 """
+        strength = body(ANALYZER.with_name("EaIndicatorWaveAnalyzer.mqh"), "prepareEntryStrength")
+        strength = strength.replace("CurrencyStrengthExecutionInfo info;", "var info=new CurrencyStrengthExecutionInfo();")
+        strength = strength.replace("this.strengthLoader.isEnabled()", "this.currencyStrengthEnabled")
+        strength = strength.replace("this.strengthLoader.load(this.marketContext, this.lastError, fromBarTime, info)",
+                                    "this.loadCurrencyStrength(fromBarTime, info)")
+        source += "bool prepareEntryStrength(long fromBarTime,ref string fromReason){" + strength + "}\n"
         for path, signature in (
             (PREPARATION, "bool prepareHistory(long fromWarmupEndTime=0)"),
-            (ANALYZER, "bool analyzeSnapshot(Snapshot fromSnapshot,Decision fromDecision,int fromStartTimeFrame)"),
+            (ANALYZER, "bool analyzeSnapshot(Snapshot fromSnapshot,Decision fromDecision,int fromStartTimeFrame,bool fromForEntry=true)"),
             (ANALYZER, "void releaseAnalysis()"),
             (ANALYZER, "bool beginAnalysis(ref long fromBarTime)"),
-            (ANALYZER, "bool createAnalysis(int fromStartTimeFrame)"),
+            (ANALYZER, "bool createAnalysis(int fromStartTimeFrame,bool fromForEntry=true)"),
             (ANALYZER, "bool runAnalysis(long fromBarTime)"),
             (ANALYZER, "bool finishPreparation(bool fromSucceeded,string fromReason,bool fromForEntry=true)"),
             (ANALYZER, "bool evaluateSnapshot(int fromPreviousCount,Snapshot fromSnapshot,Decision fromDecision)"),
@@ -103,13 +112,20 @@ public class Fixture {
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategy.mqh"
             evaluation = body(path, "evaluate")
             self.assertIn("return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);", evaluation)
-            for name in (("analyze", "analyzeForTrail", "analyzeCore") if period == "M5" else ("analyze",)):
+            for name in (("analyze", "analyzeForTrail", "analyzeCore") if period == "M5" else ("analyze", "analyzeForTrail")):
                 args = "Snapshot fromSnapshot" + (",bool fromForEntry" if name == "analyzeCore" else "")
                 implementation = body(path, name).replace(
                     "this.strengthLoader.load(this.marketContext, this.lastError, barTime, executionInfo)",
                     "this.loadCurrencyStrength(barTime, executionInfo)"
-                ).replace("this.strengthLoader.isEnabled()", "this.currencyStrengthEnabled").replace(f"{period}EaStrategyDecision decision;", "var decision=new Decision();")
-                source += "bool " + (period if name == "analyze" else name) + "(" + args + "){" + implementation + "}\n"
+                ).replace("this.strengthLoader.isEnabled()", "this.currencyStrengthEnabled").replace(f"{period}EaStrategyDecision decision;", "var decision=new Decision();").replace(
+                    "H1EaStrategyDecision decision(this.indicator.enabled, this.indicator.directionCorrectionEnabled);",
+                    "var decision=new Decision();")
+                if period != "M5":
+                    implementation = implementation.replace(", fromSnapshot.reasonCode);", ", ref fromSnapshot.reasonCode);")
+                target = period if name == "analyze" else name
+                if name == "analyzeForTrail" and period != "M5":
+                    target += period
+                source += "bool " + target + "(" + args + "){" + implementation + "}\n"
         source += r"""
     public void Run(){
         var snapshot=new Snapshot();
@@ -143,6 +159,21 @@ public class Fixture {
         Check(!beginEvaluation(),"no warmup evaluation");
         Check(finishPreparation(true,"ignored") && evaluateSnapshot(3,snapshot,judge) && judge.calls==2
               && lastError=="" && !isPrepared,"successful evaluation");
+        indicator.enabled=true;
+        foreach(int frame in new[]{15,60}){
+            marketContext.timeFrame=frame;
+            waiting=true;
+            int before=loads;
+            Func<Snapshot,bool> entryMethod=M15,trailMethod=analyzeForTrailM15;
+            if(frame==60){entryMethod=H1;trailMethod=analyzeForTrailH1;}
+            bool entry=entryMethod(snapshot);
+            Check(!entry && !isPrepared && snapshot.reasonCode=="WAIT" && loads==before+1,"wait for ranks");
+            bool trail=trailMethod(snapshot);
+            Check(trail && !beginEvaluation() && loads==before+1,"trail cannot submit an order");
+            waiting=false;
+            entry=entryMethod(snapshot);
+            Check(entry && isPrepared && elliotAll.isCurrencyStrengthEntryFilterEnabled,"retry same bar");
+        }
     }
 }
 """

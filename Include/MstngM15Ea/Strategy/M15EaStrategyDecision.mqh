@@ -10,6 +10,7 @@
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
@@ -27,8 +28,9 @@ public:
      */
     M15EaStrategyDecision(const bool fromDirectionCorrectionEnabled = true,
             const double fromH4MaxFibonacciExpansionPercent = 161.8,
-            const double fromH1MaxFibonacciExpansionPercent = 161.8)
+            const double fromH1MaxFibonacciExpansionPercent = 161.8, const bool fromUseIndicator = false)
             : EaStrategySnapshotBuilder(PERIOD_M15) {
+        this.useIndicator = fromUseIndicator;
         this.directionCorrectionEnabled = fromDirectionCorrectionEnabled;
         this.h4Limit = fromH4MaxFibonacciExpansionPercent;
         this.h1Limit = fromH1MaxFibonacciExpansionPercent;
@@ -67,13 +69,20 @@ public:
             return false;
         }
 
-        ExpertAdvisorMTF_3in3 *strategy = ExpertAdvisorMtf3In3Factory::create(
-            context, false, Mtf3In3H1Policy::getW1ConfirmationMode(),
-            Mtf3In3H1Policy::getDirectionAlignmentMode(),
-            Mtf3In3H1Policy::getEma200ConfirmationMode(),
-            fromDirectionCorrectionEnabled,
-            fromH4MaxFibonacciExpansionPercent, fromH1MaxFibonacciExpansionPercent
-        );
+        ExpertAdvisorMTF_3in3 *strategy = NULL;
+        if (this.useIndicator) {
+            strategy = EaIndicatorPolicy::create(context, fromDirectionCorrectionEnabled,
+                fromElliotAll.isCurrencyStrengthEntryFilterEnabled);
+        } else {
+            strategy = ExpertAdvisorMtf3In3Factory::create(
+                context, false, Mtf3In3H1Policy::getW1ConfirmationMode(),
+                Mtf3In3H1Policy::getDirectionAlignmentMode(),
+                Mtf3In3H1Policy::getEma200ConfirmationMode(),
+                fromDirectionCorrectionEnabled,
+                fromH4MaxFibonacciExpansionPercent, fromH1MaxFibonacciExpansionPercent
+            );
+        }
+
         EaStrategyEvaluator evaluator(strategy);
         if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
             return false;
@@ -93,9 +102,12 @@ public:
             EnumToString(fromSnapshot.correctionTimeFrame));
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
 
-        evaluator.release();
-
         EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable);
+        if (this.useIndicator) {
+            this.recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, judgment);
+        }
+
+        evaluator.release();
 
         return true;
     }
@@ -109,6 +121,9 @@ public:
     }
 
 private:
+    /** 統合EAでは通常版の条件を使う。 */
+    bool useIndicator;
+
     /** 上位足方向補正の有効設定。 */
     bool directionCorrectionEnabled;
 

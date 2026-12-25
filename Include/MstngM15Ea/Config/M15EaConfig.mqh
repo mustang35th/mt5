@@ -9,6 +9,7 @@
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <MstngEaCommon\Config\EaConfigInitializer.mqh>
+#include <MstngEaCommon\Config\EaIndicatorSettings.mqh>
 
 /** 単一・全通貨で共通のM15初期SL余白（pips）。 */
 const double m15EaInitialStopLossBufferPips = 10.0;
@@ -18,6 +19,9 @@ const double m15EaInitialStopLossBufferPips = 10.0;
  */
 class M15EaConfig : public EaConfigInitializer {
 public:
+    /** 統合EAで通常版判定を選択する場合の設定。 */
+    EaIndicatorSettings indicator;
+
     /** D1・H4・H1の片足方向補正を使用する場合true。 */
     bool directionCorrectionEnabled;
 
@@ -64,6 +68,10 @@ public:
             return this.fail("INVALID_HIGHER_FE_LIMIT");
         }
 
+        if (!this.indicator.isValid()) {
+            return this.fail("INVALID_CURRENCY_STRENGTH_SOURCE");
+        }
+
         return this.initializeMarket(PERIOD_M15, 13);
     }
 
@@ -71,6 +79,18 @@ public:
      * 保存設定を、実際のM15判定と同じ固定値・丸めで文字列化する。
      */
     string createCanonicalText() const {
+        if (this.indicator.enabled) {
+            return "M15_EA_CONFIG_V1|LOT_SIZE=" + DoubleToString(this.lotSize, 8)
+                + "|MAX_INITIAL_SL_PIPS=" + DoubleToString(this.maxInitialStopLossPips, 1)
+                + "|ZIGZAG_SL_BUFFER_PIPS=" + DoubleToString(m15EaInitialStopLossBufferPips, 1)
+                + "|MAX_SPREAD_PIPS=5.0|ANALYSIS_START_TIME_FRAME=MN1"
+                + this.indicator.entryText(PERIOD_M15)
+                + "|H4_MAX_FE_PERCENT=0.0|H1_MAX_FE_PERCENT=0.0"
+                + "|ENTRY_COUNT=1"
+                + "|LIVE_FIRST_EVALUATION_SECONDS=1|LIVE_EVALUATION_INTERVAL_SECONDS=30"
+                + "|TESTER_EVALUATION_TRIGGER=TICK|TESTER_TRADE_START_TIME=" + IntegerToString(this.testerTradeStartTime);
+        }
+
         return "M15_EA_CONFIG_V1|LOT_SIZE=" + DoubleToString(this.lotSize, 8)
             + "|MAX_INITIAL_SL_PIPS=" + DoubleToString(this.maxInitialStopLossPips, 1)
             + "|ZIGZAG_SL_BUFFER_PIPS=" + DoubleToString(m15EaInitialStopLossBufferPips, 1)

@@ -66,6 +66,10 @@ protected:
             H1EaDecisionEntity unavailable;
             this.initializeDecision(unavailable, expiredBar);
             unavailable.reasonCode = "ANALYSIS_UNAVAILABLE";
+            if (this.analysisRetry.wasWaitingForStrength(expiredBar)) {
+                unavailable.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";
+            }
+
             this.enqueueDecision(unavailable);
             this.flushDecisions();
         }
@@ -244,6 +248,12 @@ private:
     void initializeDecision(H1EaDecisionEntity &fromDecision, const datetime fromBar) {
         EaDecisionMapper::initializeFields(fromDecision, this.run.id, this.config);
         fromDecision.h1BarTime = fromBar;
+        if (this.config.indicator.enabled) {
+            fromDecision.h1DirectionAlignmentMode = "H1_DIRECTION_ALIGNMENT_D1_TO_H1";
+
+            return;
+        }
+
         fromDecision.h1DirectionAlignmentMode =
             "H1_DIRECTION_ALIGNMENT_"
             + getH1DirectionAlignmentModeText(
@@ -257,6 +267,10 @@ private:
     void buildDecision(H1EaStrategySnapshot &fromSnapshot, H1EaDecisionEntity &fromDecision) {
         this.initializeDecision(fromDecision, fromSnapshot.h1BarTime);
         EaDecisionMapper::applySignal(fromDecision, fromSnapshot, this.config, PERIOD_H1, fromDecision.h1BarTime);
+
+        if (this.config.indicator.enabled) {
+            fromDecision.indicatorSnapshotText = fromSnapshot.analysisSnapshotText;
+        }
 
         fromDecision.mn1Direction = fromSnapshot.mn1Direction;
         fromDecision.w1Direction = fromSnapshot.w1Direction;

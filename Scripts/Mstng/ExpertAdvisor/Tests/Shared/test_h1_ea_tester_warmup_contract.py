@@ -225,7 +225,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("new ElliotAll", method(self.analyzer, "createAnalysis"))
         self.assertIn("this.elliotAll.analyze();", method(self.analyzer, "runAnalysis"))
         calls = ["!this.beginAnalysis(barTime)", "!this.createAnalysis(", "!this.runAnalysis(barTime)",
-                 "fromDecision.prepare(", "this.finishPreparation(prepared, fromSnapshot.reasonCode)"]
+                 "fromDecision.prepare(", "this.finishPreparation(prepared, fromSnapshot.reasonCode, fromForEntry)"]
         positions = [analyze.index(call) for call in calls]
         self.assertEqual(positions, sorted(positions))
 
@@ -484,7 +484,13 @@ class TesterWarmupWiringTests(unittest.TestCase):
             with self.subTest(period=period):
                 path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategy.mqh"
                 source = code_only(path.read_text(encoding="utf-8-sig"))
-                self.assertIn(f"class {period}EaStrategy : public EaWaveAnalyzer", source)
+                parent = "EaWaveAnalyzer"
+                if period in ("M15", "H1"):
+                    parent = "EaIndicatorWaveAnalyzer"
+                    shared = ROOT / "Include/MstngEaCommon/Strategy/EaIndicatorWaveAnalyzer.mqh"
+                    self.assertIn("class EaIndicatorWaveAnalyzer : public EaWaveAnalyzer",
+                                  code_only(shared.read_text(encoding="utf-8-sig")))
+                self.assertIn(f"class {period}EaStrategy : public {parent}", source)
                 init = method(source, "initialize")
                 if period == "M5":
                     self.assertLess(init.index("this.initializeHistory(fromConfig.symbolName, PERIOD_M5)"),

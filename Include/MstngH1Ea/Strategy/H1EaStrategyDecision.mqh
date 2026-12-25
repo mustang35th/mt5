@@ -12,9 +12,11 @@
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
+#include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySource.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategySnapshot.mqh>
 
@@ -22,8 +24,17 @@
  * 通常版H1初期設定の戦略を、DBから復元した回数で評価する。
  * 分析データを変更せず、発注、通知、描画、CSV保存は行わない。
  */
-class H1EaStrategyDecision {
+class H1EaStrategyDecision : public EaStrategySnapshotBuilder {
 public:
+    /**
+     * 単体版は従来条件を維持し、統合EAのENTRYだけで通常版判定を使う。
+     */
+    H1EaStrategyDecision(const bool fromUseIndicator = false, const bool fromCorrection = true)
+        : EaStrategySnapshotBuilder(PERIOD_H1) {
+        this.useIndicator = fromUseIndicator;
+        this.directionCorrectionEnabled = fromCorrection;
+    }
+
     /**
      * Judgeを実行せず分析値とシグナル識別キーを取り出す。
      *
@@ -89,6 +100,12 @@ public:
         fromSnapshot.h1WaveDirection = EaStrategySource::direction(elliotH1.isUptrend());
 
         // 診断値だけを先に取り出す。Judge回数と詳細Entry実行順は変更しない。
+        if (this.useIndicator) {
+            fromSnapshot.reasonCode = "NOT_EVALUATED";
+
+            return true;
+        }
+
         H1EntryWaveDecision waveDecision;
         H1EntryWaveResult waveResult;
         fromSnapshot.isH1WaveAccepted = waveDecision.evaluate(
@@ -161,15 +178,43 @@ public:
             return false;
         }
 
-        ExpertAdvisorMTF_3in3 *strategy = ExpertAdvisorMtf3In3Factory::create(
-            context, false, Mtf3In3H1Policy::getW1ConfirmationMode(),
-            Mtf3In3H1Policy::getDirectionAlignmentMode(),
-            Mtf3In3H1Policy::getEma200ConfirmationMode()
-        );
+        ExpertAdvisorMTF_3in3 *strategy = NULL;
+        if (this.useIndicator) {
+            strategy = EaIndicatorPolicy::create(context, this.directionCorrectionEnabled,
+                fromElliotAll.isCurrencyStrengthEntryFilterEnabled);
+        } else {
+            strategy = ExpertAdvisorMtf3In3Factory::create(
+                context, false, Mtf3In3H1Policy::getW1ConfirmationMode(),
+                Mtf3In3H1Policy::getDirectionAlignmentMode(),
+                Mtf3In3H1Policy::getEma200ConfirmationMode()
+            );
+        }
 
         EaStrategyEvaluator evaluator(strategy);
         if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
             return false;
+        }
+
+        if (this.useIndicator) {
+            ElliotAll *selected = strategy.getJudgmentElliotAll();
+            EaStrategyDecisionResult::apply(fromSnapshot, selected != NULL, strategy.getJudgmentAnalysisRejectReason());
+            fromSnapshot.isH1WaveAccepted = fromSnapshot.alertResult.isEntryWave;
+            fromSnapshot.isH4WaveAccepted = false;
+            fromSnapshot.isH1DirectionAlignmentPassed = fromSnapshot.alertResult.isH1DirectionAlignmentAvailable
+                && fromSnapshot.alertResult.isH1DirectionAlignmentPassed;
+
+            // 実測価格を含む通常版のEMA200判定を通過した場合だけ記録する。
+            Mtf3In3JudgeStep step = strategy.getJudgeStep();
+            fromSnapshot.isEma200ConfirmationPassed = step == MTF3IN3_JUDGE_PASSED
+                || step == MTF3IN3_JUDGE_HIGHER_CONFIRMATION;
+
+            fromSnapshot.analysisSnapshotText = "|ENTRY_POLICY=ZIGZAG_ELLIOT_V1|H4_WAVE_FILTER=OFF";
+            EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
+                EnumToString(strategy.getCorrectionTimeFrame()));
+            this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", selected);
+            this.recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, selected);
+
+            return true;
         }
 
         evaluator.release();
@@ -183,6 +228,12 @@ public:
     }
 
 private:
+    /** 統合EAの通常版判定を選択する場合true。 */
+    bool useIndicator;
+
+    /** D1・H4の片足補正を行う場合true。 */
+    bool directionCorrectionEnabled;
+
     /**
      * 共通Judgeの評価順に沿って診断用のNG理由を選ぶ。
      */

@@ -8,7 +8,7 @@
 #define MSTNGM15EA_STRATEGY_MQH
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
-#include <MstngEaCommon\Strategy\EaWaveAnalyzer.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorWaveAnalyzer.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM15Ea\Strategy\M15EaStrategyDecision.mqh>
 
@@ -16,7 +16,7 @@
  * MN1→W1→D1→H4→H1→M15の分析リソースを所有するM15専用アダプター。
  * Entryの実行周期・バー消費はControllerが管理し、トレイル分析と分離する。
  */
-class M15EaStrategy : public EaWaveAnalyzer {
+class M15EaStrategy : public EaIndicatorWaveAnalyzer {
 public:
     /**
      * 所有リソースを空状態で初期化する。
@@ -55,6 +55,10 @@ public:
         this.directionCorrectionEnabled = fromDirectionCorrectionEnabled;
         this.h4MaxFibonacciExpansionPercent = fromH4MaxFibonacciExpansionPercent;
         this.h1MaxFibonacciExpansionPercent = fromH1MaxFibonacciExpansionPercent;
+        if (this.indicator.enabled && !this.strengthLoader.initialize(this.indicator, fromSymbol, this.lastError)) {
+            return false;
+        }
+
         return this.initializeAnalysis(fromSymbol, PERIOD_M15);
     }
 
@@ -67,14 +71,17 @@ public:
     bool analyze(M15EaStrategySnapshot &fromSnapshot) {
         M15EaStrategyDecision decision;
 
-        return this.analyzeSnapshot(fromSnapshot, decision, Mtf3In3H1Policy::getAnalysisStartTimeFrame());
+        return this.analyzeSnapshot(fromSnapshot, decision, Mtf3In3H1Policy::getAnalysisStartTimeFrame())
+            && this.prepareEntryStrength(fromSnapshot.barTime, fromSnapshot.reasonCode);
     }
 
     /**
      * M15のトレイルには通常の分析結果をそのまま使用する。
      */
     bool analyzeForTrail(M15EaStrategySnapshot &fromSnapshot) {
-        return this.analyze(fromSnapshot);
+        M15EaStrategyDecision decision;
+
+        return this.analyzeSnapshot(fromSnapshot, decision, Mtf3In3H1Policy::getAnalysisStartTimeFrame(), false);
     }
 
     /**
@@ -86,7 +93,7 @@ public:
      */
     bool evaluate(const int fromPreviousCount, M15EaStrategySnapshot &fromSnapshot) {
         M15EaStrategyDecision decision(this.directionCorrectionEnabled, this.h4MaxFibonacciExpansionPercent,
-            this.h1MaxFibonacciExpansionPercent);
+            this.h1MaxFibonacciExpansionPercent, this.indicator.enabled);
 
         return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);
     }
@@ -95,6 +102,7 @@ public:
      * 分析とハンドルを順に解放する。
      */
     void destroy() {
+        this.strengthLoader.destroy();
         this.destroyAnalysis();
     }
 
