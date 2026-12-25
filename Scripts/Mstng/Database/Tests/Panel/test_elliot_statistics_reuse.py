@@ -10,6 +10,54 @@ from Common import test_elliot_panel as panel
 
 
 class ElliotStatisticsReuseTests(unittest.TestCase):
+    def test_background_sweep_reuses_only_verified_headers(self):
+        source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1200;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.setDistributedChecks(true);
+        Check(panel.updateLive(Data("USDJPY")),"draw statistics");
+        var audit=new DrawElliotPanel.ElliotStatisticsBackgroundCheck();
+        var layout=new DrawElliotPanel.ElliotStatisticsTableLayout();
+        foreach(bool compact in new[]{false,true}){
+            if(compact){panel.enableWidthSwitch("chart1");Check(panel.draw(),"compact statistics");}
+            layout.prepare(compact,400);
+            foreach(bool subscribed in new[]{false,true}){
+                DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(subscribed);
+                audit.initialize();
+                for(int pass=0;pass<2;pass++){
+                    statisticsChecks=0;
+                    for(int i=0;i<6;i++){
+                        Check(!audit.backgroundsMissing(0,panel.getObjectPrefix(),layout,true),"complete backgrounds");
+                    }
+                    int expected=compact?(subscribed?38:44):(subscribed?56:66);
+                    Check(statisticsChecks==expected,"sweep calls "+statisticsChecks+" expected "+expected);
+                }
+            }
+        }
+        panel.onObjectClick("Panel-Width");
+        layout.prepare(false,400);
+        string prefix=panel.getObjectPrefix();
+        audit.initialize();
+        ObjectDelete(0,prefix+"StatisticsMainHeader0");
+        statisticsChecks=0;
+        Check(!audit.backgroundsMissing(0,prefix,layout,true) && statisticsChecks==7,"missing main header");
+        panel.noticePanelDeletion(prefix+"StatisticsMainHeader0");
+        Check(panel.draw() && Objects.ContainsKey(prefix+"StatisticsMainHeader0"),"repair deleted header");
+        statisticsChecks=0;
+        Check(!audit.backgroundsMissing(0,prefix,layout,true) && statisticsChecks==10,"never cache missing header");
+        audit.invalidateHeaders();
+        statisticsChecks=0;
+        Check(!audit.backgroundsMissing(0,prefix,layout,true) && statisticsChecks==11,"layout invalidation");
+        ObjectDelete(0,prefix+"StatisticsSubRow3Cell3Background");
+        Check(audit.backgroundsMissing(0,prefix,layout,true),"cached headers never hide missing background");
+        panel.clear();
+        return "PASS";
+    }
+}
+'''
+        self.assertIn("PASS", panel.run_panel_csharp(source, "[PanelFixture]::Run()"))
+
     def test_fixed_table_reuse_and_repair(self):
         source = panel.ElliotPanelViewTests().panel_source()
         source = source.replace('public static long TerminalInfoInteger(int property) { return 96; }',

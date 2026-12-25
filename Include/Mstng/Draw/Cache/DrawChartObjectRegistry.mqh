@@ -28,6 +28,7 @@ public:
         this.hidden = false;
         this.newMarkerPass = false;
         this.cacheProperties = fromCacheProperties;
+        this.panelResumeIndex = -1;
         this.stablePanel = false;
         this.resetDrawState();
         this.audit.reset();
@@ -43,6 +44,7 @@ public:
         this.stablePanel = false;
         if (this.chartId != fromChartId) {
             this.audit.reset();
+            this.panelResumeIndex = -1;
             for (int i = 0; i < ArraySize(this.properties); i++) {
                 this.properties[i].reset();
             }
@@ -95,6 +97,9 @@ public:
      */
     void setStablePanel(const bool fromStable) {
         this.stablePanel = fromStable;
+        if (!fromStable) {
+            this.panelResumeIndex = -1;
+        }
     }
 
     /**
@@ -260,6 +265,11 @@ public:
             }
         }
 
+        // 保留先の消滅や添字の変更時は次の描画で先頭から確認する。
+        if (!this.panelStopped || count != ArraySize(this.names)) {
+            this.panelResumeIndex = -1;
+        }
+
         this.finishCompaction(count, nextAuditIndex);
         this.currentIndex = -1;
         this.nextDrawIndex = 0;
@@ -306,6 +316,7 @@ public:
 
         ArrayFree(this.names);
         this.nameIndex.clear();
+        this.panelResumeIndex = -1;
         ArrayFree(this.used);
         ArrayFree(this.properties);
         this.resetDrawState();
@@ -420,6 +431,12 @@ private:
     /** 通常版の安定した波動パネルで確認間隔を延長する場合true。 */
     bool stablePanel;
 
+    /** 初めて時間上限で保留したパネル要素。-1の場合は先頭から確認する。 */
+    int panelResumeIndex;
+
+    /** 今回の通常確認を打ち切った場合true。新規作成と復旧はそのまま実行する。 */
+    bool panelStopped;
+
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];
 
@@ -430,6 +447,7 @@ private:
         this.currentIndex = -1;
         this.nextIntegerSlot = 0;
         this.nextDrawIndex = 0;
+        this.panelStopped = false;
         this.createdObjects = false;
         this.propertiesChanged = false;
     }
@@ -560,12 +578,27 @@ private:
      */
     bool verifyExisting(const int fromIndex, const ulong fromTick, const bool fromManagedCheck,
             const int fromExtraAuditMs, const bool fromNewName) {
+        // 描画順と登録順が異なる場合も、前回保留した要素に到達した時点で再開する。
+        if (!this.panelStopped && this.panelResumeIndex == fromIndex) {
+            this.panelResumeIndex = -1;
+        }
+
         if (this.canReuseObject(fromIndex, fromTick, fromManagedCheck, fromExtraAuditMs)) {
             return true;
         }
 
         bool periodic = this.stablePanel && this.cacheProperties && this.properties[fromIndex].existenceReady;
-        if (this.shouldDeferAudit(periodic, fromTick)) {
+        if (periodic && (this.panelStopped || this.panelResumeIndex >= 0)) {
+            // 期限切れの既存要素だけを集計し、残りの予算判定と同期照会を省略する。
+            DrawWorkload::recordCheck(auditPanelSkipped);
+
+            return true;
+        }
+
+        if (periodic && !this.auditBudget.allow(fromTick)) {
+            this.panelResumeIndex = fromIndex;
+            this.panelStopped = true;
+
             return true;
         }
 
@@ -593,13 +626,6 @@ private:
 
         return fromManagedCheck || this.auditPrepared
             || this.audit.isFresh(fromIndex, fromTick, this.properties[fromIndex].lastExistenceCheckTick, delay);
-    }
-
-    /**
-     * 安定表示中の定期確認だけを予算に応じて延期する。
-     */
-    bool shouldDeferAudit(const bool fromPeriodic, const ulong fromCurrentTick) {
-        return fromPeriodic && !this.auditBudget.allow(fromCurrentTick);
     }
 
     /**
@@ -694,6 +720,11 @@ private:
             return false;
         }
 
+        ENUM_DRAW_CHECK_DETAIL part = auditOtherDeferred;
+        if (fromPrioritized) {
+            part = auditMarkerDeferred;
+        }
+
         bool missing = false;
         for (int index = this.audit.nextIndex(); index >= 0; index = this.audit.nextIndex()) {
             // 新しい表示範囲に残らない目印は、finishの削除処理に任せる。
@@ -708,7 +739,7 @@ private:
                 continue;
             }
 
-            if (fromDistributed && !this.auditBudget.allow(now)) {
+            if (fromDistributed && !this.auditBudget.allow(now, part)) {
                 this.audit.retryCurrent();
                 break;
             }

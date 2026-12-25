@@ -256,7 +256,7 @@ private:
             }
 
             bool periodic = this.auditReady || i > 0;
-            if (periodic && !this.auditBudget.allow(fromStarted / 1000)) {
+            if (periodic && !this.auditBudget.allow(fromStarted / 1000, auditOtherDeferred)) {
                 if (i == 0) {
                     return;
                 }

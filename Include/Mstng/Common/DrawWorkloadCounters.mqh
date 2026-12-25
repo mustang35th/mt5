@@ -45,6 +45,15 @@ enum ENUM_DRAW_CHECK_DETAIL {
     zigZagDeletes,
     zigZagCreates,
     zigZagRebuilds,
+    auditPanelDeferred,
+    auditPanelSkipped,
+    auditMarkerDeferred,
+    auditInfoDeferred,
+    auditOtherDeferred,
+    auditDeferredTimers,
+    auditWaitMaxMs,
+    auditResumed,
+    auditResumeMaxMs,
     drawCheckDetailCount
 };
 
@@ -52,7 +61,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
  * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
  */
 struct DrawWorkloadCounters {
-    /** 定期確認・復旧・線の描画の内訳。 */
+    /** 定期確認・復旧・線の描画の件数と最長待機時間（ミリ秒）。 */
     ulong checkDetails[drawCheckDetailCount];
 
     /** 原因別の前面復元要求数。 */

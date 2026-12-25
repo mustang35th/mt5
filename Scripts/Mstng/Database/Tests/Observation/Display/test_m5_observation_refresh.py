@@ -400,6 +400,7 @@ public class Reader {
             loader_methods = ('read', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
                               'readRecords', 'handleReadFailure', 'applyReadResult')
             body = direct_view_reads(method(loader if name in loader_methods else source, name))
+            body = body.replace('DrawChartViewCache::getRangeRevision()', 'rangeRevision')
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
@@ -571,7 +572,9 @@ public class Fixture {
  M5ObservationRecordCounts recordCounts=new M5ObservationRecordCounts();
  int idReadsAtDraw;
  long[] displayTimes;
- ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
+ long rangeRevision=1,checkedRangeRevision=-1;int barReads;
+ int PeriodSeconds(int frame){if(frame==PERIOD_H1){return 3600;}return frame*60;}
+ ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){barReads++;return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  static string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
@@ -654,7 +657,8 @@ public class Fixture {
         statuses = re.search(r'enum ENUM_M5_OBSERVATION_PLAN_STATUS\s*\{([^}]+)\}', display_read)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(statuses)) + ';\n'
         fixture += 'int prepareObservationPlan(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan){' + adapt('prepareObservationPlan') + '}\n'
-        fixture += 'bool prepareObservationCheck(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,ref long fromChartBarTime){' + adapt('prepareObservationCheck') + '}\n'
+        fixture += 'bool canReuseCheckedBar(long fromBarTime,long fromKnownTime){' + adapt('canReuseCheckedBar') + '}\n'
+        fixture += 'bool prepareObservationCheck(bool fromViewChanged,bool fromSourceChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,ref long fromChartBarTime){' + adapt('prepareObservationCheck') + '}\n'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh,bool fromRestoreMarkers){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
@@ -1126,6 +1130,7 @@ public class Fixture {
   // A static chart checks its range less often, but still sees every scheduled DB change.
   Util.tester=false;
   var stationary=new Fixture();
+  stationary.marketContext.timeFrame=5;stationary.known=3690;
   var pollTicks=new System.Collections.Generic.List<ulong>();
   for(int i=1;i<=60;i++){
    stationary.now=(ulong)i*1000;
@@ -1136,6 +1141,32 @@ public class Fixture {
   }
   Check(String.Join(",",pollTicks)=="1000,8000,23000,38000,53000" && stationary.drawer.checks==16,
    "60 ticks retain the database phase and reduce marker checks");
+  Check(stationary.barReads==21,"idle time checks reuse the last verified M5 bar");
+  var lag=new Fixture();lag.marketContext.timeFrame=5;lag.bar=3600;lag.known=3900;
+  lag.update();lag.now+=100;lag.update();
+  Check(lag.barReads==2 && lag.readState.getLastCheckedBar()==3600,"other symbol crosses M5 boundary before this chart");
+  lag.bar=3900;lag.rangeRevision++;lag.now+=100;lag.update();
+  Check(lag.barReads==3 && lag.readState.getLastCheckedBar()==3900,"chart bar advances while server clock is unchanged");
+  lag.known=3950;lag.bar=4200;lag.rangeRevision++;lag.now+=100;lag.update();
+  Check(lag.barReads==4 && lag.readState.getLastCheckedBar()==4200,"calculation revision forces series read before server clock catches up");
+  lag.now+=100;lag.update();Check(lag.barReads==5,"clock behind chart cannot reuse time");
+  var active=new Fixture();active.marketContext.timeFrame=PERIOD_H1;active.known=7199;
+  active.update();active.now+=100;active.update();
+  Check(active.barReads==1,"same H1 bar avoids a series call");
+  int drawsBefore=active.draws;active.update(false,true);
+  Check(active.draws==drawsBefore+1 && active.barReads==1,"queued deletion still repairs during idle interval");
+  active.rangeRevision++;active.now+=100;active.update();
+  Check(active.barReads==2,"history invalidation forces a fresh series check");
+  active.known=7200;active.bar=7200;active.now+=100;active.update();
+  Check(active.barReads==3 && active.readState.getLastCheckedBar()==7200,"first second of H1 checks new bar");
+  active.now+=100;active.update(true);
+  Check(active.barReads==4,"chart change checks current bar");
+  active.now+=100;active.login++;active.update();
+  Check(active.barReads==5,"source change checks current bar");
+  active.now+=100;active.known=7199;active.bar=3600;active.update();
+  Check(active.barReads==6 && active.readState.getLastCheckedBar()==3600,"rewound server clock checks actual bar");
+  active.now+=100;Util.tester=true;active.update();Util.tester=false;
+  Check(active.barReads==7,"tester continues reading every event");
   Util.tester=false;update();Check(reader.reads==1,"initial immediate read");
   now=2000;bar+=60;rangeStart+=300;update();
   Check(reader.reads==1,"automatic bar/range update waits for chart frame");

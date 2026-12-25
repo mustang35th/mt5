@@ -24,6 +24,11 @@ public:
     }
 
     /**
+     * 通常版でチャートの削除通知を受け取れる場合true。
+     */
+    static bool hasDeleteEvents() { return deleteEvents; }
+
+    /**
      * 初期化・チャート変更・全件解放時に再開位置を破棄する。
      */
     void reset() {

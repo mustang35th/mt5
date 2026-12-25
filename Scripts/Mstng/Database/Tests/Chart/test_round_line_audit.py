@@ -14,6 +14,7 @@ class RoundLineAuditTests(unittest.TestCase):
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawRoundLines.mqh').read_text(encoding='utf-8-sig')
         def adapt(name):
             body = resolve_audit_settings(method(src, name)).replace('RateUtil::', '').replace('DrawSyncTiming::', '')
+            body = body.replace(", auditOtherDeferred)", ")")
             body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")
             body = body.replace("DrawRoundLineSettings settings = {};", "var settings = new DrawRoundLineSettings();")
             return body.replace('getLineSteps(fromSettings.minorStepPips, fromSettings.majorStepPips)',

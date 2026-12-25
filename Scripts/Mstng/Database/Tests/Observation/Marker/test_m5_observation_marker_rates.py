@@ -122,6 +122,7 @@ class ProjectionRevisionTests(unittest.TestCase):
 
 
 def position_syntax(methods):
+    methods = methods.replace("DrawChartViewCache.getProjectionRevision(this.chartId)", "markerPositionCache.revisionId")
     methods = methods.replace("DrawSyncTiming.project", "ChartTimePriceToXY").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
     methods = methods.replace("M5ObservationWaveFormatter.waveColor(", "waveColor(")
     return re.sub(r"((?:ChartTimePriceToXY|markerPositionCache\.getMarker)\([^\n]+, )positionX, positionY\)",
@@ -131,7 +132,7 @@ def position_syntax(methods):
 def rate_cache_fixture():
     """Run the production cache as a separate object; forward only terminal APIs."""
     source = DRAWER.with_name("MarkerPriceCache.mqh").read_text(encoding="utf-8-sig")
-    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong|int|bool) (markerRate\w+);", source, re.M)
+    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong|int|bool|MqlRates) (markerRate\w+);", source, re.M)
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
@@ -355,12 +356,48 @@ public class Fixture : Api {
         bulk=bulkCalls;Check(prepareMarkerRates(hourly,"USDJPY",5) && bulkCalls==bulk+1);
         return "PASS cache";
     }
+    public void RunCheckedRates(){
+        var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+        input=new[]{new MqlRates{time=3600,low=1.1},new MqlRates{time=3900,low=1.2}};
+        seriesFirst=300;seriesCount=12;seriesLast=3900;synchronized=true;tick=10;
+        markerPositionCache.revisionId=11;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==1);
+        input[1].low=0.8;
+        Check(!markerPriceCache.canKeepLows("EURUSD",5,11) && markerRates[1].low==1.2);
+        Check(prepareMarkerRates(rows,"EURUSD",5) && singleCalls==1 && markerRates[1].low==0.8);
+        input[1].low=0.7;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && singleCalls==2 && markerRates[1].low==0.7);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,11));
+        Check(prepareMarkerRates(rows,"EURUSD",5) && singleCalls==3);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,11));
+        markerPositionCache.revisionId++;input[1].low=0.6;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && singleCalls==5 && markerRates[1].low==0.6);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        seriesCount++;input[1].low=0.5;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==2 && markerRates[1].low==0.5);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        tick+=60000;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==3);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        synchronized=false;fail=true;
+        Check(!prepareMarkerRates(rows,"EURUSD",5) && markerRateCount==0);
+        synchronized=true;fail=false;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==5);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        var incomplete=new[]{new M5ObservationHistoryRecord(),rows[0],rows[1],new M5ObservationHistoryRecord()};
+        int before=singleCalls;
+        Check(prepareMarkerRates(incomplete,"EURUSD",5) && singleCalls==before+1);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        Check(prepareMarkerRates(new[]{rows[1]},"EURUSD",5) && lastStart==3900 && lastEnd==3900);
+        Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        Check(prepareMarkerRates(rows,"EURUSD",PERIOD_H1) && lastPeriod==PERIOD_H1 && lastStart==3600 && lastEnd==3600);
+    }
 '''
         fixture_start = source.index("public class Fixture")
         source = source[:fixture_start] + re.sub(r"(?<!\.)\b(markerRates|markerRateCount|findMarkerRateIndex)\b",
                                                r"markerPriceCache.\1", source[fixture_start:])
         self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + marker_hit_fixture() + marker_name_fixture() + methods + "}",
-                                               "(New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
+                                               "(New-Object Fixture).RunCheckedRates(); (New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
 
 
 if __name__ == "__main__":

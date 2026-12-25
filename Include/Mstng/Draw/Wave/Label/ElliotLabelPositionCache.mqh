@@ -52,7 +52,6 @@ public:
      * 新しい足・履歴本数の変化・表示条件の変更時は再計算に戻す。
      */
     void begin(WaveDrawTiming *fromTiming = NULL) {
-        this.rightCache.clear();
         this.timing = fromTiming;
         if (this.timing != NULL) {
             this.timing.labelCache.active = true;
@@ -79,8 +78,13 @@ public:
             diagnostics.capture(this.points, this.latestBar, this.barCount);
         }
 
-        this.points.prepare(0, (int)width, (int)height, ArraySize(this.offsets),
-            this.latestBar == latest && this.barCount == count);
+        bool sameSeries = this.latestBar == latest && this.barCount == count;
+        string previousKey = this.points.getProjectionKey();
+        this.points.prepare(0, (int)width, (int)height, ArraySize(this.offsets), sameSeries);
+        if (!sameSeries || previousKey == "" || previousKey != this.points.getProjectionKey()) {
+            this.rightCache.clear();
+        }
+
         if (this.timing != NULL) {
             diagnostics.recordViewChange(this.points, latest, count, this.timing);
         }
@@ -185,6 +189,7 @@ public:
     bool resolveRightPosition(const int fromX, const int fromY, const double fromPrice,
             datetime &toTime, int &toX) {
         if (!this.rightCache.resolve(fromX, fromY, fromPrice, toTime, toX)) {
+            this.rightCache.clear();
             this.conversion.markFailure();
 
             return false;

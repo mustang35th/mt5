@@ -462,6 +462,7 @@ def drawing_fixture(name):
         body = body.replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
         body = re.sub(r"DrawAuditBudget (\w+);", r"DrawAuditBudget \1=new DrawAuditBudget();", body)
         body = body.replace("DrawAuditBudget", "DrawChartObjectRegistry.DrawAuditBudget")
+        body = body.replace("DrawObjectAuditSchedule.", "DrawChartObjectRegistry.DrawObjectAuditSchedule.")
     body = body.replace("string[] labels;", "string[] labels=null;")
     body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
     body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')

@@ -10,7 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 
 /**
- * ラベル右端の再投影結果を同じ描画中だけ共有する。
+ * ラベル右端の再投影結果を表示範囲と価格系列が変わらない間だけ共有する。
  * 領域が満杯でも新しい位置は計算し、既存の成功結果を上書きしない。
  */
 class ElliotLabelRightPositionCache {
@@ -23,7 +23,7 @@ public:
     }
 
     /**
-     * 同一描画内の右端補正で、同じ目標列から得た時刻と実測X座標を全時間足で使う。
+     * 右端補正で同じ目標列・行から得た時刻と実測X座標を全時間足で使う。
      * 価格は縦位置だけに影響する。失敗・別窓・無効時刻は保存しない。
      */
     bool resolve(const int fromX, const int fromY, const double fromPrice,
@@ -45,7 +45,7 @@ public:
             return false;
         }
 
-        // 異なる文字幅の補正先が同じ時刻に丸められた場合は、今回確認したX座標を使う。
+        // 異なる文字幅の補正先が同じ時刻に丸められた場合は、確認済みのX座標を使う。
         bool verified = false;
         for (int i = 0; i < this.rightCount; i++) {
             if (this.rightTimes[i] == toTime && this.rightRows[i] == fromY) {
@@ -71,7 +71,7 @@ public:
     }
 
 private:
-    /** 今回の描画で確認した右端補正の件数。 */
+    /** 現在の表示範囲・価格系列で確認した右端補正の件数。 */
     int rightCount;
 
     /** 逆変換した目標列。 */

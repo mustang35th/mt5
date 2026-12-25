@@ -18,7 +18,8 @@ def label_states(path):
     """Keep the production label state definitions in the drawing fixtures."""
     source = path.read_text(encoding="utf-8-sig")
     blocks = re.findall(r"^struct \w+ \{.*?^\};", source, re.S | re.M)
-    return re.sub(r"^    (\w+ \w+;)", r"    public \1", "\n".join(blocks), flags=re.M).replace("color ", "int ")
+    fields = re.sub(r"^    (\w+ \w+;)", r"    public \1", "\n".join(blocks), flags=re.M)
+    return fields.replace("color ", "int ").replace("ENUM_ANCHOR_POINT ", "int ")
 
 
 def production(name):
@@ -34,6 +35,7 @@ def production(name):
     # Avoid the simulated chart dictionary Api.labels in the C# fixture.
     body = re.sub(r"\blabels\b", "labelStates", body)
     if name == "DrawLabelCheckSchedule":
+        body = body.replace(", auditInfoDeferred)", ")")
         body = body.replace("    static void setDeleteEvents", "    public static void setDeleteEvents")
         body = body.replace("    static ulong fixedInterval", "    public static ulong fixedInterval")
     if name == "DrawProcessingTime":
@@ -97,7 +99,7 @@ public class Api {
   public string getState(){return "";}
  }
  public static bool failText;
- public static string failDelete="";
+ public static string failDelete="",failCreate="";
  public static Dictionary<string,string> labels=new Dictionary<string,string>(),tips=new Dictionary<string,string>();
  public static Dictionary<string,int> positions=new Dictionary<string,int>(),colors=new Dictionary<string,int>();
  public ulong GetTickCount64(){clockReads++;return now;}
@@ -106,7 +108,7 @@ public class Api {
  public void ObjectsDeleteAll(int id,string start,int window,int type){
   foreach(var name in new List<string>(labels.Keys))if(name.StartsWith(start))labels.Remove(name);
  }
- public bool ObjectCreate(int id,string name,params int[] args){labels.Add(name,"");return true;}
+ public bool ObjectCreate(int id,string name,params int[] args){if(name==failCreate)return false;labels.Add(name,"");return true;}
  public bool ObjectSetInteger(int id,string name,int prop,int value){
   writes++;if(prop==OBJPROP_XDISTANCE)positions[name]=value;if(prop==OBJPROP_COLOR)colors[name]=value;return true;
  }
@@ -158,6 +160,40 @@ public class Fixture:Api {
 
 
 class ChartInfoTests(unittest.TestCase):
+    def test_rate_checks_precede_creation_and_repair(self):
+        self.assertIn("PASS", exercise(r"""
+  var rate=new TodayRate();var today=new DrawTodayRate();var symbol=new DrawSymbolName();
+  Action collect=()=>{
+    view.beginLabelChecks(false);
+    symbol.draw(view,"xUSDJPY.a","font");
+    today.draw(view,"M5",rate);
+  };
+  string high=prefix+"High",low=prefix+"Low";
+  collect();
+  Check(finds==13 && labels.Count==0 && writes==0,"all initial probes precede the first creation");
+  view.endLabelChecks();
+  Check(labels.Count==13 && labels[high]=="152.100" && labels[low]=="151.900","initial writes");
+  labels.Remove(high);labels.Remove(low);view.noticeDeletion(high);view.noticeDeletion(low);
+  finds=writes=0;allowCheck=false;collect();
+  Check(finds==2 && writes==0 && labels.Count==11,"deletion recovery ignores periodic budget");
+  failText=true;view.endLabelChecks();
+  Check(labels.Count==13 && labels[high]=="" && labels[low]=="","both writes attempted");
+  failText=false;finds=writes=0;collect();
+  Check(finds==2 && writes==0,"retry checks existing objects before restoring properties");
+  view.endLabelChecks();
+  Check(labels[high]=="152.100" && labels[low]=="151.900","retry succeeds without duplicate creation");
+  finds=writes=0;collect();view.endLabelChecks();
+  Check(finds==0 && writes==0,"stable group remains idle");
+  labels.Remove(high);view.noticeDeletion(high);failCreate=high;
+  collect();view.endLabelChecks();Check(!labels.ContainsKey(high),"failed creation stays pending");
+  failCreate="";collect();view.endLabelChecks();
+  Check(labels[high]=="152.100" && finds==2,"missing label creation retried");
+  view.clear();collect();view.clear();view.endLabelChecks();
+  Check(labels.Count==0,"cleanup discards pending writes");
+  Util.tester=true;view=new DrawInfoLabels();view.configure(280,"font");collect();
+  Check(labels.Count==13,"tester keeps immediate updates");view.endLabelChecks();
+""", ["DrawSymbolName", "DrawTodayRate"]))
+
     def test_combined_display_and_cleanup(self):
         self.assertIn("PASS", exercise(r"""
   labels["other"]="untouched";

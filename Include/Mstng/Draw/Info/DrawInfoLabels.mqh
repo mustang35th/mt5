@@ -68,6 +68,41 @@ struct DrawInfoLabelState {
 };
 
 /**
+ * 当日情報の初期表示・復旧で存在確認後に反映するラベルの属性。
+ */
+struct DrawInfoLabelWrite {
+    /** 対象ラベルの管理番号。 */
+    int index;
+
+    /** 存在確認時のオブジェクト名。 */
+    string name;
+
+    /** 未作成のため新規作成する場合true。 */
+    bool create;
+
+    /** 文字色。 */
+    color drawColor;
+
+    /** フォントサイズ。 */
+    int fontSize;
+
+    /** 表示する文字列。 */
+    string text;
+
+    /** 情報欄内の横位置。 */
+    int left;
+
+    /** 情報欄内の縦位置。 */
+    int top;
+
+    /** 説明文。 */
+    string tooltip;
+
+    /** 文字列の基準位置。 */
+    ENUM_ANCHOR_POINT anchor;
+};
+
+/**
  * 右上情報欄の固定ラベルの作成・差分反映と削除を管理する。
  */
 class DrawInfoLabels {
@@ -152,6 +187,7 @@ public:
      * 銘柄・高安・値幅と時計の確認を別々に進める。補助表示を保留した回も順番を飛ばさない。
      */
     void beginLabelChecks(const bool fromClock) {
+        this.collectRateWrites = !fromClock && this.distributeChecks;
         this.shareCheckTick = this.distributeChecks;
         if (this.shareCheckTick) {
             this.groupTick = GetTickCount64();
@@ -165,9 +201,17 @@ public:
     }
 
     /**
-     * 単独で更新される処理時間ラベルには新しい時刻を使う。
+     * 当日情報の照合完了後に作成・属性設定を元の順で反映し、時刻の共有を終了する。
      */
     void endLabelChecks() {
+        this.collectRateWrites = false;
+        for (int i = 0; i < this.pendingCount; i++) {
+            this.writeLabel(this.pending[i].index, this.pending[i].name, this.pending[i].create,
+                this.pending[i].drawColor, this.pending[i].fontSize, this.pending[i].text,
+                this.pending[i].left, this.pending[i].top, this.pending[i].tooltip, this.pending[i].anchor);
+        }
+
+        this.pendingCount = 0;
         this.shareCheckTick = false;
     }
 
@@ -224,7 +268,36 @@ public:
             this.labels[fromIndex].stable = this.labels[fromIndex].ready;
         }
 
-        if (checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
+        bool create = checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0;
+        if (this.collectRateWrites && (create || !this.labels[fromIndex].ready || this.pendingCount > 0)
+                && this.pendingCount < infoLabelCount) {
+            int slot = this.pendingCount++;
+            this.pending[slot].index = fromIndex;
+            this.pending[slot].name = objectName;
+            this.pending[slot].create = create;
+            this.pending[slot].drawColor = fromColor;
+            this.pending[slot].fontSize = fromFontSize;
+            this.pending[slot].text = fromText;
+            this.pending[slot].left = fromX;
+            this.pending[slot].top = fromY;
+            this.pending[slot].tooltip = fromTooltip;
+            this.pending[slot].anchor = fromAnchor;
+
+            return;
+        }
+
+        this.writeLabel(fromIndex, objectName, create, fromColor, fromFontSize, fromText,
+            fromX, fromY, fromTooltip, fromAnchor);
+    }
+
+private:
+    /**
+     * 存在確認済みのラベルを反映し、失敗時は次回の全属性設定を要求する。
+     */
+    void writeLabel(const int fromIndex, const string objectName, const bool fromCreate,
+            const color fromColor, const int fromFontSize, const string &fromText, const int fromX,
+            const int fromY, const string &fromTooltip, const ENUM_ANCHOR_POINT fromAnchor) {
+        if (fromCreate) {
             this.invalidate(fromIndex);
             DrawLayerOrder::invalidate(frontInfo);
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
@@ -264,9 +337,17 @@ public:
         this.labels[fromIndex].ready = true;
     }
 
-private:
     /** 右上情報ラベルごとの反映状態と存在確認履歴。 */
     DrawInfoLabelState labels[infoLabelCount];
+
+    /** 通常チャートの当日情報を一括確認中の場合true。 */
+    bool collectRateWrites;
+
+    /** 初回・復旧対象があった時点からの反映待ちラベル。各ラベルは1回だけ指定される。 */
+    DrawInfoLabelWrite pending[infoLabelCount];
+
+    /** 反映待ちの件数。 */
+    int pendingCount;
 
     /** 通常タイマーの定期確認だけを他の描画担当と分け合う。 */
     DrawLabelCheckSchedule checkSchedule;
@@ -346,6 +427,8 @@ private:
      * 各ラベルの反映履歴と確認時刻を初期化する。
      */
     void reset() {
+        this.collectRateWrites = false;
+        this.pendingCount = 0;
         this.shareCheckTick = false;
         this.groupTick = 0;
         this.rateGroup = -1;

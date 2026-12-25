@@ -29,24 +29,31 @@ public:
     static void setActive(const bool fromActive) {
         active = fromActive;
         spentUs = 0;
+        deferredInTimer = false;
     }
 
     /**
      * 上限到達後も、同じ担当の延期が再試行間隔に達したら1件だけ確認する。
      */
-    bool allow(const ulong fromNowMs) {
+    bool allow(const ulong fromNowMs, const ENUM_DRAW_CHECK_DETAIL fromPart = auditPanelDeferred) {
         if (!active || spentUs < drawAuditBudgetUs || (this.deferredAt > 0
                 && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs))) {
+            if (this.deferredAt > 0 && fromNowMs >= this.deferredAt) {
+                DrawWorkload::recordAuditResume(fromNowMs - this.deferredAt);
+            }
+
             this.deferredAt = 0;
 
             return true;
         }
 
-        DrawWorkload::recordAuditDeferred();
         if (this.deferredAt == 0) {
             this.deferredAt = fromNowMs;
             DrawSyncTiming::recordSyncDeferral();
         }
+
+        DrawWorkload::recordAuditDeferred(fromPart, !deferredInTimer, fromNowMs - this.deferredAt);
+        deferredInTimer = true;
 
         return false;
     }
@@ -80,11 +87,15 @@ private:
     /** 対象の存在確認に費やした合計マイクロ秒。 */
     static ulong spentUs;
 
+    /** 同一タイマー内の複数の延期を1回にまとめる。 */
+    static bool deferredInTimer;
+
     /** 担当内で最初に延期した時刻（ミリ秒）。 */
     ulong deferredAt;
 };
 
 bool DrawAuditBudget::active = false;
 ulong DrawAuditBudget::spentUs = 0;
+bool DrawAuditBudget::deferredInTimer = false;
 
 #endif // MSTNG_DRAW_AUDIT_BUDGET_MQH

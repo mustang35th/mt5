@@ -91,6 +91,7 @@ protected:
      */
     M5ObservationDisplayRead() {
         this.sourceLogin = 0;
+        this.checkedRangeRevision = -1;
         this.recordCounts.reset();
         this.status = M5ObservationDisplayStatus::waiting();
     }
@@ -135,11 +136,12 @@ protected:
      */
     ENUM_M5_OBSERVATION_PLAN_STATUS prepareObservationPlan(const bool fromViewChanged,
             M5ObservationRefresh &fromRefresh, M5ObservationRefreshPlan &fromPlan) {
-        datetime chartBarTime = 0;
-        bool checkRange = this.prepareObservationCheck(fromViewChanged, fromRefresh, fromPlan, chartBarTime);
         this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
         bool sourceChanged = this.hasObservationSourceChanged();
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+
+        datetime chartBarTime = 0;
+        bool checkRange = this.prepareObservationCheck(fromViewChanged, sourceChanged, fromRefresh, fromPlan, chartBarTime);
         if (!checkRange && !sourceChanged) {
             return M5_OBSERVATION_PLAN_SKIP;
         }
@@ -156,15 +158,25 @@ protected:
     /**
      * 同じ入口時刻で足・サーバー時刻・巡回位相を取得し、範囲確認が必要か判定する。
      */
-    bool prepareObservationCheck(const bool fromViewChanged, M5ObservationRefresh &fromRefresh,
+    bool prepareObservationCheck(const bool fromViewChanged, const bool fromSourceChanged, M5ObservationRefresh &fromRefresh,
             M5ObservationRefreshPlan &fromPlan, datetime &fromChartBarTime) {
-        ulong nowTick = GetTickCount64();
+        fromRefresh.nowTick = GetTickCount64();
+        fromRefresh.pollPhase = this.pollPhase;
+
+        // 通常の待機中だけ、前回確認した足で巡回期限を先に判定する。読込時は必ず実際の足を取得する。
+        fromChartBarTime = this.readState.getLastCheckedBar();
+        if (!fromViewChanged && !fromSourceChanged) {
+            fromRefresh.knownTime = TimeCurrent();
+            if (this.canReuseCheckedBar(fromChartBarTime, fromRefresh.knownTime)
+                    && !fromPlan.prepare(this.readState, fromRefresh, fromChartBarTime, fromViewChanged)) {
+                return false;
+            }
+        }
+
         this.updateTiming.enter(observationSeries, GetMicrosecondCount());
         fromChartBarTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         fromRefresh.knownTime = TimeCurrent();
-        fromRefresh.nowTick = nowTick;
-        fromRefresh.pollPhase = this.pollPhase;
 
         return fromPlan.prepare(this.readState, fromRefresh, fromChartBarTime, fromViewChanged);
     }
@@ -190,6 +202,7 @@ protected:
         fromRefresh.startTime = startTime;
         fromRefresh.endTime = endTime;
         fromRefresh.limited = limited;
+        this.checkedRangeRevision = DrawChartViewCache::getRangeRevision();
 
         return true;
     }
@@ -253,6 +266,21 @@ private:
 
     /** 初期化時に決めた定期読込の担当時刻（ミリ秒）。 */
     ulong pollPhase;
+
+    /** 最後に表示範囲を確認した時点の画面・履歴の変更番号。 */
+    long checkedRangeRevision;
+
+    /**
+     * 直近の確認足が現在も続き、表示条件と履歴に変更がない場合だけ待機判定を許可する。
+     * 他銘柄のティックでも進むサーバー時刻は範囲確認に限り、足の開始時刻には使わない。
+     */
+    bool canReuseCheckedBar(const datetime fromBarTime, const datetime fromKnownTime) {
+        return fromBarTime > 0 && fromKnownTime >= fromBarTime
+            && fromKnownTime < fromBarTime + PeriodSeconds(this.marketContext.timeFrame)
+            && this.readState.getConnected() && this.readState.getObservationDataVersion() > 0
+            && this.checkedRangeRevision == DrawChartViewCache::getRangeRevision()
+            && !Util::isStrategyTester();
+    }
 
     /**
      * 初期化時と参照元の再設定時に、観測と通貨強弱の参照口座を記録する。

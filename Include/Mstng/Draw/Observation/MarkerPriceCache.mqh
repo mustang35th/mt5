@@ -11,7 +11,7 @@
 
 /**
  * マーカー配置用のチャート価格を保持し、範囲・系列の変更時に取り直す。
- * 未確定足は毎回更新し、保存観測や描画オブジェクトには依存しない。
+ * 未確定足の確認結果は同じ描画区間の直後の配置に限り再利用する。
  */
 class MarkerPriceCache {
 public:
@@ -28,6 +28,7 @@ public:
      */
     void clear() {
         this.resetLookup();
+        this.markerRateCheckRevision = 0;
         ArrayFree(this.markerRates);
         this.markerRateCount = 0;
         ZeroMemory(this.series);
@@ -39,11 +40,15 @@ public:
      * @param fromCheckOnly trueの場合は再取得せず、保持中の系列と未確定足の安値が同じかだけを返す。
      * @param fromStartTime 必要なチャート足の開始時刻。
      * @param fromEndTime 必要なチャート足の終了時刻。範囲に含める。
+     * @param fromRevision 描画区間の識別値。0の場合は確認結果を引き継がない。
      * @return 指定範囲の価格を1本以上取得できた場合true。
      */
     bool prepare(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
-            const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false) {
+            const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false,
+            const long fromRevision = 0) {
         this.resetLookup();
+        long checkedRevision = this.markerRateCheckRevision;
+        this.markerRateCheckRevision = 0;
 
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
@@ -61,9 +66,18 @@ public:
                 return true;
             }
 
+            // 新規足・履歴変更・期限切れを除外してから、確認済みの未確定足を一度だけ配置に使う。
+            if (!fromCheckOnly && fromRevision > 0 && fromRevision == checkedRevision
+                    && current.tick >= this.markerRateCheckTick && this.markerRateChecked.time == current.lastBar) {
+                this.markerRates[this.markerRateCheckedIndex] = this.markerRateChecked;
+                this.markerRatesReused = true;
+
+                return true;
+            }
+
             int index = this.findMarkerRateIndex(current.lastBar);
             if (index >= 0) {
-                return this.reuseCurrentRates(current, index, fromCheckOnly);
+                return this.reuseCurrentRates(current, index, fromCheckOnly, fromRevision);
             }
 
             // 最新足の不足時は確認だけで成功とせず、通常更新で範囲全体を取り直す。
@@ -97,9 +111,9 @@ public:
     /**
      * 前回描画した範囲でマーカーの基準価格を維持できる場合だけtrue。
      */
-    bool canKeepLows(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod) {
+    bool canKeepLows(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod, const long fromRevision = 0) {
         return this.markerRateCount > 0
-            && this.prepare(fromSymbol, fromPeriod, this.series.startTime, this.series.endTime, true);
+            && this.prepare(fromSymbol, fromPeriod, this.series.startTime, this.series.endTime, true, fromRevision);
     }
 
     /**
@@ -148,6 +162,18 @@ private:
     /** 最後に価格を全件取得したときの系列。 */
     MarkerSeriesState series;
 
+    /** 最新足を照合した描画区間。0は引継ぎなし。 */
+    long markerRateCheckRevision;
+
+    /** 最新足の確認時刻。時刻逆行時は確認結果を破棄する。 */
+    ulong markerRateCheckTick;
+
+    /** 確認済みの最新足に対応する保持配列の添字。 */
+    int markerRateCheckedIndex;
+
+    /** 既存の描画価格とは別に保持する最新足の確認結果。 */
+    MqlRates markerRateChecked;
+
     /**
      * 保持価格を残し、今回の照合位置と再利用の判定結果だけを初期化する。
      */
@@ -181,7 +207,8 @@ private:
     /**
      * 最新足だけ再取得する。確認時は安値を比較し、前回の価格を維持する。
      */
-    bool reuseCurrentRates(const MarkerSeriesState &fromCurrent, const int fromIndex, const bool fromCheckOnly) {
+    bool reuseCurrentRates(const MarkerSeriesState &fromCurrent, const int fromIndex, const bool fromCheckOnly,
+            const long fromRevision) {
         MqlRates latestRate[1];
         if (CopyRates(fromCurrent.symbol, fromCurrent.period, fromCurrent.lastBar, 1, latestRate) != 1
                 || latestRate[0].time != fromCurrent.lastBar) {
@@ -191,6 +218,13 @@ private:
         }
 
         if (fromCheckOnly) {
+            if (fromRevision > 0) {
+                this.markerRateCheckRevision = fromRevision;
+                this.markerRateCheckTick = fromCurrent.tick;
+                this.markerRateCheckedIndex = fromIndex;
+                this.markerRateChecked = latestRate[0];
+            }
+
             return this.markerRates[fromIndex].low == latestRate[0].low;
         }
 

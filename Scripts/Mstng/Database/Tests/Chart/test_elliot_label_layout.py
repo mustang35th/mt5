@@ -652,13 +652,31 @@ public class Fixture : Chart {
   Check(projections==2 && inverse==2,"skip redundant verification for identical time");
   snap=false;
   cache.begin();failInverse=true;
-  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"new draw invalidates edge");
+  Check(cache.resolveRightPosition(848,250,115,ref time,ref pos) && time==848 && pos==848
+    && inverse==2 && projections==2,"same view reuses right edge across draws");
+  Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos),"a different row must be checked");
+  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"failed conversion clears previous targets");
   failInverse=false;subwindow=1;
   Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"subwindow rejected");
   subwindow=0;fail=true;
   Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"reprojection failure not cached");
   fail=false;
   Check(cache.resolveRightPosition(848,250,100,ref time,ref pos) && time==848 && pos==848,"retry");
+  foreach(Action change in new Action[]{()=>cache.points.settings[0]++,()=>cache.points.prices[2]+=1,
+     ()=>cache.width++,()=>cache.height++,()=>cache.count++,()=>cache.latest+=300,()=>cache.clear(),
+     ()=>cache.points.failRead=true,()=>cache.points.failRead=true,()=>cache.points.failRead=false}){
+   int before=inverse;
+   change();cache.begin();
+   Check(cache.resolveRightPosition(848,250,100,ref time,ref pos) && inverse==before+1,"changed or missing projection");
+  }
+  cache.width=1000;cache.height=501;cache.points.prices[2]-=1;
+  foreach(Action unavailable in new Action[]{()=>cache.width=0,()=>cache.height=1,()=>cache.latest=0,()=>cache.count=0}){
+   cache.begin();Check(cache.resolveRightPosition(848,250,100,ref time,ref pos),"prepare recovery");
+   unavailable();cache.begin();failInverse=true;
+   Check(cache.hasConversionFailure() && !cache.resolveRightPosition(848,250,100,ref time,ref pos),
+     "early return cannot retain an edge");
+   cache.width=1000;cache.height=501;cache.latest=900;cache.count=10001;failInverse=false;
+  }
   cache.clear();cache.begin();projections=inverse=0;
   foreach(int frame in new[]{60,15,5,1}){
    var context=new Context{labelPositions=cache,labelTimeFrame=frame};

@@ -43,6 +43,10 @@ public:
         int halfWidth = (fromLayout.contentWidth - 12) / 2;
         this.columns.prepare(fromLayout.compact, halfWidth);
         this.statistics.selectSymbol(fromData.symbolName, fromControls.statisticsTimeFrame);
+        if (!fromLayout.showStatistics || this.statistics.getStatus() != "") {
+            this.backgroundCheck.invalidateHeaders();
+        }
+
         string frame = "H1";
         string h1Label = "[H1]";
         string h4Label = "H4";
@@ -155,6 +159,7 @@ private:
             return;
         }
 
+        this.backgroundCheck.invalidateHeaders();
         this.tableView.draw(fromElements, this.columns, this.statistics, true, -1, fromLayout.contentLeft,
             fromLayout.statisticsTop + 80, changed);
         this.tableView.draw(fromElements, this.columns, this.statistics, false, fromControls.statisticsParent, fromRightLeft,

@@ -240,8 +240,35 @@ public:
     /**
      * 時間上限で延期した存在確認の回数を集計する。
      */
-    static void recordAuditDeferred() {
-        increment(totals.auditDeferred);
+    static void recordAuditDeferred(const ENUM_DRAW_CHECK_DETAIL fromPart, const bool fromFirst,
+            const ulong fromWaitMs) {
+        if (!active) {
+            return;
+        }
+
+        totals.auditDeferred++;
+        totals.checkDetails[fromPart]++;
+        if (fromFirst) {
+            totals.checkDetails[auditDeferredTimers]++;
+        }
+
+        if (fromWaitMs > totals.checkDetails[auditWaitMaxMs]) {
+            totals.checkDetails[auditWaitMaxMs] = fromWaitMs;
+        }
+    }
+
+    /**
+     * 延期開始から担当が確認を再開できるまでの最長時間を記録する。
+     */
+    static void recordAuditResume(const ulong fromWaitMs) {
+        if (!active) {
+            return;
+        }
+
+        totals.checkDetails[auditResumed]++;
+        if (fromWaitMs > totals.checkDetails[auditResumeMaxMs]) {
+            totals.checkDetails[auditResumeMaxMs] = fromWaitMs;
+        }
     }
 
     /**

@@ -53,7 +53,7 @@ public:
      * 定期確認だけを延期対象とし、実際に照合する場合に限り前回時刻を更新する。
      */
     bool begin(const ulong fromNow, const bool fromPeriodic, ulong &fromLast) {
-        if (fromPeriodic && !this.auditBudget.allow(fromNow)) {
+        if (fromPeriodic && !this.auditBudget.allow(fromNow, auditInfoDeferred)) {
             return false;
         }
 

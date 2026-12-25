@@ -52,6 +52,46 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
+    def test_panel_budget_resumes_by_identity_and_repairs_out_of_turn(self):
+        api = API.replace('public class MqlApi {', 'public class MqlApi { public static string calls="";')
+        api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;',
+                          'calls+=name;DrawChartObjectRegistry.registryMicros+=5000;return Objects.ContainsKey(name) ? 0 : -1;')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ static DrawChartObjectRegistry panel=new DrawChartObjectRegistry(true);
+ static void Paint(string names,string expected) {
+  calls="";DrawChartObjectRegistry.DrawAuditBudget.setActive(true);
+  panel.begin(0);panel.setStablePanel(true);
+  foreach(char ch in names){
+   string name=ch.ToString();
+   if(!panel.retainPanelObject(name,false,0) && !panel.ensure(name,OBJ_LABEL))throw new Exception("create");
+  }
+  panel.finish();DrawChartObjectRegistry.DrawAuditBudget.setActive(false);
+  if(calls!=expected)throw new Exception(names+" expected "+expected+" got "+calls);
+ }
+ public static string Run(){
+  Paint("ABCD","ABCD");DrawChartObjectRegistry.registryTick+=10000;
+  Paint("ABCD","A");
+  if(DrawChartObjectRegistry.totals.auditDeferred!=1
+     || DrawChartObjectRegistry.totals.checkDetails[DrawChartObjectRegistry.auditPanelSkipped]!=2)
+     throw new Exception("one budget deferral, two additional expired cells");
+  DrawChartObjectRegistry.registryTick+=10000;
+  ObjectDelete(0,"D");panel.invalidateObject("D");
+  Paint("ACBD","BD");
+  if(!Objects.ContainsKey("D"))throw new Exception("repair out of turn");
+  DrawChartObjectRegistry.registryTick+=10000;Paint("ABCD","A");
+  DrawChartObjectRegistry.registryTick+=10000;Paint("ABCD","B");
+  DrawChartObjectRegistry.registryTick+=10000;Paint("ABD","C");
+  DrawChartObjectRegistry.registryTick+=10000;Paint("ABD","A");
+  if(DrawChartObjectRegistry.totals.checkDetails[DrawChartObjectRegistry.auditPanelDeferred]!=4)
+      throw new Exception("panel deferrals");
+  return "OK";
+ }
+}
+''')
+        self.assertIn("OK",run_csharp(source,"[Fixture]::Run()"))
+
     def test_timer_budget_shared_between_registries_and_bounded_recovery(self):
         api = API.replace('public class MqlApi {', 'public class MqlApi { public static int finds;')
         api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;',
@@ -71,6 +111,11 @@ public class Fixture : MqlApi {
   if(second.refreshExistingObjects(true)||finds!=1)throw new Exception("early");
   DrawChartObjectRegistry.registryTick++;
   if(!second.refreshExistingObjects(true)||finds!=2)throw new Exception("bounded starvation");
+  var counts=DrawChartObjectRegistry.totals.checkDetails;
+  if(DrawChartObjectRegistry.totals.auditDeferred!=2 || counts[DrawChartObjectRegistry.auditOtherDeferred]!=2
+     || counts[DrawChartObjectRegistry.auditDeferredTimers]!=1 || counts[DrawChartObjectRegistry.auditWaitMaxMs]!=2999
+     || counts[DrawChartObjectRegistry.auditResumed]!=1 || counts[DrawChartObjectRegistry.auditResumeMaxMs]!=3000)
+     throw new Exception("deferred requests, affected timers and actual resume delay");
   second.begin(0);second.setStablePanel(true);second.ensure("B",OBJ_LABEL);
   if(!Objects.ContainsKey("B"))throw new Exception("missing repair bypass");
   DrawChartObjectRegistry.DrawAuditBudget.setActive(false);

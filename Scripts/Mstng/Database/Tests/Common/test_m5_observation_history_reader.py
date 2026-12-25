@@ -500,6 +500,7 @@ def registry_fixture(base="MqlApi"):
     source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
     source = source.replace(", workloadRepairFind)", ")")
+    source = source.replace("DrawWorkload::recordCheck(auditPanelSkipped);", "totals.checkDetails[auditPanelSkipped]++;")
     source = source.replace("DrawWorkload::recordMarkerFindSkip();", "")
     source = re.sub(r'DrawWorkload::recordCheck\((marker\w+)\);', r'\1++;', source)
     source = source.replace("(ObjectDelete(this.chartId, this.names[i]));", "ObjectDelete(this.chartId, this.names[i]);")
@@ -524,6 +525,7 @@ def registry_fixture(base="MqlApi"):
     schedule = schedule.replace("public:", "").replace("private:", "").replace("const ", "")
     schedule = re.sub(r"^    (?=(?:void|bool|int) \w+\()", "    public ", schedule, flags=re.M)
     schedule = schedule.replace("static void setDeleteEvents", "public static void setDeleteEvents")
+    schedule = schedule.replace("static bool hasDeleteEvents", "public static bool hasDeleteEvents")
     schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit").replace("::", ".")
     body = "public " + schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
@@ -532,7 +534,24 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
-    budget = budget.replace("DrawWorkload::recordAuditDeferred();", "")
+    budget = budget.replace("DrawWorkload::", "").replace("ENUM_DRAW_CHECK_DETAIL", "int")
+    body = body.replace("ENUM_DRAW_CHECK_DETAIL", "int")
+    workload = (ROOT / "Include/Mstng/Common/DrawWorkload.mqh").read_text(encoding="utf-8-sig")
+    counters = (ROOT / "Include/Mstng/Common/DrawWorkloadCounters.mqh").read_text(encoding="utf-8-sig")
+    details = re.findall(r"^    (audit\w+),", counters, re.M)
+    body += "".join(f"public const int {name}={i};" for i, name in enumerate(details))
+    body += """
+    public class AuditTotals {
+        public ulong[] checkDetails=new ulong[32];
+        public ulong auditDeferred;
+    }
+    public static bool active=true;
+    public static AuditTotals totals=new AuditTotals();
+    static void recordAuditDeferred(int fromPart,bool fromFirst,ulong fromWaitMs){
+    """ + method(workload, "recordAuditDeferred") + """
+    }
+    static void recordAuditResume(ulong fromWaitMs){
+    """ + method(workload, "recordAuditResume") + "}\n"
     budget = budget.replace(", workloadAuditFind)", ")")
     budget = budget.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
     body = "public " + budget + body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")

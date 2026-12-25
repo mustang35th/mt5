@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotStatisticsTableLayout.mqh>
 
 /**
@@ -22,6 +23,15 @@ public:
     void initialize() {
         this.auditColumn = 0;
         this.auditStep = 0;
+        this.invalidateHeaders();
+    }
+
+    /**
+     * 表の再構成時は、巡回中の親波・副次波の先頭見出しを再確認する。
+     */
+    void invalidateHeaders() {
+        this.headerVerified[0] = false;
+        this.headerVerified[1] = false;
     }
 
     /**
@@ -35,6 +45,7 @@ public:
         }
 
         this.auditStep = 0;
+        this.invalidateHeaders();
         for (int i = 0; i < 2; i++) {
             string group = fromPrefix + fromColumns.groupName(i == 0);
             if (DrawSyncTiming::findObject(fromChartId, fromColumns.headerName(group, 0)) < 0) {
@@ -71,6 +82,9 @@ private:
     /** 確認中の列で次に調べる要素。親波5件、副次波6件。 */
     int auditStep;
 
+    /** 削除通知を受け取れる巡回で親波・副次波の先頭見出しを確認済みの場合true。 */
+    bool headerVerified[2];
+
     /** 統計背景の確認の延期状態。 */
     DrawAuditBudget auditBudget;
 
@@ -87,27 +101,38 @@ private:
         }
 
         ulong now = GetTickCount64();
+        bool subscribed = DrawObjectAuditSchedule::hasDeleteEvents();
         // 各表の先頭ラベル、見出し背景、行背景を順に確認する。
         int parentEnd = fromColumns.rowCount(true) + 2;
         int total = parentEnd + fromColumns.rowCount(false) + 2;
         while (this.auditStep < total) {
-            if (!this.auditBudget.allow(now)) {
-                return false;
-            }
-
             bool parent = this.auditStep < parentEnd;
-            string group = fromPrefix + fromColumns.groupName(parent);
+            int groupIndex = 0;
             int part = this.auditStep;
             int end = parentEnd;
             if (!parent) {
+                groupIndex = 1;
                 part -= parentEnd;
                 end = total;
             }
 
+            // 同じ表の先頭見出しだけ一巡内で再利用し、背景は各列とも従来どおり照合する。
+            if (part == 0 && subscribed && this.headerVerified[groupIndex]) {
+                this.auditStep++;
+                continue;
+            }
+
+            if (!this.auditBudget.allow(now)) {
+                return false;
+            }
+
+            string group = fromPrefix + fromColumns.groupName(parent);
             if (part == 0) {
                 if (DrawAuditBudget::find(fromChartId, fromColumns.headerName(group, 0), true) < 0) {
+                    this.headerVerified[groupIndex] = false;
                     this.auditStep = end;
                 } else {
+                    this.headerVerified[groupIndex] = subscribed;
                     this.auditStep++;
                 }
                 continue;
@@ -140,6 +165,9 @@ private:
     void advanceColumn() {
         this.auditColumn = (this.auditColumn + 1) % statisticsColumns;
         this.auditStep = 0;
+        if (this.auditColumn == 0) {
+            this.invalidateHeaders();
+        }
     }
 };
 
