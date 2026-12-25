@@ -464,7 +464,7 @@ private:
         }
 
         this.labelReady[fromIndex] = false;
-        DrawLayerOrder::invalidate();
+        DrawLayerOrder::invalidate(frontTiming);
 
         return ObjectCreate(0, fromName, OBJ_LABEL, 0, 0, 0);
     }

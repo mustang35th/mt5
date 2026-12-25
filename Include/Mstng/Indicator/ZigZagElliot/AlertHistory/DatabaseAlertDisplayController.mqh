@@ -262,6 +262,7 @@ private:
             return false;
         }
 
+        this.drawer.resetCreatedMarkers();
         ENUM_DATABASE_ALERT_READ_ACTION action = this.markerReadState.prepare(fromBarTime, fromKnownTime, fromSourceServer);
         if (action == DATABASE_ALERT_READ_WAIT) {
             this.closeReader();

@@ -135,7 +135,7 @@ public:
         DrawSyncScope syncScope(syncAlerts);
         this.databaseAlertDisplayController.update(fromBarTime, knownTime, server, timing);
         if (this.databaseAlertDisplayController.hasCreatedMarkers()) {
-            DrawLayerOrder::invalidate();
+            DrawLayerOrder::invalidate(frontAlert);
         }
 
         if (fromChart != NULL) {

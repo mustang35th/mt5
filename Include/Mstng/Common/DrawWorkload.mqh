@@ -123,6 +123,13 @@ public:
     }
 
     /**
+     * 前面復元の要求元を記録する。実際の再生成は別途集計する。
+     */
+    static void recordFront(const ENUM_DRAW_FRONT_REASON fromReason) {
+        increment(totals.frontRequests[fromReason]);
+    }
+
+    /**
      * パネルの最前面復元要求数。
      */
     static void recordPanelFront() {

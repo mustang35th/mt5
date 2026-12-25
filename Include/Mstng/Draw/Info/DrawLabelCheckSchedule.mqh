@@ -18,14 +18,14 @@ public:
      * 未作成または時計の巻き戻り時は巡回順にかかわらず確認する。
      */
     bool due(const ulong fromNow, const ulong fromLast, const bool fromReady,
-            const bool fromInGroup = true, const bool fromStable = false) {
+            const bool fromInGroup = true, const bool fromStable = false, const ulong fromStableInterval = 15000) {
         if (!fromReady || fromNow < fromLast) {
             return true;
         }
 
         ulong interval = 5000;
         if (fromStable) {
-            interval = 15000;
+            interval = fromStableInterval;
         }
 
         return fromInGroup && fromNow - fromLast >= interval;

@@ -170,7 +170,7 @@ public:
     }
 
     /**
-     * 同じ構成の先頭を再利用し、構成が変わった位置以降を描画順に再作成する。
+     * 同じ構成の先頭を再利用し、途中の削除だけなら後続の描画順も維持する。
      * 要求準備の失敗時は旧表示を維持し、送信失敗した要素は次回再作成する。
      */
     bool apply(const bool fromDeferChecks = false) {
@@ -192,17 +192,27 @@ public:
             retainedCount++;
         }
 
-        // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
-        if (!fromDeferChecks || retainedCount != oldCount || retainedCount != count) {
-            retainedCount = this.checks.audit(this.applied, retainedCount);
-        }
+        bool checkObjects = !fromDeferChecks || retainedCount != oldCount || retainedCount != count;
 
-        for (int i = oldCount - 1; i >= retainedCount; i--) {
-            if (!DrawSyncTiming::command(ObjectDelete(0, this.applied[i].name)) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
+        // 連続した削除以外は、従来どおり最初の不一致以降を描画順に作り直す。
+        if (retainedCount < count && oldCount > count
+                && this.matchesSuffix(retainedCount, count, oldCount - count)) {
+            if (!this.deleteRange(retainedCount, retainedCount + oldCount - count)
+                    || !ArrayRemove(this.applied, retainedCount, oldCount - count)) {
                 return false;
             }
 
-            this.applied[i].valid = false;
+            retainedCount = count;
+            oldCount = count;
+        }
+
+        // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
+        if (checkObjects) {
+            retainedCount = this.checks.audit(this.applied, retainedCount);
+        }
+
+        if (!this.deleteRange(retainedCount, oldCount)) {
+            return false;
         }
 
         if (oldCount != count && ArrayResize(this.applied, count) != count) {
@@ -283,6 +293,37 @@ private:
 
     /** 前回の反映値。 */
     DrawWaveObjectValue applied[];
+
+    /**
+     * 削除後の末尾がすべて有効で、名前・種類・順序が要求と一致する場合だけ残す。
+     */
+    bool matchesSuffix(const int fromStart, const int fromCount, const int fromRemoved) {
+        for (int i = fromStart; i < fromCount; i++) {
+            int previous = i + fromRemoved;
+            if (!this.applied[previous].valid || this.applied[previous].name != this.requested[i].name
+                    || this.applied[previous].type != this.requested[i].type) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 終端を含まない範囲を後ろから削除し、途中で失敗しても削除済みの要素は再利用しない。
+     */
+    bool deleteRange(const int fromStart, const int fromEnd) {
+        for (int i = fromEnd - 1; i >= fromStart; i--) {
+            if (!DrawSyncTiming::command(ObjectDelete(0, this.applied[i].name))
+                    && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
+                return false;
+            }
+
+            this.applied[i].valid = false;
+        }
+
+        return true;
+    }
 
     /**
      * 分析オブジェクトへの参照を持たず、表示値だけを保存する。

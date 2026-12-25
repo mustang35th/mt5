@@ -97,7 +97,7 @@ public:
             return true;
         }
 
-        DrawLayerOrder::invalidate();
+        DrawLayerOrder::invalidate(frontAlert);
         if (!ObjectCreate(fromChartId, objectName, OBJ_VLINE, 0, fromBarTime, 0.0)) {
             return false;
         }

@@ -468,7 +468,7 @@ private:
             lineStyle = STYLE_SOLID;
         }
 
-        DrawLayerOrder::invalidate();
+        DrawLayerOrder::invalidate(frontRound);
         if (!ObjectCreate(this.chartId, fromObjectName, OBJ_HLINE, 0, 0, fromPrice)) {
             return false;
         }

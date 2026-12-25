@@ -182,9 +182,9 @@ public:
                 currentTick = GetTickCount64();
             }
 
-            bool stableLabel = this.distributeChecks && this.stable[fromIndex] && fromIndex != infoExecTime;
+            bool stableLabel = this.distributeChecks && this.stable[fromIndex];
             checkExistence = this.checkSchedule.due(currentTick, this.lastLabelCheckTicks[fromIndex],
-                this.infoLabelReady[fromIndex], this.isCheckGroup(fromIndex), stableLabel)
+                this.infoLabelReady[fromIndex], this.isCheckGroup(fromIndex), stableLabel, this.stableInterval(fromIndex))
                 && this.checkSchedule.begin(currentTick, periodic, this.lastLabelCheckTicks[fromIndex]);
             if (!checkExistence && this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
                 return;
@@ -200,7 +200,7 @@ public:
 
         if (checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
             this.invalidate(fromIndex);
-            DrawLayerOrder::invalidate();
+            DrawLayerOrder::invalidate(frontInfo);
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return;
             }
@@ -285,7 +285,27 @@ private:
     ulong lastLabelCheckTicks[infoLabelCount];
 
     /**
-     * 診断ラベルは待機時にも単独で更新するため、巡回対象から外して従来の周期で確認する。
+     * 初回の再確認を通過したラベルだけ、値の更新とは別の間隔で存在を確認する。
+     * 削除通知・書込失敗・配置変更で未確認状態に戻った場合は適用しない。
+     */
+    ulong stableInterval(const int fromIndex) {
+        switch (fromIndex) {
+            case infoJst:
+            case infoServer:
+            case infoExecTime:
+                return 15000;
+            case infoHigh:
+            case infoLow:
+            case infoDiff:
+            case infoDiffJpy:
+                return 30000;
+        }
+
+        return 60000;
+    }
+
+    /**
+     * 診断ラベルは待機時にも単独で更新するため、巡回対象から外して確認する。
      */
     bool isCheckGroup(const int fromIndex) {
         switch (fromIndex) {

@@ -303,13 +303,30 @@ class ChartInfoTests(unittest.TestCase):
   draw("c");Check(labels[key]=="c","reset");
 """))
 
+    def test_stable_title_price_and_clock_have_distinct_audit_intervals(self):
+        self.assertIn("PASS", exercise(r"""
+  Action render=()=>{
+   view.update(infoTimeFrame,"TimeFrame",5,14,"M5",0,10);
+   view.update(infoHighTitle,"HighTitle",5,14,"H",0,20);
+   view.update(infoHigh,"High",5,14,"1.2",0,30);
+   view.update(infoExecTime,"execTime",5,14,"t",0,40);
+  };
+  render();now=6000;render();Check(finds==8,"first confirmation");
+  now=21000;render();Check(finds==9,"clock");
+  now=36000;render();Check(finds==11,"clock and price");
+  now=66000;render();Check(finds==15,"all labels");
+  string name=prefix+"TimeFrame";labels.Remove(name);view.noticeDeletion(name);render();
+  Check(finds==16 && labels[name]=="M5","title deletion bypasses delay");
+"""))
+
     def test_stable_interval_delete_notice_and_partial_hide(self):
         self.assertIn("PASS", exercise(r"""
   Action<string> render=text=>view.update(infoHigh,"High",5,14,text,0,224);
   render("a");now=6000;render("a");now=11000;render("b");
   string key=prefix+"High";
   Check(finds==2 && labels[key]=="b","no extra probe on changed text");
-  now=21000;render("c");Check(finds==3,"stable interval");
+  now=21000;render("c");Check(finds==2 && labels[key]=="c","price updates before audit");
+  now=36000;render("c");Check(finds==3,"stable price interval");
   labels.Remove(key);view.noticeDeletion("other");render("c");Check(finds==3,"other owner");
   view.noticeDeletion(key);render("c");Check(finds==4 && labels[key]=="c","restore on notice");
   view.remove(infoHigh,"High");int checkedOnce=finds;view.remove(infoHigh,"High");

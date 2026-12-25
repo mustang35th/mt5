@@ -322,6 +322,9 @@ def run_csharp(source, script, payload=None):
         raise unittest.SkipTest("C# source adapter requires Windows PowerShell Add-Type")
     with tempfile.TemporaryDirectory(prefix="m5-history-test-") as directory:
         path = Path(directory)
+        # The C# fixtures use the MQL reason name as the counter key.
+        source = re.sub(r'DrawLayerOrder\.invalidate\((front\w+)\)', r'DrawLayerOrder.invalidate("\1")', source)
+        source = re.sub(r'DrawWorkload\.recordFront\((front\w+)\);', r'', source)
         (path / "fixture.cs").write_text(source, encoding="utf-8-sig")
         (path / "input.json").write_text(json.dumps(payload), encoding="utf-8-sig")
         (path / "run.ps1").write_text(
@@ -477,7 +480,8 @@ def layer_order_fixture():
     order = (ROOT / "Include/Mstng/Draw/Cache/DrawLayerOrder.mqh").read_text(encoding="utf-8-sig")
     pending = re.search(r"bool DrawLayerOrder::pending = (true|false);", order)[1]
     return ("public static class DrawLayerOrder {static bool pending=" + pending + ";"
-            + "public static void invalidate(){" + method(order, "invalidate") + "}"
+            + "public static string reason;public static void invalidate(string fromReason){"
+            + method(order, "invalidate").replace("DrawWorkload::recordFront(fromReason);", "reason=fromReason;") + "}"
             + "public static bool take(){" + method(order, "take") + "}}")
 
 

@@ -10,9 +10,32 @@
 #include <Mstng\Common\DrawWorkloadGroup.mqh>
 
 /**
+ * 前面の復元を要求した描画処理。要求は復元実行前に一つにまとまる場合がある。
+ */
+enum ENUM_DRAW_FRONT_REASON {
+    frontWave,
+    frontZigZag,
+    frontRound,
+    frontToday,
+    frontInfo,
+    frontBidAsk,
+    frontTiming,
+    frontAlert,
+    frontStrength,
+    frontMarker,
+    frontRetry,
+    frontChart,
+    frontPanel,
+    frontReasonCount
+};
+
+/**
  * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
  */
 struct DrawWorkloadCounters {
+    /** 原因別の前面復元要求数。 */
+    ulong frontRequests[frontReasonCount];
+
     /** 観測DBから復元に渡した行数。 */
     ulong sqlRows;
 

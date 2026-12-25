@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_PANEL_PRESENTER_MQH
 #define MSTNG_M5_OBSERVATION_PANEL_PRESENTER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationNavigation.mqh>
@@ -125,6 +126,7 @@ public:
         this.panel.beginDrawBatch();
         // 新規・復元した要素がある時だけ、パネルを再作成して手前へ戻す。
         if (fromCreated) {
+            DrawWorkload::recordFront(frontMarker);
             this.panel.requestBringToFront();
         }
 

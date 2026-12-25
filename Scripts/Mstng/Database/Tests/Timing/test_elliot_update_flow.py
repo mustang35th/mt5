@@ -591,7 +591,7 @@ public class Layers : Api {
   var layers=new Layers();layers.elliotPanel.saved=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
   events.Clear();layers.timerMode=true;layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,queue,strength,markers,front,live,saved,flush","live analysis only queues");
+  Check(string.Join(",",events)=="begin,queue,markers,front,live,saved,flush","panel recovery keeps rank while DB update is queued");
   events.Clear();
   Check(layers.flushAlerts(3000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"due");
   Check(!layers.flushAlerts(4000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"consume once");
@@ -603,8 +603,14 @@ public class Layers : Api {
   layers.timerMode=false;
   events.Clear();layers.elliotPanel.stable=true;layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,live,saved,flush","stable layers retain live update");
-  events.Clear();Check(DrawWaveObjectWriter.create(new DrawWaveObjectWriter()),"wave creation");layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","created object restores all layers");
+  events.Clear();Check(DrawWaveObjectWriter.create(new DrawWaveObjectWriter()) && DrawLayerOrder.reason=="frontWave","wave creation");layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,strength,front,live,saved,flush","new wave restores fixed layers and keeps stable markers");
+  events.Clear();layers.batchMarkerRestore(true);DrawWaveObjectWriter.create(new DrawWaveObjectWriter());layers.drawAnalysis();
+  Check(!layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush","stable markers need no batch");
+  layers.batchMarkerRestore(false);
+  events.Clear();layers.elliotPanel.stable=false;layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,front,live,saved,flush","panel-only repair keeps rank and markers");
+  layers.elliotPanel.stable=true;
   events.Clear();layers.m5ObservationDisplayController.kept=false;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,markers,live,saved,flush","marker-only fallback");
   events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();
@@ -613,6 +619,7 @@ public class Layers : Api {
   Check(layers.markerRestorePending,"stable analysis does not cancel a pending batch");
   layers.markerRestorePending=false;layers.m5ObservationDisplayController.kept=false;
   layers.elliotPanel.stable=false;
+  DrawWaveObjectWriter.create(new DrawWaveObjectWriter());
   events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
   Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
    "batch only observation markers, retain alerts and fixed layers");

@@ -49,6 +49,7 @@ public:
 
             fromAlerts.redraw(TimeCurrent());
             if (fromAlerts.hasCreatedMarkers()) {
+                DrawWorkload::recordFront(frontAlert);
                 restorePanelOrder(fromStrength, NULL, fromPanel);
             }
 
@@ -59,35 +60,37 @@ public:
             return false;
         }
 
+        DrawWorkload::recordFront(frontChart);
         redrawFixedLayers(fromAlerts, fromStrength, fromPanel);
 
         return true;
     }
 
     /**
-     * 分析後に前面を保てる場合は保存マーカーだけを照合する。
+     * 分析後に順位・保存マーカー・波動パネルの復元要否を個別に判定する。
      * @return マーカーの復元を次の一括更新に予約するときだけtrue。
      */
     static bool restoreAfterAnalysis(CurrencyStrengthPairRankController *fromStrength,
             M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel, const bool fromBatchMarkers) {
         bool restore = DrawLayerOrder::take();
-        if (!restore && fromPanel != NULL && fromPanel.canKeepFront() && !Util::isStrategyTester()) {
-            DrawWorkload::recordPanelFrontSkip();
-            if (fromObservations == NULL) {
-                return false;
+        bool tester = Util::isStrategyTester();
+        if (!restore && !tester && fromPanel != NULL) {
+            // パネル単独の復旧では、その下の順位表示を作り直さない。
+            fromStrength = NULL;
+            if (fromPanel.canKeepFront()) {
+                DrawWorkload::recordPanelFrontSkip();
+                fromPanel = NULL;
+            } else {
+                DrawWorkload::recordFront(frontPanel);
             }
+        } else if (!restore) {
+            DrawWorkload::recordFront(frontPanel);
+        }
 
-            if (fromObservations.canKeepAfterAnalysis()) {
-                DrawWorkload::recordMarkerRestoreSkip();
-
-                return false;
-            }
-
-            if (!fromBatchMarkers) {
-                restorePanelOrder(NULL, fromObservations, NULL);
-            }
-
-            return fromBatchMarkers;
+        // 前面復元時も選択・ホバー・座標・欠落を確認し、変化のない目印は維持する。
+        if (!tester && fromObservations != NULL && fromObservations.canKeepAfterAnalysis()) {
+            DrawWorkload::recordMarkerRestoreSkip();
+            fromObservations = NULL;
         }
 
         if (fromBatchMarkers && fromObservations != NULL) {

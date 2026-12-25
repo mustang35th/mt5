@@ -264,7 +264,7 @@ private:
      * 既存と同じ背景・延長設定の線を作成する。
      */
     bool create(const DrawZigZagLineValue &fromLine) {
-        DrawLayerOrder::invalidate();
+        DrawLayerOrder::invalidate(frontZigZag);
         if (!DrawSyncTiming::command(ObjectCreate(0, fromLine.name, OBJ_TREND, 0,
                 fromLine.timeFrom, fromLine.priceFrom, fromLine.timeTo, fromLine.priceTo))) {
             return false;

@@ -167,8 +167,8 @@ public:
      * 同じ表示範囲・接続・更新番号の観測だけを、全範囲再照合まで再利用する。
      */
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
-            const bool fromInvalidated, const bool fromTester) {
-        return this.reuse.canReuseObservations(fromNowTick, fromDataVersion, fromInvalidated, fromTester);
+            const bool fromInvalidated, const bool fromTester, const bool fromH1 = false) {
+        return this.reuse.canReuseObservations(fromNowTick, fromDataVersion, fromInvalidated, fromTester, fromH1);
     }
 
     /**

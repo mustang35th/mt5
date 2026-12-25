@@ -43,7 +43,24 @@ public:
         result += StringFormat(" markerRestoreSkip=%I64u timerLabelSkip=%I64u waveTimeSkip=%I64u",
             fromTotals.markerRestoreSkip, fromTotals.timerLabelSkip, fromTotals.waveTimeSkip);
 
+        result += formatFrontRequests(fromTotals);
+
         return result + ")";
+    }
+
+private:
+    /**
+     * 原因のない項目は省き、既存の診断ログにだけ追記する。
+     */
+    static string formatFrontRequests(const DrawWorkloadCounters &fromTotals) {
+        string text = "";
+        for (int i = 0; i < frontReasonCount; i++) {
+            if (fromTotals.frontRequests[i] > 0) {
+                text += StringFormat(" %s=%I64u", EnumToString((ENUM_DRAW_FRONT_REASON)i), fromTotals.frontRequests[i]);
+            }
+        }
+
+        return text;
     }
 };
 

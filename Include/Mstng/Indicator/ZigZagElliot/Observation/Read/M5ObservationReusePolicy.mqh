@@ -102,10 +102,13 @@ struct M5ObservationReusePolicy {
      * 同じ表示範囲・接続・更新番号の観測だけを、全範囲再照合まで再利用する。
      */
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
-            const bool fromInvalidated, const bool fromTester) const {
+            const bool fromInvalidated, const bool fromTester, const bool fromH1 = false) const {
         ulong interval = M5_OBSERVATION_FULL_REFRESH_MS;
         if (this.lastKnownTime > 0 && this.fullSnapshotM5 == M5BarTime::getSlot(this.lastKnownTime)) {
             interval = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
+            if (fromH1 && this.rangeReusable && this.resolvedRunId > 0 && this.observationMaxId > 0) {
+                interval = M5_OBSERVATION_H1_UNCHANGED_REFRESH_MS;
+            }
         }
 
         return !fromTester && !fromInvalidated && this.connected

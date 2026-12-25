@@ -245,7 +245,8 @@ public:
      */
     static bool canReuseObservations(M5ObservationReadState &fromState, const M5ObservationRefresh &fromRefresh) {
         return fromState.canReuseObservations(fromRefresh.nowTick, fromRefresh.dataVersion,
-            fromRefresh.rangeInvalidated || fromRefresh.barChanged, Util::isStrategyTester());
+            fromRefresh.rangeInvalidated || fromRefresh.barChanged || fromRefresh.clockRewound,
+            Util::isStrategyTester(), fromRefresh.h1Display);
     }
 
     /**

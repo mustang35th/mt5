@@ -158,7 +158,7 @@ public:
         }
 
         if (!this.pairRankDraw.redrawOnTop()) {
-            DrawLayerOrder::invalidate();
+            DrawLayerOrder::invalidate(frontRetry);
             this.logger.error(
                 __FUNCTION__,
                 "currency strength rank foreground redraw failed"

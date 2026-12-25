@@ -127,10 +127,18 @@ public class StateFixture {
   Check(state.getIncrementalStart(16000,3000,4500,false,false,5)==3600,"previous M5 tail");
   Check(state.canReuseObservations(61000,2,false,false) && state.canReuseObservations(300999,2,false,false)
    && !state.canReuseObservations(301000,2,false,false),"unchanged full snapshot expires after five minutes");
+  Check(state.canReuseObservations(900999,2,false,false,true) && !state.canReuseObservations(901000,2,false,false,true),
+   "H1 unchanged data expires 15 minutes from full read");
+  Check(!state.canReuseObservations(301000,3,false,false,true) && !state.canReuseObservations(301000,2,true,false,true)
+   && !state.canReuseObservations(301000,2,false,true,true) && !state.canReuseObservations(999,2,false,false,true),
+   "H1 respects version, invalidation, tester and clock rollback");
+  state.setRunId(0);
+  Check(!state.canReuseObservations(301000,2,false,false,true),"no H1 extension without run");
+  state.setRunId(7);
   Check(!state.beginCorrectionCheck(60999) && state.beginCorrectionCheck(61000)
    && !state.beginCorrectionCheck(61001),"independent correction check interval");
   state.beginAttempt(1000,3900,4200,3000,4500);
-  Check(!state.canReuseObservations(61000,2,false,false),"new M5 slot disables extension on H1 chart");
+  Check(!state.canReuseObservations(61000,2,false,false,true),"new M5 slot disables extension on H1 chart");
   state.beginAttempt(1000,3900,3950,3000,4500);
   Check(state.getIncrementalStart(61000,3000,4500,false,false,5)==0
    && state.getIncrementalStart(999,3000,4500,false,false,5)==0,"expiry and clock rollback require full read");
@@ -848,7 +856,9 @@ public class Fixture {
   reader.maxId++;reader.version++;now=full+61000;update();
   Check(reader.queries==0 && reader.finalized==2 && observationDataVersion==reader.version && lastObservationFullRefreshTick==full
       && updateTiming.path==M5_OBSERVATION_PATH_CACHE && records[0].id==1,"other symbol updates retain snapshot");
-  reader.version++;now=full+300000;update();
+  now=full+300000;update();
+  Check(lastObservationFullRefreshTick==full && updateTiming.path==M5_OBSERVATION_PATH_CACHE,"unchanged H1 skips 5 minute read");
+  reader.version++;now=full+320000;update();
   Check(reader.queries==1 && lastObservationFullRefreshTick==now,"unchanged symbol expires without sliding");
   reader.version++;reader.currentStamp="replaced";reader.data[0].id=3;now+=61000;update();
   Check(reader.queries==1 && records[0].id==3,"same max id edit forces read");

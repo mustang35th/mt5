@@ -349,7 +349,7 @@ private:
         if (this.created) {
             if (ObjectFind(this.layout.chartId, this.layout.objectPrefix + "RankConnections") < 0
                     || !this.connections.isAvailable()) {
-                DrawLayerOrder::invalidate();
+                DrawLayerOrder::invalidate(frontStrength);
                 return this.connections.createRankConnections();
             }
 

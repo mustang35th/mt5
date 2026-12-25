@@ -680,6 +680,7 @@ private:
      */
     void retryDraw(const bool fromRestoreSize) {
         DrawWorkload::recordPanelFail();
+        DrawWorkload::recordFront(frontRetry);
         if (fromRestoreSize) {
             this.drawState.restoreSize(this.panelWidth, this.panelHeight);
         }

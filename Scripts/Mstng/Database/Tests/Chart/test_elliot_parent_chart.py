@@ -63,6 +63,63 @@ def text_cache_fixture():
 
 
 class ElliotParentChartTests(unittest.TestCase):
+    def test_removed_wave_block_preserves_order_and_retries_failed_deletions(self):
+        cache = (ROOT / 'Include/Mstng/Draw/Wave/DrawWaveObjectCache.mqh').read_text(encoding='utf-8-sig')
+        body = adapt(method(cache, 'apply')).replace('ArrayResize(this.applied,', 'Resize(ref this.applied,')
+        body = body.replace('ArrayRemove(this.applied,', 'Remove(ref this.applied,')
+        source = r'''
+using System;
+using System.Linq;
+public class Fixture {
+ struct Item {public string name;public int type;public bool valid;}
+ Item[] applied,requested;
+ bool requestFailed=false;
+ static string deleted,created,updated,fail;
+ class Audit {public int limit=100; public int audit(Item[] data,int count){return Math.Min(limit,count);}}
+ Audit checks=new Audit();
+ static class DrawSyncTiming {
+  public static bool command(bool ok){return ok;}
+  public static int findObject(int chart,string name){return name==fail?0:-1;}
+ }
+ static class DrawWaveObjectWriter {
+  public static bool create(Item next){created+=next.name;return true;}
+  public static bool update(Item old,Item next,bool forced){
+   if(old.name!=next.name || old.type!=next.type || !old.valid)throw new Exception("invalid reuse");
+   updated+=next.name;return true;
+  }
+ }
+ static bool ObjectDelete(int chart,string name){if(name==fail)return false;deleted+=name;return true;}
+ static int ArraySize(Item[] data){return data.Length;}
+ static int Resize(ref Item[] data,int n){Array.Resize(ref data,n);return data.Length;}
+ static bool Remove(ref Item[] data,int start,int n){data=data.Take(start).Concat(data.Skip(start+n)).ToArray();return true;}
+ bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
+ bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
+ bool apply(bool fromDeferChecks=true){''' + body + r'''}
+ static Item[] Items(string names){return names.Select(c=>new Item{name=c.ToString(),valid=true,type=1}).ToArray();}
+ static Fixture Case(string before,string after){
+  deleted=created=updated=fail="";
+  return new Fixture{applied=Items(before),requested=Items(after)};
+ }
+ static void Check(bool ok,string label){if(!ok)throw new Exception(label+" "+deleted+"/"+created+"/"+updated);}
+ public static string Run(){
+  var x=Case("ABCDE","ADE");
+  Check(x.apply() && deleted=="CB" && created=="" && updated=="ADE","middle removal");
+  x=Case("ABCDE","ADE");x.checks.limit=2;
+  Check(x.apply() && deleted=="CBE" && created=="E","audit after removal");
+  x=Case("ABCD","ACD");x.requested[1].type=2;
+  Check(x.apply() && created=="CD" && deleted=="DCB","changed type");
+  x=Case("AC","ABC");Check(x.apply() && created=="BC" && deleted=="C","ordered insertion");
+  x=Case("ABCD","ADC");Check(x.apply() && created=="DC","reorder");
+  x=Case("ABCD","ACD");x.applied[2].valid=false;
+  Check(x.apply() && created=="CD","missing suffix");
+  x=Case("ABCDE","ADE");fail="B";
+  Check(!x.apply() && !x.applied[2].valid && x.applied.Length==5,"delete failure");
+  fail="";Check(x.apply() && x.applied.Length==3 && updated=="ADE","retry");
+  return "OK";
+ }
+}'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_reuse_only_complete_unchanged_frames(self):
         folder = ROOT / "Include/Mstng/Draw"
         owner = (folder / "Draw.mqh").read_text(encoding="utf-8-sig")

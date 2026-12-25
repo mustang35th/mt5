@@ -212,7 +212,9 @@ public class Config {public long runId=0;public bool entryOnly=true,useCommonFol
 public class AlertDisplayTiming {
  public static void mark(AlertDisplayTiming timing,int phase){}
 }
-public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
+public class Drawer {public bool createdMarkers;
+ public void resetCreatedMarkers(){''' + syntax(method((display_tests.BASE / "Draw/Alert/DrawZigZagElliotAlertMarkers.mqh").read_text(encoding="utf-8-sig"), "resetCreatedMarkers")) + r'''}
+ public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
 public class Logger {
  public int notices,errors;
  public void info(string name,string text){if(name=="reportError")errors++;else notices++;}
@@ -269,7 +271,7 @@ public class Fixture {
  void ArrayFree<T>(ref T[] values){values=new T[0];}
  int ArrayResize<T>(ref T[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
  bool reused;
- void reportError(string fromError){''' + report + r'''}void redraw(long known,AlertDisplayTiming timing,bool sameMarkers){redraws++;reused=sameMarkers;}
+ void reportError(string fromError){''' + report + r'''}void redraw(long known,AlertDisplayTiming timing,bool sameMarkers){redraws++;reused=sameMarkers;drawer.createdMarkers=true;}
  string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  void closeReader(){
@@ -299,7 +301,9 @@ public class Fixture {
   config.runId=42;buildMarkerReadRequest(marketContext,search,markerReadState,0,0,request);Check(request.runId==42,"configured Run before cached Run");
   config.runId=0;search.allRuns=true;buildMarkerReadRequest(marketContext,search,markerReadState,0,0,request);Check(request.runId==0 && request.allRuns,"all Runs");
   search.startTime=search.endTime=0;search.allRuns=false;
+  Check(drawer.createdMarkers,"initial markers require front restoration");
   update(1200,1255,"A");Check(reader.calls==1 && redraws==1,"same bar skips DB");
+  Check(!drawer.createdMarkers,"skipping the DB read clears the previous creation signal");
   tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
   update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
   Check(markers.Length==2 && markerReadState.getMaxId()==2 && markerReadState.fullReadTick==1000 && markerReadState.getSchemaVersion()==3,"delta retains prefix and deadline");

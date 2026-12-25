@@ -226,6 +226,13 @@ public:
     }
 
     /**
+     * 読込を省略する更新にも前回の新規作成を持ち越さない。
+     */
+    void resetCreatedMarkers() {
+        this.createdMarkers = false;
+    }
+
+    /**
      * 直近の描画で保存マーカー・引出線・縦線を新しく作成した場合true。
      */
     bool hasCreatedMarkers() {

@@ -95,7 +95,7 @@ public class Test : Api {
   Action render=()=>view.draw(market,rate,time);
   Check(DrawLayerOrder.take() && !DrawLayerOrder.take(),"initial restore once");
   render();
-  Check(DrawLayerOrder.take() && !DrawLayerOrder.take(),"day lines restore once");
+  Check(DrawLayerOrder.reason=="frontToday" && DrawLayerOrder.take() && !DrawLayerOrder.take(),"day lines restore once");
   Check(creates==4 && objects.Count==5 && objects[h].kind==OBJ_TREND && objects[l].kind==OBJ_TREND,"objects");
   Check(objects[h].start==day && objects[h].end>day && objects[h].price==objects[h].other,"horizontal");
   Check(objects[h].props[OBJPROP_COLOR]==clrLightSkyBlue && objects[l].props[OBJPROP_COLOR]==clrLightPink,"colors");
