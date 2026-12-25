@@ -131,6 +131,22 @@ public class Fixture : MqlApi {
   DrawChartObjectRegistry.registryTick=65999;Cost=0;registry.refreshPrioritizedObjects(0);Expect("");
   DrawChartObjectRegistry.registryTick=66000;registry.refreshPrioritizedObjects(0);Expect("old");
 
+  // Stable markers keep a bounded fallback sweep when deletion events are available.
+  foreach(bool subscribed in new[]{false,true}){
+   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(subscribed);
+   registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
+   for(int i=0;i<4;i++){registry.ensure("Event"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
+   registry.finish();Finds.Clear();
+   for(int step=1;step<=18;step++){
+    DrawChartObjectRegistry.registryTick+=10000;
+    registry.refreshPrioritizedObjects(0);
+   }
+   Check(Finds.Count==(subscribed?16:42),"fallback sweep count "+Finds.Count);
+   Finds.Clear();ObjectDelete(0,"Event2");DrawChartObjectRegistry.registryTick+=90000;
+   Check(registry.refreshPrioritizedObjects(0),"missed deletion event recovered");Finds.Clear();
+  }
+  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
+
   // Each chart skips a different second, without blocking a delayed or rewound timer.
   registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
   for(int i=0;i<4;i++){registry.ensure("T"+i,OBJ_LABEL);registry.setAuditPriority(i==3,100+i);}
@@ -180,6 +196,7 @@ public class Fixture : MqlApi {
   var registry=new DrawChartObjectRegistry(true);registry.begin(0,true);
   var names=Enumerable.Range(0,1024).Select(i=>"Cell"+i).ToArray();
   foreach(string name in names)Check(registry.ensure(name,OBJ_LABEL),"create");
+  Check(Comparisons<=names.Length*10,"one binary search per registration");
   Check(registry.finish() && registry.show(),"initial generation");
 
   Comparisons=0;registry.begin(0);registry.setStablePanel(true);

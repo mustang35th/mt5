@@ -102,6 +102,14 @@ public:
     }
 
     /**
+     * 自身の接頭辞を持つ登録中のマーカーと状態表示だけを次の描画で再確認する。
+     */
+    bool noticeMarkerDeletion(const string fromName) {
+        return this.prefix != "" && StringFind(fromName, this.prefix) == 0
+            && this.markerObjects.noticeMarkerDeletion(fromName);
+    }
+
+    /**
      * 画面を維持するときに巡回対象の消失を確認する。
      */
     bool checkMarkerObjects() {

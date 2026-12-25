@@ -21,7 +21,7 @@ class AlertDisplayTimingTests(unittest.TestCase):
         program = r'''
 using System;
 public class Groups {
- const int syncPanel=1,syncStatistics=2,syncOther=3;
+ const int syncPanel=1,syncStatistics=2,syncOther=3,syncWave=4,syncAxis=5,syncMarkers=6;
  static int StringFind(string text,string part){return text.IndexOf(part,StringComparison.Ordinal);}
 ''' + ''.join('const int '+key+'='+str(i)+';' for i,key in enumerate(keys))
         for name in ('findGroup', 'panelGroup', 'alertGroup'):
@@ -34,6 +34,10 @@ public class Groups {
    || logName(findGroup(syncStatistics,"ZzePanel-1-Close"))!="panelStats"
    || logName(findGroup(syncOther,"ZzeDbAlert-EntryLine-1"))!="entryLine"
    || logName(findGroup(syncOther,"ZzeDbAlert-Marker-1"))!="alertMarker"
+   || logName(findGroup(syncWave,"WaveObject-1"))!="waveFind"
+   || logName(findGroup(syncWave,"ZigZagLine-1"))!="zigZagFind"
+   || logName(findGroup(syncMarkers,"Saved-1"))!="markerFind"
+   || logName(findGroup(syncAxis,"Time"))!="axisFind"
    || findGroup(99,"ZzePanel-1-Close")!=-1)throw new Exception("classification");
   return "PASS";
  }
@@ -102,7 +106,11 @@ using System;
 ''' + budget + draw_sync_policy_fixture() + r'''
 public class Fixture {
  static class DrawWorkload {
-  public static ulong waits;
+  public static ulong waits,audit,repair;
+  public static void recordOperation(int purpose,ulong us){
+   if(purpose==workloadAuditFind)audit+=us;
+   if(purpose==workloadRepairFind)repair+=us;
+  }
   public static void reset(bool active){waits=0;}
   public static void recordOutside(){}
   public static void recordFind(int group,string name,ulong us){waits+=us;}
@@ -146,7 +154,8 @@ public class Fixture {
  static void reset(bool fromEnabled){''' + method(src, 'reset') + r'''}
  static ulong begin(){''' + method(src, 'begin') + r'''}
  static ulong record(int fromIndex,ulong fromBefore){''' + method(src, 'record') + r'''}
- static int findObject(long fromChart,string fromName){''' + method(src, 'findObject') + r'''}
+ const int workloadAuditFind=1,workloadRepairFind=2,workloadGroupCount=3;
+ static int findObject(long fromChart,string fromName,int fromPurpose=workloadGroupCount){''' + method(src, 'findObject') + r'''}
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
   for(int slot=0;slot<5;slot++){
@@ -176,7 +185,8 @@ public class Fixture {
   reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
   reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);
   if(!command(true)||command(false)||statistics.pendingWrites!=1)throw new Exception("accepted writes");
-  selectOwner(10);int outer=selectOwner(11);findObject(0,"slow");selectOwner(outer);findObject(0,"fast");
+  selectOwner(10);int outer=selectOwner(11);findObject(0,"slow",workloadAuditFind);selectOwner(outer);findObject(0,"fast",workloadRepairFind);
+  if(DrawWorkload.audit!=20||DrawWorkload.repair!=1)throw new Exception("find purpose");
   recordViewChange(true,false,false);recordViewChange(false,false,false);recordViewChange(true,true,true);
   if(DrawWorkload.waits!=21||statistics.unchangedViews!=1||statistics.fitChanges!=1||statistics.findCalls[10]!=1
     ||statistics.findUs[10]!=1||statistics.findUs[11]!=20)throw new Exception("view and owner");

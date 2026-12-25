@@ -190,16 +190,20 @@ public:
     }
 
     /**
-     * オブジェクトの検索を計測する。
+     * オブジェクトの検索を計測する。巡回・削除通知の内訳は所有者別の集計と同じ計測値を使う。
+     * @param fromPurpose 定期巡回または削除後の確認区分。通常の検索では追加計上しない。
      */
-    static int findObject(const long fromChart, const string fromName) {
+    static int findObject(const long fromChart, const string fromName,
+            const ENUM_DRAW_WORKLOAD_GROUP fromPurpose = workloadGroupCount) {
         ulong before = begin();
         int result = ObjectFind(fromChart, fromName);
         ulong elapsed = record(syncFindObject, before);
         if (enabled) {
             DrawWorkload::recordFind(owner, fromName, elapsed);
+            if (fromPurpose == workloadAuditFind || fromPurpose == workloadRepairFind) {
+                DrawWorkload::recordOperation(fromPurpose, elapsed);
+            }
         }
-
 
         if (enabled && owner == syncAxis) {
             statistics.axisFinds++;

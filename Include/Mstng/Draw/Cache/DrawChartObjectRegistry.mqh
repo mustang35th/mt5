@@ -101,7 +101,8 @@ public:
             return false;
         }
 
-        int index = this.findDrawIndex(fromName);
+        int insertPosition = -1;
+        int index = this.findDrawIndex(fromName, insertPosition);
         if (index < 0 || !this.properties[index].existenceReady) {
             return false;
         }
@@ -316,6 +317,25 @@ public:
     }
 
     /**
+     * 登録中の保存マーカーだけを再照合の対象にする。自分で回収した名前と重複通知は無視する。
+     * @return 次回の描画を予約する必要がある場合true。
+     */
+    bool noticeMarkerDeletion(const string fromName) {
+        if (!this.cacheProperties) {
+            return false;
+        }
+
+        int index = this.findName(fromName);
+        if (index < 0 || !this.properties[index].existenceReady) {
+            return false;
+        }
+
+        this.properties[index].reset();
+
+        return true;
+    }
+
+    /**
      * 通常線との重複などで外部から削除した所有要素だけを次回作り直す。
      */
     void invalidateObject(const string fromName) {
@@ -440,10 +460,10 @@ private:
      * 作成順に再描画する場合は名前の完全一致で位置を確定する。
      * 表示順の変更や一部省略時は通常の名前検索に戻り、見つかった位置から予測を再開する。
      */
-    int findDrawIndex(const string fromName) {
+    int findDrawIndex(const string fromName, int &fromPosition) {
         int index = this.nextDrawIndex;
         if (index >= ArraySize(this.names) || this.names[index] != fromName) {
-            index = this.findName(fromName);
+            index = this.nameIndex.findWithPosition(this.names, fromName, fromPosition);
         }
 
         if (index >= 0) {
@@ -458,7 +478,8 @@ private:
      * 確保できない場合は元の件数へ戻して負の値を返す。
      */
     int findOrRegister(const string fromName) {
-        int index = this.findDrawIndex(fromName);
+        int insertPosition = -1;
+        int index = this.findDrawIndex(fromName, insertPosition);
         if (index >= 0) {
             return index;
         }
@@ -493,7 +514,7 @@ private:
         }
 
         this.names[count] = fromName;
-        this.nameIndex.insert(this.names, count);
+        this.nameIndex.insert(this.names, count, insertPosition);
 
         return count;
     }
@@ -513,7 +534,7 @@ private:
             return true;
         }
 
-        if (!this.checkExistingObject(fromIndex, this.canSkipLookup(fromNewName), periodic)) {
+        if (!this.checkExistingObject(fromIndex, fromNewName, periodic)) {
             return false;
         }
 
@@ -566,8 +587,17 @@ private:
     /**
      * 非表示の新規名と専用接頭辞を発行した初回マーカーは存在確認を省く。
      */
-    bool checkExistingObject(const int fromIndex, const bool fromSkipLookup, const bool fromPeriodic) {
-        return !fromSkipLookup && DrawAuditBudget::find(this.chartId, this.names[fromIndex], fromPeriodic) >= 0;
+    bool checkExistingObject(const int fromIndex, const bool fromNewName, const bool fromPeriodic) {
+        if (this.canSkipLookup(fromNewName)) {
+            return false;
+        }
+
+        // 削除通知・定期確認の欠落・書込失敗からの復旧は、同名の再作成も考慮して照合する。
+        if (!fromNewName && this.cacheProperties && !this.properties[fromIndex].existenceReady) {
+            return DrawSyncTiming::findObject(this.chartId, this.names[fromIndex], workloadRepairFind) >= 0;
+        }
+
+        return DrawAuditBudget::find(this.chartId, this.names[fromIndex], fromPeriodic) >= 0;
     }
 
     /**

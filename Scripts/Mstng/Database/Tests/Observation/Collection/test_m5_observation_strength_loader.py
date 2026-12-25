@@ -133,8 +133,9 @@ public class Fixture {
  long MathMax(long first,long second){return Math.Max(first,second);}
  long MathMin(long first,long second){return Math.Min(first,second);}
  int ArraySize<T>(T[] values){return values.Length;}
- void applyStrengthPoint(int[] points,int start,long time,M5ObservationHistoryStrength strength){
+ int applyStrengthPoint(int[] points,int start,long time,M5ObservationHistoryStrength strength,int hintIndex){
   strength.runId=7;strength.barTime=time;strength.status="取得済み";strength.longMedium.valid=true;
+  return -1;
  }
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 '''

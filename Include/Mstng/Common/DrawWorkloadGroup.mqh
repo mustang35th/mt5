@@ -37,6 +37,12 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadStrengthUpdate,
     workloadObservationUpdate,
     workloadIdleReuse,
+    workloadMarkerFind,
+    workloadWaveFind,
+    workloadZigZagFind,
+    workloadAxisFind,
+    workloadAuditFind,
+    workloadRepairFind,
     workloadGroupCount
 };
 
@@ -55,6 +61,24 @@ public:
 
         if (fromOwner == syncPanel) {
             return panelGroup(fromName);
+        }
+
+        if (fromOwner == syncMarkers) {
+            return workloadMarkerFind;
+        }
+
+        if (fromOwner == syncAxis) {
+            return workloadAxisFind;
+        }
+
+        if (fromOwner == syncWave || fromOwner == syncOther) {
+            if (StringFind(fromName, "ZigZagLine-") >= 0) {
+                return workloadZigZagFind;
+            }
+
+            if (fromOwner == syncWave || StringFind(fromName, "WaveObject-") >= 0) {
+                return workloadWaveFind;
+            }
         }
 
         if (fromOwner != syncOther) {
@@ -86,6 +110,12 @@ public:
     static string logName(const int fromGroup) {
         switch (fromGroup) {
             case workloadIdleReuse: return "idleReuse";
+            case workloadMarkerFind: return "markerFind";
+            case workloadWaveFind: return "waveFind";
+            case workloadZigZagFind: return "zigZagFind";
+            case workloadAxisFind: return "axisFind";
+            case workloadAuditFind: return "auditFind";
+            case workloadRepairFind: return "repairFind";
             case workloadAllFind: return "allFind";
             case workloadWaveAnalysis: return "waveAnalysis";
             case workloadInitialDraw: return "initialDraw";

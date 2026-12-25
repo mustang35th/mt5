@@ -237,8 +237,11 @@ class Elliot {
 }
 class DrawWaveObjectCache {
  public int count;
+ public bool history;
+ public int oldRequests;
+ public void setHistoryLabels(bool old){history=old;}
  public int requestCount(){return count;}
- public bool reuseTexts(int first,int size){if(count!=first)return false;count+=size;return true;}
+ public bool reuseTexts(int first,int size){if(count!=first)return false;if(history)oldRequests+=size;count+=size;return true;}
 }
 class Positions {
  public bool failed;public bool hasConversionFailure(){return failed;}
@@ -294,7 +297,7 @@ public class Fixture {
   for(int i=1;i<=options.lastIndex;i++){
    if(clip && i==1)labelTexts.rememberHidden(wave.zigZagPointList[i],options.isUpper);
    else labelTexts.resolve(wave.zigZagPointList[i],options.isUpper);
-   if(!clip || i!=1)waveObjectCache.count++;
+   if(!clip || i!=1){waveObjectCache.count++;if(waveObjectCache.history)waveObjectCache.oldRequests++;}
   }
  }
  Elliot higher=new Elliot(15),lower=new Elliot(1);
@@ -345,9 +348,12 @@ public class Fixture {
   var older=new Elliot(1).waveList[0];older.index=1;lower.waveList.Add(older);
   for(int n=0;n<3;n++){
    labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";
+   waveObjectCache.oldRequests=0;
    if(n==1)point.rate++;
    if(n==2)older.zigZagPointList[1].rate++;
    setElliot(lower,"L",0,0,1.5,1,null);
+   if(waveObjectCache.history || waveObjectCache.oldRequests!=3)
+    throw new Exception("only older wave labels use history checks and price labels stay current");
    if(rebuilt!=(n==0?"LL":"L") || waveObjectCache.count!=6 || labelTexts.position()!=6)
     throw new Exception("independent wave reuse");
   }

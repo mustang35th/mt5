@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                                       PriceMovementAnalyzer.mqh |
+//|                                        PriceMovementAnalyzer.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ANALYSIS_PRICE_MOVEMENT_ANALYZER_MQH
 #define MSTNG_ANALYSIS_PRICE_MOVEMENT_ANALYZER_MQH
 
@@ -28,6 +31,14 @@ public:
     }
 
     /**
+     * 現在足と値動き判定用の確定足を一括取得する本数を返す。
+     */
+    static int getRequiredRateCount() {
+        // 現在足1本、直近の確定足3本、基準ATRの確定足1本。
+        return 5;
+    }
+
+    /**
      * 対象時間足の値動きを計算する。
      *
      * @param fromMarketContext 対象銘柄と時間足。
@@ -40,6 +51,16 @@ public:
         AverageTrueRangeHandlePool *fromHandlePool,
         PriceMovementInfo &fromResult
     ) {
+        MqlRates empty[];
+
+        return this.update(fromMarketContext, fromHandlePool, fromResult, empty);
+    }
+
+    /**
+     * 同じ分析で取得した現在足からの価格系列を利用し、不足時は従来の確定足を取得する。
+     */
+    bool update(MarketContext &fromMarketContext, AverageTrueRangeHandlePool *fromHandlePool,
+            PriceMovementInfo &fromResult, const MqlRates &fromRates[]) {
         fromResult.resetValues();
 
         if (fromHandlePool == NULL) {
@@ -52,24 +73,32 @@ public:
             return false;
         }
 
-        // shift 1〜3が対象足、shift 4が基準ATRの足。
-        const int recentBars = 3;
-        const int referenceShift = recentBars + 1;
+        int required = getRequiredRateCount();
+        if (ArraySize(fromRates) >= required && ArrayGetAsSeries(fromRates)) {
+            return this.calculate(fromMarketContext, fromHandlePool, fromResult, pipSize, fromRates, 1);
+        }
+
         MqlRates rates[];
         ArraySetAsSeries(rates, true);
-        int copied = CopyRates(
-            fromMarketContext.symbolName,
-            fromMarketContext.timeFrame,
-            1,
-            referenceShift,
-            rates
-        );
-        if (copied != referenceShift) {
+        int copied = CopyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame, 1, required - 1, rates);
+        if (copied != required - 1) {
             return false;
         }
 
+        return this.calculate(fromMarketContext, fromHandlePool, fromResult, pipSize, rates, 0);
+    }
+
+private:
+    /**
+     * shift 1〜3の平均高安差とshift 4のATRを比較する。
+     * @param fromFirst 確定足の先頭位置。現在足を含む系列は1、確定足だけの系列は0。
+     */
+    bool calculate(MarketContext &fromMarketContext, AverageTrueRangeHandlePool *fromHandlePool,
+            PriceMovementInfo &fromResult, const double pipSize, const MqlRates &rates[], const int fromFirst) {
+        int referenceShift = getRequiredRateCount() - 1;
+        int recentBars = referenceShift - 1;
         double totalRange = 0.0;
-        for (int i = 0; i < recentBars; i++) {
+        for (int i = fromFirst; i < fromFirst + recentBars; i++) {
             if (!MathIsValidNumber(rates[i].high)
                     || !MathIsValidNumber(rates[i].low)
                     || rates[i].high == EMPTY_VALUE
@@ -100,9 +129,9 @@ public:
 
         // 取得中に新しい足へ移った場合は異なる時点の値を混ぜない。
         if (iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, 1)
-                    != rates[0].time
+                    != rates[fromFirst].time
                 || iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, referenceShift)
-                    != rates[recentBars].time) {
+                    != rates[fromFirst + recentBars].time) {
             return false;
         }
 
@@ -115,7 +144,7 @@ public:
         fromResult.averageRangePips = averageRange / pipSize;
         fromResult.referenceAtrPips = referenceAtr / pipSize;
         fromResult.activityRatio = activityRatio;
-        fromResult.referenceBarTime = rates[0].time;
+        fromResult.referenceBarTime = rates[fromFirst].time;
         fromResult.level = PRICE_MOVEMENT_NORMAL;
         if (activityRatio < 0.8) {
             fromResult.level = PRICE_MOVEMENT_CALM;

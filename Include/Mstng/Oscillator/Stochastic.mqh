@@ -162,9 +162,10 @@ public:
      * @param fromMarketContext 取得対象の市場コンテキスト。
      * @param start 取得開始シフト。
      * @param count クロス継続数。
+     * @param fromAvailableBars 同一更新内の履歴本数。省略時は対象の履歴本数を取得する。
      * @return 取得に成功した場合は true。
      */
-    bool getCrossCount(MarketContext &fromMarketContext, int start, int &count) {
+    bool getCrossCount(MarketContext &fromMarketContext, int start, int &count, const int fromAvailableBars = -1) {
         this.initializeMarketContext(fromMarketContext);
 
         bool debugOutputEnabled = this.logger.isDebugOutputEnabled();
@@ -185,7 +186,11 @@ public:
             return false;
         }
 
-        int bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        int bars = fromAvailableBars;
+        if (bars < 0) {
+            bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        }
+
         if (bars <= start) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d start=%d", bars, start));
 

@@ -266,6 +266,7 @@ public:
      * @param fromCountBars 連続方向を判定する回数。標準は2でEMA200[1]からEMA200[3]までを比較する。
      * @param fromMinSlopePips 最低傾きpips。この値未満は横ばい扱い。
      * @param fromCloseShift 終値およびEMAの基準shift。
+     * @param fromAvailableBars 同一更新内の履歴本数。省略時は対象の履歴本数を取得する。
      * @return 更新できた場合は true。
      */
     bool update(
@@ -273,7 +274,8 @@ public:
         int fromCompareBarIndex = 3,
         int fromCountBars = 2,
         double fromMinSlopePips = 0.0,
-        int fromCloseShift = 1
+        int fromCloseShift = 1,
+        const int fromAvailableBars = -1
     ) {
         this.resetValues();
         this.initializeMarketContext(fromMarketContext);
@@ -306,7 +308,7 @@ public:
 
         double emaBuffer[];
 
-        if (!this.copyEmaValues(maxShift, emaBuffer)) {
+        if (!this.copyEmaValues(maxShift, emaBuffer, fromAvailableBars)) {
             this.logger.error(__FUNCTION__, "copyEmaValues failed.");
 
             return false;
@@ -317,7 +319,8 @@ public:
         if (!this.getCloseValue(
                 this.marketContext,
                 fromCloseShift,
-                closeValue
+                closeValue,
+                fromAvailableBars
             )) {
             this.logger.error(__FUNCTION__, "getCloseValue failed.");
 
@@ -1007,14 +1010,17 @@ private:
      * @param emaBuffer EMA200配列。
      * @return 取得できた場合は true。
      */
-    bool copyEmaValues(int maxShift, double &emaBuffer[]) {
+    bool copyEmaValues(int maxShift, double &emaBuffer[], const int fromAvailableBars = -1) {
         if (maxShift < 0) {
             this.logger.error(__FUNCTION__, StringFormat("invalid maxShift=%d", maxShift));
 
             return false;
         }
 
-        int bars = Bars(this.handleMarketContext.symbolName, this.handleMarketContext.timeFrame);
+        int bars = fromAvailableBars;
+        if (bars < 0) {
+            bars = Bars(this.handleMarketContext.symbolName, this.handleMarketContext.timeFrame);
+        }
 
         if (bars <= maxShift) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d maxShift=%d", bars, maxShift));
@@ -1078,7 +1084,8 @@ private:
     bool getCloseValue(
         MarketContext &fromMarketContext,
         int fromShiftValue,
-        double &closeValue
+        double &closeValue,
+        const int fromAvailableBars = -1
     ) {
         closeValue = 0.0;
 
@@ -1088,7 +1095,10 @@ private:
             return false;
         }
 
-        int bars = Bars(fromMarketContext.symbolName, fromMarketContext.timeFrame);
+        int bars = fromAvailableBars;
+        if (bars < 0) {
+            bars = Bars(fromMarketContext.symbolName, fromMarketContext.timeFrame);
+        }
 
         if (bars <= fromShiftValue) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d shift=%d", bars, fromShiftValue));

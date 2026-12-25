@@ -47,6 +47,11 @@ public:
     }
 
     /**
+     * 通常版のZigZag線・波動を組み合わせて確認している場合true。
+     */
+    static bool isPaired() { return paired; }
+
+    /**
      * 確認開始前の状態へ戻す。
      */
     void reset() {

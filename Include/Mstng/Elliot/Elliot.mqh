@@ -7,6 +7,7 @@
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
+#include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHighest.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherAll.mqh>
@@ -145,11 +146,8 @@ public:
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         MqlRates rates[];
-        ArraySetAsSeries(rates, true);
-        
-        int copiedCount = CopyRates(this.marketContext.symbolName, this.marketContext.timeFrame, 0, 2, rates);
-        
-        if (copiedCount < 2) {
+        int copiedCount = this.copyAnalysisRates(oscillatorHandlePool != NULL, rates);
+        if (copiedCount < 2 || ArraySize(rates) != copiedCount) {
             this.logger.error(__FUNCTION__, "CopyRates failed");
         
             return false;
@@ -164,7 +162,7 @@ public:
         this.previousOhlcBarTime = rates[1].time;
 
         
-        if (!this.setOscillator(oscillatorHandlePool)) {
+        if (!this.setOscillator(oscillatorHandlePool, rates)) {
             this.logger.error(__FUNCTION__, "setOscillator false");
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             
@@ -642,18 +640,30 @@ private:
     
     
     /**
-     * 対象時間足のOscillator情報を更新し、売買方向を設定する。
-     *
-     * Oscillatorの判定結果をisBuyとbuySellLabelへ反映する。
-     *
-     * @param oscillatorHandlePool Oscillatorハンドルプール
-     * @return 更新に成功した場合true
+     * 値動き判定を行う場合だけ確定足を追加で取得する。
+     * 部分取得でもOHLCが揃えば採用し、不足時は従来の2本を再要求する。
      */
-    bool setOscillator(OscillatorHandlePool *oscillatorHandlePool) {
-        if (!this.oscillator.update(
-            this.marketContext,
-            oscillatorHandlePool
-        )) {
+    int copyAnalysisRates(const bool fromUseMovement, MqlRates &fromRates[]) {
+        ArraySetAsSeries(fromRates, true);
+        if (fromUseMovement) {
+            int copied = CopyRates(this.marketContext.symbolName, this.marketContext.timeFrame,
+                0, PriceMovementAnalyzer::getRequiredRateCount(), fromRates);
+
+            // 時系列配列では実取得本数と要素数が一致した場合だけ先頭2本を使う。
+            if (copied >= 2 && ArraySize(fromRates) == copied) {
+                return copied;
+            }
+        }
+
+        return CopyRates(this.marketContext.symbolName, this.marketContext.timeFrame, 0, 2, fromRates);
+    }
+
+    /**
+     * 対象時間足のOscillator情報を更新し、売買方向を設定する。
+     * 部分取得でも先頭足の時刻を共有し、値動き判定に不足する確定足は別途取得する。
+     */
+    bool setOscillator(OscillatorHandlePool *oscillatorHandlePool, const MqlRates &fromRates[]) {
+        if (!this.oscillator.update(this.marketContext, oscillatorHandlePool, fromRates)) {
             return false;
         }
 

@@ -32,7 +32,7 @@ public class ZigZagElliotAnalysisProfile {
 public class Api {
  public static double[] main,signal;public static int calls,volume,failCall,partialCall,mutateCall;
  public static bool initialized=true;
- public static int Bars(string symbol,int frame){return main.Length;}
+ public static int barReads;public static int Bars(string symbol,int frame){barReads++;return main.Length;}
  public static void ArraySetAsSeries(double[] values,bool series){}
  public static void ResetLastError(){}public static int GetLastError(){return 0;}public static uint GetTickCount(){return 0;}
  public static double MathMin(double first,double second){return Math.Min(first,second);}
@@ -62,7 +62,7 @@ public class Stochastic : Api {
  bool ensureInitialized(MarketContext context){return initialized;}
  public bool isPlus(double main,double signal){
 ''' + direction + r'''}
- public bool getCrossCount(MarketContext fromMarketContext,int start,ref int count){
+ public bool getCrossCount(MarketContext fromMarketContext,int start,ref int count,int fromAvailableBars=-1){
 ''' + body + r'''}
 }
 public class Fixture : Api {
@@ -75,6 +75,9 @@ public class Fixture : Api {
    int expected=Full(start);Check(Read(stochastic,start)==expected,"full-read parity at stage/history/shift boundary");
    Check(stochastic.main0==main[start] && stochastic.signal0==signal[start],"current values preserved");
   }
+  Reset(130,130);barReads=0;int sharedCount=0;
+  Check(new Stochastic().getCrossCount(new MarketContext(),0,ref sharedCount,20) && sharedCount==20 && barReads==0,"shared count bounds the search");
+  Check(Read(new Stochastic())==100 && barReads==1,"standalone reads its own history");
   var random=new Random(1234);
   for(int j=0;j<500;j++){
    Reset(130,130);for(int i=0;i<130;i++){main[i]=random.Next(0,3);signal[i]=random.Next(0,3);}

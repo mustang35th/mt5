@@ -210,6 +210,7 @@ private:
      */
     void applyHistory(M5ObservationHistoryRecord &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
             const bool fromLoaded, const datetime fromApplyStart, const datetime fromEnd) {
+        int hintIndex = -1;
         this.lastAppliedStartTime = fromEnd;
         for (int i = ArraySize(fromRecords) - 1; i >= 0; i--) {
             datetime barTime = fromRecords[i].barTime;
@@ -220,8 +221,8 @@ private:
             this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)barTime);
             fromRecords[i].strength = fromStrength;
             if (fromLoaded) {
-                applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
-                    barTime, fromRecords[i].strength);
+                hintIndex = applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
+                    barTime, fromRecords[i].strength, hintIndex);
             }
         }
     }
@@ -229,9 +230,12 @@ private:
     /**
      * 同時刻の履歴だけを割り当て、300秒前が欠けている場合は比較しない。
      * 通貨強弱の集計IDは観測Run IDと結合せず、そのまま出典として保持する。
+     *
+     * @return 次の観測の検索に使う直前M5の位置。未取得時は-1。
      */
-    static void applyStrengthPoint(const CurrencyStrengthPairRankPoint &fromPoints[],
-            const int fromStartIndex, const datetime fromTime, M5ObservationHistoryStrength &fromStrength) {
+    static int applyStrengthPoint(const CurrencyStrengthPairRankPoint &fromPoints[],
+            const int fromStartIndex, const datetime fromTime, M5ObservationHistoryStrength &fromStrength,
+            const int fromHintIndex = -1) {
         fromStrength.longMedium.clear();
         fromStrength.mediumShort.clear();
         fromStrength.sourceMode = "";
@@ -240,17 +244,18 @@ private:
         fromStrength.updatedAt = 0;
         fromStrength.status = "未記録";
         if (!M5BarTime::isBarTime(fromTime)) {
-            return;
+            return -1;
         }
 
-        int currentIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex, fromTime);
+        int currentIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex,
+            fromTime, fromHintIndex);
         if (currentIndex < 0 || fromPoints[currentIndex].runId <= 0
                 || (fromPoints[currentIndex].sourceMode != "LIVE" && fromPoints[currentIndex].sourceMode != "TESTER")) {
-            return;
+            return -1;
         }
 
         int previousIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex,
-            M5BarTime::getPreviousBarTime(fromTime));
+            M5BarTime::getPreviousBarTime(fromTime), currentIndex);
         CurrencyStrengthPairRankPoint previous;
         previous.reset();
         if (previousIndex >= 0) {
@@ -266,6 +271,8 @@ private:
         if (fromStrength.longMedium.valid || fromStrength.mediumShort.valid) {
             fromStrength.status = "取得済み";
         }
+
+        return previousIndex;
     }
 
     /**

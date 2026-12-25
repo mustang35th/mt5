@@ -41,6 +41,7 @@ public:
     DrawWaveObjectCache() {
         this.initialized = false;
         this.requestFailed = false;
+        this.historyLabels = false;
     }
 
     /**
@@ -54,6 +55,7 @@ public:
      * 次回の描画要求を準備する。
      */
     void begin() {
+        this.historyLabels = false;
         this.currentDpi = (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
         this.requestFailed = ArrayResize(this.requested, 0) != 0;
         if (!this.initialized) {
@@ -66,6 +68,13 @@ public:
      * 時間足の描画要求の先頭位置を返す。
      */
     int requestCount() const { return ArraySize(this.requested); }
+
+    /**
+     * この後に登録または再利用する波動文字が過去Waveのものか設定する。
+     */
+    void setHistoryLabels(const bool fromHistory) {
+        this.historyLabels = fromHistory;
+    }
 
     /**
      * 同じ順序で反映済みの波動文字だけを一括登録する。失敗時は通常の要求生成へ戻す。
@@ -90,6 +99,7 @@ public:
 
         for (int i = fromStart; i < end; i++) {
             this.requested[i] = this.applied[i];
+            this.requested[i].history = this.historyLabels;
         }
 
         return true;
@@ -269,6 +279,9 @@ private:
     /** 要求配列の準備に失敗した場合true。 */
     bool requestFailed;
 
+    /** 過去Waveの文字を登録している間だけtrue。 */
+    bool historyLabels;
+
     /** 描画間で引き継ぐ消失確認の予定と再開位置。 */
     DrawObjectCheckSchedule checks;
 
@@ -374,6 +387,7 @@ private:
 
         fromValue.valid = true;
         this.requested[count] = fromValue;
+        this.requested[count].history = this.historyLabels && fromValue.type == OBJ_TEXT;
     }
 };
 

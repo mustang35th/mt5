@@ -489,6 +489,7 @@ def registry_fixture(base="MqlApi"):
     """Keep ownership/generation branches and adapt only dynamic MQL arrays."""
     source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
+    source = source.replace(", workloadRepairFind)", ")")
     source = source.replace("DrawWorkload::recordMarkerFindSkip();", "")
     source = source.replace("(ObjectDelete(this.chartId, this.names[i]));", "ObjectDelete(this.chartId, this.names[i]);")
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
@@ -496,6 +497,9 @@ def registry_fixture(base="MqlApi"):
     index = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectNameIndex.mqh").read_text(encoding="utf-8-sig")
     index = index[index.index("class DrawChartObjectNameIndex"):index.rindex("};") + 1]
     index = index.replace("const string &fromNames[]", "string[] fromNames")
+    index = index.replace("int &fromPosition", "ref int fromPosition").replace("fromName, position);", "fromName, ref position);")
+    body = body.replace("int &fromPosition", "ref int fromPosition").replace("fromName, fromPosition);", "fromName, ref fromPosition);")
+    body = body.replace("findDrawIndex(fromName, insertPosition)", "findDrawIndex(fromName, ref insertPosition)")
     body = index + "\n" + body.replace("DrawChartObjectNameIndex nameIndex;", "DrawChartObjectNameIndex nameIndex=new DrawChartObjectNameIndex();")
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = re.sub(r"\bconst\s+", "", body)
@@ -508,6 +512,7 @@ def registry_fixture(base="MqlApi"):
     schedule = schedule[schedule.index("class DrawObjectAuditSchedule"):schedule.rindex("};") + 1]
     schedule = schedule.replace("public:", "").replace("private:", "").replace("const ", "")
     schedule = re.sub(r"^    (?=(?:void|bool|int) \w+\()", "    public ", schedule, flags=re.M)
+    schedule = schedule.replace("static void setDeleteEvents", "public static void setDeleteEvents")
     schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit").replace("::", ".")
     body = "public " + schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
@@ -517,6 +522,7 @@ def registry_fixture(base="MqlApi"):
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
     budget = budget.replace("DrawWorkload::recordAuditDeferred();", "")
+    budget = budget.replace(", workloadAuditFind)", ")")
     budget = budget.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
     body = "public " + budget + body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
     body = body.replace("DrawAuditBudget::", "DrawAuditBudget.")
@@ -1537,6 +1543,8 @@ class M5ObservationDetailValueTests(unittest.TestCase):
         evaluator = extracted_methods(evaluator_source, ("findIndex", "evaluatePointGap", "getGap", "calculateDelta"))
         evaluator = re.sub(r"\bint (fromBaseRank|fromQuoteRank|fromGap)\b", r"ref int \1", evaluator)
         evaluator = evaluator.replace("baseRank, quoteRank, fromGap)", "ref baseRank, ref quoteRank, ref fromGap)")
+        evaluator = re.sub(r"fromPoints\[(\w+)\]\.m5BarTime", r"timeAt(fromPoints,\1)", evaluator)
+        adapted += "public static int timeReads; static long timeAt(CurrencyStrengthPairRankPoint[] points,int i){timeReads++;return points[i].m5BarTime;}\n"
         adapted += evaluator + "}\n"
         adapted += r'''
 public class StrengthJoinFixture {
@@ -1598,7 +1606,27 @@ public class StrengthJoinFixture {
         Check(!strength.longMedium.valid && strength.sourceMode=="","unknown source mode rejected");
         applyStrengthPoint(new CurrencyStrengthPairRankPoint[0],0,Bar,strength);
         Check(strength.status=="未記録" && !strength.longMedium.valid,"empty history remains explicit");
-        return "PASS "+checks+" strength join assertions";
+        var bulk=new CurrencyStrengthPairRankPoint[2001];
+        for(int i=0;i<bulk.Length;i++) bulk[i]=Point(Bar+300L*i,i+1,1,4,2,7);
+        CurrencyStrengthRankDeltaEvaluator.timeReads=0;
+        for(int i=2000;i>0;i--) {
+            CurrencyStrengthRankDeltaEvaluator.findIndex(bulk,0,Bar+300L*i);
+            CurrencyStrengthRankDeltaEvaluator.findIndex(bulk,0,Bar+300L*(i-1));
+        }
+        int before=CurrencyStrengthRankDeltaEvaluator.timeReads;
+        CurrencyStrengthRankDeltaEvaluator.timeReads=0;
+        int hint=-1;
+        for(int i=2000;i>0;i--) {
+            hint=applyStrengthPoint(bulk,0,Bar+300L*i,strength,hint);
+            Check(hint==i-1 && strength.runId==i+1 && strength.longMedium.comparable,"exact reverse join");
+        }
+        int after=CurrencyStrengthRankDeltaEvaluator.timeReads;
+        Check(after<before/4,"reuse preceding point for next observation");
+        Check(applyStrengthPoint(bulk,100,Bar+30000,strength,2000)==-1 && !strength.longMedium.comparable,
+              "stale hint cannot cross active history boundary");
+        Check(applyStrengthPoint(missingPrevious,0,Bar,strength,2)==-1 && !strength.longMedium.comparable,
+              "no hint across missing M5");
+        return "PASS "+checks+" strength join assertions "+before+" -> "+after;
     }
 '''
         adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (

@@ -17,6 +17,13 @@
 class DrawObjectAuditSchedule {
 public:
     /**
+     * 通常版でチャートの削除通知を受け取れる場合だけ、保存マーカーの定期確認を減らす。
+     */
+    static void setDeleteEvents(const bool fromEnabled) {
+        deleteEvents = fromEnabled;
+    }
+
+    /**
      * 初期化・チャート変更・全件解放時に再開位置を破棄する。
      */
     void reset() {
@@ -135,7 +142,8 @@ public:
     }
 
     /**
-     * 優先要素は10秒、過去分は通常60秒。128要素を超える場合は過負荷時を除いて45秒とする。
+     * 保存マーカーは削除通知を優先し、通知の取りこぼしに備えて定期確認も残す。
+     * 未購読時は直近10秒、過去45〜60秒の確認を維持する。
      */
     bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority) {
         if (!this.prioritized) {
@@ -143,7 +151,12 @@ public:
         }
 
         ulong interval = drawAuditHistoryMs;
-        if (fromPriority) {
+        if (deleteEvents) {
+            interval = drawAuditNotifiedHistoryMs;
+            if (fromPriority) {
+                interval = drawAuditNotifiedRecentMs;
+            }
+        } else if (fromPriority) {
             interval = drawAuditRecentMs;
         } else if (this.slowTick > 0) {
             interval = drawAuditSlowHistoryMs;
@@ -196,6 +209,9 @@ public:
     }
 
 private:
+    /** 通常版で削除通知を受け取れる場合true。 */
+    static bool deleteEvents;
+
     /** 分散存在確認を再開する位置。 */
     int auditIndex;
 
@@ -276,5 +292,7 @@ private:
         return this.auditIndex++;
     }
 };
+
+bool DrawObjectAuditSchedule::deleteEvents = false;
 
 #endif // MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH

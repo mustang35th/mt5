@@ -62,6 +62,9 @@ struct DrawWaveObjectValue {
     /** 文字幅の計測時の画面DPI。 */
     int textDpi;
 
+    /** 時間足ごとの最新Waveを除く波動ラベルの場合true。 */
+    bool history;
+
     /** 全設定の送信に成功した場合true。 */
     bool valid;
 };

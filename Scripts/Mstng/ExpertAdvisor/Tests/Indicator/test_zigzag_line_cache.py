@@ -22,7 +22,7 @@ public class Constant {public const string PREFIX_FIXED="FixedMstng";}
 public struct DrawZigZagLineValue {
  public string name,sourcePrefix;public int waveIndex,lineIndex;
  public long timeFrom,timeTo,sourceTimeFrom,sourceTimeTo;public double priceFrom,priceTo;
- public int lineColor,width;public bool valid;
+ public int lineColor,width;public bool valid,history;
 }
 public class Line {public long first,last;public double start,end;public Dictionary<int,long> props=new Dictionary<int,long>();}
 public class Api {
@@ -182,9 +182,11 @@ public class Fixture : Api {
  public static string Run(){
   var cache=new Cache();string[] initial={"detail","main","upper"};
   Check(Draw(cache,initial),"initial");Ordered(initial);
+  Check(DrawLayerOrder.take() && DrawLayerOrder.reason=="frontZigZag","line creation restores order");
   Check(chart[Name("detail")].props[OBJPROP_BACK]==1 && chart[Name("detail")].props[OBJPROP_RAY_RIGHT]==0 && chart[Name("detail")].props[OBJPROP_STYLE]==STYLE_SOLID,"legacy style preserved");
   ResetCounts();Check(Draw(cache,initial),"unchanged");Check(creates+deletes+moves+sets+finds+bulk==0,"unchanged performs no chart API calls");
   Check(resizes==0 && updates==0,"unchanged reuses storage and skips update");
+  Check(!DrawLayerOrder.take(),"unchanged line leaves order intact");
   ResetCounts();Check(Draw(cache,initial,3),"endpoint");Check(moves==3 && creates+deletes+sets+finds==0,"only changed endpoints moved");
   Check(chart[Name("detail")].first==100 && chart[Name("detail")].start==1 && chart[Name("detail")].last==200 && chart[Name("detail")].end==3,"endpoint values match full drawing");
   ResetCounts();Check(Draw(cache,initial,3,11,2),"style");Check(sets==6 && creates+deletes+moves+finds==0,"only colors and widths updated");
@@ -238,6 +240,18 @@ public class Fixture : Api {
   Check(chart[Name(many[15])].first==110 && chart[Name(many[239])].end==3,"both changed anchors applied");
   Check(Draw(cache,new[]{many[0]}) && order.Count==1 && cache.requested.Length>=240,"unused request tail is ignored");
   cache.clear();Check(cache.requested.Length==0 && cache.applied.Length==0,"release storage");
+  DrawObjectCheckSchedule.setDeleteEvents(true);now=0;cache.begin();
+  for(int i=0;i<36;i++)cache.add("test"+i,100,1,200,2,10,1,"P",i<12 || i>=24 ? 1 : 0,i);
+  Check(cache.apply(),"grouped lines");
+  for(int i=0;i<24;i++){
+   now+=10000;ResetCounts();DrawObjectCheckSchedule.beginPair();
+   Check(!cache.needsRepair() && finds==(i<12 ? 3 : 1),"latest lines in both passes");
+   DrawObjectCheckSchedule.endPair();
+  }
+  chart.Remove(Name("test0"));order.Remove(Name("test0"));
+  DrawObjectCheckSchedule.noticeDeletion(Name("test0"),false);DrawObjectCheckSchedule.beginPair();
+  ResetCounts();Check(cache.needsRepair() && finds==1,"past line notice bypasses scheduled checks");
+  DrawObjectCheckSchedule.endPair();DrawObjectCheckSchedule.setDeleteEvents(false);cache.clear();
   var rates=new Lines();
   rates.secondHigh=8;
   Check(rates.getDatetime(900,6000,2,true,false)==6300 && rates.datetimeMatched,"oldest equal high wins");

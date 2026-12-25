@@ -498,6 +498,7 @@ public:
      * @param fromEma30Value プロファイルの参照shiftに対応するEMA30値。
      * @param fromEma60Value プロファイルの参照shiftに対応するEMA60値。
      * @param fromShift 明示した参照shift。-1は既存プロファイルの参照shiftを使用する。
+     * @param fromAvailableBars 同一更新内の履歴本数。省略時は対象の履歴本数を取得する。
      * @return 全項目を取得できた場合true。失敗時は出力をすべて0にする。
      */
     bool getAnalysisValues(
@@ -506,7 +507,8 @@ public:
         int &fromCrossCount,
         double &fromEma30Value,
         double &fromEma60Value,
-        const int fromShift = -1
+        const int fromShift = -1,
+        const int fromAvailableBars = -1
     ) {
         this.initializeMarketContext(fromMarketContext);
         fromTrendCount = 0;
@@ -527,7 +529,11 @@ public:
             shift = fromShift;
         }
 
-        int bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        int bars = fromAvailableBars;
+        if (bars < 0) {
+            bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        }
+
         if (bars <= shift + 2) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d", bars));
 

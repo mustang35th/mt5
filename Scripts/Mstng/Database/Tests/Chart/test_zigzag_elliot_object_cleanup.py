@@ -44,7 +44,11 @@ public class Cleanup {
         saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", method(lifecycle, "connectElliotPanel"))
+        connect = method(lifecycle, "connectElliotPanel")
+        self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", connect)
+        for schedule in ("DrawLabelCheckSchedule", "DrawObjectAuditSchedule", "DrawObjectCheckSchedule"):
+            self.assertIn(schedule + "::setDeleteEvents(deleteEvents);", connect)
+        self.assertIn("this.savedDisplays.noticeMarkerDeletion(fromObjectName);", controller)
         source = r'''
 using System;
 public class Fixture {
@@ -127,6 +131,8 @@ public class Fixture {
         lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
         body = body.replace("this.releaseControllers();", method(lifecycle, "releaseControllers"))
         body = body.replace("DrawLabelCheckSchedule::setDeleteEvents(false);", "deleteEvents=false;")
+        body = body.replace("DrawObjectAuditSchedule::setDeleteEvents(false);", "markerEvents=false;")
+        body = body.replace("DrawObjectCheckSchedule::setDeleteEvents(false);", "waveEvents=false;")
         body = body.replace("this.savedDisplays.release();", method(saved, "release"))
         for name in ("releaseAlertAndChart", "releaseStrengthAndAnalysis"):
             call = re.search(r"ZigZagElliotControllerFactory::" + name + r"\(([^)]+)\);", body)
@@ -153,7 +159,7 @@ public class Fixture {
  bool batchMarkers,markerRestorePending;
  class Cleanup {public bool pending;public void reset(){pending=true;}}
  Cleanup savedObjectCleanup=new Cleanup();
- bool restoreDeleteEvents,deleteEvents;
+ bool restoreDeleteEvents,deleteEvents,markerEvents,waveEvents;
  const int CHART_EVENT_OBJECT_DELETE=1;
  int restores;
  bool ChartSetInteger(long chart,int key,bool enabled){
@@ -173,13 +179,13 @@ public class Fixture {
 ''' + setup + r'''
    expected.AddRange(new[]{"cleanup","timer","cleanup"});
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
-   int owned=mask%2;deleteEvents=true;restoreDeleteEvents=owned==1;restores=0;
+   int owned=mask%2;deleteEvents=markerEvents=waveEvents=true;restoreDeleteEvents=owned==1;restores=0;
    batchMarkers=markerRestorePending=true;
    destroy();
    if(batchMarkers || markerRestorePending)throw new Exception("pending markers after shutdown: "+mask);
    if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
    destroy();
-   if(deleteEvents || restoreDeleteEvents || restores!=owned)throw new Exception("restore owned subscription only once");
+   if(deleteEvents || markerEvents || waveEvents || restoreDeleteEvents || restores!=owned)throw new Exception("restore owned subscription only once");
    if(String.Join(",",actual)!=String.Join(",",expected))
     throw new Exception("shutdown order or duplicate release: "+mask);
   }

@@ -55,12 +55,16 @@ public:
      * 既存要素の定期確認だけを合算し、初回・障害復旧は制限しない。
      */
     static int find(const long fromChart, const string fromName, const bool fromPeriodic) {
-        if (!active || !fromPeriodic) {
+        if (!fromPeriodic) {
             return DrawSyncTiming::findObject(fromChart, fromName);
         }
 
+        if (!active) {
+            return DrawSyncTiming::findObject(fromChart, fromName, workloadAuditFind);
+        }
+
         ulong started = GetMicrosecondCount();
-        int result = DrawSyncTiming::findObject(fromChart, fromName);
+        int result = DrawSyncTiming::findObject(fromChart, fromName, workloadAuditFind);
         ulong ended = GetMicrosecondCount();
         if (ended >= started) {
             spentUs += ended - started;

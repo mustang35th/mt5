@@ -117,6 +117,13 @@ public:
     }
 
     /**
+     * 保存マーカーと状態表示の削除通知を描画担当へ渡す。
+     */
+    bool noticeMarkerDeletion(const string fromName) {
+        return this.markers.noticeMarkerDeletion(fromName);
+    }
+
+    /**
      * 表示範囲の確認時も保存マーカーの存在確認を進め、欠落時だけ再描画を要求する。
      */
     bool checkMarkerObjects() {

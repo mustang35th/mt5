@@ -1294,7 +1294,9 @@ public class EventFixture : MqlApi {
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
     EventDependency databaseAlertDisplayController=null;
- EventFixture savedDisplays {get{return this;}}
+    EventFixture savedDisplays {get{return this;}}
+    public string markerDeletion;
+    void noticeMarkerDeletion(string name) { markerDeletion=name; }
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
@@ -1333,7 +1335,9 @@ public class EventFixture : MqlApi {
         Check(EventDependency.invalidatedName=="WaveFE" && DrawPasses==0 && RedrawCalls==0,"drag defers restoration to the next wave drawing");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CHANGE,"WaveText");
         Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
+        Check(controller.markerDeletion==null,"drag and change never signal marker deletion");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"WaveRemoved");
+        Check(controller.markerDeletion=="WaveRemoved","forward original deleted name to marker registry");
         Check(EventDependency.deletedName=="WaveRemoved" && EventDependency.invalidatedName=="WaveText"
             && DrawPasses==0 && RedrawCalls==0,"deletion forwarded for next audit without immediate redraw");
         ResetCounts();controller.onChartEvent(99,"");

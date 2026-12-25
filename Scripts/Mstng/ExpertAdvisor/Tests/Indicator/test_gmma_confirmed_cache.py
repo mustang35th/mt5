@@ -47,7 +47,7 @@ public class Api {
  public static int ArrayResize(ref double[] values,int count){Array.Resize(ref values,count);return count;}
  public static void ArrayFree(ref double[] values){values=new double[0];}
  public static void ArraySetAsSeries(double[] values,bool series){}
- public static int Bars(string symbol,int frame){return history;}public static int BarsCalculated(int handle){return calculated;}
+ public static int barReads;public static int Bars(string symbol,int frame){barReads++;return history;}public static int BarsCalculated(int handle){return calculated;}
  public static long iTime(string symbol,int frame,int shift){return barTime;}
  public static void ResetLastError(){}public static int GetLastError(){return 4807;}
  public static string StringFormat(string format,params object[] values){return format;}
@@ -91,7 +91,7 @@ public class Gmma : Api {
  void initializeMarketContext(MarketContext context){marketContext=context;}bool ensureInitialized(MarketContext context){return true;}
 '''
         for name, signature in (
-                ('getAnalysisValues', 'bool getAnalysisValues(MarketContext fromMarketContext,ref int fromTrendCount,ref int fromCrossCount,ref double fromEma30Value,ref double fromEma60Value,int fromShift=-1)'),
+                ('getAnalysisValues', 'bool getAnalysisValues(MarketContext fromMarketContext,ref int fromTrendCount,ref int fromCrossCount,ref double fromEma30Value,ref double fromEma60Value,int fromShift=-1,int fromAvailableBars=-1)'),
                 ('calculateTrendCount', 'int calculateTrendCount(double[] fromEma30Buffer,double[] fromEma60Buffer,int fromMaxCheck)'),
                 ('calculateCrossCount', 'int calculateCrossCount(double[] fromEma30Buffer,double[] fromEma60Buffer,int fromMaxCheck)'),
                 ('isPlus', 'bool isPlus(double ema30,double ema60)')):
@@ -120,7 +120,10 @@ public class Fixture : Api {
  }
  public static string Run(){
   ShortRuns();var pool=new GmmaHandlePool();var cached=new Gmma{gmmaHandlePool=pool};var plain=new Gmma();
-  string baseline=ReadFull(plain);volume=0;Check(Read(cached)==baseline && volume==64,"initial short run uses 32 values per EMA");volume=0;
+  int tr=0,cr=0;double ema30=0,ema60=0;
+  Check(plain.getAnalysisValues(plain.marketContext,ref tr,ref cr,ref ema30,ref ema60,-1,20)
+    && barReads==0 && volume==40,"shared history limits both buffers");
+  string baseline=ReadFull(plain);volume=0;Check(Read(cached)==baseline && barReads==1 && volume==64,"initial short run uses 32 values per EMA");volume=0;
   cached=new Gmma{gmmaHandlePool=pool};Check(Read(cached)==baseline && volume==6,"shared cache survives reader lifetime; only 3 values per EMA");
   data30[0]=999;volume=0;Check(Read(cached)==baseline && volume==6,"forming bar excluded");
   data30[3]=1.5;data60[3]=0.5;Check(Read(cached)==ReadFull(plain),"history revision at stop boundary extends count");

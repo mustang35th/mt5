@@ -24,13 +24,13 @@ class MarkerDiffTests(unittest.TestCase):
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
             "matchesMarkerRecords", "positionMode", "preparePositionCache", "collectMarkerPositions",
-            "checkMarkerObjects", "canKeepMarkers", "clear",
+            "noticeMarkerDeletion", "checkMarkerObjects", "canKeepMarkers", "clear",
             "targetIndex", "targetTime", "countTargets", "markerPeriod", "markerSymbol", "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         renderer = extracted_methods(marker_renderer_source(), (
-            "begin", "drawPreparedMarkers", "drawStatus", "finish", "checkMarkerObjects",
+            "begin", "drawPreparedMarkers", "drawStatus", "finish", "noticeMarkerDeletion", "checkMarkerObjects",
             "hasCreatedObjects", "hasChanges", "clear", "isSelectedMarker", "getMarkerColor", "drawMarker", "drawLabel"))
         methods += """
  class M5ObservationMarkerRenderer : MqlApi {
@@ -40,6 +40,16 @@ class MarkerDiffTests(unittest.TestCase):
   DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
   ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
 """ + renderer.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ") + "}\n"
+        indicator = DRAWER.parents[2] / "Indicator/ZigZagElliot"
+        controller = (indicator / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        deletion = controller.split("case CHARTEVENT_OBJECT_DELETE:", 1)[1].split("break;", 1)[0]
+        self.assertIn("this.savedDisplays.noticeMarkerDeletion(fromObjectName);", deletion)
+        display = (indicator / "Observation/Display/M5ObservationDisplayController.mqh").read_text(encoding="utf-8-sig")
+        saved = (indicator / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        methods += "class Display { public Fixture drawer;" + extracted_methods(display, ("noticeMarkerDeletion",)) + "}\n"
+        methods += "class Saved { public Display m5ObservationDisplayController; public bool markerRestorePending;"
+        methods += extracted_methods(saved.replace("hasObservations() const", "hasObservations()"),
+                                     ("noticeMarkerDeletion", "hasObservations")) + "}\n"
         methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
         methods += extracted_methods((DRAWER.parents[1] / "Panel/Table/ElliotTableValueFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
@@ -230,6 +240,38 @@ public class Fixture : MqlApi {
   }
   return "PASS";
  }
+ public string RunDeletion(){
+  Objects.Clear();Width=1400;Height=900;
+  var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+  Check(draw(rows,"ready",5),"initial markers for deletion events");
+  var saved=new Saved();
+  string name="Saved-Marker-3600";
+  saved.noticeMarkerDeletion(name);
+  saved.m5ObservationDisplayController=new Display();
+  saved.noticeMarkerDeletion(name);
+  saved.m5ObservationDisplayController.drawer=this;
+  saved.noticeMarkerDeletion("Other-Marker-3600");
+  saved.noticeMarkerDeletion("Saved-HoverTitle");
+  saved.noticeMarkerDeletion("Saved-Marker-9999");
+  Check(!saved.markerRestorePending,"inactive, unrelated and unregistered names are ignored");
+  ObjectDelete(0,name);ObjectDelete(0,"Saved-Status");ResetCounts();
+  saved.noticeMarkerDeletion(name);
+  saved.noticeMarkerDeletion("Saved-Status");
+  Check(saved.markerRestorePending && !noticeMarkerDeletion(name),"batch recovery and duplicate event suppression");
+  Check(Events.Count==0,"event notification does not call chart APIs");
+  Check(draw(rows,"ready",5) && CreatedCount==2 && Objects.ContainsKey(name)
+      && Objects.ContainsKey("Saved-Status"),"recreate only deleted marker and status without waiting for audit");
+  saved.markerRestorePending=false;
+  Check(draw(new[]{rows[1]},"ready",5),"trim old marker");
+  saved.noticeMarkerDeletion(name);
+  Check(!saved.markerRestorePending,"own deletion does not request a redraw");
+  Check(draw(rows,"ready",5),"marker returns into view");
+  var replacement=Objects[name];ResetCounts();
+  saved.noticeMarkerDeletion(name);
+  Check(draw(rows,"ready",5) && ReferenceEquals(replacement,Objects[name]) && DeleteCalls==0 && CreateCalls==0,
+      "delayed event does not delete or recreate a same-name replacement");
+  return "PASS deletion";
+ }
  public string RunPositions(){
     var sweep=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
     sweep.reset();
@@ -418,7 +460,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture()+record_search_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion()")
+        self.assertIn("PASS deletion", result)
         self.assertIn("PASS positions", result)
         self.assertIn("PASS panel cache", result)
 

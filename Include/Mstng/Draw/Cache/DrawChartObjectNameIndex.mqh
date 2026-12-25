@@ -17,6 +17,17 @@ public:
      * 名前を二分探索する。索引の確保に失敗した場合は従来の順次検索へ戻す。
      */
     int find(const string &fromNames[], const string fromName) {
+        int position = -1;
+
+        return this.findWithPosition(fromNames, fromName, position);
+    }
+
+    /**
+     * 名前を検索し、索引にない場合は直後の登録に使える挿入位置も返す。
+     * 順次検索の場合は挿入位置を無効のままにする。
+     */
+    int findWithPosition(const string &fromNames[], const string fromName, int &fromPosition) {
+        fromPosition = -1;
         int count = ArraySize(fromNames);
         if (ArraySize(this.indexes) != count) {
             this.clear();
@@ -34,6 +45,8 @@ public:
                 return this.indexes[position];
             }
 
+            fromPosition = position;
+
             return -1;
         }
 
@@ -49,7 +62,7 @@ public:
     /**
      * 作成順を変更せず、末尾へ追加した名前を検索索引へ登録する。
      */
-    bool insert(const string &fromNames[], const int fromIndex) {
+    bool insert(const string &fromNames[], const int fromIndex, const int fromPosition = -1) {
         int count = ArraySize(this.indexes);
         if (count != fromIndex) {
             this.clear();
@@ -57,7 +70,11 @@ public:
             return false;
         }
 
-        int position = this.findNamePosition(fromNames, fromNames[fromIndex]);
+        int position = fromPosition;
+        if (position < 0 || position > count) {
+            position = this.findNamePosition(fromNames, fromNames[fromIndex]);
+        }
+
         if (ArrayResize(this.indexes, count + 1, 128) != count + 1) {
             this.clear();
 

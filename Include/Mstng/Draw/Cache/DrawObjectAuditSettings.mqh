@@ -52,6 +52,12 @@ const int drawAuditRecentCount = 12;
 /** 直近マーカーと状態表示の確認間隔（ミリ秒）。 */
 const ulong drawAuditRecentMs = 10000;
 
+/** 削除通知が有効な場合の直近マーカー・状態表示の補完確認間隔（ミリ秒）。 */
+const ulong drawAuditNotifiedRecentMs = 30000;
+
+/** 削除通知が有効な場合の過去マーカーの補完確認間隔（ミリ秒）。 */
+const ulong drawAuditNotifiedHistoryMs = 90000;
+
 /** 過去マーカーの確認間隔（ミリ秒）。 */
 const ulong drawAuditHistoryMs = 60000;
 

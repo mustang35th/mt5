@@ -43,6 +43,9 @@ struct DrawZigZagLineValue {
     /** 元の波動の位置。 */
     int waveIndex;
 
+    /** 当足・主線・上位足それぞれの最新Waveを除く場合true。 */
+    bool history;
+
     /** 波動内の線の位置。 */
     int lineIndex;
 
@@ -134,6 +137,7 @@ public:
         this.requested[count].width = fromWidth;
         this.requested[count].sourcePrefix = fromPrefix;
         this.requested[count].waveIndex = fromWaveIndex;
+        this.requested[count].history = fromWaveIndex > 0;
         this.requested[count].lineIndex = fromLineIndex;
         this.requested[count].sourceTimeFrom = fromSourceTime;
         this.requested[count].sourceTimeTo = fromSourceEndTime;

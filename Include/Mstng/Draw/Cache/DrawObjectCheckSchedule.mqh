@@ -19,6 +19,13 @@
 class DrawObjectCheckSchedule {
 public:
     /**
+     * 通常版で削除通知を購読できた場合だけ、過去Waveの定期確認を減らす。
+     */
+    static void setDeleteEvents(const bool fromEnabled) {
+        deleteEvents = fromEnabled;
+    }
+
+    /**
      * 同じ描画のZigZag線と波動に合計5msを割り当てる。
      * 前回の線確認で使い切った場合は、今回だけ波動を優先する。
      */
@@ -69,6 +76,7 @@ public:
         this.count = 0;
         this.budget.reset();
         ArrayInitialize(this.positions, -1);
+        ArrayInitialize(this.historyPhase, 0);
     }
 
     /**
@@ -117,12 +125,25 @@ public:
             this.dueGroups = (int)(currentSlot - previousSlot);
         }
 
+        // 初回、件数の変化、時計の巻戻り、一巡以上の中断後は過去も先に確認する。
+        bool alternate = deleteEvents && DrawObjectCheckBudget::isPaired();
+        if (this.dueGroups == this.groupCount || fromCount != this.count || !alternate) {
+            ArrayInitialize(this.historyPhase, 0);
+        }
+
         this.lastTick = now;
         this.budget.reset();
         this.trim(fromCount);
         for (int i = 0; i < this.groupCount && i < this.count; i++) {
             if (this.positions[i] < 0 && this.isDue(i)) {
                 this.positions[i] = i;
+                if (alternate) {
+                    if (this.historyPhase[i] == 1) {
+                        this.historyPhase[i] = 2;
+                    } else {
+                        this.historyPhase[i] = 1;
+                    }
+                }
             }
         }
     }
@@ -188,6 +209,9 @@ private:
     /** 今回の確認対象が波動要素の場合true。 */
     static bool checkingWaves;
 
+    /** 通常版のチャートで削除通知を購読できた場合true。 */
+    static bool deleteEvents;
+
     /** 未照合の削除通知。 */
     static DrawObjectDeletionNotice deletions;
 
@@ -196,6 +220,9 @@ private:
 
     /** 組ごとの次の確認位置。確認待ちがなければ-1。 */
     int positions[12];
+
+    /** 0は初回・通常確認、1は過去も確認、2は過去だけ省略。保留中の組は切り替えない。 */
+    int historyPhase[12];
 
     /** 前回の描画時刻。ミリ秒。 */
     ulong lastTick;
@@ -231,7 +258,7 @@ private:
                     continue;
                 }
 
-                if (!this.checkApplied(fromApplied, i)) {
+                if (!this.checkApplied(fromApplied, i, workloadRepairFind)) {
                     return i;
                 }
 
@@ -247,9 +274,21 @@ private:
      */
     template<typename DrawValue>
     int auditScheduled(DrawValue &fromApplied[], const int fromCount) {
+        // nextIndexで件数・時間の予算を消費する前に、省略対象だけを読み飛ばす。
+        bool alternate = deleteEvents && DrawObjectCheckBudget::isPaired();
+        if (alternate) {
+            for (int i = 0; i < this.groupCount; i++) {
+                this.skipHistory(fromApplied, i);
+            }
+        }
+
         for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
-            if (!this.checkApplied(fromApplied, index)) {
+            if (!this.checkApplied(fromApplied, index, workloadAuditFind)) {
                 return index;
+            }
+
+            if (alternate) {
+                this.skipHistory(fromApplied, index % this.groupCount);
             }
         }
 
@@ -257,11 +296,32 @@ private:
     }
 
     /**
+     * 2周目の組では過去の波動ラベルとZigZag線だけを省く。削除通知の確認には使用しない。
+     */
+    template<typename DrawValue>
+    void skipHistory(DrawValue &fromApplied[], const int fromGroup) {
+        int index = this.positions[fromGroup];
+        if (index < 0 || this.historyPhase[fromGroup] != 2) {
+            return;
+        }
+
+        while (index < this.count && fromApplied[index].history) {
+            index += this.groupCount;
+        }
+
+        if (index >= this.count) {
+            index = -1;
+        }
+
+        this.positions[fromGroup] = index;
+    }
+
+    /**
      * 欠落した描画要素を無効化し、次回の巡回位置を調整する。
      */
     template<typename DrawValue>
-    bool checkApplied(DrawValue &fromApplied[], const int fromIndex) {
-        if (DrawSyncTiming::findObject(0, fromApplied[fromIndex].name) >= 0) {
+    bool checkApplied(DrawValue &fromApplied[], const int fromIndex, const ENUM_DRAW_WORKLOAD_GROUP fromPurpose) {
+        if (DrawSyncTiming::findObject(0, fromApplied[fromIndex].name, fromPurpose) >= 0) {
             return true;
         }
 
@@ -273,6 +333,7 @@ private:
 };
 
 bool DrawObjectCheckSchedule::checkingWaves = false;
+bool DrawObjectCheckSchedule::deleteEvents = false;
 DrawObjectDeletionNotice DrawObjectCheckSchedule::deletions;
 
 #endif // MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH

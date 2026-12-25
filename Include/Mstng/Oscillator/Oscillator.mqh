@@ -309,6 +309,16 @@ public:
      * @return 更新に成功した場合は true。
      */
     bool update(MarketContext &fromMarketContext, OscillatorHandlePool *oscillatorHandlePool) {
+        MqlRates empty[];
+
+        return this.update(fromMarketContext, oscillatorHandlePool, empty);
+    }
+
+    /**
+     * 今回のOHLC取得結果を値動き判定と先頭足の時刻照合に使用する。
+     */
+    bool update(MarketContext &fromMarketContext, OscillatorHandlePool *oscillatorHandlePool,
+            const MqlRates &fromRates[]) {
         this.resetValues();
         this.initializeMarketContext(fromMarketContext);
 
@@ -326,27 +336,36 @@ public:
             return false;
         }
 
-        if (!this.setStochasticShort(oscillatorHandlePool)) {
+        // 同じ銘柄・時間足の本数はこの更新の中だけ共有する。
+        int availableBars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        datetime barTime = 0;
+        if (ArraySize(fromRates) > 0 && ArrayGetAsSeries(fromRates)) {
+            barTime = fromRates[0].time;
+        } else {
+            barTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        }
+
+        if (!this.setStochasticShort(oscillatorHandlePool, availableBars)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             return false;
         }
 
-        if (!this.setStochasticMiddle(oscillatorHandlePool)) {
+        if (!this.setStochasticMiddle(oscillatorHandlePool, availableBars)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             return false;
         }
 
-        if (!this.setStochasticLong(oscillatorHandlePool)) {
+        if (!this.setStochasticLong(oscillatorHandlePool, availableBars)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             return false;
         }
 
-        if (!this.setGmma(oscillatorHandlePool)) {
+        if (!this.setGmma(oscillatorHandlePool, availableBars)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             return false;
         }
 
-        if (!this.setEma200(oscillatorHandlePool)) {
+        if (!this.setEma200(oscillatorHandlePool, availableBars)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             return false;
         }
@@ -360,8 +379,19 @@ public:
         if (!priceMovementAnalyzer.update(
                 this.marketContext,
                 oscillatorHandlePool.getAverageTrueRangeHandlePool(),
-                this.priceMovement)) {
+                this.priceMovement,
+                fromRates)) {
             this.logger.debug(__FUNCTION__, "price movement is unavailable");
+        }
+
+        // 最大バー数に達すると新足でも本数が変わらないため、先頭時刻も確認する。
+        if (availableBars != Bars(this.marketContext.symbolName, this.marketContext.timeFrame)
+                || barTime <= 0 || barTime != iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)) {
+            this.resetValues();
+            this.logger.debug(__FUNCTION__, "price history changed during oscillator update");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
         }
 
         if (isDebugOutputEnabled) {
@@ -833,7 +863,7 @@ private:
      * @param oscillatorHandlePool ハンドルプール。
      * @return 更新できた場合は true。
      */
-    bool setGmma(OscillatorHandlePool *oscillatorHandlePool) {
+    bool setGmma(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars) {
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         uint startTick = 0;
         if (isDebugOutputEnabled) {
@@ -862,7 +892,9 @@ private:
                 trendCount,
                 crossCount,
                 ema30Value,
-                ema60Value
+                ema60Value,
+                -1,
+                fromAvailableBars
             )) {
             this.logger.error(__FUNCTION__, "gmma.getAnalysisValues failed.");
 
@@ -907,7 +939,7 @@ private:
      * @param oscillatorHandlePool オシレーターハンドルプール。
      * @return 設定できた場合は true。
      */
-    bool setEma200(OscillatorHandlePool *oscillatorHandlePool) {
+    bool setEma200(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars = -1) {
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         uint startTick = 0;
         if (isDebugOutputEnabled) {
@@ -942,7 +974,8 @@ private:
                 ZigZagElliotAnalysisProfile::getEma200CompareBarIndex(),
                 ZigZagElliotAnalysisProfile::getEma200CountBars(),
                 ZigZagElliotAnalysisProfile::getEma200MinSlopePips(),
-                ZigZagElliotAnalysisProfile::getEma200CloseShift()
+                ZigZagElliotAnalysisProfile::getEma200CloseShift(),
+                fromAvailableBars
             )) {
             this.logger.error(__FUNCTION__, "ema200.update failed.");
 
@@ -1073,10 +1106,10 @@ private:
      * @param oscillatorHandlePool ハンドルプール。
      * @return 更新できた場合は true。
      */
-    bool setStochasticShort(OscillatorHandlePool *oscillatorHandlePool) {
+    bool setStochasticShort(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars) {
         return this.setStochasticCommon(oscillatorHandlePool.getStochasticShortHandlePool(),
                                         this.stochasticShort,
-                                        "Short");
+                                        "Short", fromAvailableBars);
     }
 
     /**
@@ -1085,10 +1118,10 @@ private:
      * @param oscillatorHandlePool ハンドルプール。
      * @return 更新できた場合は true。
      */
-    bool setStochasticMiddle(OscillatorHandlePool *oscillatorHandlePool) {
+    bool setStochasticMiddle(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars) {
         return this.setStochasticCommon(oscillatorHandlePool.getStochasticMiddleHandlePool(),
                                         this.stochasticMiddle,
-                                        "Middle");
+                                        "Middle", fromAvailableBars);
     }
 
     /**
@@ -1097,10 +1130,10 @@ private:
      * @param oscillatorHandlePool ハンドルプール。
      * @return 更新できた場合は true。
      */
-    bool setStochasticLong(OscillatorHandlePool *oscillatorHandlePool) {
+    bool setStochasticLong(OscillatorHandlePool *oscillatorHandlePool, const int fromAvailableBars) {
         return this.setStochasticCommon(oscillatorHandlePool.getStochasticLongHandlePool(),
                                         this.stochasticLong,
-                                        "Long");
+                                        "Long", fromAvailableBars);
     }
 
     /**
@@ -1165,7 +1198,7 @@ private:
      */
     bool setStochasticCommon(StochasticHandlePool *stochasticHandlePool,
                              StochasticStatus &outStatus,
-                             string label) {
+                             string label, const int fromAvailableBars) {
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         uint startTick = 0;
         if (isDebugOutputEnabled) {
@@ -1182,7 +1215,8 @@ private:
         if (!stochastic.getCrossCount(
                 this.marketContext,
                 ZigZagElliotAnalysisProfile::getStochasticShift(),
-                count
+                count,
+                fromAvailableBars
             )) {
             this.logger.error(__FUNCTION__, StringFormat("stochastic.getCrossCount failed. label=%s", label));
             return false;

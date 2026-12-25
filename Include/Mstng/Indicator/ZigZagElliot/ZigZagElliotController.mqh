@@ -120,6 +120,7 @@ public:
                 }
                 break;
             case CHARTEVENT_OBJECT_DELETE:
+                this.savedDisplays.noticeMarkerDeletion(fromObjectName);
                 if (this.elliotPanel != NULL) {
                     this.elliotPanel.noticePanelDeletion(fromObjectName);
                 }

@@ -149,6 +149,13 @@ public:
     }
 
     /**
+     * 保存マーカーの削除通知を描画側へ渡し、復旧が必要か返す。
+     */
+    bool noticeMarkerDeletion(const string fromName) {
+        return this.drawer != NULL && this.drawer.noticeMarkerDeletion(fromName);
+    }
+
+    /**
      * 補正情報の再取得やマーカーの描き直しが不要な状態か確認する。
      */
     bool canKeepAfterAnalysis() {

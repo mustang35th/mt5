@@ -8,6 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Shared.test_mtf3in3_factory_config import ROOT, class_fixture, method, run_csharp, syntax
+from Common.test_m5_observation_history_reader import layer_order_fixture
 
 DRAW = ROOT / "Include/Mstng/Draw"
 
@@ -17,6 +18,9 @@ def with_check_schedule(source):
     value = "DrawZigZagLineValue" if "DrawZigZagLineValue[]" in source else "DrawWaveObjectValue"
     schedule = schedule.replace("    template<typename DrawValue>\n", "")
     schedule = schedule.replace("DrawValue &fromApplied[]", value + "[] fromApplied")
+    schedule = schedule.replace("ENUM_DRAW_WORKLOAD_GROUP", "int")
+    schedule = schedule.replace("workloadAuditFind", "1").replace("workloadRepairFind", "2")
+    schedule = schedule.replace(".name, fromPurpose)", ".name)")
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
@@ -29,18 +33,19 @@ def with_check_schedule(source):
         "static DrawObjectDeletionNotice deletions=new DrawObjectDeletionNotice();")
     body = body.replace("static ulong slotMillis(", "public static ulong slotMillis(")
     body = body.replace(" : MqlApi", " : Api").replace("DrawObjectCheckBudget budget;", "DrawObjectCheckBudget budget=new DrawObjectCheckBudget();")
-    body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
+    body = re.sub(r"int (positions|historyPhase)\[(\d+)\];", r"int[] \1=new int[\2];", body)
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
-    return source + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
+    return source + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
 
 
 def methods(source, signatures):
     result = ""
     for name, signature in signatures:
         body = syntax(method(source, name))
-        body = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", body)
+        body = re.sub(r"Array(Resize|Free|Remove)\((this\.\w+)", r"Array\1(ref \2", body)
         body = body.replace("ZeroMemory(value);", "value = new DrawWaveObjectValue();")
+        body = body.replace("DrawWaveObjectDiff diff;", "var diff = new DrawWaveObjectDiff();")
         body = re.sub(r"\b(double|string) (\w+)\[\] = \{", r"\1[] \2 = new \1[] {", body)
         result += "public " + signature + " {" + body + "}\n"
     return result
@@ -79,6 +84,11 @@ public class Api {
  public static int ArraySize<T>(T[] values){return values.Length;}
  public static int ArrayResize<T>(ref T[] values,int count,int reserve=0){
   if(failResize){failResize=false;return -1;}Array.Resize(ref values,count);return count;}
+ public static bool ArrayRemove<T>(ref T[] values,int start,int count){
+  if(start<0 || count<0 || start+count>values.Length)return false;
+  Array.Copy(values,start+count,values,start,values.Length-start-count);
+  Array.Resize(ref values,values.Length-count);return true;
+ }
  public static void ArrayFree<T>(ref T[] values){values=new T[0];}
  public static ulong GetTickCount64(){return now;}
  public static void ResetLastError(){} public static int GetLastError(){return 1;}
@@ -130,23 +140,34 @@ def fixture():
         kind = {"datetime": "long", "color": "int", "ENUM_OBJECT": "int"}.get(kind, kind)
         value += "public " + kind + " " + name + ";\n"
     value += "}\n"
-    cache = "public class Cache : Api {\n"
+    # planDiff updates the MQL structure by reference.
+    cache = class_fixture(text, "DrawWaveObjectDiff").replace(" : MqlApi", "")
+    cache += "public class Cache : Api {\n"
     cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
-    cache += "public bool initialized,requestFailed;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi;\n"
+    cache += "public bool initialized,requestFailed,historyLabels;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi;\n"
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
         ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\",int fromRightWidth=0)"),
         ("requestCount", "int requestCount()"), ("reuseTexts", "bool reuseTexts(int fromStart,int fromCount)"),
+        ("setHistoryLabels", "void setHistoryLabels(bool fromHistory)"),
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false)"),
+        ("planDiff", "void planDiff(int fromOldCount,int fromCount,bool fromDeferChecks,DrawWaveObjectDiff fromDiff)"),
+        ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount)"),
+        ("matchesSuffix", "bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)"),
+        ("deleteRange", "bool deleteRange(int fromStart,int fromEnd)"),
         ("needsRepair", "bool needsRepair()"),
         ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear()"),
     )) + "}\n"
     cache += "public class DrawWaveObjectWriter : Api {\n" + methods(writer, (
         ("create", "static bool create(DrawWaveObjectValue fromValue)"),
         ("update", "static bool update(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce)"),
+        ("updateCoordinates", "static bool updateCoordinates(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext)"),
+        ("updateTextProperties", "static bool updateTextProperties(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce,bool fromSizeChanged)"),
+        ("updateLineProperties", "static bool updateLineProperties(DrawWaveObjectValue fromNext,bool fromSizeChanged,bool fromStyleChanged)"),
+        ("updateExpansionProperties", "static bool updateExpansionProperties(DrawWaveObjectValue fromNext,bool fromColorChanged,bool fromSizeChanged,bool fromStyleChanged)"),
     )) + "}\n"
     legacy = methods((DRAW / "DrawUtil.mqh").read_text(encoding="utf-8-sig"), (
         ("setTextCommon", "static void setTextCommon(string fromObjectName,string fontFace,int fontColor,int fontSize,string text,long drawDatetime,double drawPrice,int chartId)"),
@@ -183,8 +204,10 @@ class WaveObjectCacheTests(unittest.TestCase):
  }
  public static string Run(){
   var cache=new Cache();cache.begin();Labels(cache);Check(cache.apply(),"initial");
+  Check(DrawLayerOrder.take() && DrawLayerOrder.reason=="frontWave","wave creation restores order");
   cache.begin();ResetCounts();
   Check(cache.reuseTexts(0,2) && cache.requestCount()==2 && cache.apply() && Calls()==0,"unchanged labels");
+  Check(!DrawLayerOrder.take(),"unchanged wave leaves order intact");
   cache.begin();Check(!cache.reuseTexts(1,1) && !cache.reuseTexts(0,3) && cache.requestCount()==0,"wrong range");
   failResize=true;Check(!cache.reuseTexts(0,2) && cache.requestCount()==0,"allocation fallback");
   Labels(cache);Check(cache.apply(),"normal draw after fallback");
@@ -258,6 +281,63 @@ class WaveObjectCacheTests(unittest.TestCase):
    now--;ResetCounts();Many(cache);Check(finds==120,"clock rollback inside one slot");
    cache.clear();
   }
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_history_audit_only_alternates_when_subscribed_and_paired(self):
+        source = fixture() + SETUP + r'''
+ static void Series(Cache cache){
+  cache.begin();
+  for(int i=0;i<36;i++){
+   cache.setHistoryLabels(i<12 || i>=24);
+   cache.addText("L"+i,"MS Gothic",10,12,"label",100+i,1);
+  }
+  cache.setHistoryLabels(false);
+  Check(cache.apply(),"series draw");
+ }
+ static bool Probe(Cache cache){
+  ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  bool result=cache.needsRepair();DrawObjectCheckSchedule.endPair();
+  return result;
+ }
+ public static string Run(){
+  foreach(bool enabled in new[]{false,true}){
+   DrawObjectCheckSchedule.setDeleteEvents(enabled);
+   var cache=new Cache();now=0;Series(cache);
+   for(int i=0;i<24;i++){
+    now+=10000;Check(!Probe(cache),"no missing labels");
+    if(enabled && i>=12)Check(finds==1 && probes[0]==Name("L"+i),"latest stays in every group");
+    else Check(finds==3,"first pass or no subscription");
+   }
+   cache.clear();
+  }
+  var mixed=new Cache();now=0;Series(mixed);
+  now=10000;Check(!Probe(mixed) && finds==3,"initial group");
+  now=120000;Check(!Probe(mixed) && finds==24,"budget");
+  Check(!Probe(mixed) && finds==9,"resume");
+  now=130000;chart.Remove(Name("L0"));order.Remove(Name("L0"));
+  Check(!Probe(mixed) && finds==1,"no notice defers history");
+  DrawObjectCheckSchedule.noticeDeletion(Name("L0"),true);
+  Check(Probe(mixed) && finds==1 && probes[0]==Name("L0"),"notice takes precedence");
+  Series(mixed);Check(creates==36,"missing first label restores ordered suffix");
+  mixed.clear();now=0;Series(mixed);now=10000;Probe(mixed);
+  now=200000;Check(!Probe(mixed) && finds==24,"long pause checks history within budget");
+  Check(!Probe(mixed) && finds==12,"remaining history after pause");
+  now=1;Check(!Probe(mixed) && finds==24,"rewind checks history");
+  Check(!Probe(mixed) && finds==12,"remaining history after rewind");
+  mixed.clear();now=0;
+  mixed.begin();mixed.setHistoryLabels(true);mixed.addText("A","MS Gothic",1,10,"A",10,1);
+  mixed.setHistoryLabels(false);mixed.addText("B","MS Gothic",1,10,"B",11,1);
+  Check(mixed.apply() && mixed.applied[0].history && !mixed.applied[1].history,"label scope");
+  mixed.begin();Check(mixed.reuseTexts(0,1),"latest reuse");mixed.setHistoryLabels(true);
+  Check(mixed.reuseTexts(1,1) && mixed.apply() && !mixed.applied[0].history && mixed.applied[1].history,
+        "replayed labels follow current wave");
+  mixed.clear();now=0;Series(mixed);
+  for(int i=0;i<24;i++){now+=5000;ResetCounts();Check(!mixed.needsRepair() && finds==3,"standalone frequency");}
+  DrawObjectCheckSchedule.setDeleteEvents(false);
   return "OK";
  }
 }

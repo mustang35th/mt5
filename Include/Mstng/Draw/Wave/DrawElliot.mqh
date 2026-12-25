@@ -263,6 +263,10 @@ public:
         drawContext.labelPositions = this.labelPositions;
         drawContext.labelTimeFrame = elliot.marketContext.timeFrame;
         for (int i = 0; i < waveTotal; i++) {
+            if (this.waveObjectCache != NULL) {
+                this.waveObjectCache.setHistoryLabels(i > 0);
+            }
+
             if (trackFrame && capture.reuseOrStart(elliot, i, fromEdgeLane)) {
                 continue;
             }
@@ -273,6 +277,11 @@ public:
             if (trackFrame) {
                 capture.remember(elliot, options.complete, options.lastIndex);
             }
+        }
+
+        // 続く水平線の価格文字・FEを過去Waveとして扱わない。
+        if (this.waveObjectCache != NULL) {
+            this.waveObjectCache.setHistoryLabels(false);
         }
 
         if (trackFrame) {

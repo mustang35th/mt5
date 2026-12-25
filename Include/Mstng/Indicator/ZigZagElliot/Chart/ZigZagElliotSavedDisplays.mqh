@@ -106,6 +106,15 @@ public:
     }
 
     /**
+     * 管理中の保存マーカーが削除された場合、次の観測更新でまとめて復旧する。
+     */
+    void noticeMarkerDeletion(const string fromName) {
+        if (this.hasObservations() && this.m5ObservationDisplayController.noticeMarkerDeletion(fromName)) {
+            this.markerRestorePending = true;
+        }
+    }
+
+    /**
      * 保存M5観測の更新を計測する必要があるか返す。
      */
     bool hasObservations() const {
