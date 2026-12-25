@@ -186,7 +186,9 @@ public class Fixture {
         result_type += re.sub(r"^    (int|double|ENUM_ELLIOT_FIT_RESULT) ", r"    public \1 ",
                               result.split('struct ElliotFitCalculationResult {')[1].split('};')[0], flags=re.M)
         result_type = result_type.replace('ENUM_ELLIOT_FIT_RESULT', 'int') + '}'
-        update = method(src, 'update').replace('result.firstVisibleBar, result.visibleBars, result.chartHeight',
+        update = method(src, 'update').replace('result.visibleBars,\n            result.chartHeight, this.scale);',
+                                               'result.visibleBars, result.chartHeight, this);')
+        update = update.replace('result.firstVisibleBar, result.visibleBars, result.chartHeight',
                                                'ref result.firstVisibleBar, ref result.visibleBars, ref result.chartHeight', 1)
         update = update.replace("result = {};", "result = new ElliotFitCalculationResult();")
         update = update.replace("DrawSyncScope syncScope(syncFit);", "")
@@ -215,7 +217,7 @@ using System;
 public class Fixture {
  const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_HEIGHT_IN_PIXELS=2,
      CHART_SCALEFIX=3,CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5;
- const int CHART_PRICE_MIN=6,CHART_PRICE_MAX=7;
+ const int CHART_PRICE_MIN=6,CHART_PRICE_MAX=7,CHART_FIXED_MIN=8,CHART_FIXED_MAX=9;
  ''' + view + r'''
  ElliotFitViewState viewState=new ElliotFitViewState();
  int chartId=0,layout=2,sets;
@@ -227,9 +229,9 @@ public class Fixture {
  static bool MathIsValidNumber(double value){return !Double.IsNaN(value);}
  class DrawChartViewCache {
   public static long[] values={99,100,800,1,0,0};
-  public static double priceMin,priceMax;
+  public static double priceMin,priceMax,fixedMin,fixedMax;
   public static int reads;
-  public static double getDouble(int id,int prop,int win){reads++;return prop==CHART_PRICE_MIN?priceMin:priceMax;}
+  public static double getDouble(int id,int prop,int win){reads++;if(prop==CHART_FIXED_MIN)return fixedMin;if(prop==CHART_FIXED_MAX)return fixedMax;return prop==CHART_PRICE_MIN?priceMin:priceMax;}
   public static long getInteger(int id,int prop,int win){return values[prop];}
   public static bool getInteger(int id,int prop,int win,out long mode){mode=values[prop];return true;}
  }
@@ -240,7 +242,7 @@ public class Fixture {
  int getLayoutHigherTimeFrameDisplayCount(ElliotAll data,int configured){return layout;}
  bool getVisibleRateRange(int log,int market,int right,int first,ref double min,ref double max){min=low;max=high;return true;}
  void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){max=Math.Max(max,wave);}
- bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;DrawChartViewCache.priceMin=min;DrawChartViewCache.priceMax=max;return !fail;}
+ bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;DrawChartViewCache.fixedMin=DrawChartViewCache.priceMin=min;DrawChartViewCache.fixedMax=DrawChartViewCache.priceMax=max;return !fail;}
  bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}
  ''' + result_type + r'''
  void calculateFixedRange(ElliotAll fromElliotAll,ElliotFitCalculationResult result,
@@ -259,7 +261,9 @@ public class Fixture {
   wave=113;if(!update(data,true))throw new Exception("new upper wave");
   layout=3;if(!update(data,true))throw new Exception("padding");
   DrawChartViewCache.priceMin+=0.005;if(update(data,false))throw new Exception("point tolerance");
-  DrawChartViewCache.priceMin+=0.01;if(!update(data,false))throw new Exception("manual view");
+  DrawChartViewCache.priceMin+=0.01;
+  if(update(data,false)||update(data,true))throw new Exception("delayed rendering must not reapply the same fixed range");
+  DrawChartViewCache.fixedMin+=0.01;if(!update(data,false))throw new Exception("manual view");
   DrawChartViewCache.values[3]=0;if(!update(data,true))throw new Exception("unlocked");
   DrawChartViewCache.values[3]=1;low=90;fail=true;if(update(data,true))throw new Exception("failed");
   fail=false;if(!update(data,true)||update(data,true))throw new Exception("retry");

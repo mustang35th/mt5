@@ -13,10 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 DATABASE = ROOT.parent.parent / "Common/Files/mstng-zigzag-elliot-alert.sqlite"
 ATTEMPTS = "regular regularUs fallback fallbackUs processed expired waiting retry preparing".split()
+REGULAR_RESULTS = "regularProcessed regularExpired regularWaiting regularRetry regularPreparing".split()
 EVENT = re.compile(r"\b(PROBE_(?:START|WINDOW|GAP|STOP|ERROR)|EVENT_TIMING|TIMING|BAR_PENDING|BAR_DECISION|CALCULATE_FALLBACK)\b")
 SOURCE = re.compile(r"(ZigZagElliot|TimerDelayMonitor) \(([^,]+),([^)]+)\)")
 FIELDS = re.compile(r"\b(\w+)=([^\s)]+)")
-KEYS = set(ATTEMPTS + ("chart intervalMs calls meanUs maxUs handlerMaxUs gaps calculate calculateMaxUs tickMs gapUs "
+KEYS = set(ATTEMPTS + REGULAR_RESULTS + ("chart intervalMs calls meanUs maxUs handlerMaxUs gaps calculate calculateMaxUs tickMs gapUs "
                        "gapCount gapMs gapAgeMs pendingBars skippedBars state result analysisOverdueMs error "
                        "firstSeenBy barAgeSec rankWaits refreshWaits correctionWaits expiryReason").split())
 
@@ -117,6 +118,9 @@ class Summary:
                 self.chart_ids.add((int(values["chart"]), symbol, frame))
                 counts["windows"] += 1
                 counts.update({k: int(values[k]) for k in ATTEMPTS})
+                if all(k in values for k in REGULAR_RESULTS):
+                    counts["regularResultWindows"] += 1
+                    counts.update({k: int(values[k]) for k in REGULAR_RESULTS})
             elif kind == "EVENT_TIMING":
                 if "gapCount" not in values:
                     return

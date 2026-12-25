@@ -35,6 +35,8 @@ public:
     void reset() {
         this.leftTime = 0;
         this.leftX = 0;
+        this.farTime = 0;
+        this.farX = 0;
         this.rightTime = 0;
     }
 
@@ -70,7 +72,7 @@ public:
      * 左端の外に文字全体が隠れる場合だけ、後続の縦位置計算と時刻調整を省略する。
      * 同じ文字の登録を優先し、再利用できないときだけ実測する。
      */
-    bool skipHiddenLeft(const datetime fromTime, const ElliotWaveLabelAnchor &fromAnchor,
+    bool skipHiddenLeft(const datetime fromTime, const double fromPrice, ElliotWaveLabelAnchor &fromAnchor,
             DrawWaveObjectCache *fromCache, const string fromName, const ElliotWaveLabel &fromLabel,
             const string fromFont, const int fromSize, DrawChartTextContext &fromContext, WaveDrawTiming *fromTiming) {
         if (fromAnchor.pointX >= 0 || fromCache == NULL) {
@@ -82,6 +84,15 @@ public:
         if (!hidden) {
             hidden = this.isHiddenLeft(fromTime, fromAnchor, fromLabel.text, fromFont, fromSize, fromContext);
             WaveDrawTiming::markLabel(fromTiming, waveLabelMeasure);
+        }
+
+        if (!hidden && !fromAnchor.positioned) {
+            // 直近の左端では長い文字がはみ出す場合、実座標で古い点の限界も求める。
+            int pointY = 0;
+            fromAnchor.positioned = fromContext.loadPoint(fromTime, fromPrice, fromAnchor.pointX, pointY);
+            hidden = fromAnchor.positioned && this.isHiddenLeft(fromTime, fromAnchor,
+                fromLabel.text, fromFont, fromSize, fromContext);
+            WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
         }
 
         if (!hidden) {
@@ -154,6 +165,11 @@ public:
             this.leftTime = fromTime;
             this.leftX = fromX;
         }
+
+        if (fromTime > 0 && fromX < this.farX) {
+            this.farTime = fromTime;
+            this.farX = fromX;
+        }
     }
 
     /**
@@ -161,6 +177,10 @@ public:
      * 上限は文字幅の照合専用とし、描画位置には使用しない。
      */
     int getLeftLimitX(const datetime fromTime) const {
+        if (fromTime > 0 && fromTime <= this.farTime) {
+            return this.farX;
+        }
+
         if (fromTime > 0 && fromTime <= this.leftTime) {
             return this.leftX;
         }
@@ -174,6 +194,12 @@ private:
 
     /** 左画面外の実測X座標。 */
     int leftX;
+
+    /** 同じ描画内で最も左にある非表示確定点の時刻。 */
+    datetime farTime;
+
+    /** 長いラベルを判定するための実測X座標。 */
+    int farX;
 
     /** 右画面外の実測時刻。 */
     datetime rightTime;

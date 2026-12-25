@@ -420,7 +420,7 @@ private:
             return false;
         }
 
-        fromPeriod = ChartPeriod(this.chartId);
+        fromPeriod = this.layout.markerPeriod();
 
         return fromPeriod != PERIOD_H1 || this.hourRepresentatives.prepare(fromRecords);
     }

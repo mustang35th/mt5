@@ -55,7 +55,8 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         capture = direct_view_reads(method(state, "capture")).replace(", 0, this.", ", 0, out this.")
         declaration = "ElliotChartViewState view;"
         create_view = "var view=new ElliotChartViewState();"
-        change = method(chart, "onChartChange").replace(declaration, create_view).replace(
+        change = method(chart, "onChartChange").replace("DrawWorkload::recordViewSame();", "").replace(
+            "DrawWorkload::recordViewMoved();", "").replace(declaration, create_view).replace(
             "DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);", "")
         redraw = method(chart, "redraw")
         after_draw = redraw[redraw.index(declaration):redraw.index("WaveDrawTiming::mark(timing, waveDrawView)")].replace(
@@ -431,6 +432,7 @@ public class Controller : Api {
  static class ElliotBarDecision {
   static long serverNow(){return server;}
   static long m1Deadline(long fromBar){''' + method(decision, "m1Deadline") + r'''}
+  const int ZZE_TIMER_SECONDS=1;
   public static bool wouldMissM1Deadline(long fromBar,ulong fromDelayMs){
 ''' + method(decision, "wouldMissM1Deadline").replace("datetime ", "long ") + r'''}
  }
@@ -842,9 +844,9 @@ public class Fixture : Api {
   }
   var early=new Controller();early.chartRedrawSchedule.reset(0);early.marketContext.timeFrame=1;
   now=1000;early.onTimer();early.processed=60;now=1001;Controller.server=165;early.onCalculate(101,100,120);
-  Check(early.executions==1,"one millisecond before deadline stays scheduled");
+  Check(early.executions==2 && early.advanced,"less than a timer cycle before deadline advances");
   Controller.server=179;now=1100;early.onCalculate(101,101,120);
-  Check(early.executions==1,"later ticks do not re-evaluate a previously seen bar");
+  Check(early.executions==2,"later ticks do not re-evaluate a previously seen bar");
   var pendingRetry=new Controller();pendingRetry.chartRedrawSchedule.reset(0);pendingRetry.marketContext.timeFrame=1;
   now=1000;pendingRetry.onTimer();pendingRetry.analysisSchedule.requestM1Retry();
   now=1100;Controller.server=174;pendingRetry.onCalculate(101,100,120);

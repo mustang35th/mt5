@@ -70,6 +70,21 @@ struct DrawWorkloadCounters {
     /** 時間上限で延期した存在確認の回数。 */
     ulong auditDeferred;
 
+    /** パネルの最前面復元要求数。 */
+    ulong panelFront;
+
+    /** 現行パネルの削除通知数。 */
+    ulong panelDeleted;
+
+    /** パネルの世代作成または描画完了の失敗数。 */
+    ulong panelFail;
+
+    /** 表示範囲が同じだったチャート変更通知の処理数。 */
+    ulong viewSame;
+
+    /** 表示範囲が変化したチャート変更通知の処理数。 */
+    ulong viewMoved;
+
     /** 部品別の存在確認回数。 */
     ulong calls[workloadGroupCount];
 

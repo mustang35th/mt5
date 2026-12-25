@@ -611,7 +611,10 @@ public class Fixture : Chart {
   Check(!cache.offsetPrice(-1,-1,60,0,out value) && !cache.offsetPrice(-1,1000,60,0,out value) && inverse==2,"outside x");
   Check(cache.skips==2 && !cache.hasConversionFailure(),"both edges keep frame eligible");
   Check(cache.offsetPrice(-1,50,-1,0,out value) && cache.offsetPrice(-1,20,-1,0,out value) && inverse==4,"outside y");
-  cache.begin();failInverse=true;
+  cache.points.failRead=true;cache.begin();
+  Check(!cache.offsetPrice(-1,-1,60,1,out value) && !cache.offsetPrice(-1,1000,60,1,out value)
+        && inverse==4,"known horizontal edges do not require a valid price key");
+  cache.points.failRead=false;cache.begin();failInverse=true;
   Check(!cache.offsetPrice(-1,2,60,0,out value) && inverse==5 && cache.hasConversionFailure(),"no stale rows or failed conversion");
   failInverse=false;subwindow=1;
   Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==6,"subwindow price not shared");

@@ -458,7 +458,7 @@ private:
 
         datetime drawDatetime = fromPoint.barTime;
         WaveDrawTiming::markLabel(fromTiming, waveLabelText);
-        if (fromOptions.useViewport && this.labelViewport.skipHiddenLeft(drawDatetime, anchor,
+        if (fromOptions.useViewport && this.labelViewport.skipHiddenLeft(drawDatetime, fromPoint.rate, anchor,
                 this.waveObjectCache,
                 objectName, label, this.drawProperties.elliotFontFace, fromOptions.fontSize, fromContext, fromTiming)) {
             return;

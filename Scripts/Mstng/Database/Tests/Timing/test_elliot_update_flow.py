@@ -580,6 +580,11 @@ public class Layers : Api {
    "batch only observation markers, retain alerts and fixed layers");
   events.Clear();layers.completeRedraw();
   Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
+  events.Clear();var originalMarkers=layers.m5ObservationDisplayController;
+  layers.m5ObservationDisplayController=null;
+  layers.restoreFixedLayers(false,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels","unchanged chart without observations avoids panel replacement");
+  layers.m5ObservationDisplayController=originalMarkers;
   events.Clear();layers.m5ObservationDisplayController.kept=true;
   layers.restoreFixedLayers(false,layers.currencyStrengthController,layers.elliotPanel);
   Check(string.Join(",",events)=="labels","same view still checks alerts without moving fixed layers");

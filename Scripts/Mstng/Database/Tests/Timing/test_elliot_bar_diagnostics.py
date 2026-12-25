@@ -161,7 +161,10 @@ public class Fixture:Api {
     updateNewBar,updateRankExpired,updateRetry,updatePreparing,updateNormal}){
    attempts.recordAttempt(analysisCalculateFallback,state,50);
   }
-  Check(attempts.takeAttemptLog(42)==" chart=42 regular=1 regularUs=200 fallback=8 fallbackUs=400 processed=1 expired=1 waiting=3 retry=1 preparing=1","all attempts including suppressed states");
+  Check(attempts.takeAttemptLog(42)==" chart=42 regular=1 regularUs=200 fallback=8 fallbackUs=400 processed=1 expired=1 waiting=3 retry=1 preparing=1 regularProcessed=1 regularExpired=0 regularWaiting=0 regularRetry=0 regularPreparing=0","all attempts including suppressed states");
+  foreach(int timerResult in new int[]{updateRankExpired,updateCorrectionWaiting,updateRetry,updatePreparing})
+   attempts.recordAttempt(analysisTimer,timerResult,1);
+  Check(attempts.takeAttemptLog(42).Contains("regularProcessed=0 regularExpired=1 regularWaiting=1 regularRetry=1 regularPreparing=1"),"timer outcomes independent of fallback");
   Check(attempts.takeAttemptLog(42).Contains("regular=0 regularUs=0 fallback=0 fallbackUs=0"),"no double counting");
   return "PASS";
  }

@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_BAR_DECISION_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -38,7 +39,7 @@ public:
     }
 
     /**
-     * 次回分析の予定が判定期限以降になる場合だけ、期限内の新しいM1足を前倒しする。
+     * 通常タイマーの次の確認までに期限を跨ぎ得る場合だけ、初検出したM1足を前倒しする。
      */
     static bool wouldMissM1Deadline(const datetime fromBar, const ulong fromDelayMs) {
         if (fromDelayMs == 0) {
@@ -51,7 +52,10 @@ public:
             return false;
         }
 
-        return fromDelayMs >= (ulong)(deadline - now) * 1000;
+        // 予約の残り時間にはタイマーの確認周期が含まれない。期限自体は延長しない。
+        long remaining = deadline - now - ZZE_TIMER_SECONDS;
+
+        return remaining <= 0 || fromDelayMs > (ulong)remaining * 1000;
     }
 
     /**

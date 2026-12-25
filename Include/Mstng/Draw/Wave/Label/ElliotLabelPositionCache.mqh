@@ -340,7 +340,7 @@ private:
     }
 
     /**
-     * 画面外の点は失敗と区別し、表示範囲が確定している場合だけ呼出元の価格換算に任せる。
+     * 幅が確定した左右の画面外では逆変換を省く。上下だけが範囲外なら価格軸の確定も必要。
      */
     bool skipOutsideView(const int fromSlot, const int fromX, const int fromDistance, const int fromTargetY) {
         bool outsideX = fromX < 0 || fromX >= this.chartWidth;
@@ -355,8 +355,8 @@ private:
             }
         }
 
-        return (outsideX || (fromDistance != 0 && outsideY)) && this.chartWidth > 0
-            && this.chartHeight > 1 && this.points.getProjectionKey() != "";
+        return this.chartWidth > 0 && this.chartHeight > 1
+            && (outsideX || (fromDistance != 0 && outsideY && this.points.getProjectionKey() != ""));
     }
 
     /**

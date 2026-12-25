@@ -30,6 +30,15 @@ class TimingTest(unittest.TestCase):
         self.assertEqual((chart["unknown"], chart["skippedBars"], chart["allExpired"]), (1, 1, 1))
         self.assertEqual((chart["timerGaps"], chart["regularMeanMs"], chart["fallbackMeanMs"]), (3, 1, 4))
 
+    def test_mixed_attempt_windows(self):
+        window = ("TIMING chart=12 regular=2 regularUs=30 fallback=1 fallbackUs=10 "
+                  "processed=1 expired=0 waiting=0 retry=0 preparing=0")
+        self.event(window)
+        self.event(window + " regularProcessed=1 regularExpired=1 regularWaiting=0 regularRetry=0 regularPreparing=0")
+        chart = self.stats.report()["charts"]["Codex/GBPUSD/M1"]
+        self.assertEqual((chart["windows"], chart["regularResultWindows"]), (2, 1))
+        self.assertEqual((chart["regularProcessed"], chart["regularExpired"], chart["processed"]), (1, 1, 2))
+
     def test_m1_expiry_details_and_legacy_events(self):
         self.event("BAR_DECISION skippedBars=0 result=EXPIRED")
         _, _, values = self.event(

@@ -484,6 +484,10 @@ public class Fixture : MqlApi {
   rightWidth=53;projections=vertical=0;
   fixture.setWave(wave,"Elliot2",12,0,1.5,1,new DrawChartTextContext());
   Check(projections==3 && vertical==3,"wider left labels touching the edge need exact coordinates");
+  leftX=-150;projections=vertical=0;
+  fixture.setWave(wave,"Wide",12,0,1.5,1,new DrawChartTextContext());
+  Check(vertical==1 && projections<=3,"exact far-left point skips wider labels only when fully hidden");
+  Check(fixture.labelViewport.getLeftLimitX(4600)==-150,"far-left limit retained for earlier points");
   rightWidth=52;firstVisible=0;lastVisible=long.MaxValue;leftX=-1;
   fixture.parentInfoVisible=true;Render(fixture,wave);
   Check(projections==5 && fixture.waveObjectCache.items.Count==5,"new draw discards both bounds");

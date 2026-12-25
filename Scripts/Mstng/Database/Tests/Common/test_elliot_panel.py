@@ -219,6 +219,9 @@ public class MqlApi {
     public class DrawWorkload {
         public static int builds,skips,buttons;
         public static void recordPanelBuild(ulong started){builds++;}
+        public static void recordPanelFront(){}
+        public static void recordPanelDeleted(){}
+        public static void recordPanelFail(){}
         public static void recordPanelSkip(){skips++;}
         public static void recordButtonWrites(){buttons++;}
     }

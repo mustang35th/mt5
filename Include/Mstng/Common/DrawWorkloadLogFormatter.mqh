@@ -35,6 +35,9 @@ public:
         result += StringFormat(" markerViewReuse=%I64u markerCopySkip=%I64u auditDeferred=%I64u",
             fromTotals.markerViewReuse, fromTotals.markerCopySkip, fromTotals.auditDeferred);
 
+        result += StringFormat(" panelFront=%I64u panelDeleted=%I64u panelFail=%I64u viewSame=%I64u viewMoved=%I64u",
+            fromTotals.panelFront, fromTotals.panelDeleted, fromTotals.panelFail, fromTotals.viewSame, fromTotals.viewMoved);
+
         return result + ")";
     }
 };

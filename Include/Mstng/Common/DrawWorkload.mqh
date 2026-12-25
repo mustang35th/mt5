@@ -64,6 +64,51 @@ public:
     }
 
     /**
+     * パネルの最前面復元要求数。
+     */
+    static void recordPanelFront() {
+        if (active) {
+            totals.panelFront++;
+        }
+    }
+
+    /**
+     * 現行パネルの削除通知数。
+     */
+    static void recordPanelDeleted() {
+        if (active) {
+            totals.panelDeleted++;
+        }
+    }
+
+    /**
+     * パネルの世代作成または描画完了の失敗数。
+     */
+    static void recordPanelFail() {
+        if (active) {
+            totals.panelFail++;
+        }
+    }
+
+    /**
+     * 表示範囲が同じだったチャート変更通知の処理数。
+     */
+    static void recordViewSame() {
+        if (active) {
+            totals.viewSame++;
+        }
+    }
+
+    /**
+     * 表示範囲が変化したチャート変更通知の処理数。
+     */
+    static void recordViewMoved() {
+        if (active) {
+            totals.viewMoved++;
+        }
+    }
+
+    /**
      * 同一表示の描画省略回数を集計する。
      */
     static void recordPanelSkip() {

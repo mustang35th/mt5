@@ -21,6 +21,11 @@ public:
     void reset() {
         this.regularCount = 0;
         this.regularUs = 0;
+        this.regularProcessed = 0;
+        this.regularExpired = 0;
+        this.regularWaiting = 0;
+        this.regularRetry = 0;
+        this.regularPreparing = 0;
         this.fallbackCount = 0;
         this.fallbackUs = 0;
         this.processedCount = 0;
@@ -42,22 +47,16 @@ public:
         if (fromSource == analysisTimer) {
             this.regularCount++;
             this.regularUs += fromElapsed;
+            this.recordResult(fromResult, this.regularProcessed, this.regularExpired,
+                this.regularWaiting, this.regularRetry, this.regularPreparing);
+
             return;
         }
 
         this.fallbackCount++;
         this.fallbackUs += fromElapsed;
-        if (fromResult == updateNewBar) {
-            this.processedCount++;
-        } else if (fromResult == updateRankExpired) {
-            this.expiredCount++;
-        } else if (ElliotUpdateStatus::shouldRetryM1(fromResult)) {
-            this.waitCount++;
-        } else if (fromResult == updateRetry) {
-            this.retryCount++;
-        } else if (fromResult == updatePreparing) {
-            this.preparingCount++;
-        }
+        this.recordResult(fromResult, this.processedCount, this.expiredCount,
+            this.waitCount, this.retryCount, this.preparingCount);
     }
 
     /**
@@ -68,6 +67,8 @@ public:
             " chart=%I64d regular=%d regularUs=%I64d fallback=%d fallbackUs=%I64d processed=%d expired=%d waiting=%d retry=%d preparing=%d",
             fromChartId, this.regularCount, (long)this.regularUs, this.fallbackCount, (long)this.fallbackUs,
             this.processedCount, this.expiredCount, this.waitCount, this.retryCount, this.preparingCount);
+        detail += StringFormat(" regularProcessed=%d regularExpired=%d regularWaiting=%d regularRetry=%d regularPreparing=%d",
+            this.regularProcessed, this.regularExpired, this.regularWaiting, this.regularRetry, this.regularPreparing);
         this.reset();
 
         return detail;
@@ -79,6 +80,21 @@ private:
 
     /** 通常分析の合計マイクロ秒。 */
     ulong regularUs;
+
+    /** 通常分析の新規足判定完了回数。 */
+    int regularProcessed;
+
+    /** 通常分析の期限終了回数。 */
+    int regularExpired;
+
+    /** 通常分析の順位・補正待ち回数。 */
+    int regularWaiting;
+
+    /** 通常分析の再試行要求回数。 */
+    int regularRetry;
+
+    /** 通常分析の準備待ち回数。 */
+    int regularPreparing;
 
     /** 補完分析の試行回数。 */
     int fallbackCount;
@@ -100,6 +116,24 @@ private:
 
     /** 補完でデータの準備を待った回数。 */
     int preparingCount;
+
+    /**
+     * 通常と補完に同じ分類を適用し、従来の補完カウンターは独立させる。
+     */
+    void recordResult(const ElliotUpdateResult fromResult, int &toProcessedCount, int &toExpiredCount,
+            int &toWaitCount, int &toRetryCount, int &toPreparingCount) {
+        if (fromResult == updateNewBar) {
+            toProcessedCount++;
+        } else if (fromResult == updateRankExpired) {
+            toExpiredCount++;
+        } else if (ElliotUpdateStatus::shouldRetryM1(fromResult)) {
+            toWaitCount++;
+        } else if (fromResult == updateRetry) {
+            toRetryCount++;
+        } else if (fromResult == updatePreparing) {
+            toPreparingCount++;
+        }
+    }
 };
 
 #endif // MSTNG_ELLIOT_ANALYSIS_ATTEMPT_STATS_MQH

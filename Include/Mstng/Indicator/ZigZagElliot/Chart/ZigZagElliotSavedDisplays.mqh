@@ -241,8 +241,8 @@ public:
      */
     bool restoreFixedLayers(const bool fromNeedsRedraw, CurrencyStrengthPairRankController *fromStrength,
             DrawElliotPanel *fromPanel) {
-        bool keptView = !fromNeedsRedraw && this.m5ObservationDisplayController != NULL
-            && this.m5ObservationDisplayController.keptChartView();
+        bool keptView = !fromNeedsRedraw && (this.m5ObservationDisplayController == NULL
+            || this.m5ObservationDisplayController.keptChartView());
 
         return ZigZagElliotLayerController::restoreAfterChartChange(fromNeedsRedraw,
             this.databaseAlertDisplayController, fromStrength, fromPanel, keptView);

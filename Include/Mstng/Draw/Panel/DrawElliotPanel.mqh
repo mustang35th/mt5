@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelClickHandler.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
@@ -252,6 +253,7 @@ public:
             return;
         }
 
+        DrawWorkload::recordPanelDeleted();
         if (StringFind(fromName, "Background") >= 0) {
             this.drawState.invalidateLayout();
         } else {
@@ -348,6 +350,7 @@ public:
      */
     bool requestBringToFront() {
         this.drawState.invalidateDraw();
+        DrawWorkload::recordPanelFront();
         this.generation.requestFront();
 
         return this.draw();
@@ -410,6 +413,7 @@ public:
         }
 
         if (!this.prepareObjects(data, layout.rowCount, layout.showTable)) {
+            DrawWorkload::recordPanelFail();
             this.drawState.restoreSize(this.panelWidth, this.panelHeight);
             this.drawState.requestRetry();
 
@@ -651,6 +655,7 @@ private:
         bool replacing = this.generation.isReplacing();
         bool success = this.generation.complete(this.elements);
         if (!success) {
+            DrawWorkload::recordPanelFail();
             if (replacing) {
                 this.drawState.restoreSize(this.panelWidth, this.panelHeight);
             }

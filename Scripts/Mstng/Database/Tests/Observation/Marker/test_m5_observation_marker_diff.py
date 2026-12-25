@@ -17,11 +17,13 @@ from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRA
 
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
-        methods = extracted_methods(marker_layout_source(), (
+        source = marker_layout_source().replace("ENUM_TIMEFRAMES markerPeriod() const", "int markerPeriod()")
+        source = source.replace("string markerSymbol() const", "string markerSymbol()")
+        methods = extracted_methods(source, (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
             "checkMarkerObjects", "canKeepMarkers", "clear",
-            "targetIndex", "targetTime", "countTargets", "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
+            "targetIndex", "targetTime", "countTargets", "markerPeriod", "markerSymbol", "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
@@ -102,6 +104,8 @@ public class Fixture : MqlApi {
  }
  ulong GetTickCount64(){return tick;}
  string chartSymbol="EURUSD";
+ string _Symbol {get{return chartSymbol;}}
+ int _Period {get{return period;}}
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  bool canNext;
  bool updatePanelNavigation(M5ObservationHistoryRecord[] rows,bool outside=false){return savedPanelCache.updateNavigation(false,canNext,"navigate",outside);}
@@ -124,6 +128,9 @@ public class Fixture : MqlApi {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+  chartId=5;
+  Check(markerPeriod()==period && markerSymbol()==chartSymbol,"explicit chart uses its own market");
+  chartId=0;
   Check(draw(rows,"ready",5) && needsRedraw(),"initial draw");
   Check(panel.frontRequests==1,"new markers bring the panel above them once");
   var first=Objects["Saved-Marker-3600"];var second=Objects["Saved-Marker-3900"];

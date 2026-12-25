@@ -123,7 +123,8 @@ public:
         }
 
         ElliotFitCalculationResult result = {};
-        bool viewChanged = this.viewState.isChartViewChanged(result.firstVisibleBar, result.visibleBars, result.chartHeight);
+        bool viewChanged = this.viewState.isChartViewChanged(result.firstVisibleBar, result.visibleBars,
+            result.chartHeight, this.scale);
         if (!fromForce && !viewChanged) {
             return false;
         }

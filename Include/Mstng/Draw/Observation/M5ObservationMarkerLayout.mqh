@@ -55,6 +55,17 @@ public:
     }
 
     /**
+     * 自チャートの時間足は描画時に端末へ再照会しない。
+     */
+    ENUM_TIMEFRAMES markerPeriod() const {
+        if (this.chartId == 0) {
+            return _Period;
+        }
+
+        return ChartPeriod(this.chartId);
+    }
+
+    /**
      * 前回の配置が完了し、安値と表示条件が引き続き有効か確認する。
      */
     bool canKeepLayout() {
@@ -62,7 +73,7 @@ public:
             return false;
         }
 
-        if (!this.markerPriceCache.canKeepLows(ChartSymbol(this.chartId), ChartPeriod(this.chartId))) {
+        if (!this.markerPriceCache.canKeepLows(this.markerSymbol(), this.markerPeriod())) {
             return false;
         }
 
@@ -80,7 +91,7 @@ public:
             const int fromWidth, const int fromHeight, H1ObservationRepresentativeCache &fromHours) {
         int recordCount = ArraySize(fromRecords);
         ulong phaseStarted = GetMicrosecondCount();
-        string symbol = ChartSymbol(this.chartId);
+        string symbol = this.markerSymbol();
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, fromPeriod);
         this.markerLayoutComplete = ratesReady;
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
@@ -131,6 +142,17 @@ private:
 
     /** 価格取得・座標変換が全件完了した場合true。 */
     bool markerLayoutComplete;
+
+    /**
+     * 自チャートの銘柄は再描画と配置確認の両方で定義済み変数を使用する。
+     */
+    string markerSymbol() const {
+        if (this.chartId == 0) {
+            return _Symbol;
+        }
+
+        return ChartSymbol(this.chartId);
+    }
 
     /**
      * 観測からマーカーの時刻範囲を求め、価格キャッシュを準備する。

@@ -12,6 +12,7 @@
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
@@ -305,8 +306,12 @@ public:
         bool verticalChanged = this.verticalFit.updateView(fromElliotAll);
         DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);
         if (!horizontalChanged && !verticalChanged) {
+            DrawWorkload::recordViewSame();
+
             return false;
         }
+
+        DrawWorkload::recordViewMoved();
 
         if (horizontalChanged) {
             this.updateHorizontalView(view);

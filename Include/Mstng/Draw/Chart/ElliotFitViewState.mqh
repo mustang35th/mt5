@@ -83,7 +83,8 @@ public:
      * @param toChartHeight 同じ更新内の再計算にも使用するチャート高さ
      * @return 変化した場合true
      */
-    bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight) {
+    bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight,
+            ElliotFitScaleController &fromScale) {
         this.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
 
         if (toFirstVisibleBar != this.lastFirstVisibleBar
@@ -102,7 +103,10 @@ public:
 
         if (MathAbs(priceMin - this.lastPriceMin) > tolerance
                 || MathAbs(priceMax - this.lastPriceMax) > tolerance) {
-            return true;
+            // 背面チャートでは表示価格の反映が遅れるため、同じ固定範囲を再設定しない。
+            return !this.hasAppliedView() || !fromScale.isFixedMode()
+                || DrawChartViewCache::getDouble(0, CHART_FIXED_MIN, 0) != this.lastPriceMin
+                || DrawChartViewCache::getDouble(0, CHART_FIXED_MAX, 0) != this.lastPriceMax;
         }
 
         return false;
