@@ -109,31 +109,12 @@ public:
         fromState.reset();
         fromState.symbolCount = this.getSymbolCount();
         fromState.serverTime = TimeCurrent();
-        fromState.timerCount = this.timerCount;
-        fromState.lastTimerMicros = this.lastTimerMicros;
-        fromState.maxTimerMicros = this.maxTimerMicros;
         fromState.analysisCount = this.analysisCount;
         fromState.lastAnalysisMicros = this.lastAnalysisMicros;
         fromState.maxAnalysisMicros = this.maxAnalysisMicros;
-        fromState.lastProtectionGapMs = this.lastProtectionGapMs;
-        fromState.maxProtectionGapMs = this.maxProtectionGapMs;
-        fromState.memoryMb = MQLInfoInteger(MQL_MEMORY_USED);
+        this.fillMonitorMetrics(fromState);
         for (int i = 0; i < fromState.symbolCount; i++) {
-            if (this.controllers[i].hasScheduledHistory()) {
-                fromState.historyReadyCount++;
-            }
-
-            if (!this.controllers[i].isScheduledReady() || this.entrySuspended[i]) {
-                fromState.stoppedCount++;
-            } else if (this.isBeforeTesterTradeStart() || !this.controllers[i].hasScheduledHistory()) {
-                fromState.preparingCount++;
-            } else {
-                fromState.watchingCount++;
-            }
-
-            if (this.controllers[i].hasScheduledTrade()) {
-                fromState.activeTradeCount++;
-            }
+            this.collectSymbolState(i, fromState);
         }
     }
 
@@ -175,30 +156,16 @@ protected:
         EaScheduledCandidate candidate = fromCandidate;
         for (int i = 0; i < limit; i++) {
             if (i > 0) {
-                if (GetMicrosecondCount() - cycleStart >= zigZagEaCycleBudgetUs) {
+                if (!this.canContinueCycle(cycleStart)) {
                     break;
                 }
 
                 this.selectScheduledCandidate(candidate);
             }
 
-            Child *child = this.controllers[candidate.symbolIndex];
-            ulong before = GetMicrosecondCount();
-            if (candidate.trailBarTime > 0) {
-                child.processScheduledTrail(candidate.trailBarTime);
-            } else if (candidate.entryBarTime > 0 && this.eventTimer.isNormalReady()) {
-                child.processScheduledEntry(candidate.entryBarTime, child.entryBuffer());
-            } else {
+            if (!this.executeCandidate(candidate, fromMethod)) {
                 break;
             }
-
-            this.lastAnalysisMicros = GetMicrosecondCount() - before;
-            this.analysisCount++;
-            if (this.lastAnalysisMicros > this.maxAnalysisMicros) {
-                this.maxAnalysisMicros = this.lastAnalysisMicros;
-            }
-
-            this.logSlowOperation(child.getSymbolName(), fromMethod, before);
         }
     }
 
@@ -211,6 +178,67 @@ private:
 
     /** 最長の分析・準備時間。 */
     ulong maxAnalysisMicros;
+
+    /**
+     * 通貨ごとの履歴準備、稼働区分、取引有無を独立して集計する。
+     */
+    void collectSymbolState(const int fromIndex, EaMonitorState &fromState) {
+        bool historyReady = this.controllers[fromIndex].hasScheduledHistory();
+        if (historyReady) {
+            fromState.historyReadyCount++;
+        }
+
+        if (!this.controllers[fromIndex].isScheduledReady() || this.entrySuspended[fromIndex]) {
+            fromState.stoppedCount++;
+        } else if (this.isBeforeTesterTradeStart() || !historyReady) {
+            fromState.preparingCount++;
+        } else {
+            fromState.watchingCount++;
+        }
+
+        if (this.controllers[fromIndex].hasScheduledTrade()) {
+            fromState.activeTradeCount++;
+        }
+    }
+
+    /**
+     * 2件目以降の候補を選ぶ直前に時間上限を確認する。
+     */
+    bool canContinueCycle(const ulong fromCycleStart) const {
+        return GetMicrosecondCount() - fromCycleStart < zigZagEaCycleBudgetUs;
+    }
+
+    /**
+     * トレイルを優先し、通常Timerが準備できた場合だけEntryを処理する。
+     * @return 処理する候補がなければfalse。
+     */
+    bool executeCandidate(const EaScheduledCandidate &fromCandidate, const string fromMethod) {
+        Child *child = this.controllers[fromCandidate.symbolIndex];
+        ulong before = GetMicrosecondCount();
+        if (fromCandidate.trailBarTime > 0) {
+            child.processScheduledTrail(fromCandidate.trailBarTime);
+        } else if (fromCandidate.entryBarTime > 0 && this.eventTimer.isNormalReady()) {
+            child.processScheduledEntry(fromCandidate.entryBarTime, child.entryBuffer());
+        } else {
+            return false;
+        }
+
+        this.recordAnalysisDuration(before);
+        this.logSlowOperation(child.getSymbolName(), fromMethod, before);
+
+        return true;
+    }
+
+    /**
+     * 実行した候補だけを対象に件数・直近時間・最大時間を更新する。
+     */
+    void recordAnalysisDuration(const ulong fromStarted) {
+        this.lastAnalysisMicros = GetMicrosecondCount() - fromStarted;
+        this.analysisCount++;
+        if (this.lastAnalysisMicros > this.maxAnalysisMicros) {
+            this.maxAnalysisMicros = this.lastAnalysisMicros;
+        }
+    }
 
     /**
      * 保護を先に済ませた後の分析件数を時間足別に制限する。

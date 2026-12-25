@@ -33,7 +33,9 @@ class EaDecisionTest(unittest.TestCase):
                                   method(controller, "logDecision"))
                 else:
                     self.assertIn(f"this.initializePersistenceState(PERIOD_{period})", controller)
-                    buffer = "this.config.initialStopLossBufferPips" if period == "M5" else "10.0"
+                    buffer = "m15EaInitialStopLossBufferPips"
+                    if period == "M5":
+                        buffer = "this.config.initialStopLossBufferPips"
                     self.assertIn(f"this.evaluateCurrentBar({buffer})", build)
                     shared = method(runtime("IntradayEventProcessor"), "evaluateCurrentBar")
                     self.assertIn("this.timeFrame == PERIOD_M5", shared)

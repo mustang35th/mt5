@@ -165,8 +165,7 @@ public:
      * 元の時間足でまだ保護・照合が必要か返す。
      */
     bool hasManagedWork() {
-        return !this.databaseReady || !this.executorRestored || this.leaseLost
-            || this.executor.hasActiveTrade() || this.executor.hasUnsavedEvents();
+        return this.executor.hasManagedWork(this.databaseReady, this.executorRestored, this.leaseLost);
     }
 
     /**

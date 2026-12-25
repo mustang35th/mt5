@@ -42,6 +42,39 @@ public:
      * 照合不能時は完了扱いにしない。初回起動で存在しないDBは作成しない。
      */
     ZigZagElliotEaPendingState findPending() {
+        ZigZagElliotEaPendingState state = this.checkPositions();
+        if (state != eaPendingNone) {
+            return state;
+        }
+
+        state = this.checkOrders();
+        if (state != eaPendingNone) {
+            return state;
+        }
+
+        return this.checkDatabase();
+    }
+
+private:
+    /** 復元対象銘柄。 */
+    string symbol;
+
+    /** 単体EAと共通のMagic。 */
+    ulong magic;
+
+    /** 口座・銘柄・時間足別の復元キー。 */
+    string context;
+
+    /** LIVE用のCommon DB名。 */
+    string database;
+
+    /** 時間足別の取引テーブル。 */
+    string table;
+
+    /**
+     * 銘柄とMagicが一致する保有ポジションを調べる。
+     */
+    ZigZagElliotEaPendingState checkPositions() {
         for (int i = PositionsTotal() - 1; i >= 0; i--) {
             if (PositionGetTicket(i) == 0) {
                 return eaPendingError;
@@ -53,6 +86,13 @@ public:
             }
         }
 
+        return eaPendingNone;
+    }
+
+    /**
+     * 銘柄とMagicが一致する未決注文を調べる。
+     */
+    ZigZagElliotEaPendingState checkOrders() {
         for (int i = OrdersTotal() - 1; i >= 0; i--) {
             if (OrderGetTicket(i) == 0) {
                 return eaPendingError;
@@ -64,6 +104,13 @@ public:
             }
         }
 
+        return eaPendingNone;
+    }
+
+    /**
+     * 既存DBを読み取り専用で開き、復旧が必要な取引を調べる。
+     */
+    ZigZagElliotEaPendingState checkDatabase() {
         if (!FileIsExist(this.database, FILE_COMMON)) {
             return eaPendingNone;
         }
@@ -88,22 +135,6 @@ public:
 
         return eaPendingNone;
     }
-
-private:
-    /** 復元対象銘柄。 */
-    string symbol;
-
-    /** 単体EAと共通のMagic。 */
-    ulong magic;
-
-    /** 口座・銘柄・時間足別の復元キー。 */
-    string context;
-
-    /** LIVE用のCommon DB名。 */
-    string database;
-
-    /** 時間足別の取引テーブル。 */
-    string table;
 };
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_EA_PENDING_CHECKER_MQH

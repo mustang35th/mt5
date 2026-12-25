@@ -216,6 +216,15 @@ public:
     }
 
     /**
+     * 旧時間足の取引保護を継続するか判定する。復旧前や管理権喪失時には取引状態を参照しない。
+     * @param fromExecutorReady M5・M15は復元完了、H1は初期化完了。
+     */
+    bool hasManagedWork(const bool fromDatabaseReady, const bool fromExecutorReady, const bool fromLeaseLost) {
+        return !fromDatabaseReady || !fromExecutorReady || fromLeaseLost
+            || this.hasActiveTrade() || this.hasUnsavedEvents();
+    }
+
+    /**
      * 保有・発注中・復旧待ちもactiveとして扱う。
      */
     bool hasActiveTrade() {

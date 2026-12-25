@@ -70,20 +70,8 @@ public:
      */
     void onTimer() {
         if (this.manager.pendingCount() > 0) {
-            int index = 0;
-            string symbol;
-            while (this.manager.maintainNext(index, symbol)) {
-                this.logger.info(__FUNCTION__, "HANDOVER_COMPLETE: " + symbol);
-                if (this.current != NULL) {
-                    this.current.suspend(symbol, false);
-                }
-
-                this.updateStatus();
-            }
-
-            if (this.manager.pendingCount() == 0 && this.current == NULL) {
-                EventKillTimer();
-            }
+            this.maintainHandovers(__FUNCTION__);
+            this.stopProtectionTimerIfIdle();
         }
 
         if (this.current != NULL) {
@@ -167,6 +155,31 @@ private:
         this.manager.applyEntrySuspension(this.current);
 
         return true;
+    }
+
+    /**
+     * 旧時間足の管理が完了した銘柄ごとに、新規判定を再開して表示を更新する。
+     */
+    void maintainHandovers(const string fromMethod) {
+        int index = 0;
+        string symbol;
+        while (this.manager.maintainNext(index, symbol)) {
+            this.logger.info(fromMethod, "HANDOVER_COMPLETE: " + symbol);
+            if (this.current != NULL) {
+                this.current.suspend(symbol, false);
+            }
+
+            this.updateStatus();
+        }
+    }
+
+    /**
+     * 非対応足で保護対象がなくなった場合だけ、保護専用Timerを止める。
+     */
+    void stopProtectionTimerIfIdle() {
+        if (this.manager.pendingCount() == 0 && this.current == NULL) {
+            EventKillTimer();
+        }
     }
 
     /**

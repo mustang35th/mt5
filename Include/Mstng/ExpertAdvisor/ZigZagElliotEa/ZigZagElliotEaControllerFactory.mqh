@@ -7,7 +7,10 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_EA_CONTROLLER_FACTORY_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_CONTROLLER_FACTORY_MQH
 
-#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaController.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\Controller\ZigZagElliotEaAll.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\Controller\ZigZagElliotEaController.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\Controller\ZigZagElliotEaH1All.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\Controller\ZigZagElliotEaSingle.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaFrames.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaIntradayAll.mqh>
 
@@ -28,33 +31,17 @@ public:
      * 生成したControllerの終了・解放は呼び出し元が担当する。
      */
     static IZigZagElliotEaController *create(const ENUM_TIMEFRAMES fromPeriod, const ZigZagElliotEaScope fromScope) {
-        int index = ZigZagElliotEaPeriods::indexOf(fromPeriod);
-        if (fromScope == ZIGZAG_ELLIOT_ALL_SYMBOLS) {
-            if (index == zigZagEaM5) {
-                return new ZigZagElliotEaAll<ZigZagElliotEaIntradayAll<ZigZagElliotEaM5, M5EaOperationLogger> >();
-            }
-
-            if (index == zigZagEaM15) {
-                return new ZigZagElliotEaAll<ZigZagElliotEaIntradayAll<ZigZagElliotEaM15, M15EaOperationLogger> >();
-            }
-
-            if (index == zigZagEaH1) {
-                return new ZigZagElliotEaAll<ZigZagElliotEaH1All>();
-            }
+        if (fromScope != ZIGZAG_ELLIOT_CHART_SYMBOL && fromScope != ZIGZAG_ELLIOT_ALL_SYMBOLS) {
+            return NULL;
         }
 
-        if (fromScope == ZIGZAG_ELLIOT_CHART_SYMBOL) {
-            if (index == zigZagEaM5) {
-                return new ZigZagElliotEaSingle<ZigZagElliotEaM5>();
-            }
-
-            if (index == zigZagEaM15) {
-                return new ZigZagElliotEaSingle<ZigZagElliotEaM15>();
-            }
-
-            if (index == zigZagEaH1) {
-                return new ZigZagElliotEaSingle<ZigZagElliotEaH1>();
-            }
+        switch (ZigZagElliotEaPeriods::indexOf(fromPeriod)) {
+            case zigZagEaM5:
+                return createM5(fromScope);
+            case zigZagEaM15:
+                return createM15(fromScope);
+            case zigZagEaH1:
+                return createH1(fromScope);
         }
 
         return NULL;
@@ -71,6 +58,40 @@ public:
         fromController.shutdown(fromReason);
         delete fromController;
         fromController = NULL;
+    }
+
+private:
+    /**
+     * M5の運用範囲に対応するControllerを生成する。
+     */
+    static IZigZagElliotEaController *createM5(const ZigZagElliotEaScope fromScope) {
+        if (fromScope == ZIGZAG_ELLIOT_ALL_SYMBOLS) {
+            return new ZigZagElliotEaAll<ZigZagElliotEaIntradayAll<ZigZagElliotEaM5, M5EaOperationLogger> >();
+        }
+
+        return new ZigZagElliotEaSingle<ZigZagElliotEaM5>();
+    }
+
+    /**
+     * M15の運用範囲に対応するControllerを生成する。
+     */
+    static IZigZagElliotEaController *createM15(const ZigZagElliotEaScope fromScope) {
+        if (fromScope == ZIGZAG_ELLIOT_ALL_SYMBOLS) {
+            return new ZigZagElliotEaAll<ZigZagElliotEaIntradayAll<ZigZagElliotEaM15, M15EaOperationLogger> >();
+        }
+
+        return new ZigZagElliotEaSingle<ZigZagElliotEaM15>();
+    }
+
+    /**
+     * H1の運用範囲に対応するControllerを生成する。
+     */
+    static IZigZagElliotEaController *createH1(const ZigZagElliotEaScope fromScope) {
+        if (fromScope == ZIGZAG_ELLIOT_ALL_SYMBOLS) {
+            return new ZigZagElliotEaAll<ZigZagElliotEaH1All>();
+        }
+
+        return new ZigZagElliotEaSingle<ZigZagElliotEaH1>();
     }
 };
 

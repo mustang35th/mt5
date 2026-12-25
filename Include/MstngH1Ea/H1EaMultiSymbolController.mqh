@@ -173,15 +173,10 @@ public:
         fromState.beforeTradeStart = this.isBeforeTesterTradeStart();
         fromState.fastWarmup = this.fastWarmupActive;
         fromState.timerSeconds = this.eventTimer.getSeconds();
-        fromState.timerCount = this.timerCount;
-        fromState.lastTimerMicros = this.lastTimerMicros;
-        fromState.maxTimerMicros = this.maxTimerMicros;
         fromState.warmupCount = this.warmupCount;
         fromState.lastWarmupMicros = this.lastWarmupMicros;
         fromState.maxWarmupMicros = this.maxWarmupMicros;
-        fromState.lastProtectionGapMs = this.lastProtectionGapMs;
-        fromState.maxProtectionGapMs = this.maxProtectionGapMs;
-        fromState.memoryMb = MQLInfoInteger(MQL_MEMORY_USED);
+        this.fillMonitorMetrics(fromState);
 
         datetime currentBar = (datetime)((long)fromState.serverTime / 3600 * 3600);
         ulong lastAnalysisFinished = 0;

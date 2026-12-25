@@ -105,7 +105,7 @@ private:
             return;
         }
 
-        this.evaluateCurrentBar(10.0);
+        this.evaluateCurrentBar(m15EaInitialStopLossBufferPips);
     }
 
     /**

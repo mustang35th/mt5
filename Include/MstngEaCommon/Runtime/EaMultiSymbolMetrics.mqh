@@ -29,6 +29,18 @@ public:
 
 protected:
     /**
+     * 全時間足で共通のTimer・保護間隔・メモリ使用量を監視情報に反映する。
+     */
+    void fillMonitorMetrics(MonitorState &fromState) const {
+        fromState.timerCount = this.timerCount;
+        fromState.lastTimerMicros = this.lastTimerMicros;
+        fromState.maxTimerMicros = this.maxTimerMicros;
+        fromState.lastProtectionGapMs = this.lastProtectionGapMs;
+        fromState.maxProtectionGapMs = this.maxProtectionGapMs;
+        fromState.memoryMb = MQLInfoInteger(MQL_MEMORY_USED);
+    }
+
+    /**
      * 計測値だけを初期化する。売買状態・巡回位置には触れない。
      */
     void resetMonitorMetrics() {

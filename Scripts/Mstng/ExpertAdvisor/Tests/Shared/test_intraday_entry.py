@@ -13,7 +13,7 @@ from Shared.test_ea_runtime import ROOT, method, run_csharp, runtime
 class IntradayEntryTests(unittest.TestCase):
     def test_period_specific_gates_and_order(self):
         for period, buffer, gate in (("M5", "this.config.initialStopLossBufferPips", "executorRestored"),
-                                     ("M15", "10.0", "executorInitialized")):
+                                     ("M15", "m15EaInitialStopLossBufferPips", "executorInitialized")):
             with self.subTest(period=period):
                 path = ROOT / "Include" / f"Mstng{period}Ea" / f"{period}EaController.mqh"
                 source = path.read_text(encoding="utf-8-sig")
@@ -69,6 +69,8 @@ public class Gates {
     void evaluateCurrentBar(double value){buffer=value;}
     bool canEvaluateEntry(Gates fromTimer,bool fromExecutorReady,bool fromTimerReady=true){
 """ + method(processor, "canEvaluateEntry") + "}\n"
+        config = (ROOT / "Include/MstngM15Ea/Config/M15EaConfig.mqh").read_text(encoding="utf-8-sig")
+        source += next(line for line in config.splitlines() if line.startswith("const double m15EaInitialStopLossBufferPips "))
         for period in ("M5", "M15"):
             path = ROOT / f"Include/Mstng{period}Ea/{period}EaController.mqh"
             source += "void " + period + "(){" + method(path.read_text(encoding="utf-8-sig"), "evaluateEntry") + "}"

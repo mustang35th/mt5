@@ -10,6 +10,9 @@
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <MstngEaCommon\Config\EaConfigInitializer.mqh>
 
+/** 単一・全通貨で共通のM15初期SL余白（pips）。 */
+const double m15EaInitialStopLossBufferPips = 10.0;
+
 /**
  * M15単一通貨EAの設定と、H1から分離した保存・管理識別子を保持する。
  */
@@ -70,7 +73,8 @@ public:
     string createCanonicalText() const {
         return "M15_EA_CONFIG_V1|LOT_SIZE=" + DoubleToString(this.lotSize, 8)
             + "|MAX_INITIAL_SL_PIPS=" + DoubleToString(this.maxInitialStopLossPips, 1)
-            + "|ZIGZAG_SL_BUFFER_PIPS=10.0|MAX_SPREAD_PIPS=5.0|ANALYSIS_START_TIME_FRAME=MN1"
+            + "|ZIGZAG_SL_BUFFER_PIPS=" + DoubleToString(m15EaInitialStopLossBufferPips, 1)
+            + "|MAX_SPREAD_PIPS=5.0|ANALYSIS_START_TIME_FRAME=MN1"
             + "|DIRECTION_ALIGNMENT_MODE="
             + getH1DirectionAlignmentModeText(Mtf3In3H1Policy::getDirectionAlignmentMode())
             + "|W1_CONFIRMATION_MODE=" + getH1W1ConfirmationModeText(Mtf3In3H1Policy::getW1ConfirmationMode())

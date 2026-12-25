@@ -64,7 +64,7 @@ public:
     /**
      * M15単体と同じ初期SL余白を使用する。
      */
-    double entryBuffer() const { return 10.0; }
+    double entryBuffer() const { return m15EaInitialStopLossBufferPips; }
 
     /**
      * 切替前の保有をM15の判定足で管理する。
@@ -108,8 +108,7 @@ public:
      * 取引終了と監査保存の両方が完了するまで管理を継続する。
      */
     bool hasManagedWork() {
-        return !this.databaseReady || !this.executorInitialized || this.leaseLost
-            || this.executor.hasActiveTrade() || this.executor.hasUnsavedEvents();
+        return this.executor.hasManagedWork(this.databaseReady, this.executorInitialized, this.leaseLost);
     }
 };
 
