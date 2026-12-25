@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_UPDATE_DIAGNOSTICS_MQH
 #define MSTNG_ELLIOT_UPDATE_DIAGNOSTICS_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
@@ -165,7 +166,7 @@ private:
         }
 
         ulong logStartMicroseconds = fromChart.startSlowOperation();
-        fromLogger.info(__FUNCTION__, fromDiagnostics.takeLog(fromCurrentTick, fromStats, ChartID()));
+        fromLogger.info(__FUNCTION__, fromDiagnostics.takeLog(fromCurrentTick, fromStats, ChartID()) + DrawWorkload::takeLog());
         fromChart.completeSlowOperation(stageLogOutput, logStartMicroseconds);
     }
 };

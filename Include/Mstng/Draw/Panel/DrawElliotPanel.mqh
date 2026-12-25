@@ -248,6 +248,16 @@ public:
     }
 
     /**
+     * 現行世代の削除通知を受けた場合だけ、次の描画で全背景を再確認する。
+     */
+    void noticePanelDeletion(const string fromName) {
+        if (this.elements.objectPrefix != "" && StringFind(fromName, this.elements.objectPrefix) == 0
+                && StringFind(fromName, "Background") >= 0) {
+            this.backgroundCheck.invalidate();
+        }
+    }
+
+    /**
      * 呼び出し元の操作欄と重ならない上端を指定する。描画は次回更新時に行う。
      */
     void setTopOffset(const int fromTop) { this.topOffset = MathMax(12, fromTop); }

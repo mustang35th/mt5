@@ -7,6 +7,7 @@
 #ifndef MSTNG_MARKER_SCROLL_CACHE_MQH
 #define MSTNG_MARKER_SCROLL_CACHE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Observation\MarkerProjection.mqh>
 #include <Mstng\Draw\Observation\MarkerScrollVerifier.mqh>
 
@@ -32,6 +33,8 @@ public:
         this.shiftX = 0;
         int count = ArraySize(fromPoints);
         if (!fromReuse || count <= 0 || ArrayResize(this.previous, count) != count) {
+            DrawWorkload::recordMarker(false, false, false);
+
             return;
         }
 
@@ -53,24 +56,33 @@ public:
     /**
      * 表示条件を確定し、横移動以外の変化や照合失敗時は退避した点を破棄する。
      */
-    void validate(const long fromChartId, const string fromShape, const bool fromValid, const bool fromMoved) {
+    void validate(const long fromChartId, const string fromShape, const bool fromValid, const bool fromMoved,
+        const bool fromAdvanced = false) {
         if (!fromValid || this.markerShape != fromShape) {
+            if (this.previousCount > 0) {
+                DrawWorkload::recordMarker(true, false, false);
+            }
+
             this.previousCount = 0;
         }
 
         this.markerShape = fromShape;
-        if (!fromMoved || this.previousCount == 0) {
+        if ((!fromMoved && !fromAdvanced) || this.previousCount == 0) {
             return;
         }
 
         MarkerScrollVerifier verifier;
         if (!verifier.verify(fromChartId, this.previous, this.previousCount)) {
+            DrawWorkload::recordMarker(true, true, false);
             this.previousCount = 0;
 
             return;
         }
 
         this.shiftX = verifier.getShiftX();
+        if (fromAdvanced) {
+            DrawWorkload::recordAdvance();
+        }
     }
 
     /**

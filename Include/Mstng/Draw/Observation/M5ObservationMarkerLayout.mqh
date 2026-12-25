@@ -85,7 +85,7 @@ public:
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         if (ratesReady) {
             this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, recordCount,
-                this.markerPriceCache.canReusePositions());
+                this.markerPriceCache.canReusePositions(), this.markerPriceCache.hasAdvanced());
         } else {
             this.markerPositionCache.clear();
         }

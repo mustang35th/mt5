@@ -87,8 +87,10 @@ public:
         int visibleBars = 0;
         int chartHeight = 0;
 
+        bool movedOnly = false;
         if (!this.calculateFixedRange(
                 fromElliotAll,
+                movedOnly,
                 fixedMin,
                 fixedMax,
                 firstVisibleBar,
@@ -145,8 +147,10 @@ public:
         double fixedMin = 0;
         double fixedMax = 0;
 
+        bool movedOnly = false;
         if (!this.calculateFixedRange(
                 fromElliotAll,
+                movedOnly,
                 fixedMin,
                 fixedMax,
                 firstVisibleBar,
@@ -155,7 +159,7 @@ public:
                 true,
                 !viewChanged
         )) {
-            return false;
+            return movedOnly;
         }
 
         if (!this.scale.applyFixedRange(this.logger, fixedMin, fixedMax, allowDiff)) {
@@ -235,12 +239,14 @@ private:
      * @param toFirstVisibleBar 左端表示バー。取得済みの場合は入力値を再利用する
      * @param toVisibleBars 表示バー数。取得済みの場合は入力値を再利用する
      * @param toChartHeight チャート高さ。取得済みの場合は入力値を再利用する
+     * @param toMovedOnly 価格軸の適用を省き、横移動の再描画だけが必要な場合true
      * @param fromChartViewReady 同じ更新内の変更判定で画面3項目を取得済みの場合true
      * @param fromCanReuse 表示条件に変更がなく、前回の固定範囲を維持できる場合true
      * @return 新たに適用する範囲を算出できた場合true
      */
     bool calculateFixedRange(
             ElliotAll *fromElliotAll,
+            bool &toMovedOnly,
             double &toFixedMin,
             double &toFixedMax,
             int &toFirstVisibleBar,
@@ -292,6 +298,13 @@ private:
 
         if (fromCanReuse && this.viewState.canReuseFixedRange(priceMin, priceMax, layoutHigherTimeFrameDisplayCount,
                 this.scale)) {
+            return false;
+        }
+
+        if (fromChartViewReady && !fromCanReuse && this.viewState.reuseHorizontalView(toFirstVisibleBar,
+                toVisibleBars, toChartHeight, priceMin, priceMax, layoutHigherTimeFrameDisplayCount, this.scale)) {
+            toMovedOnly = true;
+
             return false;
         }
 

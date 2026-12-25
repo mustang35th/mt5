@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_M5_OBSERVATION_DATA_LOADER_MQH
 #define MSTNG_INDICATOR_M5_OBSERVATION_DATA_LOADER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
@@ -55,6 +56,18 @@ public:
 
             return false;
         }
+
+        bool versionChanged = fromRefresh.dataVersion > 0 && fromState.getObservationDataVersion() > 0
+            && fromRefresh.dataVersion != fromState.getObservationDataVersion();
+        DrawWorkload::recordQuery(fromReader.getSqlRows(), fromReader.getSqlMicroseconds(), versionChanged, result.symbolUnchanged);
+        if (result.symbolUnchanged) {
+            fromState.acceptSymbolVersion(fromRefresh.dataVersion, result.maxId);
+            fromRefresh.reused = true;
+            fromTiming.setPath(M5_OBSERVATION_PATH_CACHE);
+
+            return true;
+        }
+
 
         if (!result.reusedRange && result.readStartTime == fromRefresh.startTime) {
             fromTiming.setFullReason(fromState.fullReadReason(fromRefresh.dataVersion, result.resolvedRunId, result.maxId,
@@ -120,6 +133,11 @@ private:
         fromRequest.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
         fromRequest.previousMaxId = fromState.getObservationMaxId();
         fromRequest.markersOnly = true;
+        fromRequest.h1Display = fromRefresh.h1Display && fromSource.mode == "LIVE" && !Util::isStrategyTester();
+        long previousVersion = fromState.getObservationDataVersion();
+        fromRequest.compareSymbol = fromRequest.h1Display && fromRefresh.dataVersion > 0
+            && fromRefresh.dataVersion != previousVersion && !fromRefresh.rangeInvalidated && !fromRefresh.barChanged
+            && !fromRefresh.clockRewound && fromState.canReuseObservations(fromRefresh.nowTick, previousVersion, false, false);
         fromRequest.reuseRange = fromRefresh.reuseRange;
         fromRequest.reuseVersion = fromRefresh.dataVersion;
     }

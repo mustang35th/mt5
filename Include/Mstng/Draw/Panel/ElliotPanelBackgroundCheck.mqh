@@ -39,6 +39,9 @@ public:
      */
     void invalidate() {
         this.auditRows = "";
+        this.fixedTick = 0;
+        this.rowTick = 0;
+        this.statisticsTick = 0;
         this.checkHeader = false;
     }
 
@@ -54,31 +57,48 @@ public:
             return fromFront || DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
         }
 
-        string rows = "";
+        string rows = fromPrefix;
+        if (fromExpanded) {
+            rows += "/statistics";
+        }
+
         for (int i = 0; i < fromRowCount; i++) {
             rows += "/" + IntegerToString(fromData.frames[i].timeFrame);
         }
 
         bool distribute = this.distributed && fromStable && rows == this.auditRows;
-        bool missing = (!distribute || !this.checkHeader)
-            && DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
-        if (!missing && (!distribute || this.checkHeader)) {
-            missing = DrawSyncTiming::findObject(fromChartId, fromPrefix + "HeaderBackground") < 0;
-        }
+        ulong now = GetTickCount64();
+        if (!distribute || this.due(now, this.fixedTick, 500)) {
+            this.fixedTick = now;
+            if (this.fixedBackgroundMissing(fromChartId, fromPrefix, distribute)) {
+                this.invalidate();
 
-        if (missing) {
-            this.invalidate();
+                return true;
+            }
 
-            return true;
+            this.checkHeader = distribute && !this.checkHeader;
         }
 
         this.auditRows = rows;
-        this.checkHeader = distribute && !this.checkHeader;
-        if (this.rowBackgroundMissing(fromChartId, fromPrefix, fromData, fromRowCount, distribute)) {
-            return true;
+        if (!distribute || this.due(now, this.rowTick, 1000)) {
+            this.rowTick = now;
+            if (this.rowBackgroundMissing(fromChartId, fromPrefix, fromData, fromRowCount, distribute)) {
+                this.invalidate();
+
+                return true;
+            }
         }
 
-        return fromExpanded && fromStatistics.backgroundsMissing(fromChartId, fromPrefix, distribute);
+        if (fromExpanded && (!distribute || this.due(now, this.statisticsTick, 2000))) {
+            this.statisticsTick = now;
+            if (fromStatistics.backgroundsMissing(fromChartId, fromPrefix, distribute)) {
+                this.invalidate();
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
 private:
@@ -93,6 +113,35 @@ private:
 
     /** 前回照合した時間足の並び。 */
     string auditRows;
+
+    /** 背景と見出しの最終確認時刻。 */
+    ulong fixedTick;
+
+    /** 行の最終確認時刻。 */
+    ulong rowTick;
+
+    /** 統計表の最終確認時刻。 */
+    ulong statisticsTick;
+
+    /**
+     * 描画が集中する間だけ照合を抑え、時刻が戻ったら直ちに確認する。
+     */
+    bool due(const ulong fromNow, const ulong fromLast, const ulong fromInterval) {
+        return fromNow < fromLast || fromNow - fromLast >= fromInterval;
+    }
+
+    /**
+     * 表示が安定したら背景と見出しを交互に照合する。
+     */
+    bool fixedBackgroundMissing(const long fromChartId, const string fromPrefix, const bool fromDistributed) {
+        bool missing = (!fromDistributed || !this.checkHeader)
+            && DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
+        if (!missing && (!fromDistributed || this.checkHeader)) {
+            missing = DrawSyncTiming::findObject(fromChartId, fromPrefix + "HeaderBackground") < 0;
+        }
+
+        return missing;
+    }
 
     /**
      * 同じ並びなら2行ずつ巡回し、配置変更・再作成時には全行を確認する。

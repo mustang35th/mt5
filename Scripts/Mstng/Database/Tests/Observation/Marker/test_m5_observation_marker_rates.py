@@ -47,6 +47,7 @@ def position_cache_fixture(markers=False):
  public MarkerPositionCache(){scroll=new MarkerScrollCache{parent=this};}
  class MarkerScrollVerifier { public Fixture owner; int shiftX;
  """ + verifier + """}
+ class DrawWorkload {public static void recordAdvance(){} public static void recordMarker(bool series,bool shape,bool shift){}}
  class MarkerScrollCache { public MarkerPositionCache parent;
  MarkerProjection[] previous=new MarkerProjection[0];int previousCount,shiftX;string markerShape="";
  """ + cache + "}" + extra
@@ -93,7 +94,7 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
+    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "hasAdvanced", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
@@ -107,6 +108,8 @@ def rate_cache_fixture():
   public MarkerPriceCache(Fixture value){owner=value;clear();}
   static void ArrayFree<T>(ref T[] values){values=new T[0];}
   long SeriesInfoInteger(string symbol,int period,int property){return owner.SeriesInfoInteger(symbol,period,property);}
+  int PeriodSeconds(int period){return period*60;}
+  long iTime(string symbol,int period,int shift){return SeriesInfoInteger(symbol,period,SERIES_LASTBAR_DATE)-shift*period*60;}
   ulong GetTickCount64(){return owner.GetTickCount64();}
   int CopyRates(string symbol,int period,long start,long end,ref MqlRates[] values){return owner.CopyRates(symbol,period,start,end,ref values);}
   int CopyRates(string symbol,int period,long start,int count,ref MqlRates[] values){return owner.CopyRates(symbol,period,start,count,ref values);}
@@ -251,6 +254,13 @@ public class Fixture : Api {
         Check(prepareMarkerRates(rows,"USDJPY",1) && bulkCalls==14);
         fail=true;seriesCount++;Check(!prepareMarkerRates(rows,"USDJPY",1) && markerRateCount==0);
         fail=false;Check(prepareMarkerRates(rows,"USDJPY",1) && bulkCalls==16);
+        seriesLast=4500;seriesCount++;tick+=61000;
+        Check(prepareMarkerRates(rows,"USDJPY",5) && !markerPriceCache.hasAdvanced());
+        seriesLast+=300;seriesCount++;
+        Check(prepareMarkerRates(rows,"USDJPY",5) && markerPriceCache.hasAdvanced()
+            && markerPriceCache.canReusePositions() && !markerPriceCache.isSeriesReused());
+        seriesLast+=600;seriesCount++;
+        Check(prepareMarkerRates(rows,"USDJPY",5) && !markerPriceCache.canReusePositions());
         // H1 uses only its own current bar, even when the observation is at xx:55.
         var hourly=new[]{new M5ObservationHistoryRecord{barTime=6900}};
         seriesLast=3600;Check(prepareMarkerRates(hourly,"USDJPY",PERIOD_H1));

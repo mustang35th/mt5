@@ -56,11 +56,11 @@ public:
      * 同じ系列の前回座標を時刻順に退避する。横移動時は先頭・中央・末尾の3点を照合する。
      */
     void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
-            const int fromCount, const bool fromSeriesReused) {
+            const int fromCount, const bool fromSeriesReused, const bool fromAdvanced = false) {
         string oldKey = this.viewKey;
         this.scroll.capture(this.points, fromSeriesReused && oldKey != "");
         this.prepare(fromChartId, fromWidth, fromHeight, fromCount, false);
-        this.scroll.validate(fromChartId, this.readShape, this.viewKey != "", this.viewKey != oldKey);
+        this.scroll.validate(fromChartId, this.readShape, this.viewKey != "", this.viewKey != oldKey, fromAdvanced);
     }
 
     /**

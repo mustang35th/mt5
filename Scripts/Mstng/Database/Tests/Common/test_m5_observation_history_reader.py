@@ -615,11 +615,11 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     adapted = "using System; public class M5ObservationSqlBuilder {\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
-    adapted += extracted_methods(source, ("hasColumns", "optionalColumn", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordsSql"))
+    adapted += extracted_methods(source, ("hasColumns", "optionalColumn", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordsSql", "buildSymbolSql"))
     adapted += "\n}" + projection_fixture()
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
-        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
+        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); hourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
     )
     return json.loads(run_csharp(adapted, script, dict(observations=observation_columns, frames=frame_columns, metrics=metrics_columns)))
 
@@ -645,6 +645,63 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         source = method(READER.read_text(encoding="utf-8-sig"), "hasRunIndex")
         sql = "".join(re.findall(r'"([^"]+)"', source))
         return self.database.execute(sql).fetchone() is not None
+
+    def test_hourly_projection_keeps_m5_parents_and_winning_frames(self):
+        self.allow_legacy_overlaps()
+        start = BASE_TIME // 3600 * 3600
+        for slot in range(48):
+            if slot in (10, 22, 23):
+                continue
+            bar = start + slot * 300
+            capture = None
+            if slot in (1, 2):
+                capture = start + 3550
+            if slot == 3:
+                capture = start + 30000
+            add_observation(self.database, bar=bar, capture=capture)
+        add_run(self.database, 2, analysis_input_hash="hash-1")
+        add_observation(self.database, run=2, bar=start+12*300, capture=start+7100)
+        params = (2, "EURUSD", "LIVE", "Fixture-Server", start, start + 14400, start + 14399)
+        queries = self.queries()
+        original = list(self.database.execute(queries["markers"], params))
+        compact = list(self.database.execute(queries["hourly"], params))
+        combined = list(self.database.execute(queries["symbolRows"], params))
+        self.assertTrue(combined[0][-1])
+        self.assertEqual(sorted(tuple(row) for row in compact), sorted(tuple(row[:-1]) for row in combined[1:]))
+        def parents(rows):
+            return {row[0]: tuple(row[:6])+tuple(row[19:24])+tuple(row[25:]) for row in rows}
+        self.assertEqual(parents(original), parents(compact))
+        self.assertEqual(len(parents(compact)), 44)
+        selected = {start+600, start+3600}
+        def kept(row):
+            return row[2] in selected or row[2] >= start+7200
+        expected = sorted(tuple(row) for row in original if kept(row))
+        actual = sorted(tuple(row) for row in compact if row[6] is not None)
+        self.assertEqual(expected, actual)
+        self.assertLess(len(compact), len(original))
+
+    def test_symbol_comparison_includes_frames_metrics_and_deletes(self):
+        add_observation(self.database, capture=BASE_TIME+2)
+        statement = self.queries()["symbolRows"]
+        params = (1, "EURUSD", "LIVE", "Fixture-Server", BASE_TIME, BASE_TIME + 900, BASE_TIME + 900)
+        def stamp():
+            rows = self.database.execute(statement, params).fetchall()
+            self.assertIsNone(rows[0][2])
+            expected = self.database.execute(self.queries()["hourly"], params)
+            self.assertEqual(sorted(tuple(row) for row in expected), sorted(tuple(row[:-1]) for row in rows[1:]))
+            return rows[0][-1]
+        before = stamp()
+        self.assertTrue(before)
+        add_observation(self.database, symbol="USDJPY")
+        self.assertEqual(before, stamp())
+        self.database.execute(f"UPDATE {FRAMES} SET latest_point_rate=latest_point_rate+0.001 WHERE observation_id=1")
+        self.assertNotEqual(before, stamp())
+        changed = stamp()
+        self.database.execute(f"UPDATE {METRICS} SET capture_market_time=capture_market_time+1 WHERE observation_id=1")
+        self.assertNotEqual(changed, stamp())
+        changed = stamp()
+        self.database.execute(f"DELETE FROM {FRAMES} WHERE observation_id=1")
+        self.assertNotEqual(changed, stamp())
 
     def test_run_index_plan_and_legacy_fallback(self):
         index = "idx_zigzag_elliot_observations_run_id"
@@ -1086,6 +1143,7 @@ public class M5ObservationHistoryRecord {
     public void clear(){for(int i=0;i<7;i++)frames[i]=new Frame{timeFrame=10+i};}
 }
 public class AppendFixture {
+    int sqlRows;
 ''' + observation_limit_fixture() + r'''
     const int DATABASE_FIELD_TYPE_NULL=0;
     public class M5ObservationRecordBuffer {
@@ -1098,7 +1156,7 @@ public class AppendFixture {
     int capacity,resizes,order=6;
     bool failAllocation,failTrim;
     const int INVALID_HANDLE=-1;
-    string markerSql="markers",recordsSql="records";
+    string markerSql="markers",hourlySql="hourly",recordsSql="records";
     int currentId,remaining;
     int prepare(string sql,string error){return 0;}
     bool DatabaseBind(int request,int column,object value){return true;}
@@ -1242,7 +1300,8 @@ public class QueryCache {
     object database=new object();
 ''' + detail_context_fixture() + r'''
     M5ObservationDetailContext detailContext;
-    string runColumns,columnSignature,runSql,recordsSql,markerSql,insertedRangeSql,lastReadSignature;
+    string symbolRows;bool symbolCheckDisabled;
+    string runColumns,columnSignature,runSql,recordsSql,markerSql,hourlySql,insertedRangeSql,lastReadSignature;
     int inspections,builds;
     bool valid=true;
     long readVersion(string sql){return schema;}
@@ -1253,19 +1312,19 @@ public class QueryCache {
     int indexChecks;
     bool hasRunIndex(){indexChecks++;return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
-    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers){builds++;return markers?"marker"+frame:frame;}
+    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers,bool hourly=false){if(hourly)return "hourly"+frame;builds++;return markers?"marker"+frame:frame;}
     string buildInsertedRangeSql(){builds++;return "range";}
     public string Run(){
         if(!prepareQueries("")||!prepareQueries("")||inspections!=1||builds!=4||indexChecks!=1||runSql!="metrics")throw new Exception("cache hit");
         schema=2;
-        if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
+        if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||hourlySql!="hourlyframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
         detailContext.runId=17;detailContext.symbol="EURUSD";detailContext.server="test";detailContext.mode="LIVE";
         detailContext.knownTime=300;detailContext.analysisVersion="v";detailContext.analysisHash="hash";
         lastResult.reusedRange=true;close();
         if(detailContext.server!=null||detailContext.mode!=null||detailContext.knownTime!=0
             ||detailContext.analysisVersion!=null||detailContext.analysisHash!=null)throw new Exception("stale detail context");
-        if(lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
+        if(symbolRows!=""||symbolCheckDisabled||lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
         schema=3;valid=false;
         if(prepareQueries("")||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");

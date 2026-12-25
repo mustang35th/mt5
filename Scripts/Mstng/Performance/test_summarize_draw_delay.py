@@ -5,6 +5,11 @@ from SummarizeDrawDelay import summarize
 
 
 class DrawDelayTest(unittest.TestCase):
+    def test_workload_by_build(self):
+        line = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\tTIMING timerMs=1 buildTime=123 Work(sqlRows=7 panelRowUs=6)"
+        counts = summarize([line, line])
+        self.assertEqual((counts["work_sqlRows"], counts["work_panelRowUs"], counts["buildWindows_123"]), (14, 12, 2))
+
     def test_owner_find_times_and_fit(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
         row = "DRAW_SYNC FindWave(count=3 totalUs=50) ViewChange(unchangedViews=9 fitChanges=1)"

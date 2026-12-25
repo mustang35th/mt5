@@ -28,6 +28,12 @@ def summarize(lines, tolerance=50, start=None, end=None):
         message = parts[4]
         if " TIMING timerMs=" in message or message.startswith("TIMING timerMs="):
             buckets = re.search(r"\btimerBuckets=(\d+),(\d+),(\d+),(\d+),(\d+)\b", message)
+            work = re.search(r"\bWork\(([^)]*)\)", message)
+            if work:
+                counts.update({"work_" + key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", work[1])})
+                build = re.search(r"\bbuildTime=(\d+)", message)
+                if build:
+                    counts["buildWindows_" + build[1]] += 1
             if buckets:
                 samples = list(map(int, buckets.groups()))
                 counts["timerSamples"] += sum(samples)

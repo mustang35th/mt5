@@ -56,6 +56,26 @@ public:
     }
 
     /**
+     * 横移動だけなら適用済み価格軸を確認し、位置だけを記録する。
+     */
+    bool reuseHorizontalView(const int fromFirst, const int fromVisible, const int fromHeight,
+            const double fromMin, const double fromMax, const int fromLayoutCount,
+            ElliotFitScaleController &fromScale) {
+        if (this.lastChartHeight != fromHeight
+                || (this.lastFirstVisibleBar == fromFirst && this.lastVisibleBars == fromVisible)
+                || !this.canReuseFixedRange(fromMin, fromMax, fromLayoutCount, fromScale)
+                || DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0) != this.lastPriceMin
+                || DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0) != this.lastPriceMax) {
+            return false;
+        }
+
+        this.lastFirstVisibleBar = fromFirst;
+        this.lastVisibleBars = fromVisible;
+
+        return true;
+    }
+
+    /**
      * 前回更新後に表示範囲が変化したか判定する。
      *
      * @param toFirstVisibleBar 同じ更新内の再計算にも使用する左端表示バー

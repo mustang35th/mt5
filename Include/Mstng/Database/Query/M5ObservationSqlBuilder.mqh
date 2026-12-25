@@ -61,7 +61,8 @@ public:
      * 同じRun・時刻の重複は残して検査し、2001件目で表示上限超過を検出する。
      */
     static string buildRecordsSql(const string fromRunColumns, const string fromObservationColumns,
-            const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly) {
+            const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
+            const bool fromHourly = false) {
         string capture = M5ObservationSqlBuilder::captureExpression(fromMetricsColumns);
         string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationSqlBuilder::optionalColumn(fromRunColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
@@ -86,6 +87,15 @@ public:
         sql += "ORDER BY anchor_bar_time,id LIMIT 2001) ";
 
         // 件数を制限してから親観測の詳細と時間足を取得する。
+        bool hourly = fromMarkersOnly && fromHourly;
+        if (hourly) {
+            // M5の件数と補正照合用の親行を維持し、代表選択はH1ObservationRepresentativeCacheと揃える。
+            sql += ", ranked AS (SELECT selected.*,ROW_NUMBER() OVER (PARTITION BY anchor_bar_time/3600 ";
+            sql += "ORDER BY CASE WHEN recorded_capture_time>0 THEN recorded_capture_time ELSE anchor_bar_time END DESC,";
+            sql += "id DESC) AS hourly_rank,MAX(anchor_bar_time%300) OVER (PARTITION BY anchor_bar_time/3600) AS offset_sec ";
+            sql += "FROM selected) ";
+        }
+
         sql += "SELECT o.id,o.run_id,o.anchor_bar_time,";
         sql += M5ObservationSqlBuilder::optionalColumn(fromObservationColumns, "anchor_jst_time", "o.");
         sql += ",s.recorded_capture_time,s.recorded_metric_count,f.id,f.time_frame,f.time_frame_order,";
@@ -126,10 +136,39 @@ public:
 
         sql += "," + M5ObservationSqlBuilder::optionalColumn(fromObservationColumns, "snapshot_hash", "o.");
         sql += ",s.original_run_uid";
-        sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
-        sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
+        if (hourly) {
+            // 直近2時間・時刻のずれた区間は全件残し、境界での代表交替に備える。
+            sql += " FROM ranked s JOIN zigzag_elliot_observations o ON o.id=s.id ";
+            sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=CASE ";
+            sql += "WHEN s.hourly_rank=1 OR s.offset_sec<>0 OR s.anchor_bar_time/3600>=?7/3600-1 ";
+            sql += "THEN s.id ELSE NULL END ";
+        } else {
+            sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
+            sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
+        }
+
         // 子行はreadFrameでtime_frame_orderの位置に格納するため、親観測の順序だけを指定する。
         sql += "ORDER BY s.anchor_bar_time,s.id";
+
+        return sql;
+    }
+
+    /**
+     * マーカーの全列を同じ順序で直列化する。欠損値と空文字、価格の微差を区別する。
+     * JSON関数のない環境では通常読込に戻す。
+     */
+    static string buildSymbolSql(const string fromMarkerSql) {
+        string sql = "WITH markerRows(obs,run,bar,jst,captured,metrics,frame,tf,ord,wave,subIdx,subLabel,original,";
+        sql += "up,buy,confirmed,added,pointTime,rate,anchor,phase,frames,version,inputs,isAnchor,snapshot,uid) ";
+        sql += "AS MATERIALIZED (" + fromMarkerSql + "), stamp AS (SELECT group_concat(item,'') FROM (";
+        sql += "SELECT json_array(obs,run,bar,jst,captured,metrics,frame,tf,ord,wave,subIdx,subLabel,original,";
+        sql += "up,buy,confirmed,added,pointTime,CASE WHEN rate IS NULL THEN NULL ELSE printf('%!.26g',rate) END,";
+        sql += "anchor,phase,frames,version,inputs,isAnchor,snapshot,uid) AS item FROM markerRows ORDER BY bar,obs,ord,frame)) ";
+
+        // 観測行の時刻は必ず正数。時刻NULLの照合行を先に返し、不一致時は同じ結果を続けて読む。
+        sql += "SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,";
+        sql += "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,stamp.* FROM stamp ";
+        sql += "UNION ALL SELECT markerRows.*,NULL FROM markerRows ORDER BY 3,1";
 
         return sql;
     }

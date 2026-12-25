@@ -120,6 +120,9 @@ public:
                 }
                 break;
             case CHARTEVENT_OBJECT_DELETE:
+                if (this.elliotPanel != NULL) {
+                    this.elliotPanel.noticePanelDeletion(fromObjectName);
+                }
                 if (this.chartController != NULL) {
                     this.chartController.noticeWaveDeletion(fromObjectName);
                 }

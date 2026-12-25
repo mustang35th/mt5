@@ -89,6 +89,14 @@ public:
     }
 
     /**
+     * 同じ内容を再確認した場合は、全件照合期限を延ばさずDB更新番号だけ進める。
+     */
+    void acceptSymbolVersion(const long fromVersion, const long fromMaxId) {
+        this.reuse.observationDataVersion = fromVersion;
+        this.reuse.observationMaxId = fromMaxId;
+    }
+
+    /**
      * 表示配列への反映が完了したRunと差分取得位置を同時に確定する。
      * 表示足取得や配列確保が失敗したときは呼び出さず、前回の確定Runを維持する。
      */

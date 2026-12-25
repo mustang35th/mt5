@@ -510,7 +510,7 @@ def panel_fixture():
     controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
-    body += drawing_fixture("ElliotPanelBackgroundCheck")
+    body += drawing_fixture("ElliotPanelBackgroundCheck").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics").replace(
         "    ElliotPanelStatistics()", "    public ElliotPanelStatistics()")
     body += drawing_fixture("ElliotPanelGeneration").replace("    ElliotPanelGeneration()", "    public ElliotPanelGeneration()")
@@ -742,31 +742,39 @@ class ElliotPanelViewTests(unittest.TestCase):
         panel.setDistributedChecks(true);panel.updateLive(Data("USDJPY"));
         statisticsChecks=backgroundChecks=0;panel.draw();
         Check(statisticsChecks==56 && backgroundChecks==10,"full layout check");
-        statisticsChecks=backgroundChecks=0;panel.draw();
+        statisticsChecks=backgroundChecks=0;DrawChartObjectRegistry.registryTick+=2000;panel.draw();
         Check(backgroundChecks==3,"one fixed background and two rows");
         Check(statisticsChecks==11,"one column on both tables");
+        statisticsChecks=backgroundChecks=0;
+        for(int i=0;i<4;i++){DrawChartObjectRegistry.registryTick+=100;panel.draw();}
+        Check(backgroundChecks==0 && statisticsChecks==0,"no background queries during short bursts");
         ObjectDelete(0,"Panel-StatisticsSubRow1Cell0Background");
         DrawChartObjectRegistry.registryTick+=10000;
-        for(int i=0;i<5;i++)panel.draw();
+        for(int i=0;i<5;i++){DrawChartObjectRegistry.registryTick+=2000;panel.draw();}
         Check(!Objects.ContainsKey("Panel-StatisticsSubRow1Cell0Background"),"no independent background over text");
-        panel.draw();
+        DrawChartObjectRegistry.registryTick+=2000;panel.draw();
         Check(Objects.ContainsKey("Panel-StatisticsSubRow1Cell0Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"full cycle restores layer order");
         ObjectDelete(0,"Panel-Row1-Background");
         DrawChartObjectRegistry.registryTick+=10000;
-        for(int i=0;i<4;i++)panel.draw();
+        for(int i=0;i<4;i++){DrawChartObjectRegistry.registryTick+=2000;panel.draw();}
         Check(Objects.ContainsKey("Panel-Row1-Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"row recovery within four draws");
         foreach(string key in new[]{"Background","HeaderBackground"}){
-            panel.draw();
+            DrawChartObjectRegistry.registryTick+=2000;panel.draw();
             string before=panel.getObjectPrefix();
             ObjectDelete(0,before+key);
-            panel.draw();panel.draw();
+            DrawChartObjectRegistry.registryTick+=2000;panel.draw();DrawChartObjectRegistry.registryTick+=2000;panel.draw();
             Check(panel.getObjectPrefix()!=before && Objects.ContainsKey(panel.getObjectPrefix()+key)
                 && CoveredTextNames(panel.getObjectPrefix()).Length==0,"alternating audit repairs "+key);
         }
-        panel.draw();Width++;statisticsChecks=backgroundChecks=0;panel.draw();
+        DrawChartObjectRegistry.registryTick+=2000;panel.draw();Width++;statisticsChecks=backgroundChecks=0;DrawChartObjectRegistry.registryTick+=2000;panel.draw();
         Check(backgroundChecks==10,"chart resize checks both backgrounds and all rows");
-        panel.draw();statisticsChecks=backgroundChecks=0;panel.showLive();
+        DrawChartObjectRegistry.registryTick+=2000;panel.draw();statisticsChecks=backgroundChecks=0;panel.showLive();
         Check(backgroundChecks==10,"view switch forces full audit");
+        string current=panel.getObjectPrefix();
+        ObjectDelete(0,current+"HeaderBackground");
+        panel.noticePanelDeletion(current+"HeaderBackground");
+        panel.draw();
+        Check(panel.getObjectPrefix()!=current,"current-generation notice bypasses throttle");
         return "PASS";
     }
 }'''

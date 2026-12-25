@@ -46,6 +46,12 @@ struct M5ObservationReadRequest {
     /** マーカー表示用の列だけを取得する場合true。 */
     bool markersOnly;
 
+    /** H1表示用のマーカー取得。 */
+    bool h1Display;
+
+    /** 同じ表示範囲の確定済みキャッシュと照合できる場合true。 */
+    bool compareSymbol;
+
     /** 表示範囲変更時の再利用候補。 */
     M5ObservationReuseRange reuseRange;
 
@@ -68,6 +74,9 @@ struct M5ObservationReadResult {
 
     /** 表示範囲の重複区間を再利用した場合true。 */
     bool reusedRange;
+
+    /** DB更新後も当該銘柄の表示行がすべて同じ場合true。 */
+    bool symbolUnchanged;
 };
 
 /**

@@ -114,7 +114,7 @@ private:
     double rowPrices[512];
 
     /**
-     * 同じ描画内ではすぐに共有し、直前の描画分は現在の照合が有効な間だけ許可する。
+     * 同じ描画内ではすぐに共有し、過去4回の実測分は現在の照合が有効な間だけ許可する。
      */
     bool canReuseRow(const int fromSlot, const int fromRow, const ElliotLabelPriceScale &fromScale) {
         if (this.rowKeys[fromSlot] != fromRow) {
@@ -124,7 +124,8 @@ private:
         int generation = this.rowGenerations[fromSlot];
 
         return generation == this.rowGeneration
-            || (generation == this.rowGeneration - 1 && this.rowMeasured[fromSlot] && fromScale.hasVerifiedRows());
+            || (generation < this.rowGeneration && this.rowGeneration - generation <= 4
+                && this.rowMeasured[fromSlot] && fromScale.hasVerifiedRows());
     }
 };
 

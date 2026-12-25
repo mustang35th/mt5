@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncBudget.mqh>
 #include <Mstng\Common\DrawSyncLogFormatter.mqh>
 #include <Mstng\Common\DrawSyncStatistics.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 
 /**
  * 通常版の描画中に同期取得したAPIの回数と経過時間をインスタンス単位で集計する。
@@ -32,6 +33,7 @@ public:
      */
     static void reset(const bool fromEnabled) {
         enabled = fromEnabled;
+        DrawWorkload::reset(fromEnabled);
         budget.reset();
         statistics.reset();
     }
@@ -92,6 +94,7 @@ public:
     static void recordOffscreenSkip() {
         if (enabled) {
             statistics.offscreenSkips++;
+            DrawWorkload::recordOutside();
         }
     }
 
@@ -179,6 +182,9 @@ public:
         ulong before = begin();
         bool result = ChartXYToTimePrice(fromChart, fromX, fromY, toWindow, toTime, toPrice);
         record(syncInverse, before);
+        if (enabled) {
+            DrawWorkload::recordInverse(result, toWindow);
+        }
 
         return result;
     }
@@ -189,7 +195,11 @@ public:
     static int findObject(const long fromChart, const string fromName) {
         ulong before = begin();
         int result = ObjectFind(fromChart, fromName);
-        record(syncFindObject, before);
+        ulong elapsed = record(syncFindObject, before);
+        if (enabled) {
+            DrawWorkload::recordFind(owner, fromName, elapsed);
+        }
+
 
         if (enabled && owner == syncAxis) {
             statistics.axisFinds++;
@@ -311,9 +321,9 @@ private:
     /**
      * 巻戻し時の不正な経過時間を除いて加算する。
      */
-    static void record(const int fromIndex, const ulong fromBefore) {
+    static ulong record(const int fromIndex, const ulong fromBefore) {
         if (!enabled) {
-            return;
+            return 0;
         }
 
         ulong now = GetMicrosecondCount();
@@ -322,6 +332,11 @@ private:
         }
 
         statistics.recordApi(fromIndex, owner, fromBefore, now);
+        if (now < fromBefore) {
+            return 0;
+        }
+
+        return now - fromBefore;
     }
 };
 

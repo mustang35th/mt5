@@ -132,6 +132,11 @@ public:
     ulong getRunMicroseconds() const { return this.runMicroseconds; }
 
     /**
+     * 今回の照会で読み取った時間足を含むSQL行数を返す。
+     */
+    int getSqlRows() const { return this.sqlRows; }
+
+    /**
      * 観測SQLの準備・実行・走査・解放時間から保存値の復元時間を除いて返す。
      */
     ulong getSqlMicroseconds() const { return this.sqlMicroseconds; }
@@ -180,6 +185,8 @@ public:
         request.incrementalStart = fromIncrementalStart;
         request.previousMaxId = fromPreviousMaxId;
         request.markersOnly = fromMarkersOnly;
+        request.h1Display = false;
+        request.compareSymbol = false;
         request.reuseRange.startTime = fromReuseStart;
         request.reuseRange.endTime = fromReuseEnd;
         request.reuseVersion = fromReuseVersion;
@@ -240,6 +247,7 @@ public:
             this.runMicroseconds = GetMicrosecondCount() - runStarted;
         }
 
+        string currentRows = "";
         string signature = this.columnSignature + "|" + analysisVersion + "|" + analysisHash;
         bool sameSignature = signature == this.lastReadSignature;
         if (success && runId > 0) {
@@ -260,10 +268,27 @@ public:
                 plan.reuse(fromRequest);
             }
 
-            for (int i = 0; success && i < plan.count; i++) {
+            bool hourly = fromRequest.h1Display && fromRequest.markersOnly && !plan.reusedRange
+                && plan.readStartTime == fromRequest.startTime && fromRequest.startTime % 3600 == 0
+                && fromRequest.endTime % 3600 == 0;
+            int hourlyRequest = INVALID_HANDLE;
+            if (hourly && fromRequest.reuseVersion > 0) {
+                hourlyRequest = this.openSymbolRows(fromRequest, runId, currentRows);
+                fromResult.symbolUnchanged = fromRequest.compareSymbol && sameSignature
+                    && runId == fromRequest.cachedRunId && maxId >= fromRequest.previousMaxId
+                    && currentRows != "" && currentRows == this.symbolRows
+                    && this.getDataVersion() == fromRequest.reuseVersion;
+            }
+
+            for (int i = 0; success && !fromResult.symbolUnchanged && i < plan.count; i++) {
                 success = this.loadRecords(fromRequest.symbol, fromRequest.mode, fromRequest.server,
                     runId, plan.ranges[i].startTime, plan.ranges[i].endTime, fromRequest.knownTime,
-                    analysisVersion, analysisHash, fromRecords, fromError, fromRequest.markersOnly, this.restoreMicroseconds);
+                    analysisVersion, analysisHash, fromRecords, fromError, fromRequest.markersOnly, this.restoreMicroseconds,
+                    hourly, hourlyRequest);
+            }
+
+            if (hourlyRequest != INVALID_HANDLE) {
+                DatabaseFinalize(hourlyRequest);
             }
 
             this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
@@ -290,6 +315,7 @@ public:
         fromResult.maxId = maxId;
         this.lastResult = fromResult;
         this.lastReadSignature = signature;
+        this.symbolRows = currentRows;
         this.detailContext.runId = runId;
         this.detailContext.symbol = fromRequest.symbol;
         this.detailContext.mode = fromRequest.mode;
@@ -352,6 +378,9 @@ private:
     /** 詳細パネル専用の列を除いたマーカー・ホバー用SQL。 */
     string markerSql;
 
+    /** 完全なH1単位で読み込む場合のマーカーSQL。 */
+    string hourlySql;
+
     /** 新規観測の範囲とID上限の取得SQL。 */
     string insertedRangeSql;
 
@@ -364,6 +393,12 @@ private:
     /** 列構成・分析設定の変更を検知する署名。 */
     string lastReadSignature;
 
+    /** 前回のH1一覧を同じトランザクションで照合した結果。差分読込時は破棄する。 */
+    string symbolRows;
+
+    /** 当該接続で照合SQLを利用できない場合true。 */
+    bool symbolCheckDisabled;
+
     /** 読み取り専用接続。 */
     SqliteDatabase *database;
 
@@ -373,11 +408,49 @@ private:
     /** Run選択の所要時間。 */
     ulong runMicroseconds;
 
+    /** 復元に渡したSQL行数。 */
+    int sqlRows;
+
     /** 保存値の復元を除いた観測SQLの所要時間。 */
     ulong sqlMicroseconds;
 
     /** 親観測・時間足行の復元と検証の累計時間。 */
     ulong restoreMicroseconds;
+
+    /**
+     * 実際のマーカー取得と同じRun・時刻上限で先頭の照合行を読む。
+     * @return 続きの観測行を読めるハンドル。呼出元で解放し、失敗時は通常SQLを使用する。
+     */
+    int openSymbolRows(const M5ObservationReadRequest &fromRequest, const long fromRunId, string &toRows) {
+        toRows = "";
+        if (this.symbolCheckDisabled) {
+            return INVALID_HANDLE;
+        }
+
+        int request = DatabasePrepare(this.database.getHandle(), M5ObservationSqlBuilder::buildSymbolSql(this.hourlySql));
+        if (request == INVALID_HANDLE) {
+            this.symbolCheckDisabled = true;
+
+            return INVALID_HANDLE;
+        }
+
+        bool success = DatabaseBind(request, 0, fromRunId) && DatabaseBind(request, 1, fromRequest.symbol)
+            && DatabaseBind(request, 2, fromRequest.mode) && DatabaseBind(request, 3, fromRequest.server)
+            && DatabaseBind(request, 4, (long)fromRequest.startTime) && DatabaseBind(request, 5, (long)fromRequest.endTime)
+            && DatabaseBind(request, 6, (long)fromRequest.knownTime) && DatabaseRead(request)
+            && DatabaseColumnType(request, M5_OBS_COL_BAR_TIME) == DATABASE_FIELD_TYPE_NULL;
+        if (!success) {
+            DatabaseFinalize(request);
+
+            return INVALID_HANDLE;
+        }
+
+        if (!DatabaseColumnText(request, M5_OBS_COL_MARKER_RUN_UID + 1, toRows) || StringLen(toRows) > 1048576) {
+            toRows = "";
+        }
+
+        return request;
+    }
 
     /**
      * 同じ接続の更新番号またはスキーマ番号を取得する。取得できない場合は再利用しない。
@@ -411,9 +484,12 @@ private:
         this.runSql = "";
         this.recordsSql = "";
         this.markerSql = "";
+        this.hourlySql = "";
         ZeroMemory(this.detailContext);
         this.insertedRangeSql = "";
         this.lastReadSignature = "";
+        this.symbolRows = "";
+        this.symbolCheckDisabled = false;
     }
 
     /**
@@ -440,6 +516,8 @@ private:
             frameColumns, metricsColumns, false);
         this.markerSql = M5ObservationSqlBuilder::buildRecordsSql(this.runColumns, observationColumns,
             frameColumns, metricsColumns, true);
+        this.hourlySql = M5ObservationSqlBuilder::buildRecordsSql(this.runColumns, observationColumns,
+            frameColumns, metricsColumns, true, true);
         this.insertedRangeSql = M5ObservationSqlBuilder::buildInsertedRangeSql();
         this.querySchemaVersion = schemaVersion;
 
@@ -452,6 +530,7 @@ private:
     void resetQueryTiming() {
         this.runMicroseconds = 0;
         this.sqlMicroseconds = 0;
+        this.sqlRows = 0;
         this.restoreMicroseconds = 0;
     }
 
@@ -584,27 +663,36 @@ private:
             const long fromRunId, const datetime fromStartTime, const datetime fromEndTime,
             const datetime fromKnownTime, const string fromAnalysisVersion, const string fromAnalysisHash,
             M5ObservationHistoryRecord &fromRecords[], string &fromError,
-            const bool fromMarkersOnly, ulong &fromRestoreMicroseconds) {
-        int request = INVALID_HANDLE;
-        if (fromMarkersOnly) {
-            request = this.prepare(this.markerSql, fromError);
-        } else {
-            request = this.prepare(this.recordsSql, fromError);
-        }
+            const bool fromMarkersOnly, ulong &fromRestoreMicroseconds, const bool fromHourly = false,
+            const int fromOpenRequest = INVALID_HANDLE) {
+        int request = fromOpenRequest;
+        if (fromOpenRequest == INVALID_HANDLE) {
+            if (fromMarkersOnly && fromHourly) {
+                request = this.prepare(this.hourlySql, fromError);
+            } else if (fromMarkersOnly) {
+                request = this.prepare(this.markerSql, fromError);
+            } else {
+                request = this.prepare(this.recordsSql, fromError);
+            }
 
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
+            if (request == INVALID_HANDLE) {
+                return false;
+            }
 
-        bool success = DatabaseBind(request, 0, fromRunId) && DatabaseBind(request, 1, fromSymbol)
-            && DatabaseBind(request, 2, fromSourceMode) && DatabaseBind(request, 3, fromSourceServer)
-            && DatabaseBind(request, 4, (long)fromStartTime) && DatabaseBind(request, 5, (long)fromEndTime)
-            && DatabaseBind(request, 6, (long)fromKnownTime);
-        if (!success) {
-            this.databaseError("bind observations", fromError);
+            bool bound = DatabaseBind(request, 0, fromRunId) && DatabaseBind(request, 1, fromSymbol)
+                && DatabaseBind(request, 2, fromSourceMode) && DatabaseBind(request, 3, fromSourceServer)
+                && DatabaseBind(request, 4, (long)fromStartTime) && DatabaseBind(request, 5, (long)fromEndTime)
+                && DatabaseBind(request, 6, (long)fromKnownTime);
+            if (!bound) {
+                this.databaseError("bind observations", fromError);
+                DatabaseFinalize(request);
+
+                return false;
+            }
         }
 
         // 範囲差分の後半では前半の確定件数から追記する。
+        bool success = true;
         M5ObservationRecordBuffer buffer;
         buffer.begin(fromRecords);
 
@@ -618,13 +706,16 @@ private:
                 break;
             }
 
+            this.sqlRows++;
             ulong restoreStarted = GetMicrosecondCount();
             success = this.appendRow(request, fromRunId, fromKnownTime,
                 fromAnalysisVersion, fromAnalysisHash, fromRecords, buffer, fromError, fromMarkersOnly);
             fromRestoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 
-        DatabaseFinalize(request);
+        if (fromOpenRequest == INVALID_HANDLE) {
+            DatabaseFinalize(request);
+        }
 
         // 未使用枠を次の読込区間や表示側に渡さない。縮小の時間も復元に含める。
         if (success && buffer.needsTrim(fromRecords)) {

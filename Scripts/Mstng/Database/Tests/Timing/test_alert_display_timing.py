@@ -62,7 +62,7 @@ public class Fixture {
         names = re.search(r"enum WaveReuseResult\s*\{([^}]+)\}", stats)[1].split(",")
         for value, name in enumerate(names):
             log = log.replace(name.strip(), str(value))
-        src = src.replace("DrawSyncLogFormatter::", "").replace("DrawSyncPolicy::", "DrawSyncPolicy.")
+        src = src.replace("DrawWorkload::", "DrawWorkload.").replace("DrawSyncLogFormatter::", "").replace("DrawSyncPolicy::", "DrawSyncPolicy.")
         budget = STATS.with_name("DrawSyncBudget.mqh").read_text(encoding="utf-8-sig")
         budget = budget[budget.index("class DrawSyncBudget {"):budget.rindex("};") + 2]
         budget = budget.replace("DrawSyncPolicy::", "DrawSyncPolicy.")
@@ -73,6 +73,12 @@ public class Fixture {
 using System;
 ''' + budget + draw_sync_policy_fixture() + r'''
 public class Fixture {
+ static class DrawWorkload {
+  public static ulong waits;
+  public static void reset(bool active){waits=0;}
+  public static void recordOutside(){}
+  public static void recordFind(int group,string name,ulong us){waits+=us;}
+ }
  static bool enabled;static ulong now=10;
  static DrawSyncBudget budget=new DrawSyncBudget();
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
@@ -111,7 +117,7 @@ public class Fixture {
  static ulong GetMicrosecondCount(){reads++;return now;}
  static void reset(bool fromEnabled){''' + method(src, 'reset') + r'''}
  static ulong begin(){''' + method(src, 'begin') + r'''}
- static void record(int fromIndex,ulong fromBefore){''' + method(src, 'record') + r'''}
+ static ulong record(int fromIndex,ulong fromBefore){''' + method(src, 'record') + r'''}
  static int findObject(long fromChart,string fromName){''' + method(src, 'findObject') + r'''}
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
@@ -144,7 +150,7 @@ public class Fixture {
   if(!command(true)||command(false)||statistics.pendingWrites!=1)throw new Exception("accepted writes");
   selectOwner(10);int outer=selectOwner(11);findObject(0,"slow");selectOwner(outer);findObject(0,"fast");
   recordViewChange(true,false,false);recordViewChange(false,false,false);recordViewChange(true,true,true);
-  if(statistics.unchangedViews!=1||statistics.fitChanges!=1||statistics.findCalls[10]!=1
+  if(DrawWorkload.waits!=21||statistics.unchangedViews!=1||statistics.fitChanges!=1||statistics.findCalls[10]!=1
     ||statistics.findUs[10]!=1||statistics.findUs[11]!=20)throw new Exception("view and owner");
   string log=takeLog(now);
   if(statistics.findCalls[10]!=0||statistics.findUs[11]!=0||statistics.fitChanges!=0)throw new Exception("scope reset");

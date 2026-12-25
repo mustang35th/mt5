@@ -540,12 +540,20 @@ public class Fixture : Chart {
    timing.keepPeak();
    Check(timing.takeLog().Contains(pass==0?"previousHits=0)":"previousHits=297)"),"previous rows in peak log");
   }
-  // A row not requested in the intervening draw must be measured again.
+  value=0;
+  // Keep measured rows across partial draws only while the same axis is reverified.
   cache.begin();inverse=0;
   for(int row=0;row<3;row++)cache.offsetPrice(-1,10,row,0,out value);
   cache.begin();inverse=0;
   for(int row=0;row<4;row++)cache.offsetPrice(-1,10,row,0,out value);
-  Check(inverse==4,"two draws old");
+  Check(inverse==3 && value==NormalizeDouble(2-3*0.002,3),"two draws old");
+  for(int pass=0;pass<3;pass++){
+   cache.begin();inverse=0;
+   for(int row=0;row<3;row++)cache.offsetPrice(-1,10,row,0,out value);
+   if(pass==1)cache.offsetPrice(-1,10,4,0,out value);
+   if(pass==2)cache.offsetPrice(-1,10,5,0,out value);
+   Check(inverse==(pass==2?4:3),"four draw retention and expiry");
+  }
 
   // Carried measurements must still delimit the range for interpolation.
   cache=new LabelPositions{height=500};

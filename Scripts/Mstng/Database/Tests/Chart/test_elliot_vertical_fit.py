@@ -181,7 +181,7 @@ public class Fixture {
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
         update = method(src, 'update').replace('firstVisibleBar, visibleBars, chartHeight',
                                                'ref firstVisibleBar, ref visibleBars, ref chartHeight', 1)
-        update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight),$', r'\1ref \2,', update)
+        update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight|movedOnly),$', r'\1ref \2,', update)
         update = update.replace("DrawSyncScope syncScope(syncFit);", "")
         update = update.replace("this.scale.applyFixedRange(this.logger, ", "this.applyFixedRange(")
         calculator = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRangeCalculator.mqh').read_text(encoding='utf-8-sig')
@@ -235,12 +235,18 @@ public class Fixture {
  void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){max=Math.Max(max,wave);}
  bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;DrawChartViewCache.priceMin=min;DrawChartViewCache.priceMax=max;return !fail;}
  bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}
- bool calculateFixedRange(ElliotAll fromElliotAll,ref double toFixedMin,ref double toFixedMax,
+ bool calculateFixedRange(ElliotAll fromElliotAll,ref bool toMovedOnly,ref double toFixedMin,ref double toFixedMax,
   ref int toFirstVisibleBar,ref int toVisibleBars,ref int toChartHeight,bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
  bool isFixedMode(){''' + mode + r'''}
  public string Run(){
   var data=new ElliotAll();
   if(!update(data,true)||DrawChartViewCache.reads!=0||update(data,true)||sets!=1)throw new Exception("unchanged fit");
+  DrawChartViewCache.values[0]++;
+  if(!update(data,false)||sets!=1||update(data,false))throw new Exception("horizontal only");
+  DrawChartViewCache.values[0]++;DrawChartViewCache.priceMin+=0.02;
+  if(!update(data,false)||sets!=2)throw new Exception("horizontal with manual scale");
+  DrawChartViewCache.values[0]++;DrawChartViewCache.values[2]++;
+  if(!update(data,false)||sets!=3)throw new Exception("horizontal with resize");
   high=111;if(!update(data,true))throw new Exception("new high");
   wave=113;if(!update(data,true))throw new Exception("new upper wave");
   layout=3;if(!update(data,true))throw new Exception("padding");
