@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import method, run_csharp
+from Common.test_m5_observation_history_reader import layer_order_fixture, method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 
@@ -27,7 +27,7 @@ class QuoteTests(unittest.TestCase):
 
     def test_price_cache_and_repair(self):
         path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
-        body = csharp_class(path, 'DrawBidAsk').replace("DrawLayerOrder::invalidate();", "").replace('::', '.').replace('&from', 'from')
+        body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
         body = body.replace('BidAskDrawTiming *', 'BidAskDrawTiming ').replace('NULL', 'null')
         timing = csharp_class(path.with_name('BidAskDrawTiming.mqh'), 'BidAskDrawTiming')
         timing = re.sub(r'^    (ulong|int) (\w+);', r'    public \1 \2;', timing, flags=re.M)
@@ -99,6 +99,7 @@ public class Fixture : DrawBidAsk {
   var market=new MarketContext();
   var detail=new BidAskDrawTiming();detail.begin();
   draw(market,300,"font",detail);
+  Check(DrawLayerOrder.take(),"initial order");
   Check(detail.tickUs==1 && detail.findUs==6 && detail.createUs==6 && detail.textUs==3 &&
         detail.setUs==6 && detail.total()>0,"initial timings");
   detail.keepPeak();detail.begin();
@@ -109,9 +110,11 @@ public class Fixture : DrawBidAsk {
   Check(detail.takeLog()=="1,3,6,6,6,6,6,0,0" && detail.takeLog()=="","retain peak once");
   ulong before=micros;draw(market,300,"font");Check(micros==before,"disabled timing");
   Check(findCalls==6 && writes==0 && formats==3,"unchanged");
+  Check(!DrawLayerOrder.take(),"stable order");
   labels.Remove(quotePrefix+"Bid");now=10999;draw(market,300,"font");
   Check(findCalls==6,"no early periodic check");
   now=11000;draw(market,300,"font");
+  Check(DrawLayerOrder.take(),"bid repair restores order");
   Check(labels[quotePrefix+"Bid"]=="100.00" && findCalls==7,"periodic repair");
   for(int i=0;i<5;i++){now+=1000;draw(market,300,"font");}
   Check(findCalls==12,"accelerated sweep after missing label");
@@ -176,7 +179,7 @@ public class Fixture : DrawBidAsk {
   return "PASS";
  }
 }"""
-        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+        self.assertIn("PASS", run_csharp(fixture + layer_order_fixture(), "(New-Object Fixture).Run()"))
 
 
 if __name__ == "__main__":

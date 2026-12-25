@@ -472,6 +472,15 @@ def resolve_audit_settings(source):
     return re.sub(r"\bdrawAudit\w+\b", lambda item: values[item[0]], source)
 
 
+def layer_order_fixture():
+    """Run the production layer invalidation and consumption in the drawing fixtures."""
+    order = (ROOT / "Include/Mstng/Draw/Cache/DrawLayerOrder.mqh").read_text(encoding="utf-8-sig")
+    pending = re.search(r"bool DrawLayerOrder::pending = (true|false);", order)[1]
+    return ("public static class DrawLayerOrder {static bool pending=" + pending + ";"
+            + "public static void invalidate(){" + method(order, "invalidate") + "}"
+            + "public static bool take(){" + method(order, "take") + "}}")
+
+
 def registry_fixture(base="MqlApi"):
     """Keep ownership/generation branches and adapt only dynamic MQL arrays."""
     source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")

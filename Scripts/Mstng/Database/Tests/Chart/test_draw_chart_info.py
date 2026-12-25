@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.test_m5_observation_history_reader import layer_order_fixture, ROOT, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
 
 
@@ -24,11 +24,12 @@ def production(name):
     body = body.replace("ulong &fromLast", "ref ulong fromLast")
     body = body.replace("periodic, this.lastLabelCheckTicks[", "periodic, ref this.lastLabelCheckTicks[")
     if name == "DrawProcessingTime":
+        body = body.replace("DrawAuditBudget::find(0, fromName, fromPeriodic)", "ObjectFind(0, fromName)")
         body = body.replace("DrawWorkload::recordTimerLabelSkip();", "skipped++;")
         body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
         body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
     body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
-    body = body.replace("&from", "from").replace("DrawLayerOrder::invalidate();", "").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
+    body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
     body = re.sub(r"int (\w+)\[4\] =", r"int[] \1 =", body)
     body = body.replace("SymbolNameInfoAll symbolNameInfoAll;", "var symbolNameInfoAll=new SymbolNameInfoAll();")
@@ -140,7 +141,7 @@ public class Fixture:Api {
   return "PASS";
  }
 }"""
-    return run_csharp(fixture, "(New-Object Fixture).Run()")
+    return run_csharp(fixture + layer_order_fixture(), "(New-Object Fixture).Run()")
 
 
 class ChartInfoTests(unittest.TestCase):
@@ -212,6 +213,7 @@ class ChartInfoTests(unittest.TestCase):
   var panel=new DrawProcessingTime();var stats=new ProcessingTimeStats();
   string name="fixed-ZigZagElliotProcessingTime";
   Check(panel.initialize(200,"font") && finds==2 && clockReads==1,"shared clock");
+  Check(DrawLayerOrder.take(),"initial timing order");
   writes=0;clockReads=0;stats.value=9;
   panel.beginUpdateBatch();panel.updateRow(processingGmma,stats);panel.updateRow(processingAnalysis,stats);
   Check(writes==0 && clockReads==0,"batch");
@@ -221,8 +223,10 @@ class ChartInfoTests(unittest.TestCase):
   Check(tip==tips[name+1] && tip.Contains("GMMA 9.0") && labels[name+1].Contains("9.0"),"new values");
   writes=0;now=5999;panel.endUpdateBatch();Check(writes==0 && finds==2,"no change");
   now=6000;panel.endUpdateBatch();Check(finds==2 && skipped>=2,"stable labels skip five-second audit");
+  Check(!DrawLayerOrder.take(),"values keep order");
   labels.Remove(name+0);now=16000;panel.endUpdateBatch();
   Check(finds==3 && tips[name+0]==tip && labels.ContainsKey(name+0),"header repaired");
+  Check(DrawLayerOrder.take(),"timing repair restores order");
   now=17000;panel.endUpdateBatch();Check(finds==4,"row audit follows header");
   labels.Remove(name+1);panel.noticeDeletion(name+1);now=17001;panel.endUpdateBatch();
   Check(finds==5 && labels.ContainsKey(name+1),"deleted row restored before next audit");

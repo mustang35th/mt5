@@ -98,37 +98,14 @@ public:
         int targetCount = 0;
         if (ratesReady) {
             targetCount = M5ObservationMarkerTarget::countTargets(fromPeriod, recordCount, fromHours);
-            bool sameRecords = this.markerPriceCache.canReusePositions() && !this.markerPriceCache.hasAdvanced()
-                && !this.markerPriceCache.hasRefreshed();
-            if (sameRecords) {
-                for (int i = 0; i < targetCount; i++) {
-                    int index = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
-                    datetime time = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
-                    if (time <= 0 || this.markerPositionCache.getBarTime(index) != time) {
-                        sameRecords = false;
-                        break;
-                    }
-                }
-            }
-
-            this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, recordCount,
-                this.markerPriceCache.canReusePositions(), this.markerPriceCache.hasAdvanced(), sameRecords,
-                this.markerPriceCache.hasRefreshed());
+            this.preparePositionCache(fromRecords, fromPeriod, fromHours, targetCount, fromWidth, fromHeight);
         } else {
             this.markerPositionCache.clear();
         }
         M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
 
         if (ratesReady) {
-            // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
-            for (int i = 0; i < targetCount; i++) {
-                int markerIndex = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
-                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
-                    fromWidth, fromHeight, fromPeriod, fromTiming);
-                if (!positioned && fromTiming != NULL) {
-                    fromTiming.countMarker(false);
-                }
-            }
+            this.collectMarkerPositions(fromRecords, fromPeriod, fromTiming, fromWidth, fromHeight, fromHours, targetCount);
         }
     }
 
@@ -154,6 +131,71 @@ private:
         }
 
         return ChartSymbol(this.chartId);
+    }
+
+    /**
+     * 同じ観測添字で座標を参照できるか、対象足の時刻を照合する。
+     */
+    bool matchesMarkerRecords(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+            H1ObservationRepresentativeCache &fromHours, const int fromCount) {
+        for (int i = 0; i < fromCount; i++) {
+            int index = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
+            datetime time = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
+            if (time <= 0 || this.markerPositionCache.getBarTime(index) != time) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 価格の再取得や新規足の検証を、同じ観測添字による直接参照より優先する。
+     */
+    ENUM_MARKER_POSITION_MODE positionMode(const M5ObservationHistoryRecord &fromRecords[],
+            const ENUM_TIMEFRAMES fromPeriod, H1ObservationRepresentativeCache &fromHours, const int fromCount) {
+        if (!this.markerPriceCache.canReusePositions()) {
+            return markerPositionRebuild;
+        }
+
+        if (this.markerPriceCache.hasAdvanced()) {
+            return markerPositionAdvanced;
+        }
+
+        if (this.markerPriceCache.hasRefreshed()) {
+            return markerPositionRefreshed;
+        }
+
+        if (this.matchesMarkerRecords(fromRecords, fromPeriod, fromHours, fromCount)) {
+            return markerPositionDirect;
+        }
+
+        return markerPositionOverlap;
+    }
+
+    /**
+     * H1代表一覧の件数にかかわらず元の記録添字で座標を保持する。
+     */
+    void preparePositionCache(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+            H1ObservationRepresentativeCache &fromHours, const int fromCount, const int fromWidth, const int fromHeight) {
+        ENUM_MARKER_POSITION_MODE mode = this.positionMode(fromRecords, fromPeriod, fromHours, fromCount);
+        this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, ArraySize(fromRecords), mode);
+    }
+
+    /**
+     * M5の全対象またはH1の代表だけを配置し、表示対象外の件数も記録する。
+     */
+    void collectMarkerPositions(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+            M5ObservationDrawTiming *fromTiming, const int fromWidth, const int fromHeight,
+            H1ObservationRepresentativeCache &fromHours, const int fromCount) {
+        for (int i = 0; i < fromCount; i++) {
+            int markerIndex = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
+            bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
+                fromWidth, fromHeight, fromPeriod, fromTiming);
+            if (!positioned && fromTiming != NULL) {
+                fromTiming.countMarker(false);
+            }
+        }
     }
 
     /**

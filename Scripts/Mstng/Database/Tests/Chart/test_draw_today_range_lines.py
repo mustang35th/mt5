@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.test_m5_observation_history_reader import layer_order_fixture, ROOT, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
 
 
@@ -27,7 +27,7 @@ class TodayRangeTests(unittest.TestCase):
         self.assertNotRegex(source, r"\b(iHigh|iLow|CopyRates|ChartRedraw)\(")
 
     def test_chart_updates(self):
-        code = csharp_class(FILE, "DrawTodayRangeLines").replace("DrawLayerOrder::invalidate();", "").replace("::", ".").replace("&from", "from")
+        code = csharp_class(FILE, "DrawTodayRangeLines").replace("::", ".").replace("&from", "from")
         code = re.sub(r"\b(datetime|ENUM_TIMEFRAMES|ENUM_ANCHOR_POINT|color)\b", "int", code)
         code = re.sub(r"TodayRangeLineState (high|low);", r"TodayRangeLineState \1=new TodayRangeLineState();", code)
         source = FILE.read_text(encoding="utf-8-sig")
@@ -93,7 +93,9 @@ public class Test : Api {
   objects["fixed-ZigZagElliotInfoHigh"]=new Item();
   int time=day+901;
   Action render=()=>view.draw(market,rate,time);
+  Check(DrawLayerOrder.take() && !DrawLayerOrder.take(),"initial restore once");
   render();
+  Check(DrawLayerOrder.take() && !DrawLayerOrder.take(),"day lines restore once");
   Check(creates==4 && objects.Count==5 && objects[h].kind==OBJ_TREND && objects[l].kind==OBJ_TREND,"objects");
   Check(objects[h].start==day && objects[h].end>day && objects[h].price==objects[h].other,"horizontal");
   Check(objects[h].props[OBJPROP_COLOR]==clrLightSkyBlue && objects[l].props[OBJPROP_COLOR]==clrLightPink,"colors");
@@ -113,8 +115,11 @@ public class Test : Api {
   time+=300;render();Check(reads==2 && moves==5 && creates==4,"label only");
   day+=86400;time+=86400;render();
   Check(objects[h].start==day && objects[l].start==day && creates==4,"rollover with identical prices");
+  Check(!DrawLayerOrder.take(),"no restore on price changes");
   fail=true;rate.low-=0.1;render();fail=false;render();Check(objects[l].price==rate.low,"retry");
+  Check(DrawLayerOrder.take(),"retry restores order");
   objects.Remove(hl);now+=10000;render();Check(objects.ContainsKey(hl),"repair");
+  Check(DrawLayerOrder.take(),"repair restores order");
   time=day-1;render();Check(objects.Count==1,"stale snapshot");
   time=day;render();rate.high=0;render();Check(objects.Count==1,"invalid quote");
   rate.high=1.07500;rate.low=1.07000;rate.bid=1.07125;market.pip=0.0001;
@@ -129,7 +134,7 @@ public class Test : Api {
  }
 }
 """
-        self.assertIn("OK", run_csharp(fixture + code, "[Test]::Run()"))
+        self.assertIn("OK", run_csharp(fixture + code + layer_order_fixture(), "[Test]::Run()"))
 
 
 if __name__ == "__main__":

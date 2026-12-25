@@ -119,20 +119,15 @@ public:
             return true;
         }
 
-        bool newHiddenObject = this.hidden && index == count;
         bool periodic = this.stablePanel && this.cacheProperties && this.properties[index].existenceReady;
-        if (periodic && !this.auditBudget.allow(currentTick)) {
+        if (this.shouldDeferAudit(periodic, currentTick)) {
             this.currentIndex = index;
 
             return true;
         }
 
-        bool newMarker = this.newMarkerPass && index == count;
-        if (newMarker) {
-            DrawWorkload::recordMarkerFindSkip();
-        }
-
-        if (!this.checkExistingObject(index, newHiddenObject || newMarker, periodic)
+        bool skipLookup = this.canSkipLookup(index == count);
+        if (!this.checkExistingObject(index, skipLookup, periodic)
                 && !this.createObject(index, fromType)) {
             return false;
         }
@@ -448,6 +443,30 @@ private:
 
         return fromManagedCheck || this.auditPrepared
             || this.audit.isFresh(fromIndex, fromTick, this.properties[fromIndex].lastExistenceCheckTick, delay);
+    }
+
+    /**
+     * 安定表示中の定期確認だけを予算に応じて延期する。
+     */
+    bool shouldDeferAudit(const bool fromPeriodic, const ulong fromCurrentTick) {
+        return fromPeriodic && !this.auditBudget.allow(fromCurrentTick);
+    }
+
+    /**
+     * 初回の専用マーカーと非表示の次世代だけ同期検索を省略する。
+     */
+    bool canSkipLookup(const bool fromNewName) {
+        if (!fromNewName) {
+            return false;
+        }
+
+        if (this.newMarkerPass) {
+            DrawWorkload::recordMarkerFindSkip();
+
+            return true;
+        }
+
+        return this.hidden;
     }
 
     /**

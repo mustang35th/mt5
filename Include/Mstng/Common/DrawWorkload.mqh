@@ -54,169 +54,6 @@ public:
     static bool isActive() { return active; }
 
     /**
-     * 表示データとレイアウトの準備時間だけを計測する。
-     */
-    static void recordPanelBuild(const ulong fromStart) {
-        if (active) {
-            totals.panelDraw++;
-            totals.panelBuildUs += GetMicrosecondCount() - fromStart;
-        }
-    }
-
-    /**
-     * パネルの最前面復元要求数。
-     */
-    static void recordPanelFront() {
-        if (active) {
-            totals.panelFront++;
-        }
-    }
-
-    /**
-     * 現行パネルの削除通知数。
-     */
-    static void recordPanelDeleted() {
-        if (active) {
-            totals.panelDeleted++;
-        }
-    }
-
-    /**
-     * パネルの世代作成または描画完了の失敗数。
-     */
-    static void recordPanelFail() {
-        if (active) {
-            totals.panelFail++;
-        }
-    }
-
-    /**
-     * 表示範囲が同じだったチャート変更通知の処理数。
-     */
-    static void recordViewSame() {
-        if (active) {
-            totals.viewSame++;
-        }
-    }
-
-    /**
-     * 表示範囲が変化したチャート変更通知の処理数。
-     */
-    static void recordViewMoved() {
-        if (active) {
-            totals.viewMoved++;
-        }
-    }
-
-    /**
-     * 新しい保存マーカー世代で省略した存在確認数を記録する。
-     */
-    static void recordMarkerFindSkip() {
-        if (active) {
-            totals.markerFindSkip++;
-        }
-    }
-
-    /**
-     * 定期再取得の照合後に再利用したマーカー座標数を記録する。
-     */
-    static void recordMarkerProjectionSkip() {
-        if (active) {
-            totals.markerProjectionSkip++;
-        }
-    }
-
-    /**
-     * 重なり順が変わらず省略したパネル前面復元数を記録する。
-     */
-    static void recordPanelFrontSkip() {
-        if (active) {
-            totals.panelFrontSkip++;
-        }
-    }
-
-    /**
-     * パネルの世代切替成功数を記録する。
-     */
-    static void recordPanelReplace() {
-        if (active) {
-            totals.panelReplace++;
-        }
-    }
-
-    /**
-     * 既存の配置を維持した分析後のマーカー復元数を記録する。
-     */
-    static void recordMarkerRestoreSkip() {
-        if (active) {
-            totals.markerRestoreSkip++;
-        }
-    }
-
-    /**
-     * 確認周期内のため省略した処理時間ラベル確認数を記録する。
-     */
-    static void recordTimerLabelSkip() {
-        if (active) {
-            totals.timerLabelSkip++;
-        }
-    }
-
-    /**
-     * 時刻の範囲から完全に画面外と判定した波動点数を記録する。
-     */
-    static void recordWaveTimeSkip() {
-        if (active) {
-            totals.waveTimeSkip++;
-        }
-    }
-
-    /**
-     * 同一表示の描画省略回数を集計する。
-     */
-    static void recordPanelSkip() {
-        if (active) {
-            totals.panelSkip++;
-        }
-    }
-
-    /**
-     * 波動パネルの押下状態の書込回数を集計する。
-     */
-    static void recordButtonWrites() {
-        if (active) {
-            totals.buttonWrites++;
-        }
-    }
-
-    /**
-     * 同じ描画区間内でのマーカー表示範囲の再利用回数を集計する。
-     */
-    static void recordMarkerViewReuse() {
-        if (active) {
-            totals.markerViewReuse++;
-        }
-    }
-
-    /**
-     * 前回の座標配列のコピー省略回数を集計する。
-     */
-    static void recordMarkerCopySkip() {
-        if (active) {
-            totals.markerCopySkip++;
-        }
-    }
-
-    /**
-     * 時間上限で延期した存在確認の回数を集計する。
-     */
-    static void recordAuditDeferred() {
-        if (active) {
-            totals.auditDeferred++;
-        }
-    }
-
-    /**
      * マーカー読込時の取得行数とSQL時間を蓄積する。
      */
     static void recordQuery(const int fromRows, const ulong fromSqlUs, const bool fromVersionChanged,
@@ -255,6 +92,79 @@ public:
     }
 
     /**
+     * 表示範囲が同じだったチャート変更通知の処理数。
+     */
+    static void recordViewSame() {
+        increment(totals.viewSame);
+    }
+
+    /**
+     * 表示範囲が変化したチャート変更通知の処理数。
+     */
+    static void recordViewMoved() {
+        increment(totals.viewMoved);
+    }
+
+    /**
+     * 表示データとレイアウトの準備時間だけを計測する。
+     */
+    static void recordPanelBuild(const ulong fromStart) {
+        if (active) {
+            totals.panelDraw++;
+            totals.panelBuildUs += GetMicrosecondCount() - fromStart;
+        }
+    }
+
+    /**
+     * 同一表示の描画省略回数を集計する。
+     */
+    static void recordPanelSkip() {
+        increment(totals.panelSkip);
+    }
+
+    /**
+     * パネルの最前面復元要求数。
+     */
+    static void recordPanelFront() {
+        increment(totals.panelFront);
+    }
+
+    /**
+     * 重なり順が変わらず省略したパネル前面復元数を記録する。
+     */
+    static void recordPanelFrontSkip() {
+        increment(totals.panelFrontSkip);
+    }
+
+    /**
+     * パネルの世代切替成功数を記録する。
+     */
+    static void recordPanelReplace() {
+        increment(totals.panelReplace);
+    }
+
+    /**
+     * 現行パネルの削除通知数。
+     */
+    static void recordPanelDeleted() {
+        increment(totals.panelDeleted);
+    }
+
+    /**
+     * パネルの世代作成または描画完了の失敗数。
+     */
+    static void recordPanelFail() {
+        increment(totals.panelFail);
+    }
+
+    /**
+     * 波動パネルの押下状態の書込回数を集計する。
+     */
+    static void recordButtonWrites() {
+        increment(totals.buttonWrites);
+    }
+
+    /**
      * 前回マーカーの座標を利用できなかった理由を記録する。
      */
     static void recordMarker(const bool fromSeries, const bool fromShape, const bool fromShift) {
@@ -275,9 +185,63 @@ public:
      * 新規足で前回の座標を引き継いだことを記録する。
      */
     static void recordAdvance() {
-        if (active) {
-            totals.markerAdvance++;
-        }
+        increment(totals.markerAdvance);
+    }
+
+    /**
+     * 同じ描画区間内でのマーカー表示範囲の再利用回数を集計する。
+     */
+    static void recordMarkerViewReuse() {
+        increment(totals.markerViewReuse);
+    }
+
+    /**
+     * 前回の座標配列のコピー省略回数を集計する。
+     */
+    static void recordMarkerCopySkip() {
+        increment(totals.markerCopySkip);
+    }
+
+    /**
+     * 新しい保存マーカー世代で省略した存在確認数を記録する。
+     */
+    static void recordMarkerFindSkip() {
+        increment(totals.markerFindSkip);
+    }
+
+    /**
+     * 定期再取得の照合後に再利用したマーカー座標数を記録する。
+     */
+    static void recordMarkerProjectionSkip() {
+        increment(totals.markerProjectionSkip);
+    }
+
+    /**
+     * 既存の配置を維持した分析後のマーカー復元数を記録する。
+     */
+    static void recordMarkerRestoreSkip() {
+        increment(totals.markerRestoreSkip);
+    }
+
+    /**
+     * 時間上限で延期した存在確認の回数を集計する。
+     */
+    static void recordAuditDeferred() {
+        increment(totals.auditDeferred);
+    }
+
+    /**
+     * 確認周期内のため省略した処理時間ラベル確認数を記録する。
+     */
+    static void recordTimerLabelSkip() {
+        increment(totals.timerLabelSkip);
+    }
+
+    /**
+     * 時刻の範囲から完全に画面外と判定した波動点数を記録する。
+     */
+    static void recordWaveTimeSkip() {
+        increment(totals.waveTimeSkip);
     }
 
     /**
@@ -295,6 +259,15 @@ public:
     }
 
 private:
+    /**
+     * 有効な診断区間だけ単一の件数を加算する。
+     */
+    static void increment(ulong &fromCounter) {
+        if (active) {
+            fromCounter++;
+        }
+    }
+
     /** 計測有効時のみ集計する。 */
     static bool active;
 

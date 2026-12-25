@@ -37,6 +37,7 @@ def viewport_fixture():
     body = adapt(body).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ").replace("WaveDrawTiming *", "WaveDrawTiming ")
     body = body.replace("DrawWorkload.recordWaveTimeSkip();", "timeSkips++;").replace("public:", "public int timeSkips;")
     body = body.replace("struct ElliotWaveLabelAnchor", "public class ElliotWaveLabelAnchor")
+    body = body.replace("datetime time;", "public datetime time;").replace("int positionX;", "public int positionX;")
     body = body.replace("int pointX;", "public int pointX;").replace("bool positioned;", "public bool positioned;")
     body = body.replace("TextGetSize(fromText, textWidth, textHeight)", "Fixture.Measure(out textWidth, out textHeight)")
     body = body.replace("class ElliotWaveLabelViewport {", "class ElliotWaveLabelViewport : MqlApi {")

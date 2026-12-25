@@ -19,9 +19,11 @@ class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         source = marker_layout_source().replace("ENUM_TIMEFRAMES markerPeriod() const", "int markerPeriod()")
         source = source.replace("string markerSymbol() const", "string markerSymbol()")
+        source = source.replace("ENUM_MARKER_POSITION_MODE", "int")
         methods = extracted_methods(source, (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
+            "matchesMarkerRecords", "positionMode", "preparePositionCache", "collectMarkerPositions",
             "checkMarkerObjects", "canKeepMarkers", "clear",
             "targetIndex", "targetTime", "countTargets", "markerPeriod", "markerSymbol", "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))

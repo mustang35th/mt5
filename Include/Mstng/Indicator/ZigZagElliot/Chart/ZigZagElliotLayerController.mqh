@@ -7,12 +7,15 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_LAYER_CONTROLLER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LAYER_CONTROLLER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * チャート変更時と波動描画後の表示順序を管理する。
@@ -59,6 +62,43 @@ public:
         redrawFixedLayers(fromAlerts, fromStrength, fromPanel);
 
         return true;
+    }
+
+    /**
+     * 分析後に前面を保てる場合は保存マーカーだけを照合する。
+     * @return マーカーの復元を次の一括更新に予約するときだけtrue。
+     */
+    static bool restoreAfterAnalysis(CurrencyStrengthPairRankController *fromStrength,
+            M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel, const bool fromBatchMarkers) {
+        bool restore = DrawLayerOrder::take();
+        if (!restore && fromPanel != NULL && fromPanel.canKeepFront() && !Util::isStrategyTester()) {
+            DrawWorkload::recordPanelFrontSkip();
+            if (fromObservations == NULL) {
+                return false;
+            }
+
+            if (fromObservations.canKeepAfterAnalysis()) {
+                DrawWorkload::recordMarkerRestoreSkip();
+
+                return false;
+            }
+
+            if (!fromBatchMarkers) {
+                restorePanelOrder(NULL, fromObservations, NULL);
+            }
+
+            return fromBatchMarkers;
+        }
+
+        if (fromBatchMarkers && fromObservations != NULL) {
+            restorePanelOrder(fromStrength, NULL, fromPanel);
+
+            return true;
+        }
+
+        restorePanelOrder(fromStrength, fromObservations, fromPanel);
+
+        return false;
     }
 
     /**

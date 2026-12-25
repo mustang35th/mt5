@@ -31,7 +31,7 @@ def position_cache_fixture(markers=False):
     methods = extracted_methods(source, ("invalidateView", "getShape",
                                         "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     if markers:
-        extra = extracted_methods(source, ("getMarker", "prepareMarkers"))
+        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers"))
         extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
         extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY)", "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY)")
         extra = extra.replace("DrawWorkload.recordMarkerProjectionSkip();", "refreshHits++;")
@@ -132,23 +132,32 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "hasAdvanced", "hasRefreshed", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
+    methods = extracted_methods(source, ("clear", "prepare", "loadSeriesState", "reuseCurrentRates", "capturePreviousTimes",
+                                         "matchesPreviousTimes", "reloadRates", "isSeriesReused", "hasAdvanced", "hasRefreshed", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     series = DRAWER.with_name("MarkerSeriesState.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (\w+);", series, re.M)
-    declarations += "\nMarkerSeriesState series;\nstruct MarkerSeriesState {\n"
+    declarations += "\nMarkerSeriesState series;\npublic struct MarkerSeriesState {\n"
     declarations += "\n".join(f"public {types.get(kind, kind)} {name};" for kind, name in fields)
     declarations += "\npublic int compare(MarkerSeriesState fromPrevious,int fromCachedCount){" + method(series.replace("ENUM_MARKER_SERIES_CHANGE", "int"), "compare") + "} }\n"
     categories = re.search(r"enum ENUM_MARKER_SERIES_CHANGE \{([^}]+)", series)[1].split(",")
     declarations += "\n".join(f"const int {name.strip()}={i};" for i, name in enumerate(categories))
-    methods = methods.replace("long priorTimes[];", "long[] priorTimes=null;").replace("datetime priorTimes[];", "long[] priorTimes=null;")
-    methods = methods.replace("ArrayResize(priorTimes, priorCount)", "(priorTimes=new long[priorCount]).Length")
+    methods = methods.replace("long priorTimes[];", "long[] priorTimes=null;")
+    methods = methods.replace("capturePreviousTimes(long[]", "capturePreviousTimes(ref long[]")
+    methods = methods.replace("capturePreviousTimes(priorTimes)", "capturePreviousTimes(ref priorTimes)")
+    methods = methods.replace("ArrayResize(fromTimes, count)", "(fromTimes=new long[count]).Length")
+    methods = methods.replace("MarkerSeriesState current;", "var current=new MarkerSeriesState();")
+    methods = methods.replace("loadSeriesState(MarkerSeriesState", "loadSeriesState(ref MarkerSeriesState")
+    methods = methods.replace("loadSeriesState(current,", "loadSeriesState(ref current,")
+    methods = methods.replace("fromCurrent.endTime, this.markerRates)", "fromCurrent.endTime, ref this.markerRates)")
     methods = methods.replace("ZeroMemory(this.series)", "this.series=new MarkerSeriesState()")
     methods = methods.replace("ENUM_MARKER_SERIES_CHANGE", "int")
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
-    methods = methods.replace("fromEndTime, this.markerRates)", "fromEndTime, ref this.markerRates)")
-    return position_cache_fixture(True) + r'''
+    positions = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
+    modes = re.search(r"enum ENUM_MARKER_POSITION_MODE \{([^}]+)", positions)[1].split(",")
+    constants = "\n".join(f"const int {name.strip()}={i};" for i, name in enumerate(modes))
+    return constants + position_cache_fixture(True) + r'''
  MarkerPriceCache markerPriceCache;
  public Fixture(){markerPositionCache.owner=this;markerPriceCache=new MarkerPriceCache(this);}
  public class MarkerPriceCache {

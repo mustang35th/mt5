@@ -9,7 +9,7 @@ if not __package__:
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_elliot_panel import API, syntax
-from Common.test_m5_observation_history_reader import ROOT, method, registry_fixture, resolve_audit_settings, run_csharp
+from Common.test_m5_observation_history_reader import layer_order_fixture, ROOT, method, registry_fixture, resolve_audit_settings, run_csharp
 
 
 DRAW = ROOT / 'Include/Mstng/Draw'
@@ -61,7 +61,7 @@ def alert_names_fixture():
 def fixture():
     markers = (DRAW / 'Alert/DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
     overrides = (DRAW / 'Alert/AlertTooltipOverrideManager.mqh').read_text(encoding='utf-8-sig')
-    lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig').replace("DrawLayerOrder::invalidate();", "")
+    lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
     api = API.replace('public class MqlApi {', r'''
 public class AlertDisplayTiming {public static void mark(AlertDisplayTiming timing,int phase){}}
 public class MqlApi {
@@ -103,7 +103,7 @@ public class MqlApi {
  public static void ArrayInitialize(bool[] values,bool value){for(int i=0;i<values.Length;i++)values[i]=value;}
 ''')
     api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'if(name.StartsWith("Live"))liveFinds++;if(name.StartsWith("Fixed-EntryLine"))entryFinds++;return Objects.ContainsKey(name) ? 0 : -1;')
-    result = 'using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'+api+registry_fixture()+alert_names_fixture()+r'''
+    result = 'using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'+api+layer_order_fixture()+registry_fixture()+alert_names_fixture()+r'''
 public class Constant {public const string PREFIX_FIXED="Fixed-";}
 public class MarketContext {
  public string symbolName,timeFrameLabel;public int timeFrame;
@@ -399,7 +399,9 @@ public class Fixture {
  var context=new MarketContext("USDJPY",5);
  drawer.draw(new[]{first,second},"",1000,true,true);
  Check(ObjectGetString(0,"Saved-EntryLine-5BUY100",OBJPROP_TOOLTIP).Contains("101 SRV"),"first duplicate entry timestamp wins");
+ DrawLayerOrder.take();
  DrawZigZagElliotEntryLines.draw(context,100,101,110,true);
+ Check(DrawLayerOrder.take(),"entry creation restores order");
  drawer.removeLiveEntryDuplicates(5,100);
  Check(!Objects.ContainsKey("Saved-EntryLine-5BUY100") && Objects.ContainsKey("Fixed-EntryLineMTF3in35BUY100"),"late live entry wins");
  drawer.draw(new[]{first},"",1000,true,true);

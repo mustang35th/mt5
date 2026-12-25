@@ -57,87 +57,24 @@ public:
         }
 
         MarkerSeriesState current;
-        current.symbol = fromSymbol;
-        current.period = fromPeriod;
-        current.startTime = fromStartTime;
-        current.endTime = fromEndTime;
-        current.lastBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_LASTBAR_DATE);
-        current.firstBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_FIRSTDATE);
-        current.count = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_BARS_COUNT);
-        if (SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_SYNCHRONIZED) == 0) {
-            current.count = 0;
-        }
-
-        current.tick = GetTickCount64();
+        this.loadSeriesState(current, fromSymbol, fromPeriod, fromStartTime, fromEndTime);
         ENUM_MARKER_SERIES_CHANGE change = current.compare(this.series, this.markerRateCount);
         if (change == markerSeriesSame) {
-            datetime lastBar = current.lastBar;
-            if (lastBar >= fromStartTime && lastBar <= fromEndTime) {
-                int rateIndex = this.findMarkerRateIndex(lastBar);
-                if (rateIndex >= 0) {
-                    MqlRates latestRate[1];
-                    if (CopyRates(fromSymbol, fromPeriod, lastBar, 1, latestRate) != 1
-                            || latestRate[0].time != lastBar) {
-                        this.markerRateCount = 0;
-
-                        return false;
-                    }
-
-                    if (fromCheckOnly) {
-                        return this.markerRates[rateIndex].low == latestRate[0].low;
-                    }
-
-                    this.markerRates[rateIndex] = latestRate[0];
-                    this.markerRatesReused = true;
-
-                    return true;
-                }
-                // 前回取得時に最新足が不足していた場合は、範囲全体を取り直す。
-            } else {
+            if (current.lastBar < fromStartTime || current.lastBar > fromEndTime) {
                 this.markerRatesReused = true;
 
                 return true;
             }
-        }
 
-        if (fromCheckOnly) {
-            return false;
-        }
-
-        // 期限切れだけの場合も価格は全件読み直す。時刻列が変わった場合は座標を引き継がない。
-        datetime priorTimes[];
-        int priorCount = this.markerRateCount;
-        bool verify = change == markerSeriesExpired && priorCount >= 3
-            && ArrayResize(priorTimes, priorCount) == priorCount;
-        if (verify) {
-            for (int i = 0; i < priorCount; i++) {
-                priorTimes[i] = this.markerRates[i].time;
+            int index = this.findMarkerRateIndex(current.lastBar);
+            if (index >= 0) {
+                return this.reuseCurrentRates(current, index, fromCheckOnly);
             }
+
+            // 最新足の不足時は確認だけで成功とせず、通常更新で範囲全体を取り直す。
         }
 
-        this.markerRateCount = 0;
-        int copied = CopyRates(fromSymbol, fromPeriod, fromStartTime, fromEndTime, this.markerRates);
-        if (copied <= 0 || copied > ArraySize(this.markerRates)) {
-            return false;
-        }
-
-        this.markerRateRefreshed = verify && copied == priorCount;
-        if (this.markerRateRefreshed) {
-            for (int i = 0; i < copied; i++) {
-                if (priorTimes[i] != this.markerRates[i].time) {
-                    this.markerRateRefreshed = false;
-                    break;
-                }
-            }
-        }
-
-        this.markerRateAdvanced = change == markerSeriesAdvanced
-            && iTime(fromSymbol, fromPeriod, 1) == this.series.lastBar;
-        this.markerRateOverlap = change == markerSeriesOverlap;
-        this.markerRateCount = copied;
-        this.series = current;
-
-        return true;
+        return !fromCheckOnly && this.reloadRates(current, change);
     }
 
     /**
@@ -208,6 +145,104 @@ private:
 
     /** 最後に価格を全件取得したときの系列。 */
     MarkerSeriesState series;
+
+    /**
+     * 時刻列と同期状態を取得する。未同期の系列は再利用対象にしない。
+     */
+    void loadSeriesState(MarkerSeriesState &fromCurrent, const string fromSymbol,
+            const ENUM_TIMEFRAMES fromPeriod, const datetime fromStartTime, const datetime fromEndTime) {
+        fromCurrent.symbol = fromSymbol;
+        fromCurrent.period = fromPeriod;
+        fromCurrent.startTime = fromStartTime;
+        fromCurrent.endTime = fromEndTime;
+        fromCurrent.lastBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_LASTBAR_DATE);
+        fromCurrent.firstBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_FIRSTDATE);
+        fromCurrent.count = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_BARS_COUNT);
+        if (SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_SYNCHRONIZED) == 0) {
+            fromCurrent.count = 0;
+        }
+
+        fromCurrent.tick = GetTickCount64();
+    }
+
+    /**
+     * 最新足だけ再取得する。確認時は安値を比較し、前回の価格を維持する。
+     */
+    bool reuseCurrentRates(const MarkerSeriesState &fromCurrent, const int fromIndex, const bool fromCheckOnly) {
+        MqlRates latestRate[1];
+        if (CopyRates(fromCurrent.symbol, fromCurrent.period, fromCurrent.lastBar, 1, latestRate) != 1
+                || latestRate[0].time != fromCurrent.lastBar) {
+            this.markerRateCount = 0;
+
+            return false;
+        }
+
+        if (fromCheckOnly) {
+            return this.markerRates[fromIndex].low == latestRate[0].low;
+        }
+
+        this.markerRates[fromIndex] = latestRate[0];
+        this.markerRatesReused = true;
+
+        return true;
+    }
+
+    /**
+     * 定期再取得時の座標照合用に前回の時刻列を保存する。
+     */
+    bool capturePreviousTimes(datetime &fromTimes[]) {
+        int count = this.markerRateCount;
+        if (count < 3 || ArrayResize(fromTimes, count) != count) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            fromTimes[i] = this.markerRates[i].time;
+        }
+
+        return true;
+    }
+
+    /**
+     * 本数と全バーの時刻が一致した場合だけ再検証を許可する。
+     */
+    bool matchesPreviousTimes(const datetime &fromTimes[], const int fromCount) {
+        if (ArraySize(fromTimes) != fromCount) {
+            return false;
+        }
+
+        for (int i = 0; i < fromCount; i++) {
+            if (fromTimes[i] != this.markerRates[i].time) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 指定範囲の価格を再取得し、成功した系列だけを保存する。
+     */
+    bool reloadRates(const MarkerSeriesState &fromCurrent, const ENUM_MARKER_SERIES_CHANGE fromChange) {
+        datetime priorTimes[];
+        bool verify = fromChange == markerSeriesExpired && this.capturePreviousTimes(priorTimes);
+
+        this.markerRateCount = 0;
+        int copied = CopyRates(fromCurrent.symbol, fromCurrent.period, fromCurrent.startTime,
+            fromCurrent.endTime, this.markerRates);
+        if (copied <= 0 || copied > ArraySize(this.markerRates)) {
+            return false;
+        }
+
+        this.markerRateRefreshed = verify && this.matchesPreviousTimes(priorTimes, copied);
+        this.markerRateAdvanced = fromChange == markerSeriesAdvanced
+            && iTime(fromCurrent.symbol, fromCurrent.period, 1) == this.series.lastBar;
+        this.markerRateOverlap = fromChange == markerSeriesOverlap;
+        this.markerRateCount = copied;
+        this.series = fromCurrent;
+
+        return true;
+    }
 
     /**
      * 昇順の価格配列から完全一致する足を二分探索する。

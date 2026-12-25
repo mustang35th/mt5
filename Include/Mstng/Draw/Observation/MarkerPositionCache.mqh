@@ -12,6 +12,17 @@
 #include <Mstng\Draw\Observation\MarkerViewKeyCache.mqh>
 
 /**
+ * 価格履歴と観測記録から決める座標の再利用候補。表示条件の照合は別途行う。
+ */
+enum ENUM_MARKER_POSITION_MODE {
+    markerPositionRebuild,
+    markerPositionDirect,
+    markerPositionOverlap,
+    markerPositionAdvanced,
+    markerPositionRefreshed
+};
+
+/**
  * 同じ価格系列・表示条件で描画する保存マーカーの座標を観測添字ごとに保持する。
  * 観測の差し替えと未確定足の安値更新は各点の参照時に判定する。
  */
@@ -42,12 +53,11 @@ public:
      * 観測添字が同じなら座標配列を維持する。横移動・新規足・定期再取得では従来の3点照合を行う。
      */
     void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
-            const int fromCount, const bool fromSeriesReused, const bool fromAdvanced = false,
-            const bool fromSameRecords = false, const bool fromRefreshed = false) {
+            const int fromCount, const ENUM_MARKER_POSITION_MODE fromMode) {
         string oldKey = this.viewKey;
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
-        this.refreshed = fromRefreshed;
-        this.direct = fromSeriesReused && !fromRefreshed && !fromAdvanced && fromSameRecords
+        this.refreshed = fromMode == markerPositionRefreshed;
+        this.direct = fromMode == markerPositionDirect
             && key != "" && key == oldKey && ArraySize(this.points) == fromCount;
         if (this.direct) {
             this.preparePoints(key, fromCount, true);
@@ -58,10 +68,10 @@ public:
             return;
         }
 
-        this.scroll.capture(this.points, fromSeriesReused && oldKey != "");
+        this.scroll.capture(this.points, fromMode != markerPositionRebuild && oldKey != "");
         this.preparePoints(key, fromCount, false);
         this.scroll.validate(fromChartId, this.view.getShape(), this.viewKey != "",
-            fromRefreshed || this.viewKey != oldKey, fromAdvanced);
+            this.refreshed || this.viewKey != oldKey, fromMode == markerPositionAdvanced);
     }
 
     /**

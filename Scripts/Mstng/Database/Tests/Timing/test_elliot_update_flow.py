@@ -9,7 +9,7 @@ if not __package__:
 
 from Common.test_elliot_panel import chart_event_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
 from Common.elliot_controller_fixture import delegate, new_bar_methods
-from Common.test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
+from Common.test_m5_observation_history_reader import layer_order_fixture, ROOT, m5_bar_time_fixture, method, run_csharp
 
 
 def strength_batch_fixture():
@@ -538,10 +538,24 @@ public class Layers : Api {
 '''
         source += slow_operation_methods(executor)
         layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
-        order = (ROOT / 'Include/Mstng/Draw/Cache/DrawLayerOrder.mqh').read_text(encoding='utf-8-sig')
-        source += 'static class DrawLayerOrder {static bool pending=true;'
-        source += 'public static void invalidate(){' + syntax(method(order, 'invalidate')) + '}'
-        source += 'public static bool take(){' + syntax(method(order, 'take')) + '}}'
+        writer = (ROOT / 'Include/Mstng/Draw/Wave/DrawWaveObjectWriter.mqh').read_text(encoding='utf-8-sig')
+        create = syntax(method(writer, 'create')).replace('double levels[]', 'double[] levels').replace('string texts[]', 'string[] texts')
+        source += r'''
+ class DrawWaveObjectWriter {
+  const int OBJ_TEXT=1,OBJ_TREND=2,OBJ_EXPANSION=3,OBJPROP_BACK=4,OBJPROP_ANCHOR=5,ANCHOR_CENTER=6,
+   OBJPROP_RAY_RIGHT=7,OBJPROP_SELECTABLE=8,OBJPROP_SELECTED=9,OBJPROP_RAY_LEFT=10,OBJPROP_LEVELS=11,
+   OBJPROP_LEVELVALUE=12,OBJPROP_LEVELTEXT=13;
+  public int type=1;public string name="wave";
+  public long timeFrom=100,timeTo=200,timeThird=300;public double priceFrom=100,priceTo=101,priceThird=102;
+  static class DrawSyncTiming {public static bool command(bool ok){return ok;}}
+  static bool ObjectCreate(params object[] args){return true;}
+  static bool ObjectSetInteger(params object[] args){return true;}
+  static bool ObjectSetDouble(params object[] args){return true;}
+  static bool ObjectSetString(params object[] args){return true;}
+  static bool update(params object[] args){return true;}
+  public static bool create(DrawWaveObjectWriter fromValue){
+''' + create + '}}'
+        source += layer_order_fixture()
         source += saved_display_fixture(
             "bool hasAlerts()", "void updateAlerts(long fromBarTime,Chart fromChart,bool fromDefer=false)",
             "bool flushAlerts(ulong fromNow,bool fromBusy,Chart fromChart,Layer fromStrength,Layer fromPanel)",
@@ -552,6 +566,7 @@ public class Layers : Api {
                                 "var strengthBatch=new ZigZagElliotStrengthBatch(fromStrength, fromChart);")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
+        source += 'public static bool restoreAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchMarkers){' + syntax(method(layers, 'restoreAfterAnalysis')) + '}'
         source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel,bool fromKeptView=false){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),
                            ('redrawFixedLayers', 'Layer fromAlerts,Layer fromStrength,Layer fromPanel')):
@@ -588,10 +603,15 @@ public class Layers : Api {
   layers.timerMode=false;
   events.Clear();layers.elliotPanel.stable=true;layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,live,saved,flush","stable layers retain live update");
-  events.Clear();DrawLayerOrder.invalidate();layers.drawAnalysis();
+  events.Clear();Check(DrawWaveObjectWriter.create(new DrawWaveObjectWriter()),"wave creation");layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","created object restores all layers");
   events.Clear();layers.m5ObservationDisplayController.kept=false;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,markers,live,saved,flush","marker-only fallback");
+  events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();
+  Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,live,saved,flush","marker-only batch");
+  layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
+  Check(layers.markerRestorePending,"stable analysis does not cancel a pending batch");
+  layers.markerRestorePending=false;layers.m5ObservationDisplayController.kept=false;
   layers.elliotPanel.stable=false;
   events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
   Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",

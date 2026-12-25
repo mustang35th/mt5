@@ -37,6 +37,39 @@ struct DrawWorkloadCounters {
     /** 画面外の逆変換省略数。 */
     ulong outside;
 
+    /** 表示範囲が同じだったチャート変更通知の処理数。 */
+    ulong viewSame;
+
+    /** 表示範囲が変化したチャート変更通知の処理数。 */
+    ulong viewMoved;
+
+    /** パネル本体の描画試行回数。 */
+    ulong panelDraw;
+
+    /** 表示データ・注意・配置の組み立て時間（マイクロ秒）。 */
+    ulong panelBuildUs;
+
+    /** 同一表示の描画省略回数。 */
+    ulong panelSkip;
+
+    /** パネルの最前面復元要求数。 */
+    ulong panelFront;
+
+    /** 重なり順が変わらず省略したパネル前面復元数。 */
+    ulong panelFrontSkip;
+
+    /** パネルの世代切替成功数。 */
+    ulong panelReplace;
+
+    /** 現行パネルの削除通知数。 */
+    ulong panelDeleted;
+
+    /** パネルの世代作成または描画完了の失敗数。 */
+    ulong panelFail;
+
+    /** 波動パネルの押下状態の書込回数。 */
+    ulong buttonWrites;
+
     /** 系列または取得期間の不一致数。 */
     ulong markerSeries;
 
@@ -49,41 +82,11 @@ struct DrawWorkloadCounters {
     /** 新規足で座標を引き継いだ回数。 */
     ulong markerAdvance;
 
-    /** パネル本体の描画試行回数。 */
-    ulong panelDraw;
-
-    /** 同一表示の描画省略回数。 */
-    ulong panelSkip;
-
-    /** 表示データ・注意・配置の組み立て時間（マイクロ秒）。 */
-    ulong panelBuildUs;
-
-    /** 波動パネルの押下状態の書込回数。 */
-    ulong buttonWrites;
-
     /** 同じ描画区間内でのマーカー表示範囲の再利用回数。 */
     ulong markerViewReuse;
 
     /** 前回の座標配列のコピー省略回数。 */
     ulong markerCopySkip;
-
-    /** 時間上限で延期した存在確認の回数。 */
-    ulong auditDeferred;
-
-    /** パネルの最前面復元要求数。 */
-    ulong panelFront;
-
-    /** 現行パネルの削除通知数。 */
-    ulong panelDeleted;
-
-    /** パネルの世代作成または描画完了の失敗数。 */
-    ulong panelFail;
-
-    /** 表示範囲が同じだったチャート変更通知の処理数。 */
-    ulong viewSame;
-
-    /** 表示範囲が変化したチャート変更通知の処理数。 */
-    ulong viewMoved;
 
     /** 新しい保存マーカー世代で省略した存在確認数。 */
     ulong markerFindSkip;
@@ -91,14 +94,11 @@ struct DrawWorkloadCounters {
     /** 座標の検証後に計算で代替したマーカー変換数。 */
     ulong markerProjectionSkip;
 
-    /** 重なり順が変わらず省略したパネル前面復元数。 */
-    ulong panelFrontSkip;
-
-    /** パネルの世代切替成功数。 */
-    ulong panelReplace;
-
     /** 既存の配置を維持した分析後のマーカー復元数。 */
     ulong markerRestoreSkip;
+
+    /** 時間上限で延期した存在確認の回数。 */
+    ulong auditDeferred;
 
     /** 確認周期内のため省略した処理時間ラベル確認数。 */
     ulong timerLabelSkip;

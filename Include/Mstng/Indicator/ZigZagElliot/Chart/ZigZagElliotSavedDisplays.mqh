@@ -9,7 +9,6 @@
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
-#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -26,7 +25,6 @@
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版の保存アラートと保存M5観測の表示を所有する。
@@ -233,30 +231,11 @@ public:
      * 分析後は通貨強弱、保存マーカー、パネルの順で表示を戻す。
      */
     void restoreAnalysisLayers(CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
-        bool restore = DrawLayerOrder::take();
-        if (!restore && fromPanel != NULL && fromPanel.canKeepFront() && !Util::isStrategyTester()) {
-            DrawWorkload::recordPanelFrontSkip();
-            if (this.hasObservations()) {
-                if (this.m5ObservationDisplayController.canKeepAfterAnalysis()) {
-                    DrawWorkload::recordMarkerRestoreSkip();
-                } else if (this.batchMarkers) {
-                    this.markerRestorePending = true;
-                } else {
-                    ZigZagElliotLayerController::restorePanelOrder(NULL, this.m5ObservationDisplayController, NULL);
-                }
-            }
-
-            return;
-        }
-
-        if (this.batchMarkers && this.hasObservations()) {
+        // 既に予約済みの復元は、一括更新が完了するまで維持する。
+        if (ZigZagElliotLayerController::restoreAfterAnalysis(fromStrength,
+                this.m5ObservationDisplayController, fromPanel, this.batchMarkers)) {
             this.markerRestorePending = true;
-            ZigZagElliotLayerController::restorePanelOrder(fromStrength, NULL, fromPanel);
-
-            return;
         }
-
-        ZigZagElliotLayerController::restorePanelOrder(fromStrength, this.m5ObservationDisplayController, fromPanel);
     }
 
     /**

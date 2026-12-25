@@ -503,7 +503,9 @@ def panel_fixture():
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:dataState\.)?(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
-    body = body.replace("ElliotPanelData data = this.dataState.getDisplayData(this.controls);", "ElliotPanelData data = Clone(this.dataState.getDisplayData(this.controls));")
+    body = body.replace("prepareDisplayData(ElliotPanelData fromData)", "prepareDisplayData(out ElliotPanelData fromData)")
+    body = body.replace("this.prepareDisplayData(data);", "this.prepareDisplayData(out data);")
+    body = body.replace("this.dataState.getDisplayData(this.controls);", "Clone(this.dataState.getDisplayData(this.controls));")
     body += drawing_fixture("ElliotPanelRowSelection")
     body += drawing_fixture("ElliotPanelDrawState").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick").replace("restoreSize(int fromWidth, int fromHeight)",
                                                             "restoreSize(ref int fromWidth, ref int fromHeight)")

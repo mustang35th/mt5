@@ -402,15 +402,13 @@ public:
         ulong buildStart = GetMicrosecondCount();
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        if (this.distributedChecks && this.drawState.canSkip(chartWidth, chartHeight)) {
-            DrawWorkload::recordPanelSkip();
-
+        if (this.canSkipDraw(chartWidth, chartHeight)) {
             return true;
         }
 
         this.drawState.invalidateDraw();
-        ElliotPanelData data = this.dataState.getDisplayData(this.controls);
-        this.warningBuilder.applyWaveWarnings(data, this.isSavedObservationMode());
+        ElliotPanelData data;
+        this.prepareDisplayData(data);
 
         ElliotPanelLayout layout;
         int selectedIndex = -1;
@@ -421,28 +419,14 @@ public:
         }
 
         if (!this.prepareObjects(data, layout.rowCount, layout.showTable)) {
-            DrawWorkload::recordPanelFail();
-            this.drawState.restoreSize(this.panelWidth, this.panelHeight);
-            this.drawState.requestRetry();
+            this.retryDraw(true);
 
             return false;
         }
 
-        this.elements.drawingSucceeded = true;
-        this.drawBackground();
-        this.drawHeader(data, layout);
-        if (layout.rowCount == 0 || !layout.showTable) {
-            this.drawMessage(data, layout);
-        } else {
-            this.drawTable(data, layout, selectedIndex);
-        }
+        this.drawContents(data, layout, selectedIndex);
 
-        bool success = this.completeDraw();
-        if (success && this.distributedChecks) {
-            this.drawState.markDrawn();
-        }
-
-        return success;
+        return this.completeDraw();
     }
 
     /**
@@ -550,6 +534,27 @@ private:
     int panelHeight;
 
     /**
+     * 通常表示で前回の描画を維持できる場合だけ省略を記録する。
+     */
+    bool canSkipDraw(const int fromWidth, const int fromHeight) {
+        if (!this.distributedChecks || !this.drawState.canSkip(fromWidth, fromHeight)) {
+            return false;
+        }
+
+        DrawWorkload::recordPanelSkip();
+
+        return true;
+    }
+
+    /**
+     * 現在・保存・補正の選択を反映した表示用の複製だけに注意表示を適用する。
+     */
+    void prepareDisplayData(ElliotPanelData &fromData) {
+        fromData = this.dataState.getDisplayData(this.controls);
+        this.warningBuilder.applyWaveWarnings(fromData, this.isSavedObservationMode());
+    }
+
+    /**
      * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。
      * @return 描画に必要なサイズを確保できた場合true
      */
@@ -575,6 +580,20 @@ private:
         }
 
         return true;
+    }
+
+    /**
+     * 背景と見出しに続き、内容に応じて表または案内を描画する。
+     */
+    void drawContents(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout, const int fromSelectedIndex) {
+        this.elements.drawingSucceeded = true;
+        this.drawBackground();
+        this.drawHeader(fromData, fromLayout);
+        if (fromLayout.rowCount == 0 || !fromLayout.showTable) {
+            this.drawMessage(fromData, fromLayout);
+        } else {
+            this.drawTable(fromData, fromLayout, fromSelectedIndex);
+        }
     }
 
     /**
@@ -657,24 +676,37 @@ private:
     }
 
     /**
-     * 世代切替に失敗した場合は旧表示のサイズに戻し、再描画を予約する。
+     * 旧世代の表示を残す場合はサイズも戻し、再描画を予約する。
+     */
+    void retryDraw(const bool fromRestoreSize) {
+        DrawWorkload::recordPanelFail();
+        if (fromRestoreSize) {
+            this.drawState.restoreSize(this.panelWidth, this.panelHeight);
+        }
+
+        this.drawState.requestRetry();
+    }
+
+    /**
+     * 描画が成功した世代だけを記録し、失敗時は復旧を予約する。
      */
     bool completeDraw() {
         bool replacing = this.generation.isReplacing();
-        bool success = this.generation.complete(this.elements);
-        if (success && replacing) {
+        if (!this.generation.complete(this.elements)) {
+            this.retryDraw(replacing);
+
+            return false;
+        }
+
+        if (replacing) {
             DrawWorkload::recordPanelReplace();
         }
-        if (!success) {
-            DrawWorkload::recordPanelFail();
-            if (replacing) {
-                this.drawState.restoreSize(this.panelWidth, this.panelHeight);
-            }
 
-            this.drawState.requestRetry();
+        if (this.distributedChecks) {
+            this.drawState.markDrawn();
         }
 
-        return success;
+        return true;
     }
 };
 

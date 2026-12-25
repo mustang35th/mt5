@@ -84,30 +84,7 @@ public:
 
         // 画面に表示する更新処理だけ、桁幅をそろえた行と文字色を用意する。
         if (fromIndex == processingAnalysis) {
-            string text = StringFormat("%s %7s %7s %7s", this.getRowLabel(fromIndex), "--", "--", "--");
-            color textColor = clrSilver;
-
-            if (fromStats.getCount() > 0) {
-                text = StringFormat(
-                    "%s %7.1f %7.1f %7.1f",
-                    this.getRowLabel(fromIndex),
-                    fromStats.getLatestMilliseconds(),
-                    fromStats.getAverageMilliseconds(),
-                    fromStats.getMaximumMilliseconds()
-                );
-                textColor = clrWhite;
-            }
-
-            if (fromStats.getLastAttemptTime() > 0 && !fromStats.isLastSucceeded()) {
-                text += " " + fromStats.getState();
-                textColor = clrOrange;
-            }
-
-            if (this.updateText != text || this.updateTextColor != textColor) {
-                this.updateText = text;
-                this.updateTextColor = textColor;
-                this.displayUpdatePending = true;
-            }
+            this.updateAnalysisText(fromIndex, fromStats);
         }
 
         string tooltip = this.getTooltip(fromIndex, fromStats);
@@ -324,6 +301,36 @@ private:
     }
 
     /**
+     * 表示対象の分析時間を整形し、値または色が変わった場合だけ更新を予約する。
+     */
+    void updateAnalysisText(const ProcessingTimeMetric fromIndex, ProcessingTimeStats &fromStats) {
+        string text = StringFormat("%s %7s %7s %7s", this.getRowLabel(fromIndex), "--", "--", "--");
+        color textColor = clrSilver;
+
+        if (fromStats.getCount() > 0) {
+            text = StringFormat(
+                "%s %7.1f %7.1f %7.1f",
+                this.getRowLabel(fromIndex),
+                fromStats.getLatestMilliseconds(),
+                fromStats.getAverageMilliseconds(),
+                fromStats.getMaximumMilliseconds()
+            );
+            textColor = clrWhite;
+        }
+
+        if (fromStats.getLastAttemptTime() > 0 && !fromStats.isLastSucceeded()) {
+            text += " " + fromStats.getState();
+            textColor = clrOrange;
+        }
+
+        if (this.updateText != text || this.updateTextColor != textColor) {
+            this.updateText = text;
+            this.updateTextColor = textColor;
+            this.displayUpdatePending = true;
+        }
+    }
+
+    /**
      * 表示する行名を半角10文字相当の幅で返す。
      *
      * @param fromIndex 処理の行番号
@@ -425,55 +432,86 @@ private:
         }
 
         string objectName = this.getObjectName(fromIndex);
-        if (fromCheckExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
-            this.labelReady[fromIndex] = false;
-            DrawLayerOrder::invalidate();
-            if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
-                return false;
-            }
+        if (fromCheckExistence && !this.ensureLabel(fromIndex, objectName, periodic)) {
+            return false;
         }
 
+        // 途中で失敗した場合、次回は固定属性から再設定する。
         bool initializeProperties = !this.labelReady[fromIndex];
         this.labelReady[fromIndex] = false;
-
-        if (initializeProperties) {
-            if (!ObjectSetInteger(0, objectName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE, this.positionX)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE,
-                        DrawZigZagElliotInfoLayout::getProcessingTop() + fromIndex * 16)
-                    || !ObjectSetString(0, objectName, OBJPROP_FONT, this.fontFace)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, 10)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_BACK, false)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_SELECTABLE, false)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_SELECTED, false)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_HIDDEN, true)) {
-                return false;
-            }
+        if (initializeProperties && !this.initializeLabel(fromIndex, objectName)) {
+            return false;
         }
 
-        if (initializeProperties || this.labelTexts[fromIndex] != fromText) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)) {
-                return false;
-            }
-        }
-
-        if (initializeProperties || this.labelTooltips[fromIndex] != fromTooltip) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TOOLTIP, fromTooltip)) {
-                return false;
-            }
-        }
-
-        if (initializeProperties || this.labelColors[fromIndex] != fromColor) {
-            if (!ObjectSetInteger(0, objectName, OBJPROP_COLOR, fromColor)) {
-                return false;
-            }
+        if (!this.applyLabelContent(fromIndex, objectName, fromText, fromTooltip, fromColor, initializeProperties)) {
+            return false;
         }
 
         this.labelTexts[fromIndex] = fromText;
         this.labelTooltips[fromIndex] = fromTooltip;
         this.labelColors[fromIndex] = fromColor;
         this.labelReady[fromIndex] = true;
+
+        return true;
+    }
+
+    /**
+     * 存在確認に失敗したラベルを再生成し、前面の復元を予約する。
+     */
+    bool ensureLabel(const int fromIndex, const string fromName, const bool fromPeriodic) {
+        if (DrawAuditBudget::find(0, fromName, fromPeriodic) >= 0) {
+            return true;
+        }
+
+        this.labelReady[fromIndex] = false;
+        DrawLayerOrder::invalidate();
+
+        return ObjectCreate(0, fromName, OBJ_LABEL, 0, 0, 0);
+    }
+
+    /**
+     * ラベル作成時・再試行時の位置と固定属性を設定する。
+     */
+    bool initializeLabel(const int fromIndex, const string fromName) {
+        if (!ObjectSetInteger(0, fromName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
+                || !ObjectSetInteger(0, fromName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
+                || !ObjectSetInteger(0, fromName, OBJPROP_XDISTANCE, this.positionX)
+                || !ObjectSetInteger(0, fromName, OBJPROP_YDISTANCE,
+                    DrawZigZagElliotInfoLayout::getProcessingTop() + fromIndex * 16)
+                || !ObjectSetString(0, fromName, OBJPROP_FONT, this.fontFace)
+                || !ObjectSetInteger(0, fromName, OBJPROP_FONTSIZE, 10)
+                || !ObjectSetInteger(0, fromName, OBJPROP_BACK, false)
+                || !ObjectSetInteger(0, fromName, OBJPROP_SELECTABLE, false)
+                || !ObjectSetInteger(0, fromName, OBJPROP_SELECTED, false)
+                || !ObjectSetInteger(0, fromName, OBJPROP_HIDDEN, true)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 表示文字列、説明、色の差分を反映する。
+     */
+    bool applyLabelContent(const int fromIndex, const string fromName, const string fromText,
+            const string fromTooltip, const color fromColor, const bool fromInitialize) {
+        if (fromInitialize || this.labelTexts[fromIndex] != fromText) {
+            if (!ObjectSetString(0, fromName, OBJPROP_TEXT, fromText)) {
+                return false;
+            }
+        }
+
+        if (fromInitialize || this.labelTooltips[fromIndex] != fromTooltip) {
+            if (!ObjectSetString(0, fromName, OBJPROP_TOOLTIP, fromTooltip)) {
+                return false;
+            }
+        }
+
+        if (fromInitialize || this.labelColors[fromIndex] != fromColor) {
+            if (!ObjectSetInteger(0, fromName, OBJPROP_COLOR, fromColor)) {
+                return false;
+            }
+        }
 
         return true;
     }

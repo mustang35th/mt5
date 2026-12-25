@@ -25,6 +25,32 @@ struct ElliotWaveLabelAnchor {
 };
 
 /**
+ * 左画面外で実測した時刻とX座標を一組で保持する。
+ */
+struct ElliotWaveLeftBound {
+    /** 実測した波動点の時刻。 */
+    datetime time;
+
+    /** 当該時刻のX座標。 */
+    int positionX;
+
+    /**
+     * 判定に使用する時刻と座標を同時に更新する。
+     */
+    void set(const datetime fromTime, const int fromX) {
+        this.time = fromTime;
+        this.positionX = fromX;
+    }
+
+    /**
+     * 実測点より古いラベルの判定に使用可能かを返す。
+     */
+    bool covers(const datetime fromTime) const {
+        return fromTime > 0 && fromTime <= this.time;
+    }
+};
+
+/**
  * 1回の描画で実測した画面外の波動点を、同じチャートの全時間足で共有する。
  * 時刻順にX座標が増えることだけを利用し、休場や欠測をまたぐ時間差から距離を推定しない。
  */
@@ -34,12 +60,9 @@ public:
      * スクロール・拡大縮小前の座標を次の描画に持ち越さない。
      */
     void reset() {
-        this.leftTime = 0;
-        this.leftX = 0;
-        this.middleTime = 0;
-        this.middleX = 0;
-        this.farTime = 0;
-        this.farX = 0;
+        this.nearBound.set(0, 0);
+        this.middleBound.set(0, 0);
+        this.farBound.set(0, 0);
         this.rightTime = 0;
     }
 
@@ -172,25 +195,20 @@ public:
         }
 
         // 画面端に近い点で上書きされても、より古い長いラベルの判定に使える実測点を残す。
-        if (fromTime > this.leftTime) {
-            if (this.leftTime > this.farTime) {
-                this.middleTime = this.leftTime;
-                this.middleX = this.leftX;
+        if (fromTime > this.nearBound.time) {
+            if (this.nearBound.time > this.farBound.time) {
+                this.middleBound = this.nearBound;
             }
 
-            this.leftTime = fromTime;
-            this.leftX = fromX;
-        } else if (fromTime > this.farTime && fromTime < this.leftTime) {
-            this.middleTime = fromTime;
-            this.middleX = fromX;
-        } else if (fromTime < this.farTime && this.farTime < this.leftTime) {
-            this.middleTime = this.farTime;
-            this.middleX = this.farX;
+            this.nearBound.set(fromTime, fromX);
+        } else if (fromTime > this.farBound.time && fromTime < this.nearBound.time) {
+            this.middleBound.set(fromTime, fromX);
+        } else if (fromTime < this.farBound.time && this.farBound.time < this.nearBound.time) {
+            this.middleBound = this.farBound;
         }
 
-        if (fromX < this.farX) {
-            this.farTime = fromTime;
-            this.farX = fromX;
+        if (fromX < this.farBound.positionX) {
+            this.farBound.set(fromTime, fromX);
         }
     }
 
@@ -199,39 +217,30 @@ public:
      * 上限は文字幅の照合専用とし、描画位置には使用しない。
      */
     int getLeftLimitX(const datetime fromTime) const {
-        if (fromTime > 0 && fromTime <= this.farTime) {
-            return this.farX;
+        if (this.farBound.covers(fromTime)) {
+            return this.farBound.positionX;
         }
 
-        if (fromTime > 0 && fromTime <= this.middleTime) {
-            return this.middleX;
+        if (this.middleBound.covers(fromTime)) {
+            return this.middleBound.positionX;
         }
 
-        if (fromTime > 0 && fromTime <= this.leftTime) {
-            return this.leftX;
+        if (this.nearBound.covers(fromTime)) {
+            return this.nearBound.positionX;
         }
 
         return 0;
     }
 
 private:
-    /** 左画面外の実測時刻。 */
-    datetime leftTime;
+    /** 画面端に最も近い実測点。 */
+    ElliotWaveLeftBound nearBound;
 
-    /** 左端と最遠点の間で画面外と確認した時刻 */
-    datetime middleTime;
+    /** 左端と最遠点の間の実測点。 */
+    ElliotWaveLeftBound middleBound;
 
-    /** 中間点で実測したX座標 */
-    int middleX;
-
-    /** 左画面外の実測X座標。 */
-    int leftX;
-
-    /** 同じ描画内で最も左にある非表示確定点の時刻。 */
-    datetime farTime;
-
-    /** 長いラベルを判定するための実測X座標。 */
-    int farX;
+    /** 最も左にある実測点。 */
+    ElliotWaveLeftBound farBound;
 
     /** 右画面外の実測時刻。 */
     datetime rightTime;
