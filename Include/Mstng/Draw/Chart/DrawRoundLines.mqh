@@ -11,7 +11,31 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Util\RateUtil.mqh>
+
+/**
+ * 節目線の再構築判定と各価格の計算で共用する1描画分の設定。
+ */
+struct DrawRoundLineSettings {
+    /** 1ポイントの価格。 */
+    double point;
+
+    /** 補助線の間隔（pips）。 */
+    int minorStepPips;
+
+    /** 主要線の間隔（pips）。 */
+    int majorStepPips;
+
+    /** 補助線の価格間隔。 */
+    double minorStepPrice;
+
+    /** 主要線の価格間隔。 */
+    double majorStepPrice;
+
+    /** 中央の線の価格。 */
+    double anchorPrice;
+};
 
 /**
  * 現在価格を基準に、時間足別の主要・補助ラウンドナンバー線を描画するクラス。
@@ -77,100 +101,34 @@ public:
      * 同じ区間・銘柄・桁数・ポイント値・線間隔では、削除された線だけを復元する。
      */
     void draw() {
-        int minorStepPips = 0;
-        int majorStepPips = 0;
-        if (!this.getLineSteps(minorStepPips, majorStepPips)) {
+        DrawRoundLineSettings settings = {};
+        if (!this.prepareLineSettings(settings)) {
             this.clear();
 
             return;
         }
 
-        double basePrice = this.getBasePrice();
-        double point = this.marketContext.getPoint();
-        double minorStepPrice = RateUtil::pipsToPrice(minorStepPips, this.marketContext);
-        double majorStepPrice = RateUtil::pipsToPrice(majorStepPips, this.marketContext);
-        if (!MathIsValidNumber(basePrice) || basePrice <= 0
-                || !MathIsValidNumber(point) || point <= 0
-                || !MathIsValidNumber(minorStepPrice) || minorStepPrice <= 0
-                || !MathIsValidNumber(majorStepPrice) || majorStepPrice <= 0) {
-            this.clear();
-
-            return;
-        }
-
-        double anchorPrice = this.getAnchorPrice(basePrice, minorStepPrice, point);
-        bool rebuild = !this.linesReady
-            || this.lastAnchorPrice != anchorPrice
-            || this.lastSymbolName != this.marketContext.symbolName
-            || this.lastDigits != this.getDigits()
-            || this.lastPoint != point
-            || this.lastMinorStepPips != minorStepPips
-            || this.lastMajorStepPips != majorStepPips;
+        bool rebuild = this.needsRebuild(settings);
         if (rebuild && !this.clear()) {
             return;
         }
 
         int lineCount = this.linesEachSide * 2 + 1;
-        int limit = lineCount;
         ulong started = GetMicrosecondCount();
         if (!rebuild) {
-            if (this.auditReady && started >= this.lastAuditUs && started - this.lastAuditUs < 1000000) {
-                return;
-            }
+            this.auditExistingLines(settings, lineCount, started);
 
-            limit = 2;
+            return;
         }
 
         bool succeeded = true;
-        for (int i = 0; i < limit; i++) {
-            int lineIndex = i;
-            if (!rebuild) {
-                if (i > 0 && GetMicrosecondCount() - started >= 5000) {
-                    break;
-                }
-
-                if ((this.auditReady || i > 0) && !this.auditBudget.allow(started / 1000)) {
-                    if (i == 0) {
-                        return;
-                    }
-
-                    break;
-                }
-
-                lineIndex = this.nextLine;
-                this.nextLine = (this.nextLine + 1) % lineCount;
-                if (this.lineObjectNames[lineIndex] == ""
-                        || DrawAuditBudget::find(this.chartId, this.lineObjectNames[lineIndex], this.auditReady || i > 0) == 0) {
-                    continue;
-                }
-            }
-
-            double linePrice = NormalizeDouble(anchorPrice + (minorStepPrice * (lineIndex - this.linesEachSide)), this.getDigits());
-            if (linePrice <= 0) {
-                this.lineObjectNames[lineIndex] = "";
-
-                continue;
-            }
-
-            bool isMajorLine = this.isMajorLine(linePrice, majorStepPrice);
-            this.lineObjectNames[lineIndex] = this.createObjectName(linePrice, isMajorLine);
-            if (!this.drawHorizontalLine(linePrice, isMajorLine, this.lineObjectNames[lineIndex])) {
+        for (int i = 0; i < lineCount; i++) {
+            if (!this.drawLine(settings, i)) {
                 succeeded = false;
             }
         }
 
-        // 属性設定に失敗した線が存在していても、次回は全体を再試行する。
-        this.lastAuditUs = started;
-        this.auditReady = succeeded;
-        this.linesReady = succeeded;
-        if (succeeded) {
-            this.lastAnchorPrice = anchorPrice;
-            this.lastSymbolName = this.marketContext.symbolName;
-            this.lastDigits = this.getDigits();
-            this.lastPoint = point;
-            this.lastMinorStepPips = minorStepPips;
-            this.lastMajorStepPips = majorStepPips;
-        }
+        this.acceptLineSettings(settings, started, succeeded);
     }
 
     /**
@@ -244,6 +202,118 @@ private:
 
     /** 価格の低い順に保持する11本のオブジェクト名。0以下の価格は空文字。 */
     string lineObjectNames[11];
+
+    /**
+     * 市場価格と時間足ごとの間隔を取得し、基準価格を計算する。
+     */
+    bool prepareLineSettings(DrawRoundLineSettings &fromSettings) {
+        if (!this.getLineSteps(fromSettings.minorStepPips, fromSettings.majorStepPips)) {
+            return false;
+        }
+
+        double basePrice = this.getBasePrice();
+        fromSettings.point = this.marketContext.getPoint();
+        fromSettings.minorStepPrice = RateUtil::pipsToPrice(fromSettings.minorStepPips, this.marketContext);
+        fromSettings.majorStepPrice = RateUtil::pipsToPrice(fromSettings.majorStepPips, this.marketContext);
+        if (!MathIsValidNumber(basePrice) || basePrice <= 0
+                || !MathIsValidNumber(fromSettings.point) || fromSettings.point <= 0
+                || !MathIsValidNumber(fromSettings.minorStepPrice) || fromSettings.minorStepPrice <= 0
+                || !MathIsValidNumber(fromSettings.majorStepPrice) || fromSettings.majorStepPrice <= 0) {
+            return false;
+        }
+
+        fromSettings.anchorPrice = this.getAnchorPrice(basePrice, fromSettings.minorStepPrice, fromSettings.point);
+
+        return true;
+    }
+
+    /**
+     * 前回成功時と同じ銘柄・価格帯・間隔であれば巡回確認だけを行う。
+     */
+    bool needsRebuild(const DrawRoundLineSettings &fromSettings) {
+        return !this.linesReady
+            || this.lastAnchorPrice != fromSettings.anchorPrice
+            || this.lastSymbolName != this.marketContext.symbolName
+            || this.lastDigits != this.getDigits()
+            || this.lastPoint != fromSettings.point
+            || this.lastMinorStepPips != fromSettings.minorStepPips
+            || this.lastMajorStepPips != fromSettings.majorStepPips;
+    }
+
+    /**
+     * 削除通知の先頭1件は優先し、共有上限で延期した線の順番は進めない。
+     */
+    void auditExistingLines(const DrawRoundLineSettings &fromSettings, const int fromCount, const ulong fromStarted) {
+        if (this.auditReady && fromStarted >= this.lastAuditUs && fromStarted - this.lastAuditUs < drawAuditRoundIntervalUs) {
+            return;
+        }
+
+        bool succeeded = true;
+        for (int i = 0; i < drawAuditRoundChecks; i++) {
+            if (i > 0 && GetMicrosecondCount() - fromStarted >= drawAuditBudgetUs) {
+                break;
+            }
+
+            bool periodic = this.auditReady || i > 0;
+            if (periodic && !this.auditBudget.allow(fromStarted / 1000)) {
+                if (i == 0) {
+                    return;
+                }
+
+                break;
+            }
+
+            int index = this.nextLine;
+            this.nextLine = (this.nextLine + 1) % fromCount;
+            if (this.lineObjectNames[index] == ""
+                    || DrawAuditBudget::find(this.chartId, this.lineObjectNames[index], periodic) == 0) {
+                continue;
+            }
+
+            if (!this.drawLine(fromSettings, index)) {
+                succeeded = false;
+            }
+        }
+
+        this.acceptLineSettings(fromSettings, fromStarted, succeeded);
+    }
+
+    /**
+     * 基準価格から指定位置の価格を求め、正の価格にだけ線を描く。
+     */
+    bool drawLine(const DrawRoundLineSettings &fromSettings, const int fromIndex) {
+        double price = NormalizeDouble(fromSettings.anchorPrice
+            + fromSettings.minorStepPrice * (fromIndex - this.linesEachSide), this.getDigits());
+        if (price <= 0) {
+            this.lineObjectNames[fromIndex] = "";
+
+            return true;
+        }
+
+        bool major = this.isMajorLine(price, fromSettings.majorStepPrice);
+        this.lineObjectNames[fromIndex] = this.createObjectName(price, major);
+
+        return this.drawHorizontalLine(price, major, this.lineObjectNames[fromIndex]);
+    }
+
+    /**
+     * 全て成功したときだけ設定を保存し、属性設定の失敗時は次回全体を再試行する。
+     */
+    void acceptLineSettings(const DrawRoundLineSettings &fromSettings, const ulong fromStarted, const bool fromSucceeded) {
+        this.lastAuditUs = fromStarted;
+        this.auditReady = fromSucceeded;
+        this.linesReady = fromSucceeded;
+        if (!fromSucceeded) {
+            return;
+        }
+
+        this.lastAnchorPrice = fromSettings.anchorPrice;
+        this.lastSymbolName = this.marketContext.symbolName;
+        this.lastDigits = this.getDigits();
+        this.lastPoint = fromSettings.point;
+        this.lastMinorStepPips = fromSettings.minorStepPips;
+        this.lastMajorStepPips = fromSettings.majorStepPips;
+    }
 
     /**
      * 描画設定を初期化する。

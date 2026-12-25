@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_TABLE_CELL_RENDERER_MQH
 
 #include <Mstng\Draw\Cache\DrawTextFitCache.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelAuditPolicy.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableLayout.mqh>
 
 /**
@@ -135,7 +136,7 @@ private:
         }
 
         if (fromObjects != NULL) {
-            if (!fromObjects.ensure(fromName, OBJ_LABEL, false, 25000)) {
+            if (!fromObjects.ensure(fromName, OBJ_LABEL, false, ElliotPanelAuditPolicy::labelDelayMs(""))) {
                 return false;
             }
         } else if (ObjectFind(fromChartId, fromName) < 0

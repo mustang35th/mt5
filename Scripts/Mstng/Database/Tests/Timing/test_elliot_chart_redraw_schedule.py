@@ -269,6 +269,8 @@ public class Fixture {
         deferred = deferred.replace("ElliotChartController *", "Dependency ")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
+        budget = (DIRECTORY / "Schedule/ElliotTimerBudgetScope.mqh").read_text(encoding="utf-8-sig")
+        batch += scoped_class_fixture(budget, "ElliotTimerBudgetScope").replace(": MqlApi,", ": Api,")
         markers = (DIRECTORY / "Schedule/ElliotMarkerRestoreBatch.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(markers.replace("ZigZagElliotSavedDisplays *", "Controller "),
                                       "ElliotMarkerRestoreBatch").replace(": MqlApi,", ": Api,")
@@ -301,7 +303,11 @@ public static class DrawAuditBudget {
  }
 }
 public static class DrawSyncTiming {
- public static void setTimerBudgetActive(bool active){}
+ public static bool regular;
+ public static void setTimerBudgetActive(bool active){
+  if(!DrawAuditBudget.active || regular==active)throw new Exception("unpaired regular budget");
+  regular=active;
+ }
  public static bool slow;
  public static int deferred;
  public static bool hasSlowReadSince(ulong tick){return slow;}
@@ -612,6 +618,9 @@ public class Controller : Api {
             if name in ("executeTimerUpdate", "onCalculate"):
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
                                     "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"
+            if name == "onTimer":
+                body = body.replace("ElliotTimerBudgetScope budgetScope(tasks.timerUpdateDue);",
+                                    "using(var budgetScope=new ElliotTimerBudgetScope(tasks.timerUpdateDue)) {") + "}"
             if name in ("onTimer", "onCalculate"):
                 body = body.replace("ElliotTimerMeasurement measurement;", "var measurement=new ElliotTimerMeasurement();")
                 body = body.replace("ElliotTimerTasks tasks;", "var tasks=new ElliotTimerTasks();")
@@ -738,7 +747,7 @@ public class Fixture : Api {
   Check(held.holds==2 && held.rollbacks==2,"disposal after restore is harmless");
   var direct=new Controller();direct.chartRedrawSchedule.reset(0);direct.analysisController.canHold=false;
   direct.chartRedrawSchedule.request(800);now=1000;direct.drawSuccess=false;direct.onTimer();
-  Check(!DrawAuditBudget.active && DrawAuditBudget.starts>0,"audit budget scoped to timer");
+  Check(!DrawAuditBudget.active && !DrawSyncTiming.regular && DrawAuditBudget.starts>0,"audit budget scoped to timer");
   Check(direct.eventTiming.successes==0,"failed attempt preserves previous analysis");
   Check(direct.chartController.waveDraws==1 && direct.analysisController.holds==0 && direct.executions==1,
    "without a previous result the chart draws directly");

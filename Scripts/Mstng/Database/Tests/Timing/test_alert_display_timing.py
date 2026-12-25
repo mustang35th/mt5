@@ -12,6 +12,34 @@ from Timing.test_wave_draw_timing import API, DIRECTORY, STATS, timing_fixture
 
 
 class AlertDisplayTimingTests(unittest.TestCase):
+    def test_workload_log_names_and_owner_precedence(self):
+        group = STATS.with_name('DrawWorkloadGroup.mqh').read_text(encoding='utf-8-sig')
+        keys = re.findall(r'^    (workload\w+),', group, re.M)
+        labels = dict(re.findall(r'case (workload\w+): return "(\w+)";', group))
+        self.assertEqual(set(keys), set(labels))
+        self.assertEqual(len(keys), len(set(labels.values())))
+        program = r'''
+using System;
+public class Groups {
+ const int syncPanel=1,syncStatistics=2,syncOther=3;
+ static int StringFind(string text,string part){return text.IndexOf(part,StringComparison.Ordinal);}
+''' + ''.join('const int '+key+'='+str(i)+';' for i,key in enumerate(keys))
+        for name in ('findGroup', 'panelGroup', 'alertGroup'):
+            args = 'int fromOwner,string fromName' if name == 'findGroup' else 'string fromName'
+            program += 'static int '+name+'('+args+'){'+method(group,name)+'}'
+        program += 'static string logName(int fromGroup){'+method(group,'logName')+'}'+r'''
+ public static string Run(){
+  if(logName(findGroup(syncPanel,"ZzePanel-1-Row0Background"))!="panelRow"
+   || logName(findGroup(syncPanel,"ZzePanel-1-Close"))!="panelButton"
+   || logName(findGroup(syncStatistics,"ZzePanel-1-Close"))!="panelStats"
+   || logName(findGroup(syncOther,"ZzeDbAlert-EntryLine-1"))!="entryLine"
+   || logName(findGroup(syncOther,"ZzeDbAlert-Marker-1"))!="alertMarker"
+   || findGroup(99,"ZzePanel-1-Close")!=-1)throw new Exception("classification");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(program, '[Groups]::Run()'))
+
     def test_processing_labels_format_only_dirty_rows_on_timer(self):
         timing = (DIRECTORY / 'Timing/ElliotChartTiming.mqh').read_text(encoding='utf-8-sig')
         end = method(timing, 'endProcessingTimeUpdateBatch').replace('(ProcessingTimeMetric)', '(int)')

@@ -47,33 +47,7 @@ public:
         }
 
         if (fromOwner == syncPanel) {
-            if (StringFind(fromName, "Row") >= 0) {
-                return workloadPanelRow;
-            }
-
-            if (StringFind(fromName, "Background") >= 0) {
-                return workloadPanelBack;
-            }
-
-            if (StringFind(fromName, "Header") >= 0 || StringFind(fromName, "-Title") >= 0
-                    || StringFind(fromName, "-Time") >= 0 || StringFind(fromName, "-Metadata") >= 0) {
-                return workloadPanelHeader;
-            }
-
-            if (StringFind(fromName, "-Close") >= 0 || StringFind(fromName, "-Width") >= 0
-                    || StringFind(fromName, "-Expand") >= 0 || StringFind(fromName, "-Previous") >= 0
-                    || StringFind(fromName, "-Next") >= 0 || StringFind(fromName, "-Live") >= 0
-                    || StringFind(fromName, "-Comparison") >= 0 || StringFind(fromName, "-Saved") >= 0
-                    || StringFind(fromName, "-StatisticsToggle") >= 0 || StringFind(fromName, "-StatisticsFrame") >= 0
-                    || StringFind(fromName, "-StatisticsParent") >= 0) {
-                return workloadPanelButton;
-            }
-
-            if (StringFind(fromName, "ZzePanel-") == 0) {
-                return workloadPanelLabel;
-            }
-
-            return workloadPanelOther;
+            return panelGroup(fromName);
         }
 
         if (fromOwner != syncOther) {
@@ -96,6 +70,74 @@ public:
             return workloadInfo;
         }
 
+        return alertGroup(fromName);
+    }
+
+    /**
+     * 集計区分に対応する既存のログ項目名を返す。
+     */
+    static string logName(const int fromGroup) {
+        switch (fromGroup) {
+            case workloadPanelBack: return "panelBack";
+            case workloadPanelRow: return "panelRow";
+            case workloadPanelOther: return "panelOther";
+            case workloadPanelStats: return "panelStats";
+            case workloadRound: return "round";
+            case workloadTimerLabel: return "timerLabel";
+            case workloadDay: return "day";
+            case workloadInfo: return "info";
+            case workloadOther: return "other";
+            case workloadPanelButton: return "panelButton";
+            case workloadPanelHeader: return "panelHeader";
+            case workloadPanelLabel: return "panelLabel";
+            case workloadAlertMarker: return "alertMarker";
+            case workloadEntryLine: return "entryLine";
+            case workloadTooltip: return "tooltip";
+            case workloadCorrectionSql: return "correctionSql";
+            case workloadCorrectionApply: return "correctionApply";
+        }
+
+        return "";
+    }
+
+private:
+    /**
+     * 波動パネルの名前を行・背景・見出し・ボタン・文字の順で分類する。
+     */
+    static int panelGroup(const string fromName) {
+        if (StringFind(fromName, "Row") >= 0) {
+            return workloadPanelRow;
+        }
+
+        if (StringFind(fromName, "Background") >= 0) {
+            return workloadPanelBack;
+        }
+
+        if (StringFind(fromName, "Header") >= 0 || StringFind(fromName, "-Title") >= 0
+                || StringFind(fromName, "-Time") >= 0 || StringFind(fromName, "-Metadata") >= 0) {
+            return workloadPanelHeader;
+        }
+
+        if (StringFind(fromName, "-Close") >= 0 || StringFind(fromName, "-Width") >= 0
+                || StringFind(fromName, "-Expand") >= 0 || StringFind(fromName, "-Previous") >= 0
+                || StringFind(fromName, "-Next") >= 0 || StringFind(fromName, "-Live") >= 0
+                || StringFind(fromName, "-Comparison") >= 0 || StringFind(fromName, "-Saved") >= 0
+                || StringFind(fromName, "-StatisticsToggle") >= 0 || StringFind(fromName, "-StatisticsFrame") >= 0
+                || StringFind(fromName, "-StatisticsParent") >= 0) {
+            return workloadPanelButton;
+        }
+
+        if (StringFind(fromName, "ZzePanel-") == 0) {
+            return workloadPanelLabel;
+        }
+
+        return workloadPanelOther;
+    }
+
+    /**
+     * 縦線を先に判別し、保存アラートの共通接頭辞との重複を避ける。
+     */
+    static int alertGroup(const string fromName) {
         if (StringFind(fromName, "EntryLineMTF3in3") >= 0 || StringFind(fromName, "EntryLine-") >= 0) {
             return workloadEntryLine;
         }

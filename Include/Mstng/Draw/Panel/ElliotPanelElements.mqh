@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\Panel\DrawElliotTable.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelAuditPolicy.mqh>
 
 /**
  * 波動パネルの各欄で同じ描画世代と成否を共有する。
@@ -38,11 +39,7 @@ public:
         }
 
         string name = this.objectPrefix + fromKey;
-        int delay = 25000;
-        if (fromKey == "Time" || fromKey == "Title" || fromKey == "Metadata") {
-            delay = 10000;
-        }
-
+        int delay = ElliotPanelAuditPolicy::labelDelayMs(fromKey);
         if (!this.objects.ensure(name, OBJ_LABEL, false, delay)) {
             this.drawingSucceeded = false;
             return;
@@ -120,7 +117,7 @@ public:
     void drawButton(const string fromKey, const string fromText, const string fromTooltip,
             const int fromX, const int fromY, const int fromWidth, const bool fromEnabled) {
         string name = this.objectPrefix + fromKey;
-        if (!this.objects.ensure(name, OBJ_BUTTON, false, 5000)) {
+        if (!this.objects.ensure(name, OBJ_BUTTON, false, ElliotPanelAuditPolicy::buttonDelayMs())) {
             this.drawingSucceeded = false;
             return;
         }

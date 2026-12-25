@@ -130,64 +130,27 @@ public:
     /**
      * 名前を使用中として記録し、通常描画では存在しない要素だけを作成する。
      * 非表示で組み立てる次世代の新規名は、個別の同期照会を挟まずshowで公開前に確認する。
-     * @param fromExtraAuditMs 安定した波動パネルで通常の確認間隔に加えるミリ秒。
      * @param fromManagedCheck 背景の欠落を描画前に別途確認し、世代ごと復旧する場合true。
+     * @param fromExtraAuditMs 安定した波動パネルで通常の確認間隔に加えるミリ秒。
      */
     bool ensure(const string fromName, const ENUM_OBJECT fromType, const bool fromManagedCheck = false,
             const int fromExtraAuditMs = 0) {
         this.currentIndex = -1;
-        int index = this.findName(fromName);
         int count = ArraySize(this.names);
-        bool newHiddenObject = this.hidden && index < 0;
-
+        int index = this.findOrRegister(fromName);
         if (index < 0) {
-            // 前面化では多数の要素を一度に追加するため、管理配列の領域を64件単位で確保する。
-            int reserve = 0;
-            if (newHiddenObject) {
-                reserve = 63;
-            }
-
-            if (ArrayResize(this.names, count + 1, reserve) != count + 1) {
-                return false;
-            }
-
-            if (ArrayResize(this.used, count + 1, reserve) != count + 1) {
-                ArrayResize(this.names, count);
-
-                return false;
-            }
-
-            if (this.cacheProperties) {
-                if (ArrayResize(this.properties, count + 1, reserve) != count + 1) {
-                    ArrayResize(this.names, count);
-                    ArrayResize(this.used, count);
-
-                    return false;
-                }
-
-                this.resetProperties(count);
-            }
-
-            index = count;
-            this.names[index] = fromName;
-            this.nameIndex.insert(this.names, index);
+            return false;
         }
 
         this.used[index] = true;
         ulong currentTick = GetTickCount64();
-        int delay = 0;
-        if (this.stablePanel) {
-            delay = fromExtraAuditMs;
-        }
-
-        if (this.cacheProperties && this.properties[index].existenceReady
-                && (fromManagedCheck || this.auditPrepared || this.audit.isFresh(index, currentTick,
-                    this.properties[index].lastExistenceCheckTick, delay))) {
+        if (this.canReuseObject(index, currentTick, fromManagedCheck, fromExtraAuditMs)) {
             this.currentIndex = index;
 
             return true;
         }
 
+        bool newHiddenObject = this.hidden && index == count;
         bool periodic = this.stablePanel && this.cacheProperties && this.properties[index].existenceReady;
         if (periodic && !this.auditBudget.allow(currentTick)) {
             this.currentIndex = index;
@@ -195,38 +158,12 @@ public:
             return true;
         }
 
-        if (!newHiddenObject && DrawAuditBudget::find(this.chartId, fromName, periodic) >= 0) {
-            if (this.cacheProperties) {
-                this.properties[index].existenceReady = true;
-                this.properties[index].lastExistenceCheckTick = currentTick;
-            }
-
-            this.currentIndex = index;
-
-            return true;
-        }
-
-        if (this.cacheProperties) {
-            this.resetProperties(index);
-        }
-
-        if (!DrawSyncTiming::command(ObjectCreate(this.chartId, fromName, fromType, 0, 0, 0))) {
+        if (!this.checkExistingObject(index, newHiddenObject, periodic)
+                && !this.createObject(index, fromType)) {
             return false;
         }
 
-        this.createdObjects = true;
-        if (this.hidden) {
-            if (!DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS))) {
-                return false;
-            }
-        }
-
-        if (this.cacheProperties) {
-            this.properties[index].existenceReady = true;
-            this.properties[index].lastExistenceCheckTick = currentTick;
-        }
-
-        this.currentIndex = index;
+        this.markObjectReady(index, currentTick);
 
         return true;
     }
@@ -484,6 +421,110 @@ private:
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];
+
+    /**
+     * 既存名の添字を返し、新規なら管理配列をそろえてから検索対象に加える。
+     * 確保できない場合は元の件数へ戻して負の値を返す。
+     */
+    int findOrRegister(const string fromName) {
+        int index = this.findName(fromName);
+        if (index >= 0) {
+            return index;
+        }
+
+        int count = ArraySize(this.names);
+
+        // 前面化では多数の要素を一度に追加するため、管理配列の領域を64件単位で確保する。
+        int reserve = 0;
+        if (this.hidden) {
+            reserve = 63;
+        }
+
+        if (ArrayResize(this.names, count + 1, reserve) != count + 1) {
+            return -1;
+        }
+
+        if (ArrayResize(this.used, count + 1, reserve) != count + 1) {
+            ArrayResize(this.names, count);
+
+            return -1;
+        }
+
+        if (this.cacheProperties) {
+            if (ArrayResize(this.properties, count + 1, reserve) != count + 1) {
+                ArrayResize(this.names, count);
+                ArrayResize(this.used, count);
+
+                return -1;
+            }
+
+            this.resetProperties(count);
+        }
+
+        this.names[count] = fromName;
+        this.nameIndex.insert(this.names, count);
+
+        return count;
+    }
+
+    /**
+     * 存在確認済みの要素だけ、別途の巡回結果または確認期限を利用する。
+     */
+    bool canReuseObject(const int fromIndex, const ulong fromTick, const bool fromManagedCheck, const int fromExtraAuditMs) {
+        if (!this.cacheProperties || !this.properties[fromIndex].existenceReady) {
+            return false;
+        }
+
+        int delay = 0;
+        if (this.stablePanel) {
+            delay = fromExtraAuditMs;
+        }
+
+        return fromManagedCheck || this.auditPrepared
+            || this.audit.isFresh(fromIndex, fromTick, this.properties[fromIndex].lastExistenceCheckTick, delay);
+    }
+
+    /**
+     * 非表示で組み立て中の新規名だけは公開時に確認する。
+     */
+    bool checkExistingObject(const int fromIndex, const bool fromNewHidden, const bool fromPeriodic) {
+        return !fromNewHidden && DrawAuditBudget::find(this.chartId, this.names[fromIndex], fromPeriodic) >= 0;
+    }
+
+    /**
+     * 未作成・消失時には以前の属性を破棄し、必要な場合は公開を保留する。
+     */
+    bool createObject(const int fromIndex, const ENUM_OBJECT fromType) {
+        string name = this.names[fromIndex];
+        if (this.cacheProperties) {
+            this.resetProperties(fromIndex);
+        }
+
+        if (!DrawSyncTiming::command(ObjectCreate(this.chartId, name, fromType, 0, 0, 0))) {
+            return false;
+        }
+
+        this.createdObjects = true;
+        if (this.hidden) {
+            if (!DrawSyncTiming::command(ObjectSetInteger(this.chartId, name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 既存要素の確認成功と新規作成成功で、同じ確認時刻と書込先を設定する。
+     */
+    void markObjectReady(const int fromIndex, const ulong fromTick) {
+        if (this.cacheProperties) {
+            this.properties[fromIndex].existenceReady = true;
+            this.properties[fromIndex].lastExistenceCheckTick = fromTick;
+        }
+
+        this.currentIndex = fromIndex;
+    }
 
     /**
      * 通常と優先の両方で同じ欠落処理を行う。保留分は同じ描画のensureで再確認しない。

@@ -10,6 +10,7 @@
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Alert\AlertEntryCandidates.mqh>
+#include <Mstng\Draw\Alert\AlertEntryLineCheckCache.mqh>
 #include <Mstng\Draw\Alert\AlertMarkerLayout.mqh>
 #include <Mstng\Draw\Alert\AlertMarkerLayoutCache.mqh>
 #include <Mstng\Draw\Alert\AlertMarkerTooltipFormatter.mqh>
@@ -62,7 +63,7 @@ public:
         this.cache.clear(this.chartId);
         this.createdMarkers = false;
         this.entries.clear();
-        this.entryCheckTick = 0;
+        this.entryChecks.invalidate();
     }
 
     /**
@@ -72,7 +73,7 @@ public:
         this.cache.clear(this.chartId);
         this.createdMarkers = false;
         this.entries.clear();
-        this.entryCheckTick = 0;
+        this.entryChecks.invalidate();
         this.objects.clear();
         this.entryObjects.clear();
         this.overrides.begin();
@@ -114,13 +115,7 @@ public:
             return;
         }
 
-        ulong now = GetTickCount64();
-        bool reuseCheck = fromSameMarkers && this.entryCheckTick > 0 && now >= this.entryCheckTick
-            && now - this.entryCheckTick < 1000;
-        if (!reuseCheck) {
-            this.entryCheckTick = now;
-        }
-
+        this.entryChecks.begin(fromSameMarkers, GetTickCount64());
         this.entryObjects.refreshExistingObjects(true);
         MarketContext marketContext(ChartSymbol(this.chartId), (ENUM_TIMEFRAMES)ChartPeriod(this.chartId));
         for (int j = 0; j < this.entries.size(); j++) {
@@ -132,8 +127,7 @@ public:
 
             // 既知時刻内で描画に成功した先頭行を採用する。失敗時は次の同一キーを試す。
             marketContext.setTimeFrame(fromMarkers[i].timeFrame);
-            int seconds = PeriodSeconds(fromMarkers[i].timeFrame);
-            bool reuseClosed = reuseCheck && seconds > 0 && fromMarkers[i].barTime + seconds <= fromKnownTime;
+            bool reuseClosed = this.entryChecks.canReuse(fromMarkers[i].barTime, fromMarkers[i].timeFrame, fromKnownTime);
             if (DrawZigZagElliotEntryLines::draw(marketContext, fromMarkers[i].barTime,
                 fromMarkers[i].serverTime, fromMarkers[i].jstTime, fromMarkers[i].side == "BUY",
                     this.chartId, entryLinePrefix, GetPointer(this.entryObjects), reuseClosed)) {
@@ -148,7 +142,7 @@ public:
      * 同一足で遅れて成立した通常ENTRYとの重複だけを取り除く。
      */
     void removeLiveEntryDuplicates(const ENUM_TIMEFRAMES fromTimeFrame, const datetime fromBarTime) {
-        this.entryCheckTick = 0;
+        this.entryChecks.invalidate();
         DrawZigZagElliotEntryLines::removeLiveDuplicates(this.chartId,
             this.prefix + ElliotAlertObjectName::ENTRY,
             fromTimeFrame, fromBarTime, GetPointer(this.entryObjects));
@@ -239,8 +233,8 @@ public:
     }
 
 private:
-    /** 確定足の通常ENTRY線を一括確認した時刻（ミリ秒）。 */
-    ulong entryCheckTick;
+    /** 同じ保存ENTRY線の重複確認を再利用する条件。 */
+    AlertEntryLineCheckCache entryChecks;
 
     /** 保存ENTRYの候補と採用済みグループ。 */
     AlertEntryCandidates entries;

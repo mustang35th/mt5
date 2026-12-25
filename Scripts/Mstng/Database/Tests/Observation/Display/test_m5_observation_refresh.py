@@ -197,6 +197,75 @@ public class Fixture {
 }'''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
+    def test_read_snapshot_commits_only_complete_results(self):
+        reader = READER.read_text(encoding='utf-8-sig')
+        methods = extracted_methods(reader, ('readRecords', 'validateRequest', 'beginSnapshot',
+                                             'resolveRun', 'prepareReadPlan', 'finishSnapshot', 'acceptReadResult'))
+        methods = methods.replace('M5ObservationReadSnapshot state = {};', 'var state=new M5ObservationReadSnapshot();')
+        methods = methods.replace('ZeroMemory(fromResult);', 'fromResult=new M5ObservationReadResult();')
+        methods = methods.replace('M5ObservationReadResult fromResult', 'ref M5ObservationReadResult fromResult')
+        methods = methods.replace('acceptReadResult(fromRequest, state, fromResult)', 'acceptReadResult(fromRequest, state, ref fromResult)')
+        methods = methods.replace('fromRead.runId, fromRead.analysisVersion, fromRead.analysisHash, fromError',
+                                  'out fromRead.runId, out fromRead.analysisVersion, out fromRead.analysisHash, fromError')
+        methods = methods.replace('fromRead.maxId, insertedStart, fromError', 'out fromRead.maxId, out insertedStart, fromError')
+        methods = methods.replace('M5ObservationHistoryRecord[] fromRecords', 'List<int> fromRecords')
+        methods = methods.replace('ArrayFree(fromRecords);', 'fromRecords.Clear();')
+        methods = methods.replace('public ', '')
+        program = 'using System;using System.Collections.Generic;\n' + read_types_fixture() + r'''
+public class SnapshotReader {
+ class M5ObservationReadSnapshot {
+  public long runId,maxId;public string analysisVersion,analysisHash,signature,currentRows="";
+  public bool sameSignature;public M5ObservationReadPlan plan=new M5ObservationReadPlan();
+ }
+ class Database {public bool isOpen(){return true;}public int getHandle(){return 1;}}
+ class Context {public long runId,knownTime;public string symbol,mode,server,analysisVersion,analysisHash;}
+ class Snapshot {public int accepted;public void accept(string rows){accepted++;}}
+ Database database=new Database();Context detailContext=new Context();Snapshot snapshot=new Snapshot();
+ M5ObservationReadResult lastResult;string columnSignature="v",lastReadSignature="",failure,trace;
+ public ulong runMicroseconds;void resetQueryTiming(){}void ResetLastError(){}ulong GetMicrosecondCount(){return 0;}
+ void databaseError(string phase,string error){}void clearQueryCache(){trace+="clear ";}
+ bool step(string name){trace+=name+" ";return failure!=name;}
+ bool DatabaseExecute(int handle,string command){return step(command);}
+ bool prepareQueries(string error){return step("prepare");}
+ bool selectRun(string symbol,string mode,string server,long requested,long known,out long run,
+                out string version,out string hash,string error){
+  run=requested;version="v";hash="hash";return step("run");
+ }
+ bool readInsertedRange(string symbol,string mode,string server,long start,long end,long known,long previous,
+                        out long maxId,out long inserted,string error){
+  maxId=12;inserted=0;return step("plan");
+ }
+ bool loadPlannedRanges(M5ObservationReadRequest req,M5ObservationReadSnapshot state,
+                        M5ObservationReadResult result,List<int> records,string error){
+  records.Add(1);return step("load");
+ }
+''' + methods + r'''
+ void check(string fail,long run,string expected,bool ok){
+  failure=fail;trace="";int before=snapshot.accepted;
+  var req=new M5ObservationReadRequest{symbol="USDJPY",server="s",mode="LIVE",
+      startTime=300,endTime=900,knownTime=900,requestedRunId=run};
+  var result=new M5ObservationReadResult{resolvedRunId=99};
+  var rows=new List<int>{99};
+  if(readRecords(req,ref result,rows,"")!=ok || trace.Trim()!=expected
+     || snapshot.accepted!=before+(ok?1:0) || rows.Count!=(ok && run>0?1:0)
+     || result.resolvedRunId!=(ok?run:0) || (ok && (result.readStartTime!=300 || detailContext.runId!=run)))
+   throw new Exception(fail+" "+trace);
+ }
+ public string Run(){
+  check("",-1,"",false);
+  check("BEGIN",2,"BEGIN clear",false);
+  check("prepare",2,"BEGIN prepare ROLLBACK clear",false);
+  check("run",2,"BEGIN prepare run ROLLBACK clear",false);
+  check("plan",2,"BEGIN prepare run plan ROLLBACK clear",false);
+  check("load",2,"BEGIN prepare run plan load ROLLBACK clear",false);
+  check("COMMIT",2,"BEGIN prepare run plan load COMMIT ROLLBACK clear",false);
+  check("",2,"BEGIN prepare run plan load COMMIT",true);
+  check("",0,"BEGIN prepare run COMMIT",true);
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(program, '(New-Object SnapshotReader).Run()'))
+
     def test_incremental_insert_query_and_full_refresh_boundaries(self):
         from Observation.Persistence.test_m5_observation_guard_contract import sql_assignments
         from Common.test_m5_observation_history_reader import create_database, add_run, add_observation, BASE_TIME
@@ -250,12 +319,17 @@ public class Reader {
  plan.reuse(request);
  Check(plan.count==2 && plan.ranges[0].startTime==300 && plan.ranges[0].endTime==600
   && plan.ranges[1].startTime==1500 && plan.ranges[1].endTime==1800,"two disjoint ranges");
- request=new M5ObservationReadRequest {startTime=3600,endTime=36000,markersOnly=true,h1Display=true,
+ request=new M5ObservationReadRequest {startTime=3600,endTime=36000,markersOnly=true,allowLiveH1Read=true,
     cachedRunId=2,previousMaxId=10,incrementalStart=35700};
  plan.prepare(request,2,12,true,0);
  Check(plan.readStartTime==32400,"hourly tail includes the earlier representative");
  plan.prepare(request,2,12,true,12000);
- Check(plan.readStartTime==10800,"backfill reads whole affected hour");
+ Check(plan.readStartTime==10800 && !plan.canUseHourlyProjection(request),"backfill reads whole affected hour");
+ request.incrementalStart=0;plan.prepare(request,2,12,true,0);
+ Check(plan.canUseHourlyProjection(request),"full aligned live H1 markers");
+ request.endTime--;Check(!plan.canUseHourlyProjection(request),"unaligned range");
+ request.endTime++;request.allowLiveH1Read=false;
+ Check(!plan.canUseHourlyProjection(request),"tester uses ordinary projection");
  return "PASS incremental boundaries";
  }}'''
         self.assertIn('PASS incremental boundaries', run_csharp(fixture, '(New-Object Reader).Run()'))
@@ -579,7 +653,7 @@ public class Fixture {
             return method(updater, name).replace('M5ObservationCorrectionPlan plan;', 'var plan=new M5ObservationCorrectionPlan();')
 
         fixture += ('class M5ObservationCorrectionUpdater {const int M5_MARKER_READ_UNCHANGED=1;static ulong GetMicrosecondCount(){return 0;}'
-                    'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,bool fromHourly,M5ObservationCorrectionPlan fromPlan){'
+                    'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,M5ObservationCorrectionPlan fromPlan){'
                     + correction_body('resolveCorrectionPlan') + '}'
                     'static bool applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
@@ -1060,9 +1134,9 @@ public class Fixture {
         self.assertIn('M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID())',
                       method(source, 'initializeRefreshState'))
         # Use the production transaction's split logic, substituting only the row source.
-        select = method(READER.read_text(encoding='utf-8-sig'), 'readRecords')
+        select = method(READER.read_text(encoding='utf-8-sig'), 'loadPlannedRanges').replace('fromRead.', '')
         split = select[select.index('if (plan.canReuseRange('):select.index('this.sqlMicroseconds =')]
-        split = split.replace("fromResult.symbolUnchanged", "result.symbolUnchanged")
+        split = split.replace("bool success = true;", "").replace("fromResult.symbolUnchanged", "result.symbolUnchanged")
         snapshot = READER.with_name("M5ObservationSymbolSnapshot.mqh").read_text(encoding="utf-8-sig")
         fixture = fixture.replace("SNAPSHOT_MATCH", method(snapshot, "matches"))
         split = split.replace("this.snapshot.matches", "this.matches")

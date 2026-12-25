@@ -1,4 +1,5 @@
 """Check exact observation links and the normal chart's frozen comparison UI."""
+import re
 import unittest
 import sys
 from pathlib import Path
@@ -87,9 +88,8 @@ public class SavedPair:MqlApi {
         self.assertIn('PASS', run_csharp(code, '[SavedPair]::Run()'))
 
     def test_marker_query_limits_mode_range_and_source_without_loading_panels(self):
-        reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
-        reader = reader.replace("ENUM_M5_MARKER_READ_RESULT apply(", "int apply(")
-        sql = history.sql_prepare(method(reader, 'apply'), 'SELECT o.bar_time,')
+        builder = observation.READER.with_name('M5ObservationCorrectionSqlBuilder.mqh').read_text(encoding='utf-8-sig')
+        sql = history.literal(method(builder, 'build'))
         source = history.DATABASE.read_text(encoding='utf-8-sig')
         fixture = history.CorrectionHistoryTests()
         db = fixture.create_db()
@@ -107,7 +107,8 @@ public class SavedPair:MqlApi {
             (600, 10, 'LIVE-original', 600, 'hash', 'ANALYSIS_FAILED', 16385)])
         selector = observation.READER.with_name("H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig")
         methods = observation.extracted_methods(selector, ("hourRepresentativeIndex",))
-        methods += observation.extracted_methods(reader.replace("H1ObservationRepresentative::", ""), ("hourFilter",))
+        methods += observation.extracted_methods(builder.replace("H1ObservationRepresentative::", ""), ("hourFilter", "build"))
+        methods = re.sub(r'"\s*\n\s*"', '" + "', methods)
         fixture_sql = r"""
 using System;
 public class HourSql {
@@ -119,15 +120,14 @@ public class HourSql {
                  new M5ObservationHistoryRecord{barTime=600,id=2,captureTime=700},
                  new M5ObservationHistoryRecord{barTime=3600,id=0}};
   if(hourFilter(rows,false)!="")throw new Exception("M5 must retain all bars");
-  string result=hourFilter(rows,true);
+  string result=build(rows,true);
   rows[0].id=rows[1].id=0;
   if(hourFilter(rows,true)!=" AND 0")throw new Exception("no observations");
   return result;
  }
 """ + methods + "}"
-        clause = run_csharp(fixture_sql, "[HourSql]::Run()").strip()
-        self.assertEqual(clause, "AND o.bar_time IN (600)")
-        hourly_sql = sql.replace(" ORDER BY", " " + clause + " ORDER BY")
+        hourly_sql = run_csharp(fixture_sql, "[HourSql]::Run()").strip()
+        self.assertEqual(hourly_sql, sql.replace(" ORDER BY", " AND o.bar_time IN (600) ORDER BY"))
         self.assertEqual(db.execute(hourly_sql, args).fetchall(), db.execute(sql, args).fetchall()[1:])
         for index, wrong in ((1, 'EURUSD'), (4, 'other.sqlite'), (5, 0)):
             mismatch = args.copy()
@@ -147,6 +147,9 @@ public class HourSql {
         # Exercise the actual connection and invalidation branches, substituting only the DB calls.
         start = methods.index('DatabasePrepare(this.handle,')
         methods = methods[:start] + 'prepare()' + methods[methods.index(';', start):]
+        builder = observation.READER.with_name('M5ObservationCorrectionSqlBuilder.mqh').read_text(encoding='utf-8-sig')
+        methods = methods.replace('M5ObservationCorrectionSqlBuilder.bind(', 'bind(')
+        methods += observation.extracted_methods(builder, ('bind',))
         methods = methods.replace('(int)fromCommon', 'Convert.ToInt32(fromCommon)')
         code = r'''
 using System;

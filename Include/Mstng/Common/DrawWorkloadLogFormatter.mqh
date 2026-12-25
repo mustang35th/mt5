@@ -70,12 +70,10 @@ public:
         result += StringFormat(" inverseApi=%I64u inverseWindow=%I64u outside=%I64u markerSeries=%I64u markerShape=%I64u markerShift=%I64u markerAdvance=%I64u",
             fromTotals.apiFailures, fromTotals.otherWindows, fromTotals.outside, fromTotals.markerSeries, fromTotals.markerShape,
             fromTotals.markerShift, fromTotals.markerAdvance);
-        string names[workloadGroupCount] = {"panelBack", "panelRow", "panelOther", "panelStats", "round", "timerLabel", "day", "info", "other",
-            "panelButton", "panelHeader", "panelLabel", "alertMarker", "entryLine", "tooltip",
-            "correctionSql", "correctionApply"};
-        for (int i = 0; i < ArraySize(names); i++) {
+        for (int i = 0; i < workloadGroupCount; i++) {
             if (fromTotals.calls[i] > 0) {
-                result += StringFormat(" %sCalls=%I64u %sUs=%I64u", names[i], fromTotals.calls[i], names[i], fromTotals.waitUs[i]);
+                string name = DrawWorkloadGroup::logName(i);
+                result += StringFormat(" %sCalls=%I64u %sUs=%I64u", name, fromTotals.calls[i], name, fromTotals.waitUs[i]);
             }
         }
 

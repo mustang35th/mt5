@@ -21,6 +21,9 @@ struct M5ObservationCorrectionPlan {
     /** 新規取得分ではなく、統合済みの表示配列を照合する場合true。 */
     bool onDisplay;
 
+    /** LIVE・TESTERともH1チャートでは代表時刻だけを検索する。 */
+    bool representativesOnly;
+
     /** 未変更の表示配列を定期確認し、DB側も未変更なら既存結果を保持できる場合true。 */
     bool retained;
 
@@ -37,15 +40,15 @@ struct M5ObservationCorrectionPlan {
 class M5ObservationCorrectionUpdater {
 public:
     /**
-     * 表示配列の照合は、既存配列の定期確認か、スクロールで前回範囲を統合した直後に限る。
-     * 全件・増分の取得分は読込時に照合済みのため再照合しない。
+     * H1は統合後の表示配列から代表記録を選んで照合する。
+     * M5は既存配列の定期確認とスクロールで前回範囲を統合した場合に表示配列を照合する。
      * @return 補正状態の照合を実行し、マーカーの再描画が必要な場合true。
      */
     static bool applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             M5ObservationReadState &fromState, M5ObservationCorrectionMarkerReader &fromMarkers,
             M5ObservationHistoryRecord &fromRecords[], M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
-        resolveCorrectionPlan(fromRefresh, fromSource.hourly, plan);
+        resolveCorrectionPlan(fromRefresh, plan);
         if (!plan.onDisplay || (plan.retained && !fromState.beginCorrectionCheck(fromRefresh.nowTick))) {
             return false;
         }
@@ -57,13 +60,13 @@ public:
     }
 
     /**
-     * 新規取得分だけで照合できる場合に実行する。範囲差分は表示配列への統合後に照合する。
+     * M5の全件・末尾差分を取得したときに実行する。H1と範囲差分は表示配列への統合後に照合する。
      */
     static void apply(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
             M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
-        resolveCorrectionPlan(fromRefresh, fromSource.hourly, plan);
+        resolveCorrectionPlan(fromRefresh, plan);
         if (!plan.onDisplay) {
             applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
         }
@@ -74,11 +77,12 @@ private:
      * M5の全件・増分は取得分、H1・範囲統合・定期確認は表示範囲全体を対象にする。
      * 定期確認の期限は表示配列の準備ができてから消費する。
      */
-    static void resolveCorrectionPlan(const M5ObservationRefresh &fromRefresh, const bool fromHourly,
-            M5ObservationCorrectionPlan &fromPlan) {
+    static void resolveCorrectionPlan(const M5ObservationRefresh &fromRefresh, M5ObservationCorrectionPlan &fromPlan) {
         fromPlan.retained = fromRefresh.reused;
+        fromPlan.representativesOnly = fromRefresh.h1Display;
+
         // H1は差分の結合後に、同じ時間内の過去の記録も含めて代表を決める。
-        fromPlan.onDisplay = fromHourly || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
+        fromPlan.onDisplay = fromPlan.representativesOnly || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
         fromPlan.startTime = fromRefresh.readStartTime;
         fromPlan.endTime = fromRefresh.endTime;
         if (fromPlan.onDisplay) {
@@ -96,7 +100,7 @@ private:
 
         return fromMarkers.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
             fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, fromPlan.startTime, fromPlan.endTime,
-            fromPlan.retained, fromSource.hourly) != M5_MARKER_READ_UNCHANGED;
+            fromPlan.retained, fromPlan.representativesOnly) != M5_MARKER_READ_UNCHANGED;
     }
 };
 

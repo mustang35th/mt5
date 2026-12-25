@@ -32,11 +32,11 @@ public:
     }
 
     /**
-     * 上限到達後も、同じ担当の延期が3秒続いたら1件だけ確認する。
+     * 上限到達後も、同じ担当の延期が再試行間隔に達したら1件だけ確認する。
      */
     bool allow(const ulong fromNowMs) {
         if (!active || spentUs < drawAuditBudgetUs || (this.deferredAt > 0
-                && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= 3000))) {
+                && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs))) {
             this.deferredAt = 0;
 
             return true;

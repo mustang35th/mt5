@@ -9,7 +9,7 @@ if not __package__:
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_elliot_panel import API, syntax
-from Common.test_m5_observation_history_reader import ROOT, method, registry_fixture, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, method, registry_fixture, resolve_audit_settings, run_csharp
 
 
 DRAW = ROOT / 'Include/Mstng/Draw'
@@ -20,6 +20,8 @@ def adapt(body):
     body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::objectInteger", "ObjectGetInteger")
     body = body.replace("DrawSyncTiming::objectString", "ObjectGetString")
     body = syntax(direct_view_reads(body))
+    if "drawAudit" in body:
+        body = resolve_audit_settings(body)
     body = re.sub(r'\b(ENUM_OBJECT_PROPERTY_INTEGER|ENUM_TIMEFRAMES)\b', 'int', body)
     body = body.replace('GetPointer(this.entryObjects)', 'this.entryObjects')
     body = re.sub(r'Array(Resize|Free)\(([\w.]+)', r'Array\1(ref \2', body)
@@ -136,10 +138,14 @@ public class AlertTooltipOverrideManager:MqlApi {
         result += 'public '+signature+'{'+adapt(method(overrides, name))+'}\n'
     result += r'''}
 public class Markers:MqlApi {
- ulong entryCheckTick;
+ AlertEntryLineCheckCache entryChecks=new AlertEntryLineCheckCache();
  static ulong GetTickCount64(){return now;}
 '''
     helpers = {
+        'AlertEntryLineCheckCache': ('ulong checkedAt;bool reusable;', {
+            'invalidate':'void invalidate()', 'begin':'void begin(bool fromSameMarkers,ulong fromNow)',
+            'canReuse':'bool canReuse(long fromBarTime,int fromPeriod,long fromKnownTime)',
+        }),
         'AlertEntryCandidates': (' int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];', {
             'invalidate':'void invalidate()', 'clear':'void clear()',
             'begin':'bool begin(ZigZagElliotAlertHistoryMarker[] fromMarkers)', 'size':'int size()',

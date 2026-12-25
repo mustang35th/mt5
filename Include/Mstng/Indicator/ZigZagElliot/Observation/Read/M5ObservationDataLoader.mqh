@@ -133,9 +133,9 @@ private:
         fromRequest.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
         fromRequest.previousMaxId = fromState.getObservationMaxId();
         fromRequest.markersOnly = true;
-        fromRequest.h1Display = fromRefresh.h1Display && fromSource.mode == "LIVE" && !Util::isStrategyTester();
+        fromRequest.allowLiveH1Read = fromRefresh.h1Display && fromSource.mode == "LIVE" && !Util::isStrategyTester();
         long previousVersion = fromState.getObservationDataVersion();
-        fromRequest.compareSymbol = fromRequest.h1Display && fromRefresh.dataVersion > 0
+        fromRequest.compareSymbol = fromRequest.allowLiveH1Read && fromRefresh.dataVersion > 0
             && fromRefresh.dataVersion != previousVersion && !fromRefresh.rangeInvalidated && !fromRefresh.barChanged
             && !fromRefresh.clockRewound && fromState.canReuseObservations(fromRefresh.nowTick, previousVersion, false, false);
         fromRequest.reuseRange = fromRefresh.reuseRange;

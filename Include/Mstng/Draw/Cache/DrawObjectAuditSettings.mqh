@@ -10,6 +10,27 @@
 /** 波動・ZigZagの合計、または各巡回に使う時間の目安（マイクロ秒）。 */
 const ulong drawAuditBudgetUs = 5000;
 
+/** 共有上限で延期した担当が確認を再開するまでの時間（ミリ秒）。 */
+const ulong drawAuditDeferredRetryMs = 3000;
+
+/** 同じ価格帯の節目線を再確認する間隔（マイクロ秒）。 */
+const ulong drawAuditRoundIntervalUs = 1000000;
+
+/** 節目線の巡回1回で確認する本数。 */
+const int drawAuditRoundChecks = 2;
+
+/** 確定足で通常ENTRY線がなかった結果を再利用する時間（ミリ秒）。 */
+const ulong drawAuditEntryReuseMs = 1000;
+
+/** 安定時の波動パネルのボタン確認に加える時間（ミリ秒）。 */
+const int drawAuditPanelButtonMs = 5000;
+
+/** 安定時の波動パネルの見出し確認に加える時間（ミリ秒）。 */
+const int drawAuditPanelHeaderMs = 10000;
+
+/** 安定時の波動パネルの文字・表の確認に加える時間（ミリ秒）。 */
+const int drawAuditPanelLabelMs = 25000;
+
 /** 同時確認時に先行するZigZag線の持ち時間（マイクロ秒）。 */
 const ulong drawAuditLineBudgetUs = 2500;
 

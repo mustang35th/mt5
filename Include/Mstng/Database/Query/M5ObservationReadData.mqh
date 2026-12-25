@@ -46,8 +46,8 @@ struct M5ObservationReadRequest {
     /** マーカー表示用の列だけを取得する場合true。 */
     bool markersOnly;
 
-    /** H1表示用のマーカー取得。 */
-    bool h1Display;
+    /** LIVEのH1表示で、時間単位の差分読込と代表記録用SQLを許可する場合true。 */
+    bool allowLiveH1Read;
 
     /** 同じ表示範囲の確定済みキャッシュと照合できる場合true。 */
     bool compareSymbol;

@@ -465,6 +465,13 @@ def draw_sync_policy_fixture():
     return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds;\n" + methods + "}\n"
 
 
+def resolve_audit_settings(source):
+    """Use the production intervals in isolated chart fixtures."""
+    settings = (ROOT / "Include/Mstng/Draw/Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
+    values = dict(re.findall(r"^const (?:int|ulong) (drawAudit\w+) = (\d+);", settings, re.M))
+    return re.sub(r"\bdrawAudit\w+\b", lambda item: values[item[0]], source)
+
+
 def registry_fixture(base="MqlApi"):
     """Keep ownership/generation branches and adapt only dynamic MQL arrays."""
     source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
@@ -494,7 +501,7 @@ def registry_fixture(base="MqlApi"):
     budget = budget[budget.index("class DrawAuditBudget"):budget.rindex("};") + 1]
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
-    budget = budget.replace("drawAuditBudgetUs", "AuditSettings.drawAuditBudgetUs")
+    budget = resolve_audit_settings(budget)
     budget = budget.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
     body = "public " + budget + body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
     body = body.replace("DrawAuditBudget::", "DrawAuditBudget.")
@@ -540,7 +547,8 @@ def table_renderer_source():
         source += (panel / "Table" / (helper + ".mqh")).read_text(encoding="utf-8-sig")
     for helper in helpers:
         source = source.replace(helper + "::", "")
-    return source
+    source += (panel / "ElliotPanelAuditPolicy.mqh").read_text(encoding="utf-8-sig")
+    return resolve_audit_settings(source.replace("ElliotPanelAuditPolicy::", ""))
 
 
 def table_layout_fixture(source):
@@ -1833,7 +1841,7 @@ public class DrawElliotTable {
         return "PASS "+checks+" shared renderer assertions";
     }
 '''
-        names = re.findall(r"\bstatic\s+(?:string|bool)\s+(\w+)\s*\(", renderer)
+        names = re.findall(r"\bstatic\s+(?:string|bool|int)\s+(\w+)\s*\(", renderer)
         methods = extracted_methods(renderer, names)
         methods = re.sub(r"TextGetSize\(([^,]+),\s*(\w+),\s*(\w+)\)", r"TextGetSize(\1, out \2, out \3)", methods)
         adapted = re.sub(r"^    static (int|bool|string) (Object\w+|Text\w+|StringLen|StringSubstr|IntegerToString|ArraySize|MathMax)", r"    public static \1 \2", adapted, flags=re.M)

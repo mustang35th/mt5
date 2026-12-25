@@ -6,22 +6,34 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, method, resolve_audit_settings, run_csharp
 
 
 class RoundLineAuditTests(unittest.TestCase):
     def test_rotation_slow_check_and_price_change(self):
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawRoundLines.mqh').read_text(encoding='utf-8-sig')
-        body = method(src, 'draw').replace('RateUtil::', '').replace('DrawSyncTiming::', '')
-        body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")
-        body = body.replace('getLineSteps(minorStepPips, majorStepPips)', 'getLineSteps(ref minorStepPips, ref majorStepPips)')
+        def adapt(name):
+            body = resolve_audit_settings(method(src, name)).replace('RateUtil::', '').replace('DrawSyncTiming::', '')
+            body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")
+            body = body.replace("DrawRoundLineSettings settings = {};", "var settings = new DrawRoundLineSettings();")
+            return body.replace('getLineSteps(fromSettings.minorStepPips, fromSettings.majorStepPips)',
+                                'getLineSteps(ref fromSettings.minorStepPips, ref fromSettings.majorStepPips)')
+
+        body = "void draw(){" + adapt("draw") + "}"
+        for signature in ("bool prepareLineSettings(DrawRoundLineSettings fromSettings)",
+                          "bool needsRebuild(DrawRoundLineSettings fromSettings)",
+                          "void auditExistingLines(DrawRoundLineSettings fromSettings,int fromCount,ulong fromStarted)",
+                          "bool drawLine(DrawRoundLineSettings fromSettings,int fromIndex)",
+                          "void acceptLineSettings(DrawRoundLineSettings fromSettings,ulong fromStarted,bool fromSucceeded)"):
+            body += signature + "{" + adapt(signature.split("(")[0].split()[1]) + "}"
         fixture = r'''
 using System;
 public class Fixture {
+ class DrawRoundLineSettings {public int minorStepPips,majorStepPips;public double point,minorStepPrice,majorStepPrice,anchorPrice;}
  class Context {public string symbolName="USDJPY";public double getPoint(){return 1;}}
  Context marketContext=new Context();
  ulong now,cost,lastAuditUs;
- bool auditReady,limited;
+ bool auditReady,limited,fail;
  bool allow(ulong tick){return !limited;}
  int linesEachSide=5,nextLine,chartId=0,lastDigits,lastMinorStepPips,lastMajorStepPips,checks,draws;
  double lastPoint,lastAnchorPrice,anchor=100;
@@ -40,9 +52,9 @@ public class Fixture {
  double NormalizeDouble(double price,int digits){return price;}
  bool isMajorLine(double price,double step){return false;}
  string createObjectName(double price,bool major){return price.ToString();}
- bool drawHorizontalLine(double price,bool major,string name){draws++;return true;}
+ bool drawHorizontalLine(double price,bool major,string name){draws++;return !fail;}
  void noticeDeletion(string fromName){''' + method(src, 'noticeDeletion').replace('ArraySize(this.lineObjectNames)', '11') + r'''}
- void draw(){''' + body + r'''}
+ ''' + body + r'''
  public string Run(){
   draw();
   if(draws!=11||checks!=0)throw new Exception("initial");
@@ -60,7 +72,11 @@ public class Fixture {
  noticeDeletion(missing);draw();limited=false;
   if(checks!=14||draws!=24)throw new Exception("priority repair");
   now=1;draw();if(checks!=15)throw new Exception("clock reset");
-  return "PASS";
+  fail=true;noticeDeletion(missing);draw();
+ if(linesReady)throw new Exception("failed repair must invalidate the range");
+ fail=false;int previous=draws;draw();
+ if(!linesReady || draws!=previous+11)throw new Exception("full retry");
+ return "PASS";
  }
 }'''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))

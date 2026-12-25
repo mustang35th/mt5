@@ -22,6 +22,36 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
+ * 1回の読取トランザクションで決めたRun・範囲・照合情報。
+ * 確定するまでは前回成功時の読込状態と区別して保持する。
+ */
+struct M5ObservationReadSnapshot {
+    /** 今回解決したRun。対象なしは0。 */
+    long runId;
+
+    /** 分析バージョン。 */
+    string analysisVersion;
+
+    /** 分析設定のハッシュ。 */
+    string analysisHash;
+
+    /** 列構成と分析条件をまとめた照合キー。 */
+    string signature;
+
+    /** 前回の照合キーと一致する場合true。 */
+    bool sameSignature;
+
+    /** 同じ読取時点の観測ID上限。 */
+    long maxId;
+
+    /** 読み込む範囲と再利用区間。 */
+    M5ObservationReadPlan plan;
+
+    /** 対象銘柄の変更確認に使った行情報。 */
+    string currentRows;
+};
+
+/**
  * M5観測DBの保存波動を読み取り専用で取得する。
  * Run選択と7足取得は同一読取トランザクションで行い、再分析やDDLを実行しない。
  */
@@ -186,7 +216,7 @@ public:
         request.incrementalStart = fromIncrementalStart;
         request.previousMaxId = fromPreviousMaxId;
         request.markersOnly = fromMarkersOnly;
-        request.h1Display = false;
+        request.allowLiveH1Read = false;
         request.compareSymbol = false;
         request.reuseRange.startTime = fromReuseStart;
         request.reuseRange.endTime = fromReuseEnd;
@@ -210,87 +240,16 @@ public:
         ArrayFree(fromRecords);
         ZeroMemory(fromResult);
         fromError = "";
-        if (this.database == NULL || !this.database.isOpen()) {
-            fromError = "M5観測DBが開かれていません。";
-
+        if (!this.validateRequest(fromRequest, fromError) || !this.beginSnapshot(fromError)) {
             return false;
         }
 
-        if (fromRequest.symbol == "" || fromRequest.server == ""
-                || (fromRequest.mode != "LIVE" && fromRequest.mode != "TESTER")
-                || fromRequest.requestedRunId < 0 || fromRequest.startTime < 0
-                || fromRequest.endTime <= fromRequest.startTime || fromRequest.knownTime <= 0) {
-            fromError = "M5観測の通貨・実行元・Run・日時範囲が不正です。";
-
-            return false;
-        }
-
-        ResetLastError();
-        if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
-            this.clearQueryCache();
-            this.databaseError("begin snapshot", fromError);
-
-            return false;
-        }
-
-        long runId = 0;
-        string analysisVersion = "";
-        string analysisHash = "";
-        M5ObservationReadPlan plan = {};
-        plan.readStartTime = fromRequest.startTime;
-        long maxId = 0;
-        bool success = this.prepareQueries(fromError);
-        if (success) {
-            ulong runStarted = GetMicrosecondCount();
-            success = this.selectRun(fromRequest.symbol, fromRequest.mode, fromRequest.server,
-                fromRequest.requestedRunId, fromRequest.knownTime,
-                runId, analysisVersion, analysisHash, fromError);
-            this.runMicroseconds = GetMicrosecondCount() - runStarted;
-        }
-
-        string currentRows = "";
-        string signature = this.columnSignature + "|" + analysisVersion + "|" + analysisHash;
-        bool sameSignature = signature == this.lastReadSignature;
-        if (success && runId > 0) {
-            datetime insertedStart = 0;
-            success = this.readInsertedRange(fromRequest.symbol, fromRequest.mode, fromRequest.server,
-                fromRequest.startTime, fromRequest.endTime, fromRequest.knownTime,
-                fromRequest.previousMaxId, maxId, insertedStart, fromError);
-            if (success) {
-                plan.prepare(fromRequest, runId, maxId, sameSignature, insertedStart);
-            }
-        }
-
-        if (success && runId > 0) {
-            ulong loadStarted = GetMicrosecondCount();
-            // 同じ読取トランザクション内で、再利用候補がある場合だけ更新番号を再確認する。
-            if (plan.canReuseRange(fromRequest, runId, maxId, sameSignature)
-                    && this.getDataVersion() == fromRequest.reuseVersion) {
-                plan.reuse(fromRequest);
-            }
-
-            bool hourly = fromRequest.h1Display && fromRequest.markersOnly && !plan.reusedRange
-                && plan.readStartTime == fromRequest.startTime && fromRequest.startTime % 3600 == 0
-                && fromRequest.endTime % 3600 == 0;
-            M5ObservationQuery query;
-            if (hourly && fromRequest.reuseVersion > 0) {
-                this.snapshot.openSymbolRows(query, this.database.getHandle(), this.hourlySql,
-                    fromRequest, runId, currentRows);
-                fromResult.symbolUnchanged = this.snapshot.matches(fromRequest, runId, maxId, sameSignature, currentRows)
-                    && this.getDataVersion() == fromRequest.reuseVersion;
-            }
-
-            for (int i = 0; success && !fromResult.symbolUnchanged && i < plan.count; i++) {
-                success = this.loadRecords(query, fromRequest.symbol, fromRequest.mode, fromRequest.server,
-                    runId, plan.ranges[i].startTime, plan.ranges[i].endTime, fromRequest.knownTime,
-                    analysisVersion, analysisHash, fromRecords, fromError, fromRequest.markersOnly, this.restoreMicroseconds,
-                    hourly);
-            }
-
-            // 銘柄照合だけで終了した場合もCOMMITの前に解放する。
-            query.close();
-
-            this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
+        M5ObservationReadSnapshot state = {};
+        state.plan.readStartTime = fromRequest.startTime;
+        bool success = this.resolveRun(fromRequest, state, fromError);
+        if (success && state.runId > 0) {
+            success = this.prepareReadPlan(fromRequest, state, fromError)
+                && this.loadPlannedRanges(fromRequest, state, fromResult, fromRecords, fromError);
         }
 
         if (!this.finishSnapshot(success, fromError)) {
@@ -299,20 +258,7 @@ public:
             return false;
         }
 
-        fromResult.resolvedRunId = runId;
-        fromResult.reusedRange = plan.reusedRange;
-        fromResult.readStartTime = plan.readStartTime;
-        fromResult.maxId = maxId;
-        this.lastResult = fromResult;
-        this.lastReadSignature = signature;
-        this.snapshot.accept(currentRows);
-        this.detailContext.runId = runId;
-        this.detailContext.symbol = fromRequest.symbol;
-        this.detailContext.mode = fromRequest.mode;
-        this.detailContext.server = fromRequest.server;
-        this.detailContext.knownTime = fromRequest.knownTime;
-        this.detailContext.analysisVersion = analysisVersion;
-        this.detailContext.analysisHash = analysisHash;
+        this.acceptReadResult(fromRequest, state, fromResult);
 
         return true;
     }
@@ -406,6 +352,119 @@ private:
     ulong restoreMicroseconds;
 
     /**
+     * 読取開始前に接続・銘柄・モード・Run・要求期間を確認する。
+     */
+    bool validateRequest(const M5ObservationReadRequest &fromRequest, string &fromError) {
+        if (this.database == NULL || !this.database.isOpen()) {
+            fromError = "M5観測DBが開かれていません。";
+
+            return false;
+        }
+
+        if (fromRequest.symbol == "" || fromRequest.server == ""
+                || (fromRequest.mode != "LIVE" && fromRequest.mode != "TESTER")
+                || fromRequest.requestedRunId < 0 || fromRequest.startTime < 0
+                || fromRequest.endTime <= fromRequest.startTime || fromRequest.knownTime <= 0) {
+            fromError = "M5観測の通貨・実行元・Run・日時範囲が不正です。";
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Run選択と観測取得の読取時点を固定する。
+     */
+    bool beginSnapshot(string &fromError) {
+        ResetLastError();
+        if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
+            this.clearQueryCache();
+            this.databaseError("begin snapshot", fromError);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 利用可能な列を確定し、基準Runと前回読込条件の一致を確認する。
+     */
+    bool resolveRun(const M5ObservationReadRequest &fromRequest, M5ObservationReadSnapshot &fromRead, string &fromError) {
+        if (!this.prepareQueries(fromError)) {
+            return false;
+        }
+
+        ulong runStarted = GetMicrosecondCount();
+        bool success = this.selectRun(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+            fromRequest.requestedRunId, fromRequest.knownTime,
+            fromRead.runId, fromRead.analysisVersion, fromRead.analysisHash, fromError);
+        this.runMicroseconds = GetMicrosecondCount() - runStarted;
+
+        fromRead.signature = this.columnSignature + "|" + fromRead.analysisVersion + "|" + fromRead.analysisHash;
+        fromRead.sameSignature = fromRead.signature == this.lastReadSignature;
+
+        return success;
+    }
+
+    /**
+     * 遅れて追加された観測の先頭も含め、全件・差分の読込範囲を決める。
+     */
+    bool prepareReadPlan(const M5ObservationReadRequest &fromRequest, M5ObservationReadSnapshot &fromRead,
+            string &fromError) {
+        datetime insertedStart = 0;
+        if (!this.readInsertedRange(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                fromRequest.startTime, fromRequest.endTime, fromRequest.knownTime,
+                fromRequest.previousMaxId, fromRead.maxId, insertedStart, fromError)) {
+            return false;
+        }
+
+        fromRead.plan.prepare(fromRequest, fromRead.runId, fromRead.maxId, fromRead.sameSignature, insertedStart);
+
+        return true;
+    }
+
+    /**
+     * 再利用・銘柄照合の結果に従って必要な区間を読み、確定前にクエリを閉じる。
+     */
+    bool loadPlannedRanges(const M5ObservationReadRequest &fromRequest, M5ObservationReadSnapshot &fromRead,
+            M5ObservationReadResult &fromResult, M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+        ulong loadStarted = GetMicrosecondCount();
+
+        // 同じ読取トランザクション内で、再利用候補がある場合だけ更新番号を再確認する。
+        if (fromRead.plan.canReuseRange(fromRequest, fromRead.runId, fromRead.maxId, fromRead.sameSignature)
+                && this.getDataVersion() == fromRequest.reuseVersion) {
+            fromRead.plan.reuse(fromRequest);
+        }
+
+        bool hourly = fromRead.plan.canUseHourlyProjection(fromRequest);
+        M5ObservationQuery query;
+        if (hourly && fromRequest.reuseVersion > 0) {
+            this.snapshot.openSymbolRows(query, this.database.getHandle(), this.hourlySql,
+                fromRequest, fromRead.runId, fromRead.currentRows);
+            fromResult.symbolUnchanged = this.snapshot.matches(fromRequest, fromRead.runId, fromRead.maxId,
+                fromRead.sameSignature, fromRead.currentRows)
+                && this.getDataVersion() == fromRequest.reuseVersion;
+        }
+
+        bool success = true;
+        for (int i = 0; success && !fromResult.symbolUnchanged && i < fromRead.plan.count; i++) {
+            success = this.loadRecords(query, fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                fromRead.runId, fromRead.plan.ranges[i].startTime, fromRead.plan.ranges[i].endTime, fromRequest.knownTime,
+                fromRead.analysisVersion, fromRead.analysisHash, fromRecords, fromError, fromRequest.markersOnly,
+                this.restoreMicroseconds, hourly);
+        }
+
+        // 銘柄照合だけで終了した場合もCOMMITの前に解放する。
+        query.close();
+
+        this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
+
+        return success;
+    }
+
+    /**
      * 読取が成功したときだけ確定し、失敗時は照合情報も破棄する。
      */
     bool finishSnapshot(const bool fromSuccess, string &fromError) {
@@ -423,6 +482,27 @@ private:
         }
 
         return success;
+    }
+
+    /**
+     * 確定済みの読取結果だけを次回の再利用判定と詳細表示に引き継ぐ。
+     */
+    void acceptReadResult(const M5ObservationReadRequest &fromRequest, const M5ObservationReadSnapshot &fromRead,
+            M5ObservationReadResult &fromResult) {
+        fromResult.resolvedRunId = fromRead.runId;
+        fromResult.reusedRange = fromRead.plan.reusedRange;
+        fromResult.readStartTime = fromRead.plan.readStartTime;
+        fromResult.maxId = fromRead.maxId;
+        this.lastResult = fromResult;
+        this.lastReadSignature = fromRead.signature;
+        this.snapshot.accept(fromRead.currentRows);
+        this.detailContext.runId = fromRead.runId;
+        this.detailContext.symbol = fromRequest.symbol;
+        this.detailContext.mode = fromRequest.mode;
+        this.detailContext.server = fromRequest.server;
+        this.detailContext.knownTime = fromRequest.knownTime;
+        this.detailContext.analysisVersion = fromRead.analysisVersion;
+        this.detailContext.analysisHash = fromRead.analysisHash;
     }
 
     /**

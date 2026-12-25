@@ -33,8 +33,7 @@ public:
 
         int index = DrawWorkloadGroup::findGroup(fromOwner, fromName);
         if (index >= 0) {
-            totals.calls[index]++;
-            totals.waitUs[index] += fromElapsed;
+            recordOperation((ENUM_DRAW_WORKLOAD_GROUP)index, fromElapsed);
         }
     }
 

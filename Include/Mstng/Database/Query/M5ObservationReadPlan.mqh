@@ -56,11 +56,20 @@ struct M5ObservationReadPlan {
         }
 
         // 先頭の時間内で代表が削除・交替しても、次候補の波動を必ず取得する。
-        if (fromRequest.h1Display && this.readStartTime > fromRequest.startTime) {
+        if (fromRequest.allowLiveH1Read && this.readStartTime > fromRequest.startTime) {
             this.readStartTime = (datetime)MathMax(fromRequest.startTime, this.readStartTime / 3600 * 3600);
         }
 
         this.addRange(this.readStartTime, fromRequest.endTime);
+    }
+
+    /**
+     * 前後の時間境界がそろい、表示範囲全体を取得する時だけH1用の列選択を使う。
+     */
+    bool canUseHourlyProjection(const M5ObservationReadRequest &fromRequest) const {
+        return fromRequest.allowLiveH1Read && fromRequest.markersOnly && !this.reusedRange
+            && this.readStartTime == fromRequest.startTime && fromRequest.startTime % 3600 == 0
+            && fromRequest.endTime % 3600 == 0;
     }
 
     /**

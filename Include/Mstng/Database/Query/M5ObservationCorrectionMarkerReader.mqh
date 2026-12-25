@@ -9,7 +9,7 @@
 
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
-#include <Mstng\Database\Query\H1ObservationRepresentative.mqh>
+#include <Mstng\Database\Query\M5ObservationCorrectionSqlBuilder.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
@@ -84,25 +84,15 @@ public:
 
         clearStates(fromRecords);
 
-        // Run別の既存索引で銘柄・時間足・時刻範囲を絞り、リンクは主キーで参照する。
-        int request = DatabasePrepare(this.handle,
-            "SELECT o.bar_time,l.observation_run_id,l.observation_run_uid,l.observation_id,l.snapshot_hash,o.state,o.correction_time_frame "
-            "FROM elliot_correction_runs r CROSS JOIN elliot_correction_observations o "
-            "CROSS JOIN elliot_correction_observation_links l "
-            "WHERE r.source_mode=? AND ((r.schema_version=1 AND r.source_mode='TESTER') OR r.schema_version=2) "
-            "AND o.run_id=r.id AND o.symbol_name=? AND o.time_frame=5 AND o.bar_time BETWEEN ? AND ? "
-            "AND l.correction_id=o.id AND l.observation_database=? AND l.observation_common=?"
-            + hourFilter(fromRecords, fromHourly) + " ORDER BY o.id");
+        int request = DatabasePrepare(this.handle, M5ObservationCorrectionSqlBuilder::build(fromRecords, fromHourly));
         if (request == INVALID_HANDLE) {
             this.close();
 
             return M5_MARKER_READ_FAILED;
         }
 
-        bool success = DatabaseBind(request, 0, fromMode) && DatabaseBind(request, 1, fromSymbol)
-            && DatabaseBind(request, 2, (long)fromRecords[0].barTime)
-            && DatabaseBind(request, 3, (long)fromRecords[count - 1].barTime)
-            && DatabaseBind(request, 4, fromObservationFile) && DatabaseBind(request, 5, (int)fromCommon)
+        bool success = M5ObservationCorrectionSqlBuilder::bind(request, fromRecords, fromMode,
+            fromSymbol, fromObservationFile, fromCommon)
             && readStates(request, fromRecords);
         DatabaseFinalize(request);
         if (!success) {
@@ -197,37 +187,6 @@ private:
         DatabaseFinalize(request);
 
         return version;
-    }
-
-    /**
-     * H1は結合済みの観測配列から各時間の代表だけを検索する。
-     * 数値化した足時刻だけを追加し、銘柄やファイル名は従来通りバインドする。
-     */
-    static string hourFilter(const M5ObservationHistoryRecord &fromRecords[], const bool fromHourly) {
-        if (!fromHourly) {
-            return "";
-        }
-
-        string times = "";
-        int count = ArraySize(fromRecords);
-        for (int i = 0; i < count; i++) {
-            int index = H1ObservationRepresentative::hourRepresentativeIndex(fromRecords, i);
-            if (index < 0 || fromRecords[index].id <= 0 || fromRecords[index].barTime <= 0) {
-                continue;
-            }
-
-            if (times != "") {
-                times += ",";
-            }
-
-            times += IntegerToString((long)fromRecords[index].barTime);
-        }
-
-        if (times == "") {
-            return " AND 0";
-        }
-
-        return " AND o.bar_time IN (" + times + ")";
     }
 
     /**
