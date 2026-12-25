@@ -47,6 +47,17 @@ public:
     }
 
     /**
+     * 数値未取得を有限値と区別して記録する。
+     */
+    static string snapshotNumber(const double fromValue) {
+        if (!MathIsValidNumber(fromValue) || fromValue == EMPTY_VALUE) {
+            return "UNAVAILABLE";
+        }
+
+        return DoubleToString(fromValue, 8);
+    }
+
+    /**
      * ticketを符号なし10進文字列へ変換する。
      */
     static string ticket(const ulong fromTicket) {

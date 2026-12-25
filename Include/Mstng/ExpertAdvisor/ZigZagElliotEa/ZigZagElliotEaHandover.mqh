@@ -8,97 +8,10 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_HANDOVER_MQH
 
 #include <Mstng\Database\Dao\H1Ea\H1EaDbProfile.mqh>
-#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaControllerFactory.mqh>
-#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaPendingChecker.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaPrevious.mqh>
 #include <MstngEaCommon\Runtime\EaInstanceLock.mqh>
 #include <MstngM15Ea\Persistence\M15EaDbProfile.mqh>
 #include <MstngM5Ea\Persistence\M5EaDbProfile.mqh>
-
-/**
- * 旧時間足の保有・未決注文と未完了のDB取引を照合する。
- * 銘柄・Magic・復元キーは単体版の設定から取得する。
- */
-class ZigZagElliotEaPrevious {
-public:
-    /**
-     * 旧時間足に復元対象がある場合だけControllerを所有する。
-     */
-    ZigZagElliotEaPrevious() {
-        this.controller = NULL;
-    }
-
-    /**
-     * 過去のRunを検索し、既存Controllerの管理処理だけを開始する。
-     */
-    bool restore(const ENUM_TIMEFRAMES fromPeriod, const EaConfigInitializer &fromIdentity,
-            const string fromTable, const ZigZagElliotEaConfig &fromConfig) {
-        this.checker.configure(fromIdentity, fromTable);
-        ZigZagElliotEaPendingState state = this.checker.findPending();
-        if (state == eaPendingError) {
-            return false;
-        }
-
-        if (state == eaPendingNone) {
-            return true;
-        }
-
-        this.controller = ZigZagElliotEaControllerFactory::create(fromPeriod, ZIGZAG_ELLIOT_CHART_SYMBOL);
-
-        return this.controller != NULL && this.controller.initialize(fromIdentity.symbolName, fromConfig, true);
-    }
-
-    /**
-     * 監査・DB・口座のすべてで完了を確認した場合だけ管理を終了する。
-     */
-    void maintain() {
-        if (this.controller == NULL) {
-            return;
-        }
-
-        this.controller.onTimer();
-        if (!this.controller.hasManagedWork() && this.checker.findPending() == eaPendingNone) {
-            this.shutdown(REASON_CHARTCHANGE);
-        }
-    }
-
-    /**
-     * 引継ぎ対象の有無を返す。
-     */
-    bool active() const { return this.controller != NULL; }
-
-    /**
-     * 表示銘柄の保護を補助する。
-     */
-    void onTick() {
-        if (this.controller != NULL) {
-            this.controller.onTick();
-        }
-    }
-
-    /**
-     * 旧Magicの取引通知も既存の照合処理へ渡す。
-     */
-    void onTradeTransaction(const MqlTradeTransaction &fromTransaction,
-            const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
-        if (this.controller != NULL) {
-            this.controller.onTradeTransaction(fromTransaction, fromRequest, fromResult);
-        }
-    }
-
-    /**
-     * 初期化失敗時も取得済みの管理権を解放する。
-     */
-    void shutdown(const int fromReason) {
-        ZigZagElliotEaControllerFactory::release(this.controller, fromReason);
-    }
-
-private:
-    /** 新規エントリーを行わない旧時間足の制御本体。 */
-    IZigZagElliotEaController *controller;
-
-    /** 起動時と保護中の旧取引照合。 */
-    ZigZagElliotEaPendingChecker checker;
-};
 
 /**
  * 統合EA間で口座・銘柄を排他し、異なる時間足での新規発注を保留する。
@@ -207,58 +120,64 @@ private:
      */
     bool restorePreviousFrames(const ZigZagElliotEaConfig &fromConfig) {
         int currentIndex = ZigZagElliotEaPeriods::indexOf(_Period);
-        if (currentIndex != zigZagEaM5 && !this.restoreM5(fromConfig)) {
-            return false;
-        }
-
-        if (currentIndex != zigZagEaM15 && !this.restoreM15(fromConfig)) {
-            return false;
-        }
-
-        if (currentIndex != zigZagEaH1 && !this.restoreH1(fromConfig)) {
-            return false;
+        for (int i = 0; i < zigZagEaFrameCount; i++) {
+            if (i != currentIndex && !this.restoreFrame(i, fromConfig)) {
+                return false;
+            }
         }
 
         return true;
     }
 
     /**
-     * M5の識別情報で照合し、必要な場合だけ保護専用で復元する。
+     * 復元先の添字と単体EAの識別情報・取引テーブルを対応させる。
      */
-    bool restoreM5(const ZigZagElliotEaConfig &fromConfig) {
-        M5EaConfig identity;
-        identity.protectionOnly = true;
-        M5EaSettings settings;
-        settings.lotSize = fromConfig.trade.lotSize;
-        settings.maxInitialStopLossPips = fromConfig.trade.maxInitialStopLossPips;
+    bool restoreFrame(const int fromIndex, const ZigZagElliotEaConfig &fromConfig) {
+        if (fromIndex == zigZagEaM5) {
+            M5EaConfig identity;
+            identity.protectionOnly = true;
+            M5EaSettings settings;
+            settings.lotSize = fromConfig.trade.lotSize;
+            settings.maxInitialStopLossPips = fromConfig.trade.maxInitialStopLossPips;
 
-        return identity.initialize(this.symbol, settings)
-            && this.previous[zigZagEaM5].restore(ZigZagElliotEaPeriods::periodAt(zigZagEaM5),
-                identity, M5EaDbProfile::trades(), fromConfig);
+            return identity.initialize(this.symbol, settings)
+                && this.restorePrevious(fromIndex, identity, M5EaDbProfile::trades(), fromConfig);
+        }
+
+        if (fromIndex == zigZagEaM15) {
+            M15EaConfig identity;
+
+            return this.restoreStandard(fromIndex, identity, M15EaDbProfile::trades(), fromConfig);
+        }
+
+        if (fromIndex == zigZagEaH1) {
+            H1EaConfig identity;
+
+            return this.restoreStandard(fromIndex, identity, H1EaDbProfile::trades(), fromConfig);
+        }
+
+        return false;
     }
 
     /**
-     * M15の識別情報で照合し、必要な場合だけ保護専用で復元する。
+     * M15とH1はロットと最大初期SLを使って復元用の識別情報を生成する。
      */
-    bool restoreM15(const ZigZagElliotEaConfig &fromConfig) {
-        M15EaConfig identity;
-        identity.protectionOnly = true;
+    template<typename Identity>
+    bool restoreStandard(const int fromIndex, Identity &fromIdentity, const string fromTable,
+            const ZigZagElliotEaConfig &fromConfig) {
+        fromIdentity.protectionOnly = true;
 
-        return identity.initialize(this.symbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips)
-            && this.previous[zigZagEaM15].restore(ZigZagElliotEaPeriods::periodAt(zigZagEaM15),
-                identity, M15EaDbProfile::trades(), fromConfig);
+        return fromIdentity.initialize(this.symbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips)
+            && this.restorePrevious(fromIndex, fromIdentity, fromTable, fromConfig);
     }
 
     /**
-     * H1の識別情報で照合し、必要な場合だけ保護専用で復元する。
+     * 配列と時間足の対応を一か所で決めて旧取引を照合する。
      */
-    bool restoreH1(const ZigZagElliotEaConfig &fromConfig) {
-        H1EaConfig identity;
-        identity.protectionOnly = true;
-
-        return identity.initialize(this.symbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips)
-            && this.previous[zigZagEaH1].restore(ZigZagElliotEaPeriods::periodAt(zigZagEaH1),
-                identity, H1EaDbProfile::trades(), fromConfig);
+    bool restorePrevious(const int fromIndex, const EaConfigInitializer &fromIdentity, const string fromTable,
+            const ZigZagElliotEaConfig &fromConfig) {
+        return this.previous[fromIndex].restore(ZigZagElliotEaPeriods::periodAt(fromIndex),
+            fromIdentity, fromTable, fromConfig);
     }
 };
 

@@ -8,20 +8,13 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_INTRADAY_ALL_MQH
 
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfig.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaCyclePolicy.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaIntradayMonitor.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
 #include <MstngEaCommon\Runtime\EaMonitorState.mqh>
 #include <MstngEaCommon\Runtime\EaMultiSymbolController.mqh>
 #include <MstngEaCommon\Runtime\EaSymbolRegistry.mqh>
-
-/** M5で1回の巡回に処理できる最大件数。 */
-const int zigZagEaM5CycleLimit = 4;
-
-/** M15で1回の巡回に処理できる最大件数。 */
-const int zigZagEaM15CycleLimit = 2;
-
-/** 2件目以降の開始前に確認する経過時間の上限。 */
-const ulong zigZagEaCycleBudgetUs = 100000;
 
 /**
  * 分足の親Timer。開始と終了は全通貨Controllerだけが所有する。
@@ -52,9 +45,6 @@ public:
     ZigZagElliotEaIntradayAll()
             : EaMultiSymbolController<Child, ZigZagElliotEaTimer, OperationLogger, EaMonitorState>(
                 _Period, TimeUtil::convertTimeFrameToString(_Period)) {
-        this.analysisCount = 0;
-        this.lastAnalysisMicros = 0;
-        this.maxAnalysisMicros = 0;
     }
 
     /**
@@ -109,9 +99,7 @@ public:
         fromState.reset();
         fromState.symbolCount = this.getSymbolCount();
         fromState.serverTime = TimeCurrent();
-        fromState.analysisCount = this.analysisCount;
-        fromState.lastAnalysisMicros = this.lastAnalysisMicros;
-        fromState.maxAnalysisMicros = this.maxAnalysisMicros;
+        this.monitor.fillTiming(fromState);
         this.fillMonitorMetrics(fromState);
         for (int i = 0; i < fromState.symbolCount; i++) {
             this.collectSymbolState(i, fromState);
@@ -150,13 +138,13 @@ protected:
      */
     virtual void processScheduledCandidate(const EaScheduledCandidate &fromCandidate,
             const string fromMethod) override {
-        int limit = this.cycleLimit();
+        int limit = ZigZagElliotEaCyclePolicy::cycleLimit(this.timeFrame);
 
         ulong cycleStart = GetMicrosecondCount();
         EaScheduledCandidate candidate = fromCandidate;
         for (int i = 0; i < limit; i++) {
             if (i > 0) {
-                if (!this.canContinueCycle(cycleStart)) {
+                if (!ZigZagElliotEaCyclePolicy::canContinueCycle(cycleStart)) {
                     break;
                 }
 
@@ -170,42 +158,19 @@ protected:
     }
 
 private:
-    /** 分析・準備の巡回件数。 */
-    ulong analysisCount;
-
-    /** 直近の分析・準備時間。 */
-    ulong lastAnalysisMicros;
-
-    /** 最長の分析・準備時間。 */
-    ulong maxAnalysisMicros;
+    /** 全通貨の分析時間と状態別件数の集計。 */
+    ZigZagElliotEaIntradayMonitor monitor;
 
     /**
-     * 通貨ごとの履歴準備、稼働区分、取引有無を独立して集計する。
+     * 監視対象の状態を一度ずつ取得する。停止中は売買開始日時を参照しない。
      */
     void collectSymbolState(const int fromIndex, EaMonitorState &fromState) {
-        bool historyReady = this.controllers[fromIndex].hasScheduledHistory();
-        if (historyReady) {
-            fromState.historyReadyCount++;
-        }
+        Child *child = this.controllers[fromIndex];
+        bool historyReady = child.hasScheduledHistory();
+        bool stopped = !child.isScheduledReady() || this.entrySuspended[fromIndex];
+        bool preparing = !stopped && this.isBeforeTesterTradeStart();
 
-        if (!this.controllers[fromIndex].isScheduledReady() || this.entrySuspended[fromIndex]) {
-            fromState.stoppedCount++;
-        } else if (this.isBeforeTesterTradeStart() || !historyReady) {
-            fromState.preparingCount++;
-        } else {
-            fromState.watchingCount++;
-        }
-
-        if (this.controllers[fromIndex].hasScheduledTrade()) {
-            fromState.activeTradeCount++;
-        }
-    }
-
-    /**
-     * 2件目以降の候補を選ぶ直前に時間上限を確認する。
-     */
-    bool canContinueCycle(const ulong fromCycleStart) const {
-        return GetMicrosecondCount() - fromCycleStart < zigZagEaCycleBudgetUs;
+        this.monitor.collectSymbolState(historyReady, stopped, preparing, child.hasScheduledTrade(), fromState);
     }
 
     /**
@@ -223,32 +188,10 @@ private:
             return false;
         }
 
-        this.recordAnalysisDuration(before);
+        this.monitor.recordAnalysisDuration(before);
         this.logSlowOperation(child.getSymbolName(), fromMethod, before);
 
         return true;
-    }
-
-    /**
-     * 実行した候補だけを対象に件数・直近時間・最大時間を更新する。
-     */
-    void recordAnalysisDuration(const ulong fromStarted) {
-        this.lastAnalysisMicros = GetMicrosecondCount() - fromStarted;
-        this.analysisCount++;
-        if (this.lastAnalysisMicros > this.maxAnalysisMicros) {
-            this.maxAnalysisMicros = this.lastAnalysisMicros;
-        }
-    }
-
-    /**
-     * 保護を先に済ませた後の分析件数を時間足別に制限する。
-     */
-    int cycleLimit() const {
-        if (this.timeFrame == PERIOD_M5) {
-            return zigZagEaM5CycleLimit;
-        }
-
-        return zigZagEaM15CycleLimit;
     }
 };
 

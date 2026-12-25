@@ -7,17 +7,19 @@
 #ifndef MSTNGM5EA_STRATEGY_DECISION_MQH
 #define MSTNGM5EA_STRATEGY_DECISION_MQH
 
-#include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #else
-#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
 #endif
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Strategy\EaH1RangeSnapshotBuilder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
+#include <MstngEaCommon\Strategy\EaStrengthSnapshotBuilder.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Strategy\M5EaStrategySnapshot.mqh>
 
@@ -50,23 +52,11 @@ public:
     bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount,
             M5EaStrategySnapshot &fromSnapshot,
             const int fromMinimumRankDifference) {
-        if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
-            return false;
-        }
-
         int minimumRankDifference = 1;
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
         minimumRankDifference = fromMinimumRankDifference;
 #endif
-        if (minimumRankDifference < 1 || minimumRankDifference > 7) {
-            fromSnapshot.reasonCode = "RANK_DIFFERENCE_INVALID";
-
-            return false;
-        }
-
-        bool analysisAvailable = this.isAnalysisAvailable(fromElliotAll);
-        if (!EaStrategyDecisionValidator::validateSnapshot(
-                fromElliotAll, fromSnapshot, PERIOD_M5, analysisAvailable)) {
+        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot, minimumRankDifference)) {
             return false;
         }
 
@@ -81,7 +71,7 @@ public:
         Mtf3In3M5Policy::apply(config, false, minimumRankDifference);
         ExpertAdvisorMTF_3in3 *strategy = ExpertAdvisorMtf3In3Factory::create(context, config);
 #else
-        ExpertAdvisorMTF_3in3 *strategy = ZigZagElliotStrategyFactory::createM5(context, false);
+        ExpertAdvisorMTF_3in3 *strategy = EaIndicatorPolicy::create(context);
 #endif
         EaStrategyEvaluator evaluator(strategy);
         if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
@@ -120,11 +110,11 @@ public:
 #ifndef MSTNG_M5_D1_RELAXED_COMPARISON
         if (fromSnapshot.isJudgmentAnalysisAvailable) {
             H1RangeWarning entryRange = strategy.getEntryH1Range();
-            this.appendH1Snapshot(fromSnapshot.analysisSnapshotText, judgment.getElliot(PERIOD_H1),
+            EaH1RangeSnapshotBuilder::appendH1Snapshot(fromSnapshot.analysisSnapshotText, judgment.getElliot(PERIOD_H1),
                 fromSnapshot.alertResult.isEntryEvaluated, entryRange);
         }
 #endif
-        this.appendCurrencyStrengthSnapshot(fromSnapshot.analysisSnapshotText, fromElliotAll);
+        EaStrengthSnapshotBuilder::appendCurrencyStrengthSnapshot(fromSnapshot.analysisSnapshotText, fromElliotAll);
 
         evaluator.release();
 

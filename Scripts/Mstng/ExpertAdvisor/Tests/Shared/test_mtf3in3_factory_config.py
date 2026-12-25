@@ -247,12 +247,14 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
 
     def test_m5_ea_uses_normal_strategy_without_arrows(self):
         source = (ROOT / "Include/MstngM5Ea/Strategy/M5EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
-        call = re.search(r"ZigZagElliotStrategyFactory::createM5\(context, false\)", method(source, "evaluate"))
+        self.assertIn("EaIndicatorPolicy::create(context)", method(source, "evaluate"))
+        policy = (ROOT / "Include/MstngEaCommon/Strategy/EaIndicatorPolicy.mqh").read_text(encoding="utf-8-sig")
+        call = re.search(r"ZigZagElliotStrategyFactory::createM5\(fromContext, false\)", policy)
         self.assertIsNotNone(call)
         self.execute(r'''
         foreach(int frame in Frames) {
             MarketContext context=new MarketContext(frame);
-            var ea = ''' + syntax(call.group()) + r''';
+            var ea = ''' + syntax(call.group().replace("fromContext", "context")) + r''';
             if(frame==PERIOD_M5) {
                 CheckArgs(ea,"ExpertAdvisorMtf3In3M5Indicator",context,false);
                 var input=Config(32);

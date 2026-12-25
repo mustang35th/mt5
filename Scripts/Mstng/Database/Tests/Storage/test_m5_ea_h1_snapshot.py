@@ -12,7 +12,7 @@ from Storage.test_intraday_ea_persistence import schema_sql
 
 EA = ROOT / "Include/MstngM5Ea"
 STRATEGY = (EA / "Strategy/M5EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
-BUILDER = (ROOT / "Include/MstngEaCommon/Strategy/EaStrategySnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+BUILDER = (ROOT / "Include/MstngEaCommon/Strategy/EaH1RangeSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
 
 
 def snapshots():
@@ -20,6 +20,7 @@ def snapshots():
     body = body.replace("ElliotParentWaveData parent;", "Parent parent = new Parent();")
     body = body.replace("ElliotParentWaveCalculator::fill", "fill")
     body = body.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")
+    body = body.replace("EaTextUtil::snapshotNumber(", "number(")
     body = body.replace("(int)hasSubwave", "Convert.ToInt32(hasSubwave)")
     text = (ROOT / "Include/MstngEaCommon/Runtime/EaTextUtil.mqh").read_text(encoding="utf-8-sig")
     append = method(text, "appendField")
@@ -50,7 +51,7 @@ public class Writer {
  bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
  string DoubleToString(double value,int digits){return value.ToString("F"+digits,CultureInfo.InvariantCulture);}
  string IntegerToString(int value){return value.ToString();}
- string number(double fromValue){''' + method(BUILDER, "number") + r'''}
+ string number(double fromValue){''' + method(text, "snapshotNumber") + r'''}
  void appendField(ref string fromText,string fromName,string fromValue){''' + append + r'''}
  void write(ref string fromText,Point fromH1,bool fromEvaluated,Range fromRange){''' + body + r'''}
  public string Run(int scenario){
@@ -75,7 +76,7 @@ class M5EaH1SnapshotTests(unittest.TestCase):
         evaluate = method(STRATEGY, "evaluate")
         self.assertIn("strategy.getEntryH1Range()", evaluate)
         self.assertIn("judgment.getElliot(PERIOD_H1)", evaluate)
-        self.assertLess(evaluate.index("this.appendH1Snapshot("), evaluate.index("evaluator.release();"))
+        self.assertLess(evaluate.index("EaH1RangeSnapshotBuilder::appendH1Snapshot("), evaluate.index("evaluator.release();"))
         builder = (EA / "Runtime/M5EaDecisionBuilder.mqh").read_text(encoding="utf-8-sig")
         self.assertIn('EaDecisionAudit::seal(fromDecision, "M5_EA_DECISION_V1", fromDigits, fromDiagnostics)',
                       method(builder, "seal"))

@@ -22,8 +22,7 @@ public:
      */
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
-        this.config.parentSessionUid = fromSession;
-        this.config.protectionOnly = fromProtectionOnly;
+        fromConfig.configureIntraday(this.config, fromSession, fromProtectionOnly);
         M5EaSettings settings;
         fromConfig.configureM5(settings, fromProtectionOnly);
 
@@ -53,12 +52,7 @@ public:
      */
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
-        this.config.parentSessionUid = fromSession;
-        this.config.protectionOnly = fromProtectionOnly;
-
-        if (!fromProtectionOnly) {
-            this.config.indicator = fromConfig.indicator;
-        }
+        fromConfig.configureM15(this.config, fromSession, fromProtectionOnly);
 
         return this.initialize(fromSymbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips,
             fromConfig.trade.testerTradeStartTime, fromConfig.indicator.directionCorrectionEnabled, 0.0, 0.0);
@@ -88,10 +82,7 @@ public:
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
         this.config.protectionOnly = fromProtectionOnly;
-
-        if (!fromProtectionOnly) {
-            this.setIndicatorSettings(fromConfig.indicator);
-        }
+        fromConfig.configureH1(GetPointer(this), fromProtectionOnly);
 
         return fromSession == "" && this.initialize(fromSymbol, fromConfig.trade.lotSize,
             fromConfig.trade.maxInitialStopLossPips, fromConfig.trade.testerTradeStartTime);

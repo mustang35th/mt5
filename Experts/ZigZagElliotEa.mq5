@@ -44,10 +44,9 @@ datetime inpTesterTradeStartTime = D'2026.01.01 00:00';
 ZigZagElliotEaRuntime *runtime = NULL;
 
 /**
- * チャートの時間足と設定を対応するControllerへ渡す。
+ * 共通取引、M5専用SL、インジケーター判定の入力を起動前にまとめる。
  */
-int OnInit() {
-    ZigZagElliotEaConfig config;
+void buildConfig(ZigZagElliotEaConfig &config) {
     config.trade.lotSize = inpLotSize;
     config.trade.maxInitialStopLossPips = inpMaxInitialStopLossPips;
     config.trade.testerTradeStartTime = inpTesterTradeStartTime;
@@ -63,6 +62,14 @@ int OnInit() {
     config.indicator.currencyStrengthDatabaseProfile = inpCurrencyStrengthDatabaseProfile;
     config.indicator.currencyStrengthVoteWeightMode = inpCurrencyStrengthVoteWeightMode;
     config.indicator.directionCorrectionEnabled = inpDirectionCorrectionEnabled;
+}
+
+/**
+ * チャートの時間足と設定を対応するControllerへ渡す。
+ */
+int OnInit() {
+    ZigZagElliotEaConfig config;
+    buildConfig(config);
 
     runtime = new ZigZagElliotEaRuntime();
     if (runtime == NULL || !runtime.initialize(inpScope, config, inpShowStatus)) {

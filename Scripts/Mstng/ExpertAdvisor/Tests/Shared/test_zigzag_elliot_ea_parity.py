@@ -54,6 +54,9 @@ public class Compare : MqlApi {
         return fromConfig;
     }
     public static void Run(){
+        var m5=EaIndicatorPolicy.create(new MarketContext(PERIOD_M5));
+        if(m5==null || m5.Args.Length!=1 || (bool)m5.Args[0] || EaIndicatorPolicy.create(new MarketContext(PERIOD_H1))!=null)
+            throw new Exception("M5 factory");
         foreach(int frame in new[]{PERIOD_H1,PERIOD_M15})
         foreach(bool correction in new[]{false,true})
         foreach(bool strength in new[]{false,true}){
@@ -80,7 +83,8 @@ public class Compare : MqlApi {
         run_csharp(source, "[Compare]::Run()")
 
     def test_strength_reference_bar_and_completeness(self):
-        matches = method(read(COMMON / "EaCurrencyStrengthLoader.mqh"), "matchesBar")
+        self.assertIn("EaStrengthBarPolicy::matchesBar(", method(read(COMMON / "EaCurrencyStrengthLoader.mqh"), "load"))
+        matches = method(read(COMMON / "EaStrengthBarPolicy.mqh"), "matchesBar")
         source = """
 using System;
 public class Matches {
@@ -103,7 +107,9 @@ public class Matches {
             if(check(frame,36000,36001,info))throw new Exception("stale");
             info.actual=36000;
         }
+        if(check(1,36000,36000,info)||check(15,36000,35999,info))throw new Exception("invalid bar");
         info.targetM5BarTime=info.actual=36300;
+        if(check(5,36000,36300,info)||!check(15,36000,36300,info))throw new Exception("M5 boundary");
         if(!check(15,36000,36301,info)||check(15,36000,36299,info))throw new Exception("M5 roll");
         info.medium=false;
         if(!check(60,36000,36301,info)||check(15,36000,36301,info))throw new Exception("H1 only");
@@ -188,8 +194,13 @@ public class Decision {
         self.assertIn("config.indicator.enabled = true;", entry)
         self.assertNotRegex(entry, r"inpH[14]Limit")
         frames = read(INTEGRATED / "ZigZagElliotEaFrames.mqh")
-        self.assertIn("this.config.indicator = fromConfig.indicator;", frames)
-        self.assertIn("this.setIndicatorSettings(fromConfig.indicator);", frames)
+        settings = read(INTEGRATED / "ZigZagElliotEaConfig.mqh")
+        self.assertIn("fromConfig.configureM15(this.config, fromSession, fromProtectionOnly)", frames)
+        self.assertIn("fromConfig.configureH1(GetPointer(this), fromProtectionOnly)", frames)
+        for name, call in (("configureM15", "fromTarget.indicator = this.indicator;"),
+                           ("configureH1", "fromTarget.setIndicatorSettings(this.indicator);")):
+            configure = method(settings, name)
+            self.assertLess(configure.index("if (!fromProtectionOnly)"), configure.index(call))
         self.assertIn("this.indicatorSettings = fromConfig.indicator;",
                       read(INTEGRATED / "Controller/ZigZagElliotEaH1All.mqh"))
         self.assertIn("this.enabled = false;", read(COMMON.parent / "Config/EaIndicatorSettings.mqh"))
@@ -201,7 +212,7 @@ public class Decision {
             self.assertIn("if (this.useIndicator)", decision)
             self.assertIn("EaIndicatorPolicy::create(", decision)
             self.assertIn("ExpertAdvisorMtf3In3Factory::create(", decision)
-            self.assertLess(decision.index("this.recordIndicatorResult("), decision.index("evaluator.release()"))
+            self.assertLess(decision.index("EaIndicatorResultRecorder::recordIndicatorResult("), decision.index("evaluator.release()"))
         runtime = ROOT / "Include/MstngH1Ea/Runtime"
         seal = method(read(runtime / "H1EaDecisionBuilder.mqh"), "seal")
         self.assertLess(seal.index("text += fromDecision.indicatorSnapshotText;"),

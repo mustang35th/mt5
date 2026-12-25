@@ -7,7 +7,9 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_EA_CONFIG_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_CONFIG_MQH
 
+#include <MstngEaCommon\Config\EaConfigInitializer.mqh>
 #include <MstngEaCommon\Config\EaIndicatorSettings.mqh>
+#include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 
 /** 引継ぎ配列とController生成で共有する時間足の順序。 */
@@ -116,6 +118,35 @@ struct ZigZagElliotEaConfig {
         fromSettings.currencyStrengthVoteWeightMode = this.indicator.currencyStrengthVoteWeightMode;
         if (fromProtectionOnly) {
             fromSettings.currencyStrengthEnabled = false;
+        }
+    }
+
+    /**
+     * 単一通貨では空のセッション、全通貨では親のセッションを設定する。
+     */
+    void configureIntraday(EaConfigInitializer &fromTarget, const string fromSession,
+            const bool fromProtectionOnly) const {
+        fromTarget.parentSessionUid = fromSession;
+        fromTarget.protectionOnly = fromProtectionOnly;
+    }
+
+    /**
+     * M15の保護専用起動ではエントリー設定を引き継がない。
+     */
+    void configureM15(M15EaConfig &fromTarget, const string fromSession, const bool fromProtectionOnly) const {
+        this.configureIntraday(fromTarget, fromSession, fromProtectionOnly);
+        if (!fromProtectionOnly) {
+            fromTarget.indicator = this.indicator;
+        }
+    }
+
+    /**
+     * H1はControllerの設定と戦略の双方に判定設定を渡す。
+     */
+    template<typename Controller>
+    void configureH1(Controller *fromTarget, const bool fromProtectionOnly) const {
+        if (!fromProtectionOnly) {
+            fromTarget.setIndicatorSettings(this.indicator);
         }
     }
 };

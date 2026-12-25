@@ -11,6 +11,7 @@
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorResultRecorder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
@@ -53,13 +54,7 @@ public:
             const bool fromDirectionCorrectionEnabled,
             const double fromH4MaxFibonacciExpansionPercent = 161.8,
             const double fromH1MaxFibonacciExpansionPercent = 161.8) {
-        if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
-            return false;
-        }
-
-        bool analysisAvailable = this.isAnalysisAvailable(fromElliotAll);
-        if (!EaStrategyDecisionValidator::validateSnapshot(
-                fromElliotAll, fromSnapshot, PERIOD_M15, analysisAvailable)) {
+        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot)) {
             return false;
         }
 
@@ -95,16 +90,16 @@ public:
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "DIRECTION_CORRECTION_ENABLED",
             IntegerToString((int)fromDirectionCorrectionEnabled));
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "H4_MAX_FE_PERCENT",
-            this.number(fromH4MaxFibonacciExpansionPercent));
+            EaTextUtil::snapshotNumber(fromH4MaxFibonacciExpansionPercent));
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "H1_MAX_FE_PERCENT",
-            this.number(fromH1MaxFibonacciExpansionPercent));
+            EaTextUtil::snapshotNumber(fromH1MaxFibonacciExpansionPercent));
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
             EnumToString(fromSnapshot.correctionTimeFrame));
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
 
         EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable);
         if (this.useIndicator) {
-            this.recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, judgment);
+            EaIndicatorResultRecorder::recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, judgment);
         }
 
         evaluator.release();

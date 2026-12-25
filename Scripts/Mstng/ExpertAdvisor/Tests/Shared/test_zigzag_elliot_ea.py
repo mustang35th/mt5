@@ -63,7 +63,9 @@ public class SingleProtection {
     def test_intraday_cycle_limits_and_priority(self):
         intraday = source("IntradayAll")
         self.assertEqual(method(intraday, "collectSymbolState").count("hasScheduledHistory()"), 1)
-        constants = "\n".join(line for line in intraday.splitlines() if line.startswith("const "))
+        policy = source("CyclePolicy")
+        monitor = source("IntradayMonitor")
+        constants = "\n".join(line for line in policy.splitlines() if line.startswith("const "))
         code = """
 using System;
 public class Cycle {
@@ -85,13 +87,13 @@ public class Cycle {
     double entryBuffer(){return 10.0;}
     string getSymbolName(){return "A";}
     void logSlowOperation(string symbol,string method,ulong before){}
-    int cycleLimit(){""" + method(intraday, "cycleLimit") + """}
-    bool canContinueCycle(ulong fromCycleStart){""" + method(intraday, "canContinueCycle") + """}
-    void recordAnalysisDuration(ulong fromStarted){""" + method(intraday, "recordAnalysisDuration") + """}
+    int cycleLimit(int fromPeriod){""" + method(policy, "cycleLimit") + """}
+    bool canContinueCycle(ulong fromCycleStart){""" + method(policy, "canContinueCycle") + """}
+    void recordAnalysisDuration(ulong fromStarted){""" + method(monitor, "recordAnalysisDuration") + """}
     bool executeCandidate(EaScheduledCandidate fromCandidate,string fromMethod){
-""" + method(intraday, "executeCandidate").replace("Child *child", "Cycle child") + """}
+""" + method(intraday, "executeCandidate").replace("Child *child", "Cycle child").replace("this.monitor.", "this.") + """}
     void processScheduledCandidate(EaScheduledCandidate fromCandidate,string fromMethod){
-""" + method(intraday, "processScheduledCandidate") + """}
+""" + method(intraday, "processScheduledCandidate").replace("ZigZagElliotEaCyclePolicy::", "") + """}
     void check(int trail,int entry,string expected){
         var first=new EaScheduledCandidate{symbolIndex=0,trailBarTime=trail,entryBarTime=entry};
         processScheduledCandidate(first,"test");
@@ -110,6 +112,28 @@ public class Cycle {
 }
 """
         run_csharp(code, "[Cycle]::Run()")
+
+    def test_intraday_monitor_categories_and_trade_count(self):
+        monitor = source("IntradayMonitor")
+        code = """
+using System;
+public class Monitor {
+    int stoppedCount, preparingCount, watchingCount, historyReadyCount, activeTradeCount;
+    void collect(bool fromHistoryReady,bool fromStopped,bool fromPreparing,bool fromActive,Monitor fromState){
+""" + method(monitor, "collectSymbolState") + """
+    }
+    public static void Run(){
+        var state = new Monitor();
+        state.collect(false,true,true,true,state);
+        state.collect(false,false,false,false,state);
+        state.collect(true,false,true,true,state);
+        state.collect(true,false,false,true,state);
+        if(state.stoppedCount!=1 || state.preparingCount!=2 || state.watchingCount!=1 ||
+            state.historyReadyCount!=2 || state.activeTradeCount!=3)throw new Exception("categories");
+    }
+}
+"""
+        run_csharp(code, "[Monitor]::Run()")
 
     def test_managed_work_uses_each_frames_readiness(self):
         processor = (COMMON / "EaIntradayEventProcessor.mqh").read_text(encoding="utf-8-sig")
@@ -245,13 +269,13 @@ public class Registry {
         self.assertLess(initialize.index("Util::isStrategyTester()"), initialize.index("this.acquireSymbolLock()"))
         self.assertLess(initialize.index("this.acquireSymbolLock()"), initialize.index("this.restorePreviousFrames("))
         select = method(handover, "restorePreviousFrames")
-        for frame in ("M5", "M15", "H1"):
-            self.assertIn(f"currentIndex != zigZagEa{frame} && !this.restore{frame}(fromConfig)", select)
-            self.assertIn(f"previous[zigZagEa{frame}].restore(ZigZagElliotEaPeriods::periodAt(zigZagEa{frame}),",
-                          method(handover, "restore" + frame))
-        self.assertIn("ZIGZAG_ELLIOT_CHART_SYMBOL", method(handover, "restore"))
-        self.assertIn("fromConfig, true", method(handover, "restore"))
-        self.assertRegex(method(handover, "restore"), r"if \(state == eaPendingError\) \{\s*return false;")
+        self.assertIn("i != currentIndex && !this.restoreFrame(i, fromConfig)", select)
+        self.assertIn("previous[fromIndex].restore(ZigZagElliotEaPeriods::periodAt(fromIndex),",
+                      method(handover, "restorePrevious"))
+        restore = method(source("Previous"), "restore")
+        self.assertIn("ZIGZAG_ELLIOT_CHART_SYMBOL", restore)
+        self.assertIn("fromConfig, true", restore)
+        self.assertRegex(restore, r"if \(state == eaPendingError\) \{\s*return false;")
         checker = source("PendingChecker").replace("ZigZagElliotEaPendingState ", "int ")
         query = "".join(method(checker, name) for name in ("checkPositions", "checkOrders", "checkDatabase"))
         for key in ("POSITION_SYMBOL", "POSITION_MAGIC", "ORDER_SYMBOL", "ORDER_MAGIC",
@@ -265,8 +289,11 @@ public class Registry {
         handover = source("Handover")
         initialize = "bool initialize(string fromSymbol, RestoreFrames fromConfig){" + method(handover, "initialize") + "}"
         initialize += "bool acquireSymbolLock(){" + method(handover, "acquireSymbolLock") + "}"
-        for name in ("restorePreviousFrames", "restoreM5", "restoreM15", "restoreH1"):
-            initialize += "bool " + name + "(RestoreFrames fromConfig){" + method(handover, name) + "}"
+        initialize += "bool restorePreviousFrames(RestoreFrames fromConfig){" + method(handover, "restorePreviousFrames") + "}"
+        initialize += "bool restoreFrame(int fromIndex,RestoreFrames fromConfig){" + method(handover, "restoreFrame") + "}"
+        for name in ("restoreStandard", "restorePrevious"):
+            initialize += "bool " + name + "(int fromIndex,Identity fromIdentity,int fromTable,RestoreFrames fromConfig){" \
+                          + method(handover, name) + "}"
         initialize = initialize.replace("Util::", "").replace("ZigZagElliotEaPeriods::", "")
         for frame in ("M5", "M15", "H1"):
             initialize = initialize.replace(frame + "EaConfig identity;", "var identity=new Identity();")
@@ -376,7 +403,7 @@ public class PendingCheck {
         run_csharp(code, "[PendingCheck]::Run()")
 
     def test_handover_retains_protection_during_db_failure_and_releases_each_symbol(self):
-        previous = source("Handover")
+        previous = source("Previous")
         runtime = source("Runtime")
         code = r"""
 using System;
@@ -384,15 +411,16 @@ public class HandoverFixture {
     const int REASON_CHARTCHANGE=3,eaPendingNone=1;
     class Old {
         public bool work=true, readable=false, pending=true;
-        public int visits;
+        public int visits, checks;
         public Old controller;
         public Old(){controller=this;}
         public void onTimer(){visits++;}
         public bool hasManagedWork(){return work;}
         public Old checker {get{return this;}}
-        public int findPending(){if(!readable)return 0;if(pending)return 4;return eaPendingNone;}
+        public int findPending(){checks++;if(!readable)return 0;if(pending)return 4;return eaPendingNone;}
         public bool active(){return controller!=null;}
         public void shutdown(int reason){controller=null;}
+        bool canFinish(){""" + method(previous, "canFinish") + r"""}
         public void maintain(){""" + method(previous, "maintain").replace(
             "NULL", "null") + r"""}
     }
@@ -401,7 +429,7 @@ public class HandoverFixture {
         public Old[] previous={new Old(),new Old(),new Old()};
         public string getSymbol(){return name;}
         public void maintain(){foreach(var item in previous)item.maintain();}
-        public bool active(){""" + method(previous.split("class ZigZagElliotEaHandover")[1], "active").replace("ArraySize(this.previous)", "this.previous.Length") + r"""}
+        public bool active(){""" + method(source("Handover"), "active").replace("ArraySize(this.previous)", "this.previous.Length") + r"""}
     }
     class Selected {
         public string events="";
@@ -438,6 +466,7 @@ public class HandoverFixture {
         }
         a[0].work=true; a[1].pending=true; b[0].readable=false;
         f.onTimer();
+        if(a[0].checks!=0 || a[1].checks!=1 || b[0].checks!=1)throw new Exception("check order");
         if(f.pending!=2 || a[2].active() || !b[0].active())throw new Exception("early release");
         a[0].work=false; b[0].readable=true;
         f.onTimer();
@@ -471,7 +500,7 @@ public class HandoverFixture {
         steps = ["EventKillTimer()", "ControllerFactory::release(this.current, fromReason)",
                  "this.manager.shutdown(fromReason)", "this.status.clear()"]
         self.assertEqual([shutdown.index(step) for step in steps], sorted(shutdown.index(step) for step in steps))
-        self.assertIn("ControllerFactory::release(this.controller, fromReason)", method(source("Handover"), "shutdown"))
+        self.assertIn("ControllerFactory::release(this.controller, fromReason)", method(source("Previous"), "shutdown"))
         expert = (ROOT / "Experts/ZigZagElliotEa.mq5").read_text(encoding="utf-8-sig")
         self.assertIn("releaseRuntime(REASON_INITFAILED)", method(expert, "OnInit"))
         code = r"""

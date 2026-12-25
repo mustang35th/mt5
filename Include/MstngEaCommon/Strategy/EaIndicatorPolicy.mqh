@@ -11,10 +11,17 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 
 /**
- * 統合EAのM15・H1に通常版と同じ時間足別設定を適用し、矢印なしで判定する。
+ * 統合EAのM5・M15・H1に通常版と同じ時間足別設定を適用し、矢印なしで判定する。
  */
 class EaIndicatorPolicy {
 public:
+    /**
+     * M5は専用の固定条件を使う。異なる時間足はFactoryで拒否する。
+     */
+    static ExpertAdvisorMTF_3in3 *create(MarketContext &fromContext) {
+        return ZigZagElliotStrategyFactory::createM5(fromContext, false);
+    }
+
     /**
      * 選択した時間足専用の判定だけを返す。従来判定への代替はしない。
      */

@@ -18,7 +18,8 @@ BUILDER = (COMMON / "Strategy/EaStrategySnapshotBuilder.mqh").read_text(encoding
 
 def body(name, source=BUILDER):
     code = method(source, name).replace("NULL", "null").replace("ZigZagPoint *", "Point ").replace("Elliot *", "Wave ")
-    code = code.replace("EaStrategySource::", "")
+    code = code.replace("EaStrategySource::", "").replace("EaTextUtil::snapshotNumber(", "number(")
+    code = code.replace("EaAnalysisSnapshotBuilder::appendFrame(fromText,", "appendFrame(ref fromText,")
     code = code.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")
     code = code.replace("this.appendAnalysisSnapshot(fromSnapshot.", "this.appendAnalysisSnapshot(ref fromSnapshot.")
     return re.sub(r"\(int\)(available|pivot\.isPeak|latest\.isAddedPoint)", r"Convert.ToInt32(\1)", code)
@@ -95,10 +96,13 @@ public class Fixture {
             "bool isAnalysisAvailable(Data fromElliotAll)",
             "void captureJudgmentPivot(Data fromJudgment,Snapshot fromSnapshot)",
             "void appendAnalysisSnapshot(ref string fromText,string fromPrefix,Data fromElliotAll)",
-            "string number(double fromValue)",
         ):
             name = signature.split("(")[0].split()[1]
             source += signature + "{" + body("EaStrategySnapshotBuilder" if name == "init" else name) + "}\n"
+        frame = (COMMON / "Strategy/EaAnalysisSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+        source += "void appendFrame(ref string fromText,string fromPrefix,int fromFrame,Wave fromElliot){" \
+                  + body("appendFrame", frame) + "}\n"
+        source += "string number(double fromValue){" + body("snapshotNumber", text) + "}\n"
         for period in ("M5", "M15"):
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
             strategy = path.read_text(encoding="utf-8-sig")
@@ -240,6 +244,8 @@ public class Fixture {
         ):
             name = signature.split("(")[0].split()[1]
             source += signature + "{" + body(name, checks) + "}\n"
+        source += "bool validateDecision(Data fromElliotAll,int fromPreviousCount,Snapshot fromSnapshot," \
+                  "int fromMinimumRankDifference=1){" + body("validateDecision").replace("EaStrategyDecisionValidator::", "") + "}\n"
         for period in ("M5", "M15", "H1"):
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
             code = body("evaluate", path.read_text(encoding="utf-8-sig"))

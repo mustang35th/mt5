@@ -13,6 +13,7 @@
 #include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorResultRecorder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
@@ -161,14 +162,7 @@ public:
         const int fromPreviousCount,
         H1EaStrategySnapshot &fromSnapshot
     ) {
-        if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
-            return false;
-        }
-
-        bool analysisAvailable = fromElliotAll != NULL && fromElliotAll.isAnalysisSucceeded
-                && fromElliotAll.elliotCurrent != NULL;
-        if (!EaStrategyDecisionValidator::validateSnapshot(
-                fromElliotAll, fromSnapshot, PERIOD_H1, analysisAvailable)) {
+        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot)) {
             return false;
         }
 
@@ -212,7 +206,7 @@ public:
             EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
                 EnumToString(strategy.getCorrectionTimeFrame()));
             this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", selected);
-            this.recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, selected);
+            EaIndicatorResultRecorder::recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, selected);
 
             return true;
         }

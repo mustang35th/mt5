@@ -10,6 +10,7 @@
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <MstngEaCommon\Strategy\EaStrengthBarPolicy.mqh>
 
 /**
  * エントリー判定時点のM5順位を取得する。H1は長中期だけを使用する。
@@ -108,7 +109,7 @@ public:
 
         bool longMediumOnly = fromMarketContext.timeFrame == PERIOD_H1;
         this.executionInfoProvider.load(fromMarketContext, executionTime, fromInfo, false, longMediumOnly);
-        if (!this.matchesBar(fromMarketContext.timeFrame, fromBarTime, executionTime, fromInfo)) {
+        if (!EaStrengthBarPolicy::matchesBar(fromMarketContext.timeFrame, fromBarTime, executionTime, fromInfo)) {
             return false;
         }
 
@@ -146,32 +147,6 @@ public:
     }
 
 private:
-    /**
-     * テスターの下位足価格を要求せず、対象足の範囲と順位の実時刻を照合する。
-     */
-    bool matchesBar(const ENUM_TIMEFRAMES fromPeriod, const datetime fromBarTime,
-            const datetime fromExecutionTime, const CurrencyStrengthExecutionInfo &fromInfo) const {
-        if (fromPeriod == PERIOD_M5) {
-            return fromInfo.targetM5BarTime == fromBarTime && fromInfo.isExactM5Bar();
-        }
-
-        if (fromPeriod != PERIOD_H1 && fromPeriod != PERIOD_M15) {
-            return false;
-        }
-
-        datetime target = fromExecutionTime - fromExecutionTime % PeriodSeconds(PERIOD_M5);
-        if (target < fromBarTime || target >= fromBarTime + PeriodSeconds(fromPeriod)
-                || fromInfo.targetM5BarTime != target) {
-            return false;
-        }
-
-        if (fromPeriod == PERIOD_H1) {
-            return fromInfo.isExactLongMediumM5Bar();
-        }
-
-        return fromInfo.isExactM5Bar();
-    }
-
     /** エントリーに通貨強弱条件を使用する場合true。 */
     bool currencyStrengthEnabled;
 
