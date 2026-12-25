@@ -512,6 +512,9 @@ def registry_fixture(base="MqlApi"):
     index = index.replace("int &fromPosition", "ref int fromPosition").replace("fromName, position);", "fromName, ref position);")
     body = body.replace("int &fromPosition", "ref int fromPosition").replace("fromName, fromPosition);", "fromName, ref fromPosition);")
     body = body.replace("findDrawIndex(fromName, insertPosition)", "findDrawIndex(fromName, ref insertPosition)")
+    panel = (ROOT / "Include/Mstng/Draw/Cache/DrawPanelAuditState.mqh").read_text(encoding="utf-8-sig")
+    panel = panel[panel.index("class DrawPanelAuditState"):panel.rindex("};") + 1]
+    body = panel + "\n" + body.replace("DrawPanelAuditState panelAudit;", "DrawPanelAuditState panelAudit=new DrawPanelAuditState();")
     body = index + "\n" + body.replace("DrawChartObjectNameIndex nameIndex;", "DrawChartObjectNameIndex nameIndex=new DrawChartObjectNameIndex();")
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = re.sub(r"\bconst\s+", "", body)
@@ -531,7 +534,7 @@ def registry_fixture(base="MqlApi"):
     # MQL structs copy their fixed arrays by value and initialize array elements.
     budget = (ROOT / "Include/Mstng/Draw/Cache/DrawAuditBudget.mqh").read_text(encoding="utf-8-sig")
     budget = budget[budget.index("class DrawAuditBudget"):budget.rindex("};") + 1]
-    budget = budget.replace("public:", "").replace("private:", "").replace("const ", "")
+    budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
     budget = budget.replace("DrawWorkload::", "").replace("ENUM_DRAW_CHECK_DETAIL", "int")

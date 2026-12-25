@@ -163,20 +163,13 @@ protected:
         fromRefresh.nowTick = GetTickCount64();
         fromRefresh.pollPhase = this.pollPhase;
 
-        // 通常の待機中だけ、前回確認した足で巡回期限を先に判定する。読込時は必ず実際の足を取得する。
         fromChartBarTime = this.readState.getLastCheckedBar();
-        if (!fromViewChanged && !fromSourceChanged) {
-            fromRefresh.knownTime = TimeCurrent();
-            if (this.canReuseCheckedBar(fromChartBarTime, fromRefresh.knownTime)
-                    && !fromPlan.prepare(this.readState, fromRefresh, fromChartBarTime, fromViewChanged)) {
-                return false;
-            }
+        if (!fromViewChanged && !fromSourceChanged
+                && this.canSkipObservationCheck(fromRefresh, fromPlan, fromChartBarTime)) {
+            return false;
         }
 
-        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
-        fromChartBarTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        fromRefresh.knownTime = TimeCurrent();
+        fromChartBarTime = this.readObservationBar(fromRefresh);
 
         return fromPlan.prepare(this.readState, fromRefresh, fromChartBarTime, fromViewChanged);
     }
@@ -269,6 +262,29 @@ private:
 
     /** 最後に表示範囲を確認した時点の画面・履歴の変更番号。 */
     long checkedRangeRevision;
+
+    /**
+     * 表示・参照元が同じ通常の待機中に限り、前回確認した足で巡回期限を先に判定する。
+     */
+    bool canSkipObservationCheck(M5ObservationRefresh &fromRefresh, M5ObservationRefreshPlan &fromPlan,
+            const datetime fromCheckedBar) {
+        fromRefresh.knownTime = TimeCurrent();
+
+        return this.canReuseCheckedBar(fromCheckedBar, fromRefresh.knownTime)
+            && !fromPlan.prepare(this.readState, fromRefresh, fromCheckedBar, false);
+    }
+
+    /**
+     * 対象銘柄の現在足を系列から取得し、取得後のサーバー時刻を読込基準にする。
+     */
+    datetime readObservationBar(M5ObservationRefresh &fromRefresh) {
+        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
+        datetime currentBar = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        fromRefresh.knownTime = TimeCurrent();
+
+        return currentBar;
+    }
 
     /**
      * 直近の確認足が現在も続き、表示条件と履歴に変更がない場合だけ待機判定を許可する。

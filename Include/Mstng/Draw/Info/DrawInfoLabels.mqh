@@ -68,7 +68,7 @@ struct DrawInfoLabelState {
 };
 
 /**
- * 当日情報の初期表示・復旧で存在確認後に反映するラベルの属性。
+ * 存在確認後に反映するラベルの初期属性と表示内容。
  */
 struct DrawInfoLabelWrite {
     /** 対象ラベルの管理番号。 */
@@ -100,6 +100,24 @@ struct DrawInfoLabelWrite {
 
     /** 文字列の基準位置。 */
     ENUM_ANCHOR_POINT anchor;
+
+    /**
+     * 初回と復旧の反映に使う属性を、存在確認の結果とともに保持する。
+     */
+    void capture(const int fromIndex, const string &fromName, const bool fromCreate, const color fromColor,
+            const int fromFontSize, const string &fromText, const int fromX, const int fromY,
+            const string &fromTooltip, const ENUM_ANCHOR_POINT fromAnchor) {
+        this.index = fromIndex;
+        this.name = fromName;
+        this.create = fromCreate;
+        this.drawColor = fromColor;
+        this.fontSize = fromFontSize;
+        this.text = fromText;
+        this.left = fromX;
+        this.top = fromY;
+        this.tooltip = fromTooltip;
+        this.anchor = fromAnchor;
+    }
 };
 
 /**
@@ -206,9 +224,7 @@ public:
     void endLabelChecks() {
         this.collectRateWrites = false;
         for (int i = 0; i < this.pendingCount; i++) {
-            this.writeLabel(this.pending[i].index, this.pending[i].name, this.pending[i].create,
-                this.pending[i].drawColor, this.pending[i].fontSize, this.pending[i].text,
-                this.pending[i].left, this.pending[i].top, this.pending[i].tooltip, this.pending[i].anchor);
+            this.writeLabel(this.pending[i]);
         }
 
         this.pendingCount = 0;
@@ -269,65 +285,71 @@ public:
         }
 
         bool create = checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0;
-        if (this.collectRateWrites && (create || !this.labels[fromIndex].ready || this.pendingCount > 0)
-                && this.pendingCount < infoLabelCount) {
-            int slot = this.pendingCount++;
-            this.pending[slot].index = fromIndex;
-            this.pending[slot].name = objectName;
-            this.pending[slot].create = create;
-            this.pending[slot].drawColor = fromColor;
-            this.pending[slot].fontSize = fromFontSize;
-            this.pending[slot].text = fromText;
-            this.pending[slot].left = fromX;
-            this.pending[slot].top = fromY;
-            this.pending[slot].tooltip = fromTooltip;
-            this.pending[slot].anchor = fromAnchor;
+        bool initialize = create || !this.labels[fromIndex].ready;
+        bool defer = this.collectRateWrites && (initialize || this.pendingCount > 0)
+            && this.pendingCount < infoLabelCount;
+        if (!initialize && !defer) {
+            this.writeLabelText(fromIndex, objectName, fromText, fromTooltip, false);
 
             return;
         }
 
-        this.writeLabel(fromIndex, objectName, create, fromColor, fromFontSize, fromText,
+        DrawInfoLabelWrite request;
+        request.capture(fromIndex, objectName, create, fromColor, fromFontSize, fromText,
             fromX, fromY, fromTooltip, fromAnchor);
+        if (defer) {
+            this.pending[this.pendingCount++] = request;
+
+            return;
+        }
+
+        this.writeLabel(request);
     }
 
 private:
     /**
      * 存在確認済みのラベルを反映し、失敗時は次回の全属性設定を要求する。
      */
-    void writeLabel(const int fromIndex, const string objectName, const bool fromCreate,
-            const color fromColor, const int fromFontSize, const string &fromText, const int fromX,
-            const int fromY, const string &fromTooltip, const ENUM_ANCHOR_POINT fromAnchor) {
-        if (fromCreate) {
-            this.invalidate(fromIndex);
+    void writeLabel(const DrawInfoLabelWrite &fromWrite) {
+        if (fromWrite.create) {
+            this.invalidate(fromWrite.index);
             DrawLayerOrder::invalidate(frontInfo);
-            if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
+            if (!ObjectCreate(0, fromWrite.name, OBJ_LABEL, 0, 0, 0)) {
                 return;
             }
         }
 
-        bool initializeProperties = !this.labels[fromIndex].ready;
+        bool initialize = !this.labels[fromWrite.index].ready;
+        if (initialize) {
+            if (!ObjectSetInteger(0, fromWrite.name, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
+                    || !ObjectSetInteger(0, fromWrite.name, OBJPROP_ANCHOR, fromWrite.anchor)
+                    || !ObjectSetInteger(0, fromWrite.name, OBJPROP_COLOR, fromWrite.drawColor)
+                    || !ObjectSetString(0, fromWrite.name, OBJPROP_FONT, this.fontFace)
+                    || !ObjectSetInteger(0, fromWrite.name, OBJPROP_FONTSIZE, fromWrite.fontSize)
+                    || !ObjectSetInteger(0, fromWrite.name, OBJPROP_XDISTANCE,
+                        DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance, fromWrite.left))
+                    || !ObjectSetInteger(0, fromWrite.name, OBJPROP_YDISTANCE, fromWrite.top)) {
+                return;
+            }
+        }
+
+        this.writeLabelText(fromWrite.index, fromWrite.name, fromWrite.text, fromWrite.tooltip, initialize);
+    }
+
+    /**
+     * 初期設定と通常の差分更新で文字と説明文を反映し、両方の成功後にだけ反映済みとする。
+     */
+    void writeLabelText(const int fromIndex, const string &fromName, const string &fromText,
+            const string &fromTooltip, const bool fromInitialize) {
         this.labels[fromIndex].ready = false;
-        if (initializeProperties) {
-            if (!ObjectSetInteger(0, objectName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_ANCHOR, fromAnchor)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_COLOR, fromColor)
-                    || !ObjectSetString(0, objectName, OBJPROP_FONT, this.fontFace)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, fromFontSize)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE,
-                        DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance, fromX))
-                    || !ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE, fromY)) {
+        if (fromInitialize || this.labels[fromIndex].text != fromText) {
+            if (!ObjectSetString(0, fromName, OBJPROP_TEXT, fromText)) {
                 return;
             }
         }
 
-        if (initializeProperties || this.labels[fromIndex].text != fromText) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)) {
-                return;
-            }
-        }
-
-        if ((initializeProperties && fromTooltip != "") || this.labels[fromIndex].tooltip != fromTooltip) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TOOLTIP, fromTooltip)) {
+        if ((fromInitialize && fromTooltip != "") || this.labels[fromIndex].tooltip != fromTooltip) {
+            if (!ObjectSetString(0, fromName, OBJPROP_TOOLTIP, fromTooltip)) {
                 return;
             }
         }

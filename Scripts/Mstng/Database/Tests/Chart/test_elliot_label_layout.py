@@ -38,15 +38,17 @@ def label_cache_fixture():
     wrapper = method(source, "resolveRightPosition").replace("fromPrice, toTime, toX)", "fromPrice, ref toTime, ref toX)")
     right = right.replace("window, toTime, ignoredPrice)", "out window, out toTime, out ignoredPrice)")
     right = right.replace("fromPrice, toX, ignoredY)", "fromPrice, out toX, out ignoredY)")
-    prepare = direct_view_reads(method(source, "begin"))
-    prepare = prepare.replace("ElliotLabelViewDiagnostics diagnostics;", "var diagnostics=new ViewDiagnostics();")
+    prepare = method(source, "begin").replace("readView(latest, count)", "readView(ref latest, ref count)")
+    read_view = direct_view_reads(method(source, "readView"))
+    projection = method(source, "prepareProjection").replace(
+        "ElliotLabelViewDiagnostics diagnostics;", "var diagnostics=new ViewDiagnostics();")
     diagnostics = (DRAW / "Wave/Label/ElliotLabelViewDiagnostics.mqh").read_text(encoding="utf-8-sig")
     view_change = extracted_methods(diagnostics, ("capture", "recordViewChange"))
     view_change = view_change.replace("getPriceRange(this.previousMinimum, this.previousMaximum)",
                                       "getPriceRange(ref this.previousMinimum, ref this.previousMaximum)")
     view_change = view_change.replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     retain = extracted_methods(source, ("retainFrame",)).replace("ENUM_TIMEFRAMES", "int")
-    prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
+    read_view = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', read_view)
     project = method(source, "project").replace("this.points.get(i, fromTime, fromPrice, fromX, fromY)",
                                                "this.points.get(i, fromTime, fromPrice, ref fromX, ref fromY)")
     project = project.replace("this.projectPoint(fromTime, fromPrice, fromX, fromY)",
@@ -158,6 +160,12 @@ public class LabelPositions : Chart {
 ''' + point + r'''}
  public void begin(WaveDrawTiming fromTiming=null){
 ''' + prepare + r'''}
+ bool readView(ref long fromLatest,ref int fromCount){
+''' + read_view + r'''}
+ void prepareProjection(long fromLatest,int fromCount){
+''' + projection + r'''}
+ void preparePriceRows(){
+''' + method(source, "preparePriceRows") + r'''}
  public bool project(long fromTime,double fromPrice,ref int fromX,ref int fromY,ref int fromIndex,int fromTimeFrame=0){
 ''' + project + r'''}
  public bool offsetPrice(int fromIndex,int fromX,int fromY,int fromDistance,out double fromPrice){

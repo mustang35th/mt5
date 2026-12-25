@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Cache\DrawChartObjectNameIndex.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectProperties.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
+#include <Mstng\Draw\Cache\DrawPanelAuditState.mqh>
 
 /**
  * 一枚の描画が所有する名前を保持し、既存要素の再利用と不要要素の回収を行う。
@@ -28,7 +29,7 @@ public:
         this.hidden = false;
         this.newMarkerPass = false;
         this.cacheProperties = fromCacheProperties;
-        this.panelResumeIndex = -1;
+        this.panelAudit.reset();
         this.stablePanel = false;
         this.resetDrawState();
         this.audit.reset();
@@ -44,7 +45,7 @@ public:
         this.stablePanel = false;
         if (this.chartId != fromChartId) {
             this.audit.reset();
-            this.panelResumeIndex = -1;
+            this.panelAudit.reset();
             for (int i = 0; i < ArraySize(this.properties); i++) {
                 this.properties[i].reset();
             }
@@ -98,7 +99,7 @@ public:
     void setStablePanel(const bool fromStable) {
         this.stablePanel = fromStable;
         if (!fromStable) {
-            this.panelResumeIndex = -1;
+            this.panelAudit.reset();
         }
     }
 
@@ -265,11 +266,7 @@ public:
             }
         }
 
-        // 保留先の消滅や添字の変更時は次の描画で先頭から確認する。
-        if (!this.panelStopped || count != ArraySize(this.names)) {
-            this.panelResumeIndex = -1;
-        }
-
+        this.panelAudit.finish(count != ArraySize(this.names));
         this.finishCompaction(count, nextAuditIndex);
         this.currentIndex = -1;
         this.nextDrawIndex = 0;
@@ -316,7 +313,7 @@ public:
 
         ArrayFree(this.names);
         this.nameIndex.clear();
-        this.panelResumeIndex = -1;
+        this.panelAudit.reset();
         ArrayFree(this.used);
         ArrayFree(this.properties);
         this.resetDrawState();
@@ -431,11 +428,8 @@ private:
     /** 通常版の安定した波動パネルで確認間隔を延長する場合true。 */
     bool stablePanel;
 
-    /** 初めて時間上限で保留したパネル要素。-1の場合は先頭から確認する。 */
-    int panelResumeIndex;
-
-    /** 今回の通常確認を打ち切った場合true。新規作成と復旧はそのまま実行する。 */
-    bool panelStopped;
+    /** 波動パネルの定期確認の再開状態。 */
+    DrawPanelAuditState panelAudit;
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];
@@ -447,7 +441,7 @@ private:
         this.currentIndex = -1;
         this.nextIntegerSlot = 0;
         this.nextDrawIndex = 0;
-        this.panelStopped = false;
+        this.panelAudit.begin();
         this.createdObjects = false;
         this.propertiesChanged = false;
     }
@@ -578,17 +572,13 @@ private:
      */
     bool verifyExisting(const int fromIndex, const ulong fromTick, const bool fromManagedCheck,
             const int fromExtraAuditMs, const bool fromNewName) {
-        // 描画順と登録順が異なる場合も、前回保留した要素に到達した時点で再開する。
-        if (!this.panelStopped && this.panelResumeIndex == fromIndex) {
-            this.panelResumeIndex = -1;
-        }
-
+        bool skipPanelAudit = this.stablePanel && this.panelAudit.shouldSkip(fromIndex);
         if (this.canReuseObject(fromIndex, fromTick, fromManagedCheck, fromExtraAuditMs)) {
             return true;
         }
 
         bool periodic = this.stablePanel && this.cacheProperties && this.properties[fromIndex].existenceReady;
-        if (periodic && (this.panelStopped || this.panelResumeIndex >= 0)) {
+        if (periodic && skipPanelAudit) {
             // 期限切れの既存要素だけを集計し、残りの予算判定と同期照会を省略する。
             DrawWorkload::recordCheck(auditPanelSkipped);
 
@@ -596,8 +586,7 @@ private:
         }
 
         if (periodic && !this.auditBudget.allow(fromTick)) {
-            this.panelResumeIndex = fromIndex;
-            this.panelStopped = true;
+            this.panelAudit.defer(fromIndex);
 
             return true;
         }

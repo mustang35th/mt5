@@ -50,7 +50,12 @@ public class Cleanup {
         apply = method(lifecycle, "applyDeleteEvents")
         for schedule in ("DrawLabelCheckSchedule", "DrawObjectAuditSchedule", "DrawObjectCheckSchedule", "JapanTimeAxisView"):
             self.assertIn(schedule + "::setDeleteEvents(fromEnabled);", apply)
-        self.assertIn("this.savedDisplays.noticeMarkerDeletion(fromObjectName);", controller)
+        events = (DIRECTORY / "Chart/ZigZagElliotChartEventController.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("processObjectDelete(fromObjectName, this.savedDisplays,", method(controller, "onChartEvent"))
+        deletion = method(events, "processObjectDelete")
+        self.assertEqual(re.findall(r"\.(notice\w+Deletion)\(fromObjectName\)", deletion), [
+            "noticeMarkerDeletion", "noticePanelDeletion", "noticeAxisDeletion", "noticeTimingDeletion", "noticeWaveDeletion"
+        ])
         source = r'''
 using System;
 public class Fixture {

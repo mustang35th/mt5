@@ -50,6 +50,23 @@ public:
     }
 
     /**
+     * 削除時の名前を各描画担当に渡す。所有の判定と次回の復旧は各担当に任せる。
+     */
+    static void processObjectDelete(const string fromObjectName, ZigZagElliotSavedDisplays &fromSaved,
+            DrawElliotPanel *fromPanel, ElliotChartController *fromChart) {
+        fromSaved.noticeMarkerDeletion(fromObjectName);
+        if (fromPanel != NULL) {
+            fromPanel.noticePanelDeletion(fromObjectName);
+        }
+
+        if (fromChart != NULL) {
+            fromChart.noticeAxisDeletion(fromObjectName);
+            fromChart.noticeTimingDeletion(fromObjectName);
+            fromChart.noticeWaveDeletion(fromObjectName);
+        }
+    }
+
+    /**
      * パネル・保存マーカーを通常ボタンより優先する。
      * @return 保存パネルの操作時刻を更新する場合true。
      */

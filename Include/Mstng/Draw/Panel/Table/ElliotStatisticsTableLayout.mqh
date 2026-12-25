@@ -96,6 +96,18 @@ public:
     }
 
     /**
+     * 全件確認と列ごとの巡回で同じ順序の背景名を返す。
+     * @param fromPosition 列内の位置。0は見出し、1以降は先頭からのデータ行。
+     */
+    string columnBackgroundName(const string fromGroup, const int fromColumn, const int fromPosition) const {
+        if (fromPosition == 0) {
+            return this.backgroundName(this.headerName(fromGroup, fromColumn));
+        }
+
+        return this.backgroundName(this.cellName(fromGroup, fromPosition - 1, fromColumn));
+    }
+
+    /**
      * 表示列だけを描画と欠落確認の対象にする。
      */
     bool isColumnVisible(const int fromColumn) const {

@@ -252,10 +252,14 @@ public class Fixture {
 class RankDisplayTests(unittest.TestCase):
     def test_label_columns_and_creation_order(self):
         labels = (ROOT / 'Include/Mstng/Draw/Strength/PairRank/CurrencyStrengthRankLabels.mqh').read_text(encoding='utf-8-sig')
+        rank = (ROOT / 'Include/Mstng/Strength/Rank/CurrencyStrengthPairRankInfo.mqh').read_text(encoding='utf-8-sig')
+        fields = syntax(rank.split('struct CurrencyStrengthPairRankInfo {')[1].split('};')[0])
+        fields = re.sub(r'^    (int|long|string|void) ', r'    public \1 ', fields, flags=re.M)
         source = r'''
 using System;
 using System.Collections.Generic;
 public class Fixture {
+ class CurrencyStrengthPairRankInfo {''' + fields + r'''}
  const int ANCHOR_UPPER=4;
  int bodyFontSize=10,mutedColor=2,headerColor=3,rankTopOffset=65,rankRowHeight=12;
  Fixture layout,decisionFormatter;
@@ -268,12 +272,13 @@ public class Fixture {
   calls.Add(key+" "+x+" "+y+" "+text);return calls.Count!=failAt;
  }
  void updateRankColumn(string left,string right,int x,string symbol,int rank,string quote,int other){
-  calls.Add(symbol+rank+quote+other+" "+x);
+  calls.Add(left+"/"+right+" "+symbol+rank+quote+other+" "+x);
  }
  bool createRankLabels(){''' + method(labels, 'createRankLabels') + r'''}
  bool createColumnPair(string fromLeftName,string fromRightName,int fromTop,int fromColor,
    string fromLeftText="-",string fromRightText="-"){''' + method(labels, 'createColumnPair') + r'''}
- void updateEmptyColumns(string fromBaseCurrency,string fromQuoteCurrency){''' + method(labels, 'updateEmptyColumns') + r'''}
+ void updateRankColumns(CurrencyStrengthPairRankInfo fromInfo){''' + method(labels, 'updateRankColumns') + r'''}
+ void updateEmptyColumns(string fromBaseCurrency,string fromQuoteCurrency){''' + method(labels, 'updateEmptyColumns').replace('CurrencyStrengthPairRankInfo empty;', 'var empty=new CurrencyStrengthPairRankInfo();') + r'''}
  public string Run(){
   layout=decisionFormatter=this;
   if(!createRankLabels() || calls.Count!=8 || calls[0]!="LongMediumHeader 10 28 長中期"
@@ -282,7 +287,14 @@ public class Fixture {
   if(createRankLabels() || calls.Count!=3 || calls[0]!="LongMediumHeader 10 28 長中期差2/端"
      || calls[1]!="MediumShortHeader 50 28 中短期(参考)")throw new Exception("M15");
   calls.Clear();updateEmptyColumns("EUR","JPY");
-  if(String.Join(",",calls)!="EUR0JPY0 10,EUR0JPY0 50")throw new Exception("missing");
+  const string left="BaseLongMediumRank/QuoteLongMediumRank ",right="BaseMediumShortRank/QuoteMediumShortRank ";
+  if(String.Join(",",calls)!=left+"EUR0JPY0 10,"+right+"EUR0JPY0 50")throw new Exception("missing");
+  calls.Clear();
+  var pair=new CurrencyStrengthPairRankInfo {baseCurrency="EUR",quoteCurrency="JPY",
+   baseLongMediumTermAverageRank=3,quoteLongMediumTermAverageRank=3,
+   baseMediumShortTermAverageRank=1,quoteMediumShortTermAverageRank=7};
+  updateRankColumns(pair);
+  if(String.Join(",",calls)!=left+"EUR3JPY3 10,"+right+"EUR1JPY7 50")throw new Exception("rank mapping");
   return "OK";
  }
 }'''

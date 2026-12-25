@@ -122,6 +122,9 @@ class ProjectionRevisionTests(unittest.TestCase):
 
 
 def position_syntax(methods):
+    methods = methods.replace("long fromStartTime, long fromEndTime", "ref long fromStartTime, ref long fromEndTime")
+    methods = methods.replace("resolveRateRange(fromRecords, fromPeriod, startTime, endTime)",
+                              "resolveRateRange(fromRecords, fromPeriod, ref startTime, ref endTime)")
     methods = methods.replace("DrawChartViewCache.getProjectionRevision(this.chartId)", "markerPositionCache.revisionId")
     methods = methods.replace("DrawSyncTiming.project", "ChartTimePriceToXY").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
     methods = methods.replace("M5ObservationWaveFormatter.waveColor(", "waveColor(")
@@ -136,6 +139,10 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
+    checked = source.split("struct MarkerRateCheck {", 1)[1].split("\n};", 1)[0]
+    declarations += "\nMarkerRateCheck checkedRate;\npublic struct MarkerRateCheck {\n"
+    declarations += "\n".join("public " + field for field in re.findall(r"^    ((?:long|ulong|int|MqlRates) \w+;)", checked, re.M))
+    declarations += "\n" + extracted_methods(checked, ("capture", "consumeRevision")) + "}\n"
     methods = extracted_methods(source, ("clear", "prepare", "resetLookup", "loadSeriesState", "reuseCurrentRates", "capturePreviousTimes",
                                          "matchesPreviousTimes", "reloadRates", "isSeriesReused", "hasAdvanced", "hasRefreshed", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     series = DRAWER.with_name("MarkerSeriesState.mqh").read_text(encoding="utf-8-sig")
@@ -155,6 +162,7 @@ def rate_cache_fixture():
     methods = methods.replace("loadSeriesState(current,", "loadSeriesState(ref current,")
     methods = methods.replace("fromCurrent.endTime, this.markerRates)", "fromCurrent.endTime, ref this.markerRates)")
     methods = methods.replace("ZeroMemory(this.series)", "this.series=new MarkerSeriesState()")
+    methods = methods.replace("ZeroMemory(this.checkedRate)", "this.checkedRate=new MarkerRateCheck()")
     methods = methods.replace("ENUM_MARKER_SERIES_CHANGE", "int")
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
@@ -187,7 +195,7 @@ def rate_cache_syntax(methods):
 
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
-        methods = extracted_methods(marker_layout_source(), ("targetTime", "prepareMarkerRates", "prepareMarkerPosition"))
+        methods = extracted_methods(marker_layout_source(), ("targetTime", "resolveRateRange", "prepareMarkerRates", "prepareMarkerPosition"))
         methods += extracted_methods(marker_renderer_source(), ("isSelectedMarker", "getMarkerColor", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
@@ -372,6 +380,9 @@ public class Fixture : Api {
         Check(markerPriceCache.canKeepLows("EURUSD",5,11));
         markerPositionCache.revisionId++;input[1].low=0.6;
         Check(prepareMarkerRates(rows,"EURUSD",5) && singleCalls==5 && markerRates[1].low==0.6);
+        tick+=100;Check(markerPriceCache.canKeepLows("EURUSD",5,12));
+        tick--;input[1].low=0.55;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && singleCalls==7 && markerRates[1].low==0.55);
         Check(markerPriceCache.canKeepLows("EURUSD",5,12));
         seriesCount++;input[1].low=0.5;
         Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==2 && markerRates[1].low==0.5);
@@ -387,6 +398,11 @@ public class Fixture : Api {
         var incomplete=new[]{new M5ObservationHistoryRecord(),rows[0],rows[1],new M5ObservationHistoryRecord()};
         int before=singleCalls;
         Check(prepareMarkerRates(incomplete,"EURUSD",5) && singleCalls==before+1);
+        long start=1,end=1;
+        Check(!resolveRateRange(new[]{rows[1],rows[0]},5,ref start,ref end) && start==3600 && end==3900);
+        Check(!resolveRateRange(incomplete,PERIOD_H1,ref start,ref end) && start==3600 && end==3600);
+        Check(!resolveRateRange(new M5ObservationHistoryRecord[0],5,ref start,ref end) && start==0 && end==0);
+        Check(resolveRateRange(new[]{rows[0],null,rows[1]},5,ref start,ref end) && start==3600 && end==3900);
         Check(markerPriceCache.canKeepLows("EURUSD",5,12));
         Check(prepareMarkerRates(new[]{rows[1]},"EURUSD",5) && lastStart==3900 && lastEnd==3900);
         Check(markerPriceCache.canKeepLows("EURUSD",5,12));

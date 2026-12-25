@@ -658,6 +658,8 @@ public class Fixture {
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(statuses)) + ';\n'
         fixture += 'int prepareObservationPlan(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan){' + adapt('prepareObservationPlan') + '}\n'
         fixture += 'bool canReuseCheckedBar(long fromBarTime,long fromKnownTime){' + adapt('canReuseCheckedBar') + '}\n'
+        fixture += 'bool canSkipObservationCheck(M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,long fromCheckedBar){' + adapt('canSkipObservationCheck') + '}\n'
+        fixture += 'long readObservationBar(M5ObservationRefresh fromRefresh){' + adapt('readObservationBar') + '}\n'
         fixture += 'bool prepareObservationCheck(bool fromViewChanged,bool fromSourceChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,ref long fromChartBarTime){' + adapt('prepareObservationCheck') + '}\n'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh,bool fromRestoreMarkers){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')

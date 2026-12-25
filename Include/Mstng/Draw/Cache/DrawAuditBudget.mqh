@@ -36,24 +36,13 @@ public:
      * 上限到達後も、同じ担当の延期が再試行間隔に達したら1件だけ確認する。
      */
     bool allow(const ulong fromNowMs, const ENUM_DRAW_CHECK_DETAIL fromPart = auditPanelDeferred) {
-        if (!active || spentUs < drawAuditBudgetUs || (this.deferredAt > 0
-                && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs))) {
-            if (this.deferredAt > 0 && fromNowMs >= this.deferredAt) {
-                DrawWorkload::recordAuditResume(fromNowMs - this.deferredAt);
-            }
-
-            this.deferredAt = 0;
+        if (this.canCheck(fromNowMs)) {
+            this.resume(fromNowMs);
 
             return true;
         }
 
-        if (this.deferredAt == 0) {
-            this.deferredAt = fromNowMs;
-            DrawSyncTiming::recordSyncDeferral();
-        }
-
-        DrawWorkload::recordAuditDeferred(fromPart, !deferredInTimer, fromNowMs - this.deferredAt);
-        deferredInTimer = true;
+        this.defer(fromNowMs, fromPart);
 
         return false;
     }
@@ -92,6 +81,38 @@ private:
 
     /** 担当内で最初に延期した時刻（ミリ秒）。 */
     ulong deferredAt;
+
+    /**
+     * 共有上限に達した後は、担当ごとの再試行期限または時計の巻き戻りで確認を許可する。
+     */
+    bool canCheck(const ulong fromNowMs) const {
+        return !active || spentUs < drawAuditBudgetUs || (this.deferredAt > 0
+            && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs));
+    }
+
+    /**
+     * 担当が初めて延期した時刻を保持し、同一タイマー内の延期回数を区別して記録する。
+     */
+    void defer(const ulong fromNowMs, const ENUM_DRAW_CHECK_DETAIL fromPart) {
+        if (this.deferredAt == 0) {
+            this.deferredAt = fromNowMs;
+            DrawSyncTiming::recordSyncDeferral();
+        }
+
+        DrawWorkload::recordAuditDeferred(fromPart, !deferredInTimer, fromNowMs - this.deferredAt);
+        deferredInTimer = true;
+    }
+
+    /**
+     * 正常に経過した待機時間だけを集計し、担当の延期を解除する。
+     */
+    void resume(const ulong fromNowMs) {
+        if (this.deferredAt > 0 && fromNowMs >= this.deferredAt) {
+            DrawWorkload::recordAuditResume(fromNowMs - this.deferredAt);
+        }
+
+        this.deferredAt = 0;
+    }
 };
 
 bool DrawAuditBudget::active = false;

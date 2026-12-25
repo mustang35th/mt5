@@ -25,7 +25,8 @@ class MarkerDiffTests(unittest.TestCase):
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
             "matchesMarkerRecords", "positionMode", "preparePositionCache", "collectMarkerPositions",
             "noticeMarkerDeletion", "checkMarkerObjects", "canKeepMarkers", "clear",
-            "targetIndex", "targetTime", "countTargets", "markerPeriod", "markerSymbol", "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
+            "targetIndex", "targetTime", "countTargets", "resolveRateRange", "markerPeriod", "markerSymbol",
+            "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
@@ -43,7 +44,7 @@ class MarkerDiffTests(unittest.TestCase):
         indicator = DRAWER.parents[2] / "Indicator/ZigZagElliot"
         controller = (indicator / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         deletion = controller.split("case CHARTEVENT_OBJECT_DELETE:", 1)[1].split("break;", 1)[0]
-        self.assertIn("this.savedDisplays.noticeMarkerDeletion(fromObjectName);", deletion)
+        self.assertIn("ZigZagElliotChartEventController::processObjectDelete(fromObjectName, this.savedDisplays,", deletion)
         display = (indicator / "Observation/Display/M5ObservationDisplayController.mqh").read_text(encoding="utf-8-sig")
         saved = (indicator / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
         methods += "class Display { public Fixture drawer;" + extracted_methods(display, ("noticeMarkerDeletion",)) + "}\n"

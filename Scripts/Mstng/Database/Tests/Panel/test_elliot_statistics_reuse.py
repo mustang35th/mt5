@@ -25,6 +25,10 @@ class ElliotStatisticsReuseTests(unittest.TestCase):
             foreach(bool subscribed in new[]{false,true}){
                 DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(subscribed);
                 audit.initialize();
+                statisticsChecks=0;
+                Check(!audit.backgroundsMissing(0,panel.getObjectPrefix(),layout,false),"all visible backgrounds");
+                Check((compact && statisticsChecks==38) || (!compact && statisticsChecks==56),
+                      "full audit includes each header and row once");
                 for(int pass=0;pass<2;pass++){
                     statisticsChecks=0;
                     for(int i=0;i<6;i++){
@@ -51,6 +55,10 @@ class ElliotStatisticsReuseTests(unittest.TestCase):
         Check(!audit.backgroundsMissing(0,prefix,layout,true) && statisticsChecks==11,"layout invalidation");
         ObjectDelete(0,prefix+"StatisticsSubRow3Cell3Background");
         Check(audit.backgroundsMissing(0,prefix,layout,true),"cached headers never hide missing background");
+        Check(audit.backgroundsMissing(0,prefix,layout,false),"full audit detects the same missing row");
+        ObjectDelete(0,prefix+"StatisticsMainHeader1Background");
+        statisticsChecks=0;
+        Check(audit.backgroundsMissing(0,prefix,layout,false) && statisticsChecks==6,"header checked before rows");
         panel.clear();
         return "PASS";
     }

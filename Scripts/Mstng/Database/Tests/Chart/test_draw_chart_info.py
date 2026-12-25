@@ -19,6 +19,8 @@ def label_states(path):
     source = path.read_text(encoding="utf-8-sig")
     blocks = re.findall(r"^struct \w+ \{.*?^\};", source, re.S | re.M)
     fields = re.sub(r"^    (\w+ \w+;)", r"    public \1", "\n".join(blocks), flags=re.M)
+    fields = re.sub(r"^struct ", "public struct ", fields, flags=re.M)
+    fields = fields.replace("    void capture(", "    public void capture(").replace("const ", "").replace("&from", "from")
     return fields.replace("color ", "int ").replace("ENUM_ANCHOR_POINT ", "int ")
 
 
@@ -34,6 +36,7 @@ def production(name):
     body = body.replace("periodic, this.labels[", "periodic, ref this.labels[")
     # Avoid the simulated chart dictionary Api.labels in the C# fixture.
     body = re.sub(r"\blabels\b", "labelStates", body)
+    body = body.replace("DrawInfoLabelWrite request;", "var request=new DrawInfoLabelWrite();")
     if name == "DrawLabelCheckSchedule":
         body = body.replace(", auditInfoDeferred)", ")")
         body = body.replace("    static void setDeleteEvents", "    public static void setDeleteEvents")

@@ -120,15 +120,8 @@ public:
                 }
                 break;
             case CHARTEVENT_OBJECT_DELETE:
-                this.savedDisplays.noticeMarkerDeletion(fromObjectName);
-                if (this.elliotPanel != NULL) {
-                    this.elliotPanel.noticePanelDeletion(fromObjectName);
-                }
-                if (this.chartController != NULL) {
-                    this.chartController.noticeAxisDeletion(fromObjectName);
-                    this.chartController.noticeTimingDeletion(fromObjectName);
-                    this.chartController.noticeWaveDeletion(fromObjectName);
-                }
+                ZigZagElliotChartEventController::processObjectDelete(fromObjectName, this.savedDisplays,
+                    this.elliotPanel, this.chartController);
                 break;
             case CHARTEVENT_OBJECT_DRAG:
             case CHARTEVENT_OBJECT_CHANGE:

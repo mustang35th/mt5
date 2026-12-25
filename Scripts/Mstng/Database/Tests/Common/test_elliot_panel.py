@@ -111,7 +111,7 @@ def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False, 
     if band:
         names.append("processChartChange")
     if clicks:
-        names.extend(("requestChartChange", "processMouseMove", "processObjectClick"))
+        names.extend(("requestChartChange", "processMouseMove", "processObjectDelete", "processObjectClick"))
     result = ""
     for name in names:
         signature = re.search(r"static ((?:bool|void) " + name + r"\([^)]*\))", source)[1]
@@ -1250,8 +1250,9 @@ public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";
     public int clicks,navigations;public bool canNavigate=true;
-    public void noticeAxisDeletion(string name){}
-    public void noticeTimingDeletion(string name){}
+    public static string axisDeletion,timingDeletion;
+    public void noticeAxisDeletion(string name){axisDeletion=name;}
+    public void noticeTimingDeletion(string name){timingDeletion=name;}
     public void noticeWaveDeletion(string name) { deletedName=name; }
     public static string deletedName;
     public void invalidateWaveObject(string name) { invalidatedName=name; }
@@ -1340,6 +1341,8 @@ public class EventFixture : MqlApi {
         Check(controller.markerDeletion==null,"drag and change never signal marker deletion");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"WaveRemoved");
         Check(controller.markerDeletion=="WaveRemoved","forward original deleted name to marker registry");
+        Check(EventDependency.axisDeletion=="WaveRemoved" && EventDependency.timingDeletion=="WaveRemoved",
+            "axis and timing labels receive the original name");
         Check(EventDependency.deletedName=="WaveRemoved" && EventDependency.invalidatedName=="WaveText"
             && DrawPasses==0 && RedrawCalls==0,"deletion forwarded for next audit without immediate redraw");
         ResetCounts();controller.onChartEvent(99,"");

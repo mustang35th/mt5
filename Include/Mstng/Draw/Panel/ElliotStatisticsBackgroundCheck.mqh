@@ -58,14 +58,9 @@ public:
                     continue;
                 }
 
-                string header = fromColumns.backgroundName(fromColumns.headerName(group, j));
-                if (DrawSyncTiming::findObject(fromChartId, header) < 0) {
-                    return true;
-                }
-
-                for (int k = 0; k < rowCount; k++) {
-                    string cell = fromColumns.backgroundName(fromColumns.cellName(group, k, j));
-                    if (DrawSyncTiming::findObject(fromChartId, cell) < 0) {
+                for (int k = 0; k <= rowCount; k++) {
+                    string background = fromColumns.columnBackgroundName(group, j, k);
+                    if (DrawSyncTiming::findObject(fromChartId, background) < 0) {
                         return true;
                     }
                 }
@@ -138,14 +133,8 @@ private:
                 continue;
             }
 
-            string key;
-            if (part == 1) {
-                key = fromColumns.headerName(group, column);
-            } else {
-                key = fromColumns.cellName(group, part - 2, column);
-            }
-
-            if (DrawAuditBudget::find(fromChartId, fromColumns.backgroundName(key), true) < 0) {
+            string background = fromColumns.columnBackgroundName(group, column, part - 1);
+            if (DrawAuditBudget::find(fromChartId, background, true) < 0) {
                 this.advanceColumn();
 
                 return true;

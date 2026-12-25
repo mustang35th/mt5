@@ -57,13 +57,9 @@ public:
             this.timing.labelCache.active = true;
         }
 
-        long width = 0;
-        long height = 0;
-        datetime latest = DrawChartViewCache::barTime(_Symbol, _Period, 0);
-        int count = DrawChartViewCache::barCount(_Symbol, _Period);
-        if (latest <= 0 || count <= 0
-                || !DrawChartViewCache::getInteger(0, CHART_WIDTH_IN_PIXELS, 0, width) || width <= 0
-                || !DrawChartViewCache::getInteger(0, CHART_HEIGHT_IN_PIXELS, 0, height) || height <= 1) {
+        datetime latest = 0;
+        int count = 0;
+        if (!this.readView(latest, count)) {
             if (this.timing != NULL) {
                 this.timing.labelCache.invalid = 1;
             }
@@ -73,26 +69,8 @@ public:
             return;
         }
 
-        ElliotLabelViewDiagnostics diagnostics;
-        if (this.timing != NULL) {
-            diagnostics.capture(this.points, this.latestBar, this.barCount);
-        }
-
-        bool sameSeries = this.latestBar == latest && this.barCount == count;
-        string previousKey = this.points.getProjectionKey();
-        this.points.prepare(0, (int)width, (int)height, ArraySize(this.offsets), sameSeries);
-        if (!sameSeries || previousKey == "" || previousKey != this.points.getProjectionKey()) {
-            this.rightCache.clear();
-        }
-
-        if (this.timing != NULL) {
-            diagnostics.recordViewChange(this.points, latest, count, this.timing);
-        }
-
-        this.chartWidth = (int)width;
-        this.chartHeight = (int)height;
-        bool sameScale = this.priceScale.preparePriceScale(this.points, this.chartHeight);
-        this.rows.begin(sameScale);
+        this.prepareProjection(latest, count);
+        this.preparePriceRows();
 
         this.latestBar = latest;
         this.barCount = count;
@@ -246,7 +224,7 @@ public:
     }
 
 private:
-    /** 同じ描画内で使用するラベル右端補正の実測結果。 */
+    /** 同じ価格系列・表示範囲で共有するラベル右端補正の実測結果。 */
     ElliotLabelRightPositionCache rightCache;
 
     /** 逆変換の再試行と時間足ごとの失敗状態。 */
@@ -281,6 +259,55 @@ private:
 
     /** 前回描画時の価格系列の本数。 */
     int barCount;
+
+    /**
+     * 最新足・履歴本数とメイン窓の寸法を取得し、全条件が揃った場合だけ寸法を更新する。
+     */
+    bool readView(datetime &fromLatest, int &fromCount) {
+        long width = 0;
+        long height = 0;
+        fromLatest = DrawChartViewCache::barTime(_Symbol, _Period, 0);
+        fromCount = DrawChartViewCache::barCount(_Symbol, _Period);
+        if (fromLatest <= 0 || fromCount <= 0
+                || !DrawChartViewCache::getInteger(0, CHART_WIDTH_IN_PIXELS, 0, width) || width <= 0
+                || !DrawChartViewCache::getInteger(0, CHART_HEIGHT_IN_PIXELS, 0, height) || height <= 1) {
+            return false;
+        }
+
+        this.chartWidth = (int)width;
+        this.chartHeight = (int)height;
+
+        return true;
+    }
+
+    /**
+     * 波動点の投影条件を更新し、価格系列と有効な投影キーがともに一致したときだけ右端補正を引き継ぐ。
+     */
+    void prepareProjection(const datetime fromLatest, const int fromCount) {
+        ElliotLabelViewDiagnostics diagnostics;
+        if (this.timing != NULL) {
+            diagnostics.capture(this.points, this.latestBar, this.barCount);
+        }
+
+        bool sameSeries = this.latestBar == fromLatest && this.barCount == fromCount;
+        string previousKey = this.points.getProjectionKey();
+        this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries);
+        if (!sameSeries || previousKey == "" || previousKey != this.points.getProjectionKey()) {
+            this.rightCache.clear();
+        }
+
+        if (this.timing != NULL) {
+            diagnostics.recordViewChange(this.points, fromLatest, fromCount, this.timing);
+        }
+    }
+
+    /**
+     * 行価格は横方向の変化と切り離し、価格軸の照合結果・上下限・高さで再利用を判定する。
+     */
+    void preparePriceRows() {
+        bool sameScale = this.priceScale.preparePriceScale(this.points, this.chartHeight);
+        this.rows.begin(sameScale);
+    }
 
     /**
      * 同じ基準点と移動量で取得済みの価格を返す。

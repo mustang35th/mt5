@@ -218,36 +218,14 @@ private:
      */
     bool prepareMarkerRates(const M5ObservationHistoryRecord &fromRecords[], const string fromSymbol,
             const ENUM_TIMEFRAMES fromPeriod) {
-        // 表示配列は時刻昇順。両端が有効なら中間の欠測枠も含む取得範囲を直接決める。
-        int count = ArraySize(fromRecords);
-        if (count > 0) {
-            datetime first = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[0].barTime);
-            datetime last = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[count - 1].barTime);
-            if (first > 0 && last >= first) {
-                return this.markerPriceCache.prepare(fromSymbol, fromPeriod, first, last, false,
-                    DrawChartViewCache::getProjectionRevision(this.chartId));
-            }
-        }
-
-        // 端の時刻が未確定なら従来どおり有効な観測だけで範囲を求める。
         datetime startTime = 0;
         datetime endTime = 0;
-        for (int i = 0; i < ArraySize(fromRecords); i++) {
-            datetime markerTime = fromRecords[i].barTime;
-            if (markerTime <= 0) {
-                continue;
-            }
-
-            markerTime = M5ObservationMarkerTarget::targetTime(fromPeriod, markerTime);
-            if (startTime == 0 || markerTime < startTime) {
-                startTime = markerTime;
-            }
-            if (markerTime > endTime) {
-                endTime = markerTime;
-            }
+        long revision = 0;
+        if (M5ObservationMarkerTarget::resolveRateRange(fromRecords, fromPeriod, startTime, endTime)) {
+            revision = DrawChartViewCache::getProjectionRevision(this.chartId);
         }
 
-        return this.markerPriceCache.prepare(fromSymbol, fromPeriod, startTime, endTime);
+        return this.markerPriceCache.prepare(fromSymbol, fromPeriod, startTime, endTime, false, revision);
     }
 
     /**

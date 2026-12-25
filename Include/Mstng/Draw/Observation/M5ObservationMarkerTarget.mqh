@@ -48,6 +48,41 @@ public:
 
         return fromTime;
     }
+
+    /**
+     * 観測から対象足の価格取得範囲を求める。対象がなければ両端を0にする。
+     * @return 昇順配列の両端をそのまま使え、直前の価格照合結果を引き継げる場合true。
+     */
+    static bool resolveRateRange(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+            datetime &fromStartTime, datetime &fromEndTime) {
+        int count = ArraySize(fromRecords);
+        if (count > 0) {
+            fromStartTime = targetTime(fromPeriod, fromRecords[0].barTime);
+            fromEndTime = targetTime(fromPeriod, fromRecords[count - 1].barTime);
+            if (fromStartTime > 0 && fromEndTime >= fromStartTime) {
+                return true;
+            }
+        }
+
+        // 端点が未確定または逆順なら、有効な観測だけで範囲を求め直す。
+        fromStartTime = 0;
+        fromEndTime = 0;
+        for (int i = 0; i < count; i++) {
+            if (fromRecords[i].barTime <= 0) {
+                continue;
+            }
+
+            datetime markerTime = targetTime(fromPeriod, fromRecords[i].barTime);
+            if (fromStartTime == 0 || markerTime < fromStartTime) {
+                fromStartTime = markerTime;
+            }
+            if (markerTime > fromEndTime) {
+                fromEndTime = markerTime;
+            }
+        }
+
+        return false;
+    }
 };
 
 #endif // MSTNG_M5_OBSERVATION_MARKER_TARGET_MQH

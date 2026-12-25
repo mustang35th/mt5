@@ -10,6 +10,47 @@
 #include <Mstng\Draw\Observation\MarkerSeriesState.mqh>
 
 /**
+ * 同じ描画区間の次の価格準備に限り、照合済みの未確定足を引き継ぐ。
+ */
+struct MarkerRateCheck {
+    /** 最新足を照合した描画区間。0は引継ぎなし。 */
+    long revision;
+
+    /** 最新足の確認時刻。時刻逆行時は確認結果を破棄する。 */
+    ulong tick;
+
+    /** 確認済みの最新足に対応する保持配列の添字。 */
+    int index;
+
+    /** 既存の描画価格とは別に保持する最新足の確認結果。 */
+    MqlRates rate;
+
+    /**
+     * 照合結果を保持する。描画区間外では引き継がない。
+     */
+    void capture(const long fromRevision, const ulong fromTick, const int fromIndex, const MqlRates &fromRate) {
+        if (fromRevision <= 0) {
+            return;
+        }
+
+        this.revision = fromRevision;
+        this.tick = fromTick;
+        this.index = fromIndex;
+        this.rate = fromRate;
+    }
+
+    /**
+     * 描画区間の一致を判定し、結果にかかわらず今回で引継ぎを終了する。
+     */
+    bool consumeRevision(const long fromRevision) {
+        bool matches = fromRevision > 0 && fromRevision == this.revision;
+        this.revision = 0;
+
+        return matches;
+    }
+};
+
+/**
  * マーカー配置用のチャート価格を保持し、範囲・系列の変更時に取り直す。
  * 未確定足の確認結果は同じ描画区間の直後の配置に限り再利用する。
  */
@@ -28,7 +69,7 @@ public:
      */
     void clear() {
         this.resetLookup();
-        this.markerRateCheckRevision = 0;
+        ZeroMemory(this.checkedRate);
         ArrayFree(this.markerRates);
         this.markerRateCount = 0;
         ZeroMemory(this.series);
@@ -47,8 +88,7 @@ public:
             const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false,
             const long fromRevision = 0) {
         this.resetLookup();
-        long checkedRevision = this.markerRateCheckRevision;
-        this.markerRateCheckRevision = 0;
+        bool sameRevision = this.checkedRate.consumeRevision(fromRevision);
 
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
@@ -67,9 +107,9 @@ public:
             }
 
             // 新規足・履歴変更・期限切れを除外してから、確認済みの未確定足を一度だけ配置に使う。
-            if (!fromCheckOnly && fromRevision > 0 && fromRevision == checkedRevision
-                    && current.tick >= this.markerRateCheckTick && this.markerRateChecked.time == current.lastBar) {
-                this.markerRates[this.markerRateCheckedIndex] = this.markerRateChecked;
+            if (!fromCheckOnly && sameRevision && current.tick >= this.checkedRate.tick
+                    && this.checkedRate.rate.time == current.lastBar) {
+                this.markerRates[this.checkedRate.index] = this.checkedRate.rate;
                 this.markerRatesReused = true;
 
                 return true;
@@ -162,17 +202,8 @@ private:
     /** 最後に価格を全件取得したときの系列。 */
     MarkerSeriesState series;
 
-    /** 最新足を照合した描画区間。0は引継ぎなし。 */
-    long markerRateCheckRevision;
-
-    /** 最新足の確認時刻。時刻逆行時は確認結果を破棄する。 */
-    ulong markerRateCheckTick;
-
-    /** 確認済みの最新足に対応する保持配列の添字。 */
-    int markerRateCheckedIndex;
-
-    /** 既存の描画価格とは別に保持する最新足の確認結果。 */
-    MqlRates markerRateChecked;
+    /** 同じ描画区間の直前に照合した未確定足。 */
+    MarkerRateCheck checkedRate;
 
     /**
      * 保持価格を残し、今回の照合位置と再利用の判定結果だけを初期化する。
@@ -218,12 +249,7 @@ private:
         }
 
         if (fromCheckOnly) {
-            if (fromRevision > 0) {
-                this.markerRateCheckRevision = fromRevision;
-                this.markerRateCheckTick = fromCurrent.tick;
-                this.markerRateCheckedIndex = fromIndex;
-                this.markerRateChecked = latestRate[0];
-            }
+            this.checkedRate.capture(fromRevision, fromCurrent.tick, fromIndex, latestRate[0]);
 
             return this.markerRates[fromIndex].low == latestRate[0].low;
         }

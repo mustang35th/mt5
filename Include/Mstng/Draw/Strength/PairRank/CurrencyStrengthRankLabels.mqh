@@ -465,24 +465,11 @@ private:
      * 未取得時は通貨名を残し、両列の順位を欠測として扱う。
      */
     void updateEmptyColumns(const string fromBaseCurrency, const string fromQuoteCurrency) {
-        this.updateRankColumn(
-            "BaseLongMediumRank",
-            "QuoteLongMediumRank",
-            this.layout.getColumnCenter(true),
-            fromBaseCurrency,
-            0,
-            fromQuoteCurrency,
-            0
-        );
-        this.updateRankColumn(
-            "BaseMediumShortRank",
-            "QuoteMediumShortRank",
-            this.layout.getColumnCenter(false),
-            fromBaseCurrency,
-            0,
-            fromQuoteCurrency,
-            0
-        );
+        CurrencyStrengthPairRankInfo empty;
+        empty.reset();
+        empty.baseCurrency = fromBaseCurrency;
+        empty.quoteCurrency = fromQuoteCurrency;
+        this.updateRankColumns(empty);
     }
 
     /**

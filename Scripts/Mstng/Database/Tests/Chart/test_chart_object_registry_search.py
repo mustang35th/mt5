@@ -116,6 +116,14 @@ public class Fixture : MqlApi {
      || counts[DrawChartObjectRegistry.auditDeferredTimers]!=1 || counts[DrawChartObjectRegistry.auditWaitMaxMs]!=2999
      || counts[DrawChartObjectRegistry.auditResumed]!=1 || counts[DrawChartObjectRegistry.auditResumeMaxMs]!=3000)
      throw new Exception("deferred requests, affected timers and actual resume delay");
+  var extra=new DrawChartObjectRegistry.DrawAuditBudget();
+  if(extra.allow(15000) || !extra.allow(14000) || counts[DrawChartObjectRegistry.auditResumed]!=1)
+     throw new Exception("clock rollback clears deferral without reporting a wait");
+  DrawChartObjectRegistry.DrawAuditBudget.setActive(false);
+  DrawChartObjectRegistry.DrawAuditBudget.setActive(true);
+  DrawChartObjectRegistry.DrawAuditBudget.find(0,"A",true);
+  if(extra.allow(16000) || counts[DrawChartObjectRegistry.auditDeferredTimers]!=2)
+     throw new Exception("new timer counts only its first deferral");
   second.begin(0);second.setStablePanel(true);second.ensure("B",OBJ_LABEL);
   if(!Objects.ContainsKey("B"))throw new Exception("missing repair bypass");
   DrawChartObjectRegistry.DrawAuditBudget.setActive(false);
