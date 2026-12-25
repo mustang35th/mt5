@@ -12,6 +12,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -240,6 +241,7 @@ public:
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
+        DrawAuditBudget::setActive(true);
         if (tasks.timerUpdateDue) {
             DrawSyncTiming::setTimerBudgetActive(true);
             this.executeTimerUpdate(measurement, drawBatch, tasks);
@@ -248,6 +250,8 @@ public:
             this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));
         }
+
+        DrawAuditBudget::setActive(false);
     }
 
     /**

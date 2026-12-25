@@ -34,6 +34,21 @@ public:
     int position() { return this.auditIndex; }
 
     /**
+     * 共有上限で未確認の要素を次回の同じ巡回で再試行する。
+     */
+    void retryCurrent() {
+        if (this.priority) {
+            this.priorityIndex--;
+        } else {
+            this.auditIndex--;
+        }
+
+        if (this.prioritized) {
+            this.historyFirst = !this.priority;
+        }
+    }
+
+    /**
      * 削除件数を差し引いた位置に通常巡回を合わせる。
      */
     void resumeAt(const int fromIndex) { this.auditIndex = fromIndex; }
@@ -114,9 +129,9 @@ public:
     /**
      * 通常巡回と個別確保で同じ確認間隔を使用する。
      */
-    bool isFresh(const int fromIndex, const ulong fromNow, const ulong fromLast) {
+    bool isFresh(const int fromIndex, const ulong fromNow, const ulong fromLast, const int fromExtraMs = 0) {
         return fromNow >= fromLast && fromNow - fromLast
-            < (ulong)(drawAuditNormalMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
+            < (ulong)(drawAuditNormalMs + fromExtraMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
     }
 
     /**

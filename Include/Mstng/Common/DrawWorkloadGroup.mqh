@@ -22,6 +22,14 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadDay,
     workloadInfo,
     workloadOther,
+    workloadPanelButton,
+    workloadPanelHeader,
+    workloadPanelLabel,
+    workloadAlertMarker,
+    workloadEntryLine,
+    workloadTooltip,
+    workloadCorrectionSql,
+    workloadCorrectionApply,
     workloadGroupCount
 };
 
@@ -47,6 +55,24 @@ public:
                 return workloadPanelBack;
             }
 
+            if (StringFind(fromName, "Header") >= 0 || StringFind(fromName, "-Title") >= 0
+                    || StringFind(fromName, "-Time") >= 0 || StringFind(fromName, "-Metadata") >= 0) {
+                return workloadPanelHeader;
+            }
+
+            if (StringFind(fromName, "-Close") >= 0 || StringFind(fromName, "-Width") >= 0
+                    || StringFind(fromName, "-Expand") >= 0 || StringFind(fromName, "-Previous") >= 0
+                    || StringFind(fromName, "-Next") >= 0 || StringFind(fromName, "-Live") >= 0
+                    || StringFind(fromName, "-Comparison") >= 0 || StringFind(fromName, "-Saved") >= 0
+                    || StringFind(fromName, "-StatisticsToggle") >= 0 || StringFind(fromName, "-StatisticsFrame") >= 0
+                    || StringFind(fromName, "-StatisticsParent") >= 0) {
+                return workloadPanelButton;
+            }
+
+            if (StringFind(fromName, "ZzePanel-") == 0) {
+                return workloadPanelLabel;
+            }
+
             return workloadPanelOther;
         }
 
@@ -68,6 +94,15 @@ public:
 
         if (StringFind(fromName, "ZigZagElliotInfo") >= 0) {
             return workloadInfo;
+        }
+
+        if (StringFind(fromName, "EntryLineMTF3in3") >= 0 || StringFind(fromName, "EntryLine-") >= 0) {
+            return workloadEntryLine;
+        }
+
+        if (StringFind(fromName, "TextMTF_3in3") >= 0 || StringFind(fromName, "ArrowMTF_3in3") >= 0
+                || StringFind(fromName, "ZzeDbAlert-") >= 0) {
+            return workloadAlertMarker;
         }
 
         return workloadOther;

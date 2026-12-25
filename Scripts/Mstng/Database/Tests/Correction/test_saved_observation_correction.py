@@ -105,6 +105,30 @@ public class SavedPair:MqlApi {
         self.assertEqual(db.execute(sql, args).fetchall(), [
             (300, 10, 'LIVE-original', 300, 'hash', 'APPLIED', 16385),
             (600, 10, 'LIVE-original', 600, 'hash', 'ANALYSIS_FAILED', 16385)])
+        selector = observation.READER.with_name("H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig")
+        methods = observation.extracted_methods(selector, ("hourRepresentativeIndex",))
+        methods += observation.extracted_methods(reader.replace("H1ObservationRepresentative::", ""), ("hourFilter",))
+        fixture_sql = r"""
+using System;
+public class HourSql {
+ public struct M5ObservationHistoryRecord {public long barTime,id,captureTime;}
+ static int ArraySize<T>(T[] rows){return rows.Length;}
+ static string IntegerToString(long time){return time.ToString();}
+ public static string Run(){
+  var rows=new[]{new M5ObservationHistoryRecord{barTime=300,id=1,captureTime=700},
+                 new M5ObservationHistoryRecord{barTime=600,id=2,captureTime=700},
+                 new M5ObservationHistoryRecord{barTime=3600,id=0}};
+  if(hourFilter(rows,false)!="")throw new Exception("M5 must retain all bars");
+  string result=hourFilter(rows,true);
+  rows[0].id=rows[1].id=0;
+  if(hourFilter(rows,true)!=" AND 0")throw new Exception("no observations");
+  return result;
+ }
+""" + methods + "}"
+        clause = run_csharp(fixture_sql, "[HourSql]::Run()").strip()
+        self.assertEqual(clause, "AND o.bar_time IN (600)")
+        hourly_sql = sql.replace(" ORDER BY", " " + clause + " ORDER BY")
+        self.assertEqual(db.execute(hourly_sql, args).fetchall(), db.execute(sql, args).fetchall()[1:])
         for index, wrong in ((1, 'EURUSD'), (4, 'other.sqlite'), (5, 0)):
             mismatch = args.copy()
             mismatch[index] = wrong
@@ -135,7 +159,7 @@ public class Refresh {
  const uint DATABASE_OPEN_COMMON=2,DATABASE_OPEN_READONLY=1;
  int handle=INVALID_HANDLE,opens,closes,queries;
  long dataVersion,startTime,endTime,version=1;
- bool common,missing,removed,fail,commitDuringRead;
+ bool common,hourly,missing,removed,fail,commitDuringRead;
  string fileName,observationFile,mode,symbol;
  static int ArraySize<T>(T[] rows){return rows.Length;}
  bool FileIsExist(string file,int folder){return !missing;}

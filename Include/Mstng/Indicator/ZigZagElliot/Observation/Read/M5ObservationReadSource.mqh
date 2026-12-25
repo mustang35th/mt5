@@ -23,6 +23,9 @@ struct M5ObservationReadSource {
     /** 参照サーバー。 */
     string server;
 
+    /** H1の代表記録だけを補正照合する場合true。 */
+    bool hourly;
+
     /** 設定Run。0は最新の対象Runに追従する。 */
     long runId;
 

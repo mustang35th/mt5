@@ -776,6 +776,15 @@ class ElliotPanelViewTests(unittest.TestCase):
         panel.noticePanelDeletion(current+"HeaderBackground");
         panel.draw();
         Check(panel.getObjectPrefix()!=current,"current-generation notice bypasses throttle");
+        current=panel.getObjectPrefix();
+        ObjectDelete(0,current+"Title");
+        DrawChartObjectRegistry.registryTick+=7000;panel.draw();
+        Check(!Objects.ContainsKey(current+"Title"),"stable panel skips early audit");
+        ObjectDelete(0,current+"Close");
+        panel.noticePanelDeletion(current+"Close");panel.draw();
+        Check(Objects.ContainsKey(current+"Close")&&!Objects.ContainsKey(current+"Title"),"targeted button recovery");
+        DrawChartObjectRegistry.registryTick+=10000;panel.draw();
+        Check(Objects.ContainsKey(current+"Title"),"title repaired without notification");
         return "PASS";
     }
 }'''

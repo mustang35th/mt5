@@ -7,7 +7,9 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
+#include <Mstng\Database\Query\H1ObservationRepresentative.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
@@ -57,10 +59,12 @@ public:
     /**
      * 新規取得分は必ず照合し、既存の表示配列だけは同じ対象範囲・更新番号なら結果を保持する。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
+     * @param fromHourly H1表示では結合後の代表記録だけを照合する。
      */
     ENUM_M5_MARKER_READ_RESULT apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
-            const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained) {
+            const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained,
+            const bool fromHourly = false) {
         int count = ArraySize(fromRecords);
         if (count == 0 || fromFile == "" || !this.ensureConnected(fromFile, fromCommon)) {
             this.close();
@@ -74,7 +78,7 @@ public:
         if (fromRetained && version > 0 && version == this.dataVersion
                 && fromStart == this.startTime && fromEnd == this.endTime
                 && fromObservationFile == this.observationFile && fromMode == this.mode
-                && fromSymbol == this.symbol) {
+                && fromSymbol == this.symbol && fromHourly == this.hourly) {
             return M5_MARKER_READ_UNCHANGED;
         }
 
@@ -87,7 +91,8 @@ public:
             "CROSS JOIN elliot_correction_observation_links l "
             "WHERE r.source_mode=? AND ((r.schema_version=1 AND r.source_mode='TESTER') OR r.schema_version=2) "
             "AND o.run_id=r.id AND o.symbol_name=? AND o.time_frame=5 AND o.bar_time BETWEEN ? AND ? "
-            "AND l.correction_id=o.id AND l.observation_database=? AND l.observation_common=? ORDER BY o.id");
+            "AND l.correction_id=o.id AND l.observation_database=? AND l.observation_common=?"
+            + hourFilter(fromRecords, fromHourly) + " ORDER BY o.id");
         if (request == INVALID_HANDLE) {
             this.close();
 
@@ -113,6 +118,7 @@ public:
         this.observationFile = fromObservationFile;
         this.mode = fromMode;
         this.symbol = fromSymbol;
+        this.hourly = fromHourly;
 
         return M5_MARKER_READ_RELOADED;
     }
@@ -144,6 +150,9 @@ private:
 
     /** 照合した銘柄。 */
     string symbol;
+
+    /** 直近の照合をH1代表記録に限定した場合true。 */
+    bool hourly;
 
     /**
      * ファイルの存在を確認し、同じ補正DBの接続だけを再利用する。
@@ -191,6 +200,37 @@ private:
     }
 
     /**
+     * H1は結合済みの観測配列から各時間の代表だけを検索する。
+     * 数値化した足時刻だけを追加し、銘柄やファイル名は従来通りバインドする。
+     */
+    static string hourFilter(const M5ObservationHistoryRecord &fromRecords[], const bool fromHourly) {
+        if (!fromHourly) {
+            return "";
+        }
+
+        string times = "";
+        int count = ArraySize(fromRecords);
+        for (int i = 0; i < count; i++) {
+            int index = H1ObservationRepresentative::hourRepresentativeIndex(fromRecords, i);
+            if (index < 0 || fromRecords[index].id <= 0 || fromRecords[index].barTime <= 0) {
+                continue;
+            }
+
+            if (times != "") {
+                times += ",";
+            }
+
+            times += IntegerToString((long)fromRecords[index].barTime);
+        }
+
+        if (times == "") {
+            return " AND 0";
+        }
+
+        return " AND o.bar_time IN (" + times + ")";
+    }
+
+    /**
      * 通常観測や通貨強弱には触れず、補正マーカーの情報だけを初期化する。
      */
     static void clearStates(M5ObservationHistoryRecord &fromRecords[]) {
@@ -205,10 +245,23 @@ private:
      * 一致する記録が複数ある場合は、詳細読込と同じく最大の補正IDを採用する。
      */
     static bool readStates(const int fromRequest, M5ObservationHistoryRecord &fromRecords[]) {
+        bool measure = DrawWorkload::isActive();
+        ulong started = 0;
+        ulong applied = 0;
+        if (measure) {
+            started = GetMicrosecondCount();
+        }
+
         while (true) {
             ResetLastError();
             if (!DatabaseRead(fromRequest)) {
-                return GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+                bool completed = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+                if (measure) {
+                    DrawWorkload::recordOperation(workloadCorrectionSql, GetMicrosecondCount() - started - applied);
+                    DrawWorkload::recordOperation(workloadCorrectionApply, applied);
+                }
+
+                return completed;
             }
 
             long barTime = 0;
@@ -225,6 +278,11 @@ private:
                 return false;
             }
 
+            ulong applyStart = 0;
+            if (measure) {
+                applyStart = GetMicrosecondCount();
+            }
+
             int index = findObservation(fromRecords, (datetime)barTime, runId, runUid, observationId, hash);
             if (index >= 0) {
                 fromRecords[index].correctionState = state;
@@ -232,6 +290,10 @@ private:
                 if (state == ElliotCorrectionState::APPLIED) {
                     fromRecords[index].correctionTimeFrame = timeFrame;
                 }
+            }
+
+            if (measure) {
+                applied += GetMicrosecondCount() - applyStart;
             }
         }
     }

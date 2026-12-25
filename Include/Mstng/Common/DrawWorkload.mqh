@@ -39,6 +39,21 @@ public:
     }
 
     /**
+     * 補正照合・ツールチップ等の同期処理を既存の区間集計に追加する。
+     */
+    static void recordOperation(const ENUM_DRAW_WORKLOAD_GROUP fromGroup, const ulong fromElapsed) {
+        if (active) {
+            totals.calls[fromGroup]++;
+            totals.waitUs[fromGroup] += fromElapsed;
+        }
+    }
+
+    /**
+     * 計測を無効にした通常処理で行ごとの時刻取得を避ける。
+     */
+    static bool isActive() { return active; }
+
+    /**
      * マーカー読込時の取得行数とSQL時間を蓄積する。
      */
     static void recordQuery(const int fromRows, const ulong fromSqlUs, const bool fromVersionChanged,

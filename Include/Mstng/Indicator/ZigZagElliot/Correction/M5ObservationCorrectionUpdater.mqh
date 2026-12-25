@@ -45,7 +45,7 @@ public:
             M5ObservationReadState &fromState, M5ObservationCorrectionMarkerReader &fromMarkers,
             M5ObservationHistoryRecord &fromRecords[], M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
-        resolveCorrectionPlan(fromRefresh, plan);
+        resolveCorrectionPlan(fromRefresh, fromSource.hourly, plan);
         if (!plan.onDisplay || (plan.retained && !fromState.beginCorrectionCheck(fromRefresh.nowTick))) {
             return false;
         }
@@ -63,7 +63,7 @@ public:
             M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
             M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
-        resolveCorrectionPlan(fromRefresh, plan);
+        resolveCorrectionPlan(fromRefresh, fromSource.hourly, plan);
         if (!plan.onDisplay) {
             applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
         }
@@ -71,12 +71,14 @@ public:
 
 private:
     /**
-     * 全件・増分は取得分、範囲統合と定期確認は表示範囲全体を対象にする。
+     * M5の全件・増分は取得分、H1・範囲統合・定期確認は表示範囲全体を対象にする。
      * 定期確認の期限は表示配列の準備ができてから消費する。
      */
-    static void resolveCorrectionPlan(const M5ObservationRefresh &fromRefresh, M5ObservationCorrectionPlan &fromPlan) {
+    static void resolveCorrectionPlan(const M5ObservationRefresh &fromRefresh, const bool fromHourly,
+            M5ObservationCorrectionPlan &fromPlan) {
         fromPlan.retained = fromRefresh.reused;
-        fromPlan.onDisplay = fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
+        // H1は差分の結合後に、同じ時間内の過去の記録も含めて代表を決める。
+        fromPlan.onDisplay = fromHourly || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
         fromPlan.startTime = fromRefresh.readStartTime;
         fromPlan.endTime = fromRefresh.endTime;
         if (fromPlan.onDisplay) {
@@ -94,7 +96,7 @@ private:
 
         return fromMarkers.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
             fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, fromPlan.startTime, fromPlan.endTime,
-            fromPlan.retained) != M5_MARKER_READ_UNCHANGED;
+            fromPlan.retained, fromSource.hourly) != M5_MARKER_READ_UNCHANGED;
     }
 };
 

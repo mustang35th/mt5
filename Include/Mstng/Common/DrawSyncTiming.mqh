@@ -241,7 +241,10 @@ public:
             const ENUM_OBJECT_PROPERTY_STRING fromProperty) {
         ulong before = begin();
         string result = ObjectGetString(fromChart, fromName, fromProperty);
-        record(syncObjectString, before);
+        ulong elapsed = record(syncObjectString, before);
+        if (enabled && fromProperty == OBJPROP_TOOLTIP) {
+            DrawWorkload::recordOperation(workloadTooltip, elapsed);
+        }
 
         return result;
     }

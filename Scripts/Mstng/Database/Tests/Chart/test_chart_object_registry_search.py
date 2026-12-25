@@ -46,6 +46,37 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
+    def test_timer_budget_shared_between_registries_and_bounded_recovery(self):
+        api = API.replace('public class MqlApi {', 'public class MqlApi { public static int finds;')
+        api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;',
+                          'finds++;DrawChartObjectRegistry.registryMicros+=5000;return Objects.ContainsKey(name) ? 0 : -1;')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ public static string Run(){
+  var first=new DrawChartObjectRegistry(true);var second=new DrawChartObjectRegistry(true);
+  first.begin(0);second.begin(0);first.ensure("A",OBJ_LABEL);second.ensure("B",OBJ_LABEL);
+  first.finish();second.finish();finds=0;
+  DrawChartObjectRegistry.registryTick+=8000;
+  DrawChartObjectRegistry.DrawAuditBudget.setActive(true);
+  first.refreshExistingObjects(true);ObjectDelete(0,"B");
+  if(second.refreshExistingObjects(true)||finds!=1)throw new Exception("shared budget");
+  DrawChartObjectRegistry.registryTick+=2999;
+  if(second.refreshExistingObjects(true)||finds!=1)throw new Exception("early");
+  DrawChartObjectRegistry.registryTick++;
+  if(!second.refreshExistingObjects(true)||finds!=2)throw new Exception("bounded starvation");
+  second.begin(0);second.setStablePanel(true);second.ensure("B",OBJ_LABEL);
+  if(!Objects.ContainsKey("B"))throw new Exception("missing repair bypass");
+  DrawChartObjectRegistry.DrawAuditBudget.setActive(false);
+  DrawChartObjectRegistry.registryTick+=8000;
+  ObjectDelete(0,"A");
+  if(!first.refreshExistingObjects(true))throw new Exception("no carry to next event");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_distributed_audit_resumes_after_time_budget_and_compaction(self):
         api = API.replace('public class MqlApi {',
                           'public class MqlApi { public static ulong Cost; public static List<string> Finds=new List<string>();')

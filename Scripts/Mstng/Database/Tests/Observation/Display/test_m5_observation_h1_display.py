@@ -185,7 +185,7 @@ public class Fixture {
         return "PASS";
     }
 '''
-        source += extracted_methods(DRAWER.with_name("H1ObservationRepresentativeCache.mqh").read_text(encoding="utf-8-sig"), ("hourRepresentativeIndex",)) + "}"
+        source += extracted_methods((ROOT / "Include/Mstng/Database/Query/H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig"), ("hourRepresentativeIndex",)) + "}"
         self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
 
     def test_h1_slots_use_h1_series_and_exclude_unknown_future(self):

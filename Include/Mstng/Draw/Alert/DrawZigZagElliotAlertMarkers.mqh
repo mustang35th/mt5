@@ -62,6 +62,7 @@ public:
         this.cache.clear(this.chartId);
         this.createdMarkers = false;
         this.entries.clear();
+        this.entryCheckTick = 0;
     }
 
     /**
@@ -71,6 +72,7 @@ public:
         this.cache.clear(this.chartId);
         this.createdMarkers = false;
         this.entries.clear();
+        this.entryCheckTick = 0;
         this.objects.clear();
         this.entryObjects.clear();
         this.overrides.begin();
@@ -112,6 +114,13 @@ public:
             return;
         }
 
+        ulong now = GetTickCount64();
+        bool reuseCheck = fromSameMarkers && this.entryCheckTick > 0 && now >= this.entryCheckTick
+            && now - this.entryCheckTick < 1000;
+        if (!reuseCheck) {
+            this.entryCheckTick = now;
+        }
+
         this.entryObjects.refreshExistingObjects(true);
         MarketContext marketContext(ChartSymbol(this.chartId), (ENUM_TIMEFRAMES)ChartPeriod(this.chartId));
         for (int j = 0; j < this.entries.size(); j++) {
@@ -123,9 +132,11 @@ public:
 
             // 既知時刻内で描画に成功した先頭行を採用する。失敗時は次の同一キーを試す。
             marketContext.setTimeFrame(fromMarkers[i].timeFrame);
+            int seconds = PeriodSeconds(fromMarkers[i].timeFrame);
+            bool reuseClosed = reuseCheck && seconds > 0 && fromMarkers[i].barTime + seconds <= fromKnownTime;
             if (DrawZigZagElliotEntryLines::draw(marketContext, fromMarkers[i].barTime,
                 fromMarkers[i].serverTime, fromMarkers[i].jstTime, fromMarkers[i].side == "BUY",
-                    this.chartId, entryLinePrefix, GetPointer(this.entryObjects))) {
+                    this.chartId, entryLinePrefix, GetPointer(this.entryObjects), reuseClosed)) {
                 this.entries.markDrawn(j);
             }
         }
@@ -137,6 +148,7 @@ public:
      * 同一足で遅れて成立した通常ENTRYとの重複だけを取り除く。
      */
     void removeLiveEntryDuplicates(const ENUM_TIMEFRAMES fromTimeFrame, const datetime fromBarTime) {
+        this.entryCheckTick = 0;
         DrawZigZagElliotEntryLines::removeLiveDuplicates(this.chartId,
             this.prefix + ElliotAlertObjectName::ENTRY,
             fromTimeFrame, fromBarTime, GetPointer(this.entryObjects));
@@ -227,6 +239,9 @@ public:
     }
 
 private:
+    /** 確定足の通常ENTRY線を一括確認した時刻（ミリ秒）。 */
+    ulong entryCheckTick;
+
     /** 保存ENTRYの候補と採用済みグループ。 */
     AlertEntryCandidates entries;
 

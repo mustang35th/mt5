@@ -38,7 +38,12 @@ public:
         }
 
         string name = this.objectPrefix + fromKey;
-        if (!this.objects.ensure(name, OBJ_LABEL)) {
+        int delay = 25000;
+        if (fromKey == "Time" || fromKey == "Title" || fromKey == "Metadata") {
+            delay = 10000;
+        }
+
+        if (!this.objects.ensure(name, OBJ_LABEL, false, delay)) {
             this.drawingSucceeded = false;
             return;
         }
@@ -115,7 +120,7 @@ public:
     void drawButton(const string fromKey, const string fromText, const string fromTooltip,
             const int fromX, const int fromY, const int fromWidth, const bool fromEnabled) {
         string name = this.objectPrefix + fromKey;
-        if (!this.objects.ensure(name, OBJ_BUTTON)) {
+        if (!this.objects.ensure(name, OBJ_BUTTON, false, 5000)) {
             this.drawingSucceeded = false;
             return;
         }

@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectNameIndex.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 
@@ -59,6 +60,7 @@ public:
         this.chartId = 0;
         this.hidden = false;
         this.cacheProperties = fromCacheProperties;
+        this.stablePanel = false;
         this.currentIndex = -1;
         this.createdObjects = false;
         this.propertiesChanged = false;
@@ -71,6 +73,7 @@ public:
      */
     void begin(const long fromChartId, const bool fromHidden = false) {
         this.auditPrepared = false;
+        this.stablePanel = false;
         if (this.chartId != fromChartId) {
             this.audit.reset();
             for (int i = 0; i < ArraySize(this.properties); i++) {
@@ -118,11 +121,20 @@ public:
     }
 
     /**
+     * 同じ表示世代・寸法の波動パネルだけ、文字とボタンの再照合を間引く。
+     */
+    void setStablePanel(const bool fromStable) {
+        this.stablePanel = fromStable;
+    }
+
+    /**
      * 名前を使用中として記録し、通常描画では存在しない要素だけを作成する。
      * 非表示で組み立てる次世代の新規名は、個別の同期照会を挟まずshowで公開前に確認する。
+     * @param fromExtraAuditMs 安定した波動パネルで通常の確認間隔に加えるミリ秒。
      * @param fromManagedCheck 背景の欠落を描画前に別途確認し、世代ごと復旧する場合true。
      */
-    bool ensure(const string fromName, const ENUM_OBJECT fromType, const bool fromManagedCheck = false) {
+    bool ensure(const string fromName, const ENUM_OBJECT fromType, const bool fromManagedCheck = false,
+            const int fromExtraAuditMs = 0) {
         this.currentIndex = -1;
         int index = this.findName(fromName);
         int count = ArraySize(this.names);
@@ -163,14 +175,27 @@ public:
 
         this.used[index] = true;
         ulong currentTick = GetTickCount64();
+        int delay = 0;
+        if (this.stablePanel) {
+            delay = fromExtraAuditMs;
+        }
+
         if (this.cacheProperties && this.properties[index].existenceReady
-                && (fromManagedCheck || this.auditPrepared || this.audit.isFresh(index, currentTick, this.properties[index].lastExistenceCheckTick))) {
+                && (fromManagedCheck || this.auditPrepared || this.audit.isFresh(index, currentTick,
+                    this.properties[index].lastExistenceCheckTick, delay))) {
             this.currentIndex = index;
 
             return true;
         }
 
-        if (!newHiddenObject && DrawSyncTiming::findObject(this.chartId, fromName) >= 0) {
+        bool periodic = this.stablePanel && this.cacheProperties && this.properties[index].existenceReady;
+        if (periodic && !this.auditBudget.allow(currentTick)) {
+            this.currentIndex = index;
+
+            return true;
+        }
+
+        if (!newHiddenObject && DrawAuditBudget::find(this.chartId, fromName, periodic) >= 0) {
             if (this.cacheProperties) {
                 this.properties[index].existenceReady = true;
                 this.properties[index].lastExistenceCheckTick = currentTick;
@@ -387,6 +412,13 @@ public:
     bool hasCreatedObjects() { return this.createdObjects; }
 
     /**
+     * 描画中の世代に属する名前かをチャート照会なしで確認する。
+     */
+    bool containsName(const string fromName) {
+        return this.findName(fromName) >= 0;
+    }
+
+    /**
      * 通常線との重複などで外部から削除した所有要素だけを次回作り直す。
      */
     void invalidateObject(const string fromName) {
@@ -438,11 +470,17 @@ private:
     /** 今回の描画でプロパティを書き込んだか、不要な要素を削除した場合true。 */
     bool propertiesChanged;
 
+    /** タイマー内の共有上限による延期状態。 */
+    DrawAuditBudget auditBudget;
+
     /** 通常・優先巡回の位置と処理制限。 */
     DrawObjectAuditSchedule audit;
 
     /** この描画では既存要素を分散確認に任せる場合true。 */
     bool auditPrepared;
+
+    /** 通常版の安定した波動パネルで確認間隔を延長する場合true。 */
+    bool stablePanel;
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];
@@ -479,7 +517,12 @@ private:
                 continue;
             }
 
-            if (DrawSyncTiming::findObject(this.chartId, this.names[index]) >= 0) {
+            if (fromDistributed && !this.auditBudget.allow(now)) {
+                this.audit.retryCurrent();
+                break;
+            }
+
+            if (DrawAuditBudget::find(this.chartId, this.names[index], fromDistributed) >= 0) {
                 this.properties[index].lastExistenceCheckTick = now;
             } else {
                 this.resetProperties(index);

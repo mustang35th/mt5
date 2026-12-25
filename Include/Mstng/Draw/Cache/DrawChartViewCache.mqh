@@ -287,7 +287,13 @@ private:
                 || now < sizeTick || now - sizeTick >= 5000) {
             integerCount = 0;
             doubleCount = 0;
-            visibleRange.clear();
+            // サイズ更新の直前に取得した表示範囲は、固有の期限まで利用する。
+            if (now < sizeTick) {
+                visibleRange.clear();
+            } else {
+                visibleRange.retain(now);
+            }
+
             sizeTick = now;
 
             return;

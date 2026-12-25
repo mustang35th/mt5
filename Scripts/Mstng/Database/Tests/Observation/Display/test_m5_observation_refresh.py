@@ -358,11 +358,12 @@ public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionMarkerReader {
  public static int checks;
- public int rowCount,closes,invalidations;public long appliedStart,appliedEnd;public bool kept;
+ public int rowCount,closes,invalidations;public long appliedStart,appliedEnd;public bool kept,hourlyRead;
  public void close(){closes++;}
  public int result=1;
  public int apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
-                   long start,long end,bool retained){
+                   long start,long end,bool retained,bool hourly){
+  hourlyRead=hourly;
   checks++;rowCount=rows.Length;appliedStart=start;appliedEnd=end;kept=retained;
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
   return result;
@@ -578,7 +579,7 @@ public class Fixture {
             return method(updater, name).replace('M5ObservationCorrectionPlan plan;', 'var plan=new M5ObservationCorrectionPlan();')
 
         fixture += ('class M5ObservationCorrectionUpdater {const int M5_MARKER_READ_UNCHANGED=1;static ulong GetMicrosecondCount(){return 0;}'
-                    'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,M5ObservationCorrectionPlan fromPlan){'
+                    'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,bool fromHourly,M5ObservationCorrectionPlan fromPlan){'
                     + correction_body('resolveCorrectionPlan') + '}'
                     'static bool applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
@@ -769,6 +770,7 @@ public class Fixture {
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3600,runId=1}};
   reader.currentStamp="first";update();ulong full=lastObservationFullRefreshTick;
   Check(reader.fetched==1 && records[0].id==1,"first full snapshot");
+  Check(correctionMarkers.hourlyRead && correctionMarkers.rowCount==records.Length,"H1 correction uses merged display");
   reader.maxId++;reader.version++;now=full+61000;update();
   Check(reader.queries==0 && reader.finalized==2 && observationDataVersion==reader.version && lastObservationFullRefreshTick==full
       && updateTiming.path==M5_OBSERVATION_PATH_CACHE && records[0].id==1,"other symbol updates retain snapshot");
@@ -785,6 +787,7 @@ public class Fixture {
   for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationHistoryRecord{id=i+1,barTime=300+i*300,runId=1};
   reader.maxId=2020;update();ulong full=lastObservationFullRefreshTick;
   now=full+60000;Scroll(2700,602700,1,1,"H1 stable overlap past 60 seconds");
+  Check(correctionMarkers.hourlyRead && correctionMarkers.rowCount==records.Length,"H1 scroll uses merged display");
   now=full+298000;Scroll(3000,603000,1,1,"H1 previous range near deadline");
   Check(lastObservationFullRefreshTick==full,"scroll does not slide H1 expiry");
   now=full+299000;Scroll(2700,602700,2000,1,"H1 five minute reconciliation");

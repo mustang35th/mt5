@@ -68,7 +68,7 @@ public class MqlApi {
   OBJPROP_RAY=46,OBJPROP_RAY_LEFT=47,OBJPROP_RAY_RIGHT=48,STYLE_DOT=1,TIME_DATE=1,TIME_SECONDS=2,
   clrBlue=50,clrRed=51,clrDimGray=52;
  public static int MoveCalls,ViewOffset;
- public static int liveReads,liveFinds,projects;
+ public static int liveReads,liveFinds,entryFinds,projects;
  public static ulong now;
  public static bool failBounds;
  public static int PeriodSeconds(int period){return period*60;}
@@ -100,7 +100,7 @@ public class MqlApi {
  public static int ArrayBsearch(long[] values,long key){searches++;return Array.BinarySearch(values,key);}
  public static void ArrayInitialize(bool[] values,bool value){for(int i=0;i<values.Length;i++)values[i]=value;}
 ''')
-    api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'if(name.StartsWith("Live"))liveFinds++;return Objects.ContainsKey(name) ? 0 : -1;')
+    api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'if(name.StartsWith("Live"))liveFinds++;if(name.StartsWith("Fixed-EntryLine"))entryFinds++;return Objects.ContainsKey(name) ? 0 : -1;')
     result = 'using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'+api+registry_fixture()+alert_names_fixture()+r'''
 public class Constant {public const string PREFIX_FIXED="Fixed-";}
 public class MarketContext {
@@ -116,7 +116,7 @@ public struct ZigZagElliotAlertTooltipOverride {public string objectName,origina
 public class DrawZigZagElliotEntryLines:MqlApi {
 '''
     for name, signature in {
-        'draw': 'bool draw(MarketContext fromMarketContext,long fromBarTime,long fromServerTime,long fromJstTime,bool fromIsBuy,long fromChartId=0,string fromPrefix="",DrawChartObjectRegistry fromObjects=null)',
+        'draw': 'bool draw(MarketContext fromMarketContext,long fromBarTime,long fromServerTime,long fromJstTime,bool fromIsBuy,long fromChartId=0,string fromPrefix="",DrawChartObjectRegistry fromObjects=null,bool fromReuseLiveCheck=false)',
         'clear': 'void clear(long fromChartId=0,string fromPrefix="")',
         'removeLiveDuplicates': 'void removeLiveDuplicates(long fromChartId,string fromPrefix,int fromTimeFrame,long fromBarTime,DrawChartObjectRegistry fromObjects=null)',
         'getPrefix': 'string getPrefix()',
@@ -136,6 +136,7 @@ public class AlertTooltipOverrideManager:MqlApi {
         result += 'public '+signature+'{'+adapt(method(overrides, name))+'}\n'
     result += r'''}
 public class Markers:MqlApi {
+ ulong entryCheckTick;
  static ulong GetTickCount64(){return now;}
 '''
     helpers = {
@@ -222,6 +223,13 @@ class AlertMarkerDrawingTests(unittest.TestCase):
  Check(sorts==1 && searches==3 && ObjectGetString(0,buy,OBJPROP_TOOLTIP).Contains("201 SRV"),"candidate groups reused, first row becomes known");
  Reset();drawer.drawEntryLines(data,220,true,true);
  Check(SetIntegerCalls==0 && SetStringCalls==0,"cached entry properties");
+ now=1;entryFinds=0;drawer.drawEntryLines(data,500,true,true);
+ now=1000;drawer.drawEntryLines(data,500,true,true);
+ Check(entryFinds==2,"closed entries reuse both side checks");
+ now=1001;drawer.drawEntryLines(data,500,true,true);
+ Check(entryFinds==4,"closed entry check expires");
+ drawer.drawEntryLines(data,220,true,true);
+ Check(entryFinds==6,"open bars are checked immediately");
  ObjectDelete(0,buy);DrawChartObjectRegistry.registryTick+=10000;drawer.drawEntryLines(data,220,true,true);
  Check(Objects.ContainsKey(buy) && Objects.ContainsKey("Saved-EntryLine-5SELL100"),"external deletion repaired");
  drawer.drawEntryLines(data,99,true,true);Check(Objects.Count==0,"rewind hides lines");

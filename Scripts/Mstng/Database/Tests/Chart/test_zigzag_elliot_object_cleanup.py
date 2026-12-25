@@ -152,6 +152,13 @@ public class Fixture {
  bool batchMarkers,markerRestorePending;
  class Cleanup {public bool pending;public void reset(){pending=true;}}
  Cleanup savedObjectCleanup=new Cleanup();
+ bool restoreDeleteEvents;
+ const int CHART_EVENT_OBJECT_DELETE=1;
+ int restores;
+ bool ChartSetInteger(long chart,int key,bool enabled){
+  if(chart!=0 || key!=CHART_EVENT_OBJECT_DELETE || enabled)throw new Exception("delete event flag");
+  restores++;return true;
+ }
  List<string> actual=new List<string>();
  void EventKillTimer(){actual.Add("timer");}
  void release(string name){actual.Add(name);}
@@ -165,11 +172,13 @@ public class Fixture {
 ''' + setup + r'''
    expected.AddRange(new[]{"cleanup","timer","cleanup"});
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
+   int owned=mask%2;restoreDeleteEvents=owned==1;restores=0;
    batchMarkers=markerRestorePending=true;
    destroy();
    if(batchMarkers || markerRestorePending)throw new Exception("pending markers after shutdown: "+mask);
    if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
    destroy();
+   if(restoreDeleteEvents || restores!=owned)throw new Exception("restore owned subscription only once");
    if(String.Join(",",actual)!=String.Join(",",expected))
     throw new Exception("shutdown order or duplicate release: "+mask);
   }

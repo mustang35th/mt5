@@ -49,6 +49,7 @@ public:
         this.savedComparisonEnabled = false;
         this.savedAutoReturnSeconds = 0;
         this.backgroundCheck.initialize();
+        this.distributedChecks = false;
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
@@ -242,20 +243,29 @@ public:
     }
 
     /**
-     * 通常版の定期更新でのみ背景の存在確認を分散する。
+     * 通常版の定期更新でのみ背景・ボタン・文字の存在確認を分散する。
      */
     void setDistributedChecks(const bool fromEnabled) {
+        this.distributedChecks = fromEnabled;
         this.backgroundCheck.setDistributed(fromEnabled);
     }
 
     /**
-     * 現行世代の削除通知を受けた場合だけ、次の描画で全背景を再確認する。
+     * 現行世代の背景は表示順を含めて再確認し、文字とボタンは削除された名前だけを復旧する。
      */
     void noticePanelDeletion(const string fromName) {
-        if (this.elements.objectPrefix != "" && StringFind(fromName, this.elements.objectPrefix) == 0
-                && StringFind(fromName, "Background") >= 0) {
-            this.backgroundCheck.invalidate();
+        if (this.elements.objectPrefix == "" || StringFind(fromName, this.elements.objectPrefix) != 0
+                || this.elements.objects == NULL || !this.elements.objects.containsName(fromName)) {
+            return;
         }
+
+        if (StringFind(fromName, "Background") >= 0) {
+            this.backgroundCheck.invalidate();
+        } else {
+            this.elements.objects.invalidateObject(fromName);
+        }
+
+        this.drawState.setPending(true);
     }
 
     /**
@@ -438,6 +448,9 @@ private:
     /** チャート描画に依存しないパネルの操作状態。 */
     ElliotPanelControls controls;
 
+    /** 通常版の定期描画で確認を分散する。 */
+    bool distributedChecks;
+
     /** 現在の描画世代で各欄が共有する描画先。 */
     ElliotPanelElements elements;
 
@@ -611,14 +624,22 @@ private:
      */
     bool prepareObjects(const ElliotPanelData &fromData, const int fromRowCount, const bool fromShowTable) {
         bool replace = false;
+        bool stable = false;
         if (this.elements.objects != NULL && !this.elements.objects.isEmpty()) {
             bool sameSize = this.drawState.sameSize(this.panelWidth, this.panelHeight);
+            stable = sameSize && this.elements.drawingSucceeded;
             replace = this.backgroundCheck.needsReplacement(this.chartId, this.elements.objectPrefix, fromData,
-                fromRowCount, fromShowTable, this.generation.needsFront(), sameSize && this.elements.drawingSucceeded,
+                fromRowCount, fromShowTable, this.generation.needsFront(), stable,
                 this.controls.statisticsExpanded, this.statistics);
         }
 
-        return this.generation.begin(this.elements, this.chartId, this.prefix, replace);
+        if (!this.generation.begin(this.elements, this.chartId, this.prefix, replace)) {
+            return false;
+        }
+
+        this.elements.objects.setStablePanel(this.distributedChecks && stable && !replace);
+
+        return true;
     }
 
     /**

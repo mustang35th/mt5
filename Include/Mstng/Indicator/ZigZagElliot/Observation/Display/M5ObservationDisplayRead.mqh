@@ -110,6 +110,7 @@ protected:
      * 通常の観測読込と選択中の補正読込に、同じ銘柄・モード・接続先を設定する。
      */
     void prepareReadSource(M5ObservationReadSource &fromSource) {
+        fromSource.hourly = this.marketContext.timeFrame == PERIOD_H1;
         fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
     }
 

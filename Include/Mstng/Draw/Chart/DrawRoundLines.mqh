@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
 /**
@@ -54,6 +55,24 @@ public:
     }
 
     /**
+     * 削除が通知された所有線を次の描画で優先する。自分の再構築通知は存在確認だけで終わる。
+     */
+    void noticeDeletion(const string fromName) {
+        if (!this.linesReady || fromName == "") {
+            return;
+        }
+
+        for (int i = 0; i < ArraySize(this.lineObjectNames); i++) {
+            if (this.lineObjectNames[i] == fromName) {
+                this.nextLine = i;
+                this.auditReady = false;
+
+                return;
+            }
+        }
+    }
+
+    /**
      * 現在価格の上下へ最大11本のラウンドナンバーラインを描画する。
      * 同じ区間・銘柄・桁数・ポイント値・線間隔では、削除された線だけを復元する。
      */
@@ -95,6 +114,10 @@ public:
         int limit = lineCount;
         ulong started = GetMicrosecondCount();
         if (!rebuild) {
+            if (this.auditReady && started >= this.lastAuditUs && started - this.lastAuditUs < 1000000) {
+                return;
+            }
+
             limit = 2;
         }
 
@@ -106,10 +129,18 @@ public:
                     break;
                 }
 
+                if ((this.auditReady || i > 0) && !this.auditBudget.allow(started / 1000)) {
+                    if (i == 0) {
+                        return;
+                    }
+
+                    break;
+                }
+
                 lineIndex = this.nextLine;
                 this.nextLine = (this.nextLine + 1) % lineCount;
                 if (this.lineObjectNames[lineIndex] == ""
-                        || DrawSyncTiming::findObject(this.chartId, this.lineObjectNames[lineIndex]) == 0) {
+                        || DrawAuditBudget::find(this.chartId, this.lineObjectNames[lineIndex], this.auditReady || i > 0) == 0) {
                     continue;
                 }
             }
@@ -129,6 +160,8 @@ public:
         }
 
         // 属性設定に失敗した線が存在していても、次回は全体を再試行する。
+        this.lastAuditUs = started;
+        this.auditReady = succeeded;
         this.linesReady = succeeded;
         if (succeeded) {
             this.lastAnchorPrice = anchorPrice;
@@ -182,6 +215,15 @@ private:
     /** 価格帯が同じときに次に存在を確認する線。 */
     int nextLine;
 
+    /** タイマー内の共有上限による延期状態。 */
+    DrawAuditBudget auditBudget;
+
+    /** 価格帯の再構築または定期確認が完了している場合true。 */
+    bool auditReady;
+
+    /** 前回の確認開始時刻（マイクロ秒）。 */
+    ulong lastAuditUs;
+
     /** 前回の線の基準価格。 */
     double lastAnchorPrice;
 
@@ -227,6 +269,8 @@ private:
         this.chartId = 0;
         this.linesReady = false;
         this.nextLine = 0;
+        this.auditReady = false;
+        this.lastAuditUs = 0;
         this.lastAnchorPrice = 0;
         this.lastSymbolName = "";
         this.lastDigits = -1;

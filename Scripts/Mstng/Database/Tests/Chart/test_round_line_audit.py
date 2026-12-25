@@ -13,13 +13,16 @@ class RoundLineAuditTests(unittest.TestCase):
     def test_rotation_slow_check_and_price_change(self):
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawRoundLines.mqh').read_text(encoding='utf-8-sig')
         body = method(src, 'draw').replace('RateUtil::', '').replace('DrawSyncTiming::', '')
+        body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")
         body = body.replace('getLineSteps(minorStepPips, majorStepPips)', 'getLineSteps(ref minorStepPips, ref majorStepPips)')
         fixture = r'''
 using System;
 public class Fixture {
  class Context {public string symbolName="USDJPY";public double getPoint(){return 1;}}
  Context marketContext=new Context();
- ulong now,cost;
+ ulong now,cost,lastAuditUs;
+ bool auditReady,limited;
+ bool allow(ulong tick){return !limited;}
  int linesEachSide=5,nextLine,chartId=0,lastDigits,lastMinorStepPips,lastMajorStepPips,checks,draws;
  double lastPoint,lastAnchorPrice,anchor=100;
  string[] lineObjectNames=new string[11];
@@ -33,22 +36,30 @@ public class Fixture {
  double getAnchorPrice(double price,double step,double point){return anchor;}
  int getDigits(){return 0;}
  bool clear(){linesReady=false;return true;}
- int findObject(int chart,string name){checks++;now+=cost;return name==missing?-1:0;}
+ int findObject(int chart,string name,bool periodic){checks++;now+=cost;return name==missing?-1:0;}
  double NormalizeDouble(double price,int digits){return price;}
  bool isMajorLine(double price,double step){return false;}
  string createObjectName(double price,bool major){return price.ToString();}
  bool drawHorizontalLine(double price,bool major,string name){draws++;return true;}
+ void noticeDeletion(string fromName){''' + method(src, 'noticeDeletion').replace('ArraySize(this.lineObjectNames)', '11') + r'''}
  void draw(){''' + body + r'''}
  public string Run(){
   draw();
   if(draws!=11||checks!=0)throw new Exception("initial");
   missing="105";
-  for(int i=0;i<6;i++)draw();
+  for(int i=0;i<6;i++){now+=999999;draw();if(checks!=2*i)throw new Exception("early");now++;draw();}
   if(checks!=12||draws!=12)throw new Exception("repair");
-  cost=6000;draw();
+  cost=6000;now+=1000000;draw();
   if(checks!=13)throw new Exception("budget");
   anchor=101;draw();
   if(draws!=23||checks!=13||lineObjectNames[10]!="106")throw new Exception("rebuild");
+  missing="101";noticeDeletion("other");draw();
+  if(checks!=13)throw new Exception("foreign delete");
+  limited=true;now+=1000000;draw();
+ if(checks!=13)throw new Exception("shared budget");
+ noticeDeletion(missing);draw();limited=false;
+  if(checks!=14||draws!=24)throw new Exception("priority repair");
+  now=1;draw();if(checks!=15)throw new Exception("clock reset");
   return "PASS";
  }
 }'''

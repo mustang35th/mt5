@@ -29,11 +29,13 @@ public:
      * @param fromChartId 描画先チャート。0は現在のチャート。
      * @param fromPrefix DB表示の所有接頭辞。空は通常線。DB線は同位置の通常線を優先する。
      * @param fromObjects 保存線の所有一覧。指定時は変更した設定だけを更新する。
+     * @param fromReuseLiveCheck 確定足の通常線なし判定を短時間再利用できる場合true。
      * @return 描画済み、または描画に成功した場合true。
      */
     static bool draw(MarketContext &fromMarketContext, const datetime fromBarTime,
             const datetime fromServerTime, const datetime fromJstTime, const bool fromIsBuy,
-            const long fromChartId = 0, const string fromPrefix = "", DrawChartObjectRegistry *fromObjects = NULL) {
+            const long fromChartId = 0, const string fromPrefix = "", DrawChartObjectRegistry *fromObjects = NULL,
+            const bool fromReuseLiveCheck = false) {
         if (fromBarTime <= 0 || fromServerTime <= 0) {
             return false;
         }
@@ -48,7 +50,9 @@ public:
         string key = ElliotAlertObjectName::lineKey(fromMarketContext.timeFrame, side, fromBarTime);
         string prefix = getPrefix();
         if (fromPrefix != "") {
-            if (DrawSyncTiming::findObject(fromChartId, prefix + key) >= 0) {
+            // 同一の保存線を所有している場合のみ、直近の通常線なし判定を使う。
+            bool liveCheckReusable = fromReuseLiveCheck && fromObjects != NULL && fromObjects.containsName(fromPrefix + key);
+            if (!liveCheckReusable && DrawSyncTiming::findObject(fromChartId, prefix + key) >= 0) {
                 return true;
             }
 

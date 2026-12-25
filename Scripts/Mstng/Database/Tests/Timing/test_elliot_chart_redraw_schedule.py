@@ -292,6 +292,14 @@ using System;
 public static class DrawChartViewCache {
  public static void observeSeries(long bar,int count,int previous){}
 }
+public static class DrawAuditBudget {
+ public static bool active;
+ public static int starts;
+ public static void setActive(bool value){
+  if(active==value)throw new Exception("unpaired audit budget");
+  active=value;if(value)starts++;
+ }
+}
 public static class DrawSyncTiming {
  public static void setTimerBudgetActive(bool active){}
  public static bool slow;
@@ -730,6 +738,7 @@ public class Fixture : Api {
   Check(held.holds==2 && held.rollbacks==2,"disposal after restore is harmless");
   var direct=new Controller();direct.chartRedrawSchedule.reset(0);direct.analysisController.canHold=false;
   direct.chartRedrawSchedule.request(800);now=1000;direct.drawSuccess=false;direct.onTimer();
+  Check(!DrawAuditBudget.active && DrawAuditBudget.starts>0,"audit budget scoped to timer");
   Check(direct.eventTiming.successes==0,"failed attempt preserves previous analysis");
   Check(direct.chartController.waveDraws==1 && direct.analysisController.holds==0 && direct.executions==1,
    "without a previous result the chart draws directly");

@@ -50,6 +50,7 @@ protected:
         this.currencyStrengthController = NULL;
         this.elliotPanel = NULL;
         this.savedObjectCleanup.reset();
+        this.restoreDeleteEvents = false;
         this.analysisController = NULL;
         this.chartController = NULL;
         this.alertController = NULL;
@@ -128,6 +129,11 @@ protected:
         this.chartController.setElliotPanel(this.elliotPanel);
         this.elliotPanel.setSavedAutoReturnSeconds(this.config.savedPanelAutoReturnSeconds);
         this.elliotPanel.setDistributedChecks(this.timerMode);
+        long subscribed = 0;
+        if (this.timerMode && ChartGetInteger(0, CHART_EVENT_OBJECT_DELETE, 0, subscribed) && subscribed == 0) {
+            this.restoreDeleteEvents = ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, true);
+        }
+
         this.savedDisplays.connectPanel(this.elliotPanel);
     }
 
@@ -160,6 +166,11 @@ protected:
      * タイマー停止後、保存表示から先に解放して参照先の寿命を守る。
      */
     void releaseControllers() {
+        if (this.restoreDeleteEvents) {
+            ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, false);
+            this.restoreDeleteEvents = false;
+        }
+
         this.rankDeltaBand.destroy();
         this.savedDisplays.release();
         ZigZagElliotControllerFactory::releaseAlertAndChart(this.alertController, this.chartController, this.elliotPanel);
@@ -167,6 +178,9 @@ protected:
     }
 
 private:
+    /** 自分で削除通知を有効にしたチャートだけ終了時に戻す。 */
+    bool restoreDeleteEvents;
+
     /**
      * 履歴や表示の初期化前に設定を確認し、呼び出し元のメソッド名で記録する。
      */

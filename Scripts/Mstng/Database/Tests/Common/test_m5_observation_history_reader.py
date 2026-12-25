@@ -276,6 +276,8 @@ def navigation_fixture():
 
 def hour_cache_fixture():
     source = DRAWER.with_name("H1ObservationRepresentativeCache.mqh").read_text(encoding="utf-8-sig")
+    source = source.replace("H1ObservationRepresentative::", "")
+    source += READER.with_name("H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, (
         "prepare", "invalidate", "clear", "getCount", "getRecordIndex", "hourRepresentativeIndex",
     ))
@@ -488,6 +490,14 @@ def registry_fixture(base="MqlApi"):
     schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit").replace("::", ".")
     body = "public " + schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
+    budget = (ROOT / "Include/Mstng/Draw/Cache/DrawAuditBudget.mqh").read_text(encoding="utf-8-sig")
+    budget = budget[budget.index("class DrawAuditBudget"):budget.rindex("};") + 1]
+    budget = budget.replace("public:", "").replace("private:", "").replace("const ", "")
+    budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
+    budget = budget.replace("drawAuditBudgetUs", "AuditSettings.drawAuditBudgetUs")
+    budget = budget.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
+    body = "public " + budget + body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
+    body = body.replace("DrawAuditBudget::", "DrawAuditBudget.")
     state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
     state = "public class DrawChartObjectProperties {\n"
     for kind, name, count in re.findall(r"^\s*(bool|ulong|int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)(?:\[(\d+)\])?;", state_body, re.M):

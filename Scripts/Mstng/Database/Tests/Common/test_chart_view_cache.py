@@ -217,6 +217,16 @@ public class Fixture : ChartViewApi {
   DrawChartViewCache.invalidate();
   using(var changed=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
   Check(integerCalls==10,"chart change refreshes fixed mode");
+  DrawChartViewCache.invalidate();integerCalls=0;
+  using(var size=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,1);}
+  cacheTick+=4900;
+  using(var late=new DrawChartViewCache()){ReadView();}
+  cacheTick+=100;
+  using(var settings=new DrawChartViewCache()){ReadView();}
+  Check(integerCalls==14,"size refresh retains a recent time range");
+  cacheTick+=2900;
+  using(var due=new DrawChartViewCache()){ReadView();}
+  Check(integerCalls==16,"size refresh never extends range expiry");
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

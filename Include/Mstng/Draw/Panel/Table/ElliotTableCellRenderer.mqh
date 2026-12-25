@@ -135,7 +135,7 @@ private:
         }
 
         if (fromObjects != NULL) {
-            if (!fromObjects.ensure(fromName, OBJ_LABEL)) {
+            if (!fromObjects.ensure(fromName, OBJ_LABEL, false, 25000)) {
                 return false;
             }
         } else if (ObjectFind(fromChartId, fromName) < 0
