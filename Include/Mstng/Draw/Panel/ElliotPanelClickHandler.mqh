@@ -18,7 +18,7 @@
 class ElliotPanelClickHandler {
 public:
     /**
-     * 対象パネルを照合し、押下状態を残さない移動ボタンを戻す。
+     * 対象パネルを照合し、操作キーを取得する。
      */
     bool prepare(const long fromChartId, const string fromPrefix, const string fromName) {
         if (fromPrefix == "" || StringFind(fromName, fromPrefix) != 0) {
@@ -26,9 +26,6 @@ public:
         }
 
         this.key = StringSubstr(fromName, StringLen(fromPrefix));
-        if (this.key == "Previous" || this.key == "Next") {
-            ObjectSetInteger(fromChartId, fromName, OBJPROP_STATE, false);
-        }
 
         return true;
     }

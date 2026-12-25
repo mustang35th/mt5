@@ -319,6 +319,8 @@ public:
     void noticeWaveDeletion(const string fromObjectName) {
         if (this.roundLinesDraw != NULL && StringFind(fromObjectName, Constant::PREFIX_FIXED + "ZigZagElliotRound") == 0) {
             this.roundLinesDraw.noticeDeletion(fromObjectName);
+        } else if (StringFind(fromObjectName, Constant::PREFIX_FIXED + "ZigZagElliotInfo") == 0) {
+            this.chartInfo.noticeDeletion(fromObjectName);
         } else if (StringFind(fromObjectName, DrawWaveObjectCache::getPrefix()) == 0) {
             DrawObjectCheckSchedule::noticeDeletion(fromObjectName, true);
         } else if (StringFind(fromObjectName, DrawZigZagLineCache::getPrefix()) == 0) {

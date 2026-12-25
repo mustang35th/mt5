@@ -22,6 +22,7 @@ public:
     DrawChartViewCache() {
         this.active = true;
         if (depth == 0) {
+            projectionRevision++;
             retainSettings();
             latest = 0;
             count = 0;
@@ -69,6 +70,7 @@ public:
      * 画面変更時と上下FITで表示条件を書き換える直前に無効化する。時系列は引き続き使用できる。
      */
     static void invalidate() {
+        projectionRevision++;
         viewRevision++;
         rangeRevision++;
         visibleRange.clear();
@@ -84,8 +86,21 @@ public:
      * 価格座標は無効にし、画面設定の有効期限は延長しない。
      */
     static void invalidatePriceRange() {
+        projectionRevision++;
         viewRevision++;
         retainShiftSize();
+    }
+
+    /**
+     * 同一描画区間の主チャートで表示条件を共有できる間だけ有効な番号を返す。
+     * 上下FITによる価格範囲変更と系列・表示範囲の破棄でも更新する。
+     */
+    static long getProjectionRevision(const long fromChart) {
+        if (!isTarget(fromChart, 0)) {
+            return 0;
+        }
+
+        return projectionRevision;
     }
 
     /**
@@ -231,6 +246,9 @@ private:
     /** 同じインジケーター内の描画の深さ。 */
     static int depth;
 
+    /** 表示条件の読込結果を共有できる描画区間の番号。 */
+    static long projectionRevision;
+
     /** 画面変更または上下FITによる無効化の通し番号。 */
     static long viewRevision;
 
@@ -340,6 +358,7 @@ private:
 };
 
 int DrawChartViewCache::depth = 0;
+long DrawChartViewCache::projectionRevision = 0;
 long DrawChartViewCache::viewRevision = 0;
 long DrawChartViewCache::rangeRevision = 0;
 bool DrawChartViewCache::reuseSize = false;

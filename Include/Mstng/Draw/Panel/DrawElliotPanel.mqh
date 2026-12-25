@@ -74,6 +74,7 @@ public:
      * 最新表示値を更新する。保存表示中は保存内容と選択状態を変えない。
      */
     bool updateLive(const ElliotPanelData &fromData) {
+        this.drawState.invalidateDraw();
         this.liveData = fromData;
         if (this.controls.savedMode || !this.controls.visible) {
             return true;
@@ -86,6 +87,7 @@ public:
      * 最新の判定比較を値コピーする。updateLiveと同じ更新区間で呼び、描画は最後にまとめる。
      */
     void updateLiveComparison(const ElliotPanelComparisonData &fromData) {
+        this.drawState.invalidateDraw();
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
         if (!fromData.available) {
@@ -109,6 +111,7 @@ public:
      * 選択した保存観測の比較値を保持する。同時刻でもRunや保存内容が変われば元波動に戻す。
      */
     void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
+        this.drawState.invalidateDraw();
         if (fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
                 || this.savedComparison.symbolName != fromData.symbolName || !fromData.available) {
             if (this.controls.savedCorrected) {
@@ -129,6 +132,7 @@ public:
      * 保存キャッシュだけを更新し、開閉・展開・表示モードを維持する。
      */
     bool updateSaved(const ElliotPanelData &fromData) {
+        this.drawState.invalidateDraw();
         this.savedData = fromData;
         if (this.isLiveMode() || !this.controls.visible) {
             return true;
@@ -141,6 +145,7 @@ public:
      * 保存値へ切り替える。初回だけ詳細を展開し、前後移動では展開状態を保つ。
      */
     bool showSaved(const ElliotPanelData &fromData) {
+        this.drawState.invalidateDraw();
         this.backgroundCheck.invalidate();
         this.controls.showSaved(fromData);
         this.savedComparisonEnabled = false;
@@ -153,6 +158,7 @@ public:
      * 最新のキャッシュへ戻り、選択時間足と展開状態を維持する。
      */
     bool showLive() {
+        this.drawState.invalidateDraw();
         this.backgroundCheck.invalidate();
         this.controls.showLive();
 
@@ -163,6 +169,7 @@ public:
      * 通常版だけで幅切替を有効にする。端末を終了するまでは同じチャートの選択を再利用する。
      */
     void enableWidthSwitch(const string fromKey) {
+        this.drawState.invalidateDraw();
         this.controls.widthSwitch = true;
         this.controls.compact = this.widthPreference.loadCompact(fromKey);
     }
@@ -171,6 +178,7 @@ public:
      * パネルの表示・非表示を切り替える。
      */
     void setVisible(const bool fromVisible) {
+        this.drawState.invalidateDraw();
         this.controls.visible = fromVisible;
         this.draw();
     }
@@ -179,6 +187,7 @@ public:
      * 詳細欄の展開状態を設定する。
      */
     void setExpanded(const bool fromExpanded) {
+        this.drawState.invalidateDraw();
         this.backgroundCheck.invalidate();
         this.controls.expanded = fromExpanded;
         this.draw();
@@ -239,6 +248,7 @@ public:
      * 保存・比較表示の説明へ無操作秒数を付ける。時間管理は通常版の呼出側が行う。
      */
     void setSavedAutoReturnSeconds(const int fromSeconds) {
+        this.drawState.invalidateDraw();
         this.savedAutoReturnSeconds = MathMax(0, fromSeconds);
     }
 
@@ -246,6 +256,7 @@ public:
      * 通常版の定期更新でのみ背景・ボタン・文字の存在確認を分散する。
      */
     void setDistributedChecks(const bool fromEnabled) {
+        this.drawState.invalidateDraw();
         this.distributedChecks = fromEnabled;
         this.backgroundCheck.setDistributed(fromEnabled);
     }
@@ -259,6 +270,7 @@ public:
             return;
         }
 
+        this.drawState.invalidateDraw();
         if (StringFind(fromName, "Background") >= 0) {
             this.backgroundCheck.invalidate();
         } else {
@@ -271,18 +283,36 @@ public:
     /**
      * 呼び出し元の操作欄と重ならない上端を指定する。描画は次回更新時に行う。
      */
-    void setTopOffset(const int fromTop) { this.topOffset = MathMax(12, fromTop); }
+    void setTopOffset(const int fromTop) {
+        int value = MathMax(12, fromTop);
+        if (this.topOffset != value) {
+            this.drawState.invalidateDraw();
+            this.topOffset = value;
+        }
+    }
 
     /**
      * 下部の別パネルと重ならないよう、利用する高さを制限する。0は制限なし。
      */
-    void setBottomReservedHeight(const int fromHeight) { this.bottomReservedHeight = MathMax(0, fromHeight); }
+    void setBottomReservedHeight(const int fromHeight) {
+        int value = MathMax(0, fromHeight);
+        if (this.bottomReservedHeight != value) {
+            this.drawState.invalidateDraw();
+            this.bottomReservedHeight = value;
+        }
+    }
 
     /**
      * 詳細が縦に収まらない場合の右側配置の左端。0は代替配置を使用しない。
      * 右側で詳細全体が収まる場合だけ下部の予約領域を避けて全高を使う。
      */
-    void setDetailFallbackLeft(const int fromLeft) { this.detailFallbackLeft = MathMax(0, fromLeft); }
+    void setDetailFallbackLeft(const int fromLeft) {
+        int value = MathMax(0, fromLeft);
+        if (this.detailFallbackLeft != value) {
+            this.drawState.invalidateDraw();
+            this.detailFallbackLeft = value;
+        }
+    }
 
     /**
      * 選択された保存時刻を返す。現在表示中は0。
@@ -348,6 +378,7 @@ public:
      * 後から作成されたチャート要素より手前へ、完成した次世代を配置する。
      */
     bool requestBringToFront() {
+        this.drawState.invalidateDraw();
         this.generation.requestFront();
 
         return this.draw();
@@ -366,6 +397,7 @@ public:
      * 描画オブジェクトだけを消す。キャッシュと操作状態は維持する。
      */
     void clear() {
+        this.drawState.invalidateDraw();
         this.backgroundCheck.invalidate();
         this.generation.clear(this.elements, this.chartId, this.prefix);
         this.drawState.setPending(false);
@@ -388,12 +420,24 @@ public:
         }
 
         DrawSyncScope syncScope(syncPanel);
+        ulong buildStart = GetMicrosecondCount();
+        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        if (this.distributedChecks && this.drawState.canSkip(chartWidth, chartHeight)) {
+            DrawWorkload::recordPanelSkip();
+
+            return true;
+        }
+
+        this.drawState.invalidateDraw();
         ElliotPanelData data = this.getDisplayData();
         this.warningBuilder.applyWaveWarnings(data, this.isSavedObservationMode());
 
         ElliotPanelLayout layout;
         int selectedIndex = -1;
-        if (!this.prepareLayout(data, layout, selectedIndex)) {
+        bool prepared = this.prepareLayout(data, layout, selectedIndex, chartWidth, chartHeight);
+        DrawWorkload::recordPanelBuild(buildStart);
+        if (!prepared) {
             return false;
         }
 
@@ -413,7 +457,12 @@ public:
             this.drawTable(data, layout, selectedIndex);
         }
 
-        return this.completeDraw();
+        bool success = this.completeDraw();
+        if (success && this.distributedChecks) {
+            this.drawState.markDrawn();
+        }
+
+        return success;
     }
 
     /**
@@ -425,11 +474,18 @@ public:
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
+        this.drawState.invalidateDraw();
         this.backgroundCheck.invalidate();
         ENUM_ELLIOT_PANEL_ACTION action = click.applyButton(this.controls, this.panelWidth, this.savedData,
             this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
             this.liveComparison.available, this.widthPreference);
-        if (action == ELLIOT_PANEL_ACTION_NONE) {
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            DrawWorkload::recordButtonWrites();
+            if (!ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false)) {
+                this.elements.objects.invalidateObject(fromName);
+                this.drawState.setPending(true);
+            }
+        } else {
             ElliotPanelData data = this.getDisplayData();
             click.selectRow(this.controls, data, this.elements.objectPrefix, fromName);
             action = ELLIOT_PANEL_ACTION_HANDLED;
@@ -536,9 +592,8 @@ private:
      * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。
      * @return 描画に必要なサイズを確保できた場合true
      */
-    bool prepareLayout(const ElliotPanelData &fromData, ElliotPanelLayout &fromLayout, int &fromSelectedIndex) {
-        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+    bool prepareLayout(const ElliotPanelData &fromData, ElliotPanelLayout &fromLayout, int &fromSelectedIndex,
+            const int chartWidth, const int chartHeight) {
         if (this.drawState.beginLayout(this.panelWidth, this.panelHeight, chartWidth, chartHeight)) {
             this.backgroundCheck.invalidate();
         }

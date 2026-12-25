@@ -241,6 +241,7 @@ public class Fixture : MqlApi {
    Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-(expected==3?0:expected))+" "),"position reuse count");
   };
   verify(391);verify(0);
+  Check(markerPositionCache.skips>0,"unchanged records skip copy");
   Check(canKeepMarkers(),"stable series and layout skip");
   Width--;Check(!canKeepMarkers(),"resized view");Width++;
   markerPositionCache.prices[2]+=1;Check(!canKeepMarkers(),"price scale");markerPositionCache.prices[2]-=1;

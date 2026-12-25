@@ -19,6 +19,8 @@ def production(name):
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
     body = csharp_class(DRAW / "Info" / (name + ".mqh"), name)
     body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming.findObject", "ObjectFind")
+    body = body.replace("DrawAuditBudget::find(0, objectName, periodic)", "ObjectFind(0, objectName)")
+    body = body.replace("DrawAuditBudget.find(0, objectName, periodic)", "ObjectFind(0, objectName)")
     if name == "DrawProcessingTime":
         body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
         body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
@@ -61,6 +63,8 @@ public class Api {
  public const string prefix="fixed-ZigZagElliotInfo";
  public static ulong now=1000;
  public static int finds,writes,clockReads;
+ public static bool allowCheck=true;
+ public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
  public const int processingAnalysis=0,processingEma200=1,processingGmma=2,processingJapanTime=3,processingMetricCount=4;
  public const int clrNONE=-1,clrSilver=15,clrOrange=16,OBJPROP_BACK=11,OBJPROP_SELECTABLE=12,OBJPROP_SELECTED=13,OBJPROP_HIDDEN=14;
@@ -287,6 +291,32 @@ class ChartInfoTests(unittest.TestCase):
   labels["fixed-other"]="untouched";view.clear();
   Check(labels.Count==1 && labels.ContainsKey("fixed-other"),"clear scope");
   draw("c");Check(labels[key]=="c","reset");
+"""))
+
+    def test_stable_interval_delete_notice_and_partial_hide(self):
+        self.assertIn("PASS", exercise(r"""
+  Action<string> render=text=>view.update(infoHigh,"High",5,14,text,0,224);
+  render("a");now=6000;render("a");now=11000;render("b");
+  string key=prefix+"High";
+  Check(finds==2 && labels[key]=="b","no extra probe on changed text");
+  now=21000;render("c");Check(finds==3,"stable interval");
+  labels.Remove(key);view.noticeDeletion("other");render("c");Check(finds==3,"other owner");
+  view.noticeDeletion(key);render("c");Check(finds==4 && labels[key]=="c","restore on notice");
+  view.remove(infoHigh,"High");int checkedOnce=finds;view.remove(infoHigh,"High");
+  Check(finds==checkedOnce && !labels.ContainsKey(key),"already hidden");
+  render("d");Check(labels[key]=="d","show again");
+"""))
+
+    def test_audit_delay_does_not_suppress_values_or_repair(self):
+        self.assertIn("PASS", exercise(r"""
+  allowCheck=false;
+  Action<string> render=text=>view.update(infoHigh,"High",5,14,text,0,224);
+  render("a");now=6000;render("b");string key=prefix+"High";
+  Check(finds==1 && labels[key]=="b","only periodic probe deferred");
+  labels.Remove(key);view.noticeDeletion(key);render("b");
+  Check(finds==2 && labels[key]=="b","deletion bypasses budget");
+  now=12000;render("c");allowCheck=true;render("c");
+  Check(finds==3 && labels[key]=="c","deferred probe retries");
 """))
 
     def test_label_slots(self):

@@ -49,6 +49,27 @@ struct DrawWorkloadCounters {
     /** 新規足で座標を引き継いだ回数。 */
     ulong markerAdvance;
 
+    /** パネル本体の描画試行回数。 */
+    ulong panelDraw;
+
+    /** 同一表示の描画省略回数。 */
+    ulong panelSkip;
+
+    /** 表示データ・注意・配置の組み立て時間（マイクロ秒）。 */
+    ulong panelBuildUs;
+
+    /** 波動パネルの押下状態の書込回数。 */
+    ulong buttonWrites;
+
+    /** 同じ描画区間内でのマーカー表示範囲の再利用回数。 */
+    ulong markerViewReuse;
+
+    /** 前回の座標配列のコピー省略回数。 */
+    ulong markerCopySkip;
+
+    /** 時間上限で延期した存在確認の回数。 */
+    ulong auditDeferred;
+
     /** 部品別の存在確認回数。 */
     ulong calls[workloadGroupCount];
 
@@ -76,6 +97,11 @@ public:
                 result += StringFormat(" %sCalls=%I64u %sUs=%I64u", name, fromTotals.calls[i], name, fromTotals.waitUs[i]);
             }
         }
+
+        result += StringFormat(" panelDraw=%I64u panelSkip=%I64u panelBuildUs=%I64u buttonWrites=%I64u",
+            fromTotals.panelDraw, fromTotals.panelSkip, fromTotals.panelBuildUs, fromTotals.buttonWrites);
+        result += StringFormat(" markerViewReuse=%I64u markerCopySkip=%I64u auditDeferred=%I64u",
+            fromTotals.markerViewReuse, fromTotals.markerCopySkip, fromTotals.auditDeferred);
 
         return result + ")";
     }

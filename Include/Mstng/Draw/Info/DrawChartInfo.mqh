@@ -63,6 +63,13 @@ public:
     }
 
     /**
+     * 削除された情報欄のラベルだけ再確認する。
+     */
+    void noticeDeletion(const string fromName) {
+        this.infoLabels.noticeDeletion(fromName);
+    }
+
+    /**
      * 固定情報欄のラベルを削除し、次回の描画に備える。
      */
     void clear() {

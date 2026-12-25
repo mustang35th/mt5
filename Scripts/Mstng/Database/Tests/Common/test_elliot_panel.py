@@ -216,6 +216,12 @@ public class MqlApi {
     public const long OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=-1;
     public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
     public static int Width=1400,Height=800;
+    public class DrawWorkload {
+        public static int builds,skips,buttons;
+        public static void recordPanelBuild(ulong started){builds++;}
+        public static void recordPanelSkip(){skips++;}
+        public static void recordButtonWrites(){buttons++;}
+    }
     public static long ChartID() { return 42; }
     public class ChartObject {
         public int kind;
@@ -448,6 +454,10 @@ def drawing_fixture(name):
     body = body.replace("public:", "").replace("private:", "")
     body = re.sub(r"^    (?=(?:bool|void|string|DrawChartObjectRegistry)\b)", "    public ", body, flags=re.M)
     body = re.sub(r"^    (?=(?:static (?:void|int)|int) \w+\()", "    public ", body, flags=re.M)
+    if name in ("ElliotPanelBackgroundCheck", "ElliotPanelStatistics"):
+        body = body.replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
+        body = re.sub(r"DrawAuditBudget (\w+);", r"DrawAuditBudget \1=new DrawAuditBudget();", body)
+        body = body.replace("DrawAuditBudget", "DrawChartObjectRegistry.DrawAuditBudget")
     body = body.replace("string[] labels;", "string[] labels=null;")
     body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
     body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
@@ -476,18 +486,19 @@ def panel_fixture():
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
+    body = body.replace("GetMicrosecondCount()", "DrawChartObjectRegistry.registryMicros")
     body = body.replace("ElliotPanelLayout.preparePanel(fromLayout,", "ElliotPanelLayout.preparePanel(ref fromLayout,")
     body = body.replace("            fromSelectedIndex);", "            ref fromSelectedIndex);")
     # Side-by-side fallback replaces the layout as well as returning a selected row.
-    body = body.replace("prepareLayout(ElliotPanelData fromData, ElliotPanelLayout fromLayout, int fromSelectedIndex)",
-                        "prepareLayout(ElliotPanelData fromData, ref ElliotPanelLayout fromLayout, ref int fromSelectedIndex)")
-    body = body.replace("this.prepareLayout(data, layout, selectedIndex)", "this.prepareLayout(data, ref layout, ref selectedIndex)")
+    body = body.replace("prepareLayout(ElliotPanelData fromData, ElliotPanelLayout fromLayout, int fromSelectedIndex,",
+                        "prepareLayout(ElliotPanelData fromData, ref ElliotPanelLayout fromLayout, ref int fromSelectedIndex,")
+    body = body.replace("this.prepareLayout(data, layout, selectedIndex,", "this.prepareLayout(data, ref layout, ref selectedIndex,")
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
     body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
     body += drawing_fixture("ElliotPanelRowSelection")
-    body += drawing_fixture("ElliotPanelDrawState").replace("restoreSize(int fromWidth, int fromHeight)",
+    body += drawing_fixture("ElliotPanelDrawState").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick").replace("restoreSize(int fromWidth, int fromHeight)",
                                                             "restoreSize(ref int fromWidth, ref int fromHeight)")
     body = body.replace("restoreSize(this.panelWidth, this.panelHeight)", "restoreSize(ref this.panelWidth, ref this.panelHeight)")
     body += drawing_fixture("ElliotPanelWarningBuilder") + drawing_fixture("ElliotPanelWidthPreference")
@@ -744,11 +755,15 @@ class ElliotPanelViewTests(unittest.TestCase):
         panel.setDistributedChecks(true);panel.updateLive(Data("USDJPY"));
         statisticsChecks=backgroundChecks=0;panel.draw();
         Check(statisticsChecks==56 && backgroundChecks==10,"full layout check");
+        DrawWorkload.buttons=0;
         statisticsChecks=backgroundChecks=0;DrawChartObjectRegistry.registryTick+=2000;panel.draw();
         Check(backgroundChecks==3,"one fixed background and two rows");
+        Check(DrawWorkload.buttons==0,"stable redraw skips button writes");
         Check(statisticsChecks==11,"one column on both tables");
         statisticsChecks=backgroundChecks=0;
+        DrawWorkload.skips=DrawWorkload.builds=0;
         for(int i=0;i<4;i++){DrawChartObjectRegistry.registryTick+=100;panel.draw();}
+        Check(DrawWorkload.skips==4 && DrawWorkload.builds==0,"skip complete idle panel build");
         Check(backgroundChecks==0 && statisticsChecks==0,"no background queries during short bursts");
         ObjectDelete(0,"Panel-StatisticsSubRow1Cell0Background");
         DrawChartObjectRegistry.registryTick+=10000;
@@ -786,10 +801,38 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(Objects.ContainsKey(current+"Close")&&!Objects.ContainsKey(current+"Title"),"targeted button recovery");
         DrawChartObjectRegistry.registryTick+=10000;panel.draw();
         Check(Objects.ContainsKey(current+"Title"),"title repaired without notification");
+        Objects[current+"Expand"].numbers[OBJPROP_STATE]=1;
+        panel.onObjectClick(current+"Expand");
+        Check(Number(panel.getObjectPrefix()+"Expand",OBJPROP_STATE)==0,"clicked button reset");
+        DrawWorkload.builds=0;
+        Width++;panel.draw();panel.updateLive(Data("GBPUSD"));panel.setTopOffset(36);panel.draw();
+        Check(DrawWorkload.builds==3,"resize, changed data and offset bypass skip");
         return "PASS";
     }
 }'''
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_statistics_budget_resumes_at_unchecked_background(self):
+        source = self.panel_source().replace('if(name.Contains("Statistics"))statisticsChecks++;',
+            'if(name.Contains("Statistics")){statisticsChecks++;DrawChartObjectRegistry.registryMicros+=5000;}')
+        source += PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.setDistributedChecks(true);panel.updateLive(Data("USDJPY"));panel.draw();
+        ObjectDelete(0,"Panel-StatisticsSubRow3Cell0Background");
+        for(int i=0;i<11;i++){
+            DrawChartObjectRegistry.registryTick+=2000;
+            DrawChartObjectRegistry.DrawAuditBudget.setActive(true);
+            statisticsChecks=0;panel.draw();
+            DrawChartObjectRegistry.DrawAuditBudget.setActive(false);
+            if(i<10)Check(statisticsChecks==1,"single synchronous probe per slice");
+        }
+        Check(Objects.ContainsKey(panel.getObjectPrefix()+"StatisticsSubRow3Cell0Background"),"resumed final cell");
+        return "PASS";
+    }
+}'''
+        self.assertIn("PASS",run_panel_csharp(source,"[PanelFixture]::Run()"))
 
     def test_compact_toggle_preserves_selection_and_chart_preference(self):
         source = self.panel_source() + PANEL_SETUP + r"""

@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -165,6 +166,9 @@ public:
     }
 
 private:
+    /** 処理時間ラベルの定期確認の延期状態。 */
+    DrawAuditBudget auditBudget;
+
     /** 時計の位置とフォントが設定済みの場合true。 */
     bool initialized;
 
@@ -387,6 +391,11 @@ private:
      */
     bool updateLabel(int fromIndex, string fromText, string fromTooltip, color fromColor,
             ulong fromCurrentTick, bool fromCheckExistence) {
+        bool periodic = this.labelCheckThrottled && this.labelReady[fromIndex];
+        if (fromCheckExistence && periodic && !this.auditBudget.allow(fromCurrentTick)) {
+            fromCheckExistence = false;
+        }
+
         if (fromCheckExistence) {
             this.lastLabelCheckTicks[fromIndex] = fromCurrentTick;
         } else if (this.labelTexts[fromIndex] == fromText && this.labelTooltips[fromIndex] == fromTooltip
@@ -395,7 +404,7 @@ private:
         }
 
         string objectName = this.getObjectName(fromIndex);
-        if (fromCheckExistence && DrawSyncTiming::findObject(0, objectName) < 0) {
+        if (fromCheckExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
             this.labelReady[fromIndex] = false;
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return false;

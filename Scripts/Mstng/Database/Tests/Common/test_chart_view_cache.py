@@ -124,6 +124,8 @@ public class Fixture : ChartViewApi {
  }
  public static string Run(){
   using(var outer=new DrawChartViewCache()){
+   long before=DrawChartViewCache.getProjectionRevision(0);
+   Check(before>0 && DrawChartViewCache.getProjectionRevision(99)==0,"current chart only");
    Check(integerCalls+doubleCalls+timeCalls+barCalls==0,"lazy");
    ReadView();
    using(var inner=new DrawChartViewCache()){ReadView();inner.finish();}
@@ -132,6 +134,9 @@ public class Fixture : ChartViewApi {
    Width=900;minimum=0.85;
    Check(DrawChartViewCache.getInteger(42,1)==1400 && DrawChartViewCache.getDouble(0,9,0)==0.8,"current chart aliases");
    Check(DrawChartViewCache.getInteger(99,1)==900 && DrawChartViewCache.getInteger(0,1,1)==900,"other chart or window");
+   Check(before==DrawChartViewCache.getProjectionRevision(42),"nested scope");
+   DrawChartViewCache.invalidatePriceRange();
+   Check(before!=DrawChartViewCache.getProjectionRevision(0),"price invalidation");
    DrawChartViewCache.invalidate();ReadView();
    Check(integerCalls==18 && doubleCalls==6 && timeCalls==1 && barCalls==1,"FIT invalidates only chart properties");
    Check(DrawChartViewCache.getDouble(0,9,0)==0.85,"fresh price");
@@ -140,6 +145,7 @@ public class Fixture : ChartViewApi {
          && DrawChartViewCache.barCount(_Symbol,60)==901,"other symbol, historical or other period");
    Check(DrawChartViewCache.barTime(_Symbol,5,0)==123 && DrawChartViewCache.barCount(_Symbol,5)==900,"own series");
   }
+  Check(DrawChartViewCache.getProjectionRevision(0)==0,"outside projection scope");
   Width=777;Check(DrawChartViewCache.getInteger(0,1)==777,"outside scope");
   using(var next=new DrawChartViewCache()){
    failed=true;long n;double price;

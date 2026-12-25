@@ -42,6 +42,7 @@ public:
             return true;
         }
 
+        DrawWorkload::recordAuditDeferred();
         if (this.deferredAt == 0) {
             this.deferredAt = fromNowMs;
             DrawSyncTiming::recordSyncDeferral();

@@ -84,8 +84,33 @@ public:
         this.markerLayoutComplete = ratesReady;
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         if (ratesReady) {
+            bool sameRecords = this.markerPriceCache.canReusePositions() && !this.markerPriceCache.hasAdvanced();
+            if (sameRecords) {
+                int count = recordCount;
+                if (fromPeriod == PERIOD_H1) {
+                    count = fromHours.getCount();
+                }
+
+                for (int i = 0; i < count; i++) {
+                    int index = i;
+                    if (fromPeriod == PERIOD_H1) {
+                        index = fromHours.getRecordIndex(i);
+                    }
+
+                    datetime time = fromRecords[index].barTime;
+                    if (fromPeriod == PERIOD_H1) {
+                        time = time / 3600 * 3600;
+                    }
+
+                    if (time <= 0 || this.markerPositionCache.getBarTime(index) != time) {
+                        sameRecords = false;
+                        break;
+                    }
+                }
+            }
+
             this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, recordCount,
-                this.markerPriceCache.canReusePositions(), this.markerPriceCache.hasAdvanced());
+                this.markerPriceCache.canReusePositions(), this.markerPriceCache.hasAdvanced(), sameRecords);
         } else {
             this.markerPositionCache.clear();
         }

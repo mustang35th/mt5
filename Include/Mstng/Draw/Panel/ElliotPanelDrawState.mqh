@@ -20,8 +20,38 @@ public:
         this.drawPending = false;
         this.previousPanelWidth = 0;
         this.previousPanelHeight = 0;
+        this.reusable = false;
+        this.lastDraw = 0;
         this.auditWidth = 0;
         this.auditHeight = 0;
+    }
+
+    /**
+     * 入力変更・操作・復旧時は同じ寸法でも次の描画を省略しない。
+     */
+    void invalidateDraw() {
+        this.reusable = false;
+    }
+
+    /**
+     * 背景の最短確認間隔に達するまでは同じ表示を再利用する。
+     */
+    bool canSkip(const int fromWidth, const int fromHeight) const {
+        if (!this.reusable || this.auditWidth != fromWidth || this.auditHeight != fromHeight) {
+            return false;
+        }
+
+        ulong now = GetTickCount64();
+
+        return now >= this.lastDraw && now - this.lastDraw < 500;
+    }
+
+    /**
+     * 初回レイアウト直後は全背景を確認してから省略を許可する。
+     */
+    void markDrawn() {
+        this.reusable = this.previousPanelWidth > 0 && this.previousPanelHeight > 0;
+        this.lastDraw = GetTickCount64();
     }
 
     /**
@@ -94,6 +124,12 @@ public:
     }
 
 private:
+    /** 表示データと操作状態が直前の描画から変化していない場合true。 */
+    bool reusable;
+
+    /** 前回描画成功時の時刻（ミリ秒）。 */
+    ulong lastDraw;
+
     /** 描画を保留する更新区間の深さ。 */
     int drawBatchDepth;
 

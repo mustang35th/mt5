@@ -169,6 +169,15 @@ public:
     }
 
     /**
+     * 安定したパネルでは新規作成・復旧直後の要素だけ押下状態を初期化する。
+     * ensure直後、最初の整数属性を設定する前に確認する。
+     */
+    bool needsButtonReset() const {
+        return !this.stablePanel || !this.cacheProperties || this.currentIndex < 0
+            || this.properties[this.currentIndex].integerCount == 0;
+    }
+
+    /**
      * 直前に確保した要素の整数設定を、値が変わった場合だけ送信する。
      * 操作で変わるボタン状態と世代の公開状態は毎回送信する。
      */

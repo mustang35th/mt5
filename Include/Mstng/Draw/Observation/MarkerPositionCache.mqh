@@ -21,6 +21,8 @@ public:
      * キャッシュを解放し、次の準備まで直接変換に戻す。
      */
     void clear() {
+        this.direct = false;
+        this.readRevision = 0;
         this.viewKey = "";
         this.scroll.clear();
         ArrayFree(this.points);
@@ -33,33 +35,30 @@ public:
     void prepare(const long fromChartId, const int fromWidth, const int fromHeight,
             const int fromCount, const bool fromSeriesReused) {
         string key = this.getViewKey(fromChartId, fromWidth, fromHeight);
-        int previousSize = ArraySize(this.points);
-        if (key == "" || fromCount <= 0 || ArrayResize(this.points, fromCount) != fromCount) {
-            this.clear();
+        this.preparePoints(key, fromCount, fromSeriesReused);
+    }
+
+    /**
+     * 観測添字が同じなら座標配列を維持する。横移動・新規足では従来の3点照合を行う。
+     */
+    void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
+            const int fromCount, const bool fromSeriesReused, const bool fromAdvanced = false,
+            const bool fromSameRecords = false) {
+        string oldKey = this.viewKey;
+        string key = this.getViewKey(fromChartId, fromWidth, fromHeight);
+        this.direct = fromSeriesReused && !fromAdvanced && fromSameRecords
+            && key != "" && key == oldKey && ArraySize(this.points) == fromCount;
+        if (this.direct) {
+            this.preparePoints(key, fromCount, true);
+            if (this.direct) {
+                DrawWorkload::recordMarkerCopySkip();
+            }
 
             return;
         }
 
-        int first = 0;
-        if (fromSeriesReused && this.viewKey == key) {
-            first = previousSize;
-        }
-
-        for (int i = first; i < fromCount; i++) {
-            this.points[i].barTime = 0;
-        }
-
-        this.viewKey = key;
-    }
-
-    /**
-     * 同じ系列の前回座標を時刻順に退避する。横移動時は先頭・中央・末尾の3点を照合する。
-     */
-    void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
-            const int fromCount, const bool fromSeriesReused, const bool fromAdvanced = false) {
-        string oldKey = this.viewKey;
         this.scroll.capture(this.points, fromSeriesReused && oldKey != "");
-        this.prepare(fromChartId, fromWidth, fromHeight, fromCount, false);
+        this.preparePoints(key, fromCount, false);
         this.scroll.validate(fromChartId, this.readShape, this.viewKey != "", this.viewKey != oldKey, fromAdvanced);
     }
 
@@ -67,6 +66,10 @@ public:
      * 観測の添字が変わった場合も、足時刻と安値が一致する座標だけを今回の位置に引き継ぐ。
      */
     bool getMarker(const int fromIndex, const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
+        if (this.direct) {
+            return this.get(fromIndex, fromTime, fromLow, fromX, fromY);
+        }
+
         if (!this.scroll.find(fromTime, fromLow, fromX, fromY)) {
             return false;
         }
@@ -159,11 +162,29 @@ private:
     /** 直近の取得条件から先頭バーだけを除いた比較用キー。 */
     string readShape;
 
+    /** 最後に読み取った表示条件。前回描いた座標のキーとは区別する。 */
+    string readKey;
+
+    /** 読込成功時の描画区間。0は共有無効。 */
+    long readRevision;
+
+    /** 表示条件を取得したチャート。 */
+    long readChart;
+
+    /** 取得時の幅。 */
+    int readWidth;
+
+    /** 取得時の高さ。 */
+    int readHeight;
+
     /** 保存マーカーのスクロール時だけ使用する前回座標。 */
     MarkerScrollCache scroll;
 
     /** 前回の表示条件。 */
     string viewKey;
+
+    /** 同じ観測添字の座標を退避せず照合する場合true。 */
+    bool direct;
 
     /** 表示条件キーの取得時に参照した先頭表示足番号。 */
     long firstVisibleBar;
@@ -178,9 +199,41 @@ private:
     MarkerProjection points[];
 
     /**
+     * 取得済みの表示条件で座標領域を準備する。
+     */
+    void preparePoints(const string fromKey, const int fromCount, const bool fromSeriesReused) {
+        int previousSize = ArraySize(this.points);
+        if (fromKey == "" || fromCount <= 0 || ArrayResize(this.points, fromCount) != fromCount) {
+            this.clear();
+
+            return;
+        }
+
+        int first = 0;
+        if (fromSeriesReused && this.viewKey == fromKey) {
+            first = previousSize;
+        }
+
+        for (int i = first; i < fromCount; i++) {
+            this.points[i].barTime = 0;
+        }
+
+        this.viewKey = fromKey;
+    }
+
+    /**
      * 横方向の表示範囲・縮尺・右余白と縦方向の価格範囲を描画ごとに一度確認する。
      */
     string getViewKey(const long fromChartId, const int fromWidth, const int fromHeight) {
+        long revision = DrawChartViewCache::getProjectionRevision(fromChartId);
+        if (revision > 0 && this.readRevision == revision && this.readChart == fromChartId
+                && this.readWidth == fromWidth && this.readHeight == fromHeight) {
+            DrawWorkload::recordMarkerViewReuse();
+
+            return this.readKey;
+        }
+
+        this.readRevision = 0;
         long first = 0;
         long visible = 0;
         long scale = 0;
@@ -211,7 +264,13 @@ private:
             fromChartId, fromWidth, fromHeight, visible, scale, shift, shiftSize,
             scaleFix, scalePoints, minimum, maximum);
 
-        return this.readShape + StringFormat("/%I64d", first);
+        this.readKey = this.readShape + StringFormat("/%I64d", first);
+        this.readChart = fromChartId;
+        this.readWidth = fromWidth;
+        this.readHeight = fromHeight;
+        this.readRevision = revision;
+
+        return this.readKey;
     }
 };
 

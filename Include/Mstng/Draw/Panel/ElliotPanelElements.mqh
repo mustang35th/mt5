@@ -122,6 +122,14 @@ public:
             return;
         }
 
+        if (this.objects.needsButtonReset()) {
+            DrawWorkload::recordButtonWrites();
+            if (!this.objects.setInteger(name, OBJPROP_STATE, false)) {
+                this.drawingSucceeded = false;
+                return;
+            }
+        }
+
         color textColor = clrWhiteSmoke;
         if (!fromEnabled) {
             textColor = clrGray;
@@ -138,7 +146,6 @@ public:
             && this.objects.setInteger(name, OBJPROP_BACK, false)
             && this.objects.setInteger(name, OBJPROP_SELECTABLE, false)
             && this.objects.setInteger(name, OBJPROP_HIDDEN, true)
-            && this.objects.setInteger(name, OBJPROP_STATE, false)
             && this.objects.setInteger(name, OBJPROP_ZORDER, 33)
             && this.objects.setString(name, OBJPROP_FONT, "MS Gothic")
             && this.objects.setString(name, OBJPROP_TEXT, fromText)

@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -74,6 +75,20 @@ public:
      */
     void invalidate(const int fromIndex) {
         this.infoLabelReady[fromIndex] = false;
+        this.stable[fromIndex] = false;
+    }
+
+    /**
+     * 自分が最後に表示した名前だけを次回更新時の即時確認対象にする。
+     */
+    void noticeDeletion(const string fromName) {
+        for (int i = 0; i < infoLabelCount; i++) {
+            if (this.infoLabelReady[i] && this.labelNames[i] == fromName) {
+                this.invalidate(i);
+
+                return;
+            }
+        }
     }
 
     /**
@@ -87,7 +102,14 @@ public:
         this.infoLabelTooltips[fromIndex] = "";
         string objectName = this.getInfoLabelObjectName(fromObjectName);
 
-        return DrawSyncTiming::findObject(0, objectName) < 0 || ObjectDelete(0, objectName);
+        if (this.distributeChecks && this.removed[fromIndex] && this.labelNames[fromIndex] == objectName) {
+            return true;
+        }
+
+        this.labelNames[fromIndex] = objectName;
+        this.removed[fromIndex] = DrawSyncTiming::findObject(0, objectName) < 0 || ObjectDelete(0, objectName);
+
+        return this.removed[fromIndex];
     }
 
     /**
@@ -125,7 +147,7 @@ public:
      * 情報ラベルを再利用し、表示文字と説明文をそれぞれ変更時だけ更新する。
      * 各ラベルの色・フォント・サイズ・座標は固定し、初回と再試行時だけ反映する。
      * 手動削除時は再作成し、設定に失敗した場合は次回に全属性を再試行する。
-     * 通常チャートの設定済み要素は、存在確認だけを5秒以上空けてグループ別に進める。
+     * 通常チャートの設定済み要素は、存在確認を5秒、確認成功後は15秒以上空けてグループ別に進める。
      *
      * @param fromIndex 時計・銘柄・当日レートの項目名と値に対応するキャッシュ番号
      * @param fromObjectName 接頭辞を除いたラベル名
@@ -151,15 +173,25 @@ public:
         bool fromTimingEnabled = false
     ) {
         bool checkExistence = true;
+        bool periodic = this.distributeChecks && this.infoLabelReady[fromIndex];
         if (this.distributeChecks || (fromIndex == infoExecTime && fromTimingEnabled)) {
             ulong currentTick = this.groupTick;
             if (!this.shareCheckTick) {
                 currentTick = GetTickCount64();
             }
 
+            ulong interval = 5000;
+            if (this.distributeChecks && this.stable[fromIndex] && fromIndex != infoExecTime) {
+                interval = 15000;
+            }
+
             checkExistence = !this.infoLabelReady[fromIndex]
                 || currentTick < this.lastLabelCheckTicks[fromIndex]
-                || (currentTick - this.lastLabelCheckTicks[fromIndex] >= 5000 && this.isCheckGroup(fromIndex));
+                || (currentTick - this.lastLabelCheckTicks[fromIndex] >= interval && this.isCheckGroup(fromIndex));
+            if (checkExistence && periodic && !this.auditBudget.allow(currentTick)) {
+                checkExistence = false;
+            }
+
             if (checkExistence) {
                 this.lastLabelCheckTicks[fromIndex] = currentTick;
             } else if (this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
@@ -168,8 +200,14 @@ public:
         }
 
         string objectName = this.getInfoLabelObjectName(fromObjectName);
-        if (checkExistence && DrawSyncTiming::findObject(0, objectName) < 0) {
-            this.infoLabelReady[fromIndex] = false;
+        this.removed[fromIndex] = false;
+        if (checkExistence) {
+            this.labelNames[fromIndex] = objectName;
+            this.stable[fromIndex] = this.infoLabelReady[fromIndex];
+        }
+
+        if (checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
+            this.invalidate(fromIndex);
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return;
             }
@@ -208,6 +246,9 @@ public:
     }
 
 private:
+    /** 通常タイマーの定期確認だけを他の描画担当と分け合う。 */
+    DrawAuditBudget auditBudget;
+
     /** 情報欄の右余白。 */
     int infoRightDistance;
 
@@ -216,6 +257,15 @@ private:
 
     /** 時計6個・銘柄5個・当日レート8個の固定設定・文字反映が成功した場合true。 */
     bool infoLabelReady[infoLabelCount];
+
+    /** 削除通知と照合する完全なオブジェクト名。 */
+    string labelNames[infoLabelCount];
+
+    /** 設定済み要素の存在を再確認できた場合true。 */
+    bool stable[infoLabelCount];
+
+    /** 非表示への切替時に削除済みの場合true。 */
+    bool removed[infoLabelCount];
 
     /** 情報ラベルへ最後に反映した文字。 */
     string infoLabelTexts[infoLabelCount];
@@ -282,6 +332,9 @@ private:
         for (int i = 0; i < infoLabelCount; i++) {
             this.lastLabelCheckTicks[i] = 0;
             this.infoLabelReady[i] = false;
+            this.labelNames[i] = "";
+            this.stable[i] = false;
+            this.removed[i] = false;
             this.infoLabelTexts[i] = "";
             this.infoLabelTooltips[i] = "";
         }

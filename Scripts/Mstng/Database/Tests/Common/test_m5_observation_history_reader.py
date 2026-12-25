@@ -502,6 +502,7 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
+    budget = budget.replace("DrawWorkload::recordAuditDeferred();", "")
     budget = budget.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
     body = "public " + budget + body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
     body = body.replace("DrawAuditBudget::", "DrawAuditBudget.")

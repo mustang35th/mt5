@@ -25,7 +25,7 @@ def marker_renderer_source():
 
 def position_cache_fixture(markers=False):
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
+    methods = extracted_methods(source, ("clear", "prepare", "preparePoints", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     if markers:
         extra = extracted_methods(source, ("getMarker", "prepareMarkers"))
         extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
@@ -53,7 +53,10 @@ def position_cache_fixture(markers=False):
  """ + cache + "}" + extra
     else:
         methods = methods.replace("this.scroll.clear();", "")
-    methods = direct_view_reads(methods)
+    methods = methods.replace("this.get(fromIndex, fromTime, fromLow, fromX, fromY)", "this.get(fromIndex, fromTime, fromLow, ref fromX, ref fromY)")
+    methods = methods.replace("DrawWorkload.recordMarkerCopySkip();", "skips++;")
+    methods = direct_view_reads(methods).replace("DrawChartViewCache.getProjectionRevision(fromChartId)", "revisionId")
+    methods = methods.replace("DrawWorkload.recordMarkerViewReuse();", "viewHits++;")
     methods += 'public long getFirstVisibleBar(){' + method(source, "getFirstVisibleBar") + '}'
     methods += 'public string getProjectionKey(){' + method(source, "getProjectionKey") + '}'
     methods += 'public long getBarTime(int fromIndex){' + method(source, "getBarTime") + '}'
@@ -67,7 +70,10 @@ def position_cache_fixture(markers=False):
  MarkerPositionCache markerPositionCache=new MarkerPositionCache();
  public class MarkerPositionCache {
   public struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
-  public string readShape="";
+  public string readShape="",readKey="";
+  public long revisionId,readRevision,readChart;
+  public int viewHits,readWidth,readHeight,skips;
+  public bool direct;
   MarkerProjection[] points=new MarkerProjection[0];string viewKey="";long firstVisibleBar;double priceMinimum,priceMaximum;
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;
@@ -78,6 +84,28 @@ def position_cache_fixture(markers=False):
   int ArrayResize(ref MarkerProjection[] data,int size){if(failResize)return -1;Array.Resize(ref data,size);return size;}
   string StringFormat(string format,params object[] values){return string.Join("/",values);}
 ''' + methods + "}\n"
+
+
+class ProjectionRevisionTests(unittest.TestCase):
+    def test_same_scope_only_and_failed_read_retry(self):
+        code = 'using System; public class Fixture {' + position_cache_fixture() + r'''
+ public static void Run(){
+  var cache=new MarkerPositionCache();
+  cache.revisionId=1;cache.prepare(0,500,300,4,false);
+  cache.failRead=true;
+  if(!cache.matchesView(0,500,300)||cache.viewHits!=1)throw new Exception("reuse");
+  if(cache.matchesView(0,501,300)||cache.matchesView(0,500,300))throw new Exception("invalid dimensions");
+  cache.failRead=false;
+  if(!cache.matchesView(0,500,300))throw new Exception("retry");
+  cache.prices[2]=3;cache.revisionId++;
+  if(cache.matchesView(0,500,300))throw new Exception("FIT changed");
+  cache.prepare(0,500,300,4,false);
+  if(cache.viewHits!=2)throw new Exception("compare then prepare");
+  cache.revisionId=0;cache.failRead=true;
+  if(cache.matchesView(0,500,300))throw new Exception("outside scope");
+ }
+}'''
+        run_csharp(code,"[Fixture]::Run()")
 
 
 def position_syntax(methods):

@@ -53,6 +53,61 @@ public:
     static bool isActive() { return active; }
 
     /**
+     * 表示データとレイアウトの準備時間だけを計測する。
+     */
+    static void recordPanelBuild(const ulong fromStart) {
+        if (active) {
+            totals.panelDraw++;
+            totals.panelBuildUs += GetMicrosecondCount() - fromStart;
+        }
+    }
+
+    /**
+     * 同一表示の描画省略回数を集計する。
+     */
+    static void recordPanelSkip() {
+        if (active) {
+            totals.panelSkip++;
+        }
+    }
+
+    /**
+     * 波動パネルの押下状態の書込回数を集計する。
+     */
+    static void recordButtonWrites() {
+        if (active) {
+            totals.buttonWrites++;
+        }
+    }
+
+    /**
+     * 同じ描画区間内でのマーカー表示範囲の再利用回数を集計する。
+     */
+    static void recordMarkerViewReuse() {
+        if (active) {
+            totals.markerViewReuse++;
+        }
+    }
+
+    /**
+     * 前回の座標配列のコピー省略回数を集計する。
+     */
+    static void recordMarkerCopySkip() {
+        if (active) {
+            totals.markerCopySkip++;
+        }
+    }
+
+    /**
+     * 時間上限で延期した存在確認の回数を集計する。
+     */
+    static void recordAuditDeferred() {
+        if (active) {
+            totals.auditDeferred++;
+        }
+    }
+
+    /**
      * マーカー読込時の取得行数とSQL時間を蓄積する。
      */
     static void recordQuery(const int fromRows, const ulong fromSqlUs, const bool fromVersionChanged,

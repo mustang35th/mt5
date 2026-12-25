@@ -9,6 +9,7 @@
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
@@ -28,6 +29,7 @@ public:
      */
     ElliotPanelStatistics() {
         this.auditColumn = 0;
+        this.auditStep = 0;
         this.columns.prepare(false, 100);
     }
 
@@ -126,14 +128,11 @@ public:
      */
     bool backgroundsMissing(const long fromChartId, const string fromPrefix, const bool fromDistributed = false) {
         DrawSyncScope syncScope(syncStatistics);
-        int first = 0;
-        int end = 6;
         if (fromDistributed) {
-            first = this.auditColumn;
-            end = first + 1;
-            this.auditColumn = end % 6;
+            return this.checkNextColumn(fromChartId, fromPrefix);
         }
 
+        this.auditStep = 0;
         string groups[] = {"StatisticsMain", "StatisticsSub"};
         for (int i = 0; i < 2; i++) {
             string group = groups[i];
@@ -142,7 +141,7 @@ public:
             }
 
             int rowCount = 3 + i;
-            for (int j = first; j < end; j++) {
+            for (int j = 0; j < 6; j++) {
                 if (!this.columns.isColumnVisible(j)) {
                     continue;
                 }
@@ -169,6 +168,12 @@ private:
     /** 親波・副次波の両方で次に照合する列。 */
     int auditColumn;
 
+    /** 確認中の列で次に調べる要素。親波5件、副次波6件。 */
+    int auditStep;
+
+    /** 統計背景の確認の延期状態。 */
+    DrawAuditBudget auditBudget;
+
     /** 直近の描画と次回の背景確認で共通の表示列を使用する。 */
     ElliotStatisticsTableLayout columns;
 
@@ -186,6 +191,68 @@ private:
 
     /** 副次波の親番号。 */
     int cachedParent;
+
+    /**
+     * 各表の表示有無、列見出し、行背景を順に確認し、時間切れなら同じ要素から再開する。
+     */
+    bool checkNextColumn(const long fromChartId, const string fromPrefix) {
+        int column = this.auditColumn;
+        if (!this.columns.isColumnVisible(column)) {
+            this.advanceColumn();
+
+            return false;
+        }
+
+        ulong now = GetTickCount64();
+        while (this.auditStep < 11) {
+            if (!this.auditBudget.allow(now)) {
+                return false;
+            }
+
+            string group = fromPrefix + "StatisticsMain";
+            int part = this.auditStep;
+            int end = 5;
+            if (this.auditStep >= 5) {
+                group = fromPrefix + "StatisticsSub";
+                part -= 5;
+                end = 11;
+            }
+
+            if (part == 0) {
+                if (DrawAuditBudget::find(fromChartId, group + "Header0", true) < 0) {
+                    this.auditStep = end;
+                } else {
+                    this.auditStep++;
+                }
+                continue;
+            }
+
+            string name = group + "Header" + IntegerToString(column) + "Background";
+            if (part >= 2) {
+                name = group + "Row" + IntegerToString(part - 2) + "Cell" + IntegerToString(column) + "Background";
+            }
+
+            if (DrawAuditBudget::find(fromChartId, name, true) < 0) {
+                this.advanceColumn();
+
+                return true;
+            }
+
+            this.auditStep++;
+        }
+
+        this.advanceColumn();
+
+        return false;
+    }
+
+    /**
+     * 確認した列の次に進め、親波の先頭から巡回する。
+     */
+    void advanceColumn() {
+        this.auditColumn = (this.auditColumn + 1) % 6;
+        this.auditStep = 0;
+    }
 
     /**
      * M5保存観測のH1とすべてのH4は、画面で選択した親区間を参考P50と比較する。
