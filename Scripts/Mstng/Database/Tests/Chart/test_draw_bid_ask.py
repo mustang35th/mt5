@@ -27,6 +27,7 @@ class QuoteTests(unittest.TestCase):
 
     def test_price_cache_and_repair(self):
         path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
+        from Chart.test_draw_chart_info import label_states
         body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
         body = body.replace('BidAskDrawTiming *', 'BidAskDrawTiming ').replace('NULL', 'null')
         timing = csharp_class(path.with_name('BidAskDrawTiming.mqh'), 'BidAskDrawTiming')
@@ -34,6 +35,8 @@ class QuoteTests(unittest.TestCase):
         body = body.replace('ENUM_ANCHOR_POINT', 'int').replace('color ', 'int ')
         body = re.sub(r'(\w+) (\w+)\[(\d+)\];', r'\1[] \2=new \1[\3];', body)
         body = body.replace('MqlTick tick;', 'MqlTick tick=new MqlTick();')
+        # Avoid the simulated chart dictionary Api.labels in the C# fixture.
+        body = re.sub(r"\blabels\b", "labelStates", body)
         fixture = r"""
 using System;
 using System.Collections.Generic;
@@ -92,7 +95,7 @@ public class Api {
   writes++;if(prop==OBJPROP_TEXT){if(failAsk && name==quotePrefix+"Ask")return false;labels[name]=value;}return true;
  }
 }
-""" + timing + body + r"""
+""" + label_states(path) + timing + body + r"""
 public class Fixture : DrawBidAsk {
  void Check(bool value,string name){if(!value)throw new Exception(name);}
  public string Run(){

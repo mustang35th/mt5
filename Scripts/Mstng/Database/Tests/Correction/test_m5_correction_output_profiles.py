@@ -50,11 +50,67 @@ class CorrectionOutputProfileTests(unittest.TestCase):
             'isJudgmentSnapshotValid', 'fromOriginal, fromJudgment, fromResult, fromCorrectionTimeFrame, fromJudgmentAlertText'))
         cls.mail = staticmethod(validator('Mail/Mail.mqh', 'isCorrectionMailValid',
             'fromSource, fromJudgment, fromCorrectionTimeFrame, fromAlertText'))
-        tooltip = method(source('Draw/Alert/DrawZigZagElliotLiveAlertTooltip.mqh'), 'apply')
-        start = tooltip.index('bool isM5Correction')
-        end = tooltip.index('Elliot *original', start)
-        cls.tooltip = staticmethod(translate_check(tooltip[start:end]+'return true;',
-            'marker, fromCorrectionTimeFrame'))
+        tooltip = method(source('Draw/Alert/DrawZigZagElliotLiveAlertTooltip.mqh'), 'applyCorrection')
+        end = tooltip.index('Elliot *original')
+        cls.tooltip = staticmethod(translate_check(tooltip[:end] + 'return true;',
+                                                  'fromMarker, fromCorrectionTimeFrame'))
+
+    def test_storage_and_reader_profiles_match_for_all_frames(self):
+        body = method(source('Database/Service/ZigZagElliotAlertPersistenceService.mqh'),
+                      'isCorrectionSnapshotValid')
+        start = body.index('bool isCorrectionTimeFrameValid')
+        end = body.index('if (fromCorrection.correctionStatus != "APPLIED"', start)
+        save = translate_check(body[start:end] + 'return isCorrectionTimeFrameValid;', 'fromAlert, fromCorrection')
+        load = translate_check(method(source('Database/Query/AlertCorrectionValidator.mqh'), 'isCorrectionTimeFrameValid'),
+                               'fromCurrentTimeFrame, fromCorrectionTimeFrame')
+        for current in [0] + FRAMES:
+            for correction in [0] + FRAMES:
+                allowed = {1: FRAMES[2:6], 5: FRAMES[2:6], 15: FRAMES[2:5],
+                           CONSTANTS['PERIOD_H1']: FRAMES[2:4]}.get(current, [])
+                with self.subTest(current=current, correction=correction):
+                    self.assertEqual(correction in allowed, load(current, correction))
+                    self.assertEqual(correction in allowed, save(Record(timeFrame=current),
+                                                                Record(correctionTimeFrame=correction)))
+
+    def test_live_tooltip_corrected_wave_rows(self):
+        tooltip = source('Draw/Alert/DrawZigZagElliotLiveAlertTooltip.mqh')
+
+        def extract(name, arguments):
+            body = re.sub(r'\b(?:Elliot|Wave|ZigZagPoint)\s*\*|\bstring\s+', '', method(tooltip, name))
+            # Preserve displayed text before the predicate translator masks string literals.
+            literals = {}
+            for literal in re.findall(r'"[^"]*"', body):
+                key = f'text{len(literals)}'
+                literals[key] = literal[1:-1]
+                body = body.replace(literal, key)
+            result = translate_check(body.replace('NULL', 'None'), arguments)
+            result.__globals__.update(literals)
+            return result
+
+        fill = extract('fillWaves', 'fromJudgment, fromMarker')
+        fill.__globals__['fillWave'] = extract('fillWave', 'fromElliot, fromTimeFrame, fromWave')
+        apply = extract('applyCorrection', 'fromSource, fromJudgment, fromCorrectionTimeFrame, fromMarker')
+        apply.__globals__['direction'] = extract('direction', 'fromIsBuy')
+        correction = CONSTANTS['PERIOD_H4']
+        for current, count in [(5, 7), (15, 6), (CONSTANTS['PERIOD_H1'], 5)]:
+            with self.subTest(current=current):
+                original = analysis(current, correction, True, False)
+                selected = analysis(current, correction, True, True)
+                for frame in FRAMES[:count]:
+                    elliot = selected.getElliot(frame)
+                    elliot.oscillator = Record(ema200=Record(isBuy=False, isSell=True))
+                    elliot.getLatestWave = lambda: Record(isConfirmed=True)
+                    elliot.getLatestPoint = lambda: Record(elliotLabel='3', orgElliotLabel='1',
+                                                           subElliotIndex=3, subElliotLabel='iii')
+                rows = [Record(clear=lambda: None, direction='', emaDirection='') for _ in range(7)]
+                marker = Record(timeFrame=current, waves=rows)
+                self.assertTrue(apply(original, selected, correction, marker))
+                self.assertEqual((marker.correctionStatus, marker.correctionText), ('APPLIED', 'H4 SELL→BUY'))
+                fill(selected, marker)
+                self.assertEqual([row.direction for row in rows], ['B'] * count + [''] * (7 - count))
+                self.assertEqual([row.emaDirection for row in rows], [''] + ['S'] * (count - 1) + [''] * (7 - count))
+                for row in rows[:count]:
+                    self.assertEqual((row.state, row.wave, row.originalWave, row.subWave), ('確', '3', '1', 'iii'))
 
     def outputs(self, current, correction, buy, mutate=None):
         original = analysis(current, correction, buy, False)
@@ -118,19 +174,6 @@ class CorrectionOutputProfileTests(unittest.TestCase):
                 result = Record(isAlert=True, isBuy=buy, currentElliotLabel='3')
                 self.assertFalse(self.snapshot(original, selected, result,
                     CONSTANTS['PERIOD_D1'], 'entry'))
-
-    def test_persistence_accepts_m1_d1_profile(self):
-        body = method(source('Database/Service/ZigZagElliotAlertPersistenceService.mqh'),
-                      'isCorrectionSnapshotValid')
-        start = body.index('bool isCorrectionTimeFrameValid')
-        end = body.index('if (fromCorrection.correctionStatus != "APPLIED"', start)
-        check = translate_check(body[start:end] + 'return isCorrectionTimeFrameValid;',
-                                'fromAlert, fromCorrection')
-        for correction in FRAMES:
-            expected = correction in [CONSTANTS[name] for name in
-                ('PERIOD_D1', 'PERIOD_H4', 'PERIOD_H1', 'PERIOD_M15')]
-            self.assertEqual(expected, check(Record(timeFrame=1),
-                Record(correctionTimeFrame=correction)))
 
 
 if __name__ == '__main__':

@@ -137,6 +137,12 @@ def translate_check(body, arguments):
         else:
             statement += token
     namespace = dict(CONSTANTS)
+    namespace["PERIOD_CURRENT"] = 0
+    if "AlertCorrectionTimeFrame::isAllowed" in body:
+        rule = source("Common/AlertCorrectionTimeFrame.mqh")
+        namespace["isAllowed"] = translate_check(method(rule, "isAllowed"),
+                                                 "fromCurrentTimeFrame, fromCorrectionTimeFrame")
+        lines = [line.replace("AlertCorrectionTimeFrame::isAllowed", "isAllowed") for line in lines]
     exec("\n".join(lines), namespace)
     return namespace["extracted"]
 

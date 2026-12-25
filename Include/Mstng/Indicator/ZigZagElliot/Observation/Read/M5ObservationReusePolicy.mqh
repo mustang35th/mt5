@@ -62,16 +62,10 @@ struct M5ObservationReusePolicy {
      * 読込前とDB内で更新番号が一致し、Run・最大ID・署名・表示足の連続性も一致した場合だけ採用する。
      */
     datetime getStablePrefixEnd(const ulong fromNowTick, const datetime fromKnownTime) const {
-        if (!this.rangeReusable || !this.connected || this.resolvedRunId <= 0 || this.observationMaxId <= 0
-                || this.observationDataVersion <= 0 || this.lastObservationFullRefreshTick == 0
-                || fromNowTick < this.lastObservationFullRefreshTick || this.lastKnownTime <= 0
-                || this.fullSnapshotM5 != M5BarTime::getSlot(this.lastKnownTime)
-                || M5BarTime::getSlot(fromKnownTime) <= this.fullSnapshotM5) {
-            return 0;
-        }
-
-        ulong age = fromNowTick - this.lastObservationFullRefreshTick;
-        if (age < M5_OBSERVATION_FULL_REFRESH_MS || age >= M5_OBSERVATION_UNCHANGED_REFRESH_MS) {
+        if (!this.rangeReusable || !this.hasSnapshotIds() || this.observationDataVersion <= 0
+                || !this.sameSnapshotBar() || M5BarTime::getSlot(fromKnownTime) <= this.fullSnapshotM5
+                || !this.isFresh(fromNowTick, M5_OBSERVATION_UNCHANGED_REFRESH_MS)
+                || this.isFresh(fromNowTick, M5_OBSERVATION_FULL_REFRESH_MS)) {
             return 0;
         }
 
@@ -103,19 +97,9 @@ struct M5ObservationReusePolicy {
      */
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
             const bool fromInvalidated, const bool fromTester, const bool fromH1 = false) const {
-        ulong interval = M5_OBSERVATION_FULL_REFRESH_MS;
-        if (this.lastKnownTime > 0 && this.fullSnapshotM5 == M5BarTime::getSlot(this.lastKnownTime)) {
-            interval = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
-            if (fromH1 && this.rangeReusable && this.resolvedRunId > 0 && this.observationMaxId > 0) {
-                interval = M5_OBSERVATION_H1_UNCHANGED_REFRESH_MS;
-            }
-        }
-
         return !fromTester && !fromInvalidated && this.connected
             && fromDataVersion > 0 && fromDataVersion == this.observationDataVersion
-            && this.lastObservationFullRefreshTick > 0
-            && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < interval;
+            && this.isFresh(fromNowTick, this.observationInterval(fromH1));
     }
 
     /**
@@ -152,6 +136,43 @@ struct M5ObservationReusePolicy {
 
 private:
     /**
+     * 同じ接続でRunと観測IDを照合できる場合true。
+     */
+    bool hasSnapshotIds() const {
+        return this.connected && this.resolvedRunId > 0 && this.observationMaxId > 0;
+    }
+
+    /**
+     * 全範囲取得時のM5と対象のM5が一致する場合true。
+     */
+    bool sameSnapshotBar() const {
+        return this.lastKnownTime > 0 && this.fullSnapshotM5 == M5BarTime::getSlot(this.lastKnownTime);
+    }
+
+    /**
+     * 未取得・時計巻戻し・期限到達を除外する。再利用時に起点は更新しない。
+     */
+    bool isFresh(const ulong fromNowTick, const ulong fromInterval) const {
+        return this.lastObservationFullRefreshTick > 0 && fromNowTick >= this.lastObservationFullRefreshTick
+            && fromNowTick - this.lastObservationFullRefreshTick < fromInterval;
+    }
+
+    /**
+     * 同一範囲の全体再利用にだけH1の延長を許可する。範囲変更・銘柄照合は対象外。
+     */
+    ulong observationInterval(const bool fromH1) const {
+        if (!this.sameSnapshotBar()) {
+            return M5_OBSERVATION_FULL_REFRESH_MS;
+        }
+
+        if (fromH1 && this.rangeReusable && this.hasSnapshotIds()) {
+            return M5_OBSERVATION_H1_UNCHANGED_REFRESH_MS;
+        }
+
+        return M5_OBSERVATION_UNCHANGED_REFRESH_MS;
+    }
+
+    /**
      * 直前と形成中のM5を除いた共通範囲の終端を返す。
      */
     datetime getPastEnd() const {
@@ -170,9 +191,7 @@ private:
             deadline = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
         }
 
-        return this.connected && this.resolvedRunId > 0 && this.observationMaxId > 0
-            && this.lastObservationFullRefreshTick > 0 && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < deadline;
+        return this.hasSnapshotIds() && this.isFresh(fromNowTick, deadline);
     }
 };
 

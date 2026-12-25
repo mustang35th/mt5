@@ -250,6 +250,44 @@ public class Fixture {
 
 
 class RankDisplayTests(unittest.TestCase):
+    def test_label_columns_and_creation_order(self):
+        labels = (ROOT / 'Include/Mstng/Draw/Strength/PairRank/CurrencyStrengthRankLabels.mqh').read_text(encoding='utf-8-sig')
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Fixture {
+ const int ANCHOR_UPPER=4;
+ int bodyFontSize=10,mutedColor=2,headerColor=3,rankTopOffset=65,rankRowHeight=12;
+ Fixture layout,decisionFormatter;
+ bool m15;
+ int failAt;
+ List<string> calls=new List<string>();
+ int getColumnCenter(bool left){return left?10:50;}
+ bool isM15(){return m15;}
+ bool createLabel(string key,int x,int y,int size,int color,string text,int anchor){
+  calls.Add(key+" "+x+" "+y+" "+text);return calls.Count!=failAt;
+ }
+ void updateRankColumn(string left,string right,int x,string symbol,int rank,string quote,int other){
+  calls.Add(symbol+rank+quote+other+" "+x);
+ }
+ bool createRankLabels(){''' + method(labels, 'createRankLabels') + r'''}
+ bool createColumnPair(string fromLeftName,string fromRightName,int fromTop,int fromColor,
+   string fromLeftText="-",string fromRightText="-"){''' + method(labels, 'createColumnPair') + r'''}
+ void updateEmptyColumns(string fromBaseCurrency,string fromQuoteCurrency){''' + method(labels, 'updateEmptyColumns') + r'''}
+ public string Run(){
+  layout=decisionFormatter=this;
+  if(!createRankLabels() || calls.Count!=8 || calls[0]!="LongMediumHeader 10 28 長中期"
+     || calls[7]!="QuoteMediumShortRank 50 77 -")throw new Exception("normal");
+  calls.Clear();m15=true;failAt=3;
+  if(createRankLabels() || calls.Count!=3 || calls[0]!="LongMediumHeader 10 28 長中期差2/端"
+     || calls[1]!="MediumShortHeader 50 28 中短期(参考)")throw new Exception("M15");
+  calls.Clear();updateEmptyColumns("EUR","JPY");
+  if(String.Join(",",calls)!="EUR0JPY0 10,EUR0JPY0 50")throw new Exception("missing");
+  return "OK";
+ }
+}'''
+        self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_provider_settings_and_independent_allocation_errors(self):
         providers = (DIRECTORY / 'Strength/CurrencyStrengthRankProviders.mqh').read_text(encoding='utf-8-sig')
         program = r'''

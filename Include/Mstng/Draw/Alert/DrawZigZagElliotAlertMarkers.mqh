@@ -39,6 +39,23 @@ struct ElliotLiveLabelCheck {
 };
 
 /**
+ * DBアラートの一回の更新結果。前面復元は実際の新規作成だけを対象とする。
+ */
+struct AlertMarkerDrawResult {
+    /** 読込を省略し、保存マーカーを描画しなかった場合true。 */
+    bool readSkipped;
+
+    /** 保存マーカー・引出線・縦線を新しく作成した場合true。 */
+    bool markersCreated;
+
+    /** 管理中のオブジェクトに作成・変更・削除を送信した場合true。 */
+    bool markersChanged;
+
+    /** 描画中に座標取得・属性設定・削除などの失敗があった場合true。 */
+    bool drawFailed;
+};
+
+/**
  * 保存ラベルを表示領域に配置する。全件の保存座標は変更せず、リサイズ時に再配置する。
  */
 class DrawZigZagElliotAlertMarkers {
@@ -61,7 +78,8 @@ public:
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.cache.clear(this.chartId);
-        this.createdMarkers = false;
+        ZeroMemory(this.drawResult);
+        this.drawResult.readSkipped = true;
         this.entries.clear();
         this.entryChecks.invalidate();
     }
@@ -71,7 +89,8 @@ public:
      */
     void clear() {
         this.cache.clear(this.chartId);
-        this.createdMarkers = false;
+        ZeroMemory(this.drawResult);
+        this.drawResult.readSkipped = true;
         this.entries.clear();
         this.entryChecks.invalidate();
         this.objects.clear();
@@ -93,6 +112,7 @@ public:
      */
     void drawEntryLines(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
             const datetime fromKnownTime, const bool fromEnabled, const bool fromSameMarkers = false) {
+        ZeroMemory(this.drawResult);
         string entryLinePrefix = this.prefix + ElliotAlertObjectName::ENTRY;
         this.entryObjects.begin(this.chartId);
         if (!fromSameMarkers) {
@@ -100,17 +120,18 @@ public:
         }
 
         if (!fromEnabled) {
-            this.entryObjects.finish();
+            this.finishEntryLines();
 
             return;
         }
 
         if (!this.entries.begin(fromMarkers)) {
+            this.drawResult.drawFailed = true;
             return;
         }
 
         if (this.entries.size() == 0) {
-            this.entryObjects.finish();
+            this.finishEntryLines();
 
             return;
         }
@@ -132,10 +153,12 @@ public:
                 fromMarkers[i].serverTime, fromMarkers[i].jstTime, fromMarkers[i].side == "BUY",
                     this.chartId, entryLinePrefix, GetPointer(this.entryObjects), reuseClosed)) {
                 this.entries.markDrawn(j);
+            } else {
+                this.drawResult.drawFailed = true;
             }
         }
 
-        this.entryObjects.finish();
+        this.finishEntryLines();
     }
 
     /**
@@ -169,7 +192,6 @@ public:
 
         AlertDisplayTiming::mark(fromTiming, alertDisplayLabels);
         this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled, fromSameMarkers && fromReuseObjects);
-        this.createdMarkers = this.entryObjects.hasCreatedObjects();
         AlertDisplayTiming::mark(fromTiming, alertDisplayEntry);
 
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
@@ -177,7 +199,8 @@ public:
         if (chartWidth <= 20 || chartHeight <= 40) {
             this.cache.invalidate();
             this.objects.begin(this.chartId);
-            this.objects.finish();
+            this.recordDrawResult(this.objects.finish());
+            this.drawResult.markersChanged = this.drawResult.markersChanged || this.objects.hasChanges();
             this.overrides.finishTooltipOverrides();
             return;
         }
@@ -220,8 +243,9 @@ public:
             this.drawSavedLabel(fromMarkers[i], i);
         }
 
-        this.cache.recordResult(this.objects.finish());
-        this.createdMarkers = this.createdMarkers || this.objects.hasCreatedObjects();
+        this.recordLabelResult(this.objects.finish());
+        this.drawResult.markersCreated = this.drawResult.markersCreated || this.objects.hasCreatedObjects();
+        this.drawResult.markersChanged = this.drawResult.markersChanged || this.objects.hasChanges();
         this.overrides.finishTooltipOverrides();
     }
 
@@ -229,14 +253,22 @@ public:
      * 読込を省略する更新にも前回の新規作成を持ち越さない。
      */
     void resetCreatedMarkers() {
-        this.createdMarkers = false;
+        ZeroMemory(this.drawResult);
+        this.drawResult.readSkipped = true;
     }
 
     /**
      * 直近の描画で保存マーカー・引出線・縦線を新しく作成した場合true。
      */
     bool hasCreatedMarkers() {
-        return this.createdMarkers;
+        return !this.drawResult.readSkipped && this.drawResult.markersCreated;
+    }
+
+    /**
+     * 最後に完了した保存マーカー更新の結果を返す。
+     */
+    AlertMarkerDrawResult getDrawResult() const {
+        return this.drawResult;
     }
 
 private:
@@ -252,8 +284,8 @@ private:
     /** 前回の配置と通常ラベルの照合記録。 */
     AlertMarkerLayoutCache cache;
 
-    /** 表示順を戻す必要がある新規作成の有無。 */
-    bool createdMarkers;
+    /** 保存マーカーの今回の更新結果。 */
+    AlertMarkerDrawResult drawResult;
 
     /** 目印と引出線の所有一覧。 */
     DrawChartObjectRegistry objects;
@@ -272,6 +304,32 @@ private:
 
     /** 通常ラベルのツールチップを一時変更する。 */
     AlertTooltipOverrideManager overrides;
+
+    /**
+     * 縦線だけを描画する場合やラベルを再利用する場合にも今回の結果を確定する。
+     */
+    void finishEntryLines() {
+        this.recordDrawResult(this.entryObjects.finish());
+        this.drawResult.markersCreated = this.entryObjects.hasCreatedObjects();
+        this.drawResult.markersChanged = this.entryObjects.hasChanges();
+    }
+
+    /**
+     * 描画命令は続け、失敗が一度でもあれば記録する。
+     */
+    void recordDrawResult(const bool fromSuccess) {
+        if (!fromSuccess) {
+            this.drawResult.drawFailed = true;
+        }
+    }
+
+    /**
+     * ラベルの書込失敗は次回の配置再利用も抑止する。
+     */
+    void recordLabelResult(const bool fromSuccess) {
+        this.recordDrawResult(fromSuccess);
+        this.cache.recordResult(fromSuccess);
+    }
 
     /**
      * 文字と色が一致する通常ラベルにだけ、保存時のツールチップを設定する。
@@ -305,6 +363,7 @@ private:
         int pointX = 0;
         int pointY = 0;
         if (!DrawSyncTiming::project(this.chartId, 0, fromMarker.barTime, fromMarker.price, pointX, pointY)) {
+            this.drawResult.drawFailed = true;
             this.cache.invalidate();
 
             return;
@@ -317,6 +376,7 @@ private:
         uint textWidth = 0;
         uint textHeight = 0;
         if (!TextGetSize(fromMarker.text, textWidth, textHeight)) {
+            this.drawResult.drawFailed = true;
             this.cache.invalidate();
 
             return;
@@ -348,23 +408,24 @@ private:
     bool applyLabel(const ZigZagElliotAlertHistoryMarker &fromMarker, const int textX, const int textY) {
         string name = this.prefix + ElliotAlertObjectName::MARKER + IntegerToString(fromMarker.alertId);
         if (!this.objects.ensure(name, OBJ_LABEL)) {
+            this.drawResult.drawFailed = true;
             this.cache.invalidate();
 
             return false;
         }
 
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_XDISTANCE, textX));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_YDISTANCE, textY));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_FONTSIZE, 20));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarker)));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_SELECTABLE, false));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_HIDDEN, true));
-        this.cache.recordResult(this.objects.setInteger(name, OBJPROP_ZORDER, 10));
-        this.cache.recordResult(this.objects.setString(name, OBJPROP_FONT, "MS Gothic"));
-        this.cache.recordResult(this.objects.setString(name, OBJPROP_TEXT, fromMarker.text));
-        this.cache.recordResult(this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltipFormatter.tooltip(fromMarker)));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_XDISTANCE, textX));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_YDISTANCE, textY));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_FONTSIZE, 20));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarker)));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_SELECTABLE, false));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_HIDDEN, true));
+        this.recordLabelResult(this.objects.setInteger(name, OBJPROP_ZORDER, 10));
+        this.recordLabelResult(this.objects.setString(name, OBJPROP_FONT, "MS Gothic"));
+        this.recordLabelResult(this.objects.setString(name, OBJPROP_TEXT, fromMarker.text));
+        this.recordLabelResult(this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltipFormatter.tooltip(fromMarker)));
 
         return true;
     }
@@ -401,7 +462,12 @@ private:
             return true;
         }
 
-        return ObjectMove(this.chartId, fromName, fromPoint, fromTime, fromPrice);
+        bool moved = ObjectMove(this.chartId, fromName, fromPoint, fromTime, fromPrice);
+        if (moved) {
+            this.drawResult.markersChanged = true;
+        }
+
+        return moved;
     }
 
     /**
@@ -413,6 +479,7 @@ private:
         double displayPrice = 0;
         if (!DrawSyncTiming::inverse(this.chartId, fromX, fromY, subWindow, displayTime, displayPrice)
                 || subWindow != 0) {
+            this.drawResult.drawFailed = true;
             return;
         }
 
@@ -420,17 +487,18 @@ private:
         if (!this.objects.ensure(name, OBJ_TREND)
                 || !this.moveLinkPoint(name, 0, fromMarker.barTime, fromMarker.price)
                 || !this.moveLinkPoint(name, 1, displayTime, displayPrice)) {
+            this.drawResult.drawFailed = true;
             return;
         }
 
-        this.objects.setInteger(name, OBJPROP_COLOR, clrDimGray);
-        this.objects.setInteger(name, OBJPROP_STYLE, STYLE_DOT);
-        this.objects.setInteger(name, OBJPROP_RAY_LEFT, false);
-        this.objects.setInteger(name, OBJPROP_RAY_RIGHT, false);
-        this.objects.setInteger(name, OBJPROP_SELECTABLE, false);
-        this.objects.setInteger(name, OBJPROP_HIDDEN, true);
-        this.objects.setInteger(name, OBJPROP_BACK, true);
-        this.objects.setString(name, OBJPROP_TOOLTIP, "\n");
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_COLOR, clrDimGray));
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_STYLE, STYLE_DOT));
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_RAY_LEFT, false));
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_RAY_RIGHT, false));
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_SELECTABLE, false));
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_HIDDEN, true));
+        this.recordDrawResult(this.objects.setInteger(name, OBJPROP_BACK, true));
+        this.recordDrawResult(this.objects.setString(name, OBJPROP_TOOLTIP, "\n"));
     }
 };
 

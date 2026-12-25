@@ -14,6 +14,13 @@ from Common.test_zigzag_elliot_diagnostics import csharp_class
 DRAW = ROOT / "Include/Mstng/Draw"
 
 
+def label_states(path):
+    """Keep the production label state definitions in the drawing fixtures."""
+    source = path.read_text(encoding="utf-8-sig")
+    blocks = re.findall(r"^struct \w+ \{.*?^\};", source, re.S | re.M)
+    return re.sub(r"^    (\w+ \w+;)", r"    public \1", "\n".join(blocks), flags=re.M).replace("color ", "int ")
+
+
 def production(name):
     if name == "UpdateTimingStats":
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
@@ -23,6 +30,9 @@ def production(name):
     body = body.replace("DrawAuditBudget.find(0, objectName, periodic)", "ObjectFind(0, objectName)")
     body = body.replace("ulong &fromLast", "ref ulong fromLast")
     body = body.replace("periodic, this.lastLabelCheckTicks[", "periodic, ref this.lastLabelCheckTicks[")
+    body = body.replace("periodic, this.labels[", "periodic, ref this.labels[")
+    # Avoid the simulated chart dictionary Api.labels in the C# fixture.
+    body = re.sub(r"\blabels\b", "labelStates", body)
     if name == "DrawProcessingTime":
         body = body.replace("DrawAuditBudget::find(0, fromName, fromPeriodic)", "ObjectFind(0, fromName)")
         body = body.replace("DrawWorkload::recordTimerLabelSkip();", "skipped++;")
@@ -129,7 +139,7 @@ public class Api {
  public string StringSubstr(string s,int start,int length){return s.Substring(start,length);}
  public int StringFind(string s,string piece){return s.IndexOf(piece);}
  public int StringLen(string s){return s.Length;}
-""" + "}\n" + production("DrawLabelCheckSchedule") + production("DrawInfoLabels") + "".join(production(name) for name in classes)
+""" + "}\n" + label_states(DRAW / "Info/DrawInfoLabels.mqh") + production("DrawLabelCheckSchedule") + production("DrawInfoLabels") + "".join(production(name) for name in classes)
     layout = production("DrawZigZagElliotInfoLayout")
     fixture += layout.replace("    static int ", "    public static int ")
     fixture += r"""
@@ -356,8 +366,7 @@ class ChartInfoTests(unittest.TestCase):
             "infoJstTitle", "infoServerTitle", "infoServerOffset", "infoSymbolBase",
             "infoSymbolQuote", "infoSymbolSuffix", "infoLabelCount",
         ])
-        for field in ("infoLabelReady", "infoLabelTexts", "infoLabelTooltips"):
-            self.assertIn(field + "[infoLabelCount]", source)
+        self.assertIn("DrawInfoLabelState labels[infoLabelCount]", source)
         for name in ("DrawTodayRate", "DrawTradeTime", "DrawUpdateTiming", "DrawSymbolName"):
             source = (DRAW / "Info" / (name + ".mqh")).read_text(encoding="utf-8-sig")
             self.assertNotRegex(source, r"fromLabels\.update\(\d+")

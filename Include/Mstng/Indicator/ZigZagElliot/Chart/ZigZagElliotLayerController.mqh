@@ -18,6 +18,23 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
+ * 順位・保存マーカー・波動パネルの復元対象と実行タイミング。
+ */
+struct ElliotLayerRestorePlan {
+    /** 通貨強弱の順位表示を復元する。 */
+    bool restoreStrength;
+
+    /** 保存マーカーを今すぐ復元する。 */
+    bool restoreMarkers;
+
+    /** 波動パネルを前面に戻す。 */
+    bool restorePanel;
+
+    /** 保存マーカーの復元を一括更新まで保留する。 */
+    bool deferMarkers;
+};
+
+/**
  * チャート変更時と波動描画後の表示順序を管理する。
  * 表示先は呼出時だけ参照し、描画の一括反映は呼出元で行う。
  */
@@ -72,36 +89,10 @@ public:
      */
     static bool restoreAfterAnalysis(CurrencyStrengthPairRankController *fromStrength,
             M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel, const bool fromBatchMarkers) {
-        bool restore = DrawLayerOrder::take();
-        bool tester = Util::isStrategyTester();
-        if (!restore && !tester && fromPanel != NULL) {
-            // パネル単独の復旧では、その下の順位表示を作り直さない。
-            fromStrength = NULL;
-            if (fromPanel.canKeepFront()) {
-                DrawWorkload::recordPanelFrontSkip();
-                fromPanel = NULL;
-            } else {
-                DrawWorkload::recordFront(frontPanel);
-            }
-        } else if (!restore) {
-            DrawWorkload::recordFront(frontPanel);
-        }
+        ElliotLayerRestorePlan plan = planAfterAnalysis(fromStrength, fromObservations, fromPanel, fromBatchMarkers);
+        applyRestorePlan(plan, fromStrength, fromObservations, fromPanel);
 
-        // 前面復元時も選択・ホバー・座標・欠落を確認し、変化のない目印は維持する。
-        if (!tester && fromObservations != NULL && fromObservations.canKeepAfterAnalysis()) {
-            DrawWorkload::recordMarkerRestoreSkip();
-            fromObservations = NULL;
-        }
-
-        if (fromBatchMarkers && fromObservations != NULL) {
-            restorePanelOrder(fromStrength, NULL, fromPanel);
-
-            return true;
-        }
-
-        restorePanelOrder(fromStrength, fromObservations, fromPanel);
-
-        return false;
+        return plan.deferMarkers;
     }
 
     /**
@@ -110,18 +101,12 @@ public:
      */
     static void restorePanelOrder(CurrencyStrengthPairRankController *fromStrength,
             M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel) {
-        if (fromStrength != NULL) {
-            fromStrength.redrawOnTop();
-        }
-
-        if (fromObservations != NULL) {
-            ElliotUpdateDetailScope timing(detailMarkerRestore);
-            fromObservations.redraw();
-        }
-
-        if (fromPanel != NULL) {
-            fromPanel.requestBringToFront();
-        }
+        ElliotLayerRestorePlan plan;
+        plan.restoreStrength = fromStrength != NULL;
+        plan.restoreMarkers = fromObservations != NULL;
+        plan.restorePanel = fromPanel != NULL;
+        plan.deferMarkers = false;
+        applyRestorePlan(plan, fromStrength, fromObservations, fromPanel);
     }
 
     /**
@@ -134,6 +119,66 @@ public:
         }
 
         restorePanelOrder(fromStrength, NULL, fromPanel);
+    }
+
+private:
+    /**
+     * 前面の変更要求を一度だけ消費し、保存マーカーの保留と各表示の再利用を判定する。
+     */
+    static ElliotLayerRestorePlan planAfterAnalysis(CurrencyStrengthPairRankController *fromStrength,
+            M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel, const bool fromBatchMarkers) {
+        ElliotLayerRestorePlan plan;
+        plan.restoreStrength = fromStrength != NULL;
+        plan.restorePanel = fromPanel != NULL;
+        plan.restoreMarkers = fromObservations != NULL;
+
+        bool restore = DrawLayerOrder::take();
+        bool tester = Util::isStrategyTester();
+        if (!restore && !tester && fromPanel != NULL) {
+            // パネル単独の復旧では、その下の順位表示を作り直さない。
+            plan.restoreStrength = false;
+            if (fromPanel.canKeepFront()) {
+                DrawWorkload::recordPanelFrontSkip();
+                plan.restorePanel = false;
+            } else {
+                DrawWorkload::recordFront(frontPanel);
+            }
+        } else if (!restore) {
+            DrawWorkload::recordFront(frontPanel);
+        }
+
+        // 前面復元時も選択・ホバー・座標・欠落を確認し、変化のない目印は維持する。
+        if (!tester && fromObservations != NULL && fromObservations.canKeepAfterAnalysis()) {
+            DrawWorkload::recordMarkerRestoreSkip();
+            plan.restoreMarkers = false;
+        }
+
+        plan.deferMarkers = fromBatchMarkers && plan.restoreMarkers;
+        if (plan.deferMarkers) {
+            plan.restoreMarkers = false;
+        }
+
+        return plan;
+    }
+
+    /**
+     * 順位、保存マーカー、波動パネルの順で対象の表示だけを復元する。
+     */
+    static void applyRestorePlan(const ElliotLayerRestorePlan &fromPlan,
+            CurrencyStrengthPairRankController *fromStrength,
+            M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel) {
+        if (fromPlan.restoreStrength) {
+            fromStrength.redrawOnTop();
+        }
+
+        if (fromPlan.restoreMarkers) {
+            ElliotUpdateDetailScope timing(detailMarkerRestore);
+            fromObservations.redraw();
+        }
+
+        if (fromPlan.restorePanel) {
+            fromPanel.requestBringToFront();
+        }
     }
 };
 

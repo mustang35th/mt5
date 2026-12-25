@@ -16,6 +16,7 @@ DRAW = ROOT / 'Include/Mstng/Draw'
 
 
 def adapt(body):
+    body = body.replace("ZeroMemory(this.drawResult);", "this.drawResult=new AlertMarkerDrawResult();")
     body = body.replace("DrawSyncTiming::project", "ChartTimePriceToXY").replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
     body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::objectInteger", "ObjectGetInteger")
     body = body.replace("DrawSyncTiming::objectString", "ObjectGetString")
@@ -185,13 +186,19 @@ public class Markers:MqlApi {
  AlertMarkerLayoutCache cache=new AlertMarkerLayoutCache();
  long chartId=0;string prefix="Saved-";
  public class ElliotLiveLabelCheck {public string name="",text="";public long textColor;public bool found;}
- public bool createdMarkers;
+ public struct AlertMarkerDrawResult {public bool readSkipped,markersCreated,markersChanged,drawFailed;}
+ public AlertMarkerDrawResult drawResult;
  DrawChartObjectRegistry objects=new DrawChartObjectRegistry(true),entryObjects=new DrawChartObjectRegistry(true);
  AlertTooltipOverrideManager overrides=new AlertTooltipOverrideManager();
  class Formatter {public string tooltip(ZigZagElliotAlertHistoryMarker marker){return marker.tip;}}
  Formatter tooltipFormatter=new Formatter();
 '''
     for name, signature in {
+        'finishEntryLines': 'void finishEntryLines()',
+        'recordDrawResult': 'void recordDrawResult(bool fromSuccess)',
+        'recordLabelResult': 'void recordLabelResult(bool fromSuccess)',
+        'resetCreatedMarkers': 'void resetCreatedMarkers()',
+        'hasCreatedMarkers': 'bool hasCreatedMarkers()',
         'draw': 'void draw(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromExistingTextPrefix="",long fromKnownTime=0,bool fromEntryLinesEnabled=false,bool fromReuseObjects=false,AlertDisplayTiming fromTiming=null,bool fromSameMarkers=false)',
         'useLiveLabel': 'bool useLiveLabel(ZigZagElliotAlertHistoryMarker fromMarker,string fromPrefix,long fromKnownTime,int fromSeconds,ElliotLiveLabelCheck fromCheck)',
         'drawSavedLabel': 'void drawSavedLabel(ZigZagElliotAlertHistoryMarker fromMarker,int fromIndex)',
@@ -249,9 +256,11 @@ class AlertMarkerDrawingTests(unittest.TestCase):
         self.run_case(r'''
  var drawer=new Markers();var data=new[]{Mark(1,100)};
  drawer.draw(data,"Live",1000,true,true);
- Check(drawer.createdMarkers,"new markers require front restoration");
+ Check(drawer.hasCreatedMarkers() && drawer.drawResult.markersChanged && !drawer.drawResult.drawFailed,"new markers require front restoration");
+ drawer.resetCreatedMarkers();
+ Check(drawer.drawResult.readSkipped && !drawer.hasCreatedMarkers() && !drawer.drawResult.markersChanged,"reset on skipped read");
  Reset();drawer.draw(data,"Live",1060,true,true,null,true);
- Check(!drawer.createdMarkers,"retained markers preserve panel order");
+ Check(!drawer.hasCreatedMarkers() && !drawer.drawResult.readSkipped && !drawer.drawResult.markersChanged,"retained markers preserve panel order");
  Check(MeasureCalls==0 && Objects.ContainsKey("Saved-Marker-1"),"skip layout on identical projection");
  ViewOffset=20;drawer.draw(data,"Live",1060,true,true,null,true);
  Check(MeasureCalls>0 && SetIntegerCalls>0,"projection change repositions");
@@ -260,8 +269,9 @@ class AlertMarkerDrawingTests(unittest.TestCase):
  Check(Objects.ContainsKey("Saved-Marker-1") && MeasureCalls>0,"audit restores external deletion");
  Reset();data[0].text="new";FailSetName="Saved-Marker-1";FailSetProperty=OBJPROP_TEXT;
  drawer.draw(data,"Live",1200,true,true);FailSetName="";
+ Check(drawer.drawResult.drawFailed,"write failure recorded without cancelling remaining labels");
  drawer.draw(data,"Live",1260,true,true,null,true);
- Check(ObjectGetString(0,"Saved-Marker-1",OBJPROP_TEXT)=="new","write failure prevents reuse");
+ Check(!drawer.drawResult.drawFailed && ObjectGetString(0,"Saved-Marker-1",OBJPROP_TEXT)=="new","write failure prevents reuse");
  drawer.draw(data,"Live",99,true,true,null,true);
  Check(!Objects.ContainsKey("Saved-Marker-1"),"known time hides future label");
  drawer.draw(data,"Live",1100,true,true,null,true);

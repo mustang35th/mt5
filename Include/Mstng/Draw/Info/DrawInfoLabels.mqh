@@ -42,6 +42,32 @@ enum ElliotInfoLabelIndex {
 };
 
 /**
+ * 右上情報ラベルごとの反映状態と存在確認履歴。
+ */
+struct DrawInfoLabelState {
+    /** 時計6個・銘柄5個・当日レート8個の固定設定・文字反映が成功した場合true。 */
+    bool ready;
+
+    /** 削除通知と照合する完全なオブジェクト名。 */
+    string name;
+
+    /** 設定済み要素の存在を再確認できた場合true。 */
+    bool stable;
+
+    /** 非表示への切替時に削除済みの場合true。 */
+    bool removed;
+
+    /** 情報ラベルへ最後に反映した文字。 */
+    string text;
+
+    /** 情報ラベルへ最後に反映した説明文。 */
+    string tooltip;
+
+    /** ラベルごとの最終確認時刻（ミリ秒）。 */
+    ulong lastCheckTick;
+};
+
+/**
  * 右上情報欄の固定ラベルの作成・差分反映と削除を管理する。
  */
 class DrawInfoLabels {
@@ -76,8 +102,8 @@ public:
      * 指定したラベルの座標や色を次回の描画で再設定する。
      */
     void invalidate(const int fromIndex) {
-        this.infoLabelReady[fromIndex] = false;
-        this.stable[fromIndex] = false;
+        this.labels[fromIndex].ready = false;
+        this.labels[fromIndex].stable = false;
     }
 
     /**
@@ -85,7 +111,7 @@ public:
      */
     void noticeDeletion(const string fromName) {
         for (int i = 0; i < infoLabelCount; i++) {
-            if (this.infoLabelReady[i] && this.labelNames[i] == fromName) {
+            if (this.labels[i].ready && this.labels[i].name == fromName) {
                 this.invalidate(i);
 
                 return;
@@ -100,18 +126,18 @@ public:
      */
     bool remove(const int fromIndex, const string fromObjectName) {
         this.invalidate(fromIndex);
-        this.infoLabelTexts[fromIndex] = "";
-        this.infoLabelTooltips[fromIndex] = "";
+        this.labels[fromIndex].text = "";
+        this.labels[fromIndex].tooltip = "";
         string objectName = this.getInfoLabelObjectName(fromObjectName);
 
-        if (this.distributeChecks && this.removed[fromIndex] && this.labelNames[fromIndex] == objectName) {
+        if (this.distributeChecks && this.labels[fromIndex].removed && this.labels[fromIndex].name == objectName) {
             return true;
         }
 
-        this.labelNames[fromIndex] = objectName;
-        this.removed[fromIndex] = DrawSyncTiming::findObject(0, objectName) < 0 || ObjectDelete(0, objectName);
+        this.labels[fromIndex].name = objectName;
+        this.labels[fromIndex].removed = DrawSyncTiming::findObject(0, objectName) < 0 || ObjectDelete(0, objectName);
 
-        return this.removed[fromIndex];
+        return this.labels[fromIndex].removed;
     }
 
     /**
@@ -175,27 +201,27 @@ public:
         bool fromTimingEnabled = false
     ) {
         bool checkExistence = true;
-        bool periodic = this.distributeChecks && this.infoLabelReady[fromIndex];
+        bool periodic = this.distributeChecks && this.labels[fromIndex].ready;
         if (this.distributeChecks || (fromIndex == infoExecTime && fromTimingEnabled)) {
             ulong currentTick = this.groupTick;
             if (!this.shareCheckTick) {
                 currentTick = GetTickCount64();
             }
 
-            bool stableLabel = this.distributeChecks && this.stable[fromIndex];
-            checkExistence = this.checkSchedule.due(currentTick, this.lastLabelCheckTicks[fromIndex],
-                this.infoLabelReady[fromIndex], this.isCheckGroup(fromIndex), stableLabel, this.stableInterval(fromIndex))
-                && this.checkSchedule.begin(currentTick, periodic, this.lastLabelCheckTicks[fromIndex]);
-            if (!checkExistence && this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
+            bool stableLabel = this.distributeChecks && this.labels[fromIndex].stable;
+            checkExistence = this.checkSchedule.due(currentTick, this.labels[fromIndex].lastCheckTick,
+                this.labels[fromIndex].ready, this.isCheckGroup(fromIndex), stableLabel, this.stableInterval(fromIndex))
+                && this.checkSchedule.begin(currentTick, periodic, this.labels[fromIndex].lastCheckTick);
+            if (!checkExistence && this.labels[fromIndex].text == fromText && this.labels[fromIndex].tooltip == fromTooltip) {
                 return;
             }
         }
 
         string objectName = this.getInfoLabelObjectName(fromObjectName);
-        this.removed[fromIndex] = false;
+        this.labels[fromIndex].removed = false;
         if (checkExistence) {
-            this.labelNames[fromIndex] = objectName;
-            this.stable[fromIndex] = this.infoLabelReady[fromIndex];
+            this.labels[fromIndex].name = objectName;
+            this.labels[fromIndex].stable = this.labels[fromIndex].ready;
         }
 
         if (checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
@@ -206,8 +232,8 @@ public:
             }
         }
 
-        bool initializeProperties = !this.infoLabelReady[fromIndex];
-        this.infoLabelReady[fromIndex] = false;
+        bool initializeProperties = !this.labels[fromIndex].ready;
+        this.labels[fromIndex].ready = false;
         if (initializeProperties) {
             if (!ObjectSetInteger(0, objectName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
                     || !ObjectSetInteger(0, objectName, OBJPROP_ANCHOR, fromAnchor)
@@ -221,24 +247,27 @@ public:
             }
         }
 
-        if (initializeProperties || this.infoLabelTexts[fromIndex] != fromText) {
+        if (initializeProperties || this.labels[fromIndex].text != fromText) {
             if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)) {
                 return;
             }
         }
 
-        if ((initializeProperties && fromTooltip != "") || this.infoLabelTooltips[fromIndex] != fromTooltip) {
+        if ((initializeProperties && fromTooltip != "") || this.labels[fromIndex].tooltip != fromTooltip) {
             if (!ObjectSetString(0, objectName, OBJPROP_TOOLTIP, fromTooltip)) {
                 return;
             }
         }
 
-        this.infoLabelTexts[fromIndex] = fromText;
-        this.infoLabelTooltips[fromIndex] = fromTooltip;
-        this.infoLabelReady[fromIndex] = true;
+        this.labels[fromIndex].text = fromText;
+        this.labels[fromIndex].tooltip = fromTooltip;
+        this.labels[fromIndex].ready = true;
     }
 
 private:
+    /** 右上情報ラベルごとの反映状態と存在確認履歴。 */
+    DrawInfoLabelState labels[infoLabelCount];
+
     /** 通常タイマーの定期確認だけを他の描画担当と分け合う。 */
     DrawLabelCheckSchedule checkSchedule;
 
@@ -247,24 +276,6 @@ private:
 
     /** 情報欄のフォント。 */
     string fontFace;
-
-    /** 時計6個・銘柄5個・当日レート8個の固定設定・文字反映が成功した場合true。 */
-    bool infoLabelReady[infoLabelCount];
-
-    /** 削除通知と照合する完全なオブジェクト名。 */
-    string labelNames[infoLabelCount];
-
-    /** 設定済み要素の存在を再確認できた場合true。 */
-    bool stable[infoLabelCount];
-
-    /** 非表示への切替時に削除済みの場合true。 */
-    bool removed[infoLabelCount];
-
-    /** 情報ラベルへ最後に反映した文字。 */
-    string infoLabelTexts[infoLabelCount];
-
-    /** 情報ラベルへ最後に反映した説明文。 */
-    string infoLabelTooltips[infoLabelCount];
 
     /** 通常チャートでラベルの存在確認を分散する場合true。 */
     bool distributeChecks;
@@ -280,9 +291,6 @@ private:
 
     /** 時刻、見出し、時差を順に巡回する。 */
     int clockGroup;
-
-    /** ラベルごとの最終確認時刻（ミリ秒）。 */
-    ulong lastLabelCheckTicks[infoLabelCount];
 
     /**
      * 初回の再確認を通過したラベルだけ、値の更新とは別の間隔で存在を確認する。
@@ -343,13 +351,13 @@ private:
         this.rateGroup = -1;
         this.clockGroup = -1;
         for (int i = 0; i < infoLabelCount; i++) {
-            this.lastLabelCheckTicks[i] = 0;
-            this.infoLabelReady[i] = false;
-            this.labelNames[i] = "";
-            this.stable[i] = false;
-            this.removed[i] = false;
-            this.infoLabelTexts[i] = "";
-            this.infoLabelTooltips[i] = "";
+            this.labels[i].lastCheckTick = 0;
+            this.labels[i].ready = false;
+            this.labels[i].name = "";
+            this.labels[i].stable = false;
+            this.labels[i].removed = false;
+            this.labels[i].text = "";
+            this.labels[i].tooltip = "";
         }
     }
 

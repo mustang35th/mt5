@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_LIVE_ALERT_TOOLTIP_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_LIVE_ALERT_TOOLTIP_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
@@ -40,96 +41,125 @@ public:
         }
 
         ZigZagElliotAlertHistoryMarker marker;
-        ZeroMemory(marker);
-        marker.timeFrame = fromSource.marketContext.timeFrame;
-        marker.serverTime = fromSource.tradeTimeInfo.serverTime;
-        marker.jstTime = fromSource.tradeTimeInfo.jstTime;
-        marker.side = direction(fromResult.isBuy);
-        marker.isEntry = (int)fromResult.isEntry;
-        marker.entryResult = fromResult.entryResult;
-        marker.correctionStatus = "NONE";
-        marker.correctionText = "";
-        if (fromCorrectionTimeFrame != PERIOD_CURRENT) {
-            bool isM5Correction = marker.timeFrame == PERIOD_M5
-                && (fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4
-                    || fromCorrectionTimeFrame == PERIOD_H1 || fromCorrectionTimeFrame == PERIOD_M15);
-            bool isH1Correction = marker.timeFrame == PERIOD_H1
-                && (fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4);
-            bool isM15Correction = marker.timeFrame == PERIOD_M15
-                && (fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4
-                    || fromCorrectionTimeFrame == PERIOD_H1);
-            if (!isM5Correction && !isM15Correction && !isH1Correction) {
-                return false;
-            }
-
-            Elliot *original = fromSource.getElliot(fromCorrectionTimeFrame);
-            Elliot *corrected = fromJudgment.getElliot(fromCorrectionTimeFrame);
-            if (original == NULL || corrected == NULL || fromJudgment == fromSource) {
-                return false;
-            }
-
-            marker.correctionStatus = "APPLIED";
-            string frameLabel = "H1";
-            if (fromCorrectionTimeFrame == PERIOD_H4) {
-                frameLabel = "H4";
-            } else if (fromCorrectionTimeFrame == PERIOD_D1) {
-                frameLabel = "D1";
-            } else if (fromCorrectionTimeFrame == PERIOD_M15) {
-                frameLabel = "M15";
-            }
-            marker.correctionText = frameLabel + " " + direction(original.isBuy)
-                + "→" + direction(corrected.isBuy);
+        initializeMarker(fromSource, fromResult, marker);
+        if (!applyCorrection(fromSource, fromJudgment, fromCorrectionTimeFrame, marker)) {
+            return false;
         }
 
-        ENUM_TIMEFRAMES frames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
-        };
-        for (int i = 0; i < ArraySize(frames); i++) {
-            marker.waves[i].clear();
-            if ((marker.timeFrame == PERIOD_H1 && i > 4)
-                    || (marker.timeFrame == PERIOD_M15 && i > 5)) {
-                continue;
-            }
-
-            Elliot *elliot = fromJudgment.getElliot(frames[i]);
-            if (elliot == NULL) {
-                continue;
-            }
-
-            marker.waves[i].direction = "S";
-            if (elliot.isBuy) {
-                marker.waves[i].direction = "B";
-            }
-            if (frames[i] != PERIOD_MN1) {
-                if (elliot.oscillator.ema200.isBuy && !elliot.oscillator.ema200.isSell) {
-                    marker.waves[i].emaDirection = "B";
-                } else if (!elliot.oscillator.ema200.isBuy && elliot.oscillator.ema200.isSell) {
-                    marker.waves[i].emaDirection = "S";
-                }
-            }
-            Wave *wave = elliot.getLatestWave();
-            ZigZagPoint *point = elliot.getLatestPoint();
-            if (wave != NULL) {
-                marker.waves[i].state = "未";
-                if (wave.isConfirmed) {
-                    marker.waves[i].state = "確";
-                }
-            }
-            if (point != NULL) {
-                marker.waves[i].wave = point.elliotLabel;
-                marker.waves[i].originalWave = point.orgElliotLabel;
-                if (point.subElliotIndex > 0) {
-                    marker.waves[i].subWave = point.subElliotLabel;
-                }
-            }
-        }
-
+        fillWaves(fromJudgment, marker);
         DrawZigZagElliotAlertMarkers formatter(0, "");
 
         return ObjectSetString(0, fromObjectName, OBJPROP_TOOLTIP, formatter.formatTooltip(marker));
     }
 
 private:
+    /**
+     * 発生時刻と判定結果を設定し、未補正の状態から組み立てる。
+     */
+    static void initializeMarker(ElliotAll *fromSource, const Mtf3In3AlertResult &fromResult,
+            ZigZagElliotAlertHistoryMarker &fromMarker) {
+        ZeroMemory(fromMarker);
+        fromMarker.timeFrame = fromSource.marketContext.timeFrame;
+        fromMarker.serverTime = fromSource.tradeTimeInfo.serverTime;
+        fromMarker.jstTime = fromSource.tradeTimeInfo.jstTime;
+        fromMarker.side = direction(fromResult.isBuy);
+        fromMarker.isEntry = (int)fromResult.isEntry;
+        fromMarker.entryResult = fromResult.entryResult;
+        fromMarker.correctionStatus = "NONE";
+        fromMarker.correctionText = "";
+    }
+
+    /**
+     * 補正対象の組合せと元分析・採用分析を照合して方向の変化を設定する。
+     */
+    static bool applyCorrection(ElliotAll *fromSource, ElliotAll *fromJudgment,
+            const ENUM_TIMEFRAMES fromCorrectionTimeFrame, ZigZagElliotAlertHistoryMarker &fromMarker) {
+        if (fromCorrectionTimeFrame == PERIOD_CURRENT) {
+            return true;
+        }
+
+        if (!AlertCorrectionTimeFrame::isAllowed(fromMarker.timeFrame, fromCorrectionTimeFrame)) {
+            return false;
+        }
+
+        Elliot *original = fromSource.getElliot(fromCorrectionTimeFrame);
+        Elliot *corrected = fromJudgment.getElliot(fromCorrectionTimeFrame);
+        if (original == NULL || corrected == NULL || fromJudgment == fromSource) {
+            return false;
+        }
+
+        fromMarker.correctionStatus = "APPLIED";
+        string frameLabel = "H1";
+        if (fromCorrectionTimeFrame == PERIOD_H4) {
+            frameLabel = "H4";
+        } else if (fromCorrectionTimeFrame == PERIOD_D1) {
+            frameLabel = "D1";
+        } else if (fromCorrectionTimeFrame == PERIOD_M15) {
+            frameLabel = "M15";
+        }
+        fromMarker.correctionText = frameLabel + " " + direction(original.isBuy)
+            + "→" + direction(corrected.isBuy);
+
+        return true;
+    }
+
+    /**
+     * 月足から判定足までを既存の表示順で設定する。
+     */
+    static void fillWaves(ElliotAll *fromJudgment, ZigZagElliotAlertHistoryMarker &fromMarker) {
+        ENUM_TIMEFRAMES frames[] = {
+            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
+        };
+        for (int i = 0; i < ArraySize(frames); i++) {
+            fromMarker.waves[i].clear();
+            if ((fromMarker.timeFrame == PERIOD_H1 && i > 4)
+                    || (fromMarker.timeFrame == PERIOD_M15 && i > 5)) {
+                continue;
+            }
+
+            Elliot *elliot = fromJudgment.getElliot(frames[i]);
+            if (elliot != NULL) {
+                fillWave(elliot, frames[i], fromMarker.waves[i]);
+            }
+        }
+    }
+
+    /**
+     * 一つの時間足の売買・EMA200・確定状態・波動ラベルを転記する。
+     */
+    static void fillWave(Elliot *fromElliot, const ENUM_TIMEFRAMES fromTimeFrame,
+            ZigZagElliotAlertHistoryWaveSummary &fromWave) {
+        fromWave.direction = "S";
+        if (fromElliot.isBuy) {
+            fromWave.direction = "B";
+        }
+
+        if (fromTimeFrame != PERIOD_MN1) {
+            if (fromElliot.oscillator.ema200.isBuy && !fromElliot.oscillator.ema200.isSell) {
+                fromWave.emaDirection = "B";
+            } else if (!fromElliot.oscillator.ema200.isBuy && fromElliot.oscillator.ema200.isSell) {
+                fromWave.emaDirection = "S";
+            }
+        }
+
+        Wave *wave = fromElliot.getLatestWave();
+        ZigZagPoint *point = fromElliot.getLatestPoint();
+        if (wave != NULL) {
+            fromWave.state = "未";
+            if (wave.isConfirmed) {
+                fromWave.state = "確";
+            }
+        }
+
+        if (point != NULL) {
+            fromWave.wave = point.elliotLabel;
+            fromWave.originalWave = point.orgElliotLabel;
+            if (point.subElliotIndex > 0) {
+                fromWave.subWave = point.subElliotLabel;
+            }
+        }
+    }
+
     /**
      * 売買方向を補正説明用の文字列へ変換する。
      */

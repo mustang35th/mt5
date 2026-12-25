@@ -566,6 +566,10 @@ public class Layers : Api {
                                 "var strengthBatch=new ZigZagElliotStrengthBatch(fromStrength, fromChart);")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
+        plan = re.search(r'struct ElliotLayerRestorePlan \{(.*?)\};', layers, re.S)[1]
+        source += 'struct ElliotLayerRestorePlan {' + plan.replace('    bool ', '    public bool ') + '}'
+        source += 'static ElliotLayerRestorePlan planAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchMarkers){' + syntax(method(layers.replace('ElliotLayerRestorePlan planAfterAnalysis(', 'void planAfterAnalysis('), 'planAfterAnalysis')) + '}'
+        source += 'static void applyRestorePlan(ElliotLayerRestorePlan fromPlan,Layer fromStrength,Layer fromObservations,Layer fromPanel){' + syntax(method(layers, 'applyRestorePlan')) + '}'
         source += 'public static bool restoreAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchMarkers){' + syntax(method(layers, 'restoreAfterAnalysis')) + '}'
         source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel,bool fromKeptView=false){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),

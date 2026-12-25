@@ -63,14 +63,56 @@ def text_cache_fixture():
 
 
 class ElliotParentChartTests(unittest.TestCase):
+    def test_wave_writer_changes_only_target_properties(self):
+        writer = (ROOT / 'Include/Mstng/Draw/Wave/DrawWaveObjectWriter.mqh').read_text(encoding='utf-8-sig')
+        routines = ''
+        for name in ('update', 'updateCoordinates', 'updateTextProperties', 'updateLineProperties', 'updateExpansionProperties'):
+            code = re.search(r'^    static bool ' + name + r'\(.*?^    }', writer, re.M | re.S)[0]
+            routines += adapt(code).replace('const ', '').replace('&from', 'from') + '\n'
+        source = r'''
+using System;
+public class Fixture {
+ const int OBJ_TEXT=1,OBJ_TREND=2,OBJ_EXPANSION=3,OBJPROP_TOOLTIP=4,OBJPROP_COLOR=5,OBJPROP_FONTSIZE=6,
+  OBJPROP_TEXT=7,OBJPROP_FONT=8,OBJPROP_WIDTH=9,OBJPROP_STYLE=10,OBJPROP_LEVELCOLOR=11,OBJPROP_LEVELWIDTH=12,OBJPROP_LEVELSTYLE=13;
+ struct DrawWaveObjectValue {
+  public string name,tooltip,text,font;
+  public int type,timeFrom,timeTo,timeThird,priceFrom,priceTo,priceThird,style,size,drawColor;
+ }
+ static string calls="";
+ static int fail;
+ static class DrawSyncTiming {public static bool command(bool ok){return ok;}}
+ static bool ObjectMove(int id,string name,int point,int time,int price){calls+="m"+point;return true;}
+ static bool ObjectSetInteger(int id,string name,int prop,params int[] args){calls+="i"+prop;return prop!=fail;}
+ static bool ObjectSetString(int id,string name,int prop,string value){calls+="s"+prop;return true;}
+''' + routines + r'''
+ public static string Run(){
+  var prev=new DrawWaveObjectValue{type=OBJ_TEXT,tooltip="tip",name="x",text="a",font="f",timeFrom=1,priceFrom=2,
+   timeTo=3,priceTo=4,timeThird=5,priceThird=6,style=1,size=1,drawColor=1};
+  var next=prev;next.tooltip="";next.text="b";next.priceTo++;
+  if(!update(prev,prev,false)||calls!=""||!update(prev,next,false)||calls!="s4s7")throw new Exception("text "+calls);
+  calls="";prev.type=OBJ_TREND;next=prev;next.size++;next.priceTo++;next.timeThird++;
+  if(!update(prev,next,false)||calls!="m1i9")throw new Exception("line "+calls);
+  calls="";prev.type=OBJ_EXPANSION;next=prev;next.drawColor++;next.priceThird++;
+  if(!update(prev,next,false)||calls!="m2i5i11i11i11i11i11")throw new Exception("FE "+calls);
+  calls="";fail=OBJPROP_LEVELWIDTH;
+  if(update(prev,next,true)||calls!="i5i9i10i11i12")throw new Exception("failure "+calls);
+  return "OK";
+ }
+}'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_removed_wave_block_preserves_order_and_retries_failed_deletions(self):
         cache = (ROOT / 'Include/Mstng/Draw/Wave/DrawWaveObjectCache.mqh').read_text(encoding='utf-8-sig')
         body = adapt(method(cache, 'apply')).replace('ArrayResize(this.applied,', 'Resize(ref this.applied,')
         body = body.replace('ArrayRemove(this.applied,', 'Remove(ref this.applied,')
+        body = body.replace('DrawWaveObjectDiff diff;', 'var diff=new DrawWaveObjectDiff();')
+        fields = re.search(r'struct DrawWaveObjectDiff \{(.*?)\};', cache, re.S)[1]
+        fields = re.sub(r'^    (int|bool) ', r'    public \1 ', fields, flags=re.M)
         source = r'''
 using System;
 using System.Linq;
 public class Fixture {
+ class DrawWaveObjectDiff {''' + fields + r'''}
  struct Item {public string name;public int type;public bool valid;}
  Item[] applied,requested;
  bool requestFailed=false;
@@ -92,6 +134,8 @@ public class Fixture {
  static int ArraySize(Item[] data){return data.Length;}
  static int Resize(ref Item[] data,int n){Array.Resize(ref data,n);return data.Length;}
  static bool Remove(ref Item[] data,int start,int n){data=data.Take(start).Concat(data.Skip(start+n)).ToArray();return true;}
+ void planDiff(int fromOldCount,int fromCount,bool fromDeferChecks,DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'planDiff')) + r'''}
+ bool writeObjects(int fromCount,int fromRetainedCount){''' + adapt(method(cache, 'writeObjects')) + r'''}
  bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
  bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
  bool apply(bool fromDeferChecks=true){''' + body + r'''}

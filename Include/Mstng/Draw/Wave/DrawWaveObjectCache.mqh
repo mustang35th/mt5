@@ -13,6 +13,23 @@
 #include <Mstng\Draw\Wave\DrawWaveObjectWriter.mqh>
 
 /**
+ * 波動の描画順を維持できる範囲と、中間削除の候補。
+ */
+struct DrawWaveObjectDiff {
+    /** 削除後に照合する先頭要素数。 */
+    int retainedCount;
+
+    /** 中間削除の開始位置。 */
+    int removeStart;
+
+    /** 中間削除の件数。0の場合は末尾だけを処理する。 */
+    int removeCount;
+
+    /** 今回の照合で消失を確認する場合true。 */
+    bool checkObjects;
+};
+
+/**
  * 描画順を保ち、波動文字・水平線・FEの変化した設定だけを送信する。
  * 構成変更位置以降は作り直し、消失確認の同期取得は描画ごとに分散する。
  */
@@ -181,33 +198,20 @@ public:
         int oldCount = ArraySize(this.applied);
         int count = ArraySize(this.requested);
 
-        int retainedCount = 0;
-        while (retainedCount < oldCount && retainedCount < count) {
-            if (!this.applied[retainedCount].valid
-                    || this.applied[retainedCount].name != this.requested[retainedCount].name
-                    || this.applied[retainedCount].type != this.requested[retainedCount].type) {
-                break;
-            }
-
-            retainedCount++;
-        }
-
-        bool checkObjects = !fromDeferChecks || retainedCount != oldCount || retainedCount != count;
-
-        // 連続した削除以外は、従来どおり最初の不一致以降を描画順に作り直す。
-        if (retainedCount < count && oldCount > count
-                && this.matchesSuffix(retainedCount, count, oldCount - count)) {
-            if (!this.deleteRange(retainedCount, retainedCount + oldCount - count)
-                    || !ArrayRemove(this.applied, retainedCount, oldCount - count)) {
+        DrawWaveObjectDiff diff;
+        this.planDiff(oldCount, count, fromDeferChecks, diff);
+        if (diff.removeCount > 0) {
+            if (!this.deleteRange(diff.removeStart, diff.removeStart + diff.removeCount)
+                    || !ArrayRemove(this.applied, diff.removeStart, diff.removeCount)) {
                 return false;
             }
 
-            retainedCount = count;
-            oldCount = count;
+            oldCount -= diff.removeCount;
         }
 
+        int retainedCount = diff.retainedCount;
         // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
-        if (checkObjects) {
+        if (diff.checkObjects) {
             retainedCount = this.checks.audit(this.applied, retainedCount);
         }
 
@@ -219,27 +223,7 @@ public:
             return false;
         }
 
-        bool succeeded = true;
-        for (int i = 0; i < count; i++) {
-            if (i >= retainedCount) {
-                this.applied[i] = this.requested[i];
-                if (!DrawWaveObjectWriter::create(this.requested[i])) {
-                    this.applied[i].valid = false;
-                    succeeded = false;
-                }
-                continue;
-            }
-
-            if (!DrawWaveObjectWriter::update(this.applied[i], this.requested[i], false)) {
-                this.applied[i].valid = false;
-                succeeded = false;
-                continue;
-            }
-
-            this.applied[i] = this.requested[i];
-        }
-
-        return succeeded;
+        return this.writeObjects(count, retainedCount);
     }
 
     /**
@@ -293,6 +277,59 @@ private:
 
     /** 前回の反映値。 */
     DrawWaveObjectValue applied[];
+
+    /**
+     * チャートを操作せず、名前・種類・順序から再利用可能な範囲を求める。
+     */
+    void planDiff(const int fromOldCount, const int fromCount, const bool fromDeferChecks, DrawWaveObjectDiff &fromDiff) {
+        int retainedCount = 0;
+        while (retainedCount < fromOldCount && retainedCount < fromCount) {
+            if (!this.applied[retainedCount].valid
+                    || this.applied[retainedCount].name != this.requested[retainedCount].name
+                    || this.applied[retainedCount].type != this.requested[retainedCount].type) {
+                break;
+            }
+
+            retainedCount++;
+        }
+
+        fromDiff.checkObjects = !fromDeferChecks || retainedCount != fromOldCount || retainedCount != fromCount;
+        fromDiff.retainedCount = retainedCount;
+        fromDiff.removeStart = retainedCount;
+        fromDiff.removeCount = 0;
+        if (retainedCount < fromCount && fromOldCount > fromCount
+                && this.matchesSuffix(retainedCount, fromCount, fromOldCount - fromCount)) {
+            fromDiff.removeCount = fromOldCount - fromCount;
+            fromDiff.retainedCount = fromCount;
+        }
+    }
+
+    /**
+     * 照合済みの先頭を更新し、以降は順番に作成する。失敗した要素は次回作り直す。
+     */
+    bool writeObjects(const int fromCount, const int fromRetainedCount) {
+        bool succeeded = true;
+        for (int i = 0; i < fromCount; i++) {
+            if (i >= fromRetainedCount) {
+                this.applied[i] = this.requested[i];
+                if (!DrawWaveObjectWriter::create(this.requested[i])) {
+                    this.applied[i].valid = false;
+                    succeeded = false;
+                }
+                continue;
+            }
+
+            if (!DrawWaveObjectWriter::update(this.applied[i], this.requested[i], false)) {
+                this.applied[i].valid = false;
+                succeeded = false;
+                continue;
+            }
+
+            this.applied[i] = this.requested[i];
+        }
+
+        return succeeded;
+    }
 
     /**
      * 削除後の末尾がすべて有効で、名前・種類・順序が要求と一致する場合だけ残す。

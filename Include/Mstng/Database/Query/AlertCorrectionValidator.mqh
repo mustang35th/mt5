@@ -7,6 +7,7 @@
 #ifndef MSTNG_ALERT_CORRECTION_VALIDATOR_MQH
 #define MSTNG_ALERT_CORRECTION_VALIDATOR_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Database\Query\AlertAnalysisValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 
@@ -19,14 +20,7 @@ public:
      * 現在足ごとに許可した上位の片足かを確認する。
      */
     static bool isCorrectionTimeFrameValid(const int fromCurrentTimeFrame, const int fromCorrectionTimeFrame) {
-        if (fromCurrentTimeFrame == PERIOD_H1 || fromCurrentTimeFrame == PERIOD_M15) {
-            return fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4
-                || (fromCurrentTimeFrame == PERIOD_M15 && fromCorrectionTimeFrame == PERIOD_H1);
-        }
-
-        return (fromCurrentTimeFrame == PERIOD_M5 || fromCurrentTimeFrame == PERIOD_M1)
-            && (fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4 || fromCorrectionTimeFrame == PERIOD_H1
-                || fromCorrectionTimeFrame == PERIOD_M15);
+        return AlertCorrectionTimeFrame::isAllowed(fromCurrentTimeFrame, fromCorrectionTimeFrame);
     }
 
     /**

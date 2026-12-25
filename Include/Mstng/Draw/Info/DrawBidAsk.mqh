@@ -15,6 +15,51 @@
 #include <Mstng\Util\RateUtil.mqh>
 
 /**
+ * 気配ラベルごとの最終反映状態。
+ */
+struct BidAskLabelState {
+    /** Ask・Bid・Spreadラベルの初期設定および文字・色反映が成功した場合true。 */
+    bool ready;
+
+    /** Ask・Bid・Spreadラベルへ最後に反映した文字。 */
+    string text;
+
+    /** Ask・Bid・Spreadラベルへ最後に反映した色。 */
+    color drawColor;
+};
+
+/**
+ * 気配ラベルの文字生成元となる価格とスプレッド。
+ */
+struct BidAskSnapshot {
+    /** Ask価格。 */
+    double ask;
+
+    /** Bid価格。 */
+    double bid;
+
+    /** スプレッド（pips）。 */
+    double spread;
+};
+
+/**
+ * 前回の取得に成功した気配の再利用条件。
+ */
+struct BidAskTextCache {
+    /** 直前の価格取得が成功した場合true。 */
+    bool valid;
+
+    /** 取得した銘柄名。 */
+    string symbolName;
+
+    /** 価格の小数桁数。 */
+    int digits;
+
+    /** 文字生成に使用した数値。 */
+    BidAskSnapshot values;
+};
+
+/**
  * Ask・Bid・スプレッドの値と項目名を差分描画し、反映済みの文字と色を保持する。
  */
 class DrawBidAsk {
@@ -28,12 +73,12 @@ public:
         this.lastBidAskLabelCheckTick = 0;
         this.nextBidAskLabelCheckIndex = 0;
         this.remainingRepairChecks = 0;
-        this.bidAskTextValuesValid = false;
+        this.textCache.valid = false;
 
         for (int i = 0; i < 6; i++) {
-            this.bidAskLabelReady[i] = false;
-            this.bidAskLabelTexts[i] = "";
-            this.bidAskLabelColors[i] = clrNONE;
+            this.labels[i].ready = false;
+            this.labels[i].text = "";
+            this.labels[i].drawColor = clrNONE;
         }
     }
 
@@ -42,7 +87,7 @@ public:
      */
     void invalidate() {
         for (int i = 0; i < 6; i++) {
-            this.bidAskLabelReady[i] = false;
+            this.labels[i].ready = false;
         }
     }
 
@@ -100,16 +145,7 @@ public:
             }
         }
 
-        int checkIndex = -1;
-        if (!this.timerChecks || fromTimerCheck) {
-            ulong currentTick = GetTickCount64();
-            if (this.checkDue(currentTick)) {
-                this.lastBidAskLabelCheckTick = currentTick;
-                checkIndex = this.nextBidAskLabelCheckIndex;
-                this.nextBidAskLabelCheckIndex = (checkIndex + 1) % 6;
-            }
-        }
-
+        int checkIndex = this.nextCheckIndex(fromTimerCheck);
         MqlTick tick;
         int digits = fromMarketContext.digits;
         double spread = 0.0;
@@ -124,14 +160,14 @@ public:
             fromTiming.tickUs = GetMicrosecondCount() - tickStart;
         }
 
-        bool canReuseTextValues = isSuccess && this.bidAskTextValuesValid
-            && this.bidAskTextSymbolName == fromMarketContext.symbolName
-            && this.bidAskTextDigits == digits;
+        bool canReuseTextValues = isSuccess && this.textCache.valid
+            && this.textCache.symbolName == fromMarketContext.symbolName
+            && this.textCache.digits == digits;
 
         // ポイント値の取得失敗でスプレッドが0になった可能性がある場合は再計算する。
         if (canReuseTextValues && checkIndex < 0
-                && this.bidAskTextValues[0] == tick.ask && this.bidAskTextValues[1] == tick.bid
-                && (this.bidAskTextValues[2] > 0.0 || tick.ask == tick.bid) && this.allLabelsReady()) {
+                && this.textCache.values.ask == tick.ask && this.textCache.values.bid == tick.bid
+                && (this.textCache.values.spread > 0.0 || tick.ask == tick.bid) && this.allLabelsReady()) {
             if (fromTiming != NULL) {
                 fromTiming.skipped = 6;
             }
@@ -139,57 +175,33 @@ public:
             return;
         }
 
-        string text = "";
-
         if (isSuccess) {
             spread = RateUtil::getDiffPips(tick.bid, tick.ask, fromMarketContext);
-            text = this.getBidAskValueText(0, tick.ask, digits, canReuseTextValues, fromTiming);
         }
 
-        this.updateBidAskLabel(3, "AskTitle", "A:", 0, 116, clrAqua, checkIndex, fromTiming);
-        this.updateBidAskLabel(0, "Ask", text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 116, clrAqua, checkIndex, fromTiming, ANCHOR_RIGHT_UPPER);
-
-        text = "";
-
-        if (isSuccess) {
-            text = this.getBidAskValueText(1, tick.bid, digits, canReuseTextValues, fromTiming);
-        }
-
-        this.updateBidAskLabel(4, "BidTitle", "B:", 0, 146, clrHotPink, checkIndex, fromTiming);
-        this.updateBidAskLabel(1, "Bid", text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 146, clrHotPink, checkIndex, fromTiming, ANCHOR_RIGHT_UPPER);
-
-        text = "";
-        color spreadColor = clrSilver;
-
-        if (isSuccess) {
-            text = this.getBidAskValueText(2, spread, 1, canReuseTextValues, fromTiming);
-            if (spread > 5.0) {
-                spreadColor = clrOrange;
-            }
-        }
-
-        this.updateBidAskLabel(5, "SpreadTitle", "S:",
-            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 116, spreadColor, checkIndex, fromTiming);
-        this.updateBidAskLabel(2, "Spread", text,
-            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, checkIndex, fromTiming);
+        this.drawQuoteLabels(tick, spread, digits, isSuccess, canReuseTextValues, checkIndex, fromTiming);
 
         if (checkIndex >= 0 && this.remainingRepairChecks > 0) {
             this.remainingRepairChecks--;
         }
 
-        this.bidAskTextValuesValid = isSuccess;
+        this.textCache.valid = isSuccess;
         if (isSuccess) {
-            this.bidAskTextSymbolName = fromMarketContext.symbolName;
-            this.bidAskTextDigits = digits;
-            this.bidAskTextValues[0] = tick.ask;
-            this.bidAskTextValues[1] = tick.bid;
-            this.bidAskTextValues[2] = spread;
+            this.textCache.symbolName = fromMarketContext.symbolName;
+            this.textCache.digits = digits;
+            this.textCache.values.ask = tick.ask;
+            this.textCache.values.bid = tick.bid;
+            this.textCache.values.spread = spread;
         }
     }
 
 private:
+    /** 直前の気配の文字生成条件。 */
+    BidAskTextCache textCache;
+
+    /** 気配ラベルごとの最終反映状態。 */
+    BidAskLabelState labels[6];
+
     /** 価格更新と定期確認の実行元を分ける場合true。 */
     bool timerChecks;
 
@@ -202,9 +214,6 @@ private:
     /** 情報欄のフォント。 */
     string fontFace;
 
-    /** Ask・Bid・Spreadラベルの初期設定および文字・色反映が成功した場合true。 */
-    bool bidAskLabelReady[6];
-
     /** 最後にレートラベルを定期確認した時刻（ミリ秒）。 */
     ulong lastBidAskLabelCheckTick;
 
@@ -214,23 +223,63 @@ private:
     /** 欠落検出後、短い間隔で確認する残りのラベル数。 */
     int remainingRepairChecks;
 
-    /** Ask・Bid・Spreadラベルへ最後に反映した文字。 */
-    string bidAskLabelTexts[6];
+    /**
+     * 今回の存在確認対象を選び、確認が不要な場合は-1を返す。
+     */
+    int nextCheckIndex(const bool fromTimerCheck) {
+        int checkIndex = -1;
+        if (!this.timerChecks || fromTimerCheck) {
+            ulong currentTick = GetTickCount64();
+            if (this.checkDue(currentTick)) {
+                this.lastBidAskLabelCheckTick = currentTick;
+                checkIndex = this.nextBidAskLabelCheckIndex;
+                this.nextBidAskLabelCheckIndex = (checkIndex + 1) % 6;
+            }
+        }
 
-    /** Ask・Bid・Spreadラベルへ最後に反映した色。 */
-    color bidAskLabelColors[6];
+        return checkIndex;
+    }
 
-    /** 直前のティック取得が成功し、文字生成元の数値を保持している場合true。 */
-    bool bidAskTextValuesValid;
+    /**
+     * Ask・Bid・スプレッドをタイトルと値の順に差分反映する。
+     */
+    void drawQuoteLabels(const MqlTick &fromTick, const double fromSpread, const int fromDigits, const bool fromIsSuccess,
+            const bool fromCanReuseTextValues, const int fromCheckIndex, BidAskDrawTiming *fromTiming) {
+        string text = "";
 
-    /** 保持した文字生成元の銘柄名。 */
-    string bidAskTextSymbolName;
+        if (fromIsSuccess) {
+            text = this.getBidAskValueText(0, fromTick.ask, this.textCache.values.ask, fromDigits, fromCanReuseTextValues, fromTiming);
+        }
 
-    /** 保持したAsk・Bidの文字生成元の小数桁数。 */
-    int bidAskTextDigits;
+        this.updateBidAskLabel(3, "AskTitle", "A:", 0, 116, clrAqua, fromCheckIndex, fromTiming);
+        this.updateBidAskLabel(0, "Ask", text,
+            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 116, clrAqua, fromCheckIndex, fromTiming, ANCHOR_RIGHT_UPPER);
 
-    /** 直前に取得したAsk・Bidと計算したSpreadの数値。 */
-    double bidAskTextValues[3];
+        text = "";
+
+        if (fromIsSuccess) {
+            text = this.getBidAskValueText(1, fromTick.bid, this.textCache.values.bid, fromDigits, fromCanReuseTextValues, fromTiming);
+        }
+
+        this.updateBidAskLabel(4, "BidTitle", "B:", 0, 146, clrHotPink, fromCheckIndex, fromTiming);
+        this.updateBidAskLabel(1, "Bid", text,
+            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 146, clrHotPink, fromCheckIndex, fromTiming, ANCHOR_RIGHT_UPPER);
+
+        text = "";
+        color spreadColor = clrSilver;
+
+        if (fromIsSuccess) {
+            text = this.getBidAskValueText(2, fromSpread, this.textCache.values.spread, 1, fromCanReuseTextValues, fromTiming);
+            if (fromSpread > 5.0) {
+                spreadColor = clrOrange;
+            }
+        }
+
+        this.updateBidAskLabel(5, "SpreadTitle", "S:",
+            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 116, spreadColor, fromCheckIndex, fromTiming);
+        this.updateBidAskLabel(2, "Spread", text,
+            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, fromCheckIndex, fromTiming);
+    }
 
     /**
      * 波動再描画時の一括削除から気配ラベルを除くための専用接頭辞を返す。
@@ -257,7 +306,7 @@ private:
      */
     bool allLabelsReady() {
         for (int i = 0; i < 6; i++) {
-            if (!this.bidAskLabelReady[i]) {
+            if (!this.labels[i].ready) {
                 return false;
             }
         }
@@ -269,21 +318,23 @@ private:
      * 数値が同じ反映済みレートラベルは、文字列へ再変換せずに再利用する。
      *
      * @param fromIndex Ask・Bid・Spreadの値0～2に対応するキャッシュ番号。
+     * @param fromPrevious 前回の文字生成に使用した値。
      * @param fromValue 表示する数値。
      * @param fromDigits 表示する小数桁数。
      * @param fromCanReuse 同じ銘柄・小数桁数の数値を保持している場合true。
      * @param fromTiming 単独描画の計測先。
      * @return 今回反映する表示文字。
      */
-    string getBidAskValueText(int fromIndex, double fromValue, int fromDigits, bool fromCanReuse,
+    string getBidAskValueText(const int fromIndex, const double fromValue, const double fromPrevious,
+            const int fromDigits, const bool fromCanReuse,
             BidAskDrawTiming *fromTiming) {
-        if (fromCanReuse && this.bidAskLabelReady[fromIndex]
-            && this.bidAskTextValues[fromIndex] == fromValue) {
+        if (fromCanReuse && this.labels[fromIndex].ready
+            && fromPrevious == fromValue) {
             if (fromTiming != NULL) {
                 fromTiming.textHits++;
             }
 
-            return this.bidAskLabelTexts[fromIndex];
+            return this.labels[fromIndex].text;
         }
 
         if (fromTiming == NULL) {
@@ -326,7 +377,7 @@ private:
     ) {
         string objectName = this.getPrefix() + fromObjectName;
 
-        if (!this.bidAskLabelReady[fromIndex] || fromCheckIndex == fromIndex) {
+        if (!this.labels[fromIndex].ready || fromCheckIndex == fromIndex) {
             ulong start = 0;
             if (fromTiming != NULL) {
                 start = GetMicrosecondCount();
@@ -339,11 +390,11 @@ private:
             }
 
             if (!found) {
-                if (this.bidAskLabelReady[fromIndex] && this.remainingRepairChecks == 0) {
+                if (this.labels[fromIndex].ready && this.remainingRepairChecks == 0) {
                     this.remainingRepairChecks = 6;
                 }
 
-                this.bidAskLabelReady[fromIndex] = false;
+                this.labels[fromIndex].ready = false;
                 if (fromTiming != NULL) {
                     start = GetMicrosecondCount();
                 }
@@ -361,8 +412,8 @@ private:
             }
         }
 
-        if (this.bidAskLabelReady[fromIndex] && this.bidAskLabelColors[fromIndex] == fromColor
-                && this.bidAskLabelTexts[fromIndex] == fromText) {
+        if (this.labels[fromIndex].ready && this.labels[fromIndex].drawColor == fromColor
+                && this.labels[fromIndex].text == fromText) {
             if (fromTiming != NULL) {
                 fromTiming.skipped++;
             }
@@ -380,10 +431,10 @@ private:
             fromTiming.setUs += GetMicrosecondCount() - setStart;
         }
 
-        this.bidAskLabelReady[fromIndex] = applied;
+        this.labels[fromIndex].ready = applied;
         if (applied) {
-            this.bidAskLabelTexts[fromIndex] = fromText;
-            this.bidAskLabelColors[fromIndex] = fromColor;
+            this.labels[fromIndex].text = fromText;
+            this.labels[fromIndex].drawColor = fromColor;
         }
     }
 
@@ -392,7 +443,7 @@ private:
      */
     bool applyProperties(const int fromIndex, const string &fromName, const string &fromText, const int fromX,
             const int fromY, const color fromColor, const ENUM_ANCHOR_POINT fromAnchor) {
-        bool initializeProperties = !this.bidAskLabelReady[fromIndex];
+        bool initializeProperties = !this.labels[fromIndex].ready;
         if (initializeProperties) {
             if (!ObjectSetInteger(0, fromName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
                     || !ObjectSetInteger(0, fromName, OBJPROP_ANCHOR, fromAnchor)
@@ -405,13 +456,13 @@ private:
             }
         }
 
-        if (initializeProperties || this.bidAskLabelColors[fromIndex] != fromColor) {
+        if (initializeProperties || this.labels[fromIndex].drawColor != fromColor) {
             if (!ObjectSetInteger(0, fromName, OBJPROP_COLOR, fromColor)) {
                 return false;
             }
         }
 
-        if (initializeProperties || this.bidAskLabelTexts[fromIndex] != fromText) {
+        if (initializeProperties || this.labels[fromIndex].text != fromText) {
             if (!ObjectSetString(0, fromName, OBJPROP_TEXT, fromText)) {
                 return false;
             }

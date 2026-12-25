@@ -57,189 +57,7 @@ public:
      * 表示順を維持してラベルを作成する。失敗時の一括削除は呼出元が行う。
      */
     bool create() {
-        if (!this.createLabel(
-            "SourceBadge",
-            this.layout.panelWidth,
-            5,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_RIGHT_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "Decision",
-            0,
-            5,
-            this.titleFontSize,
-            this.mutedColor,
-            "NO DATA"
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "StateBadge",
-            this.layout.panelWidth,
-            this.layout.getModeBadgeTopOffset(),
-            this.bodyFontSize,
-            this.mutedColor,
-            " ",
-            ANCHOR_RIGHT_UPPER
-        )) {
-            return false;
-        }
-
-        string longMediumHeader = "長中期";
-        string mediumShortHeader = "中短期";
-        if (this.decisionFormatter.isM15()) {
-            longMediumHeader = "長中期差2/端";
-            mediumShortHeader = "中短期(参考)";
-        }
-
-        if (!this.createLabel(
-            "LongMediumHeader",
-            this.layout.getColumnCenter(true),
-            28,
-            this.bodyFontSize,
-            this.headerColor,
-            longMediumHeader,
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "MediumShortHeader",
-            this.layout.getColumnCenter(false),
-            28,
-            this.bodyFontSize,
-            this.headerColor,
-            mediumShortHeader,
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "LongMediumSignal",
-            this.layout.getColumnCenter(true),
-            47,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "MediumShortSignal",
-            this.layout.getColumnCenter(false),
-            47,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "BaseLongMediumRank",
-            this.layout.getColumnCenter(true),
-            this.layout.rankTopOffset,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "BaseMediumShortRank",
-            this.layout.getColumnCenter(false),
-            this.layout.rankTopOffset,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "QuoteLongMediumRank",
-            this.layout.getColumnCenter(true),
-            this.layout.rankTopOffset + this.layout.rankRowHeight,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "QuoteMediumShortRank",
-            this.layout.getColumnCenter(false),
-            this.layout.rankTopOffset + this.layout.rankRowHeight,
-            this.bodyFontSize,
-            this.mutedColor,
-            "-",
-            ANCHOR_UPPER
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "M5BarTimeTitle",
-            0,
-            this.layout.getM5BarTimeTopOffset(),
-            DrawZigZagElliotInfoLayout::getTimeFontSize(),
-            this.mutedColor,
-            "M5"
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "M5BarTime",
-            this.layout.getM5BarTimeLeftOffset(),
-            this.layout.getM5BarTimeTopOffset(),
-            DrawZigZagElliotInfoLayout::getTimeFontSize(),
-            this.mutedColor,
-            "-"
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "ModeBadgeTitle",
-            0,
-            this.layout.getModeBadgeTopOffset(),
-            this.bodyFontSize - 3,
-            this.headerColor,
-            "方式"
-        )) {
-            return false;
-        }
-
-        if (!this.createLabel(
-            "ModeBadge",
-            this.layout.getModeBadgeLeftOffset(),
-            this.layout.getModeBadgeTopOffset(),
-            this.bodyFontSize - 3,
-            this.headerColor,
-            this.calculationModeText
-        )) {
-            return false;
-        }
-
-        return true;
+        return this.createBadges() && this.createRankLabels() && this.createTimeAndMode();
     }
 
     /**
@@ -280,7 +98,6 @@ public:
      * 取得済みの順位と方向判定を描画する。
      */
     bool drawRanks(CurrencyStrengthExecutionInfo &fromInfo) {
-        CurrencyStrengthPairRankInfo pairRankInfo = fromInfo.pairRankInfo;
         int longMediumDifference = fromInfo.getLongMediumRankDifference();
         int mediumShortDifference = fromInfo.getMediumShortRankDifference();
 
@@ -304,24 +121,7 @@ public:
             this.decisionFormatter.formatSignal(mediumShortDifference),
             this.decisionFormatter.getSignalColor(mediumShortDifference)
         );
-        this.updateRankColumn(
-            "BaseLongMediumRank",
-            "QuoteLongMediumRank",
-            this.layout.getColumnCenter(true),
-            pairRankInfo.baseCurrency,
-            pairRankInfo.baseLongMediumTermAverageRank,
-            pairRankInfo.quoteCurrency,
-            pairRankInfo.quoteLongMediumTermAverageRank
-        );
-        this.updateRankColumn(
-            "BaseMediumShortRank",
-            "QuoteMediumShortRank",
-            this.layout.getColumnCenter(false),
-            pairRankInfo.baseCurrency,
-            pairRankInfo.baseMediumShortTermAverageRank,
-            pairRankInfo.quoteCurrency,
-            pairRankInfo.quoteMediumShortTermAverageRank
-        );
+        this.updateRankColumns(fromInfo.pairRankInfo);
 
         return true;
     }
@@ -360,24 +160,7 @@ public:
         this.setLabelText("StateBadge", " ", this.mutedColor);
         this.setLabelText("LongMediumSignal", "-", this.mutedColor);
         this.setLabelText("MediumShortSignal", "-", this.mutedColor);
-        this.updateRankColumn(
-            "BaseLongMediumRank",
-            "QuoteLongMediumRank",
-            this.layout.getColumnCenter(true),
-            fromBaseCurrency,
-            0,
-            fromQuoteCurrency,
-            0
-        );
-        this.updateRankColumn(
-            "BaseMediumShortRank",
-            "QuoteMediumShortRank",
-            this.layout.getColumnCenter(false),
-            fromBaseCurrency,
-            0,
-            fromQuoteCurrency,
-            0
-        );
+        this.updateEmptyColumns(fromBaseCurrency, fromQuoteCurrency);
         this.setLabelText("M5BarTime", "-", this.mutedColor);
 
         return true;
@@ -449,6 +232,129 @@ private:
 
     /** エラー文字色。 */
     color errorColor;
+
+    /**
+     * ソース・判定・状態の各表示を作成する。
+     */
+    bool createBadges() {
+        if (!this.createLabel(
+            "SourceBadge",
+            this.layout.panelWidth,
+            5,
+            this.bodyFontSize,
+            this.mutedColor,
+            "-",
+            ANCHOR_RIGHT_UPPER
+        )) {
+            return false;
+        }
+
+        if (!this.createLabel(
+            "Decision",
+            0,
+            5,
+            this.titleFontSize,
+            this.mutedColor,
+            "NO DATA"
+        )) {
+            return false;
+        }
+
+        if (!this.createLabel(
+            "StateBadge",
+            this.layout.panelWidth,
+            this.layout.getModeBadgeTopOffset(),
+            this.bodyFontSize,
+            this.mutedColor,
+            " ",
+            ANCHOR_RIGHT_UPPER
+        )) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 長中期・中短期を同じ順序で上から作成する。
+     */
+    bool createRankLabels() {
+        string longMediumHeader = "長中期";
+        string mediumShortHeader = "中短期";
+        if (this.decisionFormatter.isM15()) {
+            longMediumHeader = "長中期差2/端";
+            mediumShortHeader = "中短期(参考)";
+        }
+
+        return this.createColumnPair("LongMediumHeader", "MediumShortHeader", 28, this.headerColor,
+                longMediumHeader, mediumShortHeader)
+            && this.createColumnPair("LongMediumSignal", "MediumShortSignal", 47, this.mutedColor)
+            && this.createColumnPair("BaseLongMediumRank", "BaseMediumShortRank", this.layout.rankTopOffset, this.mutedColor)
+            && this.createColumnPair("QuoteLongMediumRank", "QuoteMediumShortRank",
+                this.layout.rankTopOffset + this.layout.rankRowHeight, this.mutedColor);
+    }
+
+    /**
+     * 左右の列で共通の書式を使用し、左列の失敗時は右列を作成しない。
+     */
+    bool createColumnPair(const string fromLeftName, const string fromRightName, const int fromTop,
+            const color fromColor, const string fromLeftText = "-", const string fromRightText = "-") {
+        return this.createLabel(fromLeftName, this.layout.getColumnCenter(true), fromTop,
+                this.bodyFontSize, fromColor, fromLeftText, ANCHOR_UPPER)
+            && this.createLabel(fromRightName, this.layout.getColumnCenter(false), fromTop,
+                this.bodyFontSize, fromColor, fromRightText, ANCHOR_UPPER);
+    }
+
+    /**
+     * M5時刻・計算方式のタイトルと値を作成する。
+     */
+    bool createTimeAndMode() {
+        if (!this.createLabel(
+            "M5BarTimeTitle",
+            0,
+            this.layout.getM5BarTimeTopOffset(),
+            DrawZigZagElliotInfoLayout::getTimeFontSize(),
+            this.mutedColor,
+            "M5"
+        )) {
+            return false;
+        }
+
+        if (!this.createLabel(
+            "M5BarTime",
+            this.layout.getM5BarTimeLeftOffset(),
+            this.layout.getM5BarTimeTopOffset(),
+            DrawZigZagElliotInfoLayout::getTimeFontSize(),
+            this.mutedColor,
+            "-"
+        )) {
+            return false;
+        }
+
+        if (!this.createLabel(
+            "ModeBadgeTitle",
+            0,
+            this.layout.getModeBadgeTopOffset(),
+            this.bodyFontSize - 3,
+            this.headerColor,
+            "方式"
+        )) {
+            return false;
+        }
+
+        if (!this.createLabel(
+            "ModeBadge",
+            this.layout.getModeBadgeLeftOffset(),
+            this.layout.getModeBadgeTopOffset(),
+            this.bodyFontSize - 3,
+            this.headerColor,
+            this.calculationModeText
+        )) {
+            return false;
+        }
+
+        return true;
+    }
 
     /**
      * 実際に採用されたDB取得元を表示する。
@@ -529,6 +435,54 @@ private:
         this.decisionReady = true;
 
         return true;
+    }
+
+    /**
+     * 新規表示と再配置で同じ通貨・順位を両列へ反映する。
+     */
+    void updateRankColumns(const CurrencyStrengthPairRankInfo &fromInfo) {
+        this.updateRankColumn(
+            "BaseLongMediumRank",
+            "QuoteLongMediumRank",
+            this.layout.getColumnCenter(true),
+            fromInfo.baseCurrency,
+            fromInfo.baseLongMediumTermAverageRank,
+            fromInfo.quoteCurrency,
+            fromInfo.quoteLongMediumTermAverageRank
+        );
+        this.updateRankColumn(
+            "BaseMediumShortRank",
+            "QuoteMediumShortRank",
+            this.layout.getColumnCenter(false),
+            fromInfo.baseCurrency,
+            fromInfo.baseMediumShortTermAverageRank,
+            fromInfo.quoteCurrency,
+            fromInfo.quoteMediumShortTermAverageRank
+        );
+    }
+
+    /**
+     * 未取得時は通貨名を残し、両列の順位を欠測として扱う。
+     */
+    void updateEmptyColumns(const string fromBaseCurrency, const string fromQuoteCurrency) {
+        this.updateRankColumn(
+            "BaseLongMediumRank",
+            "QuoteLongMediumRank",
+            this.layout.getColumnCenter(true),
+            fromBaseCurrency,
+            0,
+            fromQuoteCurrency,
+            0
+        );
+        this.updateRankColumn(
+            "BaseMediumShortRank",
+            "QuoteMediumShortRank",
+            this.layout.getColumnCenter(false),
+            fromBaseCurrency,
+            0,
+            fromQuoteCurrency,
+            0
+        );
     }
 
     /**
@@ -637,49 +591,12 @@ private:
      */
     void repositionRankColumns() {
         if (this.state.lastDisplayAvailable) {
-            CurrencyStrengthPairRankInfo pairRankInfo =
-                this.state.lastExecutionInfo.pairRankInfo;
-
-            this.updateRankColumn(
-                "BaseLongMediumRank",
-                "QuoteLongMediumRank",
-                this.layout.getColumnCenter(true),
-                pairRankInfo.baseCurrency,
-                pairRankInfo.baseLongMediumTermAverageRank,
-                pairRankInfo.quoteCurrency,
-                pairRankInfo.quoteLongMediumTermAverageRank
-            );
-            this.updateRankColumn(
-                "BaseMediumShortRank",
-                "QuoteMediumShortRank",
-                this.layout.getColumnCenter(false),
-                pairRankInfo.baseCurrency,
-                pairRankInfo.baseMediumShortTermAverageRank,
-                pairRankInfo.quoteCurrency,
-                pairRankInfo.quoteMediumShortTermAverageRank
-            );
+            this.updateRankColumns(this.state.lastExecutionInfo.pairRankInfo);
 
             return;
         }
 
-        this.updateRankColumn(
-            "BaseLongMediumRank",
-            "QuoteLongMediumRank",
-            this.layout.getColumnCenter(true),
-            this.state.lastBaseCurrency,
-            0,
-            this.state.lastQuoteCurrency,
-            0
-        );
-        this.updateRankColumn(
-            "BaseMediumShortRank",
-            "QuoteMediumShortRank",
-            this.layout.getColumnCenter(false),
-            this.state.lastBaseCurrency,
-            0,
-            this.state.lastQuoteCurrency,
-            0
-        );
+        this.updateEmptyColumns(this.state.lastBaseCurrency, this.state.lastQuoteCurrency);
     }
 
     /**

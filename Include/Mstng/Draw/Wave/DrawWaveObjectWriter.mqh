@@ -126,23 +126,8 @@ public:
      * 座標・文字・色・線設定の変更箇所だけ送信する。
      */
     static bool update(const DrawWaveObjectValue &fromPrevious, const DrawWaveObjectValue &fromNext, const bool fromForce) {
-        if (!fromForce) {
-            if ((fromPrevious.timeFrom != fromNext.timeFrom || fromPrevious.priceFrom != fromNext.priceFrom)
-                    && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 0, fromNext.timeFrom, fromNext.priceFrom))) {
-                return false;
-            }
-
-            if (fromNext.type != OBJ_TEXT
-                    && (fromPrevious.timeTo != fromNext.timeTo || fromPrevious.priceTo != fromNext.priceTo)
-                    && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 1, fromNext.timeTo, fromNext.priceTo))) {
-                return false;
-            }
-
-            if (fromNext.type == OBJ_EXPANSION
-                    && (fromPrevious.timeThird != fromNext.timeThird || fromPrevious.priceThird != fromNext.priceThird)
-                    && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 2, fromNext.timeThird, fromNext.priceThird))) {
-                return false;
-            }
+        if (!fromForce && !updateCoordinates(fromPrevious, fromNext)) {
+            return false;
         }
 
         bool colorChanged = fromForce || fromPrevious.drawColor != fromNext.drawColor;
@@ -153,33 +138,90 @@ public:
         }
 
         if (fromNext.type == OBJ_TEXT) {
-            if (((fromForce && fromNext.tooltip != "")
-                        || (!fromForce && fromPrevious.tooltip != fromNext.tooltip))
-                    && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_TOOLTIP, fromNext.tooltip))) {
-                return false;
-            }
+            return updateTextProperties(fromPrevious, fromNext, fromForce, sizeChanged);
+        }
 
-            if ((sizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_FONTSIZE, fromNext.size)))
-                    || ((fromForce || fromPrevious.text != fromNext.text)
-                        && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_TEXT, fromNext.text)))
-                    || ((fromForce || fromPrevious.font != fromNext.font)
-                        && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_FONT, fromNext.font)))) {
-                return false;
-            }
-        } else {
-            if ((sizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_WIDTH, fromNext.size)))
-                    || (styleChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_STYLE, fromNext.style)))) {
-                return false;
-            }
+        if (!updateLineProperties(fromNext, sizeChanged, styleChanged)) {
+            return false;
         }
 
         if (fromNext.type == OBJ_EXPANSION && (colorChanged || sizeChanged || styleChanged)) {
-            for (int i = 0; i < 5; i++) {
-                if ((colorChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELCOLOR, i, fromNext.drawColor)))
-                        || (sizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELWIDTH, i, fromNext.size)))
-                        || (styleChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELSTYLE, i, fromNext.style)))) {
-                    return false;
-                }
+            return updateExpansionProperties(fromNext, colorChanged, sizeChanged, styleChanged);
+        }
+
+        return true;
+    }
+
+private:
+    /**
+     * 種類に応じて変更されたアンカーだけを順に移動する。
+     */
+    static bool updateCoordinates(const DrawWaveObjectValue &fromPrevious, const DrawWaveObjectValue &fromNext) {
+        if ((fromPrevious.timeFrom != fromNext.timeFrom || fromPrevious.priceFrom != fromNext.priceFrom)
+                && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 0, fromNext.timeFrom, fromNext.priceFrom))) {
+            return false;
+        }
+
+        if (fromNext.type != OBJ_TEXT
+                && (fromPrevious.timeTo != fromNext.timeTo || fromPrevious.priceTo != fromNext.priceTo)
+                && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 1, fromNext.timeTo, fromNext.priceTo))) {
+            return false;
+        }
+
+        if (fromNext.type == OBJ_EXPANSION
+                && (fromPrevious.timeThird != fromNext.timeThird || fromPrevious.priceThird != fromNext.priceThird)
+                && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 2, fromNext.timeThird, fromNext.priceThird))) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 文字と説明文の差分を送信し、空の説明文への変更も反映する。
+     */
+    static bool updateTextProperties(const DrawWaveObjectValue &fromPrevious, const DrawWaveObjectValue &fromNext,
+            const bool fromForce, const bool fromSizeChanged) {
+        if (((fromForce && fromNext.tooltip != "")
+                    || (!fromForce && fromPrevious.tooltip != fromNext.tooltip))
+                && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_TOOLTIP, fromNext.tooltip))) {
+            return false;
+        }
+
+        if ((fromSizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_FONTSIZE, fromNext.size)))
+                || ((fromForce || fromPrevious.text != fromNext.text)
+                    && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_TEXT, fromNext.text)))
+                || ((fromForce || fromPrevious.font != fromNext.font)
+                    && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_FONT, fromNext.font)))) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 通常線とFEに共通する線幅・スタイルを更新する。
+     */
+    static bool updateLineProperties(const DrawWaveObjectValue &fromNext,
+            const bool fromSizeChanged, const bool fromStyleChanged) {
+        if ((fromSizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_WIDTH, fromNext.size)))
+                || (fromStyleChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_STYLE, fromNext.style)))) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * FEの5水準に変更された属性を反映する。
+     */
+    static bool updateExpansionProperties(const DrawWaveObjectValue &fromNext,
+            const bool fromColorChanged, const bool fromSizeChanged, const bool fromStyleChanged) {
+        for (int i = 0; i < 5; i++) {
+            if ((fromColorChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELCOLOR, i, fromNext.drawColor)))
+                    || (fromSizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELWIDTH, i, fromNext.size)))
+                    || (fromStyleChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELSTYLE, i, fromNext.style)))) {
+                return false;
             }
         }
 

@@ -127,6 +127,10 @@ public class StateFixture {
   Check(state.getIncrementalStart(16000,3000,4500,false,false,5)==3600,"previous M5 tail");
   Check(state.canReuseObservations(61000,2,false,false) && state.canReuseObservations(300999,2,false,false)
    && !state.canReuseObservations(301000,2,false,false),"unchanged full snapshot expires after five minutes");
+  Check(state.getReusableEnd(300999,true)==3600 && state.getReusableEnd(301000,true)==0,
+   "H1 range overlap still expires at five minutes");
+  Check(state.getStablePrefixEnd(60999,4200)==0 && state.getStablePrefixEnd(61000,4200)==3600
+   && state.getStablePrefixEnd(301000,4200)==0,"stable prefix uses its own one to five minute window");
   Check(state.canReuseObservations(900999,2,false,false,true) && !state.canReuseObservations(901000,2,false,false,true),
    "H1 unchanged data expires 15 minutes from full read");
   Check(!state.canReuseObservations(301000,3,false,false,true) && !state.canReuseObservations(301000,2,true,false,true)

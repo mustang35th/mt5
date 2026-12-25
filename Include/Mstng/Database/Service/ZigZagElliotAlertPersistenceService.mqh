@@ -10,6 +10,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
@@ -674,18 +675,8 @@ private:
                 && ArraySize(fromCorrectedTimeFrames) == 0 && ArraySize(fromCorrectedPoints) == 0;
         }
 
-        bool isCorrectionTimeFrameValid = (fromAlert.timeFrame == PERIOD_M5 || fromAlert.timeFrame == PERIOD_M1)
-            && (fromCorrection.correctionTimeFrame == PERIOD_H4 || fromCorrection.correctionTimeFrame == PERIOD_H1
-                || fromCorrection.correctionTimeFrame == PERIOD_M15);
-        if ((fromAlert.timeFrame == PERIOD_M5 || fromAlert.timeFrame == PERIOD_M1)
-                && fromCorrection.correctionTimeFrame == PERIOD_D1) {
-            isCorrectionTimeFrameValid = true;
-        }
-        if (fromAlert.timeFrame == PERIOD_H1 || fromAlert.timeFrame == PERIOD_M15) {
-            isCorrectionTimeFrameValid = fromCorrection.correctionTimeFrame == PERIOD_D1
-                || fromCorrection.correctionTimeFrame == PERIOD_H4
-                || (fromAlert.timeFrame == PERIOD_M15 && fromCorrection.correctionTimeFrame == PERIOD_H1);
-        }
+        bool isCorrectionTimeFrameValid = AlertCorrectionTimeFrame::isAllowed(
+            fromAlert.timeFrame, fromCorrection.correctionTimeFrame);
         if (fromCorrection.correctionStatus != "APPLIED" || !isCorrectionTimeFrameValid
                 || fromCorrection.selectedAnalysis != "CORRECTED"
                 || fromCorrection.selectedStopLoss != fromCorrection.correctedLc5
