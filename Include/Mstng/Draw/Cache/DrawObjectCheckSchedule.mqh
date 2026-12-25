@@ -12,6 +12,24 @@
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
 #include <Mstng\Draw\Cache\DrawObjectDeletionNotice.mqh>
 
+/** 過去の波動ラベルとZigZag線を確認する巡回段階。 */
+enum DrawObjectHistoryPhase {
+    waveAuditInitial,
+    waveAuditAll,
+    waveAuditLatest
+};
+
+/**
+ * 同じ期限で巡回する組の確認位置と過去分の確認段階。
+ */
+struct DrawObjectCheckGroup {
+    /** 次の確認位置。確認待ちがなければ-1。 */
+    int position;
+
+    /** 予約時にのみ進める過去分の確認段階。 */
+    DrawObjectHistoryPhase phase;
+};
+
 /**
  * 波動オブジェクトとZigZag線の消失確認を描画順の添字で分散する。
  * 対象数に応じた間隔で確認対象を追加し、時間切れの場合は各組の未確認位置を次の描画へ引き継ぐ。
@@ -68,15 +86,18 @@ public:
      * 描画対象の解放時に、確認待ちと直前の時刻を破棄する。
      */
     void reset() {
-        this.groupCount = ArraySize(this.positions);
+        this.groupCount = ArraySize(this.groups);
         this.firstGroup = 0;
         this.dueGroups = 0;
         this.lastTick = 0;
         this.nextGroup = 0;
         this.count = 0;
         this.budget.reset();
-        ArrayInitialize(this.positions, -1);
-        ArrayInitialize(this.historyPhase, 0);
+        this.alternateHistory = false;
+        for (int i = 0; i < this.groupCount; i++) {
+            this.groups[i].position = -1;
+            this.groups[i].phase = waveAuditInitial;
+        }
     }
 
     /**
@@ -125,27 +146,12 @@ public:
             this.dueGroups = (int)(currentSlot - previousSlot);
         }
 
-        // 初回、件数の変化、時計の巻戻り、一巡以上の中断後は過去も先に確認する。
-        bool alternate = deleteEvents && DrawObjectCheckBudget::isPaired();
-        if (this.dueGroups == this.groupCount || fromCount != this.count || !alternate) {
-            ArrayInitialize(this.historyPhase, 0);
-        }
-
+        this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
+        bool restartHistory = this.dueGroups == this.groupCount || fromCount != this.count || !this.alternateHistory;
         this.lastTick = now;
         this.budget.reset();
         this.trim(fromCount);
-        for (int i = 0; i < this.groupCount && i < this.count; i++) {
-            if (this.positions[i] < 0 && this.isDue(i)) {
-                this.positions[i] = i;
-                if (alternate) {
-                    if (this.historyPhase[i] == 1) {
-                        this.historyPhase[i] = 2;
-                    } else {
-                        this.historyPhase[i] = 1;
-                    }
-                }
-            }
-        }
+        this.reserveDueGroups(restartHistory);
     }
 
     /**
@@ -163,7 +169,7 @@ public:
     int nextIndex() {
         for (int i = 0; i < this.groupCount; i++) {
             int group = (this.nextGroup + i) % this.groupCount;
-            int index = this.positions[group];
+            int index = this.groups[group].position;
             if (index < 0) {
                 continue;
             }
@@ -173,9 +179,9 @@ public:
             }
 
             this.nextGroup = (group + 1) % this.groupCount;
-            this.positions[group] = index + this.groupCount;
-            if (this.positions[group] >= this.count) {
-                this.positions[group] = -1;
+            this.groups[group].position = index + this.groupCount;
+            if (this.groups[group].position >= this.count) {
+                this.groups[group].position = -1;
             }
 
             return index;
@@ -193,9 +199,9 @@ public:
         this.count = fromCount;
         bool pending = false;
         for (int i = 0; i < this.groupCount; i++) {
-            if (this.positions[i] >= this.count) {
-                this.positions[i] = -1;
-            } else if (this.positions[i] >= 0) {
+            if (this.groups[i].position >= this.count) {
+                this.groups[i].position = -1;
+            } else if (this.groups[i].position >= 0) {
                 pending = true;
             }
         }
@@ -218,11 +224,11 @@ private:
     /** この巡回に割り当てた確認時間。 */
     DrawObjectCheckBudget budget;
 
-    /** 組ごとの次の確認位置。確認待ちがなければ-1。 */
-    int positions[12];
+    /** 同じ期限の要素をまとめて巡回する組。 */
+    DrawObjectCheckGroup groups[12];
 
-    /** 0は初回・通常確認、1は過去も確認、2は過去だけ省略。保留中の組は切り替えない。 */
-    int historyPhase[12];
+    /** 削除通知を購読した組み合わせ描画で、過去分を交互に確認する場合true。 */
+    bool alternateHistory;
 
     /** 前回の描画時刻。ミリ秒。 */
     ulong lastTick;
@@ -241,6 +247,38 @@ private:
 
     /** 今回確認する組数。 */
     int dueGroups;
+
+    /**
+     * 期限を迎えた組を予約する。件数変更・時計の巻戻り・長時間中断後は過去分も確認する。
+     * 途中で保留した組は未確認位置を引き継ぎ、確認段階を進めない。
+     */
+    void reserveDueGroups(const bool fromRestartHistory) {
+        for (int i = 0; i < this.groupCount; i++) {
+            if (fromRestartHistory) {
+                this.groups[i].phase = waveAuditInitial;
+            }
+
+            if (i >= this.count || this.groups[i].position >= 0 || !this.isDue(i)) {
+                continue;
+            }
+
+            this.groups[i].position = i;
+            if (this.alternateHistory) {
+                this.advanceHistoryPhase(i);
+            }
+        }
+    }
+
+    /**
+     * 最初の予約では過去分も確認し、その後は組ごとに一巡おきに省略する。
+     */
+    void advanceHistoryPhase(const int fromGroup) {
+        if (this.groups[fromGroup].phase == waveAuditAll) {
+            this.groups[fromGroup].phase = waveAuditLatest;
+        } else {
+            this.groups[fromGroup].phase = waveAuditAll;
+        }
+    }
 
     /**
      * 削除通知を先に照合する。すべて確認できた場合は-1、欠落または時間切れなら保持件数を返す。
@@ -275,8 +313,7 @@ private:
     template<typename DrawValue>
     int auditScheduled(DrawValue &fromApplied[], const int fromCount) {
         // nextIndexで件数・時間の予算を消費する前に、省略対象だけを読み飛ばす。
-        bool alternate = deleteEvents && DrawObjectCheckBudget::isPaired();
-        if (alternate) {
+        if (this.alternateHistory) {
             for (int i = 0; i < this.groupCount; i++) {
                 this.skipHistory(fromApplied, i);
             }
@@ -287,7 +324,7 @@ private:
                 return index;
             }
 
-            if (alternate) {
+            if (this.alternateHistory) {
                 this.skipHistory(fromApplied, index % this.groupCount);
             }
         }
@@ -300,8 +337,8 @@ private:
      */
     template<typename DrawValue>
     void skipHistory(DrawValue &fromApplied[], const int fromGroup) {
-        int index = this.positions[fromGroup];
-        if (index < 0 || this.historyPhase[fromGroup] != 2) {
+        int index = this.groups[fromGroup].position;
+        if (index < 0 || this.groups[fromGroup].phase != waveAuditLatest) {
             return;
         }
 
@@ -313,7 +350,7 @@ private:
             index = -1;
         }
 
-        this.positions[fromGroup] = index;
+        this.groups[fromGroup].position = index;
     }
 
     /**

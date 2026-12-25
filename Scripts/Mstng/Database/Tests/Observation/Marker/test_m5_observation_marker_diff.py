@@ -12,7 +12,7 @@ from Common.test_chart_view_cache import direct_view_reads
 from Common.test_elliot_panel import API
 from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
 from Observation.Marker.test_m5_observation_marker_rates import marker_layout_source, marker_renderer_source, position_syntax, rate_cache_fixture
-from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
+from Common.test_m5_observation_history_reader import marker_name_fixture, marker_symbol_fixture, DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
@@ -459,7 +459,7 @@ public class Fixture : MqlApi {
   Check(details.calls==3 && savedPanelCache.data.id==0,"missing marker skips detail query");
   return "PASS panel cache";
  }
-'''+rate_cache_fixture()+record_search_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
+'''+rate_cache_fixture()+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
         result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion()")
         self.assertIn("PASS deletion", result)
         self.assertIn("PASS positions", result)

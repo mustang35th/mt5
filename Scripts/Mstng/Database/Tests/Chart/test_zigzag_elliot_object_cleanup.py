@@ -46,8 +46,10 @@ public class Cleanup {
         lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
         connect = method(lifecycle, "connectElliotPanel")
         self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", connect)
+        self.assertIn("this.subscribeDeleteEvents();", connect)
+        apply = method(lifecycle, "applyDeleteEvents")
         for schedule in ("DrawLabelCheckSchedule", "DrawObjectAuditSchedule", "DrawObjectCheckSchedule"):
-            self.assertIn(schedule + "::setDeleteEvents(deleteEvents);", connect)
+            self.assertIn(schedule + "::setDeleteEvents(fromEnabled);", apply)
         self.assertIn("this.savedDisplays.noticeMarkerDeletion(fromObjectName);", controller)
         source = r'''
 using System;
@@ -130,9 +132,11 @@ public class Fixture {
         body = method(controller, "destroy").replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
         lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
         body = body.replace("this.releaseControllers();", method(lifecycle, "releaseControllers"))
-        body = body.replace("DrawLabelCheckSchedule::setDeleteEvents(false);", "deleteEvents=false;")
-        body = body.replace("DrawObjectAuditSchedule::setDeleteEvents(false);", "markerEvents=false;")
-        body = body.replace("DrawObjectCheckSchedule::setDeleteEvents(false);", "waveEvents=false;")
+        apply = method(lifecycle, "applyDeleteEvents")
+        for schedule, flag in (("DrawLabelCheckSchedule", "deleteEvents"), ("DrawObjectAuditSchedule", "markerEvents"),
+                               ("DrawObjectCheckSchedule", "waveEvents")):
+            apply = apply.replace(schedule + "::setDeleteEvents(fromEnabled);", flag + "=fromEnabled;")
+        subscribe = method(lifecycle, "subscribeDeleteEvents").replace("0, subscribed)", "0, ref subscribed)")
         body = body.replace("this.savedDisplays.release();", method(saved, "release"))
         for name in ("releaseAlertAndChart", "releaseStrengthAndAnalysis"):
             call = re.search(r"ZigZagElliotControllerFactory::" + name + r"\(([^)]+)\);", body)
@@ -143,6 +147,9 @@ public class Fixture {
             body = body.replace(call[0], release)
         body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body.replace("NULL", "null"))
         methods = "void destroy() {" + body + "}\n"
+        methods += "void applyDeleteEvents(bool fromEnabled) {" + apply + "}\n"
+        methods += "void subscribeDeleteEvents() {" + subscribe + "}\n"
+        methods += "void unsubscribeDeleteEvents() {" + method(lifecycle, "unsubscribeDeleteEvents") + "}\n"
         fields = "".join("string " + field + ";\n" for field in owners)
         setup = "".join(f'if((mask & {1 << i}) != 0){{this.{key}="{key}";expected.Add("{key}");}}\n'
                         for i, key in enumerate(owners))
@@ -161,9 +168,15 @@ public class Fixture {
  Cleanup savedObjectCleanup=new Cleanup();
  bool restoreDeleteEvents,deleteEvents,markerEvents,waveEvents;
  const int CHART_EVENT_OBJECT_DELETE=1;
- int restores;
+ int restores,requests;
+ bool timerMode,readOk,writeOk,alreadyEnabled;
+ bool ChartGetInteger(long chart,int key,int window,ref long value){
+  if(!timerMode || chart!=0 || key!=CHART_EVENT_OBJECT_DELETE || window!=0)throw new Exception("read subscription");
+  value=alreadyEnabled?1:0;return readOk;
+ }
  bool ChartSetInteger(long chart,int key,bool enabled){
-  if(chart!=0 || key!=CHART_EVENT_OBJECT_DELETE || enabled)throw new Exception("delete event flag");
+  if(chart!=0 || key!=CHART_EVENT_OBJECT_DELETE)throw new Exception("delete event flag");
+  if(enabled){requests++;return writeOk;}
   restores++;return true;
  }
  List<string> actual=new List<string>();
@@ -173,6 +186,15 @@ public class Fixture {
  void resetRuntimeState(int interval){analysisSchedule.reset(interval);}
 ''' + fields + methods + r'''
  public string Run(){
+  for(int mode=0;mode<5;mode++){
+   timerMode=mode!=0;readOk=mode!=1;writeOk=mode!=2;alreadyEnabled=mode==3;
+   requests=restores=0;subscribeDeleteEvents();
+   bool active=mode>=3;
+   if(deleteEvents!=active || markerEvents!=active || waveEvents!=active || requests!=(mode==2||mode==4?1:0))
+    throw new Exception("subscription "+mode);
+   unsubscribeDeleteEvents();unsubscribeDeleteEvents();
+   if(deleteEvents || markerEvents || waveEvents || restores!=(mode==4?1:0))throw new Exception("restore "+mode);
+  }
   for(int mask=0;mask<128;mask++){
    actual.Clear();
    var expected=new List<string>{"timer"};
@@ -280,6 +302,7 @@ public class Fixture : Api {
         names = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelObjectName.mqh").read_text(encoding="utf-8-sig")
         observations = (ROOT / "Include/Mstng/Draw/Observation/M5ObservationObjectName.mqh").read_text(encoding="utf-8-sig")
         self.assertIn('M5ObservationObjectName::PREFIX = "ZzeM5Obs-";', observations)
+        self.assertIn('M5ObservationObjectName::MARKER_PREFIX = "Marker-";', observations)
         def adapted(name, cleanup=cleanup):
             cleanup = cleanup.replace("ZigZagElliotCleanupTarget resolveTarget(", "int resolveTarget(")
             body = method(cleanup, name).replace("::", ".")
@@ -317,6 +340,7 @@ public class ElliotPanelObjectName:Api {
 }
 public class M5ObservationObjectName:Api {
  public const string PREFIX="ZzeM5Obs-";
+ const string MARKER_PREFIX="Marker-";
  static string StringSubstr(string value,int start){return value.Substring(start);}
  static bool digits(string fromText,int fromStart,int fromEnd){''' + adapted("digits", observations) + r'''}
  static bool indexed(string fromKey,string fromPrefix){''' + adapted("indexed", observations) + r'''}
@@ -409,6 +433,7 @@ public class ZigZagElliotObjectCleanup:Api {
 
   objects.Clear();
   string old="ZzeM5Obs-1815-",active="ZzeM5Obs-18150-";
+  Check(M5ObservationObjectName.matches(old+"Marker-0001",OBJ_LABEL),"legacy marker cleanup accepts digit suffix");
   objects[old+"Status"]=OBJ_LABEL;
   for(int i=0;i<294;i++)objects[old+"Marker-"+(1796945400+300*i)]=OBJ_LABEL;
   indicators.Add("ZigZagElliot(2)");

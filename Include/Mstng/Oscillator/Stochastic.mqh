@@ -12,6 +12,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Oscillator\OscillatorHistory.mqh>
 #include <Mstng\Oscillator\StochasticHandlePool.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 
@@ -186,10 +187,7 @@ public:
             return false;
         }
 
-        int bars = fromAvailableBars;
-        if (bars < 0) {
-            bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
-        }
+        int bars = OscillatorHistory::resolveBars(this.marketContext, fromAvailableBars);
 
         if (bars <= start) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d start=%d", bars, start));

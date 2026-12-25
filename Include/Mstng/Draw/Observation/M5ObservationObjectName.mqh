@@ -24,6 +24,30 @@ public:
     }
 
     /**
+     * 表示足によらず、記録したM5時刻から世代接頭辞を除く目印名を作る。
+     */
+    static string markerKey(const datetime fromTime) {
+        return MARKER_PREFIX + IntegerToString((long)fromTime);
+    }
+
+    /**
+     * 現在の世代で作成した目印名から保存時刻を取得する。表記が一致しなければ0を返す。
+     */
+    static datetime parseMarkerTime(const string fromPrefix, const string fromName) {
+        if (fromPrefix == "" || StringFind(fromName, fromPrefix + MARKER_PREFIX) != 0) {
+            return 0;
+        }
+
+        datetime recordTime = (datetime)StringToInteger(StringSubstr(fromName,
+            StringLen(fromPrefix) + StringLen(MARKER_PREFIX)));
+        if (recordTime <= 0 || fromName != fromPrefix + markerKey(recordTime)) {
+            return 0;
+        }
+
+        return recordTime;
+    }
+
+    /**
      * 数字の世代番号と、描画処理が実際に使用する名前・型の組合せを確認する。
      */
     static bool matches(const string fromName, const ENUM_OBJECT fromType) {
@@ -42,11 +66,8 @@ public:
             return false;
         }
 
-        if (StringFind(key, "Marker-") == 0) {
-            return digits(key, StringLen("Marker-"), StringLen(key));
-        }
-
-        return key == "Status" || key == "HoverTitle" || key == "HoverTime" || key == "HoverMessage"
+        return indexed(key, MARKER_PREFIX) || key == "Status" || key == "HoverTitle"
+            || key == "HoverTime" || key == "HoverMessage"
             || key == "HoverCapture" || key == "HoverHint" || key == "HoverStrengthTitle"
             || key == "HoverStrengthStatus" || key == "HoverStrengthSmall"
             || indexed(key, "HoverFrame") || indexed(key, "HoverStrengthHeader")
@@ -54,6 +75,9 @@ public:
     }
 
 private:
+    /** 保存時刻の前に付ける目印の識別子。 */
+    static const string MARKER_PREFIX;
+
     /**
      * 行・列番号を末尾に持つラベルを判別する。
      */
@@ -77,5 +101,6 @@ private:
 };
 
 const string M5ObservationObjectName::PREFIX = "ZzeM5Obs-";
+const string M5ObservationObjectName::MARKER_PREFIX = "Marker-";
 
 #endif // MSTNG_M5_OBSERVATION_OBJECT_NAME_MQH

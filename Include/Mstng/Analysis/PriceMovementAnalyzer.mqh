@@ -8,6 +8,7 @@
 #define MSTNG_ANALYSIS_PRICE_MOVEMENT_ANALYZER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\AverageTrueRange.mqh>
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 #include <Mstng\Util\RateUtil.mqh>
@@ -25,17 +26,18 @@ public:
      */
     static string getCalculationProfileText() {
         return "priceMovementVersion=PRICE_MOVEMENT_V1"
-            + "|priceMovementRecentBars=3|priceMovementAtrPeriod=14"
-            + "|priceMovementReferenceShift=4"
-            + "|priceMovementCalmUpperRatio=0.8|priceMovementActiveLowerRatio=1.2";
+            + "|priceMovementRecentBars=" + IntegerToString(getRecentBars())
+            + "|priceMovementAtrPeriod=" + IntegerToString(ZigZagElliotAnalysisProfile::getAtrPeriod())
+            + "|priceMovementReferenceShift=" + IntegerToString(getReferenceShift())
+            + "|priceMovementCalmUpperRatio=" + DoubleToString(getCalmUpperRatio(), 1)
+            + "|priceMovementActiveLowerRatio=" + DoubleToString(getActiveLowerRatio(), 1);
     }
 
     /**
      * 現在足と値動き判定用の確定足を一括取得する本数を返す。
      */
     static int getRequiredRateCount() {
-        // 現在足1本、直近の確定足3本、基準ATRの確定足1本。
-        return 5;
+        return getReferenceShift() + 1;
     }
 
     /**
@@ -90,28 +92,37 @@ public:
 
 private:
     /**
+     * 平均高安差を求める直近の確定足本数。
+     */
+    static int getRecentBars() { return 3; }
+
+    /**
+     * 直近の確定足より1本前を基準ATRの参照位置とする。
+     */
+    static int getReferenceShift() { return getRecentBars() + 1; }
+
+    /**
+     * この比率未満を低変動とする。
+     */
+    static double getCalmUpperRatio() { return 0.8; }
+
+    /**
+     * この比率以上を高変動とする。
+     */
+    static double getActiveLowerRatio() { return 1.2; }
+
+    /**
      * shift 1〜3の平均高安差とshift 4のATRを比較する。
      * @param fromFirst 確定足の先頭位置。現在足を含む系列は1、確定足だけの系列は0。
      */
     bool calculate(MarketContext &fromMarketContext, AverageTrueRangeHandlePool *fromHandlePool,
             PriceMovementInfo &fromResult, const double pipSize, const MqlRates &rates[], const int fromFirst) {
-        int referenceShift = getRequiredRateCount() - 1;
-        int recentBars = referenceShift - 1;
-        double totalRange = 0.0;
-        for (int i = fromFirst; i < fromFirst + recentBars; i++) {
-            if (!MathIsValidNumber(rates[i].high)
-                    || !MathIsValidNumber(rates[i].low)
-                    || rates[i].high == EMPTY_VALUE
-                    || rates[i].low == EMPTY_VALUE
-                    || rates[i].high < rates[i].low
-                    || rates[i].time <= rates[i + 1].time
-                    || rates[i + 1].time <= 0) {
-                return false;
-            }
-
-            totalRange += rates[i].high - rates[i].low;
+        double averageRange = 0.0;
+        if (!getAverageRange(rates, fromFirst, averageRange)) {
+            return false;
         }
 
+        int referenceShift = getReferenceShift();
         AverageTrueRange averageTrueRange(fromMarketContext, fromHandlePool);
         double referenceAtr = 0.0;
         if (!averageTrueRange.getAtrValue(
@@ -131,13 +142,12 @@ private:
         if (iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, 1)
                     != rates[fromFirst].time
                 || iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, referenceShift)
-                    != rates[fromFirst + recentBars].time) {
+                    != rates[fromFirst + getRecentBars()].time) {
             return false;
         }
 
-        double averageRange = totalRange / recentBars;
         double activityRatio = averageRange / referenceAtr;
-        if (!MathIsValidNumber(averageRange) || !MathIsValidNumber(activityRatio)) {
+        if (!MathIsValidNumber(activityRatio)) {
             return false;
         }
 
@@ -145,14 +155,58 @@ private:
         fromResult.referenceAtrPips = referenceAtr / pipSize;
         fromResult.activityRatio = activityRatio;
         fromResult.referenceBarTime = rates[fromFirst].time;
-        fromResult.level = PRICE_MOVEMENT_NORMAL;
-        if (activityRatio < 0.8) {
-            fromResult.level = PRICE_MOVEMENT_CALM;
-        } else if (activityRatio >= 1.2) {
-            fromResult.level = PRICE_MOVEMENT_ACTIVE;
+        fromResult.level = classify(activityRatio);
+        applySpread(fromMarketContext, averageRange, fromResult);
+        fromResult.isValid = true;
+
+        return true;
+    }
+
+    /**
+     * 高安値と時刻の順序を検証し、直近の確定足だけで平均高安差を求める。
+     */
+    static bool getAverageRange(const MqlRates &rates[], const int fromFirst, double &fromAverageRange) {
+        int recentBars = getRecentBars();
+        double totalRange = 0.0;
+        for (int i = fromFirst; i < fromFirst + recentBars; i++) {
+            if (!MathIsValidNumber(rates[i].high)
+                    || !MathIsValidNumber(rates[i].low)
+                    || rates[i].high == EMPTY_VALUE
+                    || rates[i].low == EMPTY_VALUE
+                    || rates[i].high < rates[i].low
+                    || rates[i].time <= rates[i + 1].time
+                    || rates[i + 1].time <= 0) {
+                return false;
+            }
+
+            totalRange += rates[i].high - rates[i].low;
         }
 
-        // スプレッドが取得できない場合も値幅とATRの比較は表示できる。
+        fromAverageRange = totalRange / recentBars;
+
+        return MathIsValidNumber(fromAverageRange);
+    }
+
+    /**
+     * 平均高安差と基準ATRの比率を分類する。
+     */
+    static PriceMovementLevel classify(const double fromRatio) {
+        if (fromRatio < getCalmUpperRatio()) {
+            return PRICE_MOVEMENT_CALM;
+        }
+
+        if (fromRatio >= getActiveLowerRatio()) {
+            return PRICE_MOVEMENT_ACTIVE;
+        }
+
+        return PRICE_MOVEMENT_NORMAL;
+    }
+
+    /**
+     * 有効な気配値がある場合だけスプレッド倍率を追加する。
+     */
+    static void applySpread(const MarketContext &fromMarketContext, const double fromAverageRange,
+            PriceMovementInfo &fromResult) {
         MqlTick quote;
         if (SymbolInfoTick(fromMarketContext.symbolName, quote)
                 && MathIsValidNumber(quote.ask)
@@ -161,16 +215,12 @@ private:
                 && quote.bid != EMPTY_VALUE
                 && quote.bid > 0.0
                 && quote.ask > quote.bid) {
-            double rangeSpreadRatio = averageRange / (quote.ask - quote.bid);
+            double rangeSpreadRatio = fromAverageRange / (quote.ask - quote.bid);
             if (MathIsValidNumber(rangeSpreadRatio)) {
                 fromResult.rangeSpreadRatio = rangeSpreadRatio;
                 fromResult.isSpreadValid = true;
             }
         }
-
-        fromResult.isValid = true;
-
-        return true;
     }
 };
 

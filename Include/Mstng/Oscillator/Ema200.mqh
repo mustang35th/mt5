@@ -15,6 +15,7 @@
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\Ema200HandlePool.mqh>
+#include <Mstng\Oscillator\OscillatorHistory.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 
@@ -1017,10 +1018,7 @@ private:
             return false;
         }
 
-        int bars = fromAvailableBars;
-        if (bars < 0) {
-            bars = Bars(this.handleMarketContext.symbolName, this.handleMarketContext.timeFrame);
-        }
+        int bars = OscillatorHistory::resolveBars(this.handleMarketContext, fromAvailableBars);
 
         if (bars <= maxShift) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d maxShift=%d", bars, maxShift));
@@ -1095,10 +1093,7 @@ private:
             return false;
         }
 
-        int bars = fromAvailableBars;
-        if (bars < 0) {
-            bars = Bars(fromMarketContext.symbolName, fromMarketContext.timeFrame);
-        }
+        int bars = OscillatorHistory::resolveBars(fromMarketContext, fromAvailableBars);
 
         if (bars <= fromShiftValue) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d shift=%d", bars, fromShiftValue));

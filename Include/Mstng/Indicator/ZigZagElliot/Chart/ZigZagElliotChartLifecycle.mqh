@@ -132,15 +132,7 @@ protected:
         this.chartController.setElliotPanel(this.elliotPanel);
         this.elliotPanel.setSavedAutoReturnSeconds(this.config.savedPanelAutoReturnSeconds);
         this.elliotPanel.setDistributedChecks(this.timerMode);
-        long subscribed = 0;
-        if (this.timerMode && ChartGetInteger(0, CHART_EVENT_OBJECT_DELETE, 0, subscribed) && subscribed == 0) {
-            this.restoreDeleteEvents = ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, true);
-        }
-
-        bool deleteEvents = this.timerMode && (subscribed != 0 || this.restoreDeleteEvents);
-        DrawLabelCheckSchedule::setDeleteEvents(deleteEvents);
-        DrawObjectAuditSchedule::setDeleteEvents(deleteEvents);
-        DrawObjectCheckSchedule::setDeleteEvents(deleteEvents);
+        this.subscribeDeleteEvents();
         this.savedDisplays.connectPanel(this.elliotPanel);
     }
 
@@ -174,14 +166,7 @@ protected:
      * タイマー停止後、保存表示から先に解放して参照先の寿命を守る。
      */
     void releaseControllers() {
-        DrawLabelCheckSchedule::setDeleteEvents(false);
-        DrawObjectAuditSchedule::setDeleteEvents(false);
-        DrawObjectCheckSchedule::setDeleteEvents(false);
-        if (this.restoreDeleteEvents) {
-            ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, false);
-            this.restoreDeleteEvents = false;
-        }
-
+        this.unsubscribeDeleteEvents();
         this.rankDeltaBand.destroy();
         this.savedDisplays.release();
         ZigZagElliotControllerFactory::releaseAlertAndChart(this.alertController, this.chartController, this.elliotPanel);
@@ -191,6 +176,38 @@ protected:
 private:
     /** 自分で削除通知を有効にしたチャートだけ終了時に戻す。 */
     bool restoreDeleteEvents;
+
+    /**
+     * 通常チャートで削除通知を購読する。既に有効な設定は借用する。
+     */
+    void subscribeDeleteEvents() {
+        long subscribed = 0;
+        if (this.timerMode && ChartGetInteger(0, CHART_EVENT_OBJECT_DELETE, 0, subscribed) && subscribed == 0) {
+            this.restoreDeleteEvents = ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, true);
+        }
+
+        this.applyDeleteEvents(this.timerMode && (subscribed != 0 || this.restoreDeleteEvents));
+    }
+
+    /**
+     * 巡回処理を通常周期へ戻し、自分で有効にした通知だけを解除する。
+     */
+    void unsubscribeDeleteEvents() {
+        this.applyDeleteEvents(false);
+        if (this.restoreDeleteEvents) {
+            ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, false);
+            this.restoreDeleteEvents = false;
+        }
+    }
+
+    /**
+     * ラベル・保存マーカー・波動の巡回処理へ同じ購読状態を渡す。
+     */
+    void applyDeleteEvents(const bool fromEnabled) {
+        DrawLabelCheckSchedule::setDeleteEvents(fromEnabled);
+        DrawObjectAuditSchedule::setDeleteEvents(fromEnabled);
+        DrawObjectCheckSchedule::setDeleteEvents(fromEnabled);
+    }
 
     /**
      * 履歴や表示の初期化前に設定を確認し、呼び出し元のメソッド名で記録する。

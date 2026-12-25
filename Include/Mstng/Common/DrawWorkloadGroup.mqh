@@ -71,20 +71,78 @@ public:
             return workloadAxisFind;
         }
 
-        if (fromOwner == syncWave || fromOwner == syncOther) {
-            if (StringFind(fromName, "ZigZagLine-") >= 0) {
-                return workloadZigZagFind;
-            }
-
-            if (fromOwner == syncWave || StringFind(fromName, "WaveObject-") >= 0) {
-                return workloadWaveFind;
-            }
-        }
-
-        if (fromOwner != syncOther) {
+        if (fromOwner != syncWave && fromOwner != syncOther) {
             return -1;
         }
 
+        // 波動以外の処理から照合される線も先に識別する。
+        if (StringFind(fromName, "ZigZagLine-") >= 0) {
+            return workloadZigZagFind;
+        }
+
+        if (fromOwner == syncWave || StringFind(fromName, "WaveObject-") >= 0) {
+            return workloadWaveFind;
+        }
+
+        return auxiliaryGroup(fromName);
+    }
+
+    /**
+     * 検索対象と併せて記録できる確認目的か判定する。
+     */
+    static bool isFindPurpose(const ENUM_DRAW_WORKLOAD_GROUP fromPurpose) {
+        return fromPurpose == workloadAuditFind || fromPurpose == workloadRepairFind;
+    }
+
+    /**
+     * 集計区分に対応する既存のログ項目名を返す。
+     */
+    static string logName(const int fromGroup) {
+        switch (fromGroup) {
+            // 同期検索の総数と目的別の内訳。目的別の値は対象別にも含まれる。
+            case workloadAllFind: return "allFind";
+            case workloadAuditFind: return "auditFind";
+            case workloadRepairFind: return "repairFind";
+            // パネルと統計表。
+            case workloadPanelBack: return "panelBack";
+            case workloadPanelRow: return "panelRow";
+            case workloadPanelOther: return "panelOther";
+            case workloadPanelStats: return "panelStats";
+            case workloadPanelButton: return "panelButton";
+            case workloadPanelHeader: return "panelHeader";
+            case workloadPanelLabel: return "panelLabel";
+            // 波動・マーカー・補助表示。
+            case workloadMarkerFind: return "markerFind";
+            case workloadWaveFind: return "waveFind";
+            case workloadZigZagFind: return "zigZagFind";
+            case workloadAxisFind: return "axisFind";
+            case workloadRound: return "round";
+            case workloadTimerLabel: return "timerLabel";
+            case workloadDay: return "day";
+            case workloadInfo: return "info";
+            case workloadOther: return "other";
+            case workloadAlertMarker: return "alertMarker";
+            case workloadEntryLine: return "entryLine";
+            case workloadTooltip: return "tooltip";
+            // 補正・分析・更新処理。
+            case workloadCorrectionSql: return "correctionSql";
+            case workloadCorrectionApply: return "correctionApply";
+            case workloadWaveAnalysis: return "waveAnalysis";
+            case workloadInitialDraw: return "initialDraw";
+            case workloadWaveDraw: return "waveDraw";
+            case workloadStrengthUpdate: return "strengthUpdate";
+            case workloadObservationUpdate: return "observationUpdate";
+            case workloadIdleReuse: return "idleReuse";
+        }
+
+        return "";
+    }
+
+private:
+    /**
+     * 補助表示とアラートをオブジェクト名から判別する。
+     */
+    static int auxiliaryGroup(const string fromName) {
         if (StringFind(fromName, "ZigZagElliotRound") >= 0) {
             return workloadRound;
         }
@@ -104,47 +162,6 @@ public:
         return alertGroup(fromName);
     }
 
-    /**
-     * 集計区分に対応する既存のログ項目名を返す。
-     */
-    static string logName(const int fromGroup) {
-        switch (fromGroup) {
-            case workloadIdleReuse: return "idleReuse";
-            case workloadMarkerFind: return "markerFind";
-            case workloadWaveFind: return "waveFind";
-            case workloadZigZagFind: return "zigZagFind";
-            case workloadAxisFind: return "axisFind";
-            case workloadAuditFind: return "auditFind";
-            case workloadRepairFind: return "repairFind";
-            case workloadAllFind: return "allFind";
-            case workloadWaveAnalysis: return "waveAnalysis";
-            case workloadInitialDraw: return "initialDraw";
-            case workloadWaveDraw: return "waveDraw";
-            case workloadStrengthUpdate: return "strengthUpdate";
-            case workloadObservationUpdate: return "observationUpdate";
-            case workloadPanelBack: return "panelBack";
-            case workloadPanelRow: return "panelRow";
-            case workloadPanelOther: return "panelOther";
-            case workloadPanelStats: return "panelStats";
-            case workloadRound: return "round";
-            case workloadTimerLabel: return "timerLabel";
-            case workloadDay: return "day";
-            case workloadInfo: return "info";
-            case workloadOther: return "other";
-            case workloadPanelButton: return "panelButton";
-            case workloadPanelHeader: return "panelHeader";
-            case workloadPanelLabel: return "panelLabel";
-            case workloadAlertMarker: return "alertMarker";
-            case workloadEntryLine: return "entryLine";
-            case workloadTooltip: return "tooltip";
-            case workloadCorrectionSql: return "correctionSql";
-            case workloadCorrectionApply: return "correctionApply";
-        }
-
-        return "";
-    }
-
-private:
     /**
      * 波動パネルの名前を行・背景・見出し・ボタン・文字の順で分類する。
      */

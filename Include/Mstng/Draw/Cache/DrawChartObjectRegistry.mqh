@@ -237,11 +237,7 @@ public:
 
             if (keep) {
                 if (count != i) {
-                    this.names[count] = this.names[i];
-                    this.used[count] = this.used[i];
-                    if (this.cacheProperties) {
-                        this.properties[count] = this.properties[i];
-                    }
+                    this.moveObjectSlot(i, count);
                 }
 
                 count++;
@@ -440,6 +436,17 @@ private:
     }
 
     /**
+     * 残す要素の作成順を保ち、名前・使用状態・属性を同じ位置へ詰め直す。
+     */
+    void moveObjectSlot(const int fromSource, const int fromTarget) {
+        this.names[fromTarget] = this.names[fromSource];
+        this.used[fromTarget] = this.used[fromSource];
+        if (this.cacheProperties) {
+            this.properties[fromTarget] = this.properties[fromSource];
+        }
+    }
+
+    /**
      * 詰め直した件数に合わせて巡回位置と管理配列を更新し、古い名前索引を破棄する。
      */
     void finishCompaction(const int fromCount, const int fromNextAuditIndex) {
@@ -485,6 +492,21 @@ private:
         }
 
         int count = ArraySize(this.names);
+        if (!this.appendObjectSlot(count)) {
+            return -1;
+        }
+
+        this.names[count] = fromName;
+        this.nameIndex.insert(this.names, count, insertPosition);
+
+        return count;
+    }
+
+    /**
+     * 管理配列を1件分拡張する。途中で確保に失敗した場合は拡張済みの配列だけを戻す。
+     */
+    bool appendObjectSlot(const int fromCount) {
+        int nextCount = fromCount + 1;
 
         // 前面化では多数の要素を一度に追加するため、管理配列の領域を64件単位で確保する。
         int reserve = 0;
@@ -492,31 +514,28 @@ private:
             reserve = 63;
         }
 
-        if (ArrayResize(this.names, count + 1, reserve) != count + 1) {
-            return -1;
+        if (ArrayResize(this.names, nextCount, reserve) != nextCount) {
+            return false;
         }
 
-        if (ArrayResize(this.used, count + 1, reserve) != count + 1) {
-            ArrayResize(this.names, count);
+        if (ArrayResize(this.used, nextCount, reserve) != nextCount) {
+            ArrayResize(this.names, fromCount);
 
-            return -1;
+            return false;
         }
 
         if (this.cacheProperties) {
-            if (ArrayResize(this.properties, count + 1, reserve) != count + 1) {
-                ArrayResize(this.names, count);
-                ArrayResize(this.used, count);
+            if (ArrayResize(this.properties, nextCount, reserve) != nextCount) {
+                ArrayResize(this.names, fromCount);
+                ArrayResize(this.used, fromCount);
 
-                return -1;
+                return false;
             }
 
-            this.properties[count].reset();
+            this.properties[fromCount].reset();
         }
 
-        this.names[count] = fromName;
-        this.nameIndex.insert(this.names, count, insertPosition);
-
-        return count;
+        return true;
     }
 
     /**

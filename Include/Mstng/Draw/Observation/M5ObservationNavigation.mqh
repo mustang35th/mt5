@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
 
@@ -58,17 +59,14 @@ public:
         datetime previousTime = 0;
         datetime nextTime = 0;
         if (fromResult.canPrevious) {
-            previousTime = fromRecords[fromResult.previousIndex].barTime;
+            previousTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[fromResult.previousIndex].barTime);
         }
         if (fromResult.canNext) {
-            nextTime = fromRecords[fromResult.nextIndex].barTime;
+            nextTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[fromResult.nextIndex].barTime);
         }
 
-        datetime comparisonTime = fromTime;
+        datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
         if (fromPeriod == PERIOD_H1) {
-            comparisonTime = comparisonTime / 3600 * 3600;
-            previousTime = previousTime / 3600 * 3600;
-            nextTime = nextTime / 3600 * 3600;
             fromResult.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
             string hourlyGap = gapText(comparisonTime, previousTime, nextTime);
             if (hourlyGap != "") {
@@ -105,14 +103,13 @@ public:
 
         int count = fromMarkers.getCount();
         bool hourly = fromPeriod == PERIOD_H1;
-        datetime comparisonTime = fromTime;
+        datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
         if (hourly) {
             if (!fromHours.prepare(fromRecords)) {
                 return;
             }
 
             count = fromHours.getCount();
-            comparisonTime = fromTime / 3600 * 3600;
         }
 
         datetime previousTime = 0;
@@ -135,11 +132,7 @@ public:
                 continue;
             }
 
-            datetime recordTime = fromRecords[recordIndex].barTime;
-            if (hourly) {
-                recordTime = recordTime / 3600 * 3600;
-            }
-
+            datetime recordTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[recordIndex].barTime);
             if (recordTime < comparisonTime) {
                 if (fromPreviousIndex < 0 || recordTime > previousTime) {
                     fromPreviousIndex = recordIndex;

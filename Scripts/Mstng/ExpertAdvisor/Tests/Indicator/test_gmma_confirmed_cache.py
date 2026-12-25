@@ -32,9 +32,14 @@ class ConfirmedGmmaCacheTests(unittest.TestCase):
                                 'ema30Buffer, ema60Buffer, ref fromTrendCount, ref fromCrossCount)')
             return 'public ' + signature + '{\n' + body + '\n}\n'
 
+        history = (ROOT / 'Include/Mstng/Oscillator/OscillatorHistory.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
 using System;
 public enum ENUM_GMMA_TREND {GMMA_TREND_NON=0,GMMA_TREND_BUY=1,GMMA_TREND_SELL=2}
+public class OscillatorHistory : Api {
+ public static int resolveBars(MarketContext fromMarketContext,int fromAvailableBars){
+''' + method(history, 'resolveBars') + r'''}
+}
 public class Api {
  public const int PERIOD_M5=5,PERIOD_M1=1;public const double EMPTY_VALUE=double.MaxValue;
  public const string __FUNCTION__="test";
@@ -121,6 +126,8 @@ public class Fixture : Api {
  public static string Run(){
   ShortRuns();var pool=new GmmaHandlePool();var cached=new Gmma{gmmaHandlePool=pool};var plain=new Gmma();
   int tr=0,cr=0;double ema30=0,ema60=0;
+  Check(!plain.getAnalysisValues(plain.marketContext,ref tr,ref cr,ref ema30,ref ema60,-1,0)
+    && barReads==0 && volume==0,"shared zero bars must not query or copy");
   Check(plain.getAnalysisValues(plain.marketContext,ref tr,ref cr,ref ema30,ref ema60,-1,20)
     && barReads==0 && volume==40,"shared history limits both buffers");
   string baseline=ReadFull(plain);volume=0;Check(Read(cached)==baseline && barReads==1 && volume==64,"initial short run uses 32 values per EMA");volume=0;

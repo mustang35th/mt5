@@ -13,6 +13,8 @@
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
+#include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
@@ -159,7 +161,8 @@ private:
             const datetime fromSelectedTime) {
         return fromRecord.barTime == fromSelectedTime
             || (fromPeriod == PERIOD_H1 && fromSelectedTime > 0
-                && fromSelectedTime / 3600 == fromRecord.barTime / 3600);
+                && M5ObservationMarkerTarget::targetTime(fromPeriod, fromSelectedTime)
+                    == M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecord.barTime));
     }
 
     /**
@@ -195,7 +198,7 @@ private:
         color markerColor = this.getMarkerColor(fromRecord, fromPeriod, fromSelected);
 
         ulong phaseStarted = GetMicrosecondCount();
-        bool labeled = this.drawLabel("Marker-" + IntegerToString((long)fromRecord.barTime), text,
+        bool labeled = this.drawLabel(M5ObservationObjectName::markerKey(fromRecord.barTime), text,
             fromX, fromY, 9, markerColor, "\n", 10, ANCHOR_CENTER);
         M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         if (!labeled) {

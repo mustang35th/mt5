@@ -69,6 +69,7 @@ public class ProviderFixture {
         body = extracted_methods(source, ('update', 'reset', 'resolveApplyStart', 'needsFullRefresh',
                                           'prepareStrength', 'ensureProvider',
                                           'refreshHistory', 'handleRefreshFailure', 'applyHistory'))
+        body = body.replace('M5ObservationStrengthMapper.applyStrengthPoint(', 'applyStrengthPoint(')
         body = body.replace('long fromApplyStart)', 'ref long fromApplyStart)')
         body = body.replace('fromForce, strength, applyStart)', 'fromForce, strength, ref applyStart)')
         body = body.replace('M5ObservationHistoryStrength strength;',

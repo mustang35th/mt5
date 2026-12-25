@@ -289,8 +289,15 @@ public class Fixture : MqlApi {
                           'DeleteCalls++;if(name==FailDeleteName)return false;bool removed=')
         api = api.replace('public class MqlApi {',
                           'public class MqlApi { public static int Comparisons;public static Type FailArrayType;public static string FailDeleteName="";')
+        registry_source = registry_fixture().replace(
+            'int old=values.Length;Array.Resize(ref values,length);',
+            'if(FailArrayType==typeof(DrawChartObjectProperties)){FailArrayType=null;return -1;}'
+            'int old=values.Length;Array.Resize(ref values,length);')
+        registry_source = registry_source.replace('public static ulong registryTick=1000;',
+            'public static ulong registryTick=1000; public bool Aligned(int count){'
+            'return names.Length==count && used.Length==count && properties.Length==count;}')
         source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
-                  + api + registry_fixture() + r'''
+                  + api + registry_source + r'''
 public class Fixture : MqlApi {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
@@ -330,9 +337,10 @@ public class Fixture : MqlApi {
   Check(registry.findName(names[0])==0,"index rebuild recovery");
   FailArrayType=typeof(int);Check(registry.ensure("New",OBJ_LABEL),"index insert failure still draws");
   Check(registry.findName("New")==1,"new name included after recovery");
-  foreach(Type type in new[]{typeof(string),typeof(bool)}){
-   FailArrayType=type;Check(!registry.ensure("Allocation",OBJ_LABEL),"primary allocation failure");
-   Check(registry.findName("Allocation")==-1 && registry.findName("New")==1,"allocation rollback preserves index");
+  foreach(Type type in new[]{typeof(string),typeof(bool),typeof(DrawChartObjectProperties)}){
+   FailArrayType=type;Check(!registry.ensure("Allocation",OBJ_LABEL) && FailArrayType==null,"primary allocation failure "+type);
+   Check(registry.Aligned(2) && registry.findName("Allocation")==-1 && registry.findName("New")==1,
+         "allocation rollback preserves all arrays and index");
   }
   Check(registry.ensure("Allocation",OBJ_LABEL),"primary allocation retry");
   FailName="Failed";Check(!registry.ensure("Failed",OBJ_LABEL),"creation fails");FailName="";

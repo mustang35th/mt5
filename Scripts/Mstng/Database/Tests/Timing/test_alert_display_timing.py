@@ -24,11 +24,25 @@ public class Groups {
  const int syncPanel=1,syncStatistics=2,syncOther=3,syncWave=4,syncAxis=5,syncMarkers=6;
  static int StringFind(string text,string part){return text.IndexOf(part,StringComparison.Ordinal);}
 ''' + ''.join('const int '+key+'='+str(i)+';' for i,key in enumerate(keys))
-        for name in ('findGroup', 'panelGroup', 'alertGroup'):
+        for name in ('findGroup', 'panelGroup', 'auxiliaryGroup', 'alertGroup'):
             args = 'int fromOwner,string fromName' if name == 'findGroup' else 'string fromName'
             program += 'static int '+name+'('+args+'){'+method(group,name)+'}'
+        workload = STATS.with_name('DrawWorkload.mqh').read_text(encoding='utf-8-sig')
+        record = method(workload, 'recordFind').replace('DrawWorkloadGroup::', '').replace('(ENUM_DRAW_WORKLOAD_GROUP)', '')
+        program += 'static bool isFindPurpose(int fromPurpose){'+method(group,'isFindPurpose')+'}'
+        program += 'static void recordFind(int fromOwner,string fromName,ulong fromElapsed,int fromPurpose){'+record+'}'
         program += 'static string logName(int fromGroup){'+method(group,'logName')+'}'+r'''
+ static bool active=true;
+ static ulong[] times=new ulong[''' + str(len(keys)) + r'''];
+ static void recordOperation(int group,ulong elapsed){times[group]+=elapsed;}
  public static string Run(){
+  recordFind(syncWave,"ZigZagLine-1",10,workloadAuditFind);
+  recordFind(syncMarkers,"Saved-1",20,workloadRepairFind);
+  recordFind(syncOther,"WaveObject-1",4,workloadMarkerFind);
+  active=false;recordFind(syncMarkers,"Saved-1",10,workloadAuditFind);
+  if(times[workloadAllFind]!=34 || times[workloadAuditFind]!=10 || times[workloadRepairFind]!=20
+    || times[workloadZigZagFind]!=10 || times[workloadMarkerFind]!=20 || times[workloadWaveFind]!=4)
+    throw new Exception("target and purpose are breakdowns of the same search");
   if(logName(findGroup(syncPanel,"ZzePanel-1-Row0Background"))!="panelRow"
    || logName(findGroup(syncPanel,"ZzePanel-1-Close"))!="panelButton"
    || logName(findGroup(syncStatistics,"ZzePanel-1-Close"))!="panelStats"
@@ -107,13 +121,13 @@ using System;
 public class Fixture {
  static class DrawWorkload {
   public static ulong waits,audit,repair;
-  public static void recordOperation(int purpose,ulong us){
+  public static void recordFind(int group,string name,ulong us,int purpose){
+   waits+=us;
    if(purpose==workloadAuditFind)audit+=us;
    if(purpose==workloadRepairFind)repair+=us;
   }
   public static void reset(bool active){waits=0;}
   public static void recordOutside(){}
-  public static void recordFind(int group,string name,ulong us){waits+=us;}
  }
  static bool enabled;static ulong now=10;
  static DrawSyncBudget budget=new DrawSyncBudget();

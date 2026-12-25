@@ -33,7 +33,12 @@ def with_check_schedule(source):
         "static DrawObjectDeletionNotice deletions=new DrawObjectDeletionNotice();")
     body = body.replace("static ulong slotMillis(", "public static ulong slotMillis(")
     body = body.replace(" : MqlApi", " : Api").replace("DrawObjectCheckBudget budget;", "DrawObjectCheckBudget budget=new DrawObjectCheckBudget();")
-    body = re.sub(r"int (positions|historyPhase)\[(\d+)\];", r"int[] \1=new int[\2];", body)
+    phases = re.search(r"enum DrawObjectHistoryPhase \{[^}]+\}", schedule)[0]
+    group = re.search(r"struct DrawObjectCheckGroup \{[^}]+\}", schedule)[0]
+    group = re.sub(r"^    (?=int position;|DrawObjectHistoryPhase phase;)", "    public ", group, flags=re.M)
+    body = re.sub(r"DrawObjectCheckGroup groups\[(\d+)\];", r"DrawObjectCheckGroup[] groups=new DrawObjectCheckGroup[\1];", body)
+    body = re.sub(r"\bwaveAudit\w+", r"DrawObjectHistoryPhase.\g<0>", body)
+    body += "\npublic " + phases + "\npublic " + group + "\n"
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
     return source + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
@@ -307,10 +312,10 @@ class WaveObjectCacheTests(unittest.TestCase):
   foreach(bool enabled in new[]{false,true}){
    DrawObjectCheckSchedule.setDeleteEvents(enabled);
    var cache=new Cache();now=0;Series(cache);
-   for(int i=0;i<24;i++){
+   for(int i=0;i<36;i++){
     now+=10000;Check(!Probe(cache),"no missing labels");
-    if(enabled && i>=12)Check(finds==1 && probes[0]==Name("L"+i),"latest stays in every group");
-    else Check(finds==3,"first pass or no subscription");
+    if(enabled && i>=12 && i<24)Check(finds==1 && probes[0]==Name("L"+i),"latest stays in every group");
+    else Check(finds==3,"first and third pass or no subscription");
    }
    cache.clear();
   }

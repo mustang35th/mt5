@@ -33,6 +33,16 @@ def canonical(m5=False):
 
     def value(expression):
         expression = re.sub(r"^\(int\)", "", expression.strip())
+        expression = expression.removeprefix("ZigZagElliotAnalysisProfile::")
+        increment = re.fullmatch(r"(\w+\(\)) \+ 1", expression)
+        if increment:
+            return value(increment[1]) + 1
+        integer = re.fullmatch(r"IntegerToString\((.+)\)", expression)
+        if integer:
+            return str(value(integer[1]))
+        decimal = re.fullmatch(r"DoubleToString\((.+), (\d+)\)", expression)
+        if decimal:
+            return f"{value(decimal[1]):.{int(decimal[2])}f}"
         if expression in overrides:
             return overrides[expression]
         if expression in enums:
@@ -76,12 +86,20 @@ def canonical(m5=False):
         output += "|CAPTURE_PHASE=BAR_OPEN_FIRST_SUCCESS"
         output += "|SPREAD_QUOTE_RULE=SINGLE_MQL_TICK_AT_ANALYSIS_START"
         movement = read("Analysis/PriceMovementAnalyzer.mqh")
-        movement = movement.split("static string getCalculationProfileText()", 1)[1].split(";", 1)[0]
-        output += "|" + "".join(json.loads(value) for value in re.findall(r'"[^"\n]*"', movement))
+        source += "\n" + movement
+        profile = movement.split("static string getCalculationProfileText()", 1)[1].split(";", 1)[0]
+        expression = profile.split("return ", 1)[1]
+        output += "|" + "".join(value(item) for item in expression.split("+"))
     return output
 
 
 class ObservationProfileContractTest(unittest.TestCase):
+    def test_m5_golden_canonical_hash(self):
+        text = canonical(True)
+        self.assertEqual(len(text), 2139)
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
+                         "600c0ea39bf38f420a90777886d7ee2062c5b798df433a4d74047a648cce820c")
+
     def test_h1_golden_canonical_hash(self):
         self.assertEqual(hashlib.sha256(canonical().encode()).hexdigest(),
                          "6f5d6ac0601aecd4b53f58a000a9c37f1c08cda1f9af6479ebbaac488186a226")

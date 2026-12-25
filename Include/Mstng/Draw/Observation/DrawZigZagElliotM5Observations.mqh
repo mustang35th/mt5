@@ -15,6 +15,7 @@
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerLayout.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerRenderer.mqh>
+#include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelPresenter.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
@@ -200,14 +201,12 @@ public:
      */
     bool onObjectClick(const string fromObjectName, const M5ObservationHistoryRecord &fromRecords[],
             const string fromStatus, const int fromDigits) {
-        if (!this.presenter.hasPanel() || this.prefix == ""
-                || StringFind(fromObjectName, this.prefix + "Marker-") != 0) {
+        if (!this.presenter.hasPanel()) {
             return false;
         }
 
-        datetime recordTime = (datetime)StringToInteger(StringSubstr(fromObjectName,
-            StringLen(this.prefix + "Marker-")));
-        if (recordTime <= 0 || fromObjectName != this.markerName(recordTime)) {
+        datetime recordTime = M5ObservationObjectName::parseMarkerTime(this.prefix, fromObjectName);
+        if (recordTime <= 0) {
             return false;
         }
 
@@ -363,13 +362,6 @@ private:
      */
     int findNearestMarker(const int fromX, const int fromY) {
         return this.markerHits.findNearestMarker(fromX, fromY);
-    }
-
-    /**
-     * 目印の名前を保存時刻から生成する。
-     */
-    string markerName(const datetime fromTime) {
-        return this.prefix + "Marker-" + IntegerToString((long)fromTime);
     }
 
     /**

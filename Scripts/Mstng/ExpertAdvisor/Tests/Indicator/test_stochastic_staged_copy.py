@@ -20,6 +20,7 @@ class StochasticStagedCopyTests(unittest.TestCase):
         body = body.replace('copyBars, signalBuffer)', 'copyBars, ref signalBuffer)')
         body = body.replace('__FUNCTION__', '"test"')
         direction = syntax(method(stochastic, 'isPlus')).replace('__FUNCTION__', '"test"')
+        history = (ROOT / 'Include/Mstng/Oscillator/OscillatorHistory.mqh').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
 public class MarketContext {public string symbolName="USDJPY",timeFrameLabel="M1";public int timeFrame=1;}
@@ -28,6 +29,10 @@ public class StringUtil {public static string addSign(int count){return count.To
 public class ZigZagElliotAnalysisProfile {
  public static int getStochasticLookback(){return 100;}
  public static bool isStochasticBuyDirection(double main,double signal){return main>=signal;}
+}
+public class OscillatorHistory : Api {
+ public static int resolveBars(MarketContext fromMarketContext,int fromAvailableBars){
+''' + method(history, 'resolveBars') + r'''}
 }
 public class Api {
  public static double[] main,signal;public static int calls,volume,failCall,partialCall,mutateCall;
@@ -76,6 +81,8 @@ public class Fixture : Api {
    Check(stochastic.main0==main[start] && stochastic.signal0==signal[start],"current values preserved");
   }
   Reset(130,130);barReads=0;int sharedCount=0;
+  Check(!new Stochastic().getCrossCount(new MarketContext(),0,ref sharedCount,0)
+    && barReads==0 && calls==0,"shared zero bars must not query or copy");
   Check(new Stochastic().getCrossCount(new MarketContext(),0,ref sharedCount,20) && sharedCount==20 && barReads==0,"shared count bounds the search");
   Check(Read(new Stochastic())==100 && barReads==1,"standalone reads its own history");
   var random=new Random(1234);

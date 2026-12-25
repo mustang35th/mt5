@@ -186,6 +186,14 @@ def observation_limit_fixture():
     return "\n".join(re.findall(r"^const int M5_OBSERVATION_\w+ = [^;]+;", source, re.M)) + "\n"
 
 
+def marker_name_fixture(click=False):
+    source = DRAWER.with_name("M5ObservationObjectName.mqh").read_text(encoding="utf-8-sig")
+    prefix = re.search(r'const string M5ObservationObjectName::(MARKER_PREFIX = "[^"]+";)', source)
+    methods = ("markerKey", "parseMarkerTime") if click else ("markerKey",)
+    return ("public static class M5ObservationObjectName {const string " + prefix[1]
+            + extracted_methods(source, methods) + "}\n")
+
+
 def marker_symbol_fixture():
     source = DRAWER.with_name("M5ObservationMarkerSymbol.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r'const string M5ObservationMarkerSymbol::(\w+ = "[^"]+";)', source)
@@ -258,6 +266,8 @@ def marker_hit_fixture():
 
 def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
+    target = DRAWER.with_name("M5ObservationMarkerTarget.mqh").read_text(encoding="utf-8-sig")
+    target_time = extracted_methods(target, ("targetTime",)).replace("ENUM_TIMEFRAMES", "int")
     methods = extracted_methods(source, ("findAdjacent", "gapText", "preparePanel")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("int fromPreviousIndex", "ref int fromPreviousIndex").replace("int fromNextIndex", "ref int fromNextIndex")
     filters = (DRAWER.parents[1] / "Panel/ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
@@ -266,6 +276,7 @@ def navigation_fixture():
     return ('public class M5ObservationNavigationResult {public int previousIndex,nextIndex;'
             'public bool canPrevious,canNext; public string hint;}\n'
             'public class M5ObservationNavigation {\n'
+            'class M5ObservationMarkerTarget {' + target_time + '}\n'
             'class ElliotPanelCorrectionFilter {' + extracted_methods(filters, ("matches",)) + '}\n'
             'const int PERIOD_H1=16385;\n'
             'static int ArraySize<T>(T[] values){return values.Length;}\n'
@@ -541,7 +552,8 @@ def registry_fixture(base="MqlApi"):
         kind = "int" if kind.startswith("ENUM_") else kind
         state += f"copy.{name}=({kind}[]){name}.Clone();"
     state += "return copy;}\n}\n"
-    body = body.replace("this.properties[count] = this.properties[i];", "this.properties[count] = this.properties[i].Copy();")
+    body = body.replace("this.properties[fromTarget] = this.properties[fromSource];",
+                        "this.properties[fromTarget] = this.properties[fromSource].Copy();")
     helpers = """
     public static ulong registryTick=1000;
     public static ulong registryMicros;
@@ -1582,6 +1594,8 @@ public class StrengthJoinFixture {
         points[1].sourceMode="TESTER";
         applyStrengthPoint(points,0,Bar,strength);
         Check(strength.sourceMode=="LIVE" && !strength.longMedium.comparable && !strength.mediumShort.comparable,"LIVE and TESTER never compared across boundary");
+        Check(applyStrengthPoint(points,0,Bar,strength,3)==1 && !strength.longMedium.comparable,
+              "previous index stays usable for lookup across source boundary only");
         points[2].sourceMode="TESTER";
         applyStrengthPoint(points,0,Bar,strength);
         Check(strength.sourceMode=="TESTER" && strength.longMedium.comparable,"matching TESTER history allowed");
@@ -1606,6 +1620,10 @@ public class StrengthJoinFixture {
         Check(!strength.longMedium.valid && strength.sourceMode=="","unknown source mode rejected");
         applyStrengthPoint(new CurrencyStrengthPairRankPoint[0],0,Bar,strength);
         Check(strength.status=="未記録" && !strength.longMedium.valid,"empty history remains explicit");
+        var invalidPrevious=new[]{Point(Bar-300,0,1,8,1,8), Point(Bar,1,2,7,2,7)};
+        applyStrengthPoint(invalidPrevious,0,Bar,strength);
+        Check(strength.longMedium.valid && strength.mediumShort.valid && !strength.longMedium.comparable
+          && !strength.mediumShort.comparable,"invalid previous Run leaves current ranks valid");
         var bulk=new CurrencyStrengthPairRankPoint[2001];
         for(int i=0;i<bulk.Length;i++) bulk[i]=Point(Bar+300L*i,i+1,1,4,2,7);
         CurrencyStrengthRankDeltaEvaluator.timeReads=0;
@@ -1629,7 +1647,7 @@ public class StrengthJoinFixture {
         return "PASS "+checks+" strength join assertions "+before+" -> "+after;
     }
 '''
-        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
+        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthMapper.mqh").read_text(encoding="utf-8-sig"), (
             "applyStrengthPoint", "fillStrengthPeriod",
         )) + "\n}"
         adapted = adapted.replace("fromPeriod.baseRank, fromPeriod.quoteRank, fromPeriod.gap)",
@@ -1843,18 +1861,20 @@ public class NavigationFixture {
         Check(!navigatePanel(refreshed,1,3) && panel.savedTime==Bar,"current mode cannot be moved through saved observations");
         Array.Sort(refreshed,(left,right)=>left.barTime.CompareTo(right.barTime));
         Check(!onObjectClick("Other-Marker-"+Bar,refreshed,"ready",3),"other indicator markers ignored");
+        Check(M5ObservationObjectName.parseMarkerTime("","Marker-"+Bar)==0,"empty owner rejected");
+        Check(M5ObservationObjectName.parseMarkerTime("ZzeM5Obs-18-","ZzeM5Obs-181-Marker-"+Bar)==0,"old generation rejected");
         Check(!onObjectClick(prefix+"PanelNext",refreshed,"ready",3),"panel actions belong to the shared view, not the marker drawer");
-        Check(onObjectClick(markerName(Bar+900),refreshed,"ready",3) && panel.savedTime==Bar+900,"marker selection routes its saved record to shared panel");
-        Check(!onObjectClick(markerName(Bar+999),refreshed,"ready",3),"unknown marker cannot create an observation");
+        Check(onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+900),refreshed,"ready",3) && panel.savedTime==Bar+900,"marker selection routes its saved record to shared panel");
+        Check(!onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+999),refreshed,"ready",3),"unknown marker cannot create an observation");
         previousCalls=showCalls;
         foreach(string suffix in new[]{"","abc","0","-1","+"+Bar,"0"+Bar," "+Bar,Bar+"tail","999999999999999999999999"}) {
             Check(!onObjectClick(prefix+"Marker-"+suffix,refreshed,"ready",3),"noncanonical marker name rejected");
         }
         Check(showCalls==previousCalls,"malformed names never change selection");
         var missing=new[]{Record(Bar,0)};
-        Check(onObjectClick(markerName(Bar),missing,"ready",3),"unrecorded marker can still open missing-data panel");
+        Check(onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar),missing,"ready",3),"unrecorded marker can still open missing-data panel");
         panel=null;
-        Check(!navigatePanel(refreshed,1,3) && !onObjectClick(markerName(Bar),refreshed,"ready",3),"unbound panel is safe");
+        Check(!navigatePanel(refreshed,1,3) && !onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar),refreshed,"ready",3),"unbound panel is safe");
         Check(M5ObservationNavigation.gapText(Bar,0,Bar+300)=="","normal five-minute interval has no gap warning");
         Check(M5ObservationNavigation.gapText(Bar+600,Bar,0)=="前まで 10分","previous gap remains visible");
         Check(M5ObservationNavigation.gapText(Bar,0,Bar+600)=="次まで 10分","next gap remains visible");
@@ -1864,9 +1884,9 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(observation_drawer_source(), (
-            "hasPanel", "navigationTarget", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName",
+            "hasPanel", "navigationTarget", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick",
         ))
-        adapted += record_search_fixture() + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
+        adapted += record_search_fixture() + marker_name_fixture(click=True) + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")
         self.assertRegex(output, r"PASS \d+ navigation assertions")
 

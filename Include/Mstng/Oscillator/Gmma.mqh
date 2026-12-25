@@ -16,6 +16,7 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\GmmaHandlePool.mqh>
 #include <Mstng\Oscillator\GmmaUtil.mqh>
+#include <Mstng\Oscillator\OscillatorHistory.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 
 /**
@@ -529,10 +530,7 @@ public:
             shift = fromShift;
         }
 
-        int bars = fromAvailableBars;
-        if (bars < 0) {
-            bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
-        }
+        int bars = OscillatorHistory::resolveBars(this.marketContext, fromAvailableBars);
 
         if (bars <= shift + 2) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d", bars));

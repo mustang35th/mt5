@@ -9,12 +9,12 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationStrengthMapper.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -221,88 +221,10 @@ private:
             this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)barTime);
             fromRecords[i].strength = fromStrength;
             if (fromLoaded) {
-                hintIndex = applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
-                    barTime, fromRecords[i].strength, hintIndex);
+                hintIndex = M5ObservationStrengthMapper::applyStrengthPoint(this.strengthProvider.points,
+                    this.strengthProvider.startIndex, barTime, fromRecords[i].strength, hintIndex);
             }
         }
-    }
-
-    /**
-     * 同時刻の履歴だけを割り当て、300秒前が欠けている場合は比較しない。
-     * 通貨強弱の集計IDは観測Run IDと結合せず、そのまま出典として保持する。
-     *
-     * @return 次の観測の検索に使う直前M5の位置。未取得時は-1。
-     */
-    static int applyStrengthPoint(const CurrencyStrengthPairRankPoint &fromPoints[],
-            const int fromStartIndex, const datetime fromTime, M5ObservationHistoryStrength &fromStrength,
-            const int fromHintIndex = -1) {
-        fromStrength.longMedium.clear();
-        fromStrength.mediumShort.clear();
-        fromStrength.sourceMode = "";
-        fromStrength.runId = 0;
-        fromStrength.barTime = 0;
-        fromStrength.updatedAt = 0;
-        fromStrength.status = "未記録";
-        if (!M5BarTime::isBarTime(fromTime)) {
-            return -1;
-        }
-
-        int currentIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex,
-            fromTime, fromHintIndex);
-        if (currentIndex < 0 || fromPoints[currentIndex].runId <= 0
-                || (fromPoints[currentIndex].sourceMode != "LIVE" && fromPoints[currentIndex].sourceMode != "TESTER")) {
-            return -1;
-        }
-
-        int previousIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex,
-            M5BarTime::getPreviousBarTime(fromTime), currentIndex);
-        CurrencyStrengthPairRankPoint previous;
-        previous.reset();
-        if (previousIndex >= 0) {
-            previous = fromPoints[previousIndex];
-        }
-
-        fillStrengthPeriod(fromPoints[currentIndex], previous, previousIndex >= 0, true, fromStrength.longMedium);
-        fillStrengthPeriod(fromPoints[currentIndex], previous, previousIndex >= 0, false, fromStrength.mediumShort);
-        fromStrength.sourceMode = fromPoints[currentIndex].sourceMode;
-        fromStrength.runId = fromPoints[currentIndex].runId;
-        fromStrength.barTime = fromPoints[currentIndex].m5BarTime;
-        fromStrength.updatedAt = fromPoints[currentIndex].updatedAt;
-        if (fromStrength.longMedium.valid || fromStrength.mediumShort.valid) {
-            fromStrength.status = "取得済み";
-        }
-
-        return previousIndex;
-    }
-
-    /**
-     * 順位1～8を検証し、同じ参照元の直前M5に対する順位差の増減を求める。
-     * 同順位による差0や前M5比0も、有効な数値として保持する。
-     */
-    static void fillStrengthPeriod(const CurrencyStrengthPairRankPoint &fromCurrent,
-            const CurrencyStrengthPairRankPoint &fromPrevious, const bool fromHasPrevious,
-            const bool fromLongMedium, M5ObservationHistoryStrengthPeriod &fromPeriod) {
-        fromPeriod.clear();
-        if (fromCurrent.runId <= 0 || !M5BarTime::isBarTime(fromCurrent.m5BarTime)
-                || (fromCurrent.sourceMode != "LIVE" && fromCurrent.sourceMode != "TESTER")) {
-            return;
-        }
-
-        if (!CurrencyStrengthRankDeltaEvaluator::evaluatePointGap(fromCurrent, fromCurrent.m5BarTime,
-                fromLongMedium, fromPeriod.baseRank, fromPeriod.quoteRank, fromPeriod.gap)) {
-            return;
-        }
-
-        fromPeriod.valid = true;
-        int previousGap = 0;
-        if (!fromHasPrevious || fromPrevious.sourceMode != fromCurrent.sourceMode
-                || !CurrencyStrengthRankDeltaEvaluator::getGap(fromPrevious,
-                    M5BarTime::getPreviousBarTime(fromCurrent.m5BarTime), fromLongMedium, previousGap)) {
-            return;
-        }
-
-        fromPeriod.comparable = true;
-        fromPeriod.delta = CurrencyStrengthRankDeltaEvaluator::calculateDelta(fromPeriod.gap, previousGap);
     }
 };
 

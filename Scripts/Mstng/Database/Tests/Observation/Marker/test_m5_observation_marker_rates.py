@@ -9,7 +9,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from Common.test_chart_view_cache import direct_view_reads
-from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, observation_drawer_source, extracted_methods, method, run_csharp, marker_hit_fixture
+from Common.test_m5_observation_history_reader import marker_name_fixture, marker_symbol_fixture, DRAWER, observation_drawer_source, extracted_methods, method, run_csharp, marker_hit_fixture
 from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
@@ -21,7 +21,8 @@ def marker_layout_source():
 
 
 def marker_renderer_source():
-    return DRAWER.with_name("M5ObservationMarkerRenderer.mqh").read_text(encoding="utf-8-sig")
+    renderer = DRAWER.with_name("M5ObservationMarkerRenderer.mqh").read_text(encoding="utf-8-sig")
+    return renderer.replace("M5ObservationMarkerTarget::", "")
 
 
 def position_cache_fixture(markers=False):
@@ -276,6 +277,8 @@ public class Fixture : Api {
         Check(prepareMarkerRates(hourly,"EURUSD",PERIOD_H1) && lastPeriod==PERIOD_H1);
         Check(lastStart==3600 && lastEnd==3600 && renderMarker(rows[2],2,100,100,PERIOD_H1));
         Check(convertedTime==3600 && lastName=="Marker-4200" && lastColor==4);
+        Check(isSelectedMarker(rows[2],PERIOD_H1,6900) && !isSelectedMarker(rows[2],PERIOD_H1,7200));
+        Check(!isSelectedMarker(rows[2],5,6900) && isSelectedMarker(rows[2],5,4200));
         selectedTime=3900;Check(renderMarker(rows[2],2,100,100,PERIOD_H1) && lastColor==clrGold);
         Check(lastText=="●");
         rows[2].isPreviousRun=true;
@@ -356,7 +359,7 @@ public class Fixture : Api {
         fixture_start = source.index("public class Fixture")
         source = source[:fixture_start] + re.sub(r"(?<!\.)\b(markerRates|markerRateCount|findMarkerRateIndex)\b",
                                                r"markerPriceCache.\1", source[fixture_start:])
-        self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + marker_hit_fixture() + methods + "}",
+        self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + marker_hit_fixture() + marker_name_fixture() + methods + "}",
                                                "(New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
 
 

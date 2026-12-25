@@ -199,10 +199,7 @@ public:
         int result = ObjectFind(fromChart, fromName);
         ulong elapsed = record(syncFindObject, before);
         if (enabled) {
-            DrawWorkload::recordFind(owner, fromName, elapsed);
-            if (fromPurpose == workloadAuditFind || fromPurpose == workloadRepairFind) {
-                DrawWorkload::recordOperation(fromPurpose, elapsed);
-            }
+            DrawWorkload::recordFind(owner, fromName, elapsed, fromPurpose);
         }
 
         if (enabled && owner == syncAxis) {

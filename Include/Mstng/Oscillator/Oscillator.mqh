@@ -14,6 +14,7 @@
 #include <Mstng\Oscillator\Ema200.mqh>
 #include <Mstng\Oscillator\Gmma.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
+#include <Mstng\Oscillator\OscillatorHistory.mqh>
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 #include <Mstng\Oscillator\Stochastic.mqh>
 #include <Mstng\Oscillator\StochasticStatus.mqh>
@@ -336,45 +337,15 @@ public:
             return false;
         }
 
-        // 同じ銘柄・時間足の本数はこの更新の中だけ共有する。
-        int availableBars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
-        datetime barTime = 0;
-        if (ArraySize(fromRates) > 0 && ArrayGetAsSeries(fromRates)) {
-            barTime = fromRates[0].time;
-        } else {
-            barTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-        }
-
-        if (!this.setStochasticShort(oscillatorHandlePool, availableBars)) {
+        OscillatorHistory history;
+        int availableBars = history.capture(this.marketContext, fromRates);
+        if (!this.updateRequiredIndicators(oscillatorHandlePool, availableBars)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
             return false;
         }
 
-        if (!this.setStochasticMiddle(oscillatorHandlePool, availableBars)) {
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-            return false;
-        }
-
-        if (!this.setStochasticLong(oscillatorHandlePool, availableBars)) {
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-            return false;
-        }
-
-        if (!this.setGmma(oscillatorHandlePool, availableBars)) {
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-            return false;
-        }
-
-        if (!this.setEma200(oscillatorHandlePool, availableBars)) {
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-            return false;
-        }
-
-        if (!this.setAtr14(oscillatorHandlePool)) {
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-            return false;
-        }
-
+        // 値動きが取得できなくても必須指標の分析は継続する。
         PriceMovementAnalyzer priceMovementAnalyzer;
         if (!priceMovementAnalyzer.update(
                 this.marketContext,
@@ -384,9 +355,7 @@ public:
             this.logger.debug(__FUNCTION__, "price movement is unavailable");
         }
 
-        // 最大バー数に達すると新足でも本数が変わらないため、先頭時刻も確認する。
-        if (availableBars != Bars(this.marketContext.symbolName, this.marketContext.timeFrame)
-                || barTime <= 0 || barTime != iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)) {
+        if (!history.isUnchanged(this.marketContext)) {
             this.resetValues();
             this.logger.debug(__FUNCTION__, "price history changed during oscillator update");
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
@@ -854,6 +823,18 @@ private:
      */
     string getEma200Csv() {
         return this.ema200.getCsv() + ",";
+    }
+
+    /**
+     * 通常分析の必須指標を順に更新し、最初の失敗で後続の取得を打ち切る。
+     */
+    bool updateRequiredIndicators(OscillatorHandlePool *fromOscillatorHandlePool, const int fromAvailableBars) {
+        return this.setStochasticShort(fromOscillatorHandlePool, fromAvailableBars)
+            && this.setStochasticMiddle(fromOscillatorHandlePool, fromAvailableBars)
+            && this.setStochasticLong(fromOscillatorHandlePool, fromAvailableBars)
+            && this.setGmma(fromOscillatorHandlePool, fromAvailableBars)
+            && this.setEma200(fromOscillatorHandlePool, fromAvailableBars)
+            && this.setAtr14(fromOscillatorHandlePool);
     }
 
     /**

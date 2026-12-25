@@ -25,9 +25,11 @@ public:
     }
 
     /**
-     * パネルの部品と従来のOtherに含まれていた補助表示の負荷を識別する。
+     * 1回の検索を総数・描画対象・確認目的の各区分に記録する。
+     * 対象別と目的別は同じ検索の内訳なので総数には加算しない。
      */
-    static void recordFind(const int fromOwner, const string fromName, const ulong fromElapsed) {
+    static void recordFind(const int fromOwner, const string fromName, const ulong fromElapsed,
+            const ENUM_DRAW_WORKLOAD_GROUP fromPurpose = workloadGroupCount) {
         if (!active) {
             return;
         }
@@ -36,6 +38,10 @@ public:
         int index = DrawWorkloadGroup::findGroup(fromOwner, fromName);
         if (index >= 0) {
             recordOperation((ENUM_DRAW_WORKLOAD_GROUP)index, fromElapsed);
+        }
+
+        if (DrawWorkloadGroup::isFindPurpose(fromPurpose)) {
+            recordOperation(fromPurpose, fromElapsed);
         }
     }
 
