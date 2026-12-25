@@ -10,75 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
-
-/**
- * 波動とZigZag線の削除通知を各8件まで保持する。上限を超えた分も通常巡回で照合する。
- */
-class DrawObjectDeletionNotice {
-public:
-    /**
-     * 同名の通知はまとめ、満杯の場合は最も古い通知を通常巡回に委ねる。
-     */
-    void remember(const string fromName, const bool fromWave) {
-        if (fromName == "") {
-            return;
-        }
-
-        int start = this.first(fromWave);
-        int end = start + ArraySize(this.names) / 2;
-        for (int i = start; i < end; i++) {
-            if (this.names[i] == fromName) {
-                return;
-            }
-
-            if (this.names[i] == "") {
-                this.names[i] = fromName;
-                return;
-            }
-        }
-
-        this.take(fromWave);
-        this.names[end - 1] = fromName;
-    }
-
-    /**
-     * 指定した種類の未確認通知が残っているかを返す。
-     */
-    bool pending(const bool fromWave) {
-        return this.names[this.first(fromWave)] != "";
-    }
-
-    /**
-     * 最も古い通知を取り出し、残りを次の確認に引き継ぐ。
-     */
-    string take(const bool fromWave) {
-        int start = this.first(fromWave);
-        int end = start + ArraySize(this.names) / 2;
-        string name = this.names[start];
-        for (int i = start; i < end - 1; i++) {
-            this.names[i] = this.names[i + 1];
-        }
-
-        this.names[end - 1] = "";
-
-        return name;
-    }
-
-private:
-    /** 前半はZigZag線、後半は波動の通知。 */
-    string names[16];
-
-    /**
-     * 種類別の開始位置を返す。
-     */
-    int first(const bool fromWave) {
-        if (fromWave) {
-            return ArraySize(this.names) / 2;
-        }
-
-        return 0;
-    }
-};
+#include <Mstng\Draw\Cache\DrawObjectDeletionNotice.mqh>
 
 /**
  * 波動オブジェクトとZigZag線の消失確認を描画順の添字で分散する。
@@ -150,36 +82,9 @@ public:
             return fromCount;
         }
 
-        while (deletions.pending(checkingWaves)) {
-            if (!this.budget.canCheck()) {
-                this.budget.finish();
-                return fromCount;
-            }
-
-            string deleted = deletions.take(checkingWaves);
-            for (int i = 0; i < fromCount; i++) {
-                if (fromApplied[i].name == deleted) {
-                    if (DrawSyncTiming::findObject(0, deleted) < 0) {
-                        fromApplied[i].valid = false;
-                        this.trim(i);
-                        this.budget.finish();
-
-                        return i;
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        int retained = fromCount;
-        for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
-            if (DrawSyncTiming::findObject(0, fromApplied[index].name) < 0) {
-                fromApplied[index].valid = false;
-                this.trim(index);
-                retained = index;
-                break;
-            }
+        int retained = this.auditDeletions(fromApplied, fromCount);
+        if (retained < 0) {
+            retained = this.auditScheduled(fromApplied, fromCount);
         }
 
         this.budget.finish();
@@ -309,6 +214,62 @@ private:
 
     /** 今回確認する組数。 */
     int dueGroups;
+
+    /**
+     * 削除通知を先に照合する。すべて確認できた場合は-1、欠落または時間切れなら保持件数を返す。
+     */
+    template<typename DrawValue>
+    int auditDeletions(DrawValue &fromApplied[], const int fromCount) {
+        while (deletions.pending(checkingWaves)) {
+            if (!this.budget.canCheck()) {
+                return fromCount;
+            }
+
+            string deleted = deletions.take(checkingWaves);
+            for (int i = 0; i < fromCount; i++) {
+                if (fromApplied[i].name != deleted) {
+                    continue;
+                }
+
+                if (!this.checkApplied(fromApplied, i)) {
+                    return i;
+                }
+
+                break;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * 巡回期限が来た要素を調べ、欠落した要素の直前までを保持する。
+     */
+    template<typename DrawValue>
+    int auditScheduled(DrawValue &fromApplied[], const int fromCount) {
+        for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
+            if (!this.checkApplied(fromApplied, index)) {
+                return index;
+            }
+        }
+
+        return fromCount;
+    }
+
+    /**
+     * 欠落した描画要素を無効化し、次回の巡回位置を調整する。
+     */
+    template<typename DrawValue>
+    bool checkApplied(DrawValue &fromApplied[], const int fromIndex) {
+        if (DrawSyncTiming::findObject(0, fromApplied[fromIndex].name) >= 0) {
+            return true;
+        }
+
+        fromApplied[fromIndex].valid = false;
+        this.trim(fromIndex);
+
+        return false;
+    }
 };
 
 bool DrawObjectCheckSchedule::checkingWaves = false;

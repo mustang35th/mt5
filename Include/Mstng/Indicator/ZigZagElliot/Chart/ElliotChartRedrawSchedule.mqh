@@ -7,8 +7,9 @@
 #ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 #define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotChartChangeSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDisplayDeferralState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotRegularTimerSchedule.mqh>
 
 /**
  * 同一のタイマー入口時刻で確定した画面変更と通常更新の実行予定。
@@ -38,11 +39,8 @@ public:
      * 保留と通常タイマーの基準時刻を初期化する。
      */
     void reset(const ulong fromNow) {
-        this.pending = false;
-        this.pendingSince = fromNow;
-        this.lastRequest = fromNow;
-        this.lastFlush = 0;
-        this.lastTimerUpdate = fromNow;
+        this.chartChanges.reset(fromNow);
+        this.regularTimer.reset(fromNow);
         this.deferrals.reset();
     }
 
@@ -79,31 +77,21 @@ public:
      * 待機時の再描画のみを最大1回保留し、画面変更時と次回は実行可能に戻す。
      */
     bool deferIdleDisplay(const bool fromChartChange, const bool fromSlow) {
-        return this.deferrals.deferIdleDisplay(fromChartChange || this.pending, fromSlow);
+        return this.deferrals.deferIdleDisplay(fromChartChange || this.isPending(), fromSlow);
     }
 
     /**
      * 最新の表示範囲で描画する要求を予約する。
      */
     void request(const ulong fromNow) {
-        if (fromNow < this.lastRequest || fromNow < this.lastFlush) {
-            this.lastFlush = 0;
-            this.pending = false;
-        }
-
-        if (!this.pending) {
-            this.pendingSince = fromNow;
-        }
-
-        this.lastRequest = fromNow;
-        this.pending = true;
+        this.chartChanges.request(fromNow);
     }
 
     /**
      * 画面変更の描画待ちがある場合trueを返す。
      */
     bool isPending() {
-        return this.pending;
+        return this.chartChanges.isPending();
     }
 
     /**
@@ -121,24 +109,7 @@ public:
      * 連続操作中は3周期ごと、操作停止後は最後の要求から1周期で描画する。
      */
     bool takeChartChange(const ulong fromNow) {
-        if (!this.pending) {
-            return false;
-        }
-        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < (ulong)ZZE_CHART_CHANGE_MS) {
-            return false;
-        }
-
-        // 操作が続く間だけ描画を間引く。時刻の巻き戻りでは待たない。
-        if (this.lastFlush > 0 && fromNow >= this.lastFlush && fromNow >= this.lastRequest
-            && fromNow - this.lastFlush < 3 * (ulong)ZZE_CHART_CHANGE_MS
-            && fromNow - this.lastRequest < (ulong)ZZE_CHART_CHANGE_MS) {
-            return false;
-        }
-
-        this.lastFlush = fromNow;
-        this.pending = false;
-
-        return true;
+        return this.chartChanges.takeChartChange(fromNow);
     }
 
     /**
@@ -146,41 +117,18 @@ public:
      * 遅延した区間を連続実行せず、初期時刻からの周期を維持する。
      */
     bool takeTimerUpdate(const ulong fromNow) {
-        if (fromNow < this.lastTimerUpdate) {
-            this.lastTimerUpdate = fromNow;
-
-            return true;
-        }
-
-        ulong elapsed = fromNow - this.lastTimerUpdate;
-        ulong intervalMilliseconds = (ulong)ZZE_TIMER_SECONDS * 1000;
-        if (elapsed < intervalMilliseconds) {
-            return false;
-        }
-
-        this.lastTimerUpdate = fromNow - elapsed % intervalMilliseconds;
-
-        return true;
+        return this.regularTimer.takeTimerUpdate(fromNow);
     }
 
 private:
     /** 通常タイマー間で引き継ぐ表示の保留状態。 */
     ElliotDisplayDeferralState deferrals;
 
-    /** 画面変更の要求が保留中の場合true。 */
-    bool pending;
+    /** 初回・連続・操作終了後の画面変更予約。 */
+    ElliotChartChangeSchedule chartChanges;
 
-    /** 今回まとめる先頭要求の時刻。 */
-    ulong pendingSince;
-
-    /** 最後の画面変更要求の時刻。 */
-    ulong lastRequest;
-
-    /** 前回描画を取り出した時刻。未実行時は0。 */
-    ulong lastFlush;
-
-    /** 通常タイマーを処理した最後の1秒区間。 */
-    ulong lastTimerUpdate;
+    /** 画面変更とは独立した通常更新の周期。 */
+    ElliotRegularTimerSchedule regularTimer;
 };
 
 #endif // MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH

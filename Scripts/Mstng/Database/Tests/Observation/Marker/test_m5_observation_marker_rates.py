@@ -27,12 +27,31 @@ def position_cache_fixture(markers=False):
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     if markers:
-        extra = extracted_methods(source, ("getMarker", "prepareMarkers", "verifyScroll"))
+        extra = extracted_methods(source, ("getMarker", "prepareMarkers"))
         extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
-        extra = extra.replace("DrawSyncTiming.project(fromChartId,", "owner.ChartTimePriceToXY((int)fromChartId,")
-        extra = extra.replace("point.low, pointX, pointY)", "point.low, ref pointX, ref pointY)")
-        methods += "public Fixture owner; " + extra.replace("ArrayResize(this.previous,", "ArrayResize(ref this.previous,")
-    methods = methods.replace("ArrayFree(this.previous)", "this.previous=new MarkerProjection[0]")
+        extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY)", "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY)")
+        cache = DRAWER.with_name("MarkerScrollCache.mqh").read_text(encoding="utf-8-sig")
+        cache = extracted_methods(cache, ("clear", "capture", "validate", "find"))
+        cache = cache.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
+        cache = cache.replace("ArrayFree(this.previous)", "this.previous=new MarkerProjection[0]")
+        cache = cache.replace("ArrayResize(this.previous,", "parent.ArrayResize(ref this.previous,")
+        cache = cache.replace("ArraySize(fromPoints)", "fromPoints.Length")
+        cache = cache.replace("MarkerScrollVerifier verifier;", "var verifier=new MarkerScrollVerifier{owner=parent.owner};")
+        verifier = DRAWER.with_name("MarkerScrollVerifier.mqh").read_text(encoding="utf-8-sig")
+        verifier = extracted_methods(verifier, ("verify", "verifyPoint", "getShiftX"))
+        verifier = verifier.replace("DrawSyncTiming.project(fromChartId,", "owner.ChartTimePriceToXY((int)fromChartId,")
+        verifier = verifier.replace("point.low, pointX, pointY)", "point.low, ref pointX, ref pointY)")
+        methods += """
+ public Fixture owner;
+ MarkerScrollCache scroll;
+ public MarkerPositionCache(){scroll=new MarkerScrollCache{parent=this};}
+ class MarkerScrollVerifier { public Fixture owner; int shiftX;
+ """ + verifier + """}
+ class MarkerScrollCache { public MarkerPositionCache parent;
+ MarkerProjection[] previous=new MarkerProjection[0];int previousCount,shiftX;string markerShape="";
+ """ + cache + "}" + extra
+    else:
+        methods = methods.replace("this.scroll.clear();", "")
     methods = direct_view_reads(methods)
     methods += 'public long getFirstVisibleBar(){' + method(source, "getFirstVisibleBar") + '}'
     methods += 'public string getProjectionKey(){' + method(source, "getProjectionKey") + '}'
@@ -47,7 +66,7 @@ def position_cache_fixture(markers=False):
  MarkerPositionCache markerPositionCache=new MarkerPositionCache();
  public class MarkerPositionCache {
   public struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
-  public MarkerProjection[] previous=new MarkerProjection[0];public int previousCount,shiftX;public string readShape="",markerShape="";
+  public string readShape="";
   MarkerProjection[] points=new MarkerProjection[0];string viewKey="";long firstVisibleBar;double priceMinimum,priceMaximum;
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;

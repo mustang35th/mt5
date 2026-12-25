@@ -63,7 +63,9 @@ public class Fixture {
         for value, name in enumerate(names):
             log = log.replace(name.strip(), str(value))
         src = src.replace("DrawSyncLogFormatter::", "").replace("DrawSyncPolicy::", "DrawSyncPolicy.")
-        budget = src[src.index("class DrawSyncBudget {"):src.index("class DrawSyncTiming {")]
+        budget = STATS.with_name("DrawSyncBudget.mqh").read_text(encoding="utf-8-sig")
+        budget = budget[budget.index("class DrawSyncBudget {"):budget.rindex("};") + 2]
+        budget = budget.replace("DrawSyncPolicy::", "DrawSyncPolicy.")
         src = src[src.index("class DrawSyncTiming {"):]
         budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
         budget = re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", budget, flags=re.M)

@@ -15,14 +15,18 @@ from Common.test_m5_observation_history_reader import DRAWER, observation_drawer
 class MarkerHoverTests(unittest.TestCase):
     def test_hover_reuses_objects_and_sweeps_obsolete_content(self):
         methods = syntax(extracted_methods(DRAWER.with_name("DrawM5ObservationHover.mqh").read_text(encoding="utf-8-sig"), (
-            "draw", "clear", "containsPoint", "isDrawingSucceeded", "drawBackground", "drawLabel", "drawCachedLabel",
+            "draw", "drawHeader", "drawWaveRows", "drawFooter", "clear", "containsPoint", "isDrawingSucceeded", "drawBackground", "drawLabel", "drawCachedLabel",
             "drawStrengthTable", "drawStrengthRow",
             "strengthRankText", "strengthGapText", "strengthDeltaText", "strengthValueColor")))
+        layout = DRAWER.with_name("M5ObservationHoverLayout.mqh").read_text(encoding="utf-8-sig")
+        layout = "public class M5ObservationHoverLayout : MqlApi {" + syntax(layout.split("public:")[1].split("};")[0]) + "}\n"
+        layout = re.sub(r"^    (?=(?:int|bool) )", "    public ", layout, flags=re.M)
+        methods = methods.replace("M5ObservationHoverLayout layout;", "var layout=new M5ObservationHoverLayout();")
         methods = methods.replace("M5ObservationWaveFormatter.", "")
         methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
         methods += extracted_methods((DRAWER.parents[1] / "Panel/Table/ElliotTableValueFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
         methods = re.sub(r"ENUM_(?:OBJECT|ANCHOR_POINT)\b", "int", methods)
-        source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+registry_fixture()+cached_label_fixture()+strength_fixture()+r'''
+        source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+layout+registry_fixture()+cached_label_fixture()+strength_fixture()+r'''
 public class M5ObservationHistoryRecord {
  public long barTime=3600,id=1,jstTime,captureTime=3700;
  public int[] frames={0,1,2,3,4,5,6};

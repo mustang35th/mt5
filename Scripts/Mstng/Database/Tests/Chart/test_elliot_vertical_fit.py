@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
@@ -33,13 +33,20 @@ def fit_fixture():
 class VerticalFitTests(unittest.TestCase):
     def test_visible_rate_cache_rechecks_latest_and_invalidates(self):
         src = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRateCache.mqh').read_text(encoding='utf-8-sig')
-        body = method(src, 'getVisibleRateRange').replace("MqlRates rates[];", "var rates=new MqlRates[3];")
-        body = body.replace("DrawSyncTiming::copyRates", "copyRates").replace("fromLogger.error(__FUNCTION__,", "error(")
+        body = extracted_methods(src, ("getVisibleRateRange", "tryReuseCurrentBar", "tryAdvanceOneBar",
+                                       "loadFullRange", "storeClosedRange"))
+        body = body.replace("public ", "").replace("Logger fromLogger", "int fromLogger")
+        body = body.replace("double toPrice", "ref double toPrice").replace("getVisibleRateRange(", "range(")
+        body = body.replace("int fromLogger,", "").replace("this.loadFullRange(fromLogger,", "this.loadFullRange(")
+        body = body.replace("MqlRates rates[];", "var rates=new MqlRates[3];")
+        body = body.replace("DrawSyncTiming.copyRates", "copyRates")
         body = body.replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
-        body = body.replace('Util::isStrategyTester()', 'tester').replace('fromLogger.info(__FUNCTION__,', 'info(')
+        body = body.replace('Util.isStrategyTester()', 'tester')
         retry = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRetryState.mqh').read_text(encoding='utf-8-sig')
         body = body.replace('this.retry.', 'this.')
-        body = body.replace('ElliotFitChartRange::', '').replace('toPriceMin, toPriceMax);', 'ref toPriceMin, ref toPriceMax);')
+        body = body.replace("ElliotFitChartRange.", "")
+        body = re.sub(r"(\b(?:request|tryReuseCurrentBar|tryAdvanceOneBar|loadFullRange)\([^;]*?)toPriceMin, toPriceMax\)",
+                      r"\1ref toPriceMin, ref toPriceMax)", body)
         chart = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitChartRange.mqh').read_text(encoding='utf-8-sig')
         capture = method(chart, 'capture').replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
         capture = capture.replace('ArrayGetAsSeries(fromHigh)', 'highSeriesFlag').replace('ArrayGetAsSeries(fromLow)', 'lowSeriesFlag')
@@ -98,8 +105,7 @@ public class Fixture {
  }
  bool validRate(MqlRates fromRate){''' + method(src, 'validRate') + r'''}
  void invalidateRates(){''' + method(src, 'invalidateRates').replace('this.retry.', 'this.') + r'''}
- bool range(MarketContext fromMarketContext,int fromRightVisibleBar,int fromFirstVisibleBar,
-  ref double toPriceMin,ref double toPriceMax){''' + body + r'''}
+ ''' + body + r'''
  void Check(int expected,double high,int shift=0){
   double lo=0,hi=0;
   if(!range(new MarketContext(),shift,shift+2,ref lo,ref hi)||lo!=90||hi!=high||full!=expected)

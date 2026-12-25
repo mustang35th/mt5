@@ -22,7 +22,29 @@
 enum ZigZagElliotCleanupTarget {
     cleanupDatabaseAlert,
     cleanupElliotPanel,
-    cleanupM5Observation
+    cleanupM5Observation,
+    cleanupAllDisplays,
+    cleanupNotOwned
+};
+
+/**
+ * 1回の一覧走査で確認する対象と、表示ごとに残す現行世代の接頭辞。
+ */
+struct ZigZagElliotCleanupScope {
+    /** 対象の表示種別または全種類。 */
+    ZigZagElliotCleanupTarget target;
+
+    /** 現在のDBアラート。 */
+    string alertPrefix;
+
+    /** 現在の波動パネル。 */
+    string panelPrefix;
+
+    /** 現在の保存観測。 */
+    string observationPrefix;
+
+    /** 稼働中にパネルの所有者が未確定ならtrue。 */
+    bool waitForPanel;
 };
 
 /**
@@ -51,19 +73,14 @@ public:
             return;
         }
 
-        bool alertsCleaned = clearOrphanedAlerts(true, fromAlertPrefix);
-        bool panelsCleaned = clearOrphanedPanels(true, fromPanelPrefix);
-        bool observationsCleaned = clearOrphanedObservations(true, fromObservationPrefix);
-        this.pending = !alertsCleaned || !panelsCleaned || !observationsCleaned;
+        this.pending = !clearOrphans(true, cleanupAllDisplays, fromAlertPrefix, fromPanelPrefix, fromObservationPrefix);
     }
 
     /**
-     * 初期化失敗や異常終了で残ったオブジェクトを、表示の種類ごとに削除する。
+     * 旧世代の3種類を一括回収し、固定名のオブジェクトを従来の順序で削除する。
      */
     static void clear() {
-        ZigZagElliotObjectCleanup::clearOrphanedAlerts(false);
-        ZigZagElliotObjectCleanup::clearOrphanedPanels(false);
-        ZigZagElliotObjectCleanup::clearOrphanedObservations(false);
+        ZigZagElliotObjectCleanup::clearOrphans(false, cleanupAllDisplays, "", "", "");
         DrawZigZagElliotEntryLines::clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         ObjectsDeleteAll(0, DrawZigZagLineCache::getPrefix(), 0, -1);
@@ -101,21 +118,21 @@ public:
             return false;
         }
 
-        return clearOrphans(fromActiveInstance, fromKeepPrefix, cleanupElliotPanel);
+        return clearOrphans(fromActiveInstance, cleanupElliotPanel, "", fromKeepPrefix, "");
     }
 
     /**
      * DB表示が無効な場合も、単独稼働を確認した上で旧世代のアラートを回収する。
      */
     static bool clearOrphanedAlerts(const bool fromActiveInstance, const string fromKeepPrefix = "") {
-        return clearOrphans(fromActiveInstance, fromKeepPrefix, cleanupDatabaseAlert);
+        return clearOrphans(fromActiveInstance, cleanupDatabaseAlert, fromKeepPrefix, "", "");
     }
 
     /**
      * MT5のチャート復元で残った旧世代の保存観測を回収する。表示無効時は保護する世代がない。
      */
     static bool clearOrphanedObservations(const bool fromActiveInstance, const string fromKeepPrefix = "") {
-        return clearOrphans(fromActiveInstance, fromKeepPrefix, cleanupM5Observation);
+        return clearOrphans(fromActiveInstance, cleanupM5Observation, "", "", fromKeepPrefix);
     }
 
 private:
@@ -126,8 +143,8 @@ private:
      * 他インスタンスと現在の描画を保護し、対象の名前と型が一致した場合だけ削除する。
      * @param fromTarget 回収対象の表示種別。
      */
-    static bool clearOrphans(const bool fromActiveInstance, const string fromKeepPrefix,
-            const ZigZagElliotCleanupTarget fromTarget) {
+    static bool clearOrphans(const bool fromActiveInstance, const ZigZagElliotCleanupTarget fromTarget,
+            const string fromAlertPrefix, const string fromPanelPrefix, const string fromObservationPrefix) {
         if (fromActiveInstance && ChartWindowFind() != 0) {
             return false;
         }
@@ -137,11 +154,19 @@ private:
             return false;
         }
 
+        // パネルの接頭辞が未確定でも、無効な表示を含む残りの2種類は回収できる。
+        ZigZagElliotCleanupScope scope;
+        scope.target = fromTarget;
+        scope.alertPrefix = fromAlertPrefix;
+        scope.panelPrefix = fromPanelPrefix;
+        scope.observationPrefix = fromObservationPrefix;
+        scope.waitForPanel = fromActiveInstance && fromPanelPrefix == ""
+            && (fromTarget == cleanupAllDisplays || fromTarget == cleanupElliotPanel);
         if (instanceCount > 1 || (!fromActiveInstance && instanceCount > 0)) {
-            return true;
+            return !scope.waitForPanel;
         }
 
-        return removeOrphans(fromKeepPrefix, fromTarget);
+        return removeOrphans(scope) && !scope.waitForPanel;
     }
 
     /**
@@ -168,6 +193,29 @@ private:
         }
 
         return instanceCount;
+    }
+
+    /**
+     * 現行の接頭辞を種別ごとに保護し、名前が該当する場合だけ型確認へ進める。
+     */
+    static ZigZagElliotCleanupTarget resolveTarget(const string fromName, const ZigZagElliotCleanupScope &fromScope) {
+        bool allDisplays = fromScope.target == cleanupAllDisplays;
+        if ((allDisplays || fromScope.target == cleanupDatabaseAlert)
+                && matchesOrphanName(fromName, fromScope.alertPrefix, cleanupDatabaseAlert)) {
+            return cleanupDatabaseAlert;
+        }
+
+        if (!fromScope.waitForPanel && (allDisplays || fromScope.target == cleanupElliotPanel)
+                && matchesOrphanName(fromName, fromScope.panelPrefix, cleanupElliotPanel)) {
+            return cleanupElliotPanel;
+        }
+
+        if ((allDisplays || fromScope.target == cleanupM5Observation)
+                && matchesOrphanName(fromName, fromScope.observationPrefix, cleanupM5Observation)) {
+            return cleanupM5Observation;
+        }
+
+        return cleanupNotOwned;
     }
 
     /**
@@ -209,8 +257,7 @@ private:
     /**
      * 末尾から削除し、取得または削除に失敗した場合は再試行を要求する。
      */
-    static bool removeOrphans(const string fromKeepPrefix,
-            const ZigZagElliotCleanupTarget fromTarget) {
+    static bool removeOrphans(const ZigZagElliotCleanupScope &fromScope) {
         ResetLastError();
         int objectCount = ObjectsTotal(0, 0, -1);
         if (GetLastError() != 0 || objectCount < 0) {
@@ -220,7 +267,7 @@ private:
         bool succeeded = true;
         bool changed = false;
         for (int i = objectCount - 1; i >= 0; i--) {
-            if (!removeOrphanAt(i, fromKeepPrefix, fromTarget, changed)) {
+            if (!removeOrphanAt(i, fromScope, changed)) {
                 succeeded = false;
             }
         }
@@ -237,15 +284,16 @@ private:
      * @param fromChanged 一覧内で1件でも削除できた場合にtrueを保持する。
      * @return 対象外または削除成功ならtrue。取得・削除失敗ならfalse。
      */
-    static bool removeOrphanAt(const int fromIndex, const string fromKeepPrefix,
-            const ZigZagElliotCleanupTarget fromTarget, bool &fromChanged) {
+    static bool removeOrphanAt(const int fromIndex, const ZigZagElliotCleanupScope &fromScope,
+            bool &fromChanged) {
         ResetLastError();
         string name = ObjectName(0, fromIndex, 0, -1);
         if (GetLastError() != 0 || name == "") {
             return false;
         }
 
-        if (!matchesOrphanName(name, fromKeepPrefix, fromTarget)) {
+        ZigZagElliotCleanupTarget target = resolveTarget(name, fromScope);
+        if (target == cleanupNotOwned) {
             return true;
         }
 
@@ -255,7 +303,7 @@ private:
             return false;
         }
 
-        if (!matchesOrphanType(name, objectType, fromTarget)) {
+        if (!matchesOrphanType(name, objectType, target)) {
             return true;
         }
 

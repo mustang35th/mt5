@@ -20,7 +20,8 @@ def with_check_schedule(source):
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
-    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(schedule, "DrawObjectDeletionNotice")
+    notices = (DRAW / "Cache/DrawObjectDeletionNotice.mqh").read_text(encoding="utf-8-sig")
+    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(notices, "DrawObjectDeletionNotice")
     body += class_fixture(schedule, "DrawObjectCheckSchedule")
     body = body.replace("ArraySize(this.names)", "this.names.Length").replace(
         "string names[16];", 'string[] names=new string[]{' + ','.join(['""']*16) + '};')

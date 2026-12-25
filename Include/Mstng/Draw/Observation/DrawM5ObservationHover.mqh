@@ -10,6 +10,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Cache\DrawCachedLabel.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
+#include <Mstng\Draw\Observation\M5ObservationHoverLayout.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotTable.mqh>
@@ -72,109 +73,23 @@ public:
     bool draw(const M5ObservationHistoryRecord &fromRecord, const int fromX, const int fromY,
             const int fromChartWidth, const int fromChartHeight) {
         this.drawingSucceeded = true;
-        int panelWidth = MathMin(460, fromChartWidth - 16);
-        int panelHeight = 310;
-        if (fromChartHeight < panelHeight + 16) {
-            panelHeight = 220;
-        }
-        if (fromRecord.id <= 0 || fromChartHeight < panelHeight + 16) {
-            panelHeight = 100;
-        }
-        if (panelWidth < 180 || fromChartHeight < panelHeight + 16) {
+        M5ObservationHoverLayout layout;
+        if (!layout.prepare(fromRecord.id > 0, fromX, fromY, fromChartWidth, fromChartHeight)) {
             this.clear();
 
             return false;
         }
 
-        int left = fromX + 16;
-        int top = MathMax(8, MathMin(fromChartHeight - panelHeight - 8, fromY - 12));
-        if (left + panelWidth > fromChartWidth - 8) {
-            if (fromX - panelWidth - 16 >= 8) {
-                left = fromX - panelWidth - 16;
-            } else if (fromY + panelHeight + 16 <= fromChartHeight - 8) {
-                left = MathMax(8, MathMin(fromChartWidth - panelWidth - 8, fromX - panelWidth / 2));
-                top = fromY + 16;
-            } else if (fromY - panelHeight - 16 >= 8) {
-                left = MathMax(8, MathMin(fromChartWidth - panelWidth - 8, fromX - panelWidth / 2));
-                top = fromY - panelHeight - 16;
-            } else {
-                int rightSpace = fromChartWidth - fromX - 24;
-                int leftSpace = fromX - 24;
-                panelWidth = MathMax(rightSpace, leftSpace);
-                if (panelWidth < 180) {
-                    this.clear();
-
-                    return false;
-                }
-
-                if (leftSpace > rightSpace) {
-                    left = 8;
-                }
-            }
-        }
-
-        int textLimit = MathMax(8, (panelWidth - 20) / 12);
         if (!this.hoverObjects.isEmpty() && ObjectFind(this.chartId, this.prefix + "HoverBackground") < 0) {
             // 背景だけが削除された場合は、文字を覆わない作成順で復元する。
             this.clear();
         }
 
         this.hoverObjects.begin(this.chartId);
-        this.drawBackground(left, top, panelWidth, panelHeight, "HoverBackground", 30);
-        string title = "M5保存波動 / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
-        if (ChartPeriod(this.chartId) == PERIOD_H1) {
-            title = "MN1～H1波動［M5保存］ / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
-        }
-        this.drawLabel("HoverTitle", ElliotTableFormatter::shorten(title, textLimit), left + 10, top + 8,
-            9, clrWhiteSmoke, title, 31);
-        string stamp = "SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.barTime);
-        if (fromRecord.jstTime > 0) {
-            stamp = "JST " + ElliotPanelSavedAdapter::timeText(fromRecord.jstTime);
-        }
-
-        this.drawLabel("HoverTime", ElliotTableFormatter::shorten(stamp, textLimit), left + 10, top + 28,
-            9, clrSilver, "\n", 31);
-        if (panelHeight == 100) {
-            string explanation = "7足表示にはチャートを広げてください";
-            if (fromRecord.id <= 0) {
-                explanation = "このM5時刻の記録はありません";
-                if (ChartPeriod(this.chartId) == PERIOD_H1) {
-                    explanation = "このH1時間内のM5保存観測はありません";
-                }
-            }
-
-            this.drawLabel("HoverMessage", ElliotTableFormatter::shorten(explanation, textLimit), left + 10, top + 50,
-                9, clrSilver, "\n", 31);
-        } else {
-            string capture = "取得 SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.captureTime);
-            this.drawLabel("HoverCapture", ElliotTableFormatter::shorten(capture, textLimit), left + 10, top + 46,
-                8, clrSilver, "\n", 31);
-            int firstFrame = 0;
-            int frameEnd = 7;
-            if (ChartPeriod(this.chartId) == PERIOD_H1) {
-                frameEnd = 5;
-            }
-
-            for (int i = firstFrame; i < frameEnd; i++) {
-                string text = ElliotPanelSavedAdapter::frameName(i) + "  "
-                    + M5ObservationWaveFormatter::waveText(fromRecord.frames[i], textLimit - 6);
-                this.drawLabel("HoverFrame" + IntegerToString(i), text,
-                    left + 10, top + 66 + (i - firstFrame) * 18, 9, M5ObservationWaveFormatter::waveColor(fromRecord.frames[i]), "\n", 31);
-            }
-
-            if (panelHeight >= 310) {
-                this.drawStrengthTable(fromRecord.strength, "HoverStrength", left + 10, top + 198,
-                    panelWidth - 20, 9, 31, true);
-            }
-        }
-
-        string hint = "クリックで詳細を固定表示";
-        if (panelHeight == 220) {
-            hint = "クリック詳細で通貨強弱を確認";
-        }
-
-        this.drawLabel("HoverHint", ElliotTableFormatter::shorten(hint, textLimit),
-            left + 10, top + panelHeight - 21, 8, clrSilver, "\n", 31);
+        this.drawBackground(layout.left, layout.top, layout.panelWidth, layout.panelHeight, "HoverBackground", 30);
+        this.drawHeader(fromRecord, layout);
+        this.drawWaveRows(fromRecord, layout);
+        this.drawFooter(layout);
 
         bool hoverFinished = this.hoverObjects.finish();
         bool hoverSucceeded = this.drawingSucceeded && hoverFinished;
@@ -182,10 +97,10 @@ public:
         if (!hoverSucceeded) {
             this.clear();
         } else {
-            this.hoverLeft = left;
-            this.hoverTop = top;
-            this.hoverWidth = panelWidth;
-            this.hoverHeight = panelHeight;
+            this.hoverLeft = layout.left;
+            this.hoverTop = layout.top;
+            this.hoverWidth = layout.panelWidth;
+            this.hoverHeight = layout.panelHeight;
         }
 
         return hoverSucceeded;
@@ -215,6 +130,78 @@ private:
 
     /** 今回の描画設定が成功している場合true。 */
     bool drawingSucceeded;
+
+    /**
+     * 対象時間足と保存時刻を描画する。
+     */
+    void drawHeader(const M5ObservationHistoryRecord &fromRecord, const M5ObservationHoverLayout &layout) {
+        string title = "M5保存波動 / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
+        if (ChartPeriod(this.chartId) == PERIOD_H1) {
+            title = "MN1～H1波動［M5保存］ / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
+        }
+        this.drawLabel("HoverTitle", ElliotTableFormatter::shorten(title, layout.textLimit),
+            layout.left + 10, layout.top + 8,
+            9, clrWhiteSmoke, title, 31);
+        string stamp = "SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.barTime);
+        if (fromRecord.jstTime > 0) {
+            stamp = "JST " + ElliotPanelSavedAdapter::timeText(fromRecord.jstTime);
+        }
+
+        this.drawLabel("HoverTime", ElliotTableFormatter::shorten(stamp, layout.textLimit), layout.left + 10, layout.top + 28,
+            9, clrSilver, "\n", 31);
+    }
+
+    /**
+     * 記録の有無と高さに応じ、案内または波動・通貨強弱を描画する。
+     */
+    void drawWaveRows(const M5ObservationHistoryRecord &fromRecord, const M5ObservationHoverLayout &layout) {
+        if (layout.panelHeight == 100) {
+            string explanation = "7足表示にはチャートを広げてください";
+            if (fromRecord.id <= 0) {
+                explanation = "このM5時刻の記録はありません";
+                if (ChartPeriod(this.chartId) == PERIOD_H1) {
+                    explanation = "このH1時間内のM5保存観測はありません";
+                }
+            }
+
+            this.drawLabel("HoverMessage", ElliotTableFormatter::shorten(explanation, layout.textLimit), layout.left + 10, layout.top + 50,
+                9, clrSilver, "\n", 31);
+        } else {
+            string capture = "取得 SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.captureTime);
+            this.drawLabel("HoverCapture", ElliotTableFormatter::shorten(capture, layout.textLimit), layout.left + 10, layout.top + 46,
+                8, clrSilver, "\n", 31);
+            int firstFrame = 0;
+            int frameEnd = 7;
+            if (ChartPeriod(this.chartId) == PERIOD_H1) {
+                frameEnd = 5;
+            }
+
+            for (int i = firstFrame; i < frameEnd; i++) {
+                string text = ElliotPanelSavedAdapter::frameName(i) + "  "
+                    + M5ObservationWaveFormatter::waveText(fromRecord.frames[i], layout.textLimit - 6);
+                this.drawLabel("HoverFrame" + IntegerToString(i), text,
+                    layout.left + 10, layout.top + 66 + (i - firstFrame) * 18, 9, M5ObservationWaveFormatter::waveColor(fromRecord.frames[i]), "\n", 31);
+            }
+
+            if (layout.panelHeight >= 310) {
+                this.drawStrengthTable(fromRecord.strength, "HoverStrength", layout.left + 10, layout.top + 198,
+                    layout.panelWidth - 20, 9, 31, true);
+            }
+        }
+    }
+
+    /**
+     * 高さに応じた操作案内を描画する。
+     */
+    void drawFooter(const M5ObservationHoverLayout &layout) {
+        string hint = "クリックで詳細を固定表示";
+        if (layout.panelHeight == 220) {
+            hint = "クリック詳細で通貨強弱を確認";
+        }
+
+        this.drawLabel("HoverHint", ElliotTableFormatter::shorten(hint, layout.textLimit),
+            layout.left + 10, layout.top + layout.panelHeight - 21, 8, clrSilver, "\n", 31);
+    }
 
     /**
      * 観測と同じM5時刻の通貨強弱を、両順位・順位差・前M5比の2行で表示する。

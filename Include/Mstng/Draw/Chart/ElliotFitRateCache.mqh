@@ -85,95 +85,12 @@ public:
         }
 
         MqlRates rates[];
-        if (this.rangeBar > 0 && fromRightVisibleBar == this.rangeRight && count == this.rangeCount
-                && now >= this.rangeTick && now - this.rangeTick < 60000
-                && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-                    fromRightVisibleBar, 1, rates) == 1 && this.validRate(rates[0])) {
-            if (rates[0].time == this.rangeBar) {
-                toPriceMin = MathMin(this.closedLow, rates[0].low);
-                toPriceMax = MathMax(this.closedHigh, rates[0].high);
-
-                return true;
-            }
-
-            // 新しい足と直前の確定足を同時取得し、1本だけ進んだ場合に限り両端を入れ替える。
-            if (this.nextLeftTime > 0 && rates[0].time > this.rangeBar
-                    && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-                        0, 2, rates) == 2 && rates[0].time == this.rangeBar && rates[1].time > this.rangeBar
-                    && this.validRate(rates[0]) && this.validRate(rates[1])) {
-                this.closedLow = MathMin(this.innerLow, rates[0].low);
-                this.closedHigh = MathMax(this.innerHigh, rates[0].high);
-                this.rangeBar = rates[1].time;
-                this.leftTime = this.nextLeftTime;
-                this.nextLeftTime = 0;
-                toPriceMin = MathMin(this.closedLow, rates[1].low);
-                toPriceMax = MathMax(this.closedHigh, rates[1].high);
-
-                return true;
-            }
+        if (this.tryReuseCurrentBar(fromMarketContext, fromRightVisibleBar, count, now, rates, toPriceMin, toPriceMax)) {
+            return true;
         }
 
-        this.invalidateRates();
-        ResetLastError();
-        int copiedCount = DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-            fromRightVisibleBar, count, rates);
-        if (copiedCount <= 0) {
-            int errorCode = GetLastError();
-            this.retry.recordFailure(fromLogger, fromMarketContext, fromRightVisibleBar, count, errorCode, now);
-
-            return false;
-        }
-
-        this.retry.recordSuccess(fromLogger, copiedCount);
-
-        bool isRateFound = false;
-        bool complete = copiedCount == count && count > 1
-            && (fromRightVisibleBar == 0 || !Util::isStrategyTester());
-        for (int i = 0; i < copiedCount; i++) {
-            if (!this.validRate(rates[i])) {
-                complete = false;
-                continue;
-            }
-
-            // CopyRatesの物理順は古い足から。右端の足を含める直前の範囲を保持する。
-            // 右端の更新と左端の脱落に備え、両端を除いた価格範囲を別に保持する。
-            if (complete && fromRightVisibleBar == 0 && i > 0 && i < copiedCount - 1) {
-                if (i == 1) {
-                    this.innerLow = rates[i].low;
-                    this.innerHigh = rates[i].high;
-                } else {
-                    this.innerLow = MathMin(this.innerLow, rates[i].low);
-                    this.innerHigh = MathMax(this.innerHigh, rates[i].high);
-                }
-            }
-
-            if (complete && i == copiedCount - 1 && rates[i].time > rates[0].time && rates[0].time > 0) {
-                this.closedLow = toPriceMin;
-                this.closedHigh = toPriceMax;
-                this.rangeBar = rates[i].time;
-                this.rangeRight = fromRightVisibleBar;
-                this.leftTime = rates[0].time;
-                this.rangeCount = count;
-                this.rangeTick = now;
-                if (fromRightVisibleBar == 0 && count > 2 && !Util::isStrategyTester()
-                        && rates[1].time > this.leftTime && rates[1].time < this.rangeBar) {
-                    this.nextLeftTime = rates[1].time;
-                }
-            }
-
-            if (!isRateFound) {
-                toPriceMin = rates[i].low;
-                toPriceMax = rates[i].high;
-                isRateFound = true;
-
-                continue;
-            }
-
-            toPriceMin = MathMin(toPriceMin, rates[i].low);
-            toPriceMax = MathMax(toPriceMax, rates[i].high);
-        }
-
-        return isRateFound;
+        return this.loadFullRange(fromLogger, fromMarketContext, fromRightVisibleBar, count, now, rates,
+            toPriceMin, toPriceMax);
     }
 
 private:
@@ -209,6 +126,126 @@ private:
 
     /** 価格取得の失敗と再試行期限。 */
     ElliotFitRetryState retry;
+
+    /**
+     * 同じ表示範囲で右端だけを再取得し、足が進んだ場合は差分更新を試す。
+     */
+    bool tryReuseCurrentBar(MarketContext &fromMarketContext, int fromRightVisibleBar, int count, ulong now,
+            MqlRates &rates[], double &toPriceMin, double &toPriceMax) {
+        if (this.rangeBar <= 0 || fromRightVisibleBar != this.rangeRight || count != this.rangeCount
+                || now < this.rangeTick || now - this.rangeTick >= 60000
+                || DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
+                    fromRightVisibleBar, 1, rates) != 1 || !this.validRate(rates[0])) {
+            return false;
+        }
+
+        if (rates[0].time != this.rangeBar) {
+            return this.tryAdvanceOneBar(fromMarketContext, rates, toPriceMin, toPriceMax);
+        }
+
+        toPriceMin = MathMin(this.closedLow, rates[0].low);
+        toPriceMax = MathMax(this.closedHigh, rates[0].high);
+
+        return true;
+    }
+
+    /**
+     * 直前の右端が確定したことを確認して両端を入れ替える。取得期限は延長しない。
+     */
+    bool tryAdvanceOneBar(MarketContext &fromMarketContext, MqlRates &rates[],
+            double &toPriceMin, double &toPriceMax) {
+        if (this.nextLeftTime <= 0 || rates[0].time <= this.rangeBar
+                || DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
+                    0, 2, rates) != 2 || rates[0].time != this.rangeBar || rates[1].time <= this.rangeBar
+                || !this.validRate(rates[0]) || !this.validRate(rates[1])) {
+            return false;
+        }
+
+        this.closedLow = MathMin(this.innerLow, rates[0].low);
+        this.closedHigh = MathMax(this.innerHigh, rates[0].high);
+        this.rangeBar = rates[1].time;
+        this.leftTime = this.nextLeftTime;
+        this.nextLeftTime = 0;
+        toPriceMin = MathMin(this.closedLow, rates[1].low);
+        toPriceMax = MathMax(this.closedHigh, rates[1].high);
+
+        return true;
+    }
+
+    /**
+     * 表示範囲を再取得し、有効な価格を集計する。全件揃った場合のみ再利用を許可する。
+     */
+    bool loadFullRange(Logger &fromLogger, MarketContext &fromMarketContext, int fromRightVisibleBar,
+            int count, ulong now, MqlRates &rates[], double &toPriceMin, double &toPriceMax) {
+        this.invalidateRates();
+        ResetLastError();
+        int copiedCount = DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
+            fromRightVisibleBar, count, rates);
+        if (copiedCount <= 0) {
+            int errorCode = GetLastError();
+            this.retry.recordFailure(fromLogger, fromMarketContext, fromRightVisibleBar, count, errorCode, now);
+
+            return false;
+        }
+
+        this.retry.recordSuccess(fromLogger, copiedCount);
+
+        bool isRateFound = false;
+        bool complete = copiedCount == count && count > 1
+            && (fromRightVisibleBar == 0 || !Util::isStrategyTester());
+        for (int i = 0; i < copiedCount; i++) {
+            if (!this.validRate(rates[i])) {
+                complete = false;
+                continue;
+            }
+
+            // 右端の更新と左端の脱落に備え、両端を除いた価格範囲を別に保持する。
+            if (complete && fromRightVisibleBar == 0 && i > 0 && i < copiedCount - 1) {
+                if (i == 1) {
+                    this.innerLow = rates[i].low;
+                    this.innerHigh = rates[i].high;
+                } else {
+                    this.innerLow = MathMin(this.innerLow, rates[i].low);
+                    this.innerHigh = MathMax(this.innerHigh, rates[i].high);
+                }
+            }
+
+            if (complete && i == copiedCount - 1 && rates[i].time > rates[0].time && rates[0].time > 0) {
+                this.storeClosedRange(rates, count, fromRightVisibleBar, now, toPriceMin, toPriceMax);
+            }
+
+            if (!isRateFound) {
+                toPriceMin = rates[i].low;
+                toPriceMax = rates[i].high;
+                isRateFound = true;
+
+                continue;
+            }
+
+            toPriceMin = MathMin(toPriceMin, rates[i].low);
+            toPriceMax = MathMax(toPriceMax, rates[i].high);
+        }
+
+        return isRateFound;
+    }
+
+    /**
+     * 古い足から順に集計し、右端を含める直前の確定足の範囲を保存する。
+     */
+    void storeClosedRange(const MqlRates &rates[], int count, int fromRightVisibleBar, ulong now,
+            double fromLow, double fromHigh) {
+        this.closedLow = fromLow;
+        this.closedHigh = fromHigh;
+        this.rangeBar = rates[count - 1].time;
+        this.rangeRight = fromRightVisibleBar;
+        this.leftTime = rates[0].time;
+        this.rangeCount = count;
+        this.rangeTick = now;
+        if (fromRightVisibleBar == 0 && count > 2 && !Util::isStrategyTester()
+                && rates[1].time > this.leftTime && rates[1].time < this.rangeBar) {
+            this.nextLeftTime = rates[1].time;
+        }
+    }
 
     /**
      * 価格範囲に含められる足か判定する。

@@ -19,10 +19,12 @@ class ObjectCleanupTests(unittest.TestCase):
         source = r'''
 public class Cleanup {
  bool pending,alerts,panels,observations;
+ const int cleanupAllDisplays=3;
  string calls="";
- bool clearOrphanedAlerts(bool active,string prefix){calls+=active?prefix:"?";return alerts;}
- bool clearOrphanedPanels(bool active,string prefix){calls+=active?prefix:"?";return panels;}
- bool clearOrphanedObservations(bool active,string prefix){calls+=active?prefix:"?";return observations;}
+ bool clearOrphans(bool active,int target,string alert,string panel,string observation){
+  calls+=active && target==cleanupAllDisplays?alert+panel+observation:"?";
+  return alerts && panels && observations;
+ }
  void reset(){''' + method(cleanup,"reset") + r'''}
  bool isPending(){''' + method(cleanup,"isPending") + r'''}
  void collect(string fromAlertPrefix,string fromPanelPrefix,string fromObservationPrefix){''' + method(cleanup,"collect") + r'''}
@@ -220,9 +222,11 @@ public class DrawWaveObjectCache {public static string getPrefix(){return "wave-
 public class DrawZigZagElliotEntryLines {public static void clear(){Api.calls.Add("entry:clear");}}
 public class DrawChartRedrawBatch {public static void request(){Api.calls.Add("redraw");}}
 public class ZigZagElliotObjectCleanup : Api {
- public static void clearOrphanedAlerts(bool keep){if(keep)throw new Exception("shutdown cleanup must remove own orphaned alerts");Api.calls.Add("database:false");}
- public static void clearOrphanedObservations(bool active){if(active)throw new Exception("shutdown expected");calls.Add("observation:false");}
- public static void clearOrphanedPanels(bool active){if(active)throw new Exception("shutdown expected");calls.Add("panel:false");}
+ const int cleanupAllDisplays=3;
+ static bool clearOrphans(bool active,int target,string alert,string panel,string observation){
+  if(active || target!=cleanupAllDisplays || alert!="" || panel!="" || observation!="")throw new Exception("shutdown scope");
+  calls.Add("all:false");return true;
+ }
  public static void clear(){
 ''' + body + r'''
  }
@@ -232,7 +236,7 @@ public class Fixture : Api {
 ''' + method(controller, "cleanupOrphanedObjects").replace("::", ".") + r'''
  }
  public string Run(){
-  string[] expected={"database:false","panel:false","observation:false","entry:clear","prefix:owned-","prefix:zigzag-","prefix:wave-",
+  string[] expected={"all:false","entry:clear","prefix:owned-","prefix:zigzag-","prefix:wave-",
    "prefix:fixed-ZigZagElliotRound","prefix:fixed-ZigZagElliotInfo","prefix:fixed-ArrowMTF_3in3",
    "prefix:fixed-CurrencyStrengthPairRank","prefix:fixed-Ema200Label","prefix:fixed-JapanTimeAxis",
    "prefix:fixed-ZigZagElliotProcessingTime","prefix:fixed-TextMTF_3in3",
@@ -261,6 +265,7 @@ public class Fixture : Api {
         observations = (ROOT / "Include/Mstng/Draw/Observation/M5ObservationObjectName.mqh").read_text(encoding="utf-8-sig")
         self.assertIn('M5ObservationObjectName::PREFIX = "ZzeM5Obs-";', observations)
         def adapted(name, cleanup=cleanup):
+            cleanup = cleanup.replace("ZigZagElliotCleanupTarget resolveTarget(", "int resolveTarget(")
             body = method(cleanup, name).replace("::", ".")
             return body.replace("ENUM_OBJECT", "int").replace("ushort character", "char character")
         source = r'''
@@ -270,15 +275,15 @@ public class Api {
  public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4;
  public static Dictionary<string,int> objects=new Dictionary<string,int>();
  public static List<string> indicators=new List<string>();
- public static int error,window,redraw;
+ public static int error,window,redraw,instanceReads,listReads,nameReads;
  public static string failure="";
  public static void ResetLastError(){error=0;}
  public static int GetLastError(){return error;}
  public static int ChartWindowFind(){return window;}
- public static int ChartIndicatorsTotal(long chart,int sub){if(failure=="indicators")error=1;return indicators.Count;}
+ public static int ChartIndicatorsTotal(long chart,int sub){instanceReads++;if(failure=="indicators")error=1;return indicators.Count;}
  public static string ChartIndicatorName(long chart,int sub,int index){if(failure=="indicatorName")error=1;return indicators[index];}
- public static int ObjectsTotal(long chart,int sub,int type){if(sub!=0)throw new Exception("scope");if(failure=="objects")error=1;return objects.Count;}
- public static string ObjectName(long chart,int index,int sub,int type){if(failure=="objectName")error=1;return new List<string>(objects.Keys)[index];}
+ public static int ObjectsTotal(long chart,int sub,int type){listReads++;if(sub!=0)throw new Exception("scope");if(failure=="objects")error=1;return objects.Count;}
+ public static string ObjectName(long chart,int index,int sub,int type){nameReads++;if(failure=="objectName")error=1;return new List<string>(objects.Keys)[index];}
  public static int ObjectGetInteger(long chart,string name,int property){if(failure=="type")error=1;return objects[name];}
  public static bool ObjectDelete(long chart,string name){if(failure=="delete" || failure==name)return false;if(failure!="queued")objects.Remove(name);return true;}
  public static int ObjectFind(long chart,string name){return objects.ContainsKey(name)?0:-1;}
@@ -302,7 +307,15 @@ public class M5ObservationObjectName:Api {
  public static bool matches(string fromName,int fromType){''' + adapted("matches", observations) + r'''}
 }
 public class ZigZagElliotObjectCleanup:Api {
- const int cleanupDatabaseAlert=0,cleanupElliotPanel=1,cleanupM5Observation=2;
+ const int cleanupDatabaseAlert=0,cleanupElliotPanel=1,cleanupM5Observation=2,cleanupAllDisplays=3,cleanupNotOwned=4;
+ class ZigZagElliotCleanupScope {
+  public int target;public string alertPrefix,panelPrefix,observationPrefix;public bool waitForPanel;
+ }
+ static bool pending;
+ static void collect(string fromAlertPrefix,string fromPanelPrefix,string fromObservationPrefix){
+ ''' + adapted("collect").replace("this.pending", "pending") + r'''
+ }
+ static int resolveTarget(string fromName,ZigZagElliotCleanupScope fromScope){''' + adapted("resolveTarget") + r'''}
  static bool clearOrphanedObservations(bool fromActiveInstance,string fromKeepPrefix=""){
 ''' + adapted("clearOrphanedObservations") + r'''
  }
@@ -311,10 +324,14 @@ public class ZigZagElliotObjectCleanup:Api {
  static int countInstances(){''' + adapted("countInstances") + r'''}
  static bool matchesOrphanName(string fromName,string fromKeepPrefix,int fromTarget){''' + adapted("matchesOrphanName") + r'''}
  static bool matchesOrphanType(string fromName,int fromType,int fromTarget){''' + adapted("matchesOrphanType") + r'''}
- static bool removeOrphanAt(int fromIndex,string fromKeepPrefix,int fromTarget,ref bool fromChanged){''' + adapted("removeOrphanAt") + r'''}
- static bool removeOrphans(string fromKeepPrefix,int fromTarget){''' + adapted("removeOrphans").replace("fromTarget, changed)", "fromTarget, ref changed)") + r'''}
- static bool clearOrphans(bool fromActiveInstance,string fromKeepPrefix,int fromTarget){
-''' + adapted("clearOrphans") + r'''
+ static bool removeOrphanAt(int fromIndex,ZigZagElliotCleanupScope fromScope,ref bool fromChanged){
+ ''' + adapted("removeOrphanAt").replace("ZigZagElliotCleanupTarget target", "int target") + r'''
+ }
+ static bool removeOrphans(ZigZagElliotCleanupScope fromScope){
+ ''' + adapted("removeOrphans").replace("fromScope, changed)", "fromScope, ref changed)") + r'''
+ }
+ static bool clearOrphans(bool fromActiveInstance,int fromTarget,string fromAlertPrefix,string fromPanelPrefix,string fromObservationPrefix){
+ ''' + adapted("clearOrphans").replace("ZigZagElliotCleanupScope scope;", "var scope=new ZigZagElliotCleanupScope();") + r'''
  }
  static bool isDatabaseAlertObject(string fromName,int fromType){
 ''' + adapted("isDatabaseAlertObject") + r'''
@@ -405,6 +422,36 @@ public class ZigZagElliotObjectCleanup:Api {
   objects[old+"Status"]=OBJ_LABEL;
   Check(clearOrphanedObservations(false) && objects.Count==5 && redraw==10,"last instance");
   Check(clearOrphanedObservations(false) && redraw==10,"repeated cleanup");
+
+  objects.Clear();
+  string panel="ZzePanel-22-",alert="ZzeDbAlert-22-";
+  string oldPanel="ZzePanel-11-Background",oldAlert="ZzeDbAlert-11-Marker-1";
+  objects[oldPanel]=OBJ_RECTANGLE_LABEL;objects[oldAlert]=OBJ_LABEL;objects[old+"Status"]=OBJ_LABEL;
+  objects[panel+"Title"]=OBJ_LABEL;objects[alert+"Marker-1"]=OBJ_LABEL;objects[active+"Status"]=OBJ_LABEL;
+  objects["ZzeDbAlert-11-Marker-2"]=OBJ_TREND;objects["ZzeM5Obs-bad-Status"]=OBJ_LABEL;
+  objects["user-line"]=OBJ_TREND;
+  indicators.Add("ZigZagElliot");indicators.Add("ZigZagElliot(2)");
+  instanceReads=listReads=nameReads=redraw=0;pending=true;
+  collect(alert,panel,active);
+  Check(!pending && instanceReads==1 && listReads==0 && objects.Count==9,"two instances skip combined scan");
+  indicators.RemoveAt(1);instanceReads=0;pending=true;
+  collect(alert,panel,active);
+  Check(!pending && instanceReads==1 && listReads==1 && nameReads==9 && redraw==1,"one combined scan and redraw");
+  Check(objects.Count==6 && !objects.ContainsKey(oldAlert) && !objects.ContainsKey(oldPanel)
+   && !objects.ContainsKey(old+"Status"),"only matching old generations removed");
+  collect(alert,panel,active);Check(listReads==1,"no repeated work");
+  objects[oldPanel]=OBJ_LABEL;objects[oldAlert]=OBJ_LABEL;objects[old+"Status"]=OBJ_LABEL;
+  pending=true;collect(alert,"",active);
+  Check(pending && objects.Count==7 && objects.ContainsKey(oldPanel) && objects.ContainsKey(panel+"Title"),
+   "missing panel owner does not block other targets");
+  failure=oldPanel;collect(alert,panel,active);
+  Check(pending && objects.Count==7,"failed deletion requires retry");
+  failure="";collect(alert,panel,active);
+  Check(!pending && objects.Count==6 && !objects.ContainsKey(oldPanel),"retry protects current owners");
+  Check(clearOrphans(false,cleanupAllDisplays,"","","") && objects.Count==6,"shutdown with other owner");
+  indicators.Clear();listReads=nameReads=0;
+  Check(clearOrphans(false,cleanupAllDisplays,"","","") && objects.Count==3 && listReads==1 && nameReads==6,
+   "last shutdown leaves manual names and wrong types");
   return "OK";
  }
 }

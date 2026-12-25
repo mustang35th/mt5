@@ -61,7 +61,8 @@ def label_cache_fixture():
     price_methods = price_methods.replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
     price_methods = price_methods.replace("calculateRowPrice(fromTargetY, fromPrice,", "calculateRowPrice(fromTargetY, out fromPrice,")
     price_methods = price_methods.replace("DrawSyncTiming.recordOffscreenSkip()", "skips++")
-    price_methods += extracted_methods(source, ("storeOffsetPrice",))
+    price_methods += extracted_methods(source, ("storeOffsetPrice", "skipOutsideView", "recordInvalidInverse", "registerPoint"))
+    price_methods = price_methods.replace("ENUM_TIMEFRAMES", "int")
     prepare_scale = method(scale, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     capacity = re.search(r'ELLIOT_LABEL_POSITION_CAPACITY (\d+)', index)[1]
     slots = re.search(r'int rowKeys\[(\d+)\]', rows)[1]

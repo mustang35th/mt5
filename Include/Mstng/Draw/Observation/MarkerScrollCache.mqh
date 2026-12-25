@@ -1,0 +1,117 @@
+﻿//+------------------------------------------------------------------+
+//|                                            MarkerScrollCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_MARKER_SCROLL_CACHE_MQH
+#define MSTNG_MARKER_SCROLL_CACHE_MQH
+
+#include <Mstng\Draw\Observation\MarkerProjection.mqh>
+#include <Mstng\Draw\Observation\MarkerScrollVerifier.mqh>
+
+/**
+ * 保存マーカーの前回座標を時刻順に退避し、横移動後に利用できる点だけを返す。
+ */
+class MarkerScrollCache {
+public:
+    /**
+     * 前回の描画条件と退避領域を解放する。
+     */
+    void clear() {
+        this.markerShape = "";
+        this.previousCount = 0;
+        ArrayFree(this.previous);
+    }
+
+    /**
+     * 同じ系列の有効な点だけを保存する。時刻が昇順でなければ再利用しない。
+     */
+    void capture(const MarkerProjection &fromPoints[], const bool fromReuse) {
+        this.previousCount = 0;
+        this.shiftX = 0;
+        int count = ArraySize(fromPoints);
+        if (!fromReuse || count <= 0 || ArrayResize(this.previous, count) != count) {
+            return;
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (fromPoints[i].barTime <= 0) {
+                continue;
+            }
+
+            if (this.previousCount > 0 && this.previous[this.previousCount - 1].barTime >= fromPoints[i].barTime) {
+                this.previousCount = 0;
+                break;
+            }
+
+            this.previous[this.previousCount] = fromPoints[i];
+            this.previousCount++;
+        }
+    }
+
+    /**
+     * 表示条件を確定し、横移動以外の変化や照合失敗時は退避した点を破棄する。
+     */
+    void validate(const long fromChartId, const string fromShape, const bool fromValid, const bool fromMoved) {
+        if (!fromValid || this.markerShape != fromShape) {
+            this.previousCount = 0;
+        }
+
+        this.markerShape = fromShape;
+        if (!fromMoved || this.previousCount == 0) {
+            return;
+        }
+
+        MarkerScrollVerifier verifier;
+        if (!verifier.verify(fromChartId, this.previous, this.previousCount)) {
+            this.previousCount = 0;
+
+            return;
+        }
+
+        this.shiftX = verifier.getShiftX();
+    }
+
+    /**
+     * 観測の添字が変わった場合も、足時刻と安値が一致する座標だけを今回の位置に引き継ぐ。
+     */
+    bool find(const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
+        int left = 0;
+        int right = this.previousCount - 1;
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+            if (this.previous[middle].barTime < fromTime) {
+                left = middle + 1;
+            } else if (this.previous[middle].barTime > fromTime) {
+                right = middle - 1;
+            } else {
+                if (this.previous[middle].low != fromLow) {
+                    return false;
+                }
+
+                fromX = this.previous[middle].positionX + this.shiftX;
+                fromY = this.previous[middle].positionY;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+private:
+    /** マーカーの描画時に確定した比較用キー。 */
+    string markerShape;
+
+    /** 時刻順に詰めた前回のマーカー。波動ラベルのキャッシュでは使わない。 */
+    MarkerProjection previous[];
+
+    /** 前回の有効な座標数。 */
+    int previousCount;
+
+    /** 3点で確認した横移動量。 */
+    int shiftX;
+};
+
+#endif // MSTNG_MARKER_SCROLL_CACHE_MQH

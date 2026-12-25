@@ -1,0 +1,101 @@
+﻿//+------------------------------------------------------------------+
+//|                                      ElliotPanelHeaderLayout.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_PANEL_HEADER_LAYOUT_MQH
+#define MSTNG_ELLIOT_PANEL_HEADER_LAYOUT_MQH
+
+#include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
+
+/**
+ * 波動パネルの見出しで履歴操作、補正比較と時刻に割り当てる領域を決める。
+ */
+class ElliotPanelHeaderLayout {
+public:
+    /** 履歴操作の見出し幅。 */
+    int navigationLabelWidth;
+
+    /** 履歴操作の横位置補正。 */
+    int navigationOffset;
+
+    /** タイトル幅。 */
+    int titleWidth;
+
+    /** 時刻の左端。 */
+    int timeLeft;
+
+    /** 時刻幅。 */
+    int timeWidth;
+
+    /** 補足情報の幅。 */
+    int metadataWidth;
+
+    /** 保存比較ボタンの左端。 */
+    int buttonLeft;
+
+    /** 保存比較ボタンの上端。 */
+    int buttonTop;
+
+    /** 絞り込みボタンの幅。 */
+    int filterWidth;
+
+    /** 絞り込みボタンの上端。 */
+    int filterTop;
+
+    /** 狭い幅で絞り込みの展開を閉じる場合true。 */
+    bool closeFilter;
+
+    /**
+     * パネルの基本配置に、保存モードと補正比較の有無を反映する。
+     */
+    void prepare(const ElliotPanelLayout &fromLayout, const bool fromSavedMode, const bool fromHasComparison) {
+        bool wide = fromLayout.panelWidth >= 480;
+        int comparisonWidth = 112;
+        this.navigationLabelWidth = 0;
+        this.navigationOffset = 0;
+        this.titleWidth = fromLayout.titleWidth;
+        if (fromSavedMode && wide) {
+            this.navigationLabelWidth = comparisonWidth;
+            if (fromLayout.isHeaderStacked()) {
+                this.navigationOffset = comparisonWidth;
+            } else {
+                this.titleWidth -= comparisonWidth;
+            }
+        }
+
+        this.timeLeft = fromLayout.contentLeft;
+        this.timeWidth = fromLayout.contentWidth;
+        this.metadataWidth = fromLayout.contentWidth;
+        this.closeFilter = false;
+        if (!fromHasComparison) {
+            return;
+        }
+
+        this.buttonLeft = fromLayout.navigationLeft + this.navigationOffset - this.navigationLabelWidth;
+        this.buttonTop = fromLayout.navigationTop;
+        if (this.navigationLabelWidth == 0) {
+            this.buttonLeft = this.timeLeft;
+            this.buttonTop = fromLayout.timeTop;
+            this.timeLeft += comparisonWidth;
+            this.timeWidth = MathMax(1, this.timeWidth - comparisonWidth);
+        }
+
+        this.filterWidth = 82;
+        if (wide) {
+            this.filterWidth = 118;
+            this.filterTop = fromLayout.timeTop;
+            this.timeWidth -= this.filterWidth + 4;
+        } else if (!ElliotPanelCorrectionFilter::isCompact(fromLayout.panelWidth)) {
+            this.filterTop = fromLayout.navigationTop;
+        } else {
+            this.closeFilter = true;
+            this.filterTop = fromLayout.metadataTop;
+            this.metadataWidth -= this.filterWidth + 4;
+        }
+    }
+};
+
+#endif // MSTNG_ELLIOT_PANEL_HEADER_LAYOUT_MQH

@@ -173,25 +173,7 @@ public:
             this.timing.labelCache.pointHits++;
         }
 
-        fromIndex = this.positionIndex.allocate(fromTime);
-        if (fromIndex < 0) {
-            if (this.timing != NULL) {
-                this.timing.labelCache.full++;
-            }
-
-            return true;
-        }
-
-        this.points.store(fromIndex, fromTime, fromPrice, fromX, fromY);
-        // 画面外も含め同じ実測点に限り、別時間足の成功値を複製する。
-        // 移動量が異なる場合はtryOffsetPriceで不一致となり、個別に価格を求める。
-        if (sharedOffset >= 0) {
-            this.offsets[fromIndex] = this.offsets[sharedOffset];
-        } else {
-            this.offsets[fromIndex].ready = false;
-        }
-
-        this.offsets[fromIndex].timeFrame = fromTimeFrame;
+        fromIndex = this.registerPoint(fromTime, fromPrice, fromX, fromY, fromTimeFrame, sharedOffset);
 
         return true;
     }
@@ -330,6 +312,68 @@ private:
     }
 
     /**
+     * 空きのある場合だけ座標と時間足固有の移動量を登録し、満杯なら-1を返す。
+     */
+    int registerPoint(const datetime fromTime, const double fromPrice, const int fromX, const int fromY,
+            const ENUM_TIMEFRAMES fromTimeFrame, const int sharedOffset) {
+        int fromIndex = this.positionIndex.allocate(fromTime);
+        if (fromIndex < 0) {
+            if (this.timing != NULL) {
+                this.timing.labelCache.full++;
+            }
+
+            return fromIndex;
+        }
+
+        this.points.store(fromIndex, fromTime, fromPrice, fromX, fromY);
+        // 画面外も含め同じ実測点に限り、別時間足の成功値を複製する。
+        // 移動量が異なる場合はtryOffsetPriceで不一致となり、個別に価格を求める。
+        if (sharedOffset >= 0) {
+            this.offsets[fromIndex] = this.offsets[sharedOffset];
+        } else {
+            this.offsets[fromIndex].ready = false;
+        }
+
+        this.offsets[fromIndex].timeFrame = fromTimeFrame;
+
+        return fromIndex;
+    }
+
+    /**
+     * 画面外の点は失敗と区別し、表示範囲が確定している場合だけ呼出元の価格換算に任せる。
+     */
+    bool skipOutsideView(const int fromSlot, const int fromX, const int fromDistance, const int fromTargetY) {
+        bool outsideX = fromX < 0 || fromX >= this.chartWidth;
+        bool outsideY = fromTargetY < 0 || fromTargetY >= this.chartHeight;
+        if (this.timing != NULL && fromSlot < 0) {
+            this.timing.labelCache.outside++;
+            if (outsideX) {
+                this.timing.labelCache.outsideX++;
+            }
+            if (outsideY) {
+                this.timing.labelCache.outsideY++;
+            }
+        }
+
+        return (outsideX || (fromDistance != 0 && outsideY)) && this.chartWidth > 0
+            && this.chartHeight > 1 && this.points.getProjectionKey() != "";
+    }
+
+    /**
+     * 逆変換失敗または別ウィンドウへの変換時は同じ描画中の価格推定を制限する。
+     */
+    void recordInvalidInverse(const int fromSlot) {
+        if (this.timing != NULL) {
+            this.timing.labelCache.inverseFail++;
+        }
+
+        this.conversion.markFailure();
+        if (fromSlot >= 0) {
+            this.priceScale.disable();
+        }
+    }
+
+    /**
      * MT5で直接逆変換する。サブウィンドウの価格は呼出元に返すが再利用しない。
      *
      * @param fromCacheable メイン窓の価格を取得した場合だけtrue
@@ -338,23 +382,7 @@ private:
     bool convertOffsetPrice(const int fromSlot, const int fromX, const int fromDistance, const int fromTargetY,
             double &fromPrice, bool &fromCacheable) {
         fromCacheable = false;
-        if (this.timing != NULL && fromSlot < 0) {
-            this.timing.labelCache.outside++;
-            if (fromX < 0 || fromX >= this.chartWidth) {
-                this.timing.labelCache.outsideX++;
-            }
-            if (fromTargetY < 0 || fromTargetY >= this.chartHeight) {
-                this.timing.labelCache.outsideY++;
-            }
-        }
-
-        // 画面外のXは、同じ表示範囲の価格幅を使う呼出元に任せる。
-        // 取得失敗とは区別し、表示範囲が変わるまで時間足の描画結果を保持する。
-        // 移動先がメインチャート外なら、別ウィンドウの価格を使わず呼出元の価格換算に任せる。
-        bool outsideX = fromX < 0 || fromX >= this.chartWidth;
-        bool outsideY = fromDistance != 0 && (fromTargetY < 0 || fromTargetY >= this.chartHeight);
-        if ((outsideX || outsideY) && this.chartWidth > 0
-                && this.chartHeight > 1 && this.points.getProjectionKey() != "") {
+        if (this.skipOutsideView(fromSlot, fromX, fromDistance, fromTargetY)) {
             DrawSyncTiming::recordOffscreenSkip();
 
             return false;
@@ -372,14 +400,7 @@ private:
         this.conversion.recordInverse(converted, fromX, fromTargetY);
 
         if (!converted || window != 0) {
-            if (this.timing != NULL) {
-                this.timing.labelCache.inverseFail++;
-            }
-
-            this.conversion.markFailure();
-            if (fromSlot >= 0) {
-                this.priceScale.disable();
-            }
+            this.recordInvalidInverse(fromSlot);
 
             return converted;
         }

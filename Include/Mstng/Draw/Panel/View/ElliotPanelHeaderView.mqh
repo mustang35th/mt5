@@ -12,6 +12,8 @@
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelComparisonButtons.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelHeaderLayout.mqh>
 
 /**
  * 波動パネルの見出し、補正比較、履歴移動と絞り込みの描画を担当する。
@@ -37,23 +39,14 @@ public:
             title += " / " + fromData.title;
         }
 
-        // 履歴操作の名前はボタンと同じ段に置き、狭い幅ではツールチップに残す。
-        int navigationLabelWidth = 0;
-        int navigationOffset = 0;
-        int titleWidth = fromLayout.titleWidth;
-        if (fromControls.savedMode && fromLayout.panelWidth >= 480) {
-            navigationLabelWidth = 112;
-            if (fromLayout.isHeaderStacked()) {
-                navigationOffset = navigationLabelWidth;
-            } else {
-                titleWidth -= navigationLabelWidth;
-            }
-        } else if (!fromControls.savedMode && fromLiveEnabled) {
-            this.drawLiveButtons(fromLayout, fromElements, fromControls, fromLive);
+        ElliotPanelHeaderLayout header;
+        header.prepare(fromLayout, fromControls.savedMode, fromHasSavedComparison);
+        if (!fromControls.savedMode && fromLiveEnabled) {
+            ElliotPanelComparisonButtons::drawLiveButtons(fromLayout, fromElements, fromControls, fromLive);
         }
 
         fromElements.drawText("Title", title,
-            fromLayout.contentLeft, fromLayout.getTitleTop(), titleWidth, 12, modeColor);
+            fromLayout.contentLeft, fromLayout.getTitleTop(), header.titleWidth, 12, modeColor);
         fromElements.drawButton("Close", "×", "波動パネルを閉じる",
             fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
         if (fromLayout.widthButtonLeft > 0) {
@@ -75,59 +68,21 @@ public:
             fromLayout.getExpandLeft(), fromLayout.getButtonTop(), 80, true);
 
         if (fromControls.savedMode) {
-            this.drawNavigation(fromData, fromLayout, fromElements, navigationLabelWidth,
-                navigationOffset, fromHasSavedComparison);
+            this.drawNavigation(fromData, fromLayout, fromElements, header.navigationLabelWidth,
+                header.navigationOffset, fromHasSavedComparison);
         }
 
-        int timeLeft = fromLayout.contentLeft;
-        int timeWidth = fromLayout.contentWidth;
-        int metadataWidth = fromLayout.contentWidth;
         if (fromHasSavedComparison) {
-            string comparisonLabel = "補正後";
-            if (fromSaved.secondCorrectionTimeFrame != PERIOD_CURRENT) {
-                comparisonLabel = "2足補正";
-            }
-
-            string tooltip = "保存時の補正後の波動を表示します。現在の判定・チャート線は変更しません。\n"
-                + fromSaved.reason;
-            if (!fromSaved.available) {
-                tooltip = "切り替えできません。\n" + fromSaved.reason;
-            }
-
-            int buttonLeft = fromLayout.navigationLeft + navigationOffset - navigationLabelWidth;
-            int buttonTop = fromLayout.navigationTop;
-            if (navigationLabelWidth == 0) {
-                buttonLeft = timeLeft;
-                buttonTop = fromLayout.timeTop;
-                timeLeft += 112;
-                timeWidth = MathMax(1, timeWidth - 112);
-            }
-
-            fromElements.drawButton("SavedOriginal", "元波動", "保存時の元の波動を表示します。\n" + fromSaved.reason,
-                buttonLeft, buttonTop, 52, fromControls.savedCorrected && fromSaved.available);
-            fromElements.drawButton("SavedComparison", comparisonLabel, tooltip, buttonLeft + 56, buttonTop, 52,
-                !fromControls.savedCorrected && fromSaved.available);
-
-            // 幅の狭いパネルでも前・次と比較ボタンの操作領域を維持する。
-            int filterWidth = 118;
-            int filterTop = fromLayout.timeTop;
-            if (fromLayout.panelWidth >= 480) {
-                timeWidth -= filterWidth + 4;
-            } else if (!ElliotPanelCorrectionFilter::isCompact(fromLayout.panelWidth)) {
-                filterTop = fromLayout.navigationTop;
-                filterWidth = 82;
-            } else {
+            ElliotPanelComparisonButtons::drawSavedButtons(header, fromElements, fromControls, fromSaved);
+            if (header.closeFilter) {
                 fromControls.savedFilterOpen = false;
-                filterTop = fromLayout.metadataTop;
-                filterWidth = 82;
-                metadataWidth -= filterWidth + 4;
             }
 
-            this.drawSavedFilter(fromLayout, fromElements, fromControls, filterTop, filterWidth);
+            this.drawSavedFilter(fromLayout, fromElements, fromControls, header.filterTop, header.filterWidth);
         }
 
-        fromElements.drawText("Time", fromData.headerTime, timeLeft, fromLayout.timeTop,
-            timeWidth, 12, clrWhite);
+        fromElements.drawText("Time", fromData.headerTime, header.timeLeft, fromLayout.timeTop,
+            header.timeWidth, 12, clrWhite);
         if (fromHasSavedComparison && fromControls.savedFilterOpen) {
             return;
         }
@@ -138,48 +93,10 @@ public:
         }
 
         fromElements.drawText("Metadata", metadata, fromLayout.contentLeft, fromLayout.metadataTop,
-            metadataWidth, 9, clrSilver);
+            header.metadataWidth, 9, clrSilver);
     }
 
 private:
-    /**
-     * 現在表示の元・補正後・最新への切替ボタンを描画する。
-     */
-    void drawLiveButtons(const ElliotPanelLayout &fromLayout, ElliotPanelElements &fromElements,
-            const ElliotPanelControls &fromControls, const ElliotPanelComparisonData &fromLive) {
-        string originalLabel = "元";
-        string correctedLabel = "補正後";
-        if (fromControls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
-            originalLabel = "[元]";
-        } else if (fromControls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
-            correctedLabel = "[補正後]";
-        }
-
-        string originalTooltip = "補正前の波動を表示します。\n「補正後」と同じ判定時点の情報です。";
-        string correctedTooltip = "売買方向を補正した波動を表示します。\n" + fromLive.reason
-            + "\n補正されても、エントリー条件が成立したとは限りません。";
-        if (!fromLive.available) {
-            originalTooltip = "「元」は現在使えません。\n" + fromLive.reason
-                + "\n補正前後の情報が揃った判定で使えます。";
-            correctedTooltip = "「補正後」は現在使えません。\n" + fromLive.reason
-                + "\n補正前後の情報が揃った判定で使えます。";
-        }
-
-        string latestTooltip = "比較表示を終了し、最新の通常分析へ戻ります。";
-        if (fromControls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CURRENT) {
-            latestTooltip = "すでに最新の通常分析を表示しています。\n「元」「補正後」の表示中に戻るためのボタンです。";
-        }
-
-        fromElements.drawButton("ComparisonOriginal", originalLabel, originalTooltip,
-            fromLayout.getNavigationLeft(0), fromLayout.navigationTop,
-            fromLayout.navigationWidth, fromLive.available);
-        fromElements.drawButton("ComparisonCorrected", correctedLabel, correctedTooltip,
-            fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
-            fromLayout.navigationWidth, fromLive.available);
-        fromElements.drawButton("ComparisonLatest", "最新へ", latestTooltip,
-            fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, fromControls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT);
-    }
-
     /**
      * 保存表示の前後移動と、現在への復帰または代替操作を描画する。
      */

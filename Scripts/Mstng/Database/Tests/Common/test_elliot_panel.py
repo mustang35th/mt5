@@ -438,7 +438,7 @@ def controls_fixture(source):
 
 def drawing_fixture(name):
     folder = DRAW / "Panel"
-    if name.endswith("View"):
+    if name.endswith("View") or name in ("ElliotPanelHeaderLayout", "ElliotPanelComparisonButtons"):
         folder /= "View"
     elif name in ("ElliotPanelColumnLayout", "ElliotStatisticsTableLayout"):
         folder /= "Table"
@@ -501,6 +501,8 @@ def panel_fixture():
     body += ("public class ElliotPanelObjectName : MqlApi { public static string rowPrefix(string fromPrefix,int fromTimeFrame){"
              + syntax(method(names, "rowPrefix")) + "}}")
     # Count only the header view, not the panel method that delegates to it.
+    body += re.sub(r"^    int ", "    public int ", drawing_fixture("ElliotPanelHeaderLayout"), flags=re.M)
+    body += drawing_fixture("ElliotPanelComparisonButtons")
     header = drawing_fixture("ElliotPanelHeaderView")
     header = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", header)
     body += resolver + header + drawing_fixture("ElliotPanelTableView")

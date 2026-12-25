@@ -23,7 +23,14 @@ def schedule_fixture():
     state = state[state.index("class ElliotDisplayDeferralState"):state.rindex("};") + 1]
     state = state.replace("public:", "").replace("private:", "").replace("const bool", "bool")
     result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", state, flags=re.M) + "\n"
-    result += "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastRequest,lastFlush,lastTimerUpdate;\n"
+    for name in ("ElliotChartChangeSchedule", "ElliotRegularTimerSchedule"):
+        part = (DIRECTORY / "Schedule" / (name + ".mqh")).read_text(encoding="utf-8-sig")
+        part = part[part.index("class " + name):part.rindex("};") + 1]
+        part = part.replace("public:", "").replace("private:", "").replace("const ulong", "ulong")
+        result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", part, flags=re.M) + "\n"
+    result += "public class ElliotChartRedrawSchedule {\n"
+    result += "ElliotChartChangeSchedule chartChanges=new ElliotChartChangeSchedule();\n"
+    result += "ElliotRegularTimerSchedule regularTimer=new ElliotRegularTimerSchedule();\n"
     result += "ElliotDisplayDeferralState deferrals=new ElliotDisplayDeferralState();\n"
     for name, signature in (
         ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
