@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_PANEL_BACKGROUND_CHECK_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelCheckSchedule.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelStatistics.mqh>
@@ -21,28 +22,21 @@ public:
      * 全行照合から開始する。
      */
     void initialize() {
-        this.distributed = false;
-        this.auditRow = 0;
-        this.invalidate();
+        this.schedule.initialize();
     }
 
     /**
      * 通常版で同じ配置を再描画する場合だけ巡回を許可する。
      */
     void setDistributed(const bool fromEnabled) {
-        this.distributed = fromEnabled;
-        this.invalidate();
+        this.schedule.setDistributed(fromEnabled);
     }
 
     /**
      * 表示モード・配置の切替後は固定背景と行の全件確認から再開する。
      */
     void invalidate() {
-        this.auditRows = "";
-        this.fixedTick = 0;
-        this.rowTick = 0;
-        this.statisticsTick = 0;
-        this.checkHeader = false;
+        this.schedule.invalidate();
     }
 
     /**
@@ -66,77 +60,40 @@ public:
             rows += "/" + IntegerToString(fromData.frames[i].timeFrame);
         }
 
-        bool distribute = this.distributed && fromStable && rows == this.auditRows;
-        ulong now = GetTickCount64();
-        if (!distribute || this.due(now, this.fixedTick, 500)) {
-            this.fixedTick = now;
+        bool distribute = this.schedule.begin(rows, fromStable);
+        if (this.schedule.fixedDue(distribute)) {
             if (this.fixedBackgroundMissing(fromChartId, fromPrefix, distribute)) {
                 this.invalidate();
 
                 return true;
             }
 
-            this.checkHeader = distribute && !this.checkHeader;
+            this.schedule.advanceFixed(distribute);
         }
 
-        this.auditRows = rows;
-        if (!distribute || this.due(now, this.rowTick, 1000)) {
-            this.rowTick = now;
-            if (this.rowBackgroundMissing(fromChartId, fromPrefix, fromData, fromRowCount, distribute)) {
-                this.invalidate();
+        int limit = this.schedule.rowLimit(fromRowCount, distribute);
+        if (this.rowBackgroundMissing(fromChartId, fromPrefix, fromData, fromRowCount, limit)
+                || (fromExpanded && this.schedule.statisticsDue(distribute)
+                    && fromStatistics.backgroundsMissing(fromChartId, fromPrefix, distribute))) {
+            this.invalidate();
 
-                return true;
-            }
-        }
-
-        if (fromExpanded && (!distribute || this.due(now, this.statisticsTick, 2000))) {
-            this.statisticsTick = now;
-            if (fromStatistics.backgroundsMissing(fromChartId, fromPrefix, distribute)) {
-                this.invalidate();
-
-                return true;
-            }
+            return true;
         }
 
         return false;
     }
 
 private:
-    /** 巡回を許可する場合true。 */
-    bool distributed;
-
-    /** 安定した次回描画で枠の代わりに見出しを確認する場合true。 */
-    bool checkHeader;
-
-    /** 次回照合する時間足行。 */
-    int auditRow;
-
-    /** 前回照合した時間足の並び。 */
-    string auditRows;
-
-    /** 背景と見出しの最終確認時刻。 */
-    ulong fixedTick;
-
-    /** 行の最終確認時刻。 */
-    ulong rowTick;
-
-    /** 統計表の最終確認時刻。 */
-    ulong statisticsTick;
-
-    /**
-     * 描画が集中する間だけ照合を抑え、時刻が戻ったら直ちに確認する。
-     */
-    bool due(const ulong fromNow, const ulong fromLast, const ulong fromInterval) {
-        return fromNow < fromLast || fromNow - fromLast >= fromInterval;
-    }
+    /** 配置変更と巡回確認の進行状態。 */
+    ElliotPanelCheckSchedule schedule;
 
     /**
      * 表示が安定したら背景と見出しを交互に照合する。
      */
     bool fixedBackgroundMissing(const long fromChartId, const string fromPrefix, const bool fromDistributed) {
-        bool missing = (!fromDistributed || !this.checkHeader)
+        bool missing = (!fromDistributed || !this.schedule.isHeader())
             && DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
-        if (!missing && (!fromDistributed || this.checkHeader)) {
+        if (!missing && (!fromDistributed || this.schedule.isHeader())) {
             missing = DrawSyncTiming::findObject(fromChartId, fromPrefix + "HeaderBackground") < 0;
         }
 
@@ -147,22 +104,11 @@ private:
      * 同じ並びなら2行ずつ巡回し、配置変更・再作成時には全行を確認する。
      */
     bool rowBackgroundMissing(const long fromChartId, const string fromPrefix,
-            const ElliotPanelData &fromData, const int fromRowCount, const bool fromDistributed) {
-        int limit = fromRowCount;
-        if (fromDistributed) {
-            limit = MathMin(2, fromRowCount);
-        } else {
-            this.auditRow = 0;
-        }
-
-        for (int i = 0; i < limit; i++) {
-            if (this.auditRow >= fromRowCount) {
-                this.auditRow = 0;
-            }
-
+            const ElliotPanelData &fromData, const int fromRowCount, const int fromLimit) {
+        for (int i = 0; i < fromLimit; i++) {
+            int index = this.schedule.nextRow(fromRowCount);
             string name = ElliotPanelObjectName::rowPrefix(fromPrefix,
-                fromData.frames[this.auditRow].timeFrame) + "Background";
-            this.auditRow++;
+                fromData.frames[index].timeFrame) + "Background";
             if (DrawSyncTiming::findObject(fromChartId, name) < 0) {
                 return true;
             }

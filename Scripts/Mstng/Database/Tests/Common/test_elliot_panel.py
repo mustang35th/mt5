@@ -508,9 +508,10 @@ def panel_fixture():
     body += resolver + header + drawing_fixture("ElliotPanelTableView")
     body += drawing_fixture("ElliotPanelMessage").replace("    static string ", "    public static string ")
     controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
-    body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
+    body += drawing_fixture("ElliotPanelClickHandler").replace("fromLiveAvailable, this.redraw)", "fromLiveAvailable, ref this.redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
-    body += drawing_fixture("ElliotPanelBackgroundCheck").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
+    body += drawing_fixture("ElliotPanelBackgroundCheck")
+    body += drawing_fixture("ElliotPanelCheckSchedule").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics").replace(
         "    ElliotPanelStatistics()", "    public ElliotPanelStatistics()")
     body += drawing_fixture("ElliotPanelGeneration").replace("    ElliotPanelGeneration()", "    public ElliotPanelGeneration()")

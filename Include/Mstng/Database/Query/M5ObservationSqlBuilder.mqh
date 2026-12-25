@@ -7,7 +7,9 @@
 #ifndef MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 #define MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 
-#include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
+#include <Mstng\Database\Query\M5ObservationHourlySql.mqh>
+#include <Mstng\Database\Query\M5ObservationProjection.mqh>
+#include <Mstng\Database\Query\M5ObservationSymbolSql.mqh>
 
 /**
  * 保存M5観測の列と索引の有無に合わせて読込SQLを生成する。
@@ -64,7 +66,7 @@ public:
             const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
             const bool fromHourly = false) {
         string capture = M5ObservationSqlBuilder::captureExpression(fromMetricsColumns);
-        string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationSqlBuilder::optionalColumn(fromRunColumns, "run_uid", "r.")
+        string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationProjection::optionalColumn(fromRunColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
         sql += "JOIN zigzag_elliot_alert_runs target ON target.id=?1 ";
         sql += "WHERE r.id<=target.id AND r.source_mode=?3 AND r.source_server=?4 ";
@@ -89,59 +91,12 @@ public:
         // 件数を制限してから親観測の詳細と時間足を取得する。
         bool hourly = fromMarkersOnly && fromHourly;
         if (hourly) {
-            // M5の件数と補正照合用の親行を維持し、代表選択はH1ObservationRepresentativeCacheと揃える。
-            sql += ", ranked AS (SELECT selected.*,ROW_NUMBER() OVER (PARTITION BY anchor_bar_time/3600 ";
-            sql += "ORDER BY CASE WHEN recorded_capture_time>0 THEN recorded_capture_time ELSE anchor_bar_time END DESC,";
-            sql += "id DESC) AS hourly_rank,MAX(anchor_bar_time%300) OVER (PARTITION BY anchor_bar_time/3600) AS offset_sec ";
-            sql += "FROM selected) ";
+            sql += M5ObservationHourlySql::ranked();
         }
 
-        sql += "SELECT o.id,o.run_id,o.anchor_bar_time,";
-        sql += M5ObservationSqlBuilder::optionalColumn(fromObservationColumns, "anchor_jst_time", "o.");
-        sql += ",s.recorded_capture_time,s.recorded_metric_count,f.id,f.time_frame,f.time_frame_order,";
-        sql += "f.latest_elliot_label,f.latest_sub_elliot_index,f.latest_sub_elliot_label,";
-        sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_org_elliot_label", "f.");
-        sql += ",f.is_wave_uptrend,f.is_buy,f.is_wave_confirmed,";
-        sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_is_added", "f.");
-        sql += ",f.latest_point_time,f.latest_point_rate,o.anchor_time_frame,o.capture_phase,";
-        sql += "o.time_frame_count,o.analysis_version,o.analysis_input_hash,f.is_anchor_time_frame";
-        if (!fromMarkersOnly) {
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "is_ema200_buy", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "is_ema200_sell", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "is_price_movement_valid", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "price_movement_level", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "price_movement_activity_ratio", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_org_elliot_index", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "previous_motive_sub_elliot_index", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_pips_diff", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_fibonacci_percent", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_fibonacci_expansion_percent", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "latest_point_jst_time", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "gmma_trend_count", "f.") + ",";
-            sql += M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "gmma_cross_count", "f.");
-            sql += "," + JpyPipConversionDao::projection(fromObservationColumns, "o.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_info_status", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_wave_index", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_wave_label", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_is_uptrend", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_pips_diff", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_ratio_status", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_ratio_type", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_ratio", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_start_time", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_end_time", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
-            sql += "," + M5ObservationSqlBuilder::optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
-        }
-
-        sql += "," + M5ObservationSqlBuilder::optionalColumn(fromObservationColumns, "snapshot_hash", "o.");
-        sql += ",s.original_run_uid";
+        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromMarkersOnly);
         if (hourly) {
-            // 直近2時間・時刻のずれた区間は全件残し、境界での代表交替に備える。
-            sql += " FROM ranked s JOIN zigzag_elliot_observations o ON o.id=s.id ";
-            sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=CASE ";
-            sql += "WHEN s.hourly_rank=1 OR s.offset_sec<>0 OR s.anchor_bar_time/3600>=?7/3600-1 ";
-            sql += "THEN s.id ELSE NULL END ";
+            sql += M5ObservationHourlySql::joinFrames();
         } else {
             sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
             sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
@@ -158,19 +113,7 @@ public:
      * JSON関数のない環境では通常読込に戻す。
      */
     static string buildSymbolSql(const string fromMarkerSql) {
-        string sql = "WITH markerRows(obs,run,bar,jst,captured,metrics,frame,tf,ord,wave,subIdx,subLabel,original,";
-        sql += "up,buy,confirmed,added,pointTime,rate,anchor,phase,frames,version,inputs,isAnchor,snapshot,uid) ";
-        sql += "AS MATERIALIZED (" + fromMarkerSql + "), stamp AS (SELECT group_concat(item,'') FROM (";
-        sql += "SELECT json_array(obs,run,bar,jst,captured,metrics,frame,tf,ord,wave,subIdx,subLabel,original,";
-        sql += "up,buy,confirmed,added,pointTime,CASE WHEN rate IS NULL THEN NULL ELSE printf('%!.26g',rate) END,";
-        sql += "anchor,phase,frames,version,inputs,isAnchor,snapshot,uid) AS item FROM markerRows ORDER BY bar,obs,ord,frame)) ";
-
-        // 観測行の時刻は必ず正数。時刻NULLの照合行を先に返し、不一致時は同じ結果を続けて読む。
-        sql += "SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,";
-        sql += "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,stamp.* FROM stamp ";
-        sql += "UNION ALL SELECT markerRows.*,NULL FROM markerRows ORDER BY 3,1";
-
-        return sql;
+        return M5ObservationSymbolSql::buildSymbolSql(fromMarkerSql);
     }
 
     /**
@@ -186,16 +129,6 @@ public:
     }
 
 private:
-    /**
-     * 未実装の旧列をSQL NULLへ置き換える。
-     */
-    static string optionalColumn(const string fromColumns, const string fromName, const string fromAlias) {
-        if (StringFind(fromColumns, "," + fromName + ",") < 0) {
-            return "NULL";
-        }
-
-        return fromAlias + fromName;
-    }
 
     /**
      * 品質表の観測ID索引で保存取得時刻を取得する。全表集計は行わない。

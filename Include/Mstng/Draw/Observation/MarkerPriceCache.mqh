@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_MARKER_PRICE_CACHE_MQH
 #define MSTNG_DRAW_MARKER_PRICE_CACHE_MQH
 
+#include <Mstng\Draw\Observation\MarkerSeriesState.mqh>
+
 /**
  * マーカー配置用のチャート価格を保持し、範囲・系列の変更時に取り直す。
  * 未確定足は毎回更新し、保存観測や描画オブジェクトには依存しない。
@@ -30,14 +32,7 @@ public:
         ArrayFree(this.markerRates);
         this.markerRatesReused = false;
         this.markerRateCount = 0;
-        this.markerRateSymbol = "";
-        this.markerRatePeriod = PERIOD_CURRENT;
-        this.markerRateStart = 0;
-        this.markerRateEnd = 0;
-        this.markerRateLastBar = 0;
-        this.markerRateFirstBar = 0;
-        this.markerRateSeriesCount = 0;
-        this.markerRateRefreshTick = 0;
+        ZeroMemory(this.series);
     }
 
     /**
@@ -59,20 +54,22 @@ public:
             return false;
         }
 
-        datetime lastBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_LASTBAR_DATE);
-        datetime firstBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_FIRSTDATE);
-        long seriesCount = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_BARS_COUNT);
-        bool synchronized = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_SYNCHRONIZED) != 0;
-        ulong currentTick = GetTickCount64();
-        bool sameHistory = synchronized && lastBar > 0 && firstBar > 0 && seriesCount > 0
-            && this.markerRateCount > 0 && this.markerRateSymbol == fromSymbol
-            && this.markerRatePeriod == fromPeriod
-            && this.markerRateFirstBar == firstBar && this.markerRateSeriesCount > 0;
-        bool sameSeries = sameHistory && this.markerRateLastBar == lastBar
-            && this.markerRateSeriesCount == seriesCount
-            && currentTick >= this.markerRateRefreshTick
-            && currentTick - this.markerRateRefreshTick < 60000;
-        if (sameSeries && this.markerRateStart == fromStartTime && this.markerRateEnd == fromEndTime) {
+        MarkerSeriesState current;
+        current.symbol = fromSymbol;
+        current.period = fromPeriod;
+        current.startTime = fromStartTime;
+        current.endTime = fromEndTime;
+        current.lastBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_LASTBAR_DATE);
+        current.firstBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_FIRSTDATE);
+        current.count = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_BARS_COUNT);
+        if (SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_SYNCHRONIZED) == 0) {
+            current.count = 0;
+        }
+
+        current.tick = GetTickCount64();
+        ENUM_MARKER_SERIES_CHANGE change = current.compare(this.series, this.markerRateCount);
+        if (change == markerSeriesSame) {
+            datetime lastBar = current.lastBar;
             if (lastBar >= fromStartTime && lastBar <= fromEndTime) {
                 int rateIndex = this.findMarkerRateIndex(lastBar);
                 if (rateIndex >= 0) {
@@ -112,24 +109,11 @@ public:
         }
 
         // 価格は全件再取得し、連続する新規足のみ座標の候補を残す。
-        this.markerRateAdvanced = sameHistory && seriesCount == this.markerRateSeriesCount + 1
-            && lastBar > this.markerRateLastBar && lastBar - this.markerRateLastBar == PeriodSeconds(fromPeriod)
-            && this.markerRateStart <= fromEndTime && this.markerRateEnd >= fromStartTime
-            && iTime(fromSymbol, fromPeriod, 1) == this.markerRateLastBar;
-        this.markerRateOverlap = sameSeries && this.markerRateStart <= fromEndTime && this.markerRateEnd >= fromStartTime
-            && (this.markerRateStart != fromStartTime || this.markerRateEnd != fromEndTime);
+        this.markerRateAdvanced = change == markerSeriesAdvanced
+            && iTime(fromSymbol, fromPeriod, 1) == this.series.lastBar;
+        this.markerRateOverlap = change == markerSeriesOverlap;
         this.markerRateCount = copied;
-        this.markerRateSymbol = fromSymbol;
-        this.markerRatePeriod = fromPeriod;
-        this.markerRateStart = fromStartTime;
-        this.markerRateEnd = fromEndTime;
-        this.markerRateLastBar = lastBar;
-        this.markerRateFirstBar = firstBar;
-        this.markerRateSeriesCount = seriesCount;
-        this.markerRateRefreshTick = currentTick;
-        if (!synchronized) {
-            this.markerRateSeriesCount = 0;
-        }
+        this.series = current;
 
         return true;
     }
@@ -154,7 +138,7 @@ public:
      */
     bool canKeepLows(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod) {
         return this.markerRateCount > 0
-            && this.prepare(fromSymbol, fromPeriod, this.markerRateStart, this.markerRateEnd, true);
+            && this.prepare(fromSymbol, fromPeriod, this.series.startTime, this.series.endTime, true);
     }
 
     /**
@@ -190,29 +174,8 @@ private:
     /** 今回取得できたチャート足の本数。取得失敗時は0。 */
     int markerRateCount;
 
-    /** 価格取得時の銘柄。 */
-    string markerRateSymbol;
-
-    /** 価格取得時の時間足。 */
-    ENUM_TIMEFRAMES markerRatePeriod;
-
-    /** 価格取得範囲の開始時刻。 */
-    datetime markerRateStart;
-
-    /** 価格取得範囲の終了時刻。 */
-    datetime markerRateEnd;
-
-    /** 全体取得前の系列最新足時刻。新足と巻戻りを検知する。 */
-    datetime markerRateLastBar;
-
-    /** 全体取得前の系列先頭時刻。 */
-    datetime markerRateFirstBar;
-
-    /** 全体取得前の系列本数。履歴追加・削除を検知する。 */
-    long markerRateSeriesCount;
-
-    /** 全体取得時の単調増加ミリ秒。履歴修正を定期的に取り直す。 */
-    ulong markerRateRefreshTick;
+    /** 最後に価格を全件取得したときの系列。 */
+    MarkerSeriesState series;
 
     /**
      * 昇順の価格配列から完全一致する足を二分探索する。

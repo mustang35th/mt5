@@ -264,7 +264,7 @@ public class Fixture {
         request = request.replace("const ", "").replace("private:", "").replace("&from", "from")
         request = request.replace("NULL", "null").replace("::", ".")
         request = re.sub(r"^    (?=(?:int|bool|void|ulong) )", "    public ", request, flags=re.M)
-        timer_update = (DIRECTORY / "Schedule/ZigZagElliotTimerUpdateController.mqh").read_text(encoding="utf-8-sig")
+        measurement = (DIRECTORY / "Schedule/ElliotTimerMeasurement.mqh").read_text(encoding="utf-8-sig")
         deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         deferred = deferred.replace("ElliotChartController *", "Dependency ")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
@@ -302,9 +302,9 @@ public static class DrawSyncTiming {
 public class ElliotTimerMeasurement : Api {
  public ulong startMicroseconds,entryTick,labelMicroseconds;
  public bool analysisAttempted,deferIdle;
- public void start(){''' + method(timer_update, "start") + r'''}
- public bool hasElapsed(int fromBudgetMs){''' + method(timer_update, "hasElapsed") + r'''}
- public bool isSlow(){''' + resolve_update_intervals(method(timer_update, "isSlow")) + r'''}
+ public void start(){''' + method(measurement, "start") + r'''}
+ public bool hasElapsed(int fromBudgetMs){''' + method(measurement, "hasElapsed") + r'''}
+ public bool isSlow(){''' + resolve_update_intervals(method(measurement, "isSlow")) + r'''}
 }
 public class Api {
  public static ulong now,elapsed;public static int position;
@@ -540,6 +540,8 @@ public class Controller : Api {
             ("updateTimerContent", "void updateTimerContent(ElliotTimerMeasurement fromMeasurement,ElliotTimerTasks fromTasks,ElliotTimerDisplayPlan fromPlan)"),
             ("updateTimerAnalysisAndAlerts", "void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan)"),
             ("executeTimerUpdate", "void executeTimerUpdate(ElliotTimerMeasurement fromMeasurement,ZigZagElliotDrawBatch fromDrawBatch,ElliotTimerTasks fromTasks)"),
+            ("finishTimerUpdate", "void finishTimerUpdate(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan,ZigZagElliotProcessingBatch fromBatch,ZigZagElliotDrawBatch fromDrawBatch)"),
+            ("updateTimerAuxiliaryDisplays", "ulong updateTimerAuxiliaryDisplays(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan)"),
             ("updateTimerStatus", "ulong updateTimerStatus(bool fromSkipIdle)"),
             ("completeTimerTiming", "ulong completeTimerTiming(ElliotTimerMeasurement fromMeasurement,ZigZagElliotProcessingBatch fromBatch,ZigZagElliotDrawBatch fromDrawBatch)"),
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
@@ -561,7 +563,7 @@ public class Controller : Api {
                               "this.prepareTimerTasks(measurement.entryTick, tasks)) {", method(mapped, name))
                 self.assertIn("this.prepareTimerTasks(measurement.entryTick, tasks)", body)
             elif name in timer_params:
-                caller = "updateTimerAnalysisAndAlerts" if name == "updateTimerAuxiliary" else "executeTimerUpdate"
+                caller = "updateTimerAuxiliaryDisplays" if name == "updateTimerAuxiliary" else "finishTimerUpdate"
                 body = delegate(method(mapped, caller), timer_class, name, keep_params=timer_params[name])
                 body = body.replace("ZigZagElliotChartEventController::completeRedraw(this.chartController, "
                                     "this.currencyStrengthController, this.savedDisplays, this.elliotPanel);",
@@ -572,12 +574,13 @@ public class Controller : Api {
                 body = body.replace("ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), ",
                                     "using(var markers=new ElliotMarkerRestoreBatch(this.savedDisplays, ")
                 body = re.sub(r"(using\(var markers=[^;]+);", r"\1) {", body) + "}"
-            if name in ("executeTimerUpdate", "updateTimerAnalysisAndAlerts"):
-                body = resolve_update_intervals(body)
+            if name == "executeTimerUpdate":
                 body = body.replace("ElliotTimerDisplayPlan plan;", "var plan=new ElliotTimerDisplayPlan();")
+            if name in ("finishTimerUpdate", "updateTimerAuxiliaryDisplays"):
+                body = resolve_update_intervals(body)
                 # Preserve the runtime arguments. The remaining controller fields are bound above.
                 for step, count in timer_params.items():
-                    if (step == "updateTimerAuxiliary") != (name == "updateTimerAnalysisAndAlerts"):
+                    if (step == "updateTimerAuxiliary") != (name == "updateTimerAuxiliaryDisplays"):
                         continue
                     call = re.search(timer_class + "::" + step + r"\(([^)]+)\)", body)
                     args = call[1].split(",")
@@ -606,7 +609,9 @@ public class Controller : Api {
                 body = body.replace("ElliotTimerTasks tasks;", "var tasks=new ElliotTimerTasks();")
                 body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                                     "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
-            visibility = "private " if name in ("updateTimerContent", "updateTimerAnalysisAndAlerts") else "public "
+            visibility = "private " if name in (
+                "updateTimerContent", "updateTimerAnalysisAndAlerts", "finishTimerUpdate", "updateTimerAuxiliaryDisplays"
+            ) else "public "
             source += visibility + signature + " {" + body + "}\n"
         source += r'''
 }
@@ -640,6 +645,10 @@ public class Fixture : Api {
   Check(!plan.wavesHandled && measure.analysisAttempted,"failed without deferred waves");
   plan.resolvePriority(measure,0,false);
   Check(!plan.wavesHandled && plan.prepareRegularAnalysis(measure,0,regular),"normal analysis after skipped priority");
+  plan.recordAnalysisResult(measure,1);
+  Check(measure.analysisAttempted && !plan.wavesHandled,"failed regular analysis blocks saved alerts");
+  plan.recordAnalysisResult(measure,0);
+  Check(!measure.analysisAttempted,"skipped regular analysis allows saved alerts");
   plan.prepare(measure,false,new Stats(),slots,new Controller());
   Check(!plan.deferSaved,"no delay before saved display");
   elapsed=49999;plan.resolveAuxiliary(measure,slots);

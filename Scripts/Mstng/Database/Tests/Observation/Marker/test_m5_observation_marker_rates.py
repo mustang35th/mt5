@@ -95,6 +95,15 @@ def rate_cache_fixture():
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
     methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "hasAdvanced", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
+    series = DRAWER.with_name("MarkerSeriesState.mqh").read_text(encoding="utf-8-sig")
+    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (\w+);", series, re.M)
+    declarations += "\nMarkerSeriesState series;\nstruct MarkerSeriesState {\n"
+    declarations += "\n".join(f"public {types.get(kind, kind)} {name};" for kind, name in fields)
+    declarations += "\npublic int compare(MarkerSeriesState fromPrevious,int fromCachedCount){" + method(series.replace("ENUM_MARKER_SERIES_CHANGE", "int"), "compare") + "} }\n"
+    categories = re.search(r"enum ENUM_MARKER_SERIES_CHANGE \{([^}]+)", series)[1].split(",")
+    declarations += "\n".join(f"const int {name.strip()}={i};" for i, name in enumerate(categories))
+    methods = methods.replace("ZeroMemory(this.series)", "this.series=new MarkerSeriesState()")
+    methods = methods.replace("ENUM_MARKER_SERIES_CHANGE", "int")
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
@@ -108,7 +117,7 @@ def rate_cache_fixture():
   public MarkerPriceCache(Fixture value){owner=value;clear();}
   static void ArrayFree<T>(ref T[] values){values=new T[0];}
   long SeriesInfoInteger(string symbol,int period,int property){return owner.SeriesInfoInteger(symbol,period,property);}
-  int PeriodSeconds(int period){return period*60;}
+  static int PeriodSeconds(int period){return period*60;}
   long iTime(string symbol,int period,int shift){return SeriesInfoInteger(symbol,period,SERIES_LASTBAR_DATE)-shift*period*60;}
   ulong GetTickCount64(){return owner.GetTickCount64();}
   int CopyRates(string symbol,int period,long start,long end,ref MqlRates[] values){return owner.CopyRates(symbol,period,start,end,ref values);}

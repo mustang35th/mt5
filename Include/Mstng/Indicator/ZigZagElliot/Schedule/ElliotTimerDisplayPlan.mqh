@@ -13,7 +13,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerMeasurement.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
@@ -41,9 +41,16 @@ struct ElliotTimerDisplayPlan {
      */
     void resolvePriority(ElliotTimerMeasurement &fromMeasurement,
             const ElliotScheduledAnalysisResult fromResult, const bool fromDeferredWaves) {
-        fromMeasurement.analysisAttempted = fromResult != scheduledAnalysisSkipped;
+        this.recordAnalysisResult(fromMeasurement, fromResult);
         this.wavesHandled = fromResult == scheduledAnalysisDrawn
             || (fromDeferredWaves && fromMeasurement.analysisAttempted);
+    }
+
+    /**
+     * 優先・通常分析ともに、分析失敗は試行済みとして扱い、同じ回の保存アラート読込を抑える。
+     */
+    void recordAnalysisResult(ElliotTimerMeasurement &fromMeasurement, const ElliotScheduledAnalysisResult fromResult) {
+        fromMeasurement.analysisAttempted = fromResult != scheduledAnalysisSkipped;
     }
 
     /**

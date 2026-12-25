@@ -7,15 +7,16 @@
 #ifndef MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 #define MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 
-#include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Query\M5ObservationColumn.mqh>
 #include <Mstng\Database\Query\M5ObservationColumnReader.mqh>
-#include <Mstng\Database\Query\M5ObservationFrameReader.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
+#include <Mstng\Database\Query\M5ObservationQuery.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\M5ObservationReadPlan.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordBuffer.mqh>
+#include <Mstng\Database\Query\M5ObservationRecordReader.mqh>
 #include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
+#include <Mstng\Database\Query\M5ObservationSymbolSnapshot.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -271,39 +272,28 @@ public:
             bool hourly = fromRequest.h1Display && fromRequest.markersOnly && !plan.reusedRange
                 && plan.readStartTime == fromRequest.startTime && fromRequest.startTime % 3600 == 0
                 && fromRequest.endTime % 3600 == 0;
-            int hourlyRequest = INVALID_HANDLE;
+            M5ObservationQuery query;
             if (hourly && fromRequest.reuseVersion > 0) {
-                hourlyRequest = this.openSymbolRows(fromRequest, runId, currentRows);
-                fromResult.symbolUnchanged = fromRequest.compareSymbol && sameSignature
-                    && runId == fromRequest.cachedRunId && maxId >= fromRequest.previousMaxId
-                    && currentRows != "" && currentRows == this.symbolRows
+                this.snapshot.openSymbolRows(query, this.database.getHandle(), this.hourlySql,
+                    fromRequest, runId, currentRows);
+                fromResult.symbolUnchanged = this.snapshot.matches(fromRequest, runId, maxId, sameSignature, currentRows)
                     && this.getDataVersion() == fromRequest.reuseVersion;
             }
 
             for (int i = 0; success && !fromResult.symbolUnchanged && i < plan.count; i++) {
-                success = this.loadRecords(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                success = this.loadRecords(query, fromRequest.symbol, fromRequest.mode, fromRequest.server,
                     runId, plan.ranges[i].startTime, plan.ranges[i].endTime, fromRequest.knownTime,
                     analysisVersion, analysisHash, fromRecords, fromError, fromRequest.markersOnly, this.restoreMicroseconds,
-                    hourly, hourlyRequest);
+                    hourly);
             }
 
-            if (hourlyRequest != INVALID_HANDLE) {
-                DatabaseFinalize(hourlyRequest);
-            }
+            // 銘柄照合だけで終了した場合もCOMMITの前に解放する。
+            query.close();
 
             this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
         }
 
-        if (success) {
-            ResetLastError();
-            success = DatabaseExecute(this.database.getHandle(), "COMMIT");
-            if (!success) {
-                this.databaseError("commit snapshot", fromError);
-            }
-        }
-        if (!success) {
-            DatabaseExecute(this.database.getHandle(), "ROLLBACK");
-            this.clearQueryCache();
+        if (!this.finishSnapshot(success, fromError)) {
             ArrayFree(fromRecords);
 
             return false;
@@ -315,7 +305,7 @@ public:
         fromResult.maxId = maxId;
         this.lastResult = fromResult;
         this.lastReadSignature = signature;
-        this.symbolRows = currentRows;
+        this.snapshot.accept(currentRows);
         this.detailContext.runId = runId;
         this.detailContext.symbol = fromRequest.symbol;
         this.detailContext.mode = fromRequest.mode;
@@ -339,7 +329,8 @@ public:
         M5ObservationHistoryRecord records[];
         string error = "";
         ulong elapsed = 0;
-        if (!this.loadRecords(this.detailContext.symbol, this.detailContext.mode, this.detailContext.server, this.detailContext.runId,
+        M5ObservationQuery query;
+        if (!this.loadRecords(query, this.detailContext.symbol, this.detailContext.mode, this.detailContext.server, this.detailContext.runId,
                 fromMarker.barTime, fromMarker.barTime + 1, this.detailContext.knownTime, this.detailContext.analysisVersion,
                 this.detailContext.analysisHash, records, error, false, elapsed) || ArraySize(records) != 1) {
             return false;
@@ -393,11 +384,8 @@ private:
     /** 列構成・分析設定の変更を検知する署名。 */
     string lastReadSignature;
 
-    /** 前回のH1一覧を同じトランザクションで照合した結果。差分読込時は破棄する。 */
-    string symbolRows;
-
-    /** 当該接続で照合SQLを利用できない場合true。 */
-    bool symbolCheckDisabled;
+    /** 接続単位のH1マーカー照合状態。 */
+    M5ObservationSymbolSnapshot snapshot;
 
     /** 読み取り専用接続。 */
     SqliteDatabase *database;
@@ -418,38 +406,23 @@ private:
     ulong restoreMicroseconds;
 
     /**
-     * 実際のマーカー取得と同じRun・時刻上限で先頭の照合行を読む。
-     * @return 続きの観測行を読めるハンドル。呼出元で解放し、失敗時は通常SQLを使用する。
+     * 読取が成功したときだけ確定し、失敗時は照合情報も破棄する。
      */
-    int openSymbolRows(const M5ObservationReadRequest &fromRequest, const long fromRunId, string &toRows) {
-        toRows = "";
-        if (this.symbolCheckDisabled) {
-            return INVALID_HANDLE;
+    bool finishSnapshot(const bool fromSuccess, string &fromError) {
+        bool success = fromSuccess;
+        if (success) {
+            ResetLastError();
+            success = DatabaseExecute(this.database.getHandle(), "COMMIT");
+            if (!success) {
+                this.databaseError("commit snapshot", fromError);
+            }
         }
-
-        int request = DatabasePrepare(this.database.getHandle(), M5ObservationSqlBuilder::buildSymbolSql(this.hourlySql));
-        if (request == INVALID_HANDLE) {
-            this.symbolCheckDisabled = true;
-
-            return INVALID_HANDLE;
-        }
-
-        bool success = DatabaseBind(request, 0, fromRunId) && DatabaseBind(request, 1, fromRequest.symbol)
-            && DatabaseBind(request, 2, fromRequest.mode) && DatabaseBind(request, 3, fromRequest.server)
-            && DatabaseBind(request, 4, (long)fromRequest.startTime) && DatabaseBind(request, 5, (long)fromRequest.endTime)
-            && DatabaseBind(request, 6, (long)fromRequest.knownTime) && DatabaseRead(request)
-            && DatabaseColumnType(request, M5_OBS_COL_BAR_TIME) == DATABASE_FIELD_TYPE_NULL;
         if (!success) {
-            DatabaseFinalize(request);
-
-            return INVALID_HANDLE;
+            DatabaseExecute(this.database.getHandle(), "ROLLBACK");
+            this.clearQueryCache();
         }
 
-        if (!DatabaseColumnText(request, M5_OBS_COL_MARKER_RUN_UID + 1, toRows) || StringLen(toRows) > 1048576) {
-            toRows = "";
-        }
-
-        return request;
+        return success;
     }
 
     /**
@@ -488,8 +461,7 @@ private:
         ZeroMemory(this.detailContext);
         this.insertedRangeSql = "";
         this.lastReadSignature = "";
-        this.symbolRows = "";
-        this.symbolCheckDisabled = false;
+        this.snapshot.clear();
     }
 
     /**
@@ -659,14 +631,13 @@ private:
     /**
      * 対象Runと互換の過去Runから、時刻ごとの親観測と子7足を一つの要求で取得する。
      */
-    bool loadRecords(const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
+    bool loadRecords(M5ObservationQuery &fromQuery, const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
             const long fromRunId, const datetime fromStartTime, const datetime fromEndTime,
             const datetime fromKnownTime, const string fromAnalysisVersion, const string fromAnalysisHash,
             M5ObservationHistoryRecord &fromRecords[], string &fromError,
-            const bool fromMarkersOnly, ulong &fromRestoreMicroseconds, const bool fromHourly = false,
-            const int fromOpenRequest = INVALID_HANDLE) {
-        int request = fromOpenRequest;
-        if (fromOpenRequest == INVALID_HANDLE) {
+            const bool fromMarkersOnly, ulong &fromRestoreMicroseconds, const bool fromHourly = false) {
+        int request = fromQuery.getHandle();
+        if (request == INVALID_HANDLE) {
             if (fromMarkersOnly && fromHourly) {
                 request = this.prepare(this.hourlySql, fromError);
             } else if (fromMarkersOnly) {
@@ -679,13 +650,12 @@ private:
                 return false;
             }
 
-            bool bound = DatabaseBind(request, 0, fromRunId) && DatabaseBind(request, 1, fromSymbol)
-                && DatabaseBind(request, 2, fromSourceMode) && DatabaseBind(request, 3, fromSourceServer)
-                && DatabaseBind(request, 4, (long)fromStartTime) && DatabaseBind(request, 5, (long)fromEndTime)
-                && DatabaseBind(request, 6, (long)fromKnownTime);
+            fromQuery.attach(request);
+            bool bound = fromQuery.bindRange(fromRunId, fromSymbol, fromSourceMode, fromSourceServer,
+                fromStartTime, fromEndTime, fromKnownTime);
             if (!bound) {
                 this.databaseError("bind observations", fromError);
-                DatabaseFinalize(request);
+                fromQuery.close();
 
                 return false;
             }
@@ -708,14 +678,12 @@ private:
 
             this.sqlRows++;
             ulong restoreStarted = GetMicrosecondCount();
-            success = this.appendRow(request, fromRunId, fromKnownTime,
+            success = M5ObservationRecordReader::appendRow(request, fromRunId, fromKnownTime,
                 fromAnalysisVersion, fromAnalysisHash, fromRecords, buffer, fromError, fromMarkersOnly);
             fromRestoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 
-        if (fromOpenRequest == INVALID_HANDLE) {
-            DatabaseFinalize(request);
-        }
+        fromQuery.close();
 
         // 未使用枠を次の読込区間や表示側に渡さない。縮小の時間も復元に含める。
         if (success && buffer.needsTrim(fromRecords)) {
@@ -725,121 +693,6 @@ private:
         }
 
         return success;
-    }
-
-    /**
-     * 親観測の切替時に上限・重複・保存メタデータを検証して7足を格納する。
-     */
-    bool appendRow(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
-            const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationHistoryRecord &fromRecords[], M5ObservationRecordBuffer &fromBuffer,
-            string &fromError, const bool fromMarkersOnly) {
-        long observationId = 0;
-        if (!M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_ID, observationId) || observationId <= 0) {
-            fromError = "M5観測IDが不正です。";
-
-            return false;
-        }
-
-        int count = fromBuffer.getCount();
-        if (count == 0 || fromRecords[count - 1].id != observationId) {
-            if (!fromBuffer.reserveNext(fromRecords, fromError)) {
-                return false;
-            }
-
-            fromRecords[count].clear();
-            fromRecords[count].id = observationId;
-            if (!this.readParent(fromRequest, fromRunId, fromKnownTime,
-                    fromAnalysisVersion, fromAnalysisHash, fromRecords[count], fromError, fromMarkersOnly)) {
-                return false;
-            }
-
-            if (count > 0 && fromRecords[count - 1].barTime == fromRecords[count].barTime) {
-                fromError = "同じRun・M5時刻の観測が重複しています。";
-
-                return false;
-            }
-
-            fromBuffer.accept();
-        }
-
-        if (DatabaseColumnType(fromRequest, M5_OBS_COL_FRAME_ID) == DATABASE_FIELD_TYPE_NULL) {
-            return true;
-        }
-
-        return M5ObservationFrameReader::readFrame(fromRequest, fromRecords[fromBuffer.getCount() - 1], fromError, fromMarkersOnly);
-    }
-
-    /**
-     * 親観測の時刻とRunに対する整合を確認する。
-     */
-    bool readParent(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
-            const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationHistoryRecord &fromRecord, string &fromError, const bool fromMarkersOnly) {
-        long anchorTimeFrame = 0;
-        long timeFrameCount = 0;
-        long metricsCount = 0;
-        string capturePhase = "";
-        string analysisVersion = "";
-        string analysisHash = "";
-        if (!M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_RUN_ID, fromRecord.runId)
-                || fromRecord.runId <= 0 || fromRecord.runId > fromRunId
-                || !M5ObservationColumnReader::readTimeValue(fromRequest, M5_OBS_COL_BAR_TIME, fromRecord.barTime) || fromRecord.barTime <= 0
-                || fromRecord.barTime > fromKnownTime
-                || !M5ObservationColumnReader::readOptionalTime(fromRequest, M5_OBS_COL_JST_TIME, fromRecord.jstTime)
-                || !M5ObservationColumnReader::readOptionalTime(fromRequest, M5_OBS_COL_CAPTURE_TIME, fromRecord.captureTime)
-                || fromRecord.captureTime > fromKnownTime
-                || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_ANCHOR_TIME_FRAME, anchorTimeFrame) || anchorTimeFrame != PERIOD_M5
-                || !M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_CAPTURE_PHASE, capturePhase) || capturePhase != "BAR_OPEN_FIRST_SUCCESS"
-                || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_FRAME_COUNT, timeFrameCount) || timeFrameCount != 7
-                || !M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_ANALYSIS_VERSION, analysisVersion) || analysisVersion != fromAnalysisVersion
-                || !M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_ANALYSIS_HASH, analysisHash) || analysisHash != fromAnalysisHash) {
-            fromError = "M5観測の保存時刻・Run・分析情報が不正です。";
-
-            return false;
-        }
-
-        if (DatabaseColumnType(fromRequest, M5_OBS_COL_METRICS_COUNT) != DATABASE_FIELD_TYPE_NULL
-                && (!M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_METRICS_COUNT, metricsCount) || metricsCount < 0 || metricsCount > 1)) {
-            fromError = "M5観測の取得品質行が重複または不正です。";
-
-            return false;
-        }
-
-        if (fromRecord.captureTime > 0 && fromRecord.captureTime < fromRecord.barTime) {
-            fromError = "M5観測の取得時刻が基準足より前です。";
-
-            return false;
-        }
-
-        // 末尾2列の照合キーは詳細31列を省いた一覧でも取得する。
-        int hashColumn = M5_OBS_COL_DETAIL_HASH;
-        int uidColumn = M5_OBS_COL_DETAIL_RUN_UID;
-        if (fromMarkersOnly) {
-            hashColumn = M5_OBS_COL_MARKER_HASH;
-            uidColumn = M5_OBS_COL_MARKER_RUN_UID;
-        }
-
-        if (DatabaseColumnType(fromRequest, hashColumn) != DATABASE_FIELD_TYPE_NULL
-                && !M5ObservationColumnReader::readTextValue(fromRequest, hashColumn, fromRecord.snapshotHash)) {
-            fromError = "M5観測の保存ハッシュを取得できません。";
-
-            return false;
-        }
-
-        if (DatabaseColumnType(fromRequest, uidColumn) != DATABASE_FIELD_TYPE_NULL
-                && !M5ObservationColumnReader::readTextValue(fromRequest, uidColumn, fromRecord.runUid)) {
-            fromError = "M5観測のRun UIDを取得できません。";
-
-            return false;
-        }
-
-        fromRecord.isPreviousRun = fromRecord.runId < fromRunId;
-        if (!fromMarkersOnly) {
-            JpyPipConversionDao::read(fromRequest, M5_OBS_COL_JPY_START, fromRecord.jpyConversion);
-        }
-
-        return true;
     }
 
     /**

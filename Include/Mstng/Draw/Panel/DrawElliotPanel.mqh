@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelClickHandler.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
@@ -409,20 +410,28 @@ public:
      * 自分の操作を処理し、保存の前後移動だけを呼び出し側へ返す。
      */
     ENUM_ELLIOT_PANEL_ACTION onObjectClick(const string fromName) {
-        if (!this.controls.visible || StringLen(this.elements.objectPrefix) == 0 || StringFind(fromName, this.elements.objectPrefix) != 0) {
+        ElliotPanelClickHandler click;
+        if (!this.controls.visible || !click.prepare(this.chartId, this.elements.objectPrefix, fromName)) {
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
         this.backgroundCheck.invalidate();
-        string key = StringSubstr(fromName, StringLen(this.elements.objectPrefix));
-        ENUM_ELLIOT_PANEL_ACTION action = this.handleButtonClick(fromName, key);
-        if (action != ELLIOT_PANEL_ACTION_NONE) {
-            return action;
+        ENUM_ELLIOT_PANEL_ACTION action = click.applyButton(this.controls, this.panelWidth, this.savedData,
+            this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
+            this.liveComparison.available, this.widthPreference);
+        if (action == ELLIOT_PANEL_ACTION_NONE) {
+            ElliotPanelData data = this.getDisplayData();
+            click.selectRow(this.controls, data, this.elements.objectPrefix, fromName);
+            action = ELLIOT_PANEL_ACTION_HANDLED;
         }
 
-        this.selectClickedRow(fromName);
+        if (action == ELLIOT_PANEL_ACTION_CLOSED) {
+            this.clear();
+        } else if (click.needsDraw()) {
+            this.draw();
+        }
 
-        return ELLIOT_PANEL_ACTION_HANDLED;
+        return action;
     }
 
 private:
@@ -509,45 +518,6 @@ private:
 
     /** 描画したパネルの高さ。 */
     int panelHeight;
-
-    /**
-     * ボタン操作を適用し、幅設定の保存と必要な再描画を行う。
-     */
-    ENUM_ELLIOT_PANEL_ACTION handleButtonClick(const string fromName, const string key) {
-        if (key == "Previous" || key == "Next") {
-            ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false);
-        }
-
-        bool redraw = false;
-        ENUM_ELLIOT_PANEL_ACTION action = this.controls.onButton(key, this.panelWidth, this.savedData,
-            this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
-            this.liveComparison.available, redraw);
-        if (action == ELLIOT_PANEL_ACTION_CLOSED) {
-            this.clear();
-        } else if (action != ELLIOT_PANEL_ACTION_NONE && redraw) {
-            if (key == "Width") {
-                this.widthPreference.save(this.controls.compact);
-            }
-
-            this.draw();
-        }
-
-        return action;
-    }
-
-    /**
-     * 表示中の時間足行に一致した場合に詳細を開く。
-     */
-    void selectClickedRow(const string fromName) {
-        ElliotPanelData data = this.getDisplayData();
-
-        int frame = ElliotPanelRowSelection::clickedFrame(data, this.elements.objectPrefix, fromName);
-        if (frame >= 0) {
-            this.controls.selectedTimeFrame = frame;
-            this.controls.expanded = true;
-            this.draw();
-        }
-    }
 
     /**
      * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。

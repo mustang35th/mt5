@@ -7,54 +7,8 @@
 #ifndef MSTNG_DRAW_WORKLOAD_MQH
 #define MSTNG_DRAW_WORKLOAD_MQH
 
-#include <Mstng\Common\DrawSyncStatistics.mqh>
-
-/**
- * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
- */
-struct DrawWorkloadCounters {
-    /** 観測DBから復元に渡した行数。 */
-    ulong sqlRows;
-
-    /** 観測DBの読込回数。 */
-    ulong reads;
-
-    /** 観測SQLの累積処理時間。 */
-    ulong sqlUs;
-
-    /** DB更新番号の変更検知数。 */
-    ulong versionChanges;
-
-    /** 表示銘柄に変更がないと確認できた回数。 */
-    ulong symbolHits;
-
-    /** 座標逆変換のAPI失敗数。 */
-    ulong apiFailures;
-
-    /** メイン以外への逆変換数。 */
-    ulong otherWindows;
-
-    /** 画面外の逆変換省略数。 */
-    ulong outside;
-
-    /** 系列または取得期間の不一致数。 */
-    ulong markerSeries;
-
-    /** 表示条件の不一致数。 */
-    ulong markerShape;
-
-    /** 横移動検証の失敗数。 */
-    ulong markerShift;
-
-    /** 新規足で座標を引き継いだ回数。 */
-    ulong markerAdvance;
-
-    /** 部品別の存在確認回数。 */
-    ulong calls[9];
-
-    /** 部品別の存在確認累積時間。 */
-    ulong waitUs[9];
-};
+#include <Mstng\Common\DrawWorkloadGroup.mqh>
+#include <Mstng\Common\DrawWorkloadLogFormatter.mqh>
 
 /**
  * 既存の定期ログにビルド識別子と描画・観測の内訳を追加する。
@@ -77,7 +31,7 @@ public:
             return;
         }
 
-        int index = findGroup(fromOwner, fromName);
+        int index = DrawWorkloadGroup::findGroup(fromOwner, fromName);
         if (index >= 0) {
             totals.calls[index]++;
             totals.waitUs[index] += fromElapsed;
@@ -156,21 +110,10 @@ public:
             return "";
         }
 
-        string result = StringFormat(" buildTime=%I64d Work(reads=%I64u sqlRows=%I64u sqlUs=%I64u versionChanges=%I64u symbolHits=%I64u",
-            (long)__DATETIME__, totals.reads, totals.sqlRows, totals.sqlUs, totals.versionChanges, totals.symbolHits);
-        result += StringFormat(" inverseApi=%I64u inverseWindow=%I64u outside=%I64u markerSeries=%I64u markerShape=%I64u markerShift=%I64u markerAdvance=%I64u",
-            totals.apiFailures, totals.otherWindows, totals.outside, totals.markerSeries, totals.markerShape,
-            totals.markerShift, totals.markerAdvance);
-        string names[9] = {"panelBack", "panelRow", "panelOther", "panelStats", "round", "timerLabel", "day", "info", "other"};
-        for (int i = 0; i < ArraySize(names); i++) {
-            if (totals.calls[i] > 0) {
-                result += StringFormat(" %sCalls=%I64u %sUs=%I64u", names[i], totals.calls[i], names[i], totals.waitUs[i]);
-            }
-        }
-
+        string result = DrawWorkloadLogFormatter::format(totals);
         ZeroMemory(totals);
 
-        return result + ")";
+        return result;
     }
 
 private:
@@ -179,49 +122,6 @@ private:
 
     /** 現在の区間の内訳。 */
     static DrawWorkloadCounters totals;
-
-    /**
-     * 既存の所有者区分を保ったまま内訳の添字を返す。
-     */
-    static int findGroup(const int fromOwner, const string fromName) {
-        if (fromOwner == syncStatistics) {
-            return 3;
-        }
-
-        if (fromOwner == syncPanel) {
-            if (StringFind(fromName, "Row") >= 0) {
-                return 1;
-            }
-
-            if (StringFind(fromName, "Background") >= 0) {
-                return 0;
-            }
-
-            return 2;
-        }
-
-        if (fromOwner != syncOther) {
-            return -1;
-        }
-
-        if (StringFind(fromName, "ZigZagElliotRound") >= 0) {
-            return 4;
-        }
-
-        if (StringFind(fromName, "ProcessingTime") >= 0) {
-            return 5;
-        }
-
-        if (StringFind(fromName, "InfoDayRange") >= 0) {
-            return 6;
-        }
-
-        if (StringFind(fromName, "ZigZagElliotInfo") >= 0) {
-            return 7;
-        }
-
-        return 8;
-    }
 };
 
 bool DrawWorkload::active = false;

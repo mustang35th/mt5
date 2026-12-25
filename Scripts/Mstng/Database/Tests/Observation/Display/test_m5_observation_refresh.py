@@ -391,17 +391,27 @@ public class Reader {
  public M5ObservationHistoryRecord[] data;public long insertedStart;
  public bool reuse;public long fetched;public int queries;public bool profileChanged;
  string symbolRows="";
+ bool matches(M5ObservationReadRequest fromRequest,long fromRunId,long fromMaxId,bool fromSameSignature,string fromRows){
+  SNAPSHOT_MATCH
+ }
  public string currentStamp="";
  const int INVALID_HANDLE=-1;
  public int finalized;
- int openSymbolRows(M5ObservationReadRequest request,long id,out string rows){rows=currentStamp;return 1;}
- void DatabaseFinalize(int handle){finalized++;}
+ class M5ObservationQuery {
+  public Reader owner;
+  int request=INVALID_HANDLE;
+  QUERY_METHODS
+  void DatabaseFinalize(int handle){owner.finalized++;}
+ }
+ void openSymbolRows(M5ObservationQuery query,M5ObservationReadRequest request,long id,out string rows){
+  rows=currentStamp;query.attach(1);
+ }
  string lastReadSignature="same";ulong restoreMicroseconds=0;
  public bool hasReusedRange(){return reuse;}
  public long getLastReadStartTime(){return readStart;}
- bool loadRecords(string symbol,string mode,string server,long run,long start,long end,long known,
-    string version,string hash,ref M5ObservationHistoryRecord[] rows,string error,bool markers,ulong restore,bool hourly,int hourlyRequest){
-  queries++;
+ bool loadRecords(M5ObservationQuery query,string symbol,string mode,string server,long run,long start,long end,long known,
+    string version,string hash,ref M5ObservationHistoryRecord[] rows,string error,bool markers,ulong restore,bool hourly){
+  query.close();queries++;
   var part=Array.FindAll(data,row=>row.barTime>=start && row.barTime<end && row.barTime<=known);
   int at=rows.Length;Array.Resize(ref rows,at+part.Length);part.CopyTo(rows,at);fetched+=part.Length;
   return true;
@@ -1050,7 +1060,15 @@ public class Fixture {
         select = method(READER.read_text(encoding='utf-8-sig'), 'readRecords')
         split = select[select.index('if (plan.canReuseRange('):select.index('this.sqlMicroseconds =')]
         split = split.replace("fromResult.symbolUnchanged", "result.symbolUnchanged")
-        split = split.replace("runId, currentRows)", "runId, out currentRows)")
+        snapshot = READER.with_name("M5ObservationSymbolSnapshot.mqh").read_text(encoding="utf-8-sig")
+        fixture = fixture.replace("SNAPSHOT_MATCH", method(snapshot, "matches"))
+        split = split.replace("this.snapshot.matches", "this.matches")
+        query = READER.with_name("M5ObservationQuery.mqh").read_text(encoding="utf-8-sig")
+        fixture = fixture.replace("QUERY_METHODS", "public void attach(int fromRequest){" + method(query, "attach")
+                                  + "} public void close(){" + method(query, "close") + "}")
+        split = split.replace("M5ObservationQuery query;", "var query=new M5ObservationQuery{owner=this};")
+        split = split.replace("this.snapshot.openSymbolRows(query, this.database.getHandle(), this.hourlySql,", "this.openSymbolRows(query,")
+        split = split.replace("fromRequest, runId, currentRows)", "fromRequest, runId, out currentRows)")
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()

@@ -27,6 +27,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotMarkerRestoreBatch.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerDisplayPlan.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerMeasurement.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDiagnostics.mqh>
@@ -413,20 +414,7 @@ private:
             this.chartRedrawSchedule, this.savedDisplays);
 
         this.updateTimerContent(fromMeasurement, fromTasks, plan);
-
-        // 分析・アラート・保存処理後に、残った待機時描画だけを調整する。
-        bool skipIdleStatus = plan.resolveIdle(fromMeasurement, this.chartRedrawSchedule);
-        fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
-            skipIdleStatus, this.chartController,
-            this.updateTimingStats, this.analysisSchedule,
-            this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
-
-        ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,
-            processingBatch, fromDrawBatch, this.eventTiming, this.updateTimingStats, this.chartController);
-        this.timingDiagnostics.recordTimerWindow(this.updateTimingStats.getTimerMilliseconds(),
-            plan.deferSaved, plan.deferAuxiliary);
-        this.flushTimerDiagnostics(endTick);
-        this.eventTiming.markTimer(timerDiagnostics);
+        this.finishTimerUpdate(fromMeasurement, plan, processingBatch, fromDrawBatch);
     }
 
     /**
@@ -448,19 +436,27 @@ private:
     }
 
     /**
-     * 補助表示の実測時間を分析に渡す。優先分析済みの回は再分析せず、
-     * 分析を試行しなかった回だけ保存アラートを読み込む。
+     * 補助表示の直前に延期を決め、分析の診断に必要な実測時間を返す。
      */
-    void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement &fromMeasurement, ElliotTimerDisplayPlan &fromPlan) {
+    ulong updateTimerAuxiliaryDisplays(ElliotTimerMeasurement &fromMeasurement, ElliotTimerDisplayPlan &fromPlan) {
         fromPlan.resolveAuxiliary(fromMeasurement, this.chartRedrawSchedule);
         ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
             fromMeasurement.entryTick, fromPlan.deferAuxiliary, this.timerMode, this.chartController,
             this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
 
+        return auxiliaryMicroseconds;
+    }
+
+    /**
+     * 補助表示の実測時間を分析に渡す。優先分析済みの回は再分析せず、
+     * 分析を試行しなかった回だけ保存アラートを読み込む。
+     */
+    void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement &fromMeasurement, ElliotTimerDisplayPlan &fromPlan) {
+        ulong auxiliaryMicroseconds = this.updateTimerAuxiliaryDisplays(fromMeasurement, fromPlan);
         ElliotAnalysisRequest request;
         if (fromPlan.prepareRegularAnalysis(fromMeasurement, auxiliaryMicroseconds, request)) {
-            fromMeasurement.analysisAttempted = this.executeScheduledAnalysis(request) != scheduledAnalysisSkipped;
+            fromPlan.recordAnalysisResult(fromMeasurement, this.executeScheduledAnalysis(request));
             this.eventTiming.markTimer(timerUpdate);
         }
 
@@ -470,6 +466,25 @@ private:
                 this.chartController, this.currencyStrengthController, this.elliotPanel)) {
             this.eventTiming.markTimer(timerSavedDisplay);
         }
+    }
+
+    /**
+     * 待機時の表示を調整し、描画を確定した後で今回の診断を記録する。
+     */
+    void finishTimerUpdate(ElliotTimerMeasurement &fromMeasurement, ElliotTimerDisplayPlan &fromPlan,
+            ZigZagElliotProcessingBatch &fromBatch, ZigZagElliotDrawBatch &fromDrawBatch) {
+        bool skipIdleStatus = fromPlan.resolveIdle(fromMeasurement, this.chartRedrawSchedule);
+        fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
+            skipIdleStatus, this.chartController,
+            this.updateTimingStats, this.analysisSchedule,
+            this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
+
+        ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,
+            fromBatch, fromDrawBatch, this.eventTiming, this.updateTimingStats, this.chartController);
+        this.timingDiagnostics.recordTimerWindow(this.updateTimingStats.getTimerMilliseconds(),
+            fromPlan.deferSaved, fromPlan.deferAuxiliary);
+        this.flushTimerDiagnostics(endTick);
+        this.eventTiming.markTimer(timerDiagnostics);
     }
 
     /**

@@ -11,6 +11,7 @@
 #define __DRAW_ELLIOT_VERTICAL_FIT_MQH__
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Chart\ElliotFitCalculationResult.mqh>
 #include <Mstng\Draw\Chart\ElliotFitRangeCalculator.mqh>
 #include <Mstng\Draw\Chart\ElliotFitRateCache.mqh>
 #include <Mstng\Draw\Chart\ElliotFitScaleController.mqh>
@@ -81,22 +82,9 @@ public:
             return true;
         }
 
-        double fixedMin = 0;
-        double fixedMax = 0;
-        int firstVisibleBar = 0;
-        int visibleBars = 0;
-        int chartHeight = 0;
-
-        bool movedOnly = false;
-        if (!this.calculateFixedRange(
-                fromElliotAll,
-                movedOnly,
-                fixedMin,
-                fixedMax,
-                firstVisibleBar,
-                visibleBars,
-                chartHeight
-        )) {
+        ElliotFitCalculationResult result = {};
+        this.calculateFixedRange(fromElliotAll, result);
+        if (result.status != elliotFitApply) {
             return false;
         }
 
@@ -104,15 +92,15 @@ public:
             return false;
         }
 
-        if (!this.scale.applyFixedRange(this.logger, fixedMin, fixedMax)) {
+        if (!this.scale.applyFixedRange(this.logger, result.fixedMin, result.fixedMax)) {
             this.restore();
 
             return false;
         }
 
         this.isEnabledValue = true;
-        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars,
-            chartHeight, fixedMin, fixedMax);
+        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, result.firstVisibleBar, result.visibleBars,
+            result.chartHeight, result.fixedMin, result.fixedMax);
 
         return true;
     }
@@ -134,40 +122,25 @@ public:
             return true;
         }
 
-        int firstVisibleBar = 0;
-        int visibleBars = 0;
-        int chartHeight = 0;
-        bool viewChanged = this.viewState.isChartViewChanged(firstVisibleBar, visibleBars, chartHeight);
+        ElliotFitCalculationResult result = {};
+        bool viewChanged = this.viewState.isChartViewChanged(result.firstVisibleBar, result.visibleBars, result.chartHeight);
         if (!fromForce && !viewChanged) {
             return false;
         }
 
         // 計算後は反映成功まで高さを無効にするため、差分適用の可否を先に確定する。
         bool allowDiff = this.viewState.hasAppliedView();
-        double fixedMin = 0;
-        double fixedMax = 0;
-
-        bool movedOnly = false;
-        if (!this.calculateFixedRange(
-                fromElliotAll,
-                movedOnly,
-                fixedMin,
-                fixedMax,
-                firstVisibleBar,
-                visibleBars,
-                chartHeight,
-                true,
-                !viewChanged
-        )) {
-            return movedOnly;
+        this.calculateFixedRange(fromElliotAll, result, true, !viewChanged);
+        if (result.status != elliotFitApply) {
+            return result.status == elliotFitMoved;
         }
 
-        if (!this.scale.applyFixedRange(this.logger, fixedMin, fixedMax, allowDiff)) {
+        if (!this.scale.applyFixedRange(this.logger, result.fixedMin, result.fixedMax, allowDiff)) {
             return false;
         }
 
-        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, firstVisibleBar, visibleBars,
-            chartHeight, fixedMin, fixedMax);
+        this.viewState.saveChartView(fromElliotAll.marketContext.symbolName, result.firstVisibleBar, result.visibleBars,
+            result.chartHeight, result.fixedMin, result.fixedMax);
 
         return true;
     }
@@ -231,39 +204,23 @@ private:
     ElliotFitViewState viewState;
 
     /**
-     * 表示対象から固定価格範囲を算出する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @param toFixedMin 固定下限価格
-     * @param toFixedMax 固定上限価格
-     * @param toFirstVisibleBar 左端表示バー。取得済みの場合は入力値を再利用する
-     * @param toVisibleBars 表示バー数。取得済みの場合は入力値を再利用する
-     * @param toChartHeight チャート高さ。取得済みの場合は入力値を再利用する
-     * @param toMovedOnly 価格軸の適用を省き、横移動の再描画だけが必要な場合true
-     * @param fromChartViewReady 同じ更新内の変更判定で画面3項目を取得済みの場合true
-     * @param fromCanReuse 表示条件に変更がなく、前回の固定範囲を維持できる場合true
-     * @return 新たに適用する範囲を算出できた場合true
+     * 画面の位置と価格を照合し、必要な場合だけ余白を加えた固定範囲を求める。
+     * @param result 表示位置の入力と、価格軸の適用可否・上下限の出力。
+     * @param fromChartViewReady 表示位置を取得済みの場合true。
+     * @param fromCanReuse 前回の固定範囲を利用できる場合true。
      */
-    bool calculateFixedRange(
-            ElliotAll *fromElliotAll,
-            bool &toMovedOnly,
-            double &toFixedMin,
-            double &toFixedMax,
-            int &toFirstVisibleBar,
-            int &toVisibleBars,
-            int &toChartHeight,
-            bool fromChartViewReady = false,
-            bool fromCanReuse = false
-    ) {
+    void calculateFixedRange(ElliotAll *fromElliotAll, ElliotFitCalculationResult &result,
+            const bool fromChartViewReady = false, const bool fromCanReuse = false) {
+        result.status = elliotFitFailed;
         if (!fromChartViewReady) {
-            this.viewState.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
+            this.viewState.readGeometry(result.firstVisibleBar, result.visibleBars, result.chartHeight);
         }
 
-        if (toFirstVisibleBar < 0 || toVisibleBars <= 0 || toChartHeight <= 0) {
-            return false;
+        if (result.firstVisibleBar < 0 || result.visibleBars <= 0 || result.chartHeight <= 0) {
+            return;
         }
 
-        int rightVisibleBar = toFirstVisibleBar - toVisibleBars + 1;
+        int rightVisibleBar = result.firstVisibleBar - result.visibleBars + 1;
 
         if (rightVisibleBar < 0) {
             rightVisibleBar = 0;
@@ -276,11 +233,11 @@ private:
                 this.logger,
                 fromElliotAll.marketContext,
                 rightVisibleBar,
-                toFirstVisibleBar,
+                result.firstVisibleBar,
                 priceMin,
                 priceMax
         )) {
-            return false;
+            return;
         }
 
         int layoutHigherTimeFrameDisplayCount =
@@ -289,7 +246,7 @@ private:
         this.rangeCalculator.addVisibleElliotRange(
             fromElliotAll,
             rightVisibleBar,
-            toFirstVisibleBar,
+            result.firstVisibleBar,
             priceMin,
             priceMax,
             layoutHigherTimeFrameDisplayCount,
@@ -298,24 +255,25 @@ private:
 
         if (fromCanReuse && this.viewState.canReuseFixedRange(priceMin, priceMax, layoutHigherTimeFrameDisplayCount,
                 this.scale)) {
-            return false;
+            result.status = elliotFitReused;
+
+            return;
         }
 
-        if (fromChartViewReady && !fromCanReuse && this.viewState.reuseHorizontalView(toFirstVisibleBar,
-                toVisibleBars, toChartHeight, priceMin, priceMax, layoutHigherTimeFrameDisplayCount, this.scale)) {
-            toMovedOnly = true;
+        if (fromChartViewReady && !fromCanReuse && this.viewState.reuseHorizontalView(result.firstVisibleBar,
+                result.visibleBars, result.chartHeight, priceMin, priceMax, layoutHigherTimeFrameDisplayCount, this.scale)) {
+            result.status = elliotFitMoved;
 
-            return false;
+            return;
         }
 
         if (!this.rangeCalculator.addPadding(priceMin, priceMax, layoutHigherTimeFrameDisplayCount,
-                toChartHeight, toFixedMin, toFixedMax)) {
-            return false;
+                result.chartHeight, result.fixedMin, result.fixedMax)) {
+            return;
         }
 
         this.viewState.beginApply(priceMin, priceMax, layoutHigherTimeFrameDisplayCount);
-
-        return true;
+        result.status = elliotFitApply;
     }
 
     /**

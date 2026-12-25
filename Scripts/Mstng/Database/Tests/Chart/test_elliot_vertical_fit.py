@@ -179,15 +179,22 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
     def test_reuse_requires_same_extremes_layout_view_and_scale(self):
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
-        update = method(src, 'update').replace('firstVisibleBar, visibleBars, chartHeight',
-                                               'ref firstVisibleBar, ref visibleBars, ref chartHeight', 1)
-        update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight|movedOnly),$', r'\1ref \2,', update)
+        result = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitCalculationResult.mqh').read_text(encoding='utf-8-sig')
+        names = re.search(r"enum ENUM_ELLIOT_FIT_RESULT \{([^}]+)", result)[1].split(",")
+        result_type = "\n".join(f"const int {name.strip()}={i};" for i, name in enumerate(names))
+        result_type += "\nclass ElliotFitCalculationResult {\n"
+        result_type += re.sub(r"^    (int|double|ENUM_ELLIOT_FIT_RESULT) ", r"    public \1 ",
+                              result.split('struct ElliotFitCalculationResult {')[1].split('};')[0], flags=re.M)
+        result_type = result_type.replace('ENUM_ELLIOT_FIT_RESULT', 'int') + '}'
+        update = method(src, 'update').replace('result.firstVisibleBar, result.visibleBars, result.chartHeight',
+                                               'ref result.firstVisibleBar, ref result.visibleBars, ref result.chartHeight', 1)
+        update = update.replace("result = {};", "result = new ElliotFitCalculationResult();")
         update = update.replace("DrawSyncScope syncScope(syncFit);", "")
         update = update.replace("this.scale.applyFixedRange(this.logger, ", "this.applyFixedRange(")
         calculator = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRangeCalculator.mqh').read_text(encoding='utf-8-sig')
         padding = method(calculator, 'addPadding')
         calculate = method(src, 'calculateFixedRange').replace('this.rangeCalculator.', 'this.').replace('this.rateCache.', 'this.')
-        calculate = calculate.replace("toChartHeight, toFixedMin, toFixedMax", "toChartHeight, ref toFixedMin, ref toFixedMax")
+        calculate = calculate.replace("result.chartHeight, result.fixedMin, result.fixedMax", "result.chartHeight, ref result.fixedMin, ref result.fixedMax")
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
         view = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitViewState.mqh').read_text(encoding='utf-8-sig')
         view = view[view.index('class ElliotFitViewState'):view.rindex('};') + 1]
@@ -199,8 +206,8 @@ public class Fixture {
         view = view.replace('MathAbs(', 'Math.Abs(').replace('SymbolInfoDouble(fromSymbol, SYMBOL_POINT)', '0.01')
         update = update.replace('fromElliotAll.marketContext.symbolName', '"USDJPY"')
         calculate = calculate.replace('this.scale)', 'this)').replace(
-            'this.viewState.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight)',
-            'this.viewState.readGeometry(ref toFirstVisibleBar, ref toVisibleBars, ref toChartHeight)')
+            'this.viewState.readGeometry(result.firstVisibleBar, result.visibleBars, result.chartHeight)',
+            'this.viewState.readGeometry(ref result.firstVisibleBar, ref result.visibleBars, ref result.chartHeight)')
         scale = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitScaleController.mqh').read_text(encoding='utf-8-sig')
         mode = method(scale, 'isFixedMode').replace(', mode)', ', out mode)')
         fixture = r'''
@@ -235,8 +242,9 @@ public class Fixture {
  void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){max=Math.Max(max,wave);}
  bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;DrawChartViewCache.priceMin=min;DrawChartViewCache.priceMax=max;return !fail;}
  bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}
- bool calculateFixedRange(ElliotAll fromElliotAll,ref bool toMovedOnly,ref double toFixedMin,ref double toFixedMax,
-  ref int toFirstVisibleBar,ref int toVisibleBars,ref int toChartHeight,bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
+ ''' + result_type + r'''
+ void calculateFixedRange(ElliotAll fromElliotAll,ElliotFitCalculationResult result,
+  bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
  bool isFixedMode(){''' + mode + r'''}
  public string Run(){
   var data=new ElliotAll();
