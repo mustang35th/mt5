@@ -338,49 +338,7 @@ private:
      * @return 対象区間の全価格を取得して設定できた場合true。
      */
     bool getZigZagHigh(int start, int end, ZigZagPoint &zigZagPoint) {
-        if (start < 0) {
-            start = 0;
-        }
-    
-        if (end <= start) {
-            // 不正範囲の場合は start を採用（最低限動くように）
-            end = start + 1;
-        }
-    
-        int count = end - start;
-        double highs[];
-        ArraySetAsSeries(highs, true);
-
-        ResetLastError();
-        int copied = 0;
-        if (this.priceData != NULL) {
-            copied = this.priceData.copyPrices(true, start, count, highs);
-        } else {
-            copied = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, start, count, highs);
-        }
-
-        if (copied != count) {
-            this.logger.error(__FUNCTION__, StringFormat(
-                "Failed to copy high data. requested=%d copied=%d error=%d", count, copied, GetLastError()));
-
-            return false;
-        }
-
-        int position = start;
-        double high = highs[0];
-    
-        for (int i = 1; i < count; i++) {
-            double highCurrent = highs[i];
-    
-            if (highCurrent >= high) {
-                high = highCurrent;
-                position = start + i;
-            }
-        }
-    
-        zigZagPoint.rate = high;
-
-        return this.setPointTime(zigZagPoint, position);
+        return this.setZigZagExtremum(start, end, zigZagPoint, true, __FUNCTION__);
     }
 
     /**
@@ -392,49 +350,51 @@ private:
      * @return 対象区間の全価格を取得して設定できた場合true。
      */
     bool getZigZagLow(int start, int end, ZigZagPoint &zigZagPoint) {
-        if (start < 0) {
-            start = 0;
-        }
-    
-        if (end <= start) {
-            // 不正範囲の場合は start を採用（最低限動くように）
-            end = start + 1;
-        }
-    
-        int count = end - start;
-        double lows[];
-        ArraySetAsSeries(lows, true);
+        return this.setZigZagExtremum(start, end, zigZagPoint, false, __FUNCTION__);
+    }
 
+    /**
+     * 補完区間の開始位置と本数を決め、価格と同じ系列の時刻をポイントへ設定する。
+     * @param fromMethod 価格取得に失敗したときに記録する呼出元
+     */
+    bool setZigZagExtremum(int fromStart, const int fromEnd, ZigZagPoint &fromPoint,
+            const bool fromIsHigh, const string fromMethod) {
+        if (fromStart < 0) {
+            fromStart = 0;
+        }
+
+        // 終了位置が開始位置以前なら、開始足だけを対象にする。
+        int count = 1;
+        if (fromEnd > fromStart) {
+            count = fromEnd - fromStart;
+        }
+
+        double rate = 0;
+        int copied = -1;
+        int position = -1;
         ResetLastError();
-        int copied = 0;
         if (this.priceData != NULL) {
-            copied = this.priceData.copyPrices(false, start, count, lows);
+            position = this.priceData.findExtremum(fromIsHigh, fromStart, count, rate);
         } else {
-            copied = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, start, count, lows);
+            position = ZigZagPriceData::findMarketExtremum(this.marketContext, fromIsHigh, fromStart, count, rate, copied);
         }
 
-        if (copied != count) {
-            this.logger.error(__FUNCTION__, StringFormat(
-                "Failed to copy low data. requested=%d copied=%d error=%d", count, copied, GetLastError()));
+        if (position < 0) {
+            int error = GetLastError();
+            string side = "low";
+            if (fromIsHigh) {
+                side = "high";
+            }
+
+            this.logger.error(fromMethod, StringFormat(
+                "Failed to copy %s data. requested=%d copied=%d error=%d", side, count, copied, error));
 
             return false;
         }
 
-        int position = start;
-        double low = lows[0];
-    
-        for (int i = 1; i < count; i++) {
-            double lowCurrent = lows[i];
-    
-            if (lowCurrent <= low) {
-                low = lowCurrent;
-                position = start + i;
-            }
-        }
-    
-        zigZagPoint.rate = low;
+        fromPoint.rate = rate;
 
-        return this.setPointTime(zigZagPoint, position);
+        return this.setPointTime(fromPoint, position);
     }
 
     /**

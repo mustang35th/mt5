@@ -10,7 +10,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 def wrap(path, name, signature):
     body = method((ROOT / path).read_text(encoding='utf-8-sig'), name)
-    body = body.replace('NULL', 'null').replace('::', '.').replace('__FUNCTION__', '"test"')
+    body = body.replace('NULL', 'null').replace('::', '.').replace('__FUNCTION__', f'"{name}"')
     body = body.replace('datetime ', 'long ').replace('ZigZagPoint *', 'ZigZagPoint ')
     body = re.sub(r'(double|long) (\w+)\[\];', r'\1[] \2=new \1[0];', body)
     body = re.sub(r'ArrayResize\(([^,]+),', r'ArrayResize(ref \1,', body)
@@ -23,6 +23,9 @@ def wrap(path, name, signature):
         body = body.replace(', ' + array + ')', ', ref ' + array + ')')
     body = body.replace('copyHighLow(loaded, high, ref low)', 'copyHighLow(loaded, ref high, ref low)')
     body = body.replace('ratesTotal, barTimes)', 'ratesTotal, ref barTimes)')
+    body = body.replace('count, rate, copied)', 'count, ref rate, ref copied)')
+    body = body.replace('requiredCount, rateNew, copied, true)', 'requiredCount, ref rateNew, ref copied, true)')
+    body = body.replace('count, rate)', 'count, ref rate)').replace('requiredCount, rateNew, true)', 'requiredCount, ref rateNew, true)')
     body = body.replace('ZigZagLogic zigZagLogic(', 'ZigZagLogic zigZagLogic=new ZigZagLogic(')
     body = body.replace('delete zigZagPoint;', 'zigZagPoint=null;')
     body = body.replace('                synchronized\n', '                ref synchronized\n')
@@ -40,12 +43,12 @@ using System;
 using System.Collections.Generic;
 public struct MarketContext {public string symbolName;public int timeFrame;}
 public struct MqlRates {public long time;public double high,low;}
-public class Logger {public bool isDebugOutputEnabled(){return false;}public void error(string name,string message){}public void debug(string name,string message){}}
+public class Logger {public bool isDebugOutputEnabled(){return false;}public static string lastError; public void error(string name,string message){lastError=name+" "+message;}public void debug(string name,string message){}}
 public class LogUtil {public static void printMethodStart(Logger log,string name){}public static void printMethodEnd(Logger log,string name,bool success){}}
 public class Api {
  public const int SERIES_SYNCHRONIZED=1,Extremum=0,Peak=1,Bottom=-1;
  public static MqlRates[] live;public static int rateCalls,highCalls,lowCalls,timeCalls,partial,extraBars;public static bool fail,rollover,synchronized=true,failResize;
- public static int copiedTimes;
+ public static int copiedTimes,priceBuffers,priceElements;
  public static int CopyTime(string symbol,int frame,int start,int count,ref long[] values){
   copiedTimes++;
   int size=Math.Min(count,live.Length-start);
@@ -66,12 +69,15 @@ public class Api {
  public static bool SeriesInfoInteger(string symbol,int frame,int key){return synchronized;}
  public static bool SeriesInfoInteger(string symbol,int frame,int key,ref long value){value=synchronized?1:0;return true;}
  public static void ResetLastError(){}public static int GetLastError(){return 0;}
- public static string StringFormat(string format,params object[] values){return format;}
+ public static string StringFormat(string format,params object[] values){
+  int index=0;return System.Text.RegularExpressions.Regex.Replace(format,"%[sd]",m=>values[index++].ToString());
+ }
  public static int MathMin(int first,int second){return Math.Min(first,second);}
  public static int ArraySize<T>(T[] values){return values.Length;}
  public static bool ArrayGetAsSeries<T>(T[] values){return series.Contains(values);}
  public static bool ArraySetAsSeries<T>(T[] values,bool asSeries){if(asSeries)series.Add(values);else series.Remove(values);return true;}
  public static int ArrayResize<T>(ref T[] values,int count){
+  if(typeof(T)==typeof(double)){priceBuffers++;priceElements+=count;}
   if(failResize)return -1;bool flag=series.Remove(values);Array.Resize(ref values,count);if(flag)series.Add(values);return count;
  }
  public static void ArrayFree<T>(ref T[] values){series.Remove(values);values=new T[0];}
@@ -104,6 +110,8 @@ public class ZigZagPriceData : Api {
             ('matches', 'bool matches(MarketContext fromMarketContext)'), ('isCurrent', 'bool isCurrent()'),
             ('hasRange', 'bool hasRange(int fromStart,int fromCount)'),
             ('copyHighLow', 'int copyHighLow(int fromCount,ref double[] fromHigh,ref double[] fromLow)'),
+            ('findExtremum', 'int findExtremum(bool fromIsHigh,int fromStart,int fromCount,ref double fromRate,bool fromUseInitialRate=false)'),
+            ('findMarketExtremum', 'static int findMarketExtremum(MarketContext fromMarketContext,bool fromIsHigh,int fromStart,int fromCount,ref double fromRate,ref int fromCopied,bool fromUseInitialRate=false)'),
             ('copyPrices', 'int copyPrices(bool fromIsHigh,int fromStart,int fromCount,ref double[] fromPrices)'),
             ('copyTimes', 'int copyTimes(int fromCount,ref long[] fromTimes)'), ('getTime', 'long getTime(int fromShift)')]:
             source += wrap(price, name, signature)
@@ -154,6 +162,7 @@ public class ZigZag : Api {
         source += wrap(zigzag, 'getCalculationTime', 'long getCalculationTime(long[] fromTimes,int fromShift)')
         source += wrap(zigzag, 'getZigZagHigh', 'bool getZigZagHigh(int start,int end,ZigZagPoint zigZagPoint)')
         source += wrap(zigzag, 'getZigZagLow', 'bool getZigZagLow(int start,int end,ZigZagPoint zigZagPoint)')
+        source += wrap(zigzag, 'setZigZagExtremum', 'bool setZigZagExtremum(int fromStart,int fromEnd,ZigZagPoint fromPoint,bool fromIsHigh,string fromMethod)')
         source += wrap(zigzag, 'setPointTime', 'bool setPointTime(ZigZagPoint fromPoint,int fromPosition)')
         source += r'''}
 public class PointList {public ZigZagPoint point;public ZigZagPoint At(int index){return point;}}
@@ -203,6 +212,7 @@ public class Fixture : Api {
   equal.depth=1;equal.backstep=0;
   Check(equal.calculate(1000)==1000 && equal.checkedWindows==5950,"single-bar windows");
 
+  int legacyBuffers=0,legacyElements=0;
   var random=new Random(7281);
   for(int run=0;run<100;run++){
    Reset(30+run);for(int i=0;i<live.Length;i++){live[i].high=100+random.Next(0,10);live[i].low=live[i].high-random.Next(0,5);}
@@ -214,17 +224,51 @@ public class Fixture : Api {
    ArraySetAsSeries(times,false);shared.copyTimes(actual,ref times);Check(times[0]==live[actual-1].time,"chronological time order");
    foreach(bool high in new[]{true,false})foreach(int start in new[]{0,1,9}){
     var oldPoint=new ZigZagPoint();var newPoint=new ZigZagPoint();var oldZig=new ZigZag();var newZig=new ZigZag{priceData=shared};
+    int before=priceBuffers,elements=priceElements;
     bool oldOk=high?oldZig.getZigZagHigh(start,20,oldPoint):oldZig.getZigZagLow(start,20,oldPoint);
     int copies=highCalls+lowCalls,reads=timeCalls;
+    legacyBuffers+=priceBuffers-before;legacyElements+=priceElements-elements;before=priceBuffers;elements=priceElements;
     bool newOk=high?newZig.getZigZagHigh(start,20,newPoint):newZig.getZigZagLow(start,20,newPoint);
     Check(oldOk && newOk && highCalls+lowCalls==copies && timeCalls==reads+1,"addition reuses cached prices and time; freshness check only");Same(oldPoint,newPoint);
+    Check(priceBuffers==before && priceElements==elements,"shared addition allocates no price buffer");
     var higher=new ZigZagPoint{barTime=live[20].time,barTimeNext=live[start].time};
     var oldCorrect=new Corrector();oldCorrect.orgZigZagPointList.point=new ZigZagPoint{isPeak=high};
     var newCorrect=new Corrector{priceData=shared};newCorrect.orgZigZagPointList.point=new ZigZagPoint{isPeak=high};
     Check(oldCorrect.correctPoint(higher),"legacy correction");copies=highCalls+lowCalls;reads=timeCalls;
+    legacyBuffers+=priceBuffers-before;legacyElements+=priceElements-elements;before=priceBuffers;elements=priceElements;
     Check(newCorrect.correctPoint(higher) && copies==highCalls+lowCalls && reads==timeCalls,"correction reuses both prices and times");Same(oldCorrect.orgZigZagPointList.point,newCorrect.orgZigZagPointList.point);
+    Check(priceBuffers==before && priceElements==elements,"shared correction allocates no price buffer");
    }
   }
+  Check(legacyBuffers==1200 && legacyElements==20600,"legacy range copy counts");
+  Reset(30);
+  for(int i=0;i<live.Length;i++){live[i].high=-5;live[i].low=1005;}
+  live[0].high=live[0].low=double.NaN;
+  var prices=new ZigZagPriceData();Check(prices.load(Context(),20)==20,"edge case snapshot");
+  var direct=new ZigZag{priceData=prices};var sample=new ZigZagPoint();
+  Check(direct.getZigZagHigh(-1,20,sample) && double.IsNaN(sample.rate) && sample.barIndex==0,"first high NaN retained");
+  Check(direct.getZigZagLow(0,20,sample) && double.IsNaN(sample.rate) && sample.barIndex==0,"first low NaN retained");
+  Check(direct.getZigZagHigh(1,20,sample) && sample.rate==-5 && sample.barIndex==19,"oldest equal high");
+  Check(direct.getZigZagLow(1,20,sample) && sample.rate==1005 && sample.barIndex==19,"oldest equal low");
+  Check(direct.getZigZagHigh(19,17,sample) && sample.barIndex==19,"inverted range clamped to one");
+  Check(!direct.getZigZagLow(19,21,sample) && sample.rate==-5 && sample.barIndex==19 && lowCalls==0,"no partial or fallback on addition");
+  Check(Logger.lastError=="getZigZagLow Failed to copy low data. requested=2 copied=-1 error=0","shared failure log");
+  partial=3;
+  Check(!new ZigZag().getZigZagHigh(1,6,sample) && sample.rate==-5 && sample.barIndex==19,"partial high rejected");
+  Check(Logger.lastError=="getZigZagHigh Failed to copy high data. requested=5 copied=3 error=0","partial copy log");
+  partial=0;
+  foreach(bool high in new[]{true,false}){
+   var correction=new Corrector{priceData=prices};
+   correction.orgZigZagPointList.point=new ZigZagPoint{isPeak=high};
+   var span=new ZigZagPoint{barTime=live[19].time,barTimeNext=live[0].time};
+   Check(correction.correctPoint(span) && correction.orgZigZagPointList.point.rate==(high?0:1000)
+      && correction.orgZigZagPointList.point.barIndex==0,"correction retains original threshold and index");
+   span.barTime=live[23].time;partial=2;
+   Check(!correction.correctPoint(span) && correction.orgZigZagPointList.point.barIndex==0,"partial fallback rejected");
+   partial=0;
+  }
+  live[0].time+=60;Check(!direct.getZigZagHigh(1,20,sample),"bar rollover rejects stale point");
+
   Reset(36);live[0].high=999;live[0].low=500;live[10].low=1;
   var priceData=new ZigZagPriceData();var legacy=new ZigZag();var current=new ZigZag();
   Check(legacy.update(36) && copiedTimes==1,"non-shared path still requests all times");
@@ -266,6 +310,8 @@ public class Fixture : Api {
   frozen.copyPrices(true,0,2,ref read);Check(read[0]==first.high,"OHLC and ZigZag see same high");
   frozen.copyPrices(false,0,2,ref read);Check(read[1]==previous.low,"previous bar retained");
   live[0].high+=25;live[0].low-=35;live[6].high+=10;fail=true;
+  var frozenPoint=new ZigZagPoint();
+  Check(new ZigZag{priceData=frozen}.getZigZagHigh(0,1,frozenPoint) && frozenPoint.rate==first.high,"direct scan uses frozen OHLC");
   Check(corrected.calculate(20,frozen)==20 && rateCalls==1,"correction never reloads prices");
   for(int j=0;j<20;j++)Check(normal.zigZagBuffer[j]==corrected.zigZagBuffer[j],"frozen ZigZag parity");
   Check(frozen.load(Context(),15)==15 && frozen.load(Context(),21)==0 && frozen.getFailure()!="","different ranges");

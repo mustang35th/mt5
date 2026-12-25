@@ -19,7 +19,8 @@ enum ENUM_MARKER_POSITION_MODE {
     markerPositionDirect,
     markerPositionOverlap,
     markerPositionAdvanced,
-    markerPositionRefreshed
+    markerPositionRefreshed,
+    markerPositionAlignedRefresh
 };
 
 /**
@@ -33,6 +34,7 @@ public:
      */
     void clear() {
         this.direct = false;
+        this.refreshed = false;
         this.view.invalidateView();
         this.viewKey = "";
         this.scroll.clear();
@@ -56,21 +58,20 @@ public:
             const int fromCount, const ENUM_MARKER_POSITION_MODE fromMode) {
         string oldKey = this.viewKey;
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
-        this.refreshed = fromMode == markerPositionRefreshed;
-        this.direct = fromMode == markerPositionDirect
+
+        this.refreshed = fromMode == markerPositionRefreshed || fromMode == markerPositionAlignedRefresh;
+        this.direct = (fromMode == markerPositionDirect || fromMode == markerPositionAlignedRefresh)
             && key != "" && key == oldKey && ArraySize(this.points) == fromCount;
         if (this.direct) {
-            this.preparePoints(key, fromCount, true);
-            if (this.direct) {
-                DrawWorkload::recordMarkerCopySkip();
-            }
+            this.prepareDirectMarkers(fromChartId, key, fromCount);
 
             return;
         }
 
-        this.scroll.capture(this.points, fromMode != markerPositionRebuild && oldKey != "");
+        string shape = this.view.getShape();
+        this.scroll.capture(this.points, fromMode != markerPositionRebuild && oldKey != "", shape);
         this.preparePoints(key, fromCount, false);
-        this.scroll.validate(fromChartId, this.view.getShape(), this.viewKey != "",
+        this.scroll.validate(fromChartId, shape, this.viewKey != "",
             this.refreshed || this.viewKey != oldKey, fromMode == markerPositionAdvanced);
     }
 
@@ -79,18 +80,20 @@ public:
      */
     bool getMarker(const int fromIndex, const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
         if (this.direct) {
-            return this.get(fromIndex, fromTime, fromLow, fromX, fromY);
-        }
+            if (!this.get(fromIndex, fromTime, fromLow, fromX, fromY)) {
+                return false;
+            }
+        } else {
+            if (!this.scroll.find(fromTime, fromLow, fromX, fromY)) {
+                return false;
+            }
 
-        if (!this.scroll.find(fromTime, fromLow, fromX, fromY)) {
-            return false;
+            this.store(fromIndex, fromTime, fromLow, fromX, fromY);
         }
 
         if (this.refreshed) {
             DrawWorkload::recordMarkerProjectionSkip();
         }
-
-        this.store(fromIndex, fromTime, fromLow, fromX, fromY);
 
         return true;
     }
@@ -178,7 +181,7 @@ private:
     /** 表示範囲の取得結果。 */
     MarkerViewKeyCache view;
 
-    /** 保存マーカーのスクロール時だけ使用する前回座標。 */
+    /** スクロールや定期再取得で使う前回座標と横移動の照合状態。 */
     MarkerScrollCache scroll;
 
     /** 前回の表示条件。 */
@@ -192,6 +195,17 @@ private:
 
     /** 観測添字に対応する変換結果。 */
     MarkerProjection points[];
+
+    /**
+     * 添字が変わらない場合は退避配列を使わず、定期再取得の照合に失敗した場合だけ全点を無効にする。
+     */
+    void prepareDirectMarkers(const long fromChartId, const string fromKey, const int fromCount) {
+        bool keep = !this.refreshed || this.scroll.align(fromChartId, this.points);
+        this.preparePoints(fromKey, fromCount, keep);
+        if (this.direct && keep) {
+            DrawWorkload::recordMarkerCopySkip();
+        }
+    }
 
     /**
      * 取得済みの表示条件で座標領域を準備する。

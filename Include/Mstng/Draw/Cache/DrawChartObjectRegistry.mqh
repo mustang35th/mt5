@@ -127,6 +127,7 @@ public:
     bool ensure(const string fromName, const ENUM_OBJECT fromType, const bool fromManagedCheck = false,
             const int fromExtraAuditMs = 0) {
         this.currentIndex = -1;
+        this.nextIntegerSlot = 0;
         int count = ArraySize(this.names);
         int index = this.findOrRegister(fromName);
         if (index < 0) {
@@ -172,7 +173,8 @@ public:
                 DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue)));
         }
 
-        int slot = this.properties[index].integerSlot(fromProperty, fromValue);
+        int slot = this.properties[index].integerSlot(fromProperty, fromValue, this.nextIntegerSlot);
+        this.nextIntegerSlot++;
         if (slot < 0) {
             return true;
         }
@@ -362,6 +364,9 @@ private:
     /** 直前に確保した要素の位置。 */
     int currentIndex;
 
+    /** ensure後に整数設定を登録順で照合する次の候補。 */
+    int nextIntegerSlot;
+
     /** 作成順に描画が続いたときの次の候補。属性の書込先とは独立して保持する。 */
     int nextDrawIndex;
 
@@ -391,6 +396,7 @@ private:
      */
     void resetDrawState() {
         this.currentIndex = -1;
+        this.nextIntegerSlot = 0;
         this.nextDrawIndex = 0;
         this.createdObjects = false;
         this.propertiesChanged = false;

@@ -205,21 +205,23 @@ private:
     }
 
     /**
-     * 成功時は変更区間だけに反映し、未取得時は全観測の古い順位を消す。
+     * 時刻昇順の観測を末尾からたどり、成功時は変更区間だけに反映する。
+     * 未取得時は全観測の古い順位を消す。
      */
     void applyHistory(M5ObservationHistoryRecord &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
             const bool fromLoaded, const datetime fromApplyStart, const datetime fromEnd) {
         this.lastAppliedStartTime = fromEnd;
-        for (int i = 0; i < ArraySize(fromRecords); i++) {
-            if (fromLoaded && fromRecords[i].barTime < fromApplyStart) {
-                continue;
+        for (int i = ArraySize(fromRecords) - 1; i >= 0; i--) {
+            datetime barTime = fromRecords[i].barTime;
+            if (fromLoaded && barTime < fromApplyStart) {
+                break;
             }
 
-            this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)fromRecords[i].barTime);
+            this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)barTime);
             fromRecords[i].strength = fromStrength;
             if (fromLoaded) {
                 applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
-                    fromRecords[i].barTime, fromRecords[i].strength);
+                    barTime, fromRecords[i].strength);
             }
         }
     }

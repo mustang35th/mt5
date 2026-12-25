@@ -294,12 +294,16 @@ public class Fixture : MqlApi {
    "correction and selection refresh even on cached positions");
   latestLow=0.75;verify(1);
   Check(Events.Contains("position:"+latest) && markerYs[390]==72,"latest low updates only its own hit");
+  markerPositionCache.copiedPoints=0;
   offset=8;markerPositionCache.settings[0]++;verify(3);
+  Check(markerPositionCache.copiedPoints==391,"horizontal scroll keeps the old coordinates for lookup");
+  markerPositionCache.copiedPoints=0;
   verify(0);
   Check(markerXs[0]==50,"scroll moves hits");
   for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);}
   for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);}
   Width--;verify(391);Height--;verify(391);verify(0);
+  Check(markerPositionCache.copiedPoints==0,"zoom and price range changes skip unusable backups");
   markerPriceCache.rateSearches=markerPositionCache.coordinateSearches=0;
   tick=60000;verify(3);
   Check(markerPriceCache.rateSearches==0 && markerPositionCache.coordinateSearches==0,
@@ -313,7 +317,20 @@ public class Fixture : MqlApi {
   Check(markerPositionCache.refreshHits==391,"refresh verifies three samples then reuses identical bars");
   tick=120000;latestLow=0.65;ResetCounts();draw(rows,"ready",5);
   Check(Events.Count(e=>e.StartsWith("position:"))==4 && markerYs[390]==64,"changed low projects separately");
+  Check(markerPositionCache.copiedPoints==0,"aligned refresh verifies in place, including changed low");
   tick=180000;Width++;verify(391);verify(0);
+  offset+=6;tick=240000;verify(3);verify(0);
+  Check(markerPositionCache.copiedPoints==0 && markerXs[0]==56 && markerXs[390]==446,
+    "uniform translation on aligned refresh updates every position without copies");
+  offset-=6;tick=300000;failedPoint=rows[195].barTime;ResetCounts();draw(rows,"ready",5);
+  Check(Events.Count(e=>e.StartsWith("position:"))==393 && markerCount==390 && markerXs[0]==50,
+    "failed middle probe invalidates all cached coordinates and leaves no stale hit");
+  failedPoint=0;tick=360000;markerPositionCache.copiedPoints=0;
+  ResetCounts();timing.reset();Check(draw(rows,"ready",5,timing),"recover a missing coordinate on refresh");
+  Check(markerPositionCache.copiedPoints==390 && markerCount==391
+    && Events.Count(e=>e.StartsWith("position:"))==4 && timing.format(1000000).Contains("positionsReused=390 "),
+    "sparse refresh verifies three samples and projects the one missing point");
+  verify(0);
   latest+=300;verify(391);verify(0);
   chartSymbol="GBPJPY";verify(391);verify(0);
   period=1;verify(391);verify(0);

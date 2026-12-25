@@ -137,13 +137,20 @@ private:
      * 同じ観測添字で座標を参照できるか、対象足の時刻を照合する。
      */
     bool matchesMarkerRecords(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
-            H1ObservationRepresentativeCache &fromHours, const int fromCount) {
+            H1ObservationRepresentativeCache &fromHours, const int fromCount, const bool fromOrdered = false) {
+        datetime previousTime = 0;
         for (int i = 0; i < fromCount; i++) {
             int index = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
             datetime time = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
             if (time <= 0 || this.markerPositionCache.getBarTime(index) != time) {
                 return false;
             }
+
+            if (fromOrdered && (index != i || time <= previousTime)) {
+                return false;
+            }
+
+            previousTime = time;
         }
 
         return true;
@@ -163,6 +170,12 @@ private:
         }
 
         if (this.markerPriceCache.hasRefreshed()) {
+            // 欠測や代表足の間引きがなく、退避後と同じ順序で3点を照合できる場合に限る。
+            if (fromCount >= 3 && fromCount == ArraySize(fromRecords)
+                    && this.matchesMarkerRecords(fromRecords, fromPeriod, fromHours, fromCount, true)) {
+                return markerPositionAlignedRefresh;
+            }
+
             return markerPositionRefreshed;
         }
 

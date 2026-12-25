@@ -29,11 +29,19 @@ public:
     /**
      * 同じ系列の有効な点だけを保存する。時刻が昇順でなければ再利用しない。
      */
-    void capture(const MarkerProjection &fromPoints[], const bool fromReuse) {
+    void capture(const MarkerProjection &fromPoints[], const bool fromReuse, const string fromNextShape = "") {
         this.previousCount = 0;
         this.nextIndex = 0;
         this.shiftX = 0;
         int count = ArraySize(fromPoints);
+
+        // 価格軸や縮尺が変わる場合は、直後に破棄する座標の退避を省く。
+        if (fromReuse && count > 0 && fromNextShape != "" && this.markerShape != fromNextShape) {
+            DrawWorkload::recordMarker(true, false, false);
+
+            return;
+        }
+
         if (!fromReuse || count <= 0 || ArrayResize(this.previous, count) != count) {
             DrawWorkload::recordMarker(false, false, false);
 
@@ -56,6 +64,26 @@ public:
     }
 
     /**
+     * 定期再取得後も時刻と添字が全件一致する配列を3点照合し、横移動分だけ補正する。
+     * 照合に失敗した場合は呼出元で全点を無効にする。
+     */
+    bool align(const long fromChartId, MarkerProjection &fromPoints[]) {
+        int count = ArraySize(fromPoints);
+        this.previousCount = 0;
+        if (!this.verifyShift(fromChartId, fromPoints, count)) {
+            return false;
+        }
+
+        if (this.shiftX != 0) {
+            for (int i = 0; i < count; i++) {
+                fromPoints[i].positionX += this.shiftX;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 表示条件を確定し、横移動以外の変化や照合失敗時は退避した点を破棄する。
      */
     void validate(const long fromChartId, const string fromShape, const bool fromValid, const bool fromMoved,
@@ -73,15 +101,12 @@ public:
             return;
         }
 
-        MarkerScrollVerifier verifier;
-        if (!verifier.verify(fromChartId, this.previous, this.previousCount)) {
-            DrawWorkload::recordMarker(true, true, false);
+        if (!this.verifyShift(fromChartId, this.previous, this.previousCount)) {
             this.previousCount = 0;
 
             return;
         }
 
-        this.shiftX = verifier.getShiftX();
         if (fromAdvanced) {
             DrawWorkload::recordAdvance();
         }
@@ -125,6 +150,22 @@ private:
 
     /** 3点で確認した横移動量。 */
     int shiftX;
+
+    /**
+     * 直接参照と退避配列で同じ3点を照合し、一様な横移動だけを受け付ける。
+     */
+    bool verifyShift(const long fromChartId, const MarkerProjection &fromPoints[], const int fromCount) {
+        MarkerScrollVerifier verifier;
+        if (!verifier.verify(fromChartId, fromPoints, fromCount)) {
+            DrawWorkload::recordMarker(true, true, false);
+
+            return false;
+        }
+
+        this.shiftX = verifier.getShiftX();
+
+        return true;
+    }
 
     /**
      * 表示範囲の移動や欠測で次の候補が一致しない場合に前回の座標を時刻で検索する。

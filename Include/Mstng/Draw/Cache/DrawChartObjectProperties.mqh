@@ -44,18 +44,22 @@ struct DrawChartObjectProperties {
     /**
      * 整数設定の更新位置を返す。同じ値を送信済みなら-1を返す。
      */
-    int integerSlot(const ENUM_OBJECT_PROPERTY_INTEGER fromProperty, const long fromValue) {
-        for (int i = 0; i < this.integerCount; i++) {
-            if (this.integerProperties[i] == fromProperty) {
-                if (this.integerValues[i] == fromValue) {
-                    return -1;
-                }
-
-                return i;
+    int integerSlot(const ENUM_OBJECT_PROPERTY_INTEGER fromProperty, const long fromValue,
+            const int fromExpectedSlot = -1) {
+        // 同じ順で描画する場合は候補位置だけを確認し、順序が変わった場合は先頭から探す。
+        int slot = fromExpectedSlot;
+        if (slot < 0 || slot >= this.integerCount || this.integerProperties[slot] != fromProperty) {
+            slot = 0;
+            while (slot < this.integerCount && this.integerProperties[slot] != fromProperty) {
+                slot++;
             }
         }
 
-        return this.integerCount;
+        if (slot < this.integerCount && this.integerValues[slot] == fromValue) {
+            return -1;
+        }
+
+        return slot;
     }
 
     /**

@@ -211,6 +211,58 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
+    def test_integer_property_order_and_recreation(self):
+        registry = registry_fixture().replace(
+            'public class DrawChartObjectProperties {',
+            'public class DrawChartObjectProperties { public static int Comparisons; '
+            'static bool Different(int left,int right){Comparisons++;return left!=right;}')
+        registry = registry.replace('this.integerProperties[slot] != fromProperty',
+                                    'Different(this.integerProperties[slot],fromProperty)')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + API + registry + r'''
+public class Fixture : MqlApi {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var registry=new DrawChartObjectRegistry(true);
+  int[] props={OBJPROP_CORNER,OBJPROP_ANCHOR,OBJPROP_XDISTANCE,OBJPROP_YDISTANCE,OBJPROP_COLOR,
+               OBJPROP_FONTSIZE,OBJPROP_BACK,OBJPROP_SELECTABLE,OBJPROP_HIDDEN,OBJPROP_ZORDER};
+  for(int pass=0;pass<2;pass++){
+   registry.begin(0);ResetCounts();DrawChartObjectProperties.Comparisons=0;
+   for(int i=0;i<1024;i++){
+    string name="L"+i;
+    Check(registry.ensure(name,OBJ_LABEL),"label");
+    foreach(int prop in props)Check(registry.setInteger(name,prop,prop+i),"integer");
+   }
+   Check(registry.finish(),"finish");
+   if(pass==1){
+    Check(DrawChartObjectProperties.Comparisons==1024*props.Length,"one comparison per property");
+    Check(SetIntegerCalls==0 && !registry.hasChanges(),"same order, no writes");
+   }
+  }
+  registry.begin(0);Check(registry.ensure("L0",OBJ_LABEL),"reorder");
+  foreach(int prop in props.Reverse())Check(registry.setInteger("L0",prop,prop),"reversed order");
+  Check(SetIntegerCalls==0,"reordered properties unchanged");
+  Check(registry.setInteger("L0",OBJPROP_COLOR,42) && registry.setInteger("L0",OBJPROP_COLOR,42)
+        && SetIntegerCalls==1 && Objects["L0"].numbers[OBJPROP_COLOR]==42,"change once");
+  Check(registry.ensure("L0",OBJ_LABEL),"repeat label");DrawChartObjectProperties.Comparisons=0;
+  foreach(int prop in new[]{OBJPROP_STATE,OBJPROP_TIMEFRAMES,OBJPROP_STATE,OBJPROP_TIMEFRAMES}){
+   Check(registry.setInteger("L0",prop,0),"uncached integer");
+  }
+  Check(SetIntegerCalls==5 && registry.setInteger("L0",props[0],props[0])
+        && DrawChartObjectProperties.Comparisons==1,"uncached writes leave expected slot intact");
+  FailSetName="L0";FailSetProperty=OBJPROP_ANCHOR;
+  Check(!registry.setInteger("L0",OBJPROP_ANCHOR,12),"write failure");
+  FailSetName="";Check(registry.ensure("L0",OBJ_LABEL) && registry.setInteger("L0",OBJPROP_ANCHOR,12)
+        && Objects["L0"].numbers[OBJPROP_ANCHOR]==12,"retry failed write");
+  Objects.Remove("L0");registry.invalidateObject("L0");ResetCounts();
+  Check(registry.ensure("L0",OBJ_LABEL) && registry.setInteger("L0",OBJPROP_ANCHOR,12)
+        && CreatedCount==1 && SetIntegerCalls==1,"recreation clears cached values");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_search_order_compaction_and_failure_recovery(self):
         api = API.replace('return String.CompareOrdinal(left,right);',
                           'Comparisons++;return String.CompareOrdinal(left,right);')

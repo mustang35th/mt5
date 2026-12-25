@@ -206,6 +206,89 @@ public:
     }
 
     /**
+     * 共有系列から区間の最高値・最安値を直接探す。同値の場合は古い足を選ぶ。
+     * @param fromRate 結果の価格。初期値を指定する場合は探索前の基準価格
+     * @param fromUseInitialRate trueなら引数の基準価格、falseなら区間の先頭価格から比較する。
+     * @return 極値のシフト。基準を満たす足がなければ開始シフト、範囲不足なら-1。
+     */
+    int findExtremum(const bool fromIsHigh, const int fromStart, const int fromCount,
+            double &fromRate, const bool fromUseInitialRate = false) {
+        if (!this.hasRange(fromStart, fromCount)) {
+            return -1;
+        }
+
+        int position = fromStart;
+        int first = fromStart;
+        int end = fromStart + fromCount;
+        if (!fromUseInitialRate) {
+            if (fromIsHigh) {
+                fromRate = this.rates[first].high;
+            } else {
+                fromRate = this.rates[first].low;
+            }
+            first++;
+        }
+
+        if (fromIsHigh) {
+            for (int i = first; i < end; i++) {
+                double rate = this.rates[i].high;
+                if (rate >= fromRate) {
+                    position = i;
+                    fromRate = rate;
+                }
+            }
+        } else {
+            for (int i = first; i < end; i++) {
+                double rate = this.rates[i].low;
+                if (rate <= fromRate) {
+                    position = i;
+                    fromRate = rate;
+                }
+            }
+        }
+
+        return position;
+    }
+
+    /**
+     * 共有系列を使用しないとき、価格を端末から取得してfindExtremumと同じ基準で探索する。
+     * @param fromCopied エラー記録用の実際の取得本数
+     * @return 極値のシフト。部分取得を含む取得失敗時は-1。
+     */
+    static int findMarketExtremum(const MarketContext &fromMarketContext, const bool fromIsHigh,
+            const int fromStart, const int fromCount, double &fromRate, int &fromCopied,
+            const bool fromUseInitialRate = false) {
+        double prices[];
+        ArraySetAsSeries(prices, true);
+        if (fromIsHigh) {
+            fromCopied = CopyHigh(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromStart, fromCount, prices);
+        } else {
+            fromCopied = CopyLow(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromStart, fromCount, prices);
+        }
+
+        if (fromCopied != fromCount || fromCount <= 0) {
+            return -1;
+        }
+
+        int position = fromStart;
+        int first = 0;
+        if (!fromUseInitialRate) {
+            fromRate = prices[0];
+            first = 1;
+        }
+
+        for (int i = first; i < fromCount; i++) {
+            double rate = prices[i];
+            if ((fromIsHigh && rate >= fromRate) || (!fromIsHigh && rate <= fromRate)) {
+                position = fromStart + i;
+                fromRate = rate;
+            }
+        }
+
+        return position;
+    }
+
+    /**
      * 高値または安値を呼出側の配列方向に合わせてコピーする。
      * @return コピー本数。範囲不足・確保失敗時は-1。
      */

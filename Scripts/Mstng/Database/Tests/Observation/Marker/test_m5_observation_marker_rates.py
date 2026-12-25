@@ -31,12 +31,14 @@ def position_cache_fixture(markers=False):
     methods = extracted_methods(source, ("invalidateView", "getShape",
                                         "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     if markers:
-        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers"))
+        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers", "prepareDirectMarkers"))
         extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
         extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY)", "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY)")
         extra = extra.replace("DrawWorkload.recordMarkerProjectionSkip();", "refreshHits++;")
         cache = DRAWER.with_name("MarkerScrollCache.mqh").read_text(encoding="utf-8-sig")
-        cache = extracted_methods(cache, ("clear", "capture", "validate", "find", "findPreviousIndex"))
+        cache = extracted_methods(cache, ("clear", "capture", "align", "validate", "find", "verifyShift", "findPreviousIndex"))
+        cache = cache.replace("this.previous[this.previousCount] = fromPoints[i];",
+                              "parent.copiedPoints++; this.previous[this.previousCount] = fromPoints[i];")
         cache = cache.replace("int right = this.previousCount", "parent.coordinateSearches++; int right = this.previousCount")
         cache = cache.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
         cache = cache.replace("ArrayFree(this.previous)", "this.previous=new MarkerProjection[0]")
@@ -50,8 +52,7 @@ def position_cache_fixture(markers=False):
         methods += """
  public Fixture owner;
  MarkerScrollCache scroll;
- bool refreshed;
- public int refreshHits,coordinateSearches;
+ public int refreshHits,coordinateSearches,copiedPoints;
  public MarkerPositionCache(){scroll=new MarkerScrollCache{parent=this};}
  class MarkerScrollVerifier { public Fixture owner; int shiftX;
  """ + verifier + """}
@@ -84,7 +85,7 @@ def position_cache_fixture(markers=False):
   public string readShape="",readKey="";
   public long revisionId,readRevision,readChart;
   public int viewHits,readWidth,readHeight,skips;
-  public bool direct;
+  public bool direct,refreshed;
   MarkerProjection[] points=new MarkerProjection[0];string viewKey="";long firstVisibleBar;double priceMinimum,priceMaximum;
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;

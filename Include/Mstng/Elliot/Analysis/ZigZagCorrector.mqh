@@ -285,59 +285,35 @@ private:
         }
         
         int requiredCount = leftIndex - rightIndex + 1;
-        double prices[];
-        ArraySetAsSeries(prices, true);
-        int copiedCount = 0;
         if (this.priceData != NULL && !this.priceData.canCorrectRange(rightIndex, requiredCount)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;
         }
 
-        bool useSharedPrices = this.priceData != NULL && this.priceData.hasRange(rightIndex, requiredCount);
-
-        if (useSharedPrices) {
-            copiedCount = this.priceData.copyPrices(zigZagPoint.isPeak, rightIndex, requiredCount, prices);
-        } else if (zigZagPoint.isPeak) {
-            copiedCount = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, rightIndex, requiredCount, prices);
-        } else {
-            copiedCount = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, rightIndex, requiredCount, prices);
+        // 補正では従来の比較基準（山は0、谷は1000）を保つ。
+        int position = -1;
+        double rateNew = 0;
+        if (!zigZagPoint.isPeak) {
+            rateNew = 1000;
         }
 
-        if (copiedCount != requiredCount) {
+        bool useSharedPrices = this.priceData != NULL && this.priceData.hasRange(rightIndex, requiredCount);
+        if (useSharedPrices) {
+            position = this.priceData.findExtremum(zigZagPoint.isPeak, rightIndex, requiredCount, rateNew, true);
+        } else {
+            int copied = 0;
+            position = ZigZagPriceData::findMarketExtremum(this.marketContext, zigZagPoint.isPeak,
+                rightIndex, requiredCount, rateNew, copied, true);
+        }
+
+        if (position < 0) {
             this.logger.error(__FUNCTION__, "ZigZag correction price series is not ready.");
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;
         }
 
-        int position = rightIndex;
-        double rateNew = 0;
-
-        if (zigZagPoint.isPeak) {  // 山
-            for (int i = 0; i < requiredCount; i++) {
-                double rate = prices[i];
-
-                if (rate >= rateNew) {
-                    position = rightIndex + i;
-                    rateNew = rate;
-                }
-            }
-
-        } else {    // 谷
-            rateNew = 1000;
-
-            for (int i = 0; i < requiredCount; i++) {
-                double rate = prices[i];
-
-                if (rate <= rateNew) {
-                    position = rightIndex + i;
-                    rateNew = rate;
-                }
-            }
-
-        }
-        
         zigZagPoint.rate = rateNew;
         if (useSharedPrices) {
             zigZagPoint.barIndex = position;
