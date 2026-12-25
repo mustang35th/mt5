@@ -346,6 +346,14 @@ public:
     }
 
     /**
+     * 通常表示が完成し、前面への移動要求がない場合に限り順序を維持する。
+     */
+    bool canKeepFront() {
+        return this.distributedChecks && this.controls.visible && this.elements.drawingSucceeded
+            && this.elements.objects != NULL && !this.generation.needsFront();
+    }
+
+    /**
      * 後から作成されたチャート要素より手前へ、完成した次世代を配置する。
      */
     bool requestBringToFront() {
@@ -654,6 +662,9 @@ private:
     bool completeDraw() {
         bool replacing = this.generation.isReplacing();
         bool success = this.generation.complete(this.elements);
+        if (success && replacing) {
+            DrawWorkload::recordPanelReplace();
+        }
         if (!success) {
             DrawWorkload::recordPanelFail();
             if (replacing) {

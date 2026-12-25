@@ -98,7 +98,8 @@ public:
         int targetCount = 0;
         if (ratesReady) {
             targetCount = M5ObservationMarkerTarget::countTargets(fromPeriod, recordCount, fromHours);
-            bool sameRecords = this.markerPriceCache.canReusePositions() && !this.markerPriceCache.hasAdvanced();
+            bool sameRecords = this.markerPriceCache.canReusePositions() && !this.markerPriceCache.hasAdvanced()
+                && !this.markerPriceCache.hasRefreshed();
             if (sameRecords) {
                 for (int i = 0; i < targetCount; i++) {
                     int index = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
@@ -111,7 +112,8 @@ public:
             }
 
             this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, recordCount,
-                this.markerPriceCache.canReusePositions(), this.markerPriceCache.hasAdvanced(), sameRecords);
+                this.markerPriceCache.canReusePositions(), this.markerPriceCache.hasAdvanced(), sameRecords,
+                this.markerPriceCache.hasRefreshed());
         } else {
             this.markerPositionCache.clear();
         }

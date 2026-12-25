@@ -24,10 +24,11 @@ def production(name):
     body = body.replace("ulong &fromLast", "ref ulong fromLast")
     body = body.replace("periodic, this.lastLabelCheckTicks[", "periodic, ref this.lastLabelCheckTicks[")
     if name == "DrawProcessingTime":
+        body = body.replace("DrawWorkload::recordTimerLabelSkip();", "skipped++;")
         body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
         body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
     body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
-    body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
+    body = body.replace("&from", "from").replace("DrawLayerOrder::invalidate();", "").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
     body = re.sub(r"int (\w+)\[4\] =", r"int[] \1 =", body)
     body = body.replace("SymbolNameInfoAll symbolNameInfoAll;", "var symbolNameInfoAll=new SymbolNameInfoAll();")
@@ -64,7 +65,7 @@ public class Api {
  public class Constant {public const string PREFIX_FIXED="fixed-";}
  public const string prefix="fixed-ZigZagElliotInfo";
  public static ulong now=1000;
- public static int finds,writes,clockReads;
+ public static int finds,writes,clockReads,skipped;
  public static bool allowCheck=true;
  public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
@@ -219,11 +220,14 @@ class ChartInfoTests(unittest.TestCase):
   string tip=tips[name+0];
   Check(tip==tips[name+1] && tip.Contains("GMMA 9.0") && labels[name+1].Contains("9.0"),"new values");
   writes=0;now=5999;panel.endUpdateBatch();Check(writes==0 && finds==2,"no change");
-  labels.Remove(name+0);now=6000;panel.endUpdateBatch();
+  now=6000;panel.endUpdateBatch();Check(finds==2 && skipped>=2,"stable labels skip five-second audit");
+  labels.Remove(name+0);now=16000;panel.endUpdateBatch();
   Check(finds==3 && tips[name+0]==tip && labels.ContainsKey(name+0),"header repaired");
-  now=7000;panel.endUpdateBatch();Check(finds==4,"row audit follows header");
+  now=17000;panel.endUpdateBatch();Check(finds==4,"row audit follows header");
+  labels.Remove(name+1);panel.noticeDeletion(name+1);now=17001;panel.endUpdateBatch();
+  Check(finds==5 && labels.ContainsKey(name+1),"deleted row restored before next audit");
   stats.value=10;failText=true;Check(!panel.updateRow(processingAnalysis,stats),"write failure");
-  failText=false;Check(panel.endUpdateBatch() && finds==5 && labels[name+1].Contains("10.0"),"row retry");
+  failText=false;Check(panel.endUpdateBatch() && finds==6 && labels[name+1].Contains("10.0"),"row retry");
   panel.clear();panel.initialize(200,"font");
   Check(!tips[name+0].Contains("GMMA 9.0"),"reset tooltip");
   panel.clear();Util.tester=true;panel=new DrawProcessingTime();panel.initialize(200,"font");

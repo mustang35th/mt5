@@ -61,7 +61,7 @@ def alert_names_fixture():
 def fixture():
     markers = (DRAW / 'Alert/DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
     overrides = (DRAW / 'Alert/AlertTooltipOverrideManager.mqh').read_text(encoding='utf-8-sig')
-    lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
+    lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig').replace("DrawLayerOrder::invalidate();", "")
     api = API.replace('public class MqlApi {', r'''
 public class AlertDisplayTiming {public static void mark(AlertDisplayTiming timing,int phase){}}
 public class MqlApi {

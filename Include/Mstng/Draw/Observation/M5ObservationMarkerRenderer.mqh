@@ -34,6 +34,7 @@ public:
         }
 
         this.prefix = fromPrefix;
+        this.firstPass = fromPrefix != "";
         this.labelsSucceeded = true;
     }
 
@@ -42,7 +43,9 @@ public:
      */
     void begin() {
         this.labelsSucceeded = true;
-        this.markerObjects.begin(this.chartId);
+        // M5ObservationObjectNameで発行した世代の最初の描画だけを対象にする。
+        this.markerObjects.begin(this.chartId, false, this.firstPass);
+        this.firstPass = false;
     }
 
     /**
@@ -137,6 +140,9 @@ private:
 
     /** 今回の目印と状態表示の設定がすべて成功した場合true。 */
     bool labelsSucceeded;
+
+    /** 再試行・再表示を除く初回の登録。 */
+    bool firstPass;
 
     /**
      * 強調色と存在確認で同じ選択範囲を使う。

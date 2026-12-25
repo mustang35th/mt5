@@ -497,7 +497,14 @@ public class Fixture {
         executor = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
         source = API + strength_batch_fixture() + r'''
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
+public static class DrawWorkload {
+ public static void recordPanelFrontSkip(){}
+ public static void recordMarkerRestoreSkip(){}
+}
 public class Layer : Strength {
+ public bool stable;
+ public bool canKeepFront(){return stable;}
+ public bool canKeepAfterAnalysis(){return kept;}
  public override void endRedrawBatch(bool force){events.Add(force?"flush":"end");}
  public bool saved;
  long pending;
@@ -531,6 +538,10 @@ public class Layers : Api {
 '''
         source += slow_operation_methods(executor)
         layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
+        order = (ROOT / 'Include/Mstng/Draw/Cache/DrawLayerOrder.mqh').read_text(encoding='utf-8-sig')
+        source += 'static class DrawLayerOrder {static bool pending=true;'
+        source += 'public static void invalidate(){' + syntax(method(order, 'invalidate')) + '}'
+        source += 'public static bool take(){' + syntax(method(order, 'take')) + '}}'
         source += saved_display_fixture(
             "bool hasAlerts()", "void updateAlerts(long fromBarTime,Chart fromChart,bool fromDefer=false)",
             "bool flushAlerts(ulong fromNow,bool fromBusy,Chart fromChart,Layer fromStrength,Layer fromPanel)",
@@ -575,6 +586,13 @@ public class Layers : Api {
   layers.flushAlerts(5000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel);
   Check(string.Join(",",events)=="begin,db,flush","unchanged order avoids panel replacement");
   layers.timerMode=false;
+  events.Clear();layers.elliotPanel.stable=true;layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,live,saved,flush","stable layers retain live update");
+  events.Clear();DrawLayerOrder.invalidate();layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","created object restores all layers");
+  events.Clear();layers.m5ObservationDisplayController.kept=false;layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,markers,live,saved,flush","marker-only fallback");
+  layers.elliotPanel.stable=false;
   events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
   Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
    "batch only observation markers, retain alerts and fixed layers");

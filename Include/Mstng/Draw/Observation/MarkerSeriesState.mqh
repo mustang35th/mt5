@@ -15,7 +15,8 @@ enum ENUM_MARKER_SERIES_CHANGE {
     markerSeriesChanged,
     markerSeriesSame,
     markerSeriesOverlap,
-    markerSeriesAdvanced
+    markerSeriesAdvanced,
+    markerSeriesExpired
 };
 
 /**
@@ -66,7 +67,15 @@ struct MarkerSeriesState {
         }
 
         if (this.lastBar != fromPrevious.lastBar || this.count != fromPrevious.count
-                || this.tick < fromPrevious.tick || this.tick - fromPrevious.tick >= 60000) {
+                || this.tick < fromPrevious.tick) {
+            return markerSeriesChanged;
+        }
+
+        if (this.tick - fromPrevious.tick >= 60000) {
+            if (this.startTime == fromPrevious.startTime && this.endTime == fromPrevious.endTime) {
+                return markerSeriesExpired;
+            }
+
             return markerSeriesChanged;
         }
 

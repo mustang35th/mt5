@@ -12,6 +12,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 
 /**
  * ENTRY成立時の発生足と判定日時を固定縦線として保持する。
@@ -96,6 +97,7 @@ public:
             return true;
         }
 
+        DrawLayerOrder::invalidate();
         if (!ObjectCreate(fromChartId, objectName, OBJ_VLINE, 0, fromBarTime, 0.0)) {
             return false;
         }

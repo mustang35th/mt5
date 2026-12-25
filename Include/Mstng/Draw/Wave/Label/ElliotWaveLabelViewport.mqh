@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_WAVE_LABEL_VIEWPORT_MQH
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_VIEWPORT_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartTextBounds.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelBuilder.mqh>
@@ -35,6 +36,8 @@ public:
     void reset() {
         this.leftTime = 0;
         this.leftX = 0;
+        this.middleTime = 0;
+        this.middleX = 0;
         this.farTime = 0;
         this.farX = 0;
         this.rightTime = 0;
@@ -50,6 +53,7 @@ public:
         fromAnchor.positioned = false;
         if (fromUseViewport) {
             if (this.isOutsideRight(fromTime)) {
+                DrawWorkload::recordWaveTimeSkip();
                 return false;
             }
 
@@ -101,6 +105,8 @@ public:
 
         if (fromAnchor.positioned) {
             this.rememberLeft(fromTime, fromAnchor.pointX);
+        } else {
+            DrawWorkload::recordWaveTimeSkip();
         }
 
         WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
@@ -161,12 +167,28 @@ public:
      * 左側で文字全体が隠れた実測点のうち、最も新しい時刻を保持する。
      */
     void rememberLeft(const datetime fromTime, const int fromX) {
-        if (fromTime > this.leftTime && fromX < 0) {
-            this.leftTime = fromTime;
-            this.leftX = fromX;
+        if (fromTime <= 0 || fromX >= 0) {
+            return;
         }
 
-        if (fromTime > 0 && fromX < this.farX) {
+        // 画面端に近い点で上書きされても、より古い長いラベルの判定に使える実測点を残す。
+        if (fromTime > this.leftTime) {
+            if (this.leftTime > this.farTime) {
+                this.middleTime = this.leftTime;
+                this.middleX = this.leftX;
+            }
+
+            this.leftTime = fromTime;
+            this.leftX = fromX;
+        } else if (fromTime > this.farTime && fromTime < this.leftTime) {
+            this.middleTime = fromTime;
+            this.middleX = fromX;
+        } else if (fromTime < this.farTime && this.farTime < this.leftTime) {
+            this.middleTime = this.farTime;
+            this.middleX = this.farX;
+        }
+
+        if (fromX < this.farX) {
             this.farTime = fromTime;
             this.farX = fromX;
         }
@@ -181,6 +203,10 @@ public:
             return this.farX;
         }
 
+        if (fromTime > 0 && fromTime <= this.middleTime) {
+            return this.middleX;
+        }
+
         if (fromTime > 0 && fromTime <= this.leftTime) {
             return this.leftX;
         }
@@ -191,6 +217,12 @@ public:
 private:
     /** 左画面外の実測時刻。 */
     datetime leftTime;
+
+    /** 左端と最遠点の間で画面外と確認した時刻 */
+    datetime middleTime;
+
+    /** 中間点で実測したX座標 */
+    int middleX;
 
     /** 左画面外の実測X座標。 */
     int leftX;

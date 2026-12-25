@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthPairRank.mqh>
@@ -157,6 +158,7 @@ public:
         }
 
         if (!this.pairRankDraw.redrawOnTop()) {
+            DrawLayerOrder::invalidate();
             this.logger.error(
                 __FUNCTION__,
                 "currency strength rank foreground redraw failed"

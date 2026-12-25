@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 
 /**
@@ -263,6 +264,7 @@ private:
      * 既存と同じ背景・延長設定の線を作成する。
      */
     bool create(const DrawZigZagLineValue &fromLine) {
+        DrawLayerOrder::invalidate();
         if (!DrawSyncTiming::command(ObjectCreate(0, fromLine.name, OBJ_TREND, 0,
                 fromLine.timeFrom, fromLine.priceFrom, fromLine.timeTo, fromLine.priceTo))) {
             return false;

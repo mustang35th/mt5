@@ -11,6 +11,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
@@ -467,6 +468,7 @@ private:
             lineStyle = STYLE_SOLID;
         }
 
+        DrawLayerOrder::invalidate();
         if (!ObjectCreate(this.chartId, fromObjectName, OBJ_HLINE, 0, 0, fromPrice)) {
             return false;
         }

@@ -34,6 +34,7 @@ def position_cache_fixture(markers=False):
         extra = extracted_methods(source, ("getMarker", "prepareMarkers"))
         extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
         extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY)", "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY)")
+        extra = extra.replace("DrawWorkload.recordMarkerProjectionSkip();", "refreshHits++;")
         cache = DRAWER.with_name("MarkerScrollCache.mqh").read_text(encoding="utf-8-sig")
         cache = extracted_methods(cache, ("clear", "capture", "validate", "find"))
         cache = cache.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
@@ -48,6 +49,8 @@ def position_cache_fixture(markers=False):
         methods += """
  public Fixture owner;
  MarkerScrollCache scroll;
+ bool refreshed;
+ public int refreshHits;
  public MarkerPositionCache(){scroll=new MarkerScrollCache{parent=this};}
  class MarkerScrollVerifier { public Fixture owner; int shiftX;
  """ + verifier + """}
@@ -129,7 +132,7 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "hasAdvanced", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
+    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "hasAdvanced", "hasRefreshed", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     series = DRAWER.with_name("MarkerSeriesState.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (\w+);", series, re.M)
     declarations += "\nMarkerSeriesState series;\nstruct MarkerSeriesState {\n"
@@ -137,6 +140,8 @@ def rate_cache_fixture():
     declarations += "\npublic int compare(MarkerSeriesState fromPrevious,int fromCachedCount){" + method(series.replace("ENUM_MARKER_SERIES_CHANGE", "int"), "compare") + "} }\n"
     categories = re.search(r"enum ENUM_MARKER_SERIES_CHANGE \{([^}]+)", series)[1].split(",")
     declarations += "\n".join(f"const int {name.strip()}={i};" for i, name in enumerate(categories))
+    methods = methods.replace("long priorTimes[];", "long[] priorTimes=null;").replace("datetime priorTimes[];", "long[] priorTimes=null;")
+    methods = methods.replace("ArrayResize(priorTimes, priorCount)", "(priorTimes=new long[priorCount]).Length")
     methods = methods.replace("ZeroMemory(this.series)", "this.series=new MarkerSeriesState()")
     methods = methods.replace("ENUM_MARKER_SERIES_CHANGE", "int")
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
@@ -319,6 +324,12 @@ public class Fixture : Api {
         double low=99;
         Check(markerPriceCache.getLow(3600,ref low) && low==0.6);
         Check(!markerPriceCache.getLow(3500,ref low) && low==0);
+        var refreshed=new MarkerPriceCache(this);
+        input=new[]{new MqlRates{time=2700,low=1},new MqlRates{time=3000,low=1},new MqlRates{time=3600,low=1}};
+        Check(refreshed.prepare("USDJPY",5,2700,3600));
+        tick+=60000;input=new[]{input[0],new MqlRates{time=3300,low=1},input[2]};
+        Check(refreshed.prepare("USDJPY",5,2700,3600) && !refreshed.canReusePositions());
+        input=new[]{input[1],new MqlRates{time=3600,low=0.6}};
         var otherCache=new MarkerPriceCache(this);
         Check(!otherCache.getLow(3600,ref low));
         Check(otherCache.prepare("USDJPY",5,3300,3600));

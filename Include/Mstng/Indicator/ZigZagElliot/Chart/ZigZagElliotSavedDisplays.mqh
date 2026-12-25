@@ -9,7 +9,9 @@
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
@@ -24,6 +26,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版の保存アラートと保存M5観測の表示を所有する。
@@ -133,6 +136,10 @@ public:
 
         DrawSyncScope syncScope(syncAlerts);
         this.databaseAlertDisplayController.update(fromBarTime, knownTime, server, timing);
+        if (this.databaseAlertDisplayController.hasCreatedMarkers()) {
+            DrawLayerOrder::invalidate();
+        }
+
         if (fromChart != NULL) {
             fromChart.completeAlertDisplayTiming(timing);
         }
@@ -226,6 +233,22 @@ public:
      * 分析後は通貨強弱、保存マーカー、パネルの順で表示を戻す。
      */
     void restoreAnalysisLayers(CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
+        bool restore = DrawLayerOrder::take();
+        if (!restore && fromPanel != NULL && fromPanel.canKeepFront() && !Util::isStrategyTester()) {
+            DrawWorkload::recordPanelFrontSkip();
+            if (this.hasObservations()) {
+                if (this.m5ObservationDisplayController.canKeepAfterAnalysis()) {
+                    DrawWorkload::recordMarkerRestoreSkip();
+                } else if (this.batchMarkers) {
+                    this.markerRestorePending = true;
+                } else {
+                    ZigZagElliotLayerController::restorePanelOrder(NULL, this.m5ObservationDisplayController, NULL);
+                }
+            }
+
+            return;
+        }
+
         if (this.batchMarkers && this.hasObservations()) {
             this.markerRestorePending = true;
             ZigZagElliotLayerController::restorePanelOrder(fromStrength, NULL, fromPanel);

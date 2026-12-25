@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectNameIndex.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectProperties.mqh>
@@ -25,6 +26,7 @@ public:
     DrawChartObjectRegistry(const bool fromCacheProperties = false) {
         this.chartId = 0;
         this.hidden = false;
+        this.newMarkerPass = false;
         this.cacheProperties = fromCacheProperties;
         this.stablePanel = false;
         this.currentIndex = -1;
@@ -37,7 +39,8 @@ public:
     /**
      * 今回使用する名前の記録を開始する。
      */
-    void begin(const long fromChartId, const bool fromHidden = false) {
+    void begin(const long fromChartId, const bool fromHidden = false, const bool fromNewMarkers = false) {
+        this.newMarkerPass = fromNewMarkers && this.isEmpty();
         this.auditPrepared = false;
         this.stablePanel = false;
         if (this.chartId != fromChartId) {
@@ -124,7 +127,12 @@ public:
             return true;
         }
 
-        if (!this.checkExistingObject(index, newHiddenObject, periodic)
+        bool newMarker = this.newMarkerPass && index == count;
+        if (newMarker) {
+            DrawWorkload::recordMarkerFindSkip();
+        }
+
+        if (!this.checkExistingObject(index, newHiddenObject || newMarker, periodic)
                 && !this.createObject(index, fromType)) {
             return false;
         }
@@ -341,6 +349,9 @@ private:
     /** 今回の世代を非表示で組み立てる場合true。 */
     bool hidden;
 
+    /** 専用接頭辞を発行した保存観測の初回描画だけ存在確認を省略する。 */
+    bool newMarkerPass;
+
     /** 作成順に保持する所有オブジェクト名。 */
     string names[];
 
@@ -440,10 +451,10 @@ private:
     }
 
     /**
-     * 非表示で組み立て中の新規名だけは公開時に確認する。
+     * 非表示の新規名と専用接頭辞を発行した初回マーカーは存在確認を省く。
      */
-    bool checkExistingObject(const int fromIndex, const bool fromNewHidden, const bool fromPeriodic) {
-        return !fromNewHidden && DrawAuditBudget::find(this.chartId, this.names[fromIndex], fromPeriodic) >= 0;
+    bool checkExistingObject(const int fromIndex, const bool fromSkipLookup, const bool fromPeriodic) {
+        return !fromSkipLookup && DrawAuditBudget::find(this.chartId, this.names[fromIndex], fromPeriodic) >= 0;
     }
 
     /**

@@ -51,6 +51,13 @@ public:
     }
 
     /**
+     * 処理時間ラベルの削除を通知する。
+     */
+    void noticeTimingDeletion(const string fromName) {
+        this.processingTimeDraw.noticeDeletion(fromName);
+    }
+
+    /**
      * イベント内の処理時間ラベル更新をまとめる。
      */
     void beginProcessingTimeUpdateBatch() {

@@ -39,14 +39,15 @@ public:
     }
 
     /**
-     * 観測添字が同じなら座標配列を維持する。横移動・新規足では従来の3点照合を行う。
+     * 観測添字が同じなら座標配列を維持する。横移動・新規足・定期再取得では従来の3点照合を行う。
      */
     void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
             const int fromCount, const bool fromSeriesReused, const bool fromAdvanced = false,
-            const bool fromSameRecords = false) {
+            const bool fromSameRecords = false, const bool fromRefreshed = false) {
         string oldKey = this.viewKey;
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
-        this.direct = fromSeriesReused && !fromAdvanced && fromSameRecords
+        this.refreshed = fromRefreshed;
+        this.direct = fromSeriesReused && !fromRefreshed && !fromAdvanced && fromSameRecords
             && key != "" && key == oldKey && ArraySize(this.points) == fromCount;
         if (this.direct) {
             this.preparePoints(key, fromCount, true);
@@ -59,7 +60,8 @@ public:
 
         this.scroll.capture(this.points, fromSeriesReused && oldKey != "");
         this.preparePoints(key, fromCount, false);
-        this.scroll.validate(fromChartId, this.view.getShape(), this.viewKey != "", this.viewKey != oldKey, fromAdvanced);
+        this.scroll.validate(fromChartId, this.view.getShape(), this.viewKey != "",
+            fromRefreshed || this.viewKey != oldKey, fromAdvanced);
     }
 
     /**
@@ -72,6 +74,10 @@ public:
 
         if (!this.scroll.find(fromTime, fromLow, fromX, fromY)) {
             return false;
+        }
+
+        if (this.refreshed) {
+            DrawWorkload::recordMarkerProjectionSkip();
         }
 
         this.store(fromIndex, fromTime, fromLow, fromX, fromY);
@@ -170,6 +176,9 @@ private:
 
     /** 同じ観測添字の座標を退避せず照合する場合true。 */
     bool direct;
+
+    /** 期限切れ後の再検証対象 */
+    bool refreshed;
 
     /** 観測添字に対応する変換結果。 */
     MarkerProjection points[];

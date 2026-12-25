@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_WAVE_OBJECT_WRITER_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 
 /**
  * 波動文字・水平線・FEの描画要求と反映値を保持する。
@@ -75,6 +76,7 @@ public:
      * 種別ごとの固定設定を含めて新規作成する。
      */
     static bool create(const DrawWaveObjectValue &fromValue) {
+        DrawLayerOrder::invalidate();
         bool created = false;
         if (fromValue.type == OBJ_TEXT) {
             created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_TEXT, 0, fromValue.timeFrom, fromValue.priceFrom));

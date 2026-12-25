@@ -85,6 +85,27 @@ struct DrawWorkloadCounters {
     /** 表示範囲が変化したチャート変更通知の処理数。 */
     ulong viewMoved;
 
+    /** 新しい保存マーカー世代で省略した存在確認数。 */
+    ulong markerFindSkip;
+
+    /** 座標の検証後に計算で代替したマーカー変換数。 */
+    ulong markerProjectionSkip;
+
+    /** 重なり順が変わらず省略したパネル前面復元数。 */
+    ulong panelFrontSkip;
+
+    /** パネルの世代切替成功数。 */
+    ulong panelReplace;
+
+    /** 既存の配置を維持した分析後のマーカー復元数。 */
+    ulong markerRestoreSkip;
+
+    /** 確認周期内のため省略した処理時間ラベル確認数。 */
+    ulong timerLabelSkip;
+
+    /** 時刻の範囲から完全に画面外と判定した波動点数。 */
+    ulong waveTimeSkip;
+
     /** 部品別の存在確認回数。 */
     ulong calls[workloadGroupCount];
 

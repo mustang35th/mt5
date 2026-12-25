@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Info\DrawLabelCheckSchedule.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -199,6 +200,7 @@ public:
 
         if (checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
             this.invalidate(fromIndex);
+            DrawLayerOrder::invalidate();
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return;
             }

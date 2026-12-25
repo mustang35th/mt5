@@ -12,6 +12,7 @@
 #define MSTNG_DRAW_CURRENCY_STRENGTH_PAIR_RANK_MQH
 
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Strength\PairRank\CurrencyStrengthRankConnections.mqh>
 #include <Mstng\Draw\Strength\PairRank\CurrencyStrengthRankGrid.mqh>
@@ -348,6 +349,7 @@ private:
         if (this.created) {
             if (ObjectFind(this.layout.chartId, this.layout.objectPrefix + "RankConnections") < 0
                     || !this.connections.isAvailable()) {
+                DrawLayerOrder::invalidate();
                 return this.connections.createRankConnections();
             }
 

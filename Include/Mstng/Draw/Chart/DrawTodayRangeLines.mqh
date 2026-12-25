@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 #include <Mstng\Util\TodayRate.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -278,6 +279,7 @@ private:
         string label = line + "Label";
         datetime end = fromStart + PeriodSeconds(PERIOD_D1);
         if (!fromState.ready) {
+            DrawLayerOrder::invalidate();
             if (!ObjectCreate(0, line, OBJ_TREND, 0, fromStart, fromPrice, end, fromPrice)
                     || !this.configure(line, fromColor)
                     || !ObjectSetInteger(0, line, OBJPROP_RAY_LEFT, false)

@@ -425,6 +425,13 @@ public:
     }
 
     /**
+     * 処理時間ラベルの削除を通知する。
+     */
+    void noticeTimingDeletion(const string fromName) {
+        this.chartTiming.noticeTimingDeletion(fromName);
+    }
+
+    /**
      * 削除イベントを受け取った波動・ZigZag線を次の描画時に優先照合する。
      */
     void noticeWaveDeletion(const string fromObjectName) {

@@ -34,7 +34,7 @@ class MarkerDiffTests(unittest.TestCase):
  class M5ObservationMarkerRenderer : MqlApi {
   long chartId=0,auditChartId=0;
   string prefix="Saved-";
-  bool labelsSucceeded=true;
+  bool labelsSucceeded=true,firstPass=true;
   DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
   ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
 """ + renderer.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ") + "}\n"
@@ -132,6 +132,7 @@ public class Fixture : MqlApi {
   Check(markerPeriod()==period && markerSymbol()==chartSymbol,"explicit chart uses its own market");
   chartId=0;
   Check(draw(rows,"ready",5) && needsRedraw(),"initial draw");
+  Check(!Events.Any(e=>e.StartsWith("find:Saved-")),"unique first generation creates without synchronous lookup");
   Check(panel.frontRequests==1,"new markers bring the panel above them once");
   var first=Objects["Saved-Marker-3600"];var second=Objects["Saved-Marker-3900"];
   ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);
@@ -297,7 +298,11 @@ public class Fixture : MqlApi {
   for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);}
   for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);}
   Width--;verify(391);Height--;verify(391);verify(0);
-  tick=60000;verify(391);verify(0);
+  tick=60000;verify(3);verify(0);
+  Check(markerPositionCache.refreshHits==391,"refresh verifies three samples then reuses identical bars");
+  tick=120000;latestLow=0.65;ResetCounts();draw(rows,"ready",5);
+  Check(Events.Count(e=>e.StartsWith("position:"))==4 && markerYs[390]==64,"changed low projects separately");
+  tick=180000;Width++;verify(391);verify(0);
   latest+=300;verify(391);verify(0);
   chartSymbol="GBPJPY";verify(391);verify(0);
   period=1;verify(391);verify(0);

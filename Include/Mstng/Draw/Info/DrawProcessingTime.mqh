@@ -8,9 +8,11 @@
 #define MSTNG_DRAW_PROCESSING_TIME_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Info\DrawLabelCheckSchedule.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -149,6 +151,23 @@ public:
         }
 
         return this.flushDisplay();
+    }
+
+    /**
+     * 削除通知のあった処理時間ラベルを次の表示更新ですぐに確認する。
+     */
+    void noticeDeletion(const string fromName) {
+        if (!this.initialized || StringFind(fromName, Constant::PREFIX_FIXED + "ZigZagElliotProcessingTime") != 0) {
+            return;
+        }
+
+        for (int i = 0; i < 2; i++) {
+            if (fromName == this.getObjectName(i)) {
+                this.labelReady[i] = false;
+                this.displayUpdatePending = true;
+                return;
+            }
+        }
     }
 
     /**
@@ -372,8 +391,14 @@ private:
      * @return 存在確認が必要な場合true
      */
     bool shouldCheckLabel(int fromIndex, ulong fromCurrentTick) {
-        return !this.labelCheckThrottled || this.checkSchedule.due(fromCurrentTick,
-            this.lastLabelCheckTicks[fromIndex], this.labelReady[fromIndex]);
+        if (!this.labelCheckThrottled || this.checkSchedule.due(fromCurrentTick,
+                this.lastLabelCheckTicks[fromIndex], this.labelReady[fromIndex], true, true)) {
+            return true;
+        }
+
+        DrawWorkload::recordTimerLabelSkip();
+
+        return false;
     }
 
     /**
@@ -402,6 +427,7 @@ private:
         string objectName = this.getObjectName(fromIndex);
         if (fromCheckExistence && DrawAuditBudget::find(0, objectName, periodic) < 0) {
             this.labelReady[fromIndex] = false;
+            DrawLayerOrder::invalidate();
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return false;
             }

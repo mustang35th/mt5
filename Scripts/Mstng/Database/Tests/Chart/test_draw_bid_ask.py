@@ -27,7 +27,7 @@ class QuoteTests(unittest.TestCase):
 
     def test_price_cache_and_repair(self):
         path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
-        body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
+        body = csharp_class(path, 'DrawBidAsk').replace("DrawLayerOrder::invalidate();", "").replace('::', '.').replace('&from', 'from')
         body = body.replace('BidAskDrawTiming *', 'BidAskDrawTiming ').replace('NULL', 'null')
         timing = csharp_class(path.with_name('BidAskDrawTiming.mqh'), 'BidAskDrawTiming')
         timing = re.sub(r'^    (ulong|int) (\w+);', r'    public \1 \2;', timing, flags=re.M)

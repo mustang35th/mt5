@@ -220,6 +220,7 @@ public class MqlApi {
         public static int builds,skips,buttons;
         public static void recordPanelBuild(ulong started){builds++;}
         public static void recordPanelFront(){}
+        public static void recordPanelReplace(){}
         public static void recordPanelDeleted(){}
         public static void recordPanelFail(){}
         public static void recordPanelSkip(){skips++;}
@@ -1241,6 +1242,7 @@ public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";
     public int clicks,navigations;public bool canNavigate=true;
+    public void noticeTimingDeletion(string name){}
     public void noticeWaveDeletion(string name) { deletedName=name; }
     public static string deletedName;
     public void invalidateWaveObject(string name) { invalidatedName=name; }

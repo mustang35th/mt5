@@ -149,6 +149,14 @@ public:
     }
 
     /**
+     * 補正情報の再取得やマーカーの描き直しが不要な状態か確認する。
+     */
+    bool canKeepAfterAnalysis() {
+        return this.drawer != NULL && this.panel != NULL && !this.panel.isSavedObservationMode()
+            && this.drawer.canKeepMarkers();
+    }
+
+    /**
      * 取得済みの保存値だけを再描画する。
      */
     void redraw() {

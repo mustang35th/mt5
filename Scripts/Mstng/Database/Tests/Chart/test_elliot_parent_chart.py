@@ -35,6 +35,7 @@ def viewport_fixture():
     source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelViewport.mqh").read_text(encoding="utf-8-sig")
     body = source[source.index("struct ElliotWaveLabelAnchor"):source.rindex("};") + 2]
     body = adapt(body).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ").replace("WaveDrawTiming *", "WaveDrawTiming ")
+    body = body.replace("DrawWorkload.recordWaveTimeSkip();", "timeSkips++;").replace("public:", "public int timeSkips;")
     body = body.replace("struct ElliotWaveLabelAnchor", "public class ElliotWaveLabelAnchor")
     body = body.replace("int pointX;", "public int pointX;").replace("bool positioned;", "public bool positioned;")
     body = body.replace("TextGetSize(fromText, textWidth, textHeight)", "Fixture.Measure(out textWidth, out textHeight)")
@@ -488,6 +489,13 @@ public class Fixture : MqlApi {
   fixture.setWave(wave,"Wide",12,0,1.5,1,new DrawChartTextContext());
   Check(vertical==1 && projections<=3,"exact far-left point skips wider labels only when fully hidden");
   Check(fixture.labelViewport.getLeftLimitX(4600)==-150,"far-left limit retained for earlier points");
+  var limits=fixture.labelViewport;
+  Check(limits.timeSkips>0,"confirmed outside bounds skip projection");
+  limits.reset();limits.rememberLeft(10,-300);limits.rememberLeft(20,-200);limits.rememberLeft(30,-50);
+  Check(limits.getLeftLimitX(15)==-200 && limits.getLeftLimitX(21)==-50 && limits.getLeftLimitX(31)==0,"middle bound");
+  limits.reset();limits.rememberLeft(30,-50);limits.rememberLeft(20,-200);limits.rememberLeft(10,-300);
+  Check(limits.getLeftLimitX(15)==-200 && limits.getLeftLimitX(5)==-300,"descending times");
+  limits.reset();Check(limits.getLeftLimitX(15)==0,"viewport reset");
   rightWidth=52;firstVisible=0;lastVisible=long.MaxValue;leftX=-1;
   fixture.parentInfoVisible=true;Render(fixture,wave);
   Check(projections==5 && fixture.waveObjectCache.items.Count==5,"new draw discards both bounds");

@@ -109,6 +109,69 @@ public:
     }
 
     /**
+     * 新しい保存マーカー世代で省略した存在確認数を記録する。
+     */
+    static void recordMarkerFindSkip() {
+        if (active) {
+            totals.markerFindSkip++;
+        }
+    }
+
+    /**
+     * 定期再取得の照合後に再利用したマーカー座標数を記録する。
+     */
+    static void recordMarkerProjectionSkip() {
+        if (active) {
+            totals.markerProjectionSkip++;
+        }
+    }
+
+    /**
+     * 重なり順が変わらず省略したパネル前面復元数を記録する。
+     */
+    static void recordPanelFrontSkip() {
+        if (active) {
+            totals.panelFrontSkip++;
+        }
+    }
+
+    /**
+     * パネルの世代切替成功数を記録する。
+     */
+    static void recordPanelReplace() {
+        if (active) {
+            totals.panelReplace++;
+        }
+    }
+
+    /**
+     * 既存の配置を維持した分析後のマーカー復元数を記録する。
+     */
+    static void recordMarkerRestoreSkip() {
+        if (active) {
+            totals.markerRestoreSkip++;
+        }
+    }
+
+    /**
+     * 確認周期内のため省略した処理時間ラベル確認数を記録する。
+     */
+    static void recordTimerLabelSkip() {
+        if (active) {
+            totals.timerLabelSkip++;
+        }
+    }
+
+    /**
+     * 時刻の範囲から完全に画面外と判定した波動点数を記録する。
+     */
+    static void recordWaveTimeSkip() {
+        if (active) {
+            totals.waveTimeSkip++;
+        }
+    }
+
+    /**
      * 同一表示の描画省略回数を集計する。
      */
     static void recordPanelSkip() {

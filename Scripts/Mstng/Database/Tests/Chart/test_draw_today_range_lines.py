@@ -27,7 +27,7 @@ class TodayRangeTests(unittest.TestCase):
         self.assertNotRegex(source, r"\b(iHigh|iLow|CopyRates|ChartRedraw)\(")
 
     def test_chart_updates(self):
-        code = csharp_class(FILE, "DrawTodayRangeLines").replace("::", ".").replace("&from", "from")
+        code = csharp_class(FILE, "DrawTodayRangeLines").replace("DrawLayerOrder::invalidate();", "").replace("::", ".").replace("&from", "from")
         code = re.sub(r"\b(datetime|ENUM_TIMEFRAMES|ENUM_ANCHOR_POINT|color)\b", "int", code)
         code = re.sub(r"TodayRangeLineState (high|low);", r"TodayRangeLineState \1=new TodayRangeLineState();", code)
         source = FILE.read_text(encoding="utf-8-sig")

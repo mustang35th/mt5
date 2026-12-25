@@ -29,6 +29,7 @@ public:
     void clear() {
         this.markerRateOverlap = false;
         this.markerRateAdvanced = false;
+        this.markerRateRefreshed = false;
         ArrayFree(this.markerRates);
         this.markerRatesReused = false;
         this.markerRateCount = 0;
@@ -48,6 +49,7 @@ public:
         this.markerRatesReused = false;
         this.markerRateOverlap = false;
         this.markerRateAdvanced = false;
+        this.markerRateRefreshed = false;
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
 
@@ -102,13 +104,33 @@ public:
             return false;
         }
 
+        // 期限切れだけの場合も価格は全件読み直す。時刻列が変わった場合は座標を引き継がない。
+        datetime priorTimes[];
+        int priorCount = this.markerRateCount;
+        bool verify = change == markerSeriesExpired && priorCount >= 3
+            && ArrayResize(priorTimes, priorCount) == priorCount;
+        if (verify) {
+            for (int i = 0; i < priorCount; i++) {
+                priorTimes[i] = this.markerRates[i].time;
+            }
+        }
+
         this.markerRateCount = 0;
         int copied = CopyRates(fromSymbol, fromPeriod, fromStartTime, fromEndTime, this.markerRates);
         if (copied <= 0 || copied > ArraySize(this.markerRates)) {
             return false;
         }
 
-        // 価格は全件再取得し、連続する新規足のみ座標の候補を残す。
+        this.markerRateRefreshed = verify && copied == priorCount;
+        if (this.markerRateRefreshed) {
+            for (int i = 0; i < copied; i++) {
+                if (priorTimes[i] != this.markerRates[i].time) {
+                    this.markerRateRefreshed = false;
+                    break;
+                }
+            }
+        }
+
         this.markerRateAdvanced = change == markerSeriesAdvanced
             && iTime(fromSymbol, fromPeriod, 1) == this.series.lastBar;
         this.markerRateOverlap = change == markerSeriesOverlap;
@@ -117,6 +139,11 @@ public:
 
         return true;
     }
+
+    /**
+     * 期限切れ後に時刻列が一致し、座標の再検証が必要かを返す。
+     */
+    bool hasRefreshed() { return this.markerRateRefreshed; }
 
     /**
      * 連続した1本の追加で座標の再検証が必要かを返す。
@@ -131,7 +158,9 @@ public:
     /**
      * 同じ系列内の再利用・範囲変更時だけ時刻と安値による座標照合を許可する。
      */
-    bool canReusePositions() { return this.isSeriesReused() || this.markerRateOverlap || this.markerRateAdvanced; }
+    bool canReusePositions() {
+        return this.isSeriesReused() || this.markerRateOverlap || this.markerRateAdvanced || this.markerRateRefreshed;
+    }
 
     /**
      * 前回描画した範囲でマーカーの基準価格を維持できる場合だけtrue。
@@ -170,6 +199,9 @@ private:
 
     /** 直前の系列に連続する新規足を検出したか。 */
     bool markerRateAdvanced;
+
+    /** 定期再取得前後で全バーの時刻が一致した状態 */
+    bool markerRateRefreshed;
 
     /** 今回取得できたチャート足の本数。取得失敗時は0。 */
     int markerRateCount;

@@ -38,6 +38,11 @@ public:
         result += StringFormat(" panelFront=%I64u panelDeleted=%I64u panelFail=%I64u viewSame=%I64u viewMoved=%I64u",
             fromTotals.panelFront, fromTotals.panelDeleted, fromTotals.panelFail, fromTotals.viewSame, fromTotals.viewMoved);
 
+        result += StringFormat(" markerFindSkip=%I64u markerProjectionSkip=%I64u panelFrontSkip=%I64u panelReplace=%I64u",
+            fromTotals.markerFindSkip, fromTotals.markerProjectionSkip, fromTotals.panelFrontSkip, fromTotals.panelReplace);
+        result += StringFormat(" markerRestoreSkip=%I64u timerLabelSkip=%I64u waveTimeSkip=%I64u",
+            fromTotals.markerRestoreSkip, fromTotals.timerLabelSkip, fromTotals.waveTimeSkip);
+
         return result + ")";
     }
 };

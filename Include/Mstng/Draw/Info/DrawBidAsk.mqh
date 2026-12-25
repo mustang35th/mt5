@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\RateUtil.mqh>
@@ -347,6 +348,7 @@ private:
                     start = GetMicrosecondCount();
                 }
 
+                DrawLayerOrder::invalidate();
                 bool created = ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0);
                 if (fromTiming != NULL) {
                     fromTiming.createUs += GetMicrosecondCount() - start;
