@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_WORKLOAD_MQH
 #define MSTNG_DRAW_WORKLOAD_MQH
 
+#include <Mstng\Common\DrawWorkloadCounters.mqh>
 #include <Mstng\Common\DrawWorkloadGroup.mqh>
 #include <Mstng\Common\DrawWorkloadLogFormatter.mqh>
 

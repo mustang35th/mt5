@@ -506,11 +506,16 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
     body = "public " + budget + body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
     body = body.replace("DrawAuditBudget::", "DrawAuditBudget.")
-    state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
+    state_body = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectProperties.mqh").read_text(encoding="utf-8-sig")
     state = "public class DrawChartObjectProperties {\n"
     for kind, name, count in re.findall(r"^\s*(bool|ulong|int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)(?:\[(\d+)\])?;", state_body, re.M):
         kind = "int" if kind.startswith("ENUM_") else kind
         state += f"public {kind}[] {name}=new {kind}[{count}];\n" if count else f"public {kind} {name};\n"
+    operations = state_body[state_body.index("    int integerSlot("):state_body.rindex("};")]
+    operations = re.sub(r"^    (?=(?:int|void) \w+\()", "    public ", operations, flags=re.M)
+    operations = re.sub(r"ENUM_OBJECT_PROPERTY_(?:INTEGER|STRING)", "int", operations.replace("const ", ""))
+    operations = re.sub(r"ArraySize\((this\.\w+)\)", r"\1.Length", operations)
+    state += operations.replace("MathMax(", "System.Math.Max(")
     state += "public DrawChartObjectProperties Copy() { var copy=(DrawChartObjectProperties)MemberwiseClone();"
     for kind, name, count in re.findall(r"^\s*(int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)\[(\d+)\];", state_body, re.M):
         kind = "int" if kind.startswith("ENUM_") else kind

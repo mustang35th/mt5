@@ -21,6 +21,8 @@ def production(name):
     body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming.findObject", "ObjectFind")
     body = body.replace("DrawAuditBudget::find(0, objectName, periodic)", "ObjectFind(0, objectName)")
     body = body.replace("DrawAuditBudget.find(0, objectName, periodic)", "ObjectFind(0, objectName)")
+    body = body.replace("ulong &fromLast", "ref ulong fromLast")
+    body = body.replace("periodic, this.lastLabelCheckTicks[", "periodic, ref this.lastLabelCheckTicks[")
     if name == "DrawProcessingTime":
         body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
         body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
@@ -125,7 +127,7 @@ public class Api {
  public string StringSubstr(string s,int start,int length){return s.Substring(start,length);}
  public int StringFind(string s,string piece){return s.IndexOf(piece);}
  public int StringLen(string s){return s.Length;}
-""" + "}\n" + production("DrawInfoLabels") + "".join(production(name) for name in classes)
+""" + "}\n" + production("DrawLabelCheckSchedule") + production("DrawInfoLabels") + "".join(production(name) for name in classes)
     layout = production("DrawZigZagElliotInfoLayout")
     fixture += layout.replace("    static int ", "    public static int ")
     fixture += r"""

@@ -10,42 +10,8 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectNameIndex.mqh>
+#include <Mstng\Draw\Cache\DrawChartObjectProperties.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
-
-/**
- * 一要素へ送信できた表示設定だけを保持する。
- */
-struct DrawChartObjectProperties {
-    /** 存在確認または作成要求が成功した場合true。 */
-    bool existenceReady;
-
-    /** 優先巡回で短い確認周期を使う場合true。 */
-    bool priorityCheck;
-
-    /** 保存マーカーの並び順を示す時刻。状態表示などは0。 */
-    long auditTime;
-
-    /** 最後に存在を確認した単調増加ミリ秒。 */
-    ulong lastExistenceCheckTick;
-
-    /** 整数設定の登録数。 */
-    int integerCount;
-
-    /** 整数設定の種類。 */
-    ENUM_OBJECT_PROPERTY_INTEGER integerProperties[16];
-
-    /** 送信済みの整数値。 */
-    long integerValues[16];
-
-    /** 文字列設定の登録数。 */
-    int stringCount;
-
-    /** 文字列設定の種類。 */
-    ENUM_OBJECT_PROPERTY_STRING stringProperties[3];
-
-    /** 送信済みの文字列。 */
-    string stringValues[3];
-};
 
 /**
  * 一枚の描画が所有する名前を保持し、既存要素の再利用と不要要素の回収を行う。
@@ -77,7 +43,7 @@ public:
         if (this.chartId != fromChartId) {
             this.audit.reset();
             for (int i = 0; i < ArraySize(this.properties); i++) {
-                this.resetProperties(i);
+                this.properties[i].reset();
             }
         }
 
@@ -190,15 +156,9 @@ public:
                 DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue)));
         }
 
-        int slot = 0;
-        for (; slot < this.properties[index].integerCount; slot++) {
-            if (this.properties[index].integerProperties[slot] == fromProperty) {
-                if (this.properties[index].integerValues[slot] == fromValue) {
-                    return true;
-                }
-
-                break;
-            }
+        int slot = this.properties[index].integerSlot(fromProperty, fromValue);
+        if (slot < 0) {
+            return true;
         }
 
         if (!DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue))) {
@@ -208,11 +168,7 @@ public:
         }
 
         this.propertiesChanged = true;
-        if (slot < ArraySize(this.properties[index].integerProperties)) {
-            this.properties[index].integerProperties[slot] = fromProperty;
-            this.properties[index].integerValues[slot] = fromValue;
-            this.properties[index].integerCount = MathMax(this.properties[index].integerCount, slot + 1);
-        }
+        this.properties[index].rememberInteger(slot, fromProperty, fromValue);
 
         return true;
     }
@@ -228,15 +184,9 @@ public:
                 DrawSyncTiming::command(ObjectSetString(this.chartId, fromName, fromProperty, fromValue)));
         }
 
-        int slot = 0;
-        for (; slot < this.properties[index].stringCount; slot++) {
-            if (this.properties[index].stringProperties[slot] == fromProperty) {
-                if (this.properties[index].stringValues[slot] == fromValue) {
-                    return true;
-                }
-
-                break;
-            }
+        int slot = this.properties[index].stringSlot(fromProperty, fromValue);
+        if (slot < 0) {
+            return true;
         }
 
         if (!DrawSyncTiming::command(ObjectSetString(this.chartId, fromName, fromProperty, fromValue))) {
@@ -246,11 +196,7 @@ public:
         }
 
         this.propertiesChanged = true;
-        if (slot < ArraySize(this.properties[index].stringProperties)) {
-            this.properties[index].stringProperties[slot] = fromProperty;
-            this.properties[index].stringValues[slot] = fromValue;
-            this.properties[index].stringCount = MathMax(this.properties[index].stringCount, slot + 1);
-        }
+        this.properties[index].rememberString(slot, fromProperty, fromValue);
 
         return true;
     }
@@ -311,7 +257,7 @@ public:
         int count = ArraySize(this.names);
         if (count > 0 && DrawSyncTiming::findObject(this.chartId, this.names[count - 1]) < 0) {
             if (this.cacheProperties) {
-                this.resetProperties(count - 1);
+                this.properties[count - 1].reset();
             }
 
             return false;
@@ -321,7 +267,7 @@ public:
         for (int i = 0; i < count; i++) {
             bool shown = DrawSyncTiming::command(ObjectSetInteger(this.chartId, this.names[i], OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS));
             if (!shown && this.cacheProperties) {
-                this.resetProperties(i);
+                this.properties[i].reset();
             }
 
             success = shown && success;
@@ -374,7 +320,7 @@ public:
 
         int index = this.findName(fromName);
         if (index >= 0) {
-            this.resetProperties(index);
+            this.properties[index].reset();
         }
     }
 
@@ -467,7 +413,7 @@ private:
                 return -1;
             }
 
-            this.resetProperties(count);
+            this.properties[count].reset();
         }
 
         this.names[count] = fromName;
@@ -506,7 +452,7 @@ private:
     bool createObject(const int fromIndex, const ENUM_OBJECT fromType) {
         string name = this.names[fromIndex];
         if (this.cacheProperties) {
-            this.resetProperties(fromIndex);
+            this.properties[fromIndex].reset();
         }
 
         if (!DrawSyncTiming::command(ObjectCreate(this.chartId, name, fromType, 0, 0, 0))) {
@@ -575,7 +521,7 @@ private:
             if (DrawAuditBudget::find(this.chartId, this.names[index], fromDistributed) >= 0) {
                 this.properties[index].lastExistenceCheckTick = now;
             } else {
-                this.resetProperties(index);
+                this.properties[index].reset();
                 missing = true;
             }
 
@@ -608,21 +554,6 @@ private:
         }
 
         return fromSucceeded;
-    }
-
-    /**
-     * 再作成した要素へ全設定を送り直せるようにする。
-     */
-    void resetProperties(const int fromIndex) {
-        this.properties[fromIndex].existenceReady = false;
-        this.properties[fromIndex].priorityCheck = false;
-        this.properties[fromIndex].auditTime = 0;
-        this.properties[fromIndex].lastExistenceCheckTick = 0;
-        this.properties[fromIndex].integerCount = 0;
-        this.properties[fromIndex].stringCount = 0;
-        for (int i = 0; i < ArraySize(this.properties[fromIndex].stringValues); i++) {
-            this.properties[fromIndex].stringValues[i] = "";
-        }
     }
 };
 

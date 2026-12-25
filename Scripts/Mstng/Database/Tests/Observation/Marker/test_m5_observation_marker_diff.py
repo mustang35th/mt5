@@ -21,7 +21,7 @@ class MarkerDiffTests(unittest.TestCase):
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
             "checkMarkerObjects", "canKeepMarkers", "clear",
-            "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
+            "targetIndex", "targetTime", "countTargets", "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")

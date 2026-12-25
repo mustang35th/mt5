@@ -43,7 +43,7 @@ def with_attempt_stats(api):
 
 class TimingDiagnosticsTests(unittest.TestCase):
     def test_log_content_interval_reset_and_output_measurement(self):
-        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        controller = (DIRECTORY / "Schedule/ElliotTimerExecutor.mqh").read_text(encoding="utf-8-sig")
         flush = delegate(method(controller, "flushTimerDiagnostics"), "ElliotUpdateDiagnostics", "flushTimerDiagnostics")
         log = delegate("ElliotUpdateDiagnostics::" + flush.strip().replace("fromEndTick", "fromCurrentTick"),
                        "ElliotUpdateDiagnostics", "logTimingDiagnostics")

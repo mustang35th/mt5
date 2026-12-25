@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Info\DrawLabelCheckSchedule.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -180,21 +181,11 @@ public:
                 currentTick = GetTickCount64();
             }
 
-            ulong interval = 5000;
-            if (this.distributeChecks && this.stable[fromIndex] && fromIndex != infoExecTime) {
-                interval = 15000;
-            }
-
-            checkExistence = !this.infoLabelReady[fromIndex]
-                || currentTick < this.lastLabelCheckTicks[fromIndex]
-                || (currentTick - this.lastLabelCheckTicks[fromIndex] >= interval && this.isCheckGroup(fromIndex));
-            if (checkExistence && periodic && !this.auditBudget.allow(currentTick)) {
-                checkExistence = false;
-            }
-
-            if (checkExistence) {
-                this.lastLabelCheckTicks[fromIndex] = currentTick;
-            } else if (this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
+            bool stableLabel = this.distributeChecks && this.stable[fromIndex] && fromIndex != infoExecTime;
+            checkExistence = this.checkSchedule.due(currentTick, this.lastLabelCheckTicks[fromIndex],
+                this.infoLabelReady[fromIndex], this.isCheckGroup(fromIndex), stableLabel)
+                && this.checkSchedule.begin(currentTick, periodic, this.lastLabelCheckTicks[fromIndex]);
+            if (!checkExistence && this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
                 return;
             }
         }
@@ -247,7 +238,7 @@ public:
 
 private:
     /** 通常タイマーの定期確認だけを他の描画担当と分け合う。 */
-    DrawAuditBudget auditBudget;
+    DrawLabelCheckSchedule checkSchedule;
 
     /** 情報欄の右余白。 */
     int infoRightDistance;

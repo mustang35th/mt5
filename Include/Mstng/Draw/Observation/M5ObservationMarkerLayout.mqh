@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
 #include <Mstng\Draw\Observation\MarkerPriceCache.mqh>
@@ -83,25 +84,14 @@ public:
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, fromPeriod);
         this.markerLayoutComplete = ratesReady;
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
+        int targetCount = 0;
         if (ratesReady) {
+            targetCount = M5ObservationMarkerTarget::countTargets(fromPeriod, recordCount, fromHours);
             bool sameRecords = this.markerPriceCache.canReusePositions() && !this.markerPriceCache.hasAdvanced();
             if (sameRecords) {
-                int count = recordCount;
-                if (fromPeriod == PERIOD_H1) {
-                    count = fromHours.getCount();
-                }
-
-                for (int i = 0; i < count; i++) {
-                    int index = i;
-                    if (fromPeriod == PERIOD_H1) {
-                        index = fromHours.getRecordIndex(i);
-                    }
-
-                    datetime time = fromRecords[index].barTime;
-                    if (fromPeriod == PERIOD_H1) {
-                        time = time / 3600 * 3600;
-                    }
-
+                for (int i = 0; i < targetCount; i++) {
+                    int index = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
+                    datetime time = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
                     if (time <= 0 || this.markerPositionCache.getBarTime(index) != time) {
                         sameRecords = false;
                         break;
@@ -118,18 +108,8 @@ public:
 
         if (ratesReady) {
             // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
-            bool hourly = fromPeriod == PERIOD_H1;
-            int targetCount = recordCount;
-            if (hourly) {
-                targetCount = fromHours.getCount();
-            }
-
             for (int i = 0; i < targetCount; i++) {
-                int markerIndex = i;
-                if (hourly) {
-                    markerIndex = fromHours.getRecordIndex(i);
-                }
-
+                int markerIndex = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
                 bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
                     fromWidth, fromHeight, fromPeriod, fromTiming);
                 if (!positioned && fromTiming != NULL) {
@@ -166,9 +146,7 @@ private:
                 continue;
             }
 
-            if (fromPeriod == PERIOD_H1) {
-                markerTime = markerTime / 3600 * 3600;
-            }
+            markerTime = M5ObservationMarkerTarget::targetTime(fromPeriod, markerTime);
             if (startTime == 0 || markerTime < startTime) {
                 startTime = markerTime;
             }
@@ -193,11 +171,7 @@ private:
             return false;
         }
 
-        datetime markerTime = fromRecord.barTime;
-        if (fromPeriod == PERIOD_H1) {
-            markerTime = markerTime / 3600 * 3600;
-        }
-
+        datetime markerTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecord.barTime);
         ulong phaseStarted = GetMicrosecondCount();
         double low = 0.0;
         if (!this.markerPriceCache.getLow(markerTime, low) || low <= 0.0) {

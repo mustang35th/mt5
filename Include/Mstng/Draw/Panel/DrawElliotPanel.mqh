@@ -9,11 +9,10 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelClickHandler.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelDataState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDrawState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelGeneration.mqh>
@@ -45,10 +44,8 @@ public:
         this.elements.objectPrefix = fromPrefix;
         this.elements.objects = new DrawChartObjectRegistry(true);
         this.drawState.initialize();
-        this.liveComparisonEnabled = false;
-        this.savedComparisonEnabled = false;
+        this.dataState.initialize();
         this.savedAutoReturnSeconds = 0;
-        this.backgroundCheck.initialize();
         this.distributedChecks = false;
         this.panelLeft = 0;
         this.panelTop = 0;
@@ -75,7 +72,7 @@ public:
      */
     bool updateLive(const ElliotPanelData &fromData) {
         this.drawState.invalidateDraw();
-        this.liveData = fromData;
+        this.dataState.liveData = fromData;
         if (this.controls.savedMode || !this.controls.visible) {
             return true;
         }
@@ -87,14 +84,11 @@ public:
      * 最新の判定比較を値コピーする。updateLiveと同じ更新区間で呼び、描画は最後にまとめる。
      */
     void updateLiveComparison(const ElliotPanelComparisonData &fromData) {
-        this.drawState.invalidateDraw();
-        this.liveComparisonEnabled = true;
-        this.liveComparison = fromData;
-        if (!fromData.available) {
-            if (this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT) {
-                this.backgroundCheck.invalidate();
-                this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
-            }
+        if (this.dataState.updateLiveComparison(fromData, this.controls)) {
+            this.drawState.invalidateLayout();
+            this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
+        } else {
+            this.drawState.invalidateDraw();
         }
     }
 
@@ -102,27 +96,20 @@ public:
      * 表示中の保存観測と一致する比較だけを使用する。
      */
     bool hasSavedComparison() {
-        return this.isSavedObservationMode() && this.savedComparisonEnabled && this.savedData.allowLive
-            && this.savedData.savedTime == this.savedComparison.barTime
-            && this.savedData.symbolName == this.savedComparison.symbolName;
+        return this.dataState.hasSavedComparison(this.controls.savedMode);
     }
 
     /**
      * 選択した保存観測の比較値を保持する。同時刻でもRunや保存内容が変われば元波動に戻す。
      */
     void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
-        this.drawState.invalidateDraw();
-        if (fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
-                || this.savedComparison.symbolName != fromData.symbolName || !fromData.available) {
-            if (this.controls.savedCorrected) {
-                this.backgroundCheck.invalidate();
-                this.controls.savedCorrected = false;
-            }
+        if (this.dataState.updateSavedComparison(fromData, fromSelectionChanged) && this.controls.savedCorrected) {
+            this.drawState.invalidateLayout();
+            this.controls.savedCorrected = false;
+        } else {
+            this.drawState.invalidateDraw();
         }
 
-        this.savedComparison = fromData;
-        this.savedComparisonEnabled = true;
-        // 観測本体が同じでも、補正の再照合だけで切替可否や表示内容が変わる。
         if (this.controls.savedMode && this.controls.visible) {
             this.drawState.setPending(true);
         }
@@ -133,7 +120,7 @@ public:
      */
     bool updateSaved(const ElliotPanelData &fromData) {
         this.drawState.invalidateDraw();
-        this.savedData = fromData;
+        this.dataState.savedData = fromData;
         if (this.isLiveMode() || !this.controls.visible) {
             return true;
         }
@@ -145,11 +132,9 @@ public:
      * 保存値へ切り替える。初回だけ詳細を展開し、前後移動では展開状態を保つ。
      */
     bool showSaved(const ElliotPanelData &fromData) {
-        this.drawState.invalidateDraw();
-        this.backgroundCheck.invalidate();
+        this.drawState.invalidateLayout();
         this.controls.showSaved(fromData);
-        this.savedComparisonEnabled = false;
-        this.savedData = fromData;
+        this.dataState.selectSaved(fromData);
 
         return this.draw();
     }
@@ -158,8 +143,7 @@ public:
      * 最新のキャッシュへ戻り、選択時間足と展開状態を維持する。
      */
     bool showLive() {
-        this.drawState.invalidateDraw();
-        this.backgroundCheck.invalidate();
+        this.drawState.invalidateLayout();
         this.controls.showLive();
 
         return this.draw();
@@ -187,8 +171,7 @@ public:
      * 詳細欄の展開状態を設定する。
      */
     void setExpanded(const bool fromExpanded) {
-        this.drawState.invalidateDraw();
-        this.backgroundCheck.invalidate();
+        this.drawState.invalidateLayout();
         this.controls.expanded = fromExpanded;
         this.draw();
     }
@@ -223,12 +206,12 @@ public:
     /**
      * 保存観測を選択中の場合true。現在値でもアラートIDは0になるためモードも確認する。
      */
-    bool isSavedObservationMode() { return this.isSavedMode() && this.savedData.savedAlertId == 0; }
+    bool isSavedObservationMode() { return this.isSavedMode() && this.dataState.savedData.savedAlertId == 0; }
 
     /**
      * DBアラートを選択中の場合true。
      */
-    bool isSavedAlertMode() { return this.isSavedMode() && this.savedData.savedAlertId > 0; }
+    bool isSavedAlertMode() { return this.isSavedMode() && this.dataState.savedData.savedAlertId > 0; }
 
     /**
      * 保存観測の前後移動条件を返す。0は全件、-1は補正成功、正数は補正対象足。
@@ -241,7 +224,7 @@ public:
      * 現在用の分析行があり、最新表示へ戻せる場合true。
      */
     bool canReturnToLive() {
-        return this.liveData.rowCount > 0 && (this.isLiveMode() || this.savedData.allowLive);
+        return this.dataState.liveData.rowCount > 0 && (this.isLiveMode() || this.dataState.savedData.allowLive);
     }
 
     /**
@@ -256,9 +239,8 @@ public:
      * 通常版の定期更新でのみ背景・ボタン・文字の存在確認を分散する。
      */
     void setDistributedChecks(const bool fromEnabled) {
-        this.drawState.invalidateDraw();
         this.distributedChecks = fromEnabled;
-        this.backgroundCheck.setDistributed(fromEnabled);
+        this.drawState.setDistributed(fromEnabled);
     }
 
     /**
@@ -270,36 +252,27 @@ public:
             return;
         }
 
-        this.drawState.invalidateDraw();
         if (StringFind(fromName, "Background") >= 0) {
-            this.backgroundCheck.invalidate();
+            this.drawState.invalidateLayout();
         } else {
             this.elements.objects.invalidateObject(fromName);
         }
 
-        this.drawState.setPending(true);
+        this.drawState.requestRetry();
     }
 
     /**
      * 呼び出し元の操作欄と重ならない上端を指定する。描画は次回更新時に行う。
      */
     void setTopOffset(const int fromTop) {
-        int value = MathMax(12, fromTop);
-        if (this.topOffset != value) {
-            this.drawState.invalidateDraw();
-            this.topOffset = value;
-        }
+        this.drawState.updateOffset(this.topOffset, MathMax(12, fromTop));
     }
 
     /**
      * 下部の別パネルと重ならないよう、利用する高さを制限する。0は制限なし。
      */
     void setBottomReservedHeight(const int fromHeight) {
-        int value = MathMax(0, fromHeight);
-        if (this.bottomReservedHeight != value) {
-            this.drawState.invalidateDraw();
-            this.bottomReservedHeight = value;
-        }
+        this.drawState.updateOffset(this.bottomReservedHeight, MathMax(0, fromHeight));
     }
 
     /**
@@ -307,11 +280,7 @@ public:
      * 右側で詳細全体が収まる場合だけ下部の予約領域を避けて全高を使う。
      */
     void setDetailFallbackLeft(const int fromLeft) {
-        int value = MathMax(0, fromLeft);
-        if (this.detailFallbackLeft != value) {
-            this.drawState.invalidateDraw();
-            this.detailFallbackLeft = value;
-        }
+        this.drawState.updateOffset(this.detailFallbackLeft, MathMax(0, fromLeft));
     }
 
     /**
@@ -322,7 +291,7 @@ public:
             return 0;
         }
 
-        return this.savedData.savedTime;
+        return this.dataState.savedData.savedTime;
     }
 
     /**
@@ -333,7 +302,7 @@ public:
             return 0;
         }
 
-        return this.savedData.savedAlertId;
+        return this.dataState.savedData.savedAlertId;
     }
 
     /**
@@ -397,8 +366,7 @@ public:
      * 描画オブジェクトだけを消す。キャッシュと操作状態は維持する。
      */
     void clear() {
-        this.drawState.invalidateDraw();
-        this.backgroundCheck.invalidate();
+        this.drawState.invalidateLayout();
         this.generation.clear(this.elements, this.chartId, this.prefix);
         this.drawState.setPending(false);
         this.panelWidth = 0;
@@ -430,7 +398,7 @@ public:
         }
 
         this.drawState.invalidateDraw();
-        ElliotPanelData data = this.getDisplayData();
+        ElliotPanelData data = this.dataState.getDisplayData(this.controls);
         this.warningBuilder.applyWaveWarnings(data, this.isSavedObservationMode());
 
         ElliotPanelLayout layout;
@@ -443,7 +411,7 @@ public:
 
         if (!this.prepareObjects(data, layout.rowCount, layout.showTable)) {
             this.drawState.restoreSize(this.panelWidth, this.panelHeight);
-            this.drawState.setPending(true);
+            this.drawState.requestRetry();
 
             return false;
         }
@@ -474,19 +442,18 @@ public:
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
-        this.drawState.invalidateDraw();
-        this.backgroundCheck.invalidate();
-        ENUM_ELLIOT_PANEL_ACTION action = click.applyButton(this.controls, this.panelWidth, this.savedData,
-            this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
-            this.liveComparison.available, this.widthPreference);
+        this.drawState.invalidateLayout();
+        ENUM_ELLIOT_PANEL_ACTION action = click.applyButton(this.controls, this.panelWidth, this.dataState.savedData,
+            this.hasSavedComparison(), this.dataState.savedComparison.available, this.dataState.liveComparisonEnabled,
+            this.dataState.liveComparison.available, this.widthPreference);
         if (action != ELLIOT_PANEL_ACTION_NONE) {
             DrawWorkload::recordButtonWrites();
             if (!ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false)) {
                 this.elements.objects.invalidateObject(fromName);
-                this.drawState.setPending(true);
+                this.drawState.requestRetry();
             }
         } else {
-            ElliotPanelData data = this.getDisplayData();
+            ElliotPanelData data = this.dataState.getDisplayData(this.controls);
             click.selectRow(this.controls, data, this.elements.objectPrefix, fromName);
             action = ELLIOT_PANEL_ACTION_HANDLED;
         }
@@ -531,9 +498,6 @@ private:
     /** 通常版だけが指定する自動復帰説明の秒数。0は説明なし。 */
     int savedAutoReturnSeconds;
 
-    /** 背景の存在確認と時間足行の巡回状態。 */
-    ElliotPanelBackgroundCheck backgroundCheck;
-
     /** チャート単位の表示幅設定。 */
     ElliotPanelWidthPreference widthPreference;
 
@@ -558,23 +522,8 @@ private:
     /** 旧表示を維持した描画世代の切替。 */
     ElliotPanelGeneration generation;
 
-    /** 最新の分析結果の表示用キャッシュ。 */
-    ElliotPanelData liveData;
-
-    /** 同じ判定時点の元・補正後。描画専用で分析参照を持たない。 */
-    ElliotPanelComparisonData liveComparison;
-
-    /** 選択した保存観測の補正前後。現在判定の比較とは混在させない。 */
-    ElliotPanelComparisonData savedComparison;
-
-    /** 保存観測の補正状態を取得済みの場合true。記録なしも含む。 */
-    bool savedComparisonEnabled;
-
-    /** 通常版の現在パネルで比較操作を表示する場合true。 */
-    bool liveComparisonEnabled;
-
-    /** 選択した保存時刻の表示用キャッシュ。 */
-    ElliotPanelData savedData;
+    /** 現在と保存の表示データおよび各補正情報。 */
+    ElliotPanelDataState dataState;
 
     /** 描画したパネルの左端。 */
     int panelLeft;
@@ -594,9 +543,7 @@ private:
      */
     bool prepareLayout(const ElliotPanelData &fromData, ElliotPanelLayout &fromLayout, int &fromSelectedIndex,
             const int chartWidth, const int chartHeight) {
-        if (this.drawState.beginLayout(this.panelWidth, this.panelHeight, chartWidth, chartHeight)) {
-            this.backgroundCheck.invalidate();
-        }
+        this.drawState.beginLayout(this.panelWidth, this.panelHeight, chartWidth, chartHeight);
 
         bool sizeAvailable = ElliotPanelLayout::preparePanel(fromLayout, fromData, this.controls,
             chartWidth, chartHeight, this.bottomReservedHeight, this.topOffset, this.detailFallbackLeft,
@@ -631,7 +578,7 @@ private:
      */
     void drawHeader(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
         this.headerView.drawHeader(fromData, fromLayout, this.elements, this.controls,
-            this.liveComparisonEnabled, this.liveComparison, this.hasSavedComparison(), this.savedComparison);
+            this.dataState.liveComparisonEnabled, this.dataState.liveComparison, this.hasSavedComparison(), this.dataState.savedComparison);
     }
 
     /**
@@ -652,7 +599,7 @@ private:
      */
     void drawTable(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout, const int fromSelectedIndex) {
         this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
-            this.hasSavedComparison(), this.savedComparison);
+            this.hasSavedComparison(), this.dataState.savedComparison);
         this.statistics.draw(fromData, fromLayout, this.controls, this.elements);
         if (fromLayout.showDetails) {
             this.drawDetails(fromData, fromLayout, fromSelectedIndex);
@@ -683,7 +630,7 @@ private:
         if (this.elements.objects != NULL && !this.elements.objects.isEmpty()) {
             bool sameSize = this.drawState.sameSize(this.panelWidth, this.panelHeight);
             stable = sameSize && this.elements.drawingSucceeded;
-            replace = this.backgroundCheck.needsReplacement(this.chartId, this.elements.objectPrefix, fromData,
+            replace = this.drawState.needsReplacement(this.chartId, this.elements.objectPrefix, fromData,
                 fromRowCount, fromShowTable, this.generation.needsFront(), stable,
                 this.controls.statisticsExpanded, this.statistics);
         }
@@ -708,23 +655,10 @@ private:
                 this.drawState.restoreSize(this.panelWidth, this.panelHeight);
             }
 
-            this.drawState.setPending(true);
+            this.drawState.requestRetry();
         }
 
         return success;
-    }
-
-    /**
-     * 保存・判定時比較・最新の一枚を選ぶ。異なる時点の行や値幅を組み合わせない。
-     */
-    ElliotPanelData getDisplayData() {
-        if (this.controls.savedMode) {
-            return ElliotPanelDisplayDataResolver::resolveSaved(this.savedData, this.savedComparison,
-                this.hasSavedComparison(), this.controls.savedCorrected);
-        }
-
-        return ElliotPanelDisplayDataResolver::resolveLive(this.liveData, this.liveComparison,
-            this.controls.liveAnalysisMode);
     }
 };
 

@@ -11,6 +11,7 @@
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Info\DrawLabelCheckSchedule.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -167,7 +168,7 @@ public:
 
 private:
     /** 処理時間ラベルの定期確認の延期状態。 */
-    DrawAuditBudget auditBudget;
+    DrawLabelCheckSchedule checkSchedule;
 
     /** 時計の位置とフォントが設定済みの場合true。 */
     bool initialized;
@@ -371,9 +372,8 @@ private:
      * @return 存在確認が必要な場合true
      */
     bool shouldCheckLabel(int fromIndex, ulong fromCurrentTick) {
-        return !this.labelCheckThrottled || !this.labelReady[fromIndex]
-            || fromCurrentTick < this.lastLabelCheckTicks[fromIndex]
-            || fromCurrentTick - this.lastLabelCheckTicks[fromIndex] >= 5000;
+        return !this.labelCheckThrottled || this.checkSchedule.due(fromCurrentTick,
+            this.lastLabelCheckTicks[fromIndex], this.labelReady[fromIndex]);
     }
 
     /**
@@ -392,13 +392,9 @@ private:
     bool updateLabel(int fromIndex, string fromText, string fromTooltip, color fromColor,
             ulong fromCurrentTick, bool fromCheckExistence) {
         bool periodic = this.labelCheckThrottled && this.labelReady[fromIndex];
-        if (fromCheckExistence && periodic && !this.auditBudget.allow(fromCurrentTick)) {
-            fromCheckExistence = false;
-        }
-
-        if (fromCheckExistence) {
-            this.lastLabelCheckTicks[fromIndex] = fromCurrentTick;
-        } else if (this.labelTexts[fromIndex] == fromText && this.labelTooltips[fromIndex] == fromTooltip
+        fromCheckExistence = fromCheckExistence && this.checkSchedule.begin(fromCurrentTick,
+            periodic, this.lastLabelCheckTicks[fromIndex]);
+        if (!fromCheckExistence && this.labelTexts[fromIndex] == fromText && this.labelTooltips[fromIndex] == fromTooltip
                 && this.labelColors[fromIndex] == fromColor) {
             return true;
         }

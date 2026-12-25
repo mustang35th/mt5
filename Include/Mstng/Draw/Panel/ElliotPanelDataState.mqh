@@ -1,0 +1,98 @@
+﻿//+------------------------------------------------------------------+
+//|                                         ElliotPanelDataState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_PANEL_DATA_STATE_MQH
+#define MSTNG_ELLIOT_PANEL_DATA_STATE_MQH
+
+#include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
+
+/**
+ * 現在と保存の表示データを別々に保持し、選択中の記録に対応する補正だけを参照する。
+ */
+class ElliotPanelDataState {
+public:
+    /** 最新の分析結果の表示用キャッシュ。 */
+    ElliotPanelData liveData;
+
+    /** 同じ判定時点の元・補正後。描画専用で分析参照を持たない。 */
+    ElliotPanelComparisonData liveComparison;
+
+    /** 選択した保存観測の補正前後。現在判定の比較とは混在させない。 */
+    ElliotPanelComparisonData savedComparison;
+
+    /** 保存観測の補正状態を取得済みの場合true。記録なしも含む。 */
+    bool savedComparisonEnabled;
+
+    /** 通常版の現在パネルで比較操作を表示する場合true。 */
+    bool liveComparisonEnabled;
+
+    /** 選択した保存時刻の表示用キャッシュ。 */
+    ElliotPanelData savedData;
+
+    /**
+     * 初期状態では比較対象がない。
+     */
+    void initialize() {
+        this.liveComparisonEnabled = false;
+        this.savedComparisonEnabled = false;
+    }
+
+    /**
+     * 新しく選択した記録には前の補正情報を適用しない。
+     */
+    void selectSaved(const ElliotPanelData &fromData) {
+        this.savedComparisonEnabled = false;
+        this.savedData = fromData;
+    }
+
+    /**
+     * 現在の比較結果を入れ替え、通常表示へ戻す必要があるかを返す。
+     */
+    bool updateLiveComparison(const ElliotPanelComparisonData &fromData, const ElliotPanelControls &fromControls) {
+        this.liveComparisonEnabled = true;
+        this.liveComparison = fromData;
+
+        return !fromData.available && fromControls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
+    }
+
+    /**
+     * 保存観測と補正情報が同じ時刻・銘柄を示す場合のみ比較を許可する。
+     */
+    bool hasSavedComparison(const bool fromSavedMode) {
+        return fromSavedMode && this.savedData.savedAlertId == 0 && this.savedComparisonEnabled
+            && this.savedData.allowLive && this.savedData.savedTime == this.savedComparison.barTime
+            && this.savedData.symbolName == this.savedComparison.symbolName;
+    }
+
+    /**
+     * 比較対象の変更または補正の欠落により元表示へ戻す必要があるかを返す。
+     */
+    bool updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged) {
+        bool reset = fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
+            || this.savedComparison.symbolName != fromData.symbolName || !fromData.available;
+        this.savedComparison = fromData;
+        this.savedComparisonEnabled = true;
+
+        return reset;
+    }
+
+    /**
+     * 保存・判定時比較・最新の一枚を選ぶ。異なる時点の行や値幅を組み合わせない。
+     */
+    ElliotPanelData getDisplayData(const ElliotPanelControls &fromControls) {
+        if (fromControls.savedMode) {
+            return ElliotPanelDisplayDataResolver::resolveSaved(this.savedData, this.savedComparison,
+                this.hasSavedComparison(fromControls.savedMode), fromControls.savedCorrected);
+        }
+
+        return ElliotPanelDisplayDataResolver::resolveLive(this.liveData, this.liveComparison,
+            fromControls.liveAnalysisMode);
+    }
+};
+
+#endif // MSTNG_ELLIOT_PANEL_DATA_STATE_MQH

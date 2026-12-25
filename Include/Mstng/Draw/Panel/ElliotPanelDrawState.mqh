@@ -7,6 +7,8 @@
 #ifndef MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
 #define MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
 
+#include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
+
 /**
  * 一括描画の予約、背景確認用の寸法と世代切替前のサイズを保持する。
  */
@@ -16,6 +18,7 @@ public:
      * パネル作成時に描画状態を初期化する。
      */
     void initialize() {
+        this.backgroundCheck.initialize();
         this.drawBatchDepth = 0;
         this.drawPending = false;
         this.previousPanelWidth = 0;
@@ -31,6 +34,50 @@ public:
      */
     void invalidateDraw() {
         this.reusable = false;
+    }
+
+    /**
+     * 表示切替では次回の背景確認も一括で行う。
+     */
+    void invalidateLayout() {
+        this.invalidateDraw();
+        this.backgroundCheck.invalidate();
+    }
+
+    /**
+     * 描画領域が実際に変化した場合だけ再計算する。
+     */
+    void updateOffset(int &fromOffset, const int fromNext) {
+        if (fromOffset != fromNext) {
+            this.invalidateDraw();
+            fromOffset = fromNext;
+        }
+    }
+
+    /**
+     * 再試行を予約し、直前の成功状態を再利用しない。
+     */
+    void requestRetry() {
+        this.invalidateDraw();
+        this.setPending(true);
+    }
+
+    /**
+     * 背景確認の分散設定を変更する。
+     */
+    void setDistributed(const bool fromEnabled) {
+        this.invalidateDraw();
+        this.backgroundCheck.setDistributed(fromEnabled);
+    }
+
+    /**
+     * 背景の欠落や最前面への移動で世代交代が必要かを確認する。
+     */
+    bool needsReplacement(const long fromChartId, const string fromPrefix, const ElliotPanelData &fromData,
+            const int fromRowCount, const bool fromShowTable, const bool fromFront, const bool fromStable,
+            const bool fromExpanded, ElliotPanelStatistics &fromStatistics) {
+        return this.backgroundCheck.needsReplacement(fromChartId, fromPrefix, fromData, fromRowCount,
+            fromShowTable, fromFront, fromStable, fromExpanded, fromStatistics);
     }
 
     /**
@@ -105,6 +152,10 @@ public:
         this.auditWidth = fromChartWidth;
         this.auditHeight = fromChartHeight;
 
+        if (changed) {
+            this.backgroundCheck.invalidate();
+        }
+
         return changed;
     }
 
@@ -124,6 +175,9 @@ public:
     }
 
 private:
+    /** 背景の存在確認と時間足行の巡回状態。 */
+    ElliotPanelBackgroundCheck backgroundCheck;
+
     /** 表示データと操作状態が直前の描画から変化していない場合true。 */
     bool reusable;
 

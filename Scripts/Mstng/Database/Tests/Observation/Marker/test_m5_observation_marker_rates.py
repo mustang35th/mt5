@@ -16,7 +16,8 @@ from Observation.Display.test_m5_observation_update_timing import TIMING_API, dr
 def marker_layout_source():
     """Extract rendering and positioning methods from their respective owners."""
     layout = DRAWER.with_name("M5ObservationMarkerLayout.mqh").read_text(encoding="utf-8-sig")
-    return observation_drawer_source() + "\n" + layout
+    target = DRAWER.with_name("M5ObservationMarkerTarget.mqh").read_text(encoding="utf-8-sig")
+    return observation_drawer_source() + "\n" + layout.replace("M5ObservationMarkerTarget::", "") + "\n" + target
 
 
 def marker_renderer_source():
@@ -25,7 +26,10 @@ def marker_renderer_source():
 
 def position_cache_fixture(markers=False):
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("clear", "prepare", "preparePoints", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
+    view = DRAWER.with_name("MarkerViewKeyCache.mqh").read_text(encoding="utf-8-sig")
+    source = source.replace("this.view.", "this.") + "\n" + view.replace(") const {", ") {")
+    methods = extracted_methods(source, ("invalidateView", "getShape",
+                                        "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     if markers:
         extra = extracted_methods(source, ("getMarker", "prepareMarkers"))
         extra = extra.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
@@ -57,6 +61,9 @@ def position_cache_fixture(markers=False):
     methods = methods.replace("DrawWorkload.recordMarkerCopySkip();", "skips++;")
     methods = direct_view_reads(methods).replace("DrawChartViewCache.getProjectionRevision(fromChartId)", "revisionId")
     methods = methods.replace("DrawWorkload.recordMarkerViewReuse();", "viewHits++;")
+    for name in ("minimumPrice", "maximumPrice"):
+        methods += "public double " + name + "(){" + re.search(r"double " + name + r"\(\) \{([^}]+)\}", source)[1] + "}"
+    methods += "public long firstBar(){" + method(source, "firstBar") + "}"
     methods += 'public long getFirstVisibleBar(){' + method(source, "getFirstVisibleBar") + '}'
     methods += 'public string getProjectionKey(){' + method(source, "getProjectionKey") + '}'
     methods += 'public long getBarTime(int fromIndex){' + method(source, "getBarTime") + '}'
@@ -160,7 +167,7 @@ def rate_cache_syntax(methods):
 
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
-        methods = extracted_methods(marker_layout_source(), ("prepareMarkerRates", "prepareMarkerPosition"))
+        methods = extracted_methods(marker_layout_source(), ("targetTime", "prepareMarkerRates", "prepareMarkerPosition"))
         methods += extracted_methods(marker_renderer_source(), ("isSelectedMarker", "getMarkerColor", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")

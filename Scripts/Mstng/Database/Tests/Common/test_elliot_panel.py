@@ -454,7 +454,7 @@ def drawing_fixture(name):
     body = body.replace("public:", "").replace("private:", "")
     body = re.sub(r"^    (?=(?:bool|void|string|DrawChartObjectRegistry)\b)", "    public ", body, flags=re.M)
     body = re.sub(r"^    (?=(?:static (?:void|int)|int) \w+\()", "    public ", body, flags=re.M)
-    if name in ("ElliotPanelBackgroundCheck", "ElliotPanelStatistics"):
+    if name in ("ElliotPanelBackgroundCheck", "ElliotStatisticsBackgroundCheck"):
         body = body.replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
         body = re.sub(r"DrawAuditBudget (\w+);", r"DrawAuditBudget \1=new DrawAuditBudget();", body)
         body = body.replace("DrawAuditBudget", "DrawChartObjectRegistry.DrawAuditBudget")
@@ -493,13 +493,18 @@ def panel_fixture():
     body = body.replace("prepareLayout(ElliotPanelData fromData, ElliotPanelLayout fromLayout, int fromSelectedIndex,",
                         "prepareLayout(ElliotPanelData fromData, ref ElliotPanelLayout fromLayout, ref int fromSelectedIndex,")
     body = body.replace("this.prepareLayout(data, layout, selectedIndex,", "this.prepareLayout(data, ref layout, ref selectedIndex,")
+    state = drawing_fixture("ElliotPanelDataState")
+    state = re.sub(r"^    (?=ElliotPanel(?:Comparison)?Data )", "    public ", state, flags=re.M)
+    body += state
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
-    body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
-    body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
+    body = re.sub(r"(this\.(?:dataState\.)?(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
+    body = body.replace("ElliotPanelData data = this.dataState.getDisplayData(this.controls);", "ElliotPanelData data = Clone(this.dataState.getDisplayData(this.controls));")
     body += drawing_fixture("ElliotPanelRowSelection")
     body += drawing_fixture("ElliotPanelDrawState").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick").replace("restoreSize(int fromWidth, int fromHeight)",
                                                             "restoreSize(ref int fromWidth, ref int fromHeight)")
+    body = body.replace("updateOffset(int fromOffset,", "updateOffset(ref int fromOffset,")
+    body = body.replace("updateOffset(this.", "updateOffset(ref this.")
     body = body.replace("restoreSize(this.panelWidth, this.panelHeight)", "restoreSize(ref this.panelWidth, ref this.panelHeight)")
     body += drawing_fixture("ElliotPanelWarningBuilder") + drawing_fixture("ElliotPanelWidthPreference")
     body += drawing_fixture("ElliotStatisticsTableLayout") + drawing_fixture("ElliotStatisticsTableView")
@@ -521,6 +526,7 @@ def panel_fixture():
     controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body += drawing_fixture("ElliotPanelClickHandler").replace("fromLiveAvailable, this.redraw)", "fromLiveAvailable, ref this.redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
+    body += drawing_fixture("ElliotStatisticsBackgroundCheck")
     body += drawing_fixture("ElliotPanelBackgroundCheck")
     body += drawing_fixture("ElliotPanelCheckSchedule").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
     body += resolve_audit_settings(drawing_fixture("ElliotPanelAuditPolicy"))
