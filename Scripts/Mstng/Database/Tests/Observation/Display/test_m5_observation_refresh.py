@@ -51,9 +51,7 @@ def record_updater_class():
     source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
     source = source.replace('prepareRecords(fromRecords, previous,', 'prepareRecords(ref fromRecords, ref previous,')
     source = source.replace('int &fromIndex', 'ref int fromIndex')
-    source = source.replace('M5ObservationHistoryRecord &fromRecord)', 'ref M5ObservationHistoryRecord fromRecord)')
-    source = re.sub(r'applyRecordAtTime\((\w+), (\w+), fromRecords\[i\]\)',
-                    r'applyRecordAtTime(\1, ref \2, ref fromRecords[i])', source)
+    source = re.sub(r'seekRecordAtTime\((\w+), (\w+),', r'seekRecordAtTime(\1, ref \2,', source)
     source = re.sub(r'\b(\w+) &(\w+)\[\]', r'\1[] \2', source)
     source = source.replace('M5ObservationRecordCounts &fromCounts', 'M5ObservationRecordCounts fromCounts')
     counts = (DISPLAY.parents[1] / 'Update/M5ObservationRecordCounts.mqh').read_text(encoding='utf-8-sig')
@@ -805,7 +803,7 @@ public class Fixture {
   Check(updateTiming.path==M5_OBSERVATION_PATH_INCREMENTAL && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
   Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
   Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
-  Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==2,"same grid clears only tail without any record array allocation");
+  Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==1,"same grid clears only the missing tail slot without allocation");
   Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
   reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
@@ -830,7 +828,7 @@ public class Fixture {
    new M5ObservationHistoryRecord{id=2,barTime=3300,runId=1},new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
   update();records[0].strength=9;
   displayTimes=new long[]{3000,3600,3750,3900};reader.version++;int before=M5ObservationHistoryRecord.clears,resizeBefore=resizes;
-  Poll();Check(resizes-resizeBefore==2 && M5ObservationHistoryRecord.clears-before==4,"same count and endpoints with changed interior rebuilds");
+  Poll();Check(resizes-resizeBefore==2 && M5ObservationHistoryRecord.clears-before==2,"changed interior rebuilds and clears only the two missing slots");
   Check(records[0].id==1 && records[0].strength==9 && records[1].id==0 && records[2].barTime==3750,"rebuild joins preserved prefix by time");
   displayTimes=new long[]{3000,3600,3900};reader.version++;Poll();
   Check(records.Length==3 && records[2].id==3,"removed chart bar rebuilds");
@@ -934,6 +932,32 @@ public class Fixture {
   Scroll(3000,4500,4,1,"empty cache needs full read");
   return "PASS view gaps";
  }
+ void CheckSavedPriority(){
+  const int count=2000;
+  long[] times=new long[count];
+  var saved=new M5ObservationHistoryRecord[count];
+  var displayed=new M5ObservationHistoryRecord[0];
+  var counts=new M5ObservationRecordCounts();
+  for(int i=0;i<count;i++){
+   times[i]=300L*(i+1);
+   saved[i]=new M5ObservationHistoryRecord{id=i+1,barTime=times[i],runId=1,isPreviousRun=true,strength=8};
+  }
+  int before=M5ObservationHistoryRecord.clears;
+  Check(M5ObservationRecordUpdater.update(ref displayed,times,saved,300,300,2,false,counts,new M5ObservationReuseRange())
+    ==M5_OBSERVATION_UPDATE_OK && counts.getMatched()==count && M5ObservationHistoryRecord.clears==before,
+    "complete 2000-row read never clears records before replacing them");
+  var overlap=new M5ObservationReuseRange{startTime=300,endTime=times[count-1]};
+  var incoming=new[]{new M5ObservationHistoryRecord{id=3001,barTime=300,runId=2}};
+  Check(M5ObservationRecordUpdater.update(ref displayed,times,incoming,300,300,2,false,counts,overlap)
+    ==M5_OBSERVATION_UPDATE_OK && counts.getMatched()==count-1 && counts.getSupplemented()==count-2,
+    "saved row replaces previous row and remaining overlap is preserved");
+  Check(displayed[0].id==3001 && displayed[0].strength==0 && !displayed[0].isPreviousRun
+    && displayed[1].id==2 && displayed[1].strength==8,"saved row takes precedence without losing next previous row");
+  var missing=displayed[count-1];
+  Check(M5ObservationHistoryRecord.clears-before==1 && missing.id==0 && missing.runId==2
+    && missing.barTime==times[count-1] && missing.strength==0 && !missing.isPreviousRun,
+    "outside reuse range missing slot clears all stale data");
+ }
  public string RunLargeRange(){
   Util.tester=false;rangeStart=300;rangeEnd=600300;known=600000;bar=600000;
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=300,runId=1},
@@ -943,7 +967,7 @@ public class Fixture {
   int oldIdReads=M5ObservationHistoryRecord.idReads;
   reader.version++;Poll();
   Check(reader.readStart==599700 && Object.ReferenceEquals(original,records) && resizes==oldResizes
-   && M5ObservationHistoryRecord.clears-oldClears==2,"2000-row range only resets final two records without record-array allocation");
+   && M5ObservationHistoryRecord.clears-oldClears==1,"2000-row range clears only the missing tail slot without allocation");
   Check(idReadsAtDraw-oldIdReads==4,"counting reads old/new IDs of only the two replaced records, not the unchanged prefix");
   reader.version++;now+=60000;update();
   ulong verified=lastObservationFullRefreshTick;
@@ -954,6 +978,7 @@ public class Fixture {
   Check(!reader.reuse && updateTiming.path==M5_OBSERVATION_PATH_FULL,"stable snapshot expires at original deadline");
   now+=60000;known+=300;reader.version++;update();
   Check(!reader.reuse && updateTiming.reason=="version-changed","external change forces reconciliation");
+  CheckSavedPriority();
   return "PASS large range";
  }
  public string RunCountChanges(){

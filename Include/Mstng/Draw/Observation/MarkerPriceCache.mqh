@@ -27,11 +27,8 @@ public:
      * 保持価格と再利用条件を解除する。
      */
     void clear() {
-        this.markerRateOverlap = false;
-        this.markerRateAdvanced = false;
-        this.markerRateRefreshed = false;
+        this.resetLookup();
         ArrayFree(this.markerRates);
-        this.markerRatesReused = false;
         this.markerRateCount = 0;
         ZeroMemory(this.series);
     }
@@ -46,10 +43,8 @@ public:
      */
     bool prepare(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
             const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false) {
-        this.markerRatesReused = false;
-        this.markerRateOverlap = false;
-        this.markerRateAdvanced = false;
-        this.markerRateRefreshed = false;
+        this.resetLookup();
+
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
 
@@ -114,11 +109,15 @@ public:
      */
     bool getLow(const datetime fromTime, double &fromLow) {
         fromLow = 0.0;
-        int rateIndex = this.findMarkerRateIndex(fromTime);
-        if (rateIndex < 0) {
-            return false;
+        int rateIndex = this.markerRateNextIndex;
+        if (rateIndex >= this.markerRateCount || this.markerRates[rateIndex].time != fromTime) {
+            rateIndex = this.findMarkerRateIndex(fromTime);
+            if (rateIndex < 0) {
+                return false;
+            }
         }
 
+        this.markerRateNextIndex = rateIndex + 1;
         fromLow = this.markerRates[rateIndex].low;
 
         return true;
@@ -143,8 +142,22 @@ private:
     /** 今回取得できたチャート足の本数。取得失敗時は0。 */
     int markerRateCount;
 
+    /** 時刻順に安値を取得するときの次の候補。 */
+    int markerRateNextIndex;
+
     /** 最後に価格を全件取得したときの系列。 */
     MarkerSeriesState series;
+
+    /**
+     * 保持価格を残し、今回の照合位置と再利用の判定結果だけを初期化する。
+     */
+    void resetLookup() {
+        this.markerRatesReused = false;
+        this.markerRateOverlap = false;
+        this.markerRateAdvanced = false;
+        this.markerRateRefreshed = false;
+        this.markerRateNextIndex = 0;
+    }
 
     /**
      * 時刻列と同期状態を取得する。未同期の系列は再利用対象にしない。

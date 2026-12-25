@@ -36,7 +36,8 @@ def position_cache_fixture(markers=False):
         extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY)", "this.scroll.find(fromTime, fromLow, ref fromX, ref fromY)")
         extra = extra.replace("DrawWorkload.recordMarkerProjectionSkip();", "refreshHits++;")
         cache = DRAWER.with_name("MarkerScrollCache.mqh").read_text(encoding="utf-8-sig")
-        cache = extracted_methods(cache, ("clear", "capture", "validate", "find"))
+        cache = extracted_methods(cache, ("clear", "capture", "validate", "find", "findPreviousIndex"))
+        cache = cache.replace("int right = this.previousCount", "parent.coordinateSearches++; int right = this.previousCount")
         cache = cache.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {")
         cache = cache.replace("ArrayFree(this.previous)", "this.previous=new MarkerProjection[0]")
         cache = cache.replace("ArrayResize(this.previous,", "parent.ArrayResize(ref this.previous,")
@@ -50,13 +51,13 @@ def position_cache_fixture(markers=False):
  public Fixture owner;
  MarkerScrollCache scroll;
  bool refreshed;
- public int refreshHits;
+ public int refreshHits,coordinateSearches;
  public MarkerPositionCache(){scroll=new MarkerScrollCache{parent=this};}
  class MarkerScrollVerifier { public Fixture owner; int shiftX;
  """ + verifier + """}
  class DrawWorkload {public static void recordAdvance(){} public static void recordMarker(bool series,bool shape,bool shift){}}
  class MarkerScrollCache { public MarkerPositionCache parent;
- MarkerProjection[] previous=new MarkerProjection[0];int previousCount,shiftX;string markerShape="";
+ MarkerProjection[] previous=new MarkerProjection[0];int previousCount,shiftX,nextIndex;string markerShape="";
  """ + cache + "}" + extra
     else:
         methods = methods.replace("this.scroll.clear();", "")
@@ -132,7 +133,7 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "loadSeriesState", "reuseCurrentRates", "capturePreviousTimes",
+    methods = extracted_methods(source, ("clear", "prepare", "resetLookup", "loadSeriesState", "reuseCurrentRates", "capturePreviousTimes",
                                          "matchesPreviousTimes", "reloadRates", "isSeriesReused", "hasAdvanced", "hasRefreshed", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     series = DRAWER.with_name("MarkerSeriesState.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (\w+);", series, re.M)
@@ -141,6 +142,7 @@ def rate_cache_fixture():
     declarations += "\npublic int compare(MarkerSeriesState fromPrevious,int fromCachedCount){" + method(series.replace("ENUM_MARKER_SERIES_CHANGE", "int"), "compare") + "} }\n"
     categories = re.search(r"enum ENUM_MARKER_SERIES_CHANGE \{([^}]+)", series)[1].split(",")
     declarations += "\n".join(f"const int {name.strip()}={i};" for i, name in enumerate(categories))
+    methods = methods.replace("int right = this.markerRateCount", "rateSearches++; int right = this.markerRateCount")
     methods = methods.replace("long priorTimes[];", "long[] priorTimes=null;")
     methods = methods.replace("capturePreviousTimes(long[]", "capturePreviousTimes(ref long[]")
     methods = methods.replace("capturePreviousTimes(priorTimes)", "capturePreviousTimes(ref priorTimes)")
@@ -162,6 +164,7 @@ def rate_cache_fixture():
  public Fixture(){markerPositionCache.owner=this;markerPriceCache=new MarkerPriceCache(this);}
  public class MarkerPriceCache {
   Fixture owner;
+  public int rateSearches;
   public MqlRates[] markerRates=new MqlRates[0];
   public MarkerPriceCache(Fixture value){owner=value;clear();}
   static void ArrayFree<T>(ref T[] values){values=new T[0];}

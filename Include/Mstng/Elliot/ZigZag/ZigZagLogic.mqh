@@ -237,74 +237,20 @@ public:
             return 0;
         }
 
-        int start = 0;
+        ArrayInitialize(this.zigZagBuffer, 0.0);
+        ArrayInitialize(this.searchModeBuffer, 0);
+        ArrayInitialize(this.highMapBuffer, false);
+        ArrayInitialize(this.lowMapBuffer, false);
+        this.buildExtremumMaps(high, low, ratesTotal);
+
+        // 抽出済みの候補を古い足から順に確認して山と谷を確定する。
         int extremeSearch = Extremum;
         int lastHighPos = 0;
         int lastLowPos = 0;
-        double val = 0;
-        double lastHigh = 0;
-        double lastLow = 0;
+        double lastHigh = 0.0;
+        double lastLow = 0.0;
 
-        // 初期化処理
-        ArrayInitialize(this.zigZagBuffer, 0.0);
-        ArrayInitialize(this.searchModeBuffer, 0);
-        
-        ArrayInitialize(this.highMapBuffer, false);
-        ArrayInitialize(this.lowMapBuffer, false);
-        start = this.depth;
-        
-        // 候補価格は必ず同じ足の高値・安値と一致する。従来どおり価格0は候補から除く。
-        for (int shift = start; shift < ratesTotal; shift++) {
-            // 安値の検索
-            val = low[this.getLowestIndex(low, this.depth, shift)];
-            
-            if (val == lastLow) {
-                val = 0.0;
-            } else {
-                lastLow = val;
-                
-                if ((low[shift] - val) > this.deviation * this.pointSize) {
-                    val = 0.0;
-                } else {
-                    for (int j = 1; j <= this.backstep && j <= shift; j++) {
-                        if (this.lowMapBuffer[shift - j] && low[shift - j] > val) {
-                            this.lowMapBuffer[shift - j] = false;
-                        }
-                    }
-                }
-            }
-            
-            this.lowMapBuffer[shift] = val != 0.0 && low[shift] == val;
-
-            // 高値の検索
-            val = high[this.getHighestIndex(high, this.depth, shift)];
-            
-            if (val == lastHigh) {
-                val = 0.0;
-            } else {
-                lastHigh = val;
-                
-                if ((val - high[shift]) > this.deviation * this.pointSize) {
-                    val = 0.0;
-                } else {
-                    for (int j = 1; j <= this.backstep && j <= shift; j++) {
-                        if (this.highMapBuffer[shift - j] && high[shift - j] < val) {
-                            this.highMapBuffer[shift - j] = false;
-                        }
-                    }
-                }
-            }
-            
-            this.highMapBuffer[shift] = val != 0.0 && high[shift] == val;
-        }
-
-        // 最終的な極値の決定ロジック
-        if (extremeSearch == 0) {
-            lastLow = 0.0;
-            lastHigh = 0.0;
-        }
-
-        for (int shift = start; shift < ratesTotal; shift++) {
+        for (int shift = this.depth; shift < ratesTotal; shift++) {
             switch (extremeSearch) {
                 case Extremum:
                     if (lastLow == 0.0 && lastHigh == 0.0) {
@@ -416,6 +362,72 @@ private:
         this.setMarketContext(fromMarketContext);
     }
     
+    /**
+     * 時系列順の高値・安値から山と谷の候補を抽出し、近接する過去の候補を補正する。
+     * 極値の探索位置は今回の候補抽出中だけ再利用する。
+     */
+    void buildExtremumMaps(const double &fromHigh[], const double &fromLow[], const int fromRatesTotal) {
+        double lastHigh = 0.0;
+        double lastLow = 0.0;
+        int lowestIndex = -1;
+        int highestIndex = -1;
+
+        for (int shift = this.depth; shift < fromRatesTotal; shift++) {
+            int expired = shift - this.depth;
+
+            // 同値なら従来の逆順探索と同じく最新側を採用し、非数値が絡む場合は全探索に戻す。
+            if (lowestIndex <= expired || !MathIsValidNumber(fromLow[shift]) || !MathIsValidNumber(fromLow[lowestIndex])) {
+                lowestIndex = this.getLowestIndex(fromLow, this.depth, shift);
+            } else if (fromLow[shift] <= fromLow[lowestIndex]) {
+                lowestIndex = shift;
+            }
+
+            double val = fromLow[lowestIndex];
+            if (val == lastLow) {
+                val = 0.0;
+            } else {
+                lastLow = val;
+
+                if ((fromLow[shift] - val) > this.deviation * this.pointSize) {
+                    val = 0.0;
+                } else {
+                    for (int j = 1; j <= this.backstep && j <= shift; j++) {
+                        if (this.lowMapBuffer[shift - j] && fromLow[shift - j] > val) {
+                            this.lowMapBuffer[shift - j] = false;
+                        }
+                    }
+                }
+            }
+
+            this.lowMapBuffer[shift] = val != 0.0 && fromLow[shift] == val;
+
+            if (highestIndex <= expired || !MathIsValidNumber(fromHigh[shift]) || !MathIsValidNumber(fromHigh[highestIndex])) {
+                highestIndex = this.getHighestIndex(fromHigh, this.depth, shift);
+            } else if (fromHigh[shift] >= fromHigh[highestIndex]) {
+                highestIndex = shift;
+            }
+
+            val = fromHigh[highestIndex];
+            if (val == lastHigh) {
+                val = 0.0;
+            } else {
+                lastHigh = val;
+
+                if ((val - fromHigh[shift]) > this.deviation * this.pointSize) {
+                    val = 0.0;
+                } else {
+                    for (int j = 1; j <= this.backstep && j <= shift; j++) {
+                        if (this.highMapBuffer[shift - j] && fromHigh[shift - j] < val) {
+                            this.highMapBuffer[shift - j] = false;
+                        }
+                    }
+                }
+            }
+
+            this.highMapBuffer[shift] = val != 0.0 && fromHigh[shift] == val;
+        }
+    }
+
     /**
      * 指定範囲内の最高値のインデックスを検索する。
      *

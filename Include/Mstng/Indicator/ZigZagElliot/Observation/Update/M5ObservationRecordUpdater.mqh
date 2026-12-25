@@ -58,16 +58,20 @@ public:
                 fromCounts.remove(fromRecords[i]);
             }
 
-            fromRecords[i].clear();
-            fromRecords[i].barTime = fromTimes[i];
-            fromRecords[i].runId = fromRunId;
-
-            // 再利用できる既存値を先に復元し、同時刻の保存値があれば優先する。
-            if (fromTimes[i] < fromReadStart || fromRange.contains(fromTimes[i])) {
-                applyRecordAtTime(previous, previousIndex, fromRecords[i]);
+            // 保存値を優先し、再利用できる時刻だけ前回配列を照合する。
+            datetime barTime = fromTimes[i];
+            if (seekRecordAtTime(fromSaved, savedIndex, barTime)) {
+                fromRecords[i] = fromSaved[savedIndex];
+            } else if ((barTime < fromReadStart || fromRange.contains(barTime))
+                    && seekRecordAtTime(previous, previousIndex, barTime)) {
+                fromRecords[i] = previous[previousIndex];
+            } else {
+                // 欠測時だけ古い波動・通貨強弱を消し、未記録の枠に戻す。
+                fromRecords[i].clear();
+                fromRecords[i].barTime = barTime;
+                fromRecords[i].runId = fromRunId;
             }
 
-            applyRecordAtTime(fromSaved, savedIndex, fromRecords[i]);
             fromCounts.add(fromRecords[i]);
         }
 
@@ -82,11 +86,7 @@ public:
         int first = findRecordStartIndex(fromTimes, fromRange.startTime);
         int previous = 0;
         for (int i = first; i < ArraySize(fromTimes) && fromRange.contains(fromTimes[i]); i++) {
-            while (previous < ArraySize(fromRecords) && fromRecords[previous].barTime < fromTimes[i]) {
-                previous++;
-            }
-
-            if (previous >= ArraySize(fromRecords) || fromRecords[previous].barTime != fromTimes[i]) {
+            if (!seekRecordAtTime(fromRecords, previous, fromTimes[i])) {
                 return false;
             }
         }
@@ -158,18 +158,17 @@ private:
     }
 
     /**
-     * 昇順の参照位置を表示時刻まで進め、同時刻の観測だけを反映する。
+     * 昇順の表示時刻に合わせて、照合位置を対象時刻以降の最初の観測まで進める。
+     * @return 対象時刻と一致する観測がある場合true。
      */
-    static void applyRecordAtTime(const M5ObservationHistoryRecord &fromSource[], int &fromIndex,
-            M5ObservationHistoryRecord &fromRecord) {
+    static bool seekRecordAtTime(const M5ObservationHistoryRecord &fromSource[], int &fromIndex,
+            const datetime fromBarTime) {
         int count = ArraySize(fromSource);
-        while (fromIndex < count && fromSource[fromIndex].barTime < fromRecord.barTime) {
+        while (fromIndex < count && fromSource[fromIndex].barTime < fromBarTime) {
             fromIndex++;
         }
 
-        if (fromIndex < count && fromSource[fromIndex].barTime == fromRecord.barTime) {
-            fromRecord = fromSource[fromIndex];
-        }
+        return fromIndex < count && fromSource[fromIndex].barTime == fromBarTime;
     }
 };
 

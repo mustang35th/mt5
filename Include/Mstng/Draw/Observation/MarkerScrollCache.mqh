@@ -22,6 +22,7 @@ public:
     void clear() {
         this.markerShape = "";
         this.previousCount = 0;
+        this.nextIndex = 0;
         ArrayFree(this.previous);
     }
 
@@ -30,6 +31,7 @@ public:
      */
     void capture(const MarkerProjection &fromPoints[], const bool fromReuse) {
         this.previousCount = 0;
+        this.nextIndex = 0;
         this.shiftX = 0;
         int count = ArraySize(fromPoints);
         if (!fromReuse || count <= 0 || ArrayResize(this.previous, count) != count) {
@@ -89,27 +91,23 @@ public:
      * 観測の添字が変わった場合も、足時刻と安値が一致する座標だけを今回の位置に引き継ぐ。
      */
     bool find(const datetime fromTime, const double fromLow, int &fromX, int &fromY) {
-        int left = 0;
-        int right = this.previousCount - 1;
-        while (left <= right) {
-            int middle = left + (right - left) / 2;
-            if (this.previous[middle].barTime < fromTime) {
-                left = middle + 1;
-            } else if (this.previous[middle].barTime > fromTime) {
-                right = middle - 1;
-            } else {
-                if (this.previous[middle].low != fromLow) {
-                    return false;
-                }
-
-                fromX = this.previous[middle].positionX + this.shiftX;
-                fromY = this.previous[middle].positionY;
-
-                return true;
+        int index = this.nextIndex;
+        if (index >= this.previousCount || this.previous[index].barTime != fromTime) {
+            index = this.findPreviousIndex(fromTime);
+            if (index < 0) {
+                return false;
             }
         }
 
-        return false;
+        this.nextIndex = index + 1;
+        if (this.previous[index].low != fromLow) {
+            return false;
+        }
+
+        fromX = this.previous[index].positionX + this.shiftX;
+        fromY = this.previous[index].positionY;
+
+        return true;
     }
 
 private:
@@ -122,8 +120,31 @@ private:
     /** 前回の有効な座標数。 */
     int previousCount;
 
+    /** 時刻順に照合するときの次の候補。 */
+    int nextIndex;
+
     /** 3点で確認した横移動量。 */
     int shiftX;
+
+    /**
+     * 表示範囲の移動や欠測で次の候補が一致しない場合に前回の座標を時刻で検索する。
+     */
+    int findPreviousIndex(const datetime fromTime) {
+        int left = 0;
+        int right = this.previousCount - 1;
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+            if (this.previous[middle].barTime < fromTime) {
+                left = middle + 1;
+            } else if (this.previous[middle].barTime > fromTime) {
+                right = middle - 1;
+            } else {
+                return middle;
+            }
+        }
+
+        return -1;
+    }
 };
 
 #endif // MSTNG_MARKER_SCROLL_CACHE_MQH

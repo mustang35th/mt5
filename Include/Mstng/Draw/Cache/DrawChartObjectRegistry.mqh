@@ -29,9 +29,7 @@ public:
         this.newMarkerPass = false;
         this.cacheProperties = fromCacheProperties;
         this.stablePanel = false;
-        this.currentIndex = -1;
-        this.createdObjects = false;
-        this.propertiesChanged = false;
+        this.resetDrawState();
         this.audit.reset();
         this.auditPrepared = false;
     }
@@ -52,9 +50,7 @@ public:
 
         this.chartId = fromChartId;
         this.hidden = fromHidden;
-        this.currentIndex = -1;
-        this.createdObjects = false;
-        this.propertiesChanged = false;
+        this.resetDrawState();
         for (int i = 0; i < ArraySize(this.used); i++) {
             this.used[i] = false;
         }
@@ -105,7 +101,7 @@ public:
             return false;
         }
 
-        int index = this.findName(fromName);
+        int index = this.findDrawIndex(fromName);
         if (index < 0 || !this.properties[index].existenceReady) {
             return false;
         }
@@ -231,20 +227,18 @@ public:
         int nextAuditIndex = this.audit.position();
         for (int i = 0; i < ArraySize(this.names); i++) {
             bool keep = this.used[i];
-            if (!keep && DrawSyncTiming::findObject(this.chartId, this.names[i]) >= 0) {
-                if (DrawSyncTiming::command(ObjectDelete(this.chartId, this.names[i]))) {
-                    this.propertiesChanged = true;
-                } else {
-                    success = false;
-                    keep = true;
-                }
+            if (!keep && !this.deleteIfPresent(i)) {
+                success = false;
+                keep = true;
             }
 
             if (keep) {
-                this.names[count] = this.names[i];
-                this.used[count] = this.used[i];
-                if (this.cacheProperties && count != i) {
-                    this.properties[count] = this.properties[i];
+                if (count != i) {
+                    this.names[count] = this.names[i];
+                    this.used[count] = this.used[i];
+                    if (this.cacheProperties) {
+                        this.properties[count] = this.properties[i];
+                    }
                 }
 
                 count++;
@@ -253,18 +247,9 @@ public:
             }
         }
 
-        if (count != ArraySize(this.names)) {
-            this.audit.resumeAt(nextAuditIndex);
-            this.nameIndex.clear();
-        }
-
-        ArrayResize(this.names, count);
-        ArrayResize(this.used, count);
-        if (this.cacheProperties) {
-            ArrayResize(this.properties, count);
-        }
-
+        this.finishCompaction(count, nextAuditIndex);
         this.currentIndex = -1;
+        this.nextDrawIndex = 0;
 
         return success;
     }
@@ -310,9 +295,7 @@ public:
         this.nameIndex.clear();
         ArrayFree(this.used);
         ArrayFree(this.properties);
-        this.currentIndex = -1;
-        this.createdObjects = false;
-        this.propertiesChanged = false;
+        this.resetDrawState();
         this.audit.reset();
         this.auditPrepared = false;
     }
@@ -379,6 +362,9 @@ private:
     /** 直前に確保した要素の位置。 */
     int currentIndex;
 
+    /** 作成順に描画が続いたときの次の候補。属性の書込先とは独立して保持する。 */
+    int nextDrawIndex;
+
     /** 今回の描画で新規作成・復元要求が成功した場合true。 */
     bool createdObjects;
 
@@ -401,11 +387,72 @@ private:
     DrawChartObjectProperties properties[];
 
     /**
+     * 描画位置と変更記録を初期化する。finish後は変更記録を参照するため位置だけを戻す。
+     */
+    void resetDrawState() {
+        this.currentIndex = -1;
+        this.nextDrawIndex = 0;
+        this.createdObjects = false;
+        this.propertiesChanged = false;
+    }
+
+    /**
+     * 未使用の要素が残っていれば削除する。削除に失敗した場合は再試行のため登録を残す。
+     */
+    bool deleteIfPresent(const int fromIndex) {
+        if (DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0) {
+            return true;
+        }
+
+        if (!DrawSyncTiming::command(ObjectDelete(this.chartId, this.names[fromIndex]))) {
+            return false;
+        }
+
+        this.propertiesChanged = true;
+
+        return true;
+    }
+
+    /**
+     * 詰め直した件数に合わせて巡回位置と管理配列を更新し、古い名前索引を破棄する。
+     */
+    void finishCompaction(const int fromCount, const int fromNextAuditIndex) {
+        if (fromCount == ArraySize(this.names)) {
+            return;
+        }
+
+        this.audit.resumeAt(fromNextAuditIndex);
+        this.nameIndex.clear();
+        ArrayResize(this.names, fromCount);
+        ArrayResize(this.used, fromCount);
+        if (this.cacheProperties) {
+            ArrayResize(this.properties, fromCount);
+        }
+    }
+
+    /**
+     * 作成順に再描画する場合は名前の完全一致で位置を確定する。
+     * 表示順の変更や一部省略時は通常の名前検索に戻り、見つかった位置から予測を再開する。
+     */
+    int findDrawIndex(const string fromName) {
+        int index = this.nextDrawIndex;
+        if (index >= ArraySize(this.names) || this.names[index] != fromName) {
+            index = this.findName(fromName);
+        }
+
+        if (index >= 0) {
+            this.nextDrawIndex = index + 1;
+        }
+
+        return index;
+    }
+
+    /**
      * 既存名の添字を返し、新規なら管理配列をそろえてから検索対象に加える。
      * 確保できない場合は元の件数へ戻して負の値を返す。
      */
     int findOrRegister(const string fromName) {
-        int index = this.findName(fromName);
+        int index = this.findDrawIndex(fromName);
         if (index >= 0) {
             return index;
         }

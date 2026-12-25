@@ -168,6 +168,49 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
+    def test_draw_order_lookup_and_resync(self):
+        api = API.replace('return String.CompareOrdinal(left,right);',
+                          'Comparisons++;return String.CompareOrdinal(left,right);')
+        api = api.replace('public class MqlApi {', 'public class MqlApi { public static int Comparisons;')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var registry=new DrawChartObjectRegistry(true);registry.begin(0,true);
+  var names=Enumerable.Range(0,1024).Select(i=>"Cell"+i).ToArray();
+  foreach(string name in names)Check(registry.ensure(name,OBJ_LABEL),"create");
+  Check(registry.finish() && registry.show(),"initial generation");
+
+  Comparisons=0;registry.begin(0);registry.setStablePanel(true);
+  for(int i=0;i<names.Length;i++){
+   if(i%2==0){Check(registry.ensure(names[i],OBJ_LABEL),"row");}
+   else{Check(registry.retainPanelObject(names[i],false,0),"fixed cell");}
+  }
+  Check(registry.finish() && Comparisons==0,"same order skips all index searches");
+
+  registry.begin(0);registry.setStablePanel(true);
+  Check(registry.ensure(names[4],OBJ_LABEL) && Comparisons>0,"reorder falls back to index");
+  Check(registry.containsName(names[80]),"independent lookup");
+  Comparisons=0;
+  Check(registry.retainPanelObject(names[5],false,0) && Comparisons==0,"resume after reorder");
+  Check(registry.ensure(names[0],OBJ_LABEL),"backward movement");
+  Check(registry.ensure("Inserted",OBJ_LABEL),"new name");
+  Check(registry.finish() && Objects.Count==4 && !Objects.ContainsKey(names[3]),"compact skipped names");
+
+  registry.begin(0);registry.setStablePanel(true);Comparisons=0;
+  foreach(string name in new[]{names[0],names[4],names[5],"Inserted"}){
+   Check(registry.retainPanelObject(name,false,0),"compacted order");
+  }
+  Check(Comparisons==0,"compacted order needs no index rebuild");
+  Check(!registry.retainPanelObject("missing",false,0) && Comparisons>0,"unknown after final index");
+  Check(registry.finish() && Objects.Count==4,"retain does not recreate missing names");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_search_order_compaction_and_failure_recovery(self):
         api = API.replace('return String.CompareOrdinal(left,right);',
                           'Comparisons++;return String.CompareOrdinal(left,right);')
@@ -212,7 +255,9 @@ public class Fixture : MqlApi {
   }
   Check(CreateCalls==0 && SetStringCalls==0,"compaction keeps properties with names");
   registry.finish();registry.begin(0);registry.ensure(names[0],OBJ_LABEL);registry.finish();
-  FailArrayType=typeof(int);Check(registry.ensure(names[0],OBJ_LABEL),"index rebuild failure uses linear lookup");
+  FailArrayType=typeof(int);
+  Check(registry.ensure(names[0],OBJ_LABEL) && FailArrayType==typeof(int),"sequential lookup skips rebuild");
+  Check(registry.findName(names[0])==0 && FailArrayType==null,"index rebuild failure uses linear lookup");
   Check(registry.findName(names[0])==0,"index rebuild recovery");
   FailArrayType=typeof(int);Check(registry.ensure("New",OBJ_LABEL),"index insert failure still draws");
   Check(registry.findName("New")==1,"new name included after recovery");

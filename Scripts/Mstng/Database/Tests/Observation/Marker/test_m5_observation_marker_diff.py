@@ -300,7 +300,16 @@ public class Fixture : MqlApi {
   for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);}
   for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);}
   Width--;verify(391);Height--;verify(391);verify(0);
-  tick=60000;verify(3);verify(0);
+  markerPriceCache.rateSearches=markerPositionCache.coordinateSearches=0;
+  tick=60000;verify(3);
+  Check(markerPriceCache.rateSearches==0 && markerPositionCache.coordinateSearches==0,
+    "391 ordered rates and coordinates need no binary searches on refresh");
+  double low=1;
+  Check(!markerPriceCache.getLow(rows[1].barTime+1,ref low) && low==0,"absent bar returns no stale price");
+  Check(markerPriceCache.getLow(rows[1].barTime,ref low) && low==1
+    && markerPriceCache.getLow(rows[2].barTime,ref low) && markerPriceCache.rateSearches==2,
+    "missing and backward times use search then resume sequential prices");
+  verify(0);
   Check(markerPositionCache.refreshHits==391,"refresh verifies three samples then reuses identical bars");
   tick=120000;latestLow=0.65;ResetCounts();draw(rows,"ready",5);
   Check(Events.Count(e=>e.StartsWith("position:"))==4 && markerYs[390]==64,"changed low projects separately");
@@ -319,7 +328,9 @@ public class Fixture : MqlApi {
   rows=rows.Concat(new[]{new M5ObservationHistoryRecord{barTime=latest}}).ToArray();
   verify(1);verify(0);
   rows=rows.Take(391).ToArray();verify(0);verify(0);
+  markerPositionCache.coordinateSearches=0;
   var original=rows;rows=rows.Skip(1).ToArray();verify(0);
+  Check(markerPositionCache.coordinateSearches==1,"trim realigns once then resumes sequential lookup");
   Check(markerIndexes[0]==0 && markerXs[0]==51,"position follows timestamp after trim");
   rows=original;verify(1);
   failedPoint=rows[195].barTime;markerPositionCache.settings[0]++;

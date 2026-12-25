@@ -111,6 +111,8 @@ public class ZigZagPriceData : Api {
 public class ZigZagLogic : Api {
  public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();
  public int depth=12,deviation=5,backstep=3;double pointSize=0.001;
+ public int fullSearches,checkedWindows;
+ static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
  public ZigZagLogic(){}
  public ZigZagLogic(MarketContext context,int depth,int deviation,int backstep){
   marketContext=context;this.depth=depth;this.deviation=deviation;this.backstep=backstep;
@@ -118,6 +120,15 @@ public class ZigZagLogic : Api {
  public double[] zigZagBuffer=new double[0];public int[] searchModeBuffer=new int[0];bool[] highMapBuffer=new bool[0],lowMapBuffer=new bool[0];
 '''
         source += wrap(logic, 'calculate', 'int calculate(int fromRatesTotal,ZigZagPriceData fromPriceData=null)')
+        # Count only production rescans, then verify each chosen index against the original reverse search.
+        maps = wrap(logic, 'buildExtremumMaps', 'void buildExtremumMaps(double[] fromHigh,double[] fromLow,int fromRatesTotal)')
+        for series, index, search in (('fromLow', 'lowestIndex', 'getLowestIndex'), ('fromHigh', 'highestIndex', 'getHighestIndex')):
+            assignment = f'{index} = this.{search}('
+            maps = maps.replace(assignment, 'fullSearches++;' + assignment)
+            read = f'val = {series}[{index}];'
+            compare = f'Check({index}==this.{search}({series},this.depth,shift),"{series} index");'
+            maps = maps.replace(read, read + 'checkedWindows++;' + compare)
+        source += maps
         source += wrap(logic, 'getHighestIndex', 'int getHighestIndex(double[] array,int fromDepth,int start)')
         source += wrap(logic, 'getLowestIndex', 'int getLowestIndex(double[] array,int fromDepth,int start)')
         source += r'''}
@@ -177,9 +188,20 @@ public class Fixture : Api {
     writer.Write(replay.zigZagBuffer[i]);writer.Write(replay.searchModeBuffer[i]);
    }
   }
+  Check(replay.checkedWindows==272934 && replay.fullSearches==38195,"replay full scans "+replay.fullSearches);
   writer.Flush();
   string digest=BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(bytes.ToArray()));
   Check(digest=="00-A8-A6-06-85-58-DB-90-85-82-D9-97-F2-1A-79-86-6C-28-47-E9-2B-B0-EE-E8-5F-EF-C3-49-7B-F1-F6-2A","ZigZag replay "+digest);
+
+  Reset(1000);
+  for(int i=0;i<live.Length;i++){live[i].high=4;live[i].low=-4;}
+  var equal=new ZigZagLogic();
+  Check(equal.calculate(1000)==1000 && equal.checkedWindows==1976 && equal.fullSearches==2,"latest equal prices");
+  live[991].high=double.NaN;live[58].low=double.NaN;
+  live[22].high=double.PositiveInfinity;live[3].low=double.NegativeInfinity;
+  Check(equal.calculate(1000)==1000 && equal.checkedWindows==3952,"nonfinite price and repeated call");
+  equal.depth=1;equal.backstep=0;
+  Check(equal.calculate(1000)==1000 && equal.checkedWindows==5950,"single-bar windows");
 
   var random=new Random(7281);
   for(int run=0;run<100;run++){
