@@ -126,6 +126,18 @@ enum ENUM_DRAW_CHECK_DETAIL {
     strengthQuerySkip,
     nameIndexRebuilds,
     nameIndexMoves,
+    correctionDetailOpens,
+    correctionDetailReuses,
+    correctionDetailHits,
+    correctionDetailReads,
+    correctionDetailErrors,
+    correctionDetailUnversioned,
+    waveRenderAnalysis,
+    waveRenderChart,
+    waveRenderRetry,
+    waveRenderView,
+    waveRenderRepair,
+    waveRenderSkipped,
     drawCheckDetailCount
 };
 

@@ -134,6 +134,9 @@ private:
                 
                 if (to == 0) {
                     datetimeTo = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, to);
+                    if (datetimeTo <= 0) {
+                        this.endpointsResolved = false;
+                    }
                 } else {
                     datetimeTo = this.getDatetime(elliot.marketContext.timeFrame, datetimeTo, rateTo, isBuy, false);
                 }

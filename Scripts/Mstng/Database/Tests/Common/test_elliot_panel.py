@@ -1190,7 +1190,7 @@ class ElliotPanelViewTests(unittest.TestCase):
     def panel_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
                 + API + registry_fixture() + table_fixture() + panel_data_fixture() + table_renderer_fixture()
-                + panel_layout_fixture() + panel_fixture())
+                + panel_layout_fixture() + panel_fixture() + redraw_batch_fixture())
 
     def test_layout_size_and_column_boundaries_without_chart_objects(self):
         source = self.panel_source() + r'''
@@ -1311,8 +1311,18 @@ public class LayoutFixture : MqlApi {
         source = self.panel_source().replace(
             "return Objects.ContainsKey(name) ? 0 : -1;",
             'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
-        source += (redraw_batch_fixture() + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch")
+        source += (scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch")
                    + PANEL_SETUP + r'''
+    class Presenter : MqlApi {
+        public DrawElliotPanel panel;
+        public Presenter savedPanelCache { get { return this; } }
+        public ElliotPanelData data;
+        public class M5ObservationHistoryRecord {}
+        bool prepareSavedPanelData(M5ObservationHistoryRecord row,int digits){return false;}
+        bool updatePanelNavigation(M5ObservationHistoryRecord[] records,bool outside){return false;}
+        public bool sync(){return syncSavedPanel(new[]{new M5ObservationHistoryRecord()},0,3,false);}
+''' + extracted_methods(observation_drawer_source(), ("requiresUpdate", "syncSavedPanel")) + r'''
+    }
     static void Notice(DrawElliotPanel panel,string name) {
         using(var batch=new ZigZagElliotDrawBatch(panel)){panel.noticePanelDeletion(name);}
     }
@@ -1331,29 +1341,47 @@ public class LayoutFixture : MqlApi {
         ResetCounts();
         Notice(panel,previous+"Close");Notice(panel,prefix+"NotOwned");Notice(panel,"Other-Title");
         Check(!panel.isDrawPending(),"ignore retired and unowned names");
+        var presenter=new Presenter{panel=panel,data=Data("GBPUSD",true)};
         for(int i=0;i<572;i++){Notice(panel,retired[i%retired.Length]);}
-        Check(panel.isDrawPending() && DrawPasses==0 && Events.Count==0,"no synchronous work per delete event");
+        Check(panel.isDrawPending() && !presenter.requiresUpdate() && !presenter.sync(),
+              "pending probes alone allow marker reuse and do not report an overlay change");
+        Check(DrawPasses==0 && Events.Count==0,"no synchronous work per delete event");
         DrawChartObjectRegistry.registryTick+=2000;Timer(panel);
-        Check(!panel.isDrawPending() && DrawPasses==0 && SetIntegerCalls==0 && SetStringCalls==0,
+        Check(!panel.isDrawPending() && DrawPasses==0 && RedrawCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,
               "existing objects never trigger a repair even when the reuse interval has expired");
         Check(Events.Count==Math.Min(572,retired.Length) && Events.Distinct().Count()==Events.Count,
               "only one probe per notified name");
         foreach(string key in new[]{"Close","Title","StatisticsMainHeader0"}){
             ObjectDelete(0,prefix+key);Notice(panel,prefix+key);Notice(panel,prefix+key);
         }
-        Notice(panel,prefix+"Background");ResetCounts();Timer(panel);Timer(panel);
+        Notice(panel,prefix+"Background");ResetCounts();Timer(panel);
         Check(!panel.isDrawPending() && CreatedCount==3 && DrawPasses==1 && Objects.Count==retired.Length
-              && panel.getObjectPrefix()==prefix,"one differential repair for buttons and text");
+              && panel.getObjectPrefix()==prefix && RedrawCalls==1 && DrawPassesAtRedraw==1,
+              "timer repairs buttons and text and redraws once even when markers are reused");
         ObjectDelete(0,prefix+"Close");Notice(panel,prefix+"Close");ResetCounts();
         using(var batch=new ZigZagElliotDrawBatch(panel)){live.headerTime="updated";panel.updateLive(live);}
         Timer(panel);
-        Check(DrawPasses==1 && CreatedCount==1 && Text("Panel-Time")=="updated","merge with already scheduled draw");
+        Check(DrawPasses==1 && CreatedCount==1 && RedrawCalls==1 && Text("Panel-Time")=="updated","merge with already scheduled draw");
         foreach(string key in new[]{"StatisticsMainHeader0","StatisticsMainRow0Cell0Background","HeaderBackground"}){
             ObjectDelete(0,prefix+key);Notice(panel,prefix+key);
         }
         ResetCounts();Timer(panel);Timer(panel);
-        Check(panel.getObjectPrefix()!=prefix && Objects.Count==retired.Length && DrawPasses==1
+        Check(panel.getObjectPrefix()!=prefix && Objects.Count==retired.Length && DrawPasses==1 && RedrawCalls==1
               && CoveredTextNames(panel.getObjectPrefix()).Length==0,"rebuild missing backgrounds in paint order");
+        panel.showSaved(presenter.data);prefix=panel.getObjectPrefix();ResetCounts();
+        for(int i=0;i<572;i++){Notice(panel,prefix+"Title");}
+        using(var batch=new ZigZagElliotDrawBatch(panel)){
+            Check(presenter.requiresUpdate() && !presenter.sync(),"unchanged saved selection requests no chart redraw");
+            batch.finish(new ZigZagElliotDrawBatch.TimerTrace());
+        }
+        Check(!panel.isDrawPending() && DrawPasses==0 && RedrawCalls==0 && Events.Count==1,"saved panel only probes once");
+        ObjectDelete(0,prefix+"Title");Notice(panel,prefix+"Title");ResetCounts();
+        using(var batch=new ZigZagElliotDrawBatch(panel)){
+            Check(!presenter.sync(),"defer deletion checks to the outer timer");
+            batch.finish(new ZigZagElliotDrawBatch.TimerTrace());
+        }
+        Check(panel.isSavedObservationMode() && Objects.ContainsKey(prefix+"Title") && CreatedCount==1
+              && RedrawCalls==1 && DrawPassesAtRedraw==1,"restore selected panel in the same timer");
         return "PASS";
     }
 }
@@ -1378,12 +1406,12 @@ public class LayoutFixture : MqlApi {
             panel.beginDrawBatch();panel.noticePanelDeletion(PanelName(key));panel.endDrawBatch();
         }
         for(int i=1;i<=2;i++){
-            Check(Timer(panel) && panel.isDrawPending() && DrawPasses==0 && Events.Count==i,"resume one slow probe per timer");
+            Check(Timer(panel) && panel.isDrawPending() && !panel.hasDrawRequest() && DrawPasses==0 && Events.Count==i,"resume one slow probe per timer");
         }
         FailName="Panel-Close";
-        Check(!Timer(panel) && panel.isDrawPending(),"failed repair remains pending");
+        Check(!Timer(panel) && panel.hasDrawRequest() && RedrawCalls==0,"failed repair remains pending");
         FailName="";
-        Check(Timer(panel) && !panel.isDrawPending() && Objects.ContainsKey("Panel-Close"),"retry restores button");
+        Check(Timer(panel) && !panel.isDrawPending() && Objects.ContainsKey("Panel-Close") && RedrawCalls==1,"retry restores button");
         panel.noticePanelDeletion("Panel-Title");panel.setVisible(false);ResetCounts();
         Check(Timer(panel) && !panel.isDrawPending() && Events.Count==0 && Objects.Count==0,"hide cancels queued work");
         panel.setDistributedChecks(false);panel.setVisible(true);
@@ -1397,7 +1425,7 @@ public class LayoutFixture : MqlApi {
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def test_nested_batches_flush_latest_panel_once_before_one_chart_redraw(self):
-        source = (self.panel_source() + redraw_batch_fixture()
+        source = (self.panel_source()
                   + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch") + PANEL_SETUP + r'''
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");ElliotPanelData data=Data("USDJPY");
@@ -1478,7 +1506,7 @@ public class LayoutFixture : MqlApi {
             action = re.sub(r"\bELLIOT_PANEL_ACTION_(\w+)\b", r"DrawElliotPanel.ELLIOT_PANEL_ACTION_\1", action)
             interaction_fixture += "public static " + signature + "{" + action + "}\n"
         interaction_fixture += "}\n"
-        source = (self.panel_source() + redraw_batch_fixture() + schedule_fixture()
+        source = (self.panel_source() + schedule_fixture()
                   + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
 public class EventDependency : MqlApi {

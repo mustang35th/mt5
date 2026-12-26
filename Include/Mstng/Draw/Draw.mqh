@@ -54,6 +54,7 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.temporaryCleanupPending = true;
         this.recovery.reset();
+        this.waveDrawComplete = false;
         this.roundLinesDraw = NULL;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
@@ -89,6 +90,7 @@ public:
         }
 
         this.infoRightDistance = rightDistance;
+        this.waveDrawComplete = false;
         this.invalidateBidAskLabels();
         this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
     }
@@ -115,16 +117,21 @@ public:
      * @param fromElliotAll Elliot解析結果
      * @param fromOptions 波動と背景の表示設定
      * @param fromTiming 通常チャートの描画計測先。無効時はNULL
+     * @param fromAnalysis 分析経由の描画ならtrue
+     * @param fromReused 処理済み足の分析結果を再利用した場合true
      */
     void drawAll(
         ElliotAll *fromElliotAll,
         const ElliotDrawOptions &fromOptions,
-        WaveDrawTiming *fromTiming = NULL
+        WaveDrawTiming *fromTiming = NULL,
+        const bool fromAnalysis = false,
+        const bool fromReused = false
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         this.elliotAll = fromElliotAll;
         
+        bool retryPending = this.temporaryCleanupPending || this.recovery.isPending();
         this.recovery.prepare(this.temporaryCleanupPending);
         this.prepareTemporaryObjects(fromOptions.infoVisible);
         WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
@@ -134,21 +141,28 @@ public:
         }
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
 
-        DrawObjectCheckSchedule::beginPair();
-        this.zigZagDraw.draw(this.elliotAll, this.recovery.hasWaveCheck());
-        WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
+        ENUM_DRAW_CHECK_DETAIL reason = this.resolveWaveRender(fromOptions, fromAnalysis, fromReused, retryPending);
+        DrawWorkload::recordCheck(reason);
+        if (reason != waveRenderSkipped) {
+            bool alreadyChecked = reason == waveRenderRepair;
+            DrawObjectCheckSchedule::beginPair();
+            this.zigZagDraw.draw(this.elliotAll, alreadyChecked || this.recovery.hasWaveCheck());
+            WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
 
-        this.waveObjectCache.begin();
-        DrawElliot drawElliot(
-            fromOptions.simpleInfo,
-            fromOptions.higherTimeFrameCount
-        );
-        this.drawWaveObjects(
-            drawElliot,
-            fromOptions,
-            fromTiming,
-            __FUNCTION__
-        );
+            this.waveObjectCache.begin();
+            DrawElliot drawElliot(
+                fromOptions.simpleInfo,
+                fromOptions.higherTimeFrameCount
+            );
+            bool applied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, __FUNCTION__, alreadyChecked);
+            this.waveDrawComplete = applied && this.zigZagDraw.isDrawComplete()
+                && !this.temporaryCleanupPending && !this.recovery.isPending();
+            if (this.waveDrawComplete) {
+                this.waveOptions = fromOptions;
+                this.waveViewRevision = DrawChartViewCache::getViewRevision();
+            }
+        }
+        WaveDrawTiming::mark(fromTiming, waveDrawApply);
 
         if (!this.recovery.isPending()) {
             this.drawTodayRate();
@@ -292,6 +306,7 @@ public:
      * 再初期化・終了時に保持中のZigZag線を解放する。
      */
     void clearZigZagLines() {
+        this.waveDrawComplete = false;
         this.zigZagDraw.clear();
     }
 
@@ -309,6 +324,7 @@ public:
      * 価格履歴の再取得で時刻と画面位置の対応が変わった場合に破棄する。
      */
     void clearLabelPositions() {
+        this.waveDrawComplete = false;
         this.labelCaches.clear();
         this.zigZagDraw.invalidateHistory();
     }
@@ -332,6 +348,7 @@ public:
      * 手動編集した波動要素を次回の描画対象として記録する。
      */
     void invalidateWaveObject(const string fromName) {
+        this.waveDrawComplete = false;
         this.waveObjectCache.invalidate(fromName);
     }
 
@@ -380,6 +397,15 @@ private:
 
     /** 初回・一時表の描画後・削除失敗後に一括削除が必要な場合true。 */
     bool temporaryCleanupPending;
+
+    /** 波動と線の描画が完了し、次の分析再利用時に省略を検討できる場合true。 */
+    bool waveDrawComplete;
+
+    /** 最後に波動を反映したときの画面変更番号。描画保留中は更新しない。 */
+    long waveViewRevision;
+
+    /** 最後に反映できた波動の表示設定。 */
+    ElliotDrawOptions waveOptions;
 
     /** 波動文字・水平線・FEを描画順に保持する。 */
     DrawWaveObjectCache waveObjectCache;
@@ -440,12 +466,43 @@ private:
     }
 
     /**
-     * 復帰時は片方が欠けていても両方のキャッシュを順に確認する。
+     * 再利用が確定した分析だけを対象に、波動描画の実行・省略理由を1つ返す。
+     * 通常描画と同じ予算で削除通知と定期確認を処理し、欠落は今回の描画で復旧する。
      */
-    bool needsWaveRepair() {
+    ENUM_DRAW_CHECK_DETAIL resolveWaveRender(const ElliotDrawOptions &fromOptions, const bool fromAnalysis,
+            const bool fromReused, const bool fromRetryPending) {
+        if (!fromAnalysis) {
+            return waveRenderChart;
+        }
+
+        if (!fromReused) {
+            return waveRenderAnalysis;
+        }
+
+        if (fromRetryPending || this.recovery.isPending() || !this.waveDrawComplete || fromOptions.infoVisible) {
+            return waveRenderRetry;
+        }
+
+        if (this.waveViewRevision != DrawChartViewCache::getViewRevision()
+                || !this.waveOptions.matchesWaves(fromOptions) || !this.waveObjectCache.matchesDpi()
+                || !this.labelCaches.matchesDrawnView()) {
+            return waveRenderView;
+        }
+
+        if (this.needsWaveRepair(true)) {
+            return waveRenderRepair;
+        }
+
+        return waveRenderSkipped;
+    }
+
+    /**
+     * 片方が欠けていても両方のキャッシュを順に確認する。
+     */
+    bool needsWaveRepair(const bool fromIdle = false) {
         DrawSyncScope syncScope(syncWave);
 
-        DrawObjectCheckSchedule::beginPair();
+        DrawObjectCheckSchedule::beginPair(fromIdle);
         bool repairLines = this.zigZagDraw.needsRepair();
         DrawObjectCheckSchedule::beginWaves();
         bool repairWaves = this.waveObjectCache.needsRepair();
@@ -469,12 +526,14 @@ private:
     /**
      * 波動ラベル・水平線・FEを同じキャッシュに登録し、まとめて反映する。
      * 反映に失敗した場合は次回の描画でラベルも再構築する。
+     * @return 反映・ラベル配置・水平線の端点検索がすべて成功した場合true。
      */
-    void drawWaveObjects(
+    bool drawWaveObjects(
         DrawElliot &fromDrawElliot,
         const ElliotDrawOptions &fromOptions,
         WaveDrawTiming *fromTiming,
-        const string fromMethod
+        const string fromMethod,
+        const bool fromAlreadyChecked
     ) {
         DrawSyncScope syncScope(syncWave);
         this.prepareWaveLabels(fromDrawElliot, fromTiming);
@@ -499,13 +558,15 @@ private:
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
         DrawObjectCheckSchedule::beginWaves();
-        if (!this.waveObjectCache.apply(this.recovery.hasWaveCheck())) {
+        bool applied = this.waveObjectCache.apply(this.recovery.hasWaveCheck(), fromAlreadyChecked);
+        if (!applied) {
             this.labelCaches.invalidateFrames();
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }
 
         DrawObjectCheckSchedule::endPair();
-        WaveDrawTiming::mark(fromTiming, waveDrawApply);
+
+        return applied && fromDrawElliot.areLabelsComplete() && drawHorizontalLine.hasResolvedEndpoints();
     }
 
     /*void drawBgColor() {

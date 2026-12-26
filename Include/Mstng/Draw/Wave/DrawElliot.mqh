@@ -73,6 +73,7 @@ public:
     ) : summary(fromSimpleDisplay) {
         this.logger.setLevel(LOG_INFO);
         this.waveObjectCache = NULL;
+        this.labelsComplete = false;
         this.labelPositions = NULL;
         this.labelTexts = NULL;
         this.labelFrames = NULL;
@@ -152,6 +153,7 @@ public:
         this.clampVertical = fromClampVertical;
         this.waveObjectCache = fromWaveObjectCache;
         this.labelViewport.reset();
+        this.labelsComplete = true;
         this.parentInfoVisible = fromParentInfoVisible;
         this.parentDisplayRange = fromParentDisplayRange;
         if (this.waveObjectCache == NULL) {
@@ -275,6 +277,10 @@ public:
             options.complete = true;
             this.setWave(wave, fromName, options, drawContext, fromTiming);
             if (trackFrame) {
+                if (!options.complete || this.labelPositions.hasConversionFailure()) {
+                    this.labelsComplete = false;
+                }
+
                 capture.remember(elliot, options.complete, options.lastIndex);
             }
         }
@@ -322,6 +328,11 @@ public:
     void setElliotTable(Elliot &elliot, int objY) {
         this.summary.drawRow(elliot, objY, this.drawProperties);
     }
+
+    /**
+     * 時間足をまたいで再試行が必要なラベルがなかった場合true。
+     */
+    bool areLabelsComplete() const { return this.labelsComplete; }
 
 protected:
     /** 処理経過およびエラー出力用ロガー。 */
@@ -410,6 +421,9 @@ protected:
     }
 
 private:
+    /** 描画全体で配置・変換に失敗したラベルがない場合true。 */
+    bool labelsComplete;
+
     /** 共通パネル未接続時に使用するサマリー表。 */
     DrawElliotSummary summary;
 

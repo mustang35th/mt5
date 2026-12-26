@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 #define MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -172,13 +173,18 @@ private:
             return;
         }
 
-        if (!this.connected) {
+        if (this.connected) {
+            DrawWorkload::recordCheck(correctionDetailReuses);
+        } else {
             this.connected = this.database.openReader(fromSource.correctionFile, fromSource.useCommonFolder);
-        }
-        if (!this.connected) {
-            this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, false);
+            if (!this.connected) {
+                DrawWorkload::recordCheck(correctionDetailErrors);
+                this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, false);
 
-            return;
+                return;
+            }
+
+            DrawWorkload::recordCheck(correctionDetailOpens);
         }
 
         // 読込中の別接続のコミットは次の照合で検出する。
@@ -187,15 +193,23 @@ private:
             this.clearRecent();
             this.dataVersion = version;
         } else if (version > 0 && this.restoreRecent(fromRecord, fromSource.symbol)) {
+            DrawWorkload::recordCheck(correctionDetailHits);
+
             return;
         }
 
+        if (version <= 0) {
+            DrawWorkload::recordCheck(correctionDetailUnversioned);
+        }
+
+        DrawWorkload::recordCheck(correctionDetailReads);
         ZigZagElliotCorrectionRecord record;
         int result = this.database.loadObservation(fromSource.fileName, fromSource.useCommonFolder, verifiedUid,
             fromRecord.runId, fromRecord.id, fromRecord.snapshotHash, fromSource.symbol, fromRecord.barTime,
             record, fromSource.mode);
         M5ObservationComparisonBuilder::applyReadResult(result, record, this.comparison);
         if (result < 0) {
+            DrawWorkload::recordCheck(correctionDetailErrors);
             this.disconnect();
         } else if (version > 0 && this.comparison.available) {
             this.recent[this.nextSlot].state = this.cacheState;

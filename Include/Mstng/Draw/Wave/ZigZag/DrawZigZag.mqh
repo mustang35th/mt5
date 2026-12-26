@@ -54,6 +54,7 @@ public:
      * 履歴の再計算後は、上位足の確定端点も現在足から再検索する。
      */
     void invalidateHistory() {
+        this.linesApplied = false;
         this.latestBar = 0;
         this.barCount = 0;
         this.reuseUpper = false;
@@ -93,10 +94,16 @@ public:
         }
 
         DrawSyncScope syncScope(syncWave);
-        if (!this.lines.apply(fromDeferCheck)) {
+        this.linesApplied = this.lines.apply(fromDeferCheck);
+        if (!this.linesApplied) {
             this.logger.error(__FUNCTION__, "ZigZag line update failed. Retry on next draw.");
         }
     }
+
+    /**
+     * 端点検索と線の反映が完了し、再試行が不要な場合true。
+     */
+    bool isDrawComplete() const { return this.linesApplied && this.hasResolvedEndpoints(); }
 
     /**
      * 待機時に既存線の欠落を確認する。
@@ -106,6 +113,9 @@ public:
     }
 
 private:
+    /** 直前の描画で全ての線を反映できた場合true。 */
+    bool linesApplied;
+
     /** 描画順と線の反映値を保持する所有キャッシュ。 */
     DrawZigZagLineCache lines;
 

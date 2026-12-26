@@ -51,12 +51,20 @@ public:
         this.initializeMarketContext(fromMarketContext);
     }
 
+    /**
+     * 前回の描画で上位足の端点をすべて照合できた場合true。
+     */
+    bool hasResolvedEndpoints() const { return this.endpointsResolved; }
+
 protected:
     /** 描画対象チャートの市場コンテキスト。 */
     MarketContext marketContext;
 
     /** 直近の端点検索が欠損なしで価格と時刻を特定できた場合true。 */
     bool datetimeMatched;
+
+    /** 1点でも端点が未確定なら次回の描画で再照合する。 */
+    bool endpointsResolved;
 
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
@@ -71,6 +79,7 @@ protected:
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
         this.endpointResolver.reset();
+        this.endpointsResolved = true;
     }
 
     /**
@@ -91,8 +100,13 @@ protected:
         bool isBuy,
         bool isFrom
     ) {
-        return this.endpointResolver.resolve(this.marketContext, this.logger, __FUNCTION__,
+        datetime resolved = this.endpointResolver.resolve(this.marketContext, this.logger, __FUNCTION__,
             this.datetimeMatched, fromTimeFrame, fromDatetime, fromRate, isBuy, isFrom);
+        if (!this.datetimeMatched) {
+            this.endpointsResolved = false;
+        }
+
+        return resolved;
     }
     
     /**

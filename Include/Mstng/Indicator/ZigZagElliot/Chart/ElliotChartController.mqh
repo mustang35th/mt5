@@ -281,9 +281,10 @@ public:
      * 分析結果に合わせて上下FITを更新し、チャート全体を描画する。
      *
      * @param fromElliotAll Elliott分析結果
+     * @param fromReused 処理済み足の分析結果を再利用した場合true
      */
-    void drawAll(ElliotAll *fromElliotAll) {
-        this.redraw(fromElliotAll, true);
+    void drawAll(ElliotAll *fromElliotAll, const bool fromReused = false) {
+        this.redraw(fromElliotAll, true, fromReused);
     }
 
     /**
@@ -533,8 +534,9 @@ private:
      *
      * @param fromElliotAll Elliott分析結果
      * @param fromAnalysis 分析後に上下FITと初回調整を行う場合true
+     * @param fromReused 処理済み足の分析結果を再利用した場合true
      */
-    void redraw(ElliotAll *fromElliotAll, const bool fromAnalysis = false) {
+    void redraw(ElliotAll *fromElliotAll, const bool fromAnalysis = false, const bool fromReused = false) {
         if (fromElliotAll == NULL) {
             return;
         }
@@ -548,7 +550,7 @@ private:
         ElliotDrawOptions options;
         this.displaySettings.buildDrawOptions(options, this.panelDisplay,
             this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());
-        this.draw.drawAll(fromElliotAll, options, timing);
+        this.draw.drawAll(fromElliotAll, options, timing, fromAnalysis, fromReused);
 
         ElliotChartViewState view;
         if (view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame, this.lastHorizontalView)) {

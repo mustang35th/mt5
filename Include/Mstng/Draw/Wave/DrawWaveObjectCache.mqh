@@ -70,6 +70,13 @@ public:
     int requestCount() const { return ArraySize(this.requested); }
 
     /**
+     * 文字幅を計算した画面の解像度が変わっていない場合true。
+     */
+    bool matchesDpi() const {
+        return this.currentDpi > 0 && this.currentDpi == (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
+    }
+
+    /**
      * この後に登録または再利用する波動文字が過去Waveのものか設定する。
      */
     void setHistoryLabels(const bool fromHistory) {
@@ -199,8 +206,10 @@ public:
     /**
      * 同じ構成の先頭を再利用し、途中の削除だけなら後続の描画順も維持する。
      * 要求準備の失敗時は旧表示を維持し、送信失敗した要素は次回再作成する。
+     * @param fromDeferChecks 遅延復帰時に同じ構成の定期確認を後に回す場合true
+     * @param fromAlreadyChecked 今回の描画前に消失確認を済ませた場合true
      */
-    bool apply(const bool fromDeferChecks = false) {
+    bool apply(const bool fromDeferChecks = false, const bool fromAlreadyChecked = false) {
         if (this.requestFailed) {
             this.checks.invalidateQuiet();
 
@@ -227,7 +236,7 @@ public:
 
         int retainedCount = diff.retainedCount;
         // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
-        if (diff.checkObjects) {
+        if (diff.checkObjects && !fromAlreadyChecked) {
             retainedCount = this.checks.audit(this.applied, retainedCount);
         }
 

@@ -103,7 +103,8 @@ public class M5ObservationHistoryRecord {
 }
 public class SavedData { public bool canPrevious,canNext;public long savedTime,id;public string hint="",strengthStatus="",symbol="";public int strength,digits,frame; }
 public class Panel {
- public bool pending;public bool isDrawPending(){return pending;}
+ public bool pending,deletionPending;public bool isDrawPending(){return pending || deletionPending;}
+ public bool hasDrawRequest(){return pending;}
  public bool saved;public long time;public int frontRequests,updates,draws;
  public bool isSavedMode(){return saved;}public bool isSavedObservationMode(){return saved;}
  public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
@@ -428,6 +429,9 @@ public class Fixture : MqlApi {
   Check(DrawCachedLabel.settingPasses==1 && markerCount==391,"391 unchanged markers bypass attribute setters");
   Check(markerPositionCache.skips>0,"unchanged records skip copy");
   Check(canKeepMarkers(),"stable series and layout skip");
+  panel.deletionPending=true;
+  Check(canKeepMarkers(true) && !syncSavedPanel(rows,-1,5,false),"pending panel probes preserve marker reuse");
+  panel.deletionPending=false;
   Width--;Check(!canKeepMarkers(),"resized view");Width++;
   markerPositionCache.prices[2]+=1;Check(!canKeepMarkers(),"price scale");markerPositionCache.prices[2]-=1;
   latestLow=0.8;Check(!canKeepMarkers() && !canKeepMarkers(),"new low remains dirty until drawn");latestLow=1;
@@ -717,6 +721,9 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5),"draw selection");
   int passes=DrawWorkload.passes;ResetCounts();
   Check(canKeepMarkers(true,true,"ready") && !canKeepMarkers(),"selection only reused with sync");
+  panel.deletionPending=true;
+  Check(!syncSelectedPanel(rows,5) && panel.updates==0,"pending probes do not redraw an unchanged selection");
+  panel.deletionPending=false;
   canNext=true;syncSelectedPanel(rows,5);
   Check(panel.updates==1 && DrawWorkload.passes==passes && markerCount==2,"navigation synced without marker pass");
   Check(!canKeepMarkers(false,true,"new run"),"status changed");

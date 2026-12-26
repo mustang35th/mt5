@@ -167,7 +167,7 @@ def fixture():
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
-        ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false)"),
+        ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false,bool fromAlreadyChecked=false)"),
         ("planDiff", "void planDiff(int fromOldCount,int fromCount,bool fromDeferChecks,DrawWaveObjectDiff fromDiff)"),
         ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount)"),
         ("matchesSuffix", "bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)"),
@@ -352,6 +352,43 @@ class WaveObjectCacheTests(unittest.TestCase):
   mixed.clear();now=0;Series(mixed);
   for(int i=0;i<24;i++){now+=5000;ResetCounts();Check(!mixed.needsRepair() && finds==3,"standalone frequency");}
   DrawObjectCheckSchedule.setDeleteEvents(false);
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_idle_audits_only_extend_quiet_slots_and_keep_deletion_priority(self):
+        source = fixture() + SETUP + r'''
+ static void Paint(Cache cache,bool audited=false){
+  cache.begin();
+  for(int i=0;i<12;i++)cache.addText("Q"+i,"MS Gothic",10,12,"label",100+i,1);
+  Check(cache.apply(false,audited),"paint");
+ }
+ static bool Probe(Cache cache,ulong tick,bool idle,params int[] expected){
+  now=tick;ResetCounts();DrawObjectCheckSchedule.beginPair(idle);DrawObjectCheckSchedule.beginWaves();
+  bool repair=cache.needsRepair();
+  DrawObjectCheckSchedule.endPair();
+  Check(probes.SequenceEqual(expected.Select(i=>Name("Q"+i))),"tick "+tick+" got "+String.Join(",",probes));
+  return repair;
+ }
+ public static string Run(){
+  DrawObjectCheckSchedule.setDeleteEvents(true);
+  var cache=new Cache();now=0;Paint(cache);
+  Probe(cache,7500,true,0);Probe(cache,15000,true,1);
+  Probe(cache,35000,true);Probe(cache,44999,true);Probe(cache,45000,true,2);
+  Probe(cache,65000,false,3);
+  chart.Remove(Name("Q9"));order.Remove(Name("Q9"));
+  DrawObjectCheckSchedule.noticeDeletion(Name("Q9"),true);
+  Check(Probe(cache,65001,true,9),"immediate repair");
+  Paint(cache,true);
+  // The failed delete of the missing object also verifies that its name is absent.
+  Check(probes.SequenceEqual(new[]{Name("Q9"),Name("Q9")}) && creates==3 && order.Count==12,"only the missing object rechecked");
+  Probe(cache,72500,true,4);Probe(cache,80000,true,5);
+  DrawChartViewCache.revision++;
+  Probe(cache,87500,true,6);
+  DrawObjectCheckSchedule.setDeleteEvents(false);
+  Probe(cache,95000,true,7);Probe(cache,102500,true,8);
   return "OK";
  }
 }

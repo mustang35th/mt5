@@ -310,7 +310,7 @@ private:
         }
 
         this.eventTiming.markTimer(timerUpdate);
-        this.drawAnalyzedWaves(elliotAll);
+        this.drawAnalyzedWaves(elliotAll, reused);
         this.eventTiming.markTimer(timerWaveDraw);
 
         // 描画中に足が切り替わった場合、旧足のCSV・通知・保存を行わない。
@@ -344,9 +344,9 @@ private:
     /**
      * 分析と足時刻の取得が成功したときだけ換算値を固定し、波動を描画する。
      */
-    void drawAnalyzedWaves(ElliotAll *fromElliotAll) {
+    void drawAnalyzedWaves(ElliotAll *fromElliotAll, const bool fromReused) {
         ElliotAnalysisDrawController::drawAnalyzedWaves(fromElliotAll, this.marketContext.symbolName,
-            this.liveJpyConversion, this.chartController);
+            this.liveJpyConversion, this.chartController, fromReused);
     }
 
     /**

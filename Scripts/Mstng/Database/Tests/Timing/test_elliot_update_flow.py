@@ -99,7 +99,7 @@ def update_methods():
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
         ('analyzeAndDrawUpdate', 'void analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
-        ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll)'),
+        ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused)'),
         ('isLiveM1', 'bool isLiveM1()'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
@@ -212,7 +212,8 @@ public class Chart : Api {
   Check(started==10,"all timed stages use the chart clock");
   if(stage==stageRedraw){redrawMeasurements++;}
  }
- public void drawAll(ElliotAll value){events.Add("draw");}
+ public bool reused;
+ public void drawAll(ElliotAll value,bool fromReused){reused=fromReused;events.Add("draw");}
  public bool backgroundEnabled=true;
  public bool isEntryBackgroundEnabled(){return backgroundEnabled;}
  public void updateEntryBackground(long bar,ElliotEntryBackgroundResult result){events.Add("background");}
@@ -915,7 +916,7 @@ public class Fixture : Api {
   Check(events.Contains("alert") && test.barProcessingState.isProcessed(1200),"recovered on same bar");
   test.idleAnalysis.allow=true;test.Attempt(1200,1200,1231);
   Check(!events.Contains("analyze") && events.Contains("strength") && events.Contains("capture")
-   && events.Contains("draw") && events.Contains("completeDraw"),"reuse keeps rank and drawing work");
+   && test.chartController.reused && events.Contains("draw") && events.Contains("completeDraw"),"reuse keeps rank and drawing work");
   Check(!events.Contains("alert") && test.analysisSchedule.retries==3,"no duplicate after recovery");
   test.Attempt(1200,1260,1259);
   Check(!test.idleAnalysis.allow && !events.Contains("alert") && !events.Contains("draw")
@@ -924,7 +925,7 @@ public class Fixture : Api {
   Check(events.Contains("analyze"),"unprocessed bar always analyzed");
   Check(!events.Contains("alert") && test.analysisSchedule.retries==4,"bar changed during analysis");
   test.Attempt(1320,1320,1325);
-  Check(events.Contains("alert") && test.barProcessingState.isProcessed(1320),"new bar within same M5");
+  Check(!test.chartController.reused && events.Contains("alert") && test.barProcessingState.isProcessed(1320),"new bar within same M5");
   Check(test.barDiagnostics.previous==1200 && test.barDiagnostics.current==1320,"observe before commit");
   var boundary=new Fixture();boundary.marketContext.timeFrame=1;
   boundary.currencyStrengthController.info.targetM5BarTime=1200;

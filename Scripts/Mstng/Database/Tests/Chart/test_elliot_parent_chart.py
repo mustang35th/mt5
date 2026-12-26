@@ -142,7 +142,7 @@ public class Fixture {
  bool writeObjects(int fromCount,int fromRetainedCount){''' + adapt(method(cache, 'writeObjects')) + r'''}
  bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
  bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
- bool apply(bool fromDeferChecks=true){''' + body + r'''}
+ bool apply(bool fromDeferChecks=true,bool fromAlreadyChecked=false){''' + body + r'''}
  static Item[] Items(string names){return names.Select(c=>new Item{name=c.ToString(),valid=true,type=1}).ToArray();}
  static Fixture Case(string before,string after){
   deleted=created=updated=fail="";
@@ -271,7 +271,7 @@ public class Fixture {
   public static void recordWaveReuse(int miss){}
   public static void recordFrame(bool reused){checks++;if(reused)hits++;}
  }
- Properties drawProperties=new Properties();Positions labelPositions=new Positions();
+ bool labelsComplete;Properties drawProperties=new Properties();Positions labelPositions=new Positions();
  ElliotWaveLabelFrameCache labelFrames=new ElliotWaveLabelFrameCache();
  ElliotWaveLabelTextCache labelTexts=new ElliotWaveLabelTextCache();DrawWaveObjectCache waveObjectCache=new DrawWaveObjectCache();
  int layoutHigherTimeFrameDisplayCount=2,reservedRightWidth=100,parentDisplayRange=2;
@@ -306,10 +306,11 @@ public class Fixture {
  }
  Elliot higher=new Elliot(15),lower=new Elliot(1);
  void Draw(string expected,bool omitHigher=false){
-  DrawSyncTiming.checks=DrawSyncTiming.hits=0;
+  labelsComplete=true;DrawSyncTiming.checks=DrawSyncTiming.hits=0;
   labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";labelPositions.retained="";
   if(!omitHigher)setElliot(higher,"H",2,2,3,0,null);
   setElliot(lower,"L",0,0,1.5,1,null);
+  if(labelsComplete!=(failFrame==""))throw new Exception("failed frame must force whole-draw retry");
   if(expected!=rebuilt)throw new Exception("expected "+expected+" got "+rebuilt);
   string retained=(!omitHigher && !expected.Contains("H")?"H":"")+(!expected.Contains("L")?"L":"");
   if(DrawSyncTiming.hits!=retained.Length || DrawSyncTiming.checks!=(omitHigher?1:2))throw new Exception("measured frames");

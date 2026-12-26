@@ -101,6 +101,18 @@ public:
     bool hasConversionFailure() const { return this.conversion.hasFailure(); }
 
     /**
+     * 前回の描画時の系列と投影条件がそのまま使えるか、座標を作り直さずに確認する。
+     */
+    bool matchesDrawnView() {
+        datetime latest = 0;
+        int count = 0;
+
+        return this.pointsReady && this.readView(latest, count)
+            && this.latestBar == latest && this.barCount == count
+            && this.points.matchesView(0, this.chartWidth, this.chartHeight);
+    }
+
+    /**
      * 画面自体が未取得なら全足を再試行し、個別の変換失敗は該当の時間足に限定する。
      */
     void beginFrame() {

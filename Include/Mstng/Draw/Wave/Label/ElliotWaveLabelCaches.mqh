@@ -46,6 +46,11 @@ public:
         this.invalidateFrames();
     }
 
+    /**
+     * 前回描画時の系列、縦横の表示範囲、縮尺、余白を照合する。
+     */
+    bool matchesDrawnView() { return this.labelPositions.matchesDrawnView(); }
+
 private:
     /** 表示条件と分析点が変わらない波動ラベルの座標。 */
     ElliotLabelPositionCache labelPositions;

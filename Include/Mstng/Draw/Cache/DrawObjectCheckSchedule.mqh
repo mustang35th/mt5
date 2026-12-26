@@ -48,8 +48,10 @@ public:
     /**
      * 同じ描画のZigZag線と波動に合計5msを割り当てる。
      * 前回の線確認で使い切った場合は、今回だけ波動を優先する。
+     * @param fromIdle 分析結果と表示条件の一致を確認済みの場合true
      */
-    static void beginPair() {
+    static void beginPair(const bool fromIdle = false) {
+        idlePair = fromIdle;
         checkingWaves = false;
         DrawObjectCheckBudget::beginPair();
     }
@@ -66,6 +68,7 @@ public:
      * 単独の描画では従来の5msを適用する。
      */
     static void endPair() {
+        idlePair = false;
         DrawObjectCheckBudget::endPair();
     }
 
@@ -159,6 +162,8 @@ public:
         ulong slotMillis = DrawObjectCheckBudget::slotMillis(fromCount);
         if (!this.quietEligible) {
             this.quietReady = false;
+        } else if (this.quietReady && idlePair) {
+            slotMillis = drawAuditIdleWaveSlotMs;
         } else if (this.quietReady) {
             slotMillis = drawAuditQuietWaveSlotMs;
         }
@@ -231,6 +236,9 @@ public:
 private:
     /** 今回の確認対象が波動要素の場合true。 */
     static bool checkingWaves;
+
+    /** 前回と同じ分析結果・表示条件を確認済みの場合true。 */
+    static bool idlePair;
 
     /** 通常版のチャートで削除通知を購読できた場合true。 */
     static bool deleteEvents;
@@ -438,6 +446,7 @@ private:
 };
 
 bool DrawObjectCheckSchedule::checkingWaves = false;
+bool DrawObjectCheckSchedule::idlePair = false;
 bool DrawObjectCheckSchedule::deleteEvents = false;
 DrawObjectDeletionNotice DrawObjectCheckSchedule::deletions;
 

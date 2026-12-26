@@ -100,7 +100,7 @@ public class Context {public string symbolName="USDJPY";public int timeFrame=300
 public class Lines : Api {
  public Cache lines=new Cache();Context marketContext=new Context();
  long latestBar,datetimeCacheSourceTime,datetimeCacheResult;
- public bool datetimeMatched;
+ public bool datetimeMatched,endpointsResolved,linesApplied;
  long missingEndpointTime,endpointFirstBar;
  bool endpointHistoryEmpty;
  public int errors,historyChecks,lastError,shiftError=4401;
@@ -332,9 +332,9 @@ public class Fixture : Api {
    Check(history.getDatetime(900,3000-i,1,true,true)==3000-i && !history.datetimeMatched,"older endpoints stay unmatched");
   }
   Check(history.searches==1 && history.historyChecks==1 && history.errors==1,"probe and report older history once");
-  Check(history.getDatetime(900,6000,2,true,false)==6300 && history.datetimeMatched,"first available bar remains searchable");
+  Check(history.getDatetime(900,6000,2,true,false)==6300 && history.datetimeMatched && !history.endpointsResolved,"earlier failure preserved");
   history.firstBar=0;history.initializeMarketContext(new Context());
-  Check(history.getDatetime(900,3000,1,true,true)==3300 && history.datetimeMatched,"earlier history available next draw");
+  Check(history.getDatetime(900,3000,1,true,true)==3300 && history.datetimeMatched && history.endpointsResolved,"earlier history available next draw");
   var unknown=new Lines{missing=true};
   unknown.getDatetime(900,3000,1,true,true);
   unknown.getDatetime(900,3000,2,true,false);

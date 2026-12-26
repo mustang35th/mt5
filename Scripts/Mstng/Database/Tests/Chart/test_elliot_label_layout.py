@@ -786,7 +786,7 @@ public class DrawChartTextBounds {public static bool shouldAdjustRightBoundary(s
 public class Fixture {
  public ElliotAll elliotAll;public DrawWaveObjectCache waveObjectCache;
  public Viewport labelViewport=new Viewport();
- public bool clampVertical,adjustRightBoundary;public int layoutHigherTimeFrameDisplayCount,reservedRightWidth=100;
+ public bool labelsComplete,clampVertical,adjustRightBoundary;public int layoutHigherTimeFrameDisplayCount,reservedRightWidth=100;
  public Logger logger=new Logger();public const string __FUNCTION__="draw";
  public List<string> events=new List<string>();
  public int higherTimeFrameDisplayCount=3;

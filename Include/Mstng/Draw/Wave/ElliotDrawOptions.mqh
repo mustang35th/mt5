@@ -46,6 +46,15 @@ struct ElliotDrawOptions {
         this.parentInfoVisible = false;
         this.parentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
     }
+
+    /**
+     * 背景は毎回更新するため、波動の配置と内容に関わる設定だけを比較する。
+     */
+    bool matchesWaves(const ElliotDrawOptions &fromOther) const {
+        return this.infoVisible == fromOther.infoVisible && this.clampVertical == fromOther.clampVertical
+            && this.simpleInfo == fromOther.simpleInfo && this.higherTimeFrameCount == fromOther.higherTimeFrameCount
+            && this.parentInfoVisible == fromOther.parentInfoVisible && this.parentDisplayRange == fromOther.parentDisplayRange;
+    }
 };
 
 #endif // MSTNG_ELLIOT_DRAW_OPTIONS_MQH

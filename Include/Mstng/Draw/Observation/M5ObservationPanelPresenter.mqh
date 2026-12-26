@@ -62,10 +62,10 @@ public:
     }
 
     /**
-     * 保存表示中または描画保留中は目印の再利用だけで終了させない。
+     * 保存表示中または描画要求があれば同期する。削除通知だけならタイマーの照合に任せる。
      */
     bool requiresUpdate() {
-        return this.panel != NULL && (this.panel.isSavedObservationMode() || this.panel.isDrawPending());
+        return this.panel != NULL && (this.panel.isSavedObservationMode() || this.panel.hasDrawRequest());
     }
 
     /**
@@ -141,7 +141,7 @@ public:
         }
 
         // 現在値・DBアラートの更新は各表示元に任せ、前面化と失敗時の再試行は反映する。
-        bool changed = this.panel.isDrawPending();
+        bool changed = this.panel.hasDrawRequest();
         this.panel.endDrawBatch();
 
         return changed;

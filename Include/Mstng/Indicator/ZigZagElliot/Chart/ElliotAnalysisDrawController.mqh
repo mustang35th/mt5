@@ -29,11 +29,11 @@ public:
      * 分析と足時刻の取得が成功したときだけ換算値を固定し、波動を描画する。
      */
     static void drawAnalyzedWaves(ElliotAll *fromElliotAll, const string fromSymbol,
-            JpyPipConversion &fromConversion, ElliotChartController *fromChart) {
+            JpyPipConversion &fromConversion, ElliotChartController *fromChart, const bool fromReused = false) {
         JpyPipConversionCapture::capture(fromSymbol, fromConversion);
 
         if (fromChart != NULL) {
-            fromChart.drawAll(fromElliotAll);
+            fromChart.drawAll(fromElliotAll, fromReused);
         }
     }
 

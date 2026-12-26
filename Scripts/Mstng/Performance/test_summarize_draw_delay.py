@@ -36,6 +36,14 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual((counts["work_markerDrawPass"], counts["work_markerDrawRepeat"], counts["work_markerViewFailMax"]),
                          (5, 2, 7))
 
+    def test_wave_decisions_and_correction_lookup_totals(self):
+        prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\tTIMING timerMs=1 Work("
+        counts = summarize([prefix + "waveRenderAnalysis=1 waveRenderSkipped=4 correctionDetailOpens=1 correctionDetailReads=1)",
+                            prefix + "waveRenderSkipped=2 waveRenderRepair=1 correctionDetailReuses=3 correctionDetailHits=2 correctionDetailReads=1)"])
+        self.assertEqual([counts["work_" + name] for name in
+                          ("waveRenderAnalysis", "waveRenderSkipped", "waveRenderRepair", "correctionDetailOpens",
+                           "correctionDetailReuses", "correctionDetailHits", "correctionDetailReads")], [1, 6, 1, 1, 3, 2, 2])
+
     def test_idle_peaks_are_not_summed_across_windows(self):
         prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M1)\tTIMING timerMs=1 Work("
         counts = summarize([prefix + "idleMaxBars=57245 idleH4Bars=25830 idleMaxBytes=3900000 idleMissCapture=1)",

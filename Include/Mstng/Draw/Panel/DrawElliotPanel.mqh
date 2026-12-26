@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelClickHandler.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
@@ -49,6 +50,7 @@ public:
         this.dataState.initialize();
         this.savedAutoReturnSeconds = 0;
         this.distributedChecks = false;
+        this.redrawAfterRecovery = false;
         this.hiddenCleanupComplete = false;
         this.panelLeft = 0;
         this.panelTop = 0;
@@ -338,7 +340,12 @@ public:
     /**
      * 保留中の描画要求、再試行または削除通知の照合がある場合true。
      */
-    bool isDrawPending() const { return this.drawState.isPending() || this.deletions.isPending(); }
+    bool isDrawPending() const { return this.hasDrawRequest() || this.deletions.isPending(); }
+
+    /**
+     * 描画要求または再試行がある場合true。未照合の削除通知だけでは表示を変更しない。
+     */
+    bool hasDrawRequest() const { return this.drawState.isPending(); }
 
     /**
      * 最外の更新区間で描画を反映する。削除通知だけならタイマーまで待つ。
@@ -396,6 +403,7 @@ public:
      */
     void clear() {
         this.deletions.clear();
+        this.redrawAfterRecovery = false;
         this.drawState.invalidateLayout();
         bool cleared = this.generation.clear(this.elements, this.chartId, this.prefix);
         this.hiddenCleanupComplete = !this.controls.visible && cleared;
@@ -426,6 +434,7 @@ public:
 
         DrawSyncScope syncScope(syncPanel);
         if (this.deletions.isPending() && this.deletions.checkMissing(this.chartId, this.elements.objects, this.generation)) {
+            this.redrawAfterRecovery = true;
             this.drawState.invalidateDraw(true);
         } else if (fromDeletionOnly) {
             return true;
@@ -501,6 +510,9 @@ private:
 
     /** 通常版の定期描画で確認を分散する。 */
     bool distributedChecks;
+
+    /** 削除通知で判明した欠落の復旧に成功するまでチャート再描画を保留する。 */
+    bool redrawAfterRecovery;
 
     /** 非表示にしてから所有する描画世代の削除が完了した場合true。 */
     bool hiddenCleanupComplete;
@@ -744,6 +756,11 @@ private:
 
         if (this.distributedChecks) {
             this.drawState.markDrawn(this.elements.objects.hasCreatedObjects());
+        }
+
+        if (this.redrawAfterRecovery) {
+            this.redrawAfterRecovery = false;
+            DrawChartRedrawBatch::request(this.chartId);
         }
 
         return true;

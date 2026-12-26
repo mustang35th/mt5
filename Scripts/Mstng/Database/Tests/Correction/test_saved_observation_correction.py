@@ -544,6 +544,7 @@ public class Lookup {
         reads = observation.extracted_methods(source, ('update', 'invalidate', 'close', 'disconnect', 'clearRecent',
                                                        'reloadComparison', 'load', 'restoreRecent'))
         reads = reads.replace('DrawElliotPanel *', 'DrawElliotPanel ')
+        reads = re.sub(r'DrawWorkload\.recordCheck\((correctionDetail\w+)\);', r'\1++;', reads)
         reads = reads.replace('ZigZagElliotCorrectionRecord record;', 'var record = new ZigZagElliotCorrectionRecord();')
         reads = reads.replace('fromSource.symbol, verifiedUid,', 'fromSource.symbol, ref verifiedUid,')
         # Preserve MQL value semantics for source settings and the two full panel snapshots.
@@ -580,6 +581,13 @@ public class M5ObservationComparisonBuilder:MqlApi {
 }
 public class CachedReader:MqlApi {
  const int FILE_COMMON=1;
+ int correctionDetailOpens,correctionDetailReuses,correctionDetailHits,correctionDetailReads,correctionDetailErrors,correctionDetailUnversioned;
+ void CheckWorkload(int opens,int reuses,int hits,int reads,int errors,int unversioned){
+  if(correctionDetailOpens!=opens || correctionDetailReuses!=reuses || correctionDetailHits!=hits
+    || correctionDetailReads!=reads || correctionDetailErrors!=errors || correctionDetailUnversioned!=unversioned)
+   throw new Exception("wrong correction detail workload: "+string.Join(",",correctionDetailOpens,correctionDetailReuses,
+      correctionDetailHits,correctionDetailReads,correctionDetailErrors,correctionDetailUnversioned));
+ }
  bool exists=true;int checks,lastFolder;
  bool FileIsExist(string file,int folder){checks++;lastFolder=folder;return exists;}
  public static int copies;
@@ -623,18 +631,22 @@ public class CachedReader:MqlApi {
     throw new Exception("stale comparison or wrong query count: id="+id+" actual="+db.reads+" expected="+reads);
   };
   now=100;select(1,1,true);now=20100;select(2,2,true);now=60099;select(1,2,true);
+  cache.CheckWorkload(1,2,1,2,0,0);
   if(cache.comparison.corrected.title!="1/1" || reader.checks!=3)throw new Exception("cached pair needs UID verification");
   now=60100;select(1,3,true);
   cache.invalidate();select(1,4,true);
   if(db.opens!=1 || db.closes!=0)throw new Exception("navigation and reselection must retain the reader");
   select(2,5,true);db.version++;select(1,6,true);select(2,7,true);
   db.version=0;select(1,8,true);select(2,9,true);select(1,10,true);
+  cache.CheckWorkload(1,10,1,10,0,3);
   db.version=2;db.commit=true;select(2,11,true);select(1,12,true);select(2,13,true);
   db.result=0;select(3,14,false);select(2,14,true);select(3,15,false);
   reader.verified=false;select(2,15,false);
+  cache.CheckWorkload(1,16,2,15,0,3);
   if(db.opened || !cache.comparison.reason.Contains("照合待ち"))throw new Exception("failed UID verification");
   reader.verified=true;db.result=1;cache.invalidate();select(2,16,true);
   db.result=-1;select(3,17,false);
+  cache.CheckWorkload(2,17,2,17,1,3);
   if(db.opened)throw new Exception("failed read kept connection");
   db.result=1;select(2,18,true);
   row.runUid="new";select(2,19,true);row.snapshotHash="updated";select(2,20,true);
@@ -643,12 +655,15 @@ public class CachedReader:MqlApi {
   source.correctionFile="new";select(2,25,true);source.useCommonFolder=false;select(2,26,true);
   if(db.opens!=7 || db.closes!=6 || db.mode!="LIVE")throw new Exception("source switch reused previous reader");
   cache.exists=false;select(1,26,false);
+  cache.CheckWorkload(7,21,2,26,1,3);
   if(db.opened)throw new Exception("missing file retained connection");
   cache.exists=true;db.failOpen=true;select(2,26,false);
+  cache.CheckWorkload(7,21,2,26,2,3);
   db.failOpen=false;cache.invalidate();select(2,27,true);
   cache.close();select(2,28,true);
   for(int i=1;i<=5;i++)select(10+i,28+i,true);
   select(12,33,true);select(11,34,true);
+  cache.CheckWorkload(9,28,3,34,2,3);
   cache.close();
   if(db.opened)throw new Exception("reader leaked");
  }
@@ -695,6 +710,7 @@ public class CachedReader:MqlApi {
   cache.update(record,source,reader,view);
   if(cache.reads!=1 || copies!=2 || !view.hasSavedComparison())throw new Exception("reopened panel not restored from cache");
   now=60099;cache.update(record,source,reader,view);
+  cache.CheckWorkload(1,0,0,1,0,0);
   if(cache.reads!=1)throw new Exception("retry too early");
   now=60100;cache.update(record,source,reader,view);
   if(cache.reads!=2 || copies!=3)throw new Exception("missing data not retried");
