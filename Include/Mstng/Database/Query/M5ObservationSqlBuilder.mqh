@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 #define MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Query\M5ObservationProjection.mqh>
 
 /**
@@ -101,7 +102,7 @@ public:
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
         sql += "AND o.anchor_bar_time>=?5 AND o.anchor_bar_time<?6 AND o.anchor_bar_time<=?7 ";
         // 移動候補は足の開始時刻だけを残す。M1もその足を含むM5枠を使う。
-        if (fromSummaryOnly && fromNavigationSeconds > 300) {
+        if (fromSummaryOnly && fromNavigationSeconds > M5_BAR_SECONDS) {
             sql += "AND o.anchor_bar_time%" + IntegerToString(fromNavigationSeconds) + "=0 ";
         }
 

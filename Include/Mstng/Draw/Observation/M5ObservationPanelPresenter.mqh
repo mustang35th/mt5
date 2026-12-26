@@ -24,7 +24,7 @@ public:
     void initialize(const long fromChartId) {
         this.chartId = fromChartId;
         this.panel = NULL;
-        this.navigationPrepared = false;
+        this.preparedNavigationTime = 0;
     }
 
     /**
@@ -32,7 +32,7 @@ public:
      */
     void setPanel(DrawElliotPanel *fromPanel) {
         this.panel = fromPanel;
-        this.navigationPrepared = false;
+        this.preparedNavigationTime = 0;
     }
 
     /**
@@ -47,7 +47,7 @@ public:
      * 範囲省略時は常に無効化し、次の参照まで表示中の保存値は保持する。
      */
     void invalidateSavedPanel(const datetime fromStart = 0, const datetime fromEnd = 0) {
-        this.navigationPrepared = false;
+        this.preparedNavigationTime = 0;
         this.savedPanelCache.invalidate(fromStart, fromEnd);
     }
 
@@ -86,9 +86,7 @@ public:
     void prepareSelection(const M5ObservationSummary &fromRecords[], const int fromIndex,
             const int fromDigits, const M5ObservationHistoryStrength &fromStrength) {
         this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits, fromStrength);
-        this.navigationPrepared = false;
-        this.updatePanelNavigation(fromRecords);
-        this.navigationPrepared = true;
+        this.updatePanelNavigation(fromRecords, false, fromIndex);
     }
 
     /**
@@ -102,7 +100,7 @@ public:
      * 差分描画の完了後にパネルの重なり順と保存観測の選択状態を反映する。
      */
     bool syncSavedPanel(const M5ObservationSummary &fromRecords[],
-            const int fromSelectedIndex, const int fromDigits, const bool fromCreated) {
+            const int fromSelectedIndex, const bool fromCreated) {
         if (this.panel == NULL) {
             return false;
         }
@@ -139,8 +137,8 @@ private:
     /** 保存パネルの表示データと再構築条件。範囲外でも選択値を保持する。 */
     M5ObservationPanelCache savedPanelCache;
 
-    /** 選択直後の描画同期で一度だけ前後検索を省略できる場合true。 */
-    bool navigationPrepared;
+    /** 次の描画同期で一度だけ再利用できる前後検索の選択時刻。未準備時は0。 */
+    datetime preparedNavigationTime;
 
     /** 前後検索に使用した補正フィルター。 */
     int navigationFilter;
@@ -157,19 +155,24 @@ private:
     /**
      * 保存値を保持したまま、読込範囲で前後移動できるか更新する。
      */
-    bool updatePanelNavigation(const M5ObservationSummary &fromRecords[], const bool fromOutside = false) {
+    bool updatePanelNavigation(const M5ObservationSummary &fromRecords[], const bool fromOutside = false,
+            const int fromSelectedIndex = -1) {
         int filter = this.panel.getSavedCorrectionFilter();
-        if (this.navigationPrepared) {
-            this.navigationPrepared = false;
-            if (!fromOutside && this.navigationFilter == filter) {
-                return false;
-            }
+        datetime selectedTime = this.savedPanelCache.data.savedTime;
+        bool reuse = fromSelectedIndex < 0 && !fromOutside && this.preparedNavigationTime > 0
+            && this.preparedNavigationTime == selectedTime && this.navigationFilter == filter;
+        this.preparedNavigationTime = 0;
+        if (reuse) {
+            return false;
         }
 
-        this.navigationFilter = filter;
         M5ObservationNavigationResult navigation;
-        M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
-            ChartPeriod(this.chartId), filter, navigation);
+        M5ObservationNavigation::preparePanel(fromRecords, selectedTime, ChartPeriod(this.chartId),
+            filter, navigation, fromSelectedIndex);
+        if (fromSelectedIndex >= 0) {
+            this.preparedNavigationTime = selectedTime;
+            this.navigationFilter = filter;
+        }
 
         return this.savedPanelCache.updateNavigation(navigation.canPrevious, navigation.canNext,
             navigation.hint, fromOutside);
@@ -189,25 +192,13 @@ private:
 
         int previousIndex = -1;
         int nextIndex = -1;
-        this.findAdjacentRecordIndexes(fromRecords, fromTime, previousIndex, nextIndex);
+        M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
+            previousIndex, nextIndex, this.panel.getSavedCorrectionFilter());
         if (fromDirection < 0) {
             return previousIndex;
         }
 
         return nextIndex;
-    }
-
-    /**
-     * 時刻昇順の一覧を二分探索し、両側で最初に一致する移動先を求める。移動先がなければ各出力を-1にする。
-     * 未記録と同じ表示足を除外する。
-     * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
-     * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
-     */
-    void findAdjacentRecordIndexes(const M5ObservationSummary &fromRecords[],
-            const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
-        M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
-            fromPreviousIndex, fromNextIndex,
-            this.panel.getSavedCorrectionFilter());
     }
 };
 

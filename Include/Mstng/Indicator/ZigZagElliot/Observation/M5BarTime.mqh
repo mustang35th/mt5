@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_M5_BAR_TIME_MQH
 #define MSTNG_ZIGZAG_ELLIOT_M5_BAR_TIME_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
+
 /**
  * 通貨強弱の待機・保存観測で使用するM5の時刻計算。
  * 市場時刻の取得や休場をまたぐ履歴検索は行わない。
@@ -17,7 +19,7 @@ public:
      * M5の1枠の秒数を返す。
      */
     static int seconds() {
-        return 300;
+        return M5_BAR_SECONDS;
     }
 
     /**

@@ -16,7 +16,7 @@
 #include <Mstng\Database\Query\M5ObservationReadPlan.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordBuffer.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordReader.mqh>
-#include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
+#include <Mstng\Database\Query\M5ObservationSchemaInspector.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -474,8 +474,10 @@ private:
             return false;
         }
 
+        int handle = this.database.getHandle();
         this.queryCache.build(schemaVersion, runColumns, observationColumns, frameColumns, metricsColumns,
-            this.hasRunIndex(), this.hasSymbolBarIndex(), this.navigationSeconds);
+            M5ObservationSchemaInspector::hasRunIndex(handle), M5ObservationSchemaInspector::hasSymbolBarIndex(handle),
+            this.navigationSeconds);
 
         return true;
     }
@@ -539,58 +541,8 @@ private:
             return false;
         }
 
-        if (!M5ObservationSqlBuilder::hasColumns(fromRunColumns,
-                "id,schema_version,strategy,strategy_version,source_mode,source_server,analysis_version,analysis_input_hash,analysis_input_text")
-                || !M5ObservationSqlBuilder::hasColumns(fromObservationColumns,
-                    "id,run_id,source_mode,source_server,symbol_name,anchor_time_frame,anchor_bar_time,capture_phase,analysis_version,analysis_input_hash,time_frame_count")
-                || !M5ObservationSqlBuilder::hasColumns(fromFrameColumns,
-                    "id,observation_id,time_frame,time_frame_order,is_anchor_time_frame,latest_elliot_label,latest_sub_elliot_index,latest_sub_elliot_label,is_wave_uptrend,is_buy,is_wave_confirmed,latest_point_time,latest_point_rate")
-                || (fromMetricsColumns != "," && !M5ObservationSqlBuilder::hasColumns(fromMetricsColumns, "observation_id"))) {
-            fromError = "M5観測DBの必須テーブル・列が不足しています。";
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * スキーマの確認時だけ、保存側のRun索引が全行を対象にrun_idで始まるか調べる。
-     * 旧DBや索引情報を取得できない環境では、索引を指定せずに検索する。
-     */
-    bool hasRunIndex() {
-        int request = DatabasePrepare(this.database.getHandle(),
-            "SELECT 1 FROM pragma_index_list('zigzag_elliot_observations') i "
-            "JOIN pragma_index_info(i.name) c ON c.seqno=0 AND c.name='run_id' "
-            "WHERE i.name='idx_zigzag_elliot_observations_run_id' AND i.partial=0 LIMIT 1");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool found = DatabaseRead(request);
-        DatabaseFinalize(request);
-
-        return found;
-    }
-
-    /**
-     * 銘柄・基準足・時刻を順に検索できる全行索引か、スキーマ変更時だけ確認する。
-     * 旧DB・部分索引・列順違い・取得失敗時は従来のSQLを使う。
-     */
-    bool hasSymbolBarIndex() {
-        int request = DatabasePrepare(this.database.getHandle(),
-            "SELECT 1 FROM pragma_index_list('zigzag_elliot_observations') i "
-            "WHERE i.name='idx_zigzag_elliot_observations_mode_symbol_bar' AND i.partial=0 "
-            "AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_index_info(i.name) "
-            "ORDER BY seqno LIMIT 4))='source_mode,symbol_name,anchor_time_frame,anchor_bar_time'");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool found = DatabaseRead(request);
-        DatabaseFinalize(request);
-
-        return found;
+        return M5ObservationSchemaInspector::validateColumns(fromRunColumns, fromObservationColumns,
+            fromFrameColumns, fromMetricsColumns, fromError);
     }
 
     /**

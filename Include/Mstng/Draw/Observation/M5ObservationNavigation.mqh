@@ -7,6 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_NAVIGATION_MQH
 #define MSTNG_M5_OBSERVATION_NAVIGATION_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
+#include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\M5ObservationBarTarget.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
@@ -43,9 +45,10 @@ public:
      */
     static void preparePanel(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
-            const int fromFilter, M5ObservationNavigationResult &fromResult) {
+            const int fromFilter, M5ObservationNavigationResult &fromResult,
+            const int fromSelectedIndex = -1) {
         findAdjacent(fromRecords, fromTime, fromPeriod,
-            fromResult.previousIndex, fromResult.nextIndex, fromFilter);
+            fromResult.previousIndex, fromResult.nextIndex, fromFilter, fromSelectedIndex);
         fromResult.canPrevious = fromResult.previousIndex >= 0;
         fromResult.canNext = fromResult.nextIndex >= 0;
         if (fromFilter != 0 && !fromResult.canPrevious && !fromResult.canNext) {
@@ -91,7 +94,7 @@ public:
     static void findAdjacent(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
             int &fromPreviousIndex, int &fromNextIndex,
-            const int fromFilter = 0) {
+            const int fromFilter = 0, const int fromSelectedIndex = -1) {
         fromPreviousIndex = -1;
         fromNextIndex = -1;
         if (fromTime <= 0) {
@@ -100,16 +103,7 @@ public:
 
         int count = ArraySize(fromRecords);
         datetime comparisonTime = M5ObservationBarTarget::targetTime(fromPeriod, fromTime);
-        int first = 0;
-        int last = count;
-        while (first < last) {
-            int middle = first + (last - first) / 2;
-            if (fromRecords[middle].barTime < comparisonTime) {
-                first = middle + 1;
-            } else {
-                last = middle;
-            }
-        }
+        int first = M5ObservationRecordSearch::lowerBound(fromRecords, comparisonTime, fromSelectedIndex);
 
         int seconds = 0;
         if (fromPeriod > PERIOD_M5) {
@@ -137,10 +131,10 @@ public:
     static string gapText(const datetime fromTime, const datetime fromPreviousTime,
             const datetime fromNextTime) {
         string result = "";
-        if (fromPreviousTime > 0 && fromTime - fromPreviousTime > 300) {
+        if (fromPreviousTime > 0 && fromTime - fromPreviousTime > M5_BAR_SECONDS) {
             result = "前まで " + IntegerToString((long)(fromTime - fromPreviousTime) / 60) + "分";
         }
-        if (fromNextTime > 0 && fromNextTime - fromTime > 300) {
+        if (fromNextTime > 0 && fromNextTime - fromTime > M5_BAR_SECONDS) {
             if (result != "") {
                 result += " / ";
             }

@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_SQL_BUILDER_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_SQL_BUILDER_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Query\H1ObservationRepresentative.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
@@ -52,7 +53,7 @@ private:
      * 数値化した足時刻だけを追加し、銘柄やファイル名は従来通りバインドする。
      */
     static string openingFilter(const M5ObservationSummary &fromRecords[], const int fromSeconds) {
-        if (fromSeconds <= 300) {
+        if (fromSeconds <= M5_BAR_SECONDS) {
             return "";
         }
 

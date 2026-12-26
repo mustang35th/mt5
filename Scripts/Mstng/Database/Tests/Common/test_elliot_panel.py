@@ -1416,7 +1416,7 @@ public class LayoutFixture : MqlApi {
         public class M5ObservationSummary {}
         bool prepareSavedPanelData(M5ObservationSummary row,int digits){return false;}
         bool updatePanelNavigation(M5ObservationSummary[] records,bool outside){return false;}
-        public bool sync(){return syncSavedPanel(new[]{new M5ObservationSummary()},0,3,false);}
+        public bool sync(){return syncSavedPanel(new[]{new M5ObservationSummary()},0,false);}
 ''' + extracted_methods(observation_drawer_source(), ("requiresUpdate", "syncSavedPanel")) + r'''
     }
     static void Notice(DrawElliotPanel panel,string name) {
@@ -2550,7 +2550,7 @@ public class SavedPanelFixture : MqlApi {
     static int periodReads;
     static int ChartPeriod(long chart) { periodReads++;return currentPeriod; }
     long chartId=0,selectedTime;
-    bool navigationPrepared;int navigationFilter;
+    long preparedNavigationTime;int navigationFilter;
     int checks;
     SavedPanelStub panel=new SavedPanelStub();
     static string ChartSymbol(long chart) { return "USDJPY"; }
@@ -2586,6 +2586,12 @@ public class SavedPanelFixture : MqlApi {
         Check(periodReads==periodReadsBefore,"first sync reuses the selection search");
         updatePanelNavigation(records);
         Check(periodReads-periodReadsBefore==1,"later sync rechecks the current records");
+        preparedNavigationTime=record.barTime-300;
+        updatePanelNavigation(records);
+        Check(periodReads-periodReadsBefore==2,"changed selection cannot consume previous search");
+        preparedNavigationTime=record.barTime;
+        updatePanelNavigation(records,true);
+        Check(periodReads-periodReadsBefore==3 && preparedNavigationTime==0,"out-of-range sync clears prepared search");
         Check(panel.shows==1 && shown.symbolName=="USDJPY" && shown.digits==3 && shown.savedTime==record.barTime,"selected saved record reaches the shared panel");
         Check(shown.rowCount==7 && shown.frames[6].timeFrame==PERIOD_M5 && shown.frames[6].row.timeFrameLabel=="M5","seven saved frames retain timeframe identity without a fabricated M1");
         Check(shown.headerTime.StartsWith("観測 JST ") && shown.metadata.StartsWith("Run 17 / 取得 SRV ") && shown.metadata.Contains("Run 17") && shown.metadata.Contains("ID 1"),"observation and capture timestamps are distinct and source metadata retained");
@@ -2666,7 +2672,7 @@ public class SavedPanelFixture : MqlApi {
     }
 '''
         methods = extracted_methods(observation_drawer_source(), (
-            "showRecord", "prepareSelection", "showSelection", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes",
+            "showRecord", "prepareSelection", "showSelection", "updatePanelNavigation",
         ))
         # Direct fixture mutations emulate the controller's observation replacement notifications.
         source = source.replace('showRecord(records,1,3,record.strength);', 'invalidateSavedPanel();showRecord(records,1,3,record.strength);')

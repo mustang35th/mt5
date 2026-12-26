@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionSqlBuilder.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
@@ -71,7 +72,7 @@ public:
     ENUM_M5_CORRECTION_SUMMARY_RESULT apply(M5ObservationSummary &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
             const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained,
-            const int fromSeconds = 300) {
+            const int fromSeconds = M5_BAR_SECONDS) {
         int count = ArraySize(fromRecords);
         bool sameTarget = fromRetained && (this.missingFileCleared || this.dataVersion > 0)
             && fromFile == this.fileName && fromCommon == this.common
@@ -111,7 +112,7 @@ public:
 
         // 保持中の上位足は代表時刻を含むSQLだけを再利用し、補正DBは毎回照合する。
         string sql = "";
-        if (fromSeconds > 300 && sameTarget && version > 0) {
+        if (fromSeconds > M5_BAR_SECONDS && sameTarget && version > 0) {
             sql = this.openingSql;
         }
         if (sql == "") {
@@ -138,7 +139,7 @@ public:
 
         this.dataVersion = version;
         this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromSeconds);
-        if (fromSeconds > 300 && version > 0) {
+        if (fromSeconds > M5_BAR_SECONDS && version > 0) {
             this.openingSql = sql;
         } else {
             this.openingSql = "";

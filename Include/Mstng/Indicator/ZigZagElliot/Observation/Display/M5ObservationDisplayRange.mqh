@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_DISPLAY_RANGE_MQH
 #define MSTNG_M5_OBSERVATION_DISPLAY_RANGE_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -37,7 +38,7 @@ public:
             return false;
         }
 
-        if (seconds > 300) {
+        if (seconds > M5_BAR_SECONDS) {
             int capacity = M5_OBSERVATION_MAX_SLOTS;
             int center = last;
             if (fromSelectedBar > 0) {
@@ -64,7 +65,7 @@ public:
         }
 
         // M1でも可視範囲の両端を含むM5枠を読み込む。
-        if (seconds <= 300) {
+        if (seconds <= M5_BAR_SECONDS) {
             return resolveM5Range(oldest, newest, fromStart, fromEnd, fromLimited, fromSelectedBar);
         }
 
@@ -156,14 +157,14 @@ private:
      */
     static bool resolveM5Range(const datetime fromOldest, const datetime fromNewest,
             datetime &fromStart, datetime &fromEnd, bool &fromLimited, const datetime fromSelectedBar) {
-        fromStart = fromOldest / 300 * 300;
-        fromEnd = fromNewest / 300 * 300 + 300;
-        int span = M5_OBSERVATION_MAX_SLOTS * 300;
+        fromStart = fromOldest / M5_BAR_SECONDS * M5_BAR_SECONDS;
+        fromEnd = fromNewest / M5_BAR_SECONDS * M5_BAR_SECONDS + M5_BAR_SECONDS;
+        int span = M5_OBSERVATION_MAX_SLOTS * M5_BAR_SECONDS;
         fromLimited = fromEnd - fromStart > span;
         if (fromLimited) {
             datetime start = fromEnd - span;
             if (fromSelectedBar > 0) {
-                datetime center = fromSelectedBar / 300 * 300;
+                datetime center = fromSelectedBar / M5_BAR_SECONDS * M5_BAR_SECONDS;
                 start = MathMax(fromStart, MathMin(start, center - span / 2));
             }
 

@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
@@ -110,7 +111,7 @@ public:
         int index = this.drawer.navigationTarget(this.records, fromDirection);
         bool changed = this.selectRecord(index);
         if (changed) {
-            this.redrawSelection();
+            this.redrawSelection(index);
         }
 
         return changed;
@@ -176,13 +177,14 @@ public:
     /**
      * 取得済みの保存値だけを再描画する。
      */
-    void redraw() {
+    void redraw(const int fromSelectedIndex = -1) {
         this.viewKept = false;
         if (this.drawer != NULL) {
             this.syncSelectionLine();
 
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
-            bool success = this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
+            bool success = this.drawer.draw(this.records, this.status, this.updateTiming.getDrawTiming(),
+                fromSelectedIndex);
             this.statusDrawn = success;
             if (!success || this.drawer.needsRedraw()) {
                 DrawChartRedrawBatch::request(0);
@@ -218,7 +220,7 @@ public:
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (selected) {
             this.savedCorrection.invalidate();
-            this.redrawSelection();
+            this.redrawSelection(index);
         } else {
             this.redraw();
         }
@@ -303,7 +305,7 @@ private:
         }
 
         this.updateTiming.enter(observationDraw, GetMicrosecondCount());
-        if (this.drawer.syncSelectedPanel(this.records, this.marketContext.digits)) {
+        if (this.drawer.syncSelectedPanel(this.records)) {
             DrawChartRedrawBatch::request(0);
         }
 
@@ -314,14 +316,14 @@ private:
     }
 
     /**
-     * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。
+     * 選択した添字と時刻を照合し、補正DBへの照会を表示中の一件に限定する。
      */
-    void updateSavedCorrection() {
+    void updateSavedCorrection(const int fromSelectedIndex) {
         if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
             return;
         }
 
-        int first = M5ObservationRecordSearch::findRecordIndex(this.records, this.panel.getSavedTime());
+        int first = M5ObservationRecordSearch::findRecordIndex(this.records, this.panel.getSavedTime(), fromSelectedIndex);
         if (first < 0) {
             return;
         }
@@ -348,7 +350,7 @@ private:
         this.drawer = new DrawZigZagElliotM5Observations(0, this.objectPrefix);
         if (this.drawer != NULL) {
             this.drawer.setDetailSource(GetPointer(this.reader));
-            this.reader.setNavigationSeconds(MathMax(300, PeriodSeconds(this.marketContext.timeFrame)));
+            this.reader.setNavigationSeconds(MathMax(M5_BAR_SECONDS, PeriodSeconds(this.marketContext.timeFrame)));
         }
 
         return this.drawer != NULL;
@@ -357,9 +359,9 @@ private:
     /**
      * 選択した観測の補正だけを取得して表示を同期する。
      */
-    void redrawSelection() {
-        this.updateSavedCorrection();
-        this.redraw();
+    void redrawSelection(const int fromIndex) {
+        this.updateSavedCorrection(fromIndex);
+        this.redraw(fromIndex);
     }
 
     /**

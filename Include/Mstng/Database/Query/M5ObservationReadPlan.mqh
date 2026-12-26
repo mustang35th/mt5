@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_PLAN_MQH
 #define MSTNG_M5_OBSERVATION_READ_PLAN_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 
 /**
@@ -56,7 +57,7 @@ struct M5ObservationReadPlan {
         }
 
         // 上位足は開始時刻のM5だけが一覧に載るため、末尾や遅延追加が属する足の先頭も再照合する。
-        if (fromRequest.summaryOnly && fromNavigationSeconds > 300 && this.readStartTime > fromRequest.startTime) {
+        if (fromRequest.summaryOnly && fromNavigationSeconds > M5_BAR_SECONDS && this.readStartTime > fromRequest.startTime) {
             datetime opening = this.readStartTime / fromNavigationSeconds * fromNavigationSeconds;
             this.readStartTime = (datetime)MathMax(fromRequest.startTime, opening);
         }

@@ -189,7 +189,7 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
  bool discardInvalidSelection(){return false;}
  bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
  void redraw(){syncSelectionLine();}
- void redrawSelection(){redraw();}
+ void redrawSelection(int index){Check(records[index].barTime==panel.time,"redraw uses selected index");redraw();}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  public string Run(){
   drawer=this;
@@ -282,13 +282,13 @@ public class Fixture {
   rows[60].id=60;
   panel.savedTime=rows[12].barTime;
   int previousIndex=99,nextIndex=99;
-  findAdjacentRecordIndexes(rows,panel.savedTime,ref previousIndex,ref nextIndex);
+  M5ObservationNavigation.findAdjacent(rows,panel.savedTime,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
   Check(previousIndex==0 && nextIndex==36,"one H1 search returns representatives on both sides and skips current and empty hours");
   rows[11].correctionState="APPLIED";rows[11].correctionTimeFrame=16388;
   rows[36].correctionState="APPLIED";rows[36].correctionTimeFrame=15;
   rows[60].correctionState="APPLIED";rows[60].correctionTimeFrame=16388;
   panel.filter=16388;
-  findAdjacentRecordIndexes(rows,panel.savedTime,ref previousIndex,ref nextIndex);
+  M5ObservationNavigation.findAdjacent(rows,panel.savedTime,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
   Check(previousIndex==-1 && nextIndex==60,"H4 filter ignores non-representative match and skips M15");
   panel.filter=-1;
   Check(findAdjacentRecordIndex(rows,panel.savedTime,1)==36,"all corrections include M15 on H1 chart");
@@ -324,7 +324,7 @@ public class Fixture {
  }
 '''
         source += extracted_methods(observation_drawer_source(), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationTarget",
+            "findAdjacentRecordIndex", "navigationTarget",
         )).replace("NULL", "null") + navigation_action_fixture() + navigation_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 

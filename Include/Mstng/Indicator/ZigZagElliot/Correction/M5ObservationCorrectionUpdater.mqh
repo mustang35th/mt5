@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_UPDATER_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_UPDATER_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionSummaryReader.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
@@ -79,7 +80,7 @@ private:
         fromPlan.displaySeconds = fromRefresh.displaySeconds;
 
         // 上位足は差分の結合後に、各表示足の開始枠だけを照合する。
-        fromPlan.onDisplay = fromPlan.displaySeconds > 300 || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
+        fromPlan.onDisplay = fromPlan.displaySeconds > M5_BAR_SECONDS || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
         fromPlan.startTime = fromRefresh.readStartTime;
         fromPlan.endTime = fromRefresh.endTime;
         if (fromPlan.onDisplay) {

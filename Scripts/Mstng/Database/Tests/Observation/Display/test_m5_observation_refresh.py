@@ -434,7 +434,7 @@ public class Drawer {
  public bool isStatusMissing(){checks++;return missing;}
  public bool allowReuse=false;public int reuseChecks;
  public bool canKeepStatus(bool analysis=false,bool selected=false,string status=""){reuseChecks++;return allowReuse && !missing;}
- public bool syncSelectedPanel(M5ObservationSummary[] rows,int digits){return digits==5 && rows.Length>0;}
+ public bool syncSelectedPanel(M5ObservationSummary[] rows){return rows.Length>0;}
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
 public class Reader {

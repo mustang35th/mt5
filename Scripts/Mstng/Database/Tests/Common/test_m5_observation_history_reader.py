@@ -27,6 +27,7 @@ from Observation.Persistence.test_m5_observation_price_movement_storage import m
 
 
 READER = ROOT / "Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh"
+SCHEMA_INSPECTOR = READER.with_name("M5ObservationSchemaInspector.mqh")
 RUNS = "zigzag_elliot_alert_runs"
 OBS = "zigzag_elliot_observations"
 FRAMES = "zigzag_elliot_observation_timeframes"
@@ -124,9 +125,6 @@ def extracted_methods(source, names):
         parameters = re.sub(r"\bconst\s+|&", "", signature[3])
         if name in ("columnTooltipText", "waveTooltipText"):
             parameters = parameters.replace("string text, color textColor", "ref string text, ref color textColor")
-        if name == "findAdjacentRecordIndexes":
-            parameters = parameters.replace("int fromPreviousIndex", "ref int fromPreviousIndex")
-            parameters = parameters.replace("int fromNextIndex", "ref int fromNextIndex")
         parameters = parameters.replace("DrawChartObjectRegistry *", "DrawChartObjectRegistry ").replace("NULL", "null")
         parameters = re.sub(r"\bdatetime\b", "long", parameters)
         parameters = re.sub(r"\bcolor\b", "int", parameters)
@@ -155,10 +153,8 @@ def extracted_methods(source, names):
         body = re.sub(r"\bcolor\b", "int", body)
         body = re.sub(r"\bENUM_ANCHOR_POINT\b", "int", body)
         body = body.replace("::", ".")
-        if name == "findAdjacentRecordIndexes":
-            body = body.replace("fromPreviousIndex, fromNextIndex", "ref fromPreviousIndex, ref fromNextIndex")
-        body = re.sub(r"findAdjacentRecordIndexes\(([^,]+),([^,]+),([^,]+),([^)]*)\)",
-                      r"findAdjacentRecordIndexes(\1,\2,ref \3,ref \4)", body)
+        if name == "findAdjacentRecordIndex":
+            body = body.replace("previousIndex, nextIndex,", "ref previousIndex, ref nextIndex,")
         body = re.sub(r"\b(CurrencyStrengthPairRankPoint|M5ObservationNavigationResult)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         body = re.sub(r"\b(ElliotTableRowData|ElliotTablePalette)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         result_type = {"color": "int", "datetime": "long"}.get(signature[2], signature[2])
@@ -191,7 +187,7 @@ def record_search_fixture():
     source = READER.with_name("M5ObservationRecordSearch.mqh").read_text(encoding="utf-8-sig")
     return ("public static class M5ObservationRecordSearch {"
             "static int ArraySize<T>(T[] rows){return rows.Length;}"
-            + extracted_methods(source, ("findRecordIndex",)) + "}\n")
+            + extracted_methods(source, ("findRecordIndex", "lowerBound", "search")) + "}\n")
 
 
 def observation_drawer_source():
@@ -260,7 +256,7 @@ def navigation_fixture():
                               "ref fromResult.previousIndex, ref fromResult.nextIndex")
     return ('public class M5ObservationNavigationResult {public int previousIndex,nextIndex;'
             'public bool canPrevious,canNext; public string hint;}\n'
-            'public class M5ObservationNavigation {\n' + OBSERVATION_PERIOD_API +
+            'public class M5ObservationNavigation {\n' + OBSERVATION_PERIOD_API + record_search_fixture() +
             'class M5ObservationBarTarget {' + target_time + '}\n'
             'class ElliotPanelCorrectionFilter {' + extracted_methods(filters, ("matches",)) + '}\n'
             'const int PERIOD_H1=16385;\n'
@@ -286,6 +282,10 @@ def resolve_result_codes(source):
 
 def run_csharp(source, script, payload=None):
     source = resolve_result_codes(source)
+    if "M5_BAR_SECONDS" in source:
+        interval = (ROOT / "Include/Mstng/Common/M5BarInterval.mqh").read_text(encoding="utf-8-sig")
+        seconds = re.search(r"#define M5_BAR_SECONDS (\d+)", interval)[1]
+        source = source.replace("M5_BAR_SECONDS", seconds)
     powershell = shutil.which("powershell.exe")
     if powershell is None:
         raise unittest.SkipTest("C# source adapter requires Windows PowerShell Add-Type")
@@ -716,8 +716,41 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
             self.assertEqual(self.database.execute(queries["indexedRun"], params).fetchone(), row)
         return row[0] if row else None
 
+    def test_schema_inspector_validates_required_columns_and_optional_metrics(self):
+        builder = READER.with_name("M5ObservationSqlBuilder.mqh").read_text(encoding="utf-8-sig")
+        inspector = SCHEMA_INSPECTOR.read_text(encoding="utf-8-sig")
+        columns = [column_names(self.database, table) for table in (RUNS, OBS, FRAMES, METRICS)]
+        source = r"""
+using System;
+public class M5ObservationSqlBuilder {
+    static int StringFind(string value,string part){return value.IndexOf(part,StringComparison.Ordinal);}
+    static int StringSplit(string value,char separator,out string[] result){result=value.Split(separator);return result.Length;}
+""" + extracted_methods(builder, ("hasColumns",)) + "\n}"
+        source += r"""
+public class Inspector {
+    const int INVALID_HANDLE=-1;
+    static int prepared,finalized;
+    static int DatabasePrepare(int handle,string sql){prepared++;return handle;}
+    static bool DatabaseRead(int request){return request==1;}
+    static void DatabaseFinalize(int request){finalized++;}
+    public static string Run(string runs,string observations,string frames,string metrics){
+        if(!validateColumns(runs,observations,frames,metrics,"") || !validateColumns(runs,observations,frames,",",""))
+            throw new Exception("current and legacy schemas should load");
+        if(validateColumns(runs.Replace(",strategy,",","),observations,frames,metrics,"")
+            || validateColumns(runs,observations.Replace(",run_id,",","),frames,metrics,"")
+            || validateColumns(runs,observations,frames.Replace(",time_frame,",","),metrics,"")
+            || validateColumns(runs,observations,frames,",capture_market_time,",""))
+            throw new Exception("missing mandatory column");
+        if(hasIndex(-1,"") || hasIndex(0,"") || !hasIndex(1,"") || prepared!=3 || finalized!=2)
+            throw new Exception("index probe handle lifecycle");
+        return "PASS";
+    }
+""" + extracted_methods(inspector, ("validateColumns", "hasIndex")) + "\n}"
+        args = ",".join(json.dumps(value) for value in columns)
+        self.assertIn("PASS", run_csharp(source, f"[Inspector]::Run({args})"))
+
     def has_run_index(self):
-        source = method(READER.read_text(encoding="utf-8-sig"), "hasRunIndex")
+        source = method(SCHEMA_INSPECTOR.read_text(encoding="utf-8-sig"), "hasRunIndex")
         sql = "".join(re.findall(r'"([^"]+)"', source))
         return self.database.execute(sql).fetchone() is not None
 
@@ -789,7 +822,7 @@ public class NavigationReaderFixture {
         self.assertEqual({r[1] for r in detail}, {2})
 
     def test_summary_index_preserves_rows_including_invalid_frames_and_falls_back(self):
-        source = method(READER.read_text(encoding="utf-8-sig"), "hasSymbolBarIndex")
+        source = method(SCHEMA_INSPECTOR.read_text(encoding="utf-8-sig"), "hasSymbolBarIndex")
         check = "".join(re.findall(r'"([^"]+)"', source))
         index = "idx_zigzag_elliot_observations_mode_symbol_bar"
         columns = "source_mode,symbol_name,anchor_time_frame,anchor_bar_time"
@@ -1462,6 +1495,7 @@ public class DetailFixture {
         cache = READER.with_name("M5ObservationQueryCache.mqh").read_text(encoding="utf-8-sig")
         operations = extracted_methods(cache.replace("fromVersion) const", "fromVersion)"), ("clear", "matches", "build"))
         operations = operations.replace("M5ObservationSqlBuilder.", "owner.")
+        methods = methods.replace("this.database.getHandle()", "42").replace("M5ObservationSchemaInspector.", "")
         methods = methods.replace("ZeroMemory(this.detailContext);", "this.detailContext=new M5ObservationDetailContext();")
         methods = methods.replace("delete this.database;", "").replace(
             "inspectColumns(runColumns, observationColumns, frameColumns, metricsColumns,",
@@ -1491,8 +1525,8 @@ public class QueryCache {
         return valid;
     }
     int indexChecks;
-    bool hasRunIndex(){indexChecks++;return schema==2;}
-    bool hasSymbolBarIndex(){return schema==2;}
+    bool hasRunIndex(int handle){indexChecks++;return handle==42 && schema==2;}
+    bool hasSymbolBarIndex(int handle){return handle==42 && schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
     string buildRecordsSql(string runs,string parent,string frame,string metrics,bool summaries,bool indexed=false){if(summaries && indexed!=(schema==2))throw new Exception("observation index");builds++;return summaries?"summary"+frame:frame;}
     string buildRecordRows(string runs,string parent,string frame,string metrics,bool summaries,bool indexed,int seconds=0){
@@ -1759,7 +1793,13 @@ public class SearchFixture {
   Check(M5ObservationRecordSearch.findRecordIndex(new M5ObservationSummary[0],3600)==-1,"empty range");
   var duplicate=new[]{rows[0],rows[1],rows[1],rows[1],rows[2]};
   Check(M5ObservationRecordSearch.findRecordIndex(duplicate,3900)==1,"first matching record");
+  Check(M5ObservationRecordSearch.findRecordIndex(duplicate,3900,3)==1,"hint must not bypass first duplicate");
+  M5ObservationSummary.reads=0;
+  Check(M5ObservationRecordSearch.findRecordIndex(rows,303600,1000)==1000 && M5ObservationSummary.reads<=2,"selected index needs no binary search");
+  Check(M5ObservationRecordSearch.lowerBound(rows,3601)==1 && M5ObservationRecordSearch.lowerBound(rows,603600)==2000,"insertion point for gap and end");
   var shifted=new[]{rows[999],rows[1999]};
+  Check(M5ObservationRecordSearch.findRecordIndex(shifted,603300,1999)==1,"out of range hint after refresh");
+  Check(M5ObservationRecordSearch.findRecordIndex(shifted,603300,0)==1,"shifted in-range hint");
   Check(M5ObservationRecordSearch.findRecordIndex(shifted,603300)==1,"changed range resolves new index by timestamp");
   return "PASS";
  }
@@ -1806,11 +1846,11 @@ public class NavigationFixture {
         Record(Bar+900,3),Record(Bar+1200,4),Record(Bar+1500,0),Record(Bar+1800,6)
         };
         int previousIndex=99,nextIndex=99;
-        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        M5ObservationNavigation.findAdjacent(records,Bar+900,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
         Check(previousIndex==3 && nextIndex==5,"one search finds the saved neighbor");
-        findAdjacentRecordIndexes(records,0,ref previousIndex,ref nextIndex);
+        M5ObservationNavigation.findAdjacent(records,0,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
         Check(previousIndex==-1 && nextIndex==-1,"invalid time clears both previous outputs");
-        findAdjacentRecordIndexes(records,Bar,ref previousIndex,ref nextIndex);
+        M5ObservationNavigation.findAdjacent(records,Bar,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
         Check(previousIndex==-1 && nextIndex==3,"one search handles first record and missing neighbors");
         Check(findAdjacentRecordIndex(records,Bar+900,-1)==3,"previous uses nearest loaded saved time in the sorted list");
         Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"next uses nearest loaded saved time");
@@ -1819,13 +1859,13 @@ public class NavigationFixture {
         records[3].correctionState="APPLIED";records[3].correctionTimeFrame=16385;
         records[5].correctionState="ANALYSIS_FAILED";records[5].correctionTimeFrame=16385;
         panel.filter=-1;
-        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        M5ObservationNavigation.findAdjacent(records,Bar+900,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
         Check(previousIndex==3 && nextIndex==7,"only applied observations");
         panel.filter=16385;
-        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        M5ObservationNavigation.findAdjacent(records,Bar+900,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
         Check(previousIndex==3 && nextIndex==7,"specific correction timeframe");
         panel.filter=16408;
-        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        M5ObservationNavigation.findAdjacent(records,Bar+900,ChartPeriod(chartId),ref previousIndex,ref nextIndex,panel.getSavedCorrectionFilter());
         Check(previousIndex==-1 && nextIndex==-1,"no match does not fall back to unfiltered observations");
         panel.filter=0;
         Check(findAdjacentRecordIndex(records,Bar,1)==3,"only missing records skipped");
@@ -1877,7 +1917,7 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(observation_drawer_source(), (
-            "navigationTarget", "findAdjacentRecordIndex", "findAdjacentRecordIndexes",
+            "navigationTarget", "findAdjacentRecordIndex",
         ))
         adapted += record_search_fixture() + methods.replace("NULL", "null") + navigation_action_fixture() + navigation_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")

@@ -100,10 +100,10 @@ public:
     /**
      * 状態欄を維持し、保存パネルの内容・ナビゲーションと描画待ちだけを反映する。
      */
-    bool syncSelectedPanel(const M5ObservationSummary &fromRecords[], const int fromDigits) {
+    bool syncSelectedPanel(const M5ObservationSummary &fromRecords[]) {
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.drawnSelection);
 
-        return this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits, false);
+        return this.presenter.syncSavedPanel(fromRecords, selectedIndex, false);
     }
 
     /**
@@ -159,12 +159,12 @@ public:
      *
      * @param fromRecords 表示する時刻順の観測。idが0の行は未収録。
      * @param fromStatus DB読取状態と対象Runの説明。
-     * @param fromDigits チャート銘柄の価格桁数。
      * @param fromTiming 任意の描画計測。同じ保存観測更新のdrawMs内訳へ集計する。
+     * @param fromSelectedIndex クリック・前後移動で選択した添字。通常の再描画は-1。
      * @return 表示範囲内のオブジェクト作成に成功した場合true。
      */
     bool draw(const M5ObservationSummary &fromRecords[], const string fromStatus,
-            const int fromDigits, M5ObservationDrawTiming *fromTiming = NULL) {
+            M5ObservationDrawTiming *fromTiming = NULL, const int fromSelectedIndex = -1) {
         if (this.prefix == "") {
             return false;
         }
@@ -178,7 +178,7 @@ public:
 
         ulong phaseStarted = GetMicrosecondCount();
         this.selectedTime = this.presenter.getSelectedObservationTime();
-        int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
+        int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime, fromSelectedIndex);
         M5ObservationDrawTiming::record(fromTiming, observationDrawPrepare, phaseStarted);
 
         this.drawingSucceeded = this.statusRenderer.draw(fromStatus, fromTiming);
@@ -187,7 +187,7 @@ public:
         }
 
         phaseStarted = GetMicrosecondCount();
-        this.overlayChanged = this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits,
+        this.overlayChanged = this.presenter.syncSavedPanel(fromRecords, selectedIndex,
             this.statusRenderer.hasCreatedObjects());
         M5ObservationDrawTiming::record(fromTiming, observationDrawPanel, phaseStarted);
 
