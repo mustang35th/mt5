@@ -33,7 +33,7 @@ def event_timing_fixture():
     source = source.replace("DrawWorkload::", "DrawWorkload.")
     common = ROOT / "Include/Mstng/Common"
     counters = (common / "DrawWorkloadCounters.mqh").read_text(encoding="utf-8-sig")
-    names = re.findall(r"^    (marker(?:Resume|Apply|Project)\w+),", counters, re.M)
+    names = re.findall(r"^    ((?:marker(?:Resume|Apply|Project)|pointCopy|alertRetry)\w+),", counters, re.M)
     constants = ",".join(f"{name}={index}" for index, name in enumerate(names))
     workload = (common / "DrawWorkload.mqh").read_text(encoding="utf-8-sig")
     source += "public class DrawWorkload : Api {public const int " + constants + ";"
@@ -43,7 +43,8 @@ def event_timing_fixture():
  static bool active=true;
  static ulong markerApplyStarted;
  public static int markerPasses;
-""" + extracted_methods(workload, ("recordMarkerResume", "recordMarkerCompletion", "finishMarkerApply",
+""" + extracted_methods(workload, ("startPointCopy", "recordPointCopy", "recordAlertRetry",
+                                   "recordMarkerResume", "recordMarkerCompletion", "finishMarkerApply",
                                    "setMarkerTimer", "reset")).replace("ZeroMemory(totals);", "totals=new Totals();") + "}"
     source = re.sub(r"ulong (\w+)\[detailPartCount\];", r"ulong[] \1=new ulong[detailPartCount];", source)
     source = source.replace('ZigZagElliotGapSnapshot peak;', 'ZigZagElliotGapSnapshot peak=new ZigZagElliotGapSnapshot();')
@@ -130,7 +131,15 @@ public class Fixture : DrawWorkload {
     "only successful final passes contribute, independent of projection wait");
   recordMarkerCompletion(100);clock--;finishMarkerApply(true);
   Check(values[markerApplyCalls]==2,"clock rollback ignored");
+  ulong launched=startPointCopy();clock+=35;recordPointCopy(launched,8);
+  recordPointCopy(clock+1,4);
+  Check(values[pointCopyCalls]==1 && values[pointCopyCount]==8 && values[pointCopyUs]==35,"point copies");
+  recordAlertRetry(clock-80,false);recordAlertRetry(clock-30,true);recordAlertRetry(clock+1,false);
+  Check(values[alertRetryCalls]==2 && values[alertRetryFailed]==1 && values[alertRetryUs]==110
+    && values[alertRetryMaxUs]==80,"retry costs");
   recordMarkerCompletion(100);reset(false);finishMarkerApply(true);
+  recordPointCopy(launched,8);recordAlertRetry(launched,false);
+  Check(startPointCopy()==0 && totals.checkDetails[pointCopyCalls]==0 && totals.checkDetails[alertRetryCalls]==0,"disabled");
   recordMarkerCompletion(150);recordMarkerResume(100000,500,500);finishMarkerApply(true);
   Check(totals.checkDetails[markerApplyCalls]==0 && totals.checkDetails[markerResumeCalls]==0,"disabled diagnostics");
   return "PASS";

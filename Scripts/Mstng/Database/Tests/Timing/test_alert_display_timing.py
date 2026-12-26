@@ -33,6 +33,9 @@ public class Groups {
         program += 'static bool isFindPurpose(int fromPurpose){'+method(group,'isFindPurpose')+'}'
         program += 'static void recordFind(int fromOwner,string fromName,ulong fromElapsed,int fromPurpose){'+record+'}'
         program += 'static string logName(int fromGroup){'+method(group,'logName')+'}'+r'''
+ const int findMaxUs=0,auditFindMaxUs=1;
+ class Totals {public ulong[] checkDetails=new ulong[2];}
+ static Totals totals=new Totals();
  static bool active=true;
  static ulong[] times=new ulong[''' + str(len(keys)) + r'''];
  static void recordOperation(int group,ulong elapsed){times[group]+=elapsed;}
@@ -41,6 +44,7 @@ public class Groups {
   recordFind(syncMarkers,"Saved-1",20,workloadRepairFind);
   recordFind(syncOther,"WaveObject-1",4,workloadMarkerFind);
   active=false;recordFind(syncMarkers,"Saved-1",10,workloadAuditFind);
+  if(totals.checkDetails[findMaxUs]!=20 || totals.checkDetails[auditFindMaxUs]!=10)throw new Exception("single call peaks");
   if(times[workloadAllFind]!=34 || times[workloadAuditFind]!=10 || times[workloadRepairFind]!=20
     || times[workloadAuditZigZag]!=10 || times[workloadAuditMarker]!=0 || times[workloadAuditOther]!=0
     || times[workloadZigZagFind]!=10 || times[workloadMarkerFind]!=20 || times[workloadWaveFind]!=4)

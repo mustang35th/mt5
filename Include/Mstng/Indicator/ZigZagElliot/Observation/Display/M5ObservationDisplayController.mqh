@@ -187,6 +187,20 @@ public:
     }
 
     /**
+     * 保持できる選択のままパネルを操作した場合は、補正と前後移動の可否だけを同期する。
+     * 閉じた場合は背後のホバーを再判定し、現在表示へ戻した場合は選択色を解除する。
+     */
+    void redrawAfterPanelAction() {
+        this.viewKept = false;
+        if (this.drawer != NULL && this.panel != NULL && this.panel.isVisible()
+                && !Util::isStrategyTester() && this.trySyncSelectedPanel(false)) {
+            return;
+        }
+
+        this.redraw();
+    }
+
+    /**
      * 取得済みの保存値だけを再描画する。
      * @param fromResume 通常更新の合間に座標変換だけを続ける場合は補正詳細を再取得しない。
      */

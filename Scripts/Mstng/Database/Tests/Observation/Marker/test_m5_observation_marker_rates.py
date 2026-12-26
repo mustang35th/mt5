@@ -78,7 +78,7 @@ def position_cache_fixture(markers=False):
     methods = methods.replace("DrawWorkload.isActive()", "diagnostics")
     methods = methods.replace("DrawChartViewCache.beginPriceRetry(fromChartId)", "beginPriceRetry()")
     methods = methods.replace("this.readPrices(fromChartId, minimum, maximum)", "this.readPrices(fromChartId, ref minimum, ref maximum)")
-    methods = re.sub(r'DrawWorkload\.(recordViewError|recordCheck)\((view\w+)', r'\1("\2"', methods)
+    methods = re.sub(r'DrawWorkload\.(recordViewError|recordCheck)\((view\w+|markerViewResumed)', r'\1("\2"', methods)
     for name in ("minimumPrice", "maximumPrice"):
         methods += "public double " + name + "(){" + re.search(r"double " + name + r"\(\) \{([^}]+)\}", source)[1] + "}"
     methods += "public long firstBar(){" + method(source, "firstBar") + "}"
@@ -100,6 +100,7 @@ def position_cache_fixture(markers=False):
   public int viewHits,readWidth,readHeight,skips;
   public bool direct,refreshed;
   MarkerProjection[] points=new MarkerProjection[0];string viewKey="",pendingLabelKey="";long firstVisibleBar;double priceMinimum,priceMaximum;
+  public string pendingMarkerKey="";
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;
   public long[] settings={400,390,2,1,0,0};public double[] prices={10,1,2};
@@ -112,7 +113,8 @@ def position_cache_fixture(markers=False):
   void ResetLastError(){lastError=0;}
   int GetLastError(){return lastError;}
   void recordViewError(string field,int error){lastCode=error;recordCheck(field);}
-  void recordCheck(string field){lastField=field;issues++;}
+  public int resumed;
+  void recordCheck(string field){lastField=field;issues++;if(field=="markerViewResumed")resumed++;}
   bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
   bool read(int field){
    viewReads++;

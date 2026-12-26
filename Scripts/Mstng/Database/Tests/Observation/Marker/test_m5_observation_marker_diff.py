@@ -546,6 +546,49 @@ public class Fixture : MqlApi {
   Check(!Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"new H1 representative reuses same hourly low");
   return "PASS positions";
  }
+ public string RunViewRecovery(){
+  Objects.Clear();Width=1400;Height=900;
+  var rows=Enumerable.Range(0,391).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  latest=rows.Last().barTime;
+  Action<bool,int,int> verify=(missing,expected,resumed)=>{
+   ResetCounts();markerPositionCache.failRead=missing;
+   Check(draw(rows,"ready",5),"view recovery draw");
+   int projections=Events.Count(e=>e.StartsWith("position:"));
+   Check(projections==expected && markerPositionCache.resumed==resumed,
+     "expected "+expected+" projections and "+resumed+" recoveries, got "+projections+" and "+markerPositionCache.resumed);
+  };
+  verify(false,391,0);
+  offset=5;verify(true,391,0);
+  Check(markerXs[0]==47 && !canKeepMarkers(),"unknown view uses only direct projections");
+  offset=0;verify(false,3,1);
+  Check(markerXs[0]==42 && markerCount==391,"restore the last valid positions");
+  verify(false,0,1);
+  verify(true,391,1);latestLow=0.75;verify(false,4,2);
+  Check(markerYs[390]==72 && Events.Count(e=>e=="position:"+latest)==2,"changed low after three probes is projected again");
+  verify(true,391,2);verify(true,391,2);verify(false,391,2);
+  verify(true,391,2);offset=4;verify(false,394,2);
+  Check(markerXs[0]==46,"even a uniform shift invalidates a missing view");
+  verify(true,391,2);failedPoint=rows[195].barTime;verify(false,393,2);
+  Check(markerCount==390,"failed middle probe cannot retain an old hit");
+  failedPoint=0;verify(false,1,2);
+  verify(true,391,2);Width++;verify(false,391,2);
+  verify(true,391,2);seriesCount++;verify(false,391,2);
+  verify(true,391,2);rows[20].barTime++;verify(false,390,2);
+  Check(markerCount==390,"changed time outside probes cannot retain its old point");
+  rows[20].barTime--;verify(false,1,2);
+  verify(true,391,2);rows=rows.Skip(1).ToArray();verify(false,390,2);
+  period=PERIOD_H1;latest=18000;
+  rows=Enumerable.Range(0,60).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  invalidateHourRepresentatives();verify(false,5,2);verify(true,5,2);verify(false,3,3);
+  Check(markerCount==5 && Events.Where(e=>e.StartsWith("position:")).SequenceEqual(
+    new[]{"position:3600","position:10800","position:18000"}),"sparse hourly representatives choose the three probes");
+  MarkerProjectionSchedule.setTimer(true);coordinateDelay=11000;verify(true,2,3);
+  Check(hasMarkerSlice() && markerCount==0,"no hits published while view is missing");
+  MarkerProjectionSchedule.setTimer(true);coordinateDelay=0;verify(false,5,3);
+  Check(!hasPendingProjection() && markerCount==5,"a cancelled slice discards the pending view");
+  MarkerProjectionSchedule.setTimer(false);
+  return "PASS view recovery";
+ }
  public string RunSlices(){
   Width=1400;Height=900;Objects.Clear();ResetCounts();
   var rows=Enumerable.Range(0,5).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
@@ -739,7 +782,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture().replace("markerPositionCache.owner=this;", "markerPositionCache.owner=this;projection.owner=this;")+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture(with_layout=True)+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices(); (New-Object Fixture).RunViewRecovery()")
+        self.assertIn("PASS view recovery", result)
         self.assertIn("PASS slices", result)
         self.assertIn("PASS idle refresh", result)
         self.assertIn("PASS bulk", result)

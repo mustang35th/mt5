@@ -772,7 +772,7 @@ private:
 
             if (DrawAuditBudget::find(this.chartId, this.names[index], fromDistributed) >= 0) {
                 this.properties[index].lastExistenceCheckTick = now;
-                if (fromPrioritized && !this.properties[index].priorityCheck) {
+                if (fromPrioritized) {
                     this.properties[index].historyChecks = this.audit.nextHistoryChecks(this.properties[index].historyChecks);
                 }
             } else {

@@ -115,8 +115,11 @@ public class Timings {
 
         provider = source("CurrencyStrengthRankGapDirectionProvider")
         self.assertIn("const bool fromUseRecentHistoryFirst = false", provider)
+        states = re.search(r"enum CurrencyStrengthGapHistoryState\s*\{([^}]+)\}", provider)[1]
+        state_values = ",".join(f"{name.strip()}={index}" for index, name in enumerate(states.split(",")))
+        provider = provider.replace("CurrencyStrengthGapHistoryState", "int")
         provider = provider.replace("void load(", "void loadSingle(", 1).replace(") const {", ") {")
-        load = extracted_methods(provider, ("loadSingle", "load", "refreshHistory", "hasHistoryChange"))
+        load = extracted_methods(provider, ("loadSingle", "load", "refreshHistory", "inspectHistory"))
         load = load.replace("this.load(fromExecutionInfo, fromLongMediumResult)", "this.loadSingle(fromExecutionInfo, ref fromLongMediumResult)")
         load = load.replace("CurrencyStrengthRankGapDirectionInfo from", "ref CurrencyStrengthRankGapDirectionInfo from")
         load = load.replace("bool fromChanged", "ref bool fromChanged").replace("targetTime, historyChanged", "targetTime, ref historyChanged")
@@ -135,6 +138,7 @@ public class Timings {
             program += struct_fixture(fields + "void reset()" + reset.split("}", 1)[0] + "}\n};", name, "reset")
         program += r"""
 public class Gap {
+ const int """ + state_values + r""";
  static int ArraySize<T>(T[] values){return values.Length;}
  static class CurrencyStrengthDatabaseFileResolver {
   public static int getYear(long time){return new DateTime(1970,1,1).AddSeconds(time).Year;}
@@ -142,8 +146,12 @@ public class Gap {
  static class CurrencyStrengthRankDeltaEvaluator {""" + delta + r"""}
  static class CurrencyStrengthRankGapDirectionEvaluator {""" + direction + r"""}
  const int workloadStrengthGap=1;
+ const string strengthGapExtendedFlat="F",strengthGapExtendedYear="Y",
+  strengthGapStoppedMissing="M",strengthGapStoppedBreak="B";
  static class DrawWorkload {
   public static int calls;
+  public static string reasons;
+  public static void recordCheck(string reason){reasons+=reason;}
   public static ulong startStrengthPart(){return 23;}
   public static void recordStrengthPart(int group,ulong started){
    if(group!=workloadStrengthGap || started!=23)throw new Exception("gap timing");
@@ -178,53 +186,82 @@ public class Gap {
   int count=(int)((last-first)/300+1);
   if(scenario=="empty")count=0;
   if(scenario=="one")count=1;
+  bool broken=scenario=="break" || (scenario=="refill" && range=="S");
+  if(broken || scenario=="missing" || scenario=="boundary")count--;
   points=new CurrencyStrengthPairRankPoint[count];
   for(int i=0;i<count;i++){
    int age=count-i;
+   if((broken && age>=3) || scenario=="missing" || (scenario=="boundary" && age>=288))age++;
    points[i]=new CurrencyStrengthPairRankPoint{runId=1,m5BarTime=targetM5BarTime-age*300,
     baseLongMediumTermAverageRank=1,quoteLongMediumTermAverageRank=age==1?3:2,
     baseMediumShortTermAverageRank=1,quoteMediumShortTermAverageRank=age>288?2:age==1 && scenario!="flat"?3:4};
+   if(broken && age<=2)points[i].quoteMediumShortTermAverageRank=3;
+   if((scenario=="mixed" || scenario=="boundary") && age<=288)points[i].quoteMediumShortTermAverageRank=4;
   }
   if(scenario=="invalid")points[count-1].baseMediumShortTermAverageRank=9;
-  if(scenario=="missing")points[count-1].m5BarTime-=300;
+  if(scenario=="mixed")points[count-1].baseLongMediumTermAverageRank=0;
   return true;
  }
  """ + load + r"""
- void Read(string expected,bool ok=true){
+ void Read(string expected,bool ok=true,string reasons=""){
   history=pairRankInfo=this;
   lm=new CurrencyStrengthRankGapDirectionInfo();ms=new CurrencyStrengthRankGapDirectionInfo();
-  queries="";DrawWorkload.calls=0;
+  queries="";DrawWorkload.calls=0;DrawWorkload.reasons="";
   load(this,ref lm,ref ms);
   if(queries!=expected || DrawWorkload.calls!=(expected==""?0:1) || querySucceeded!=ok)
    throw new Exception("refresh "+scenario+" expected "+expected+" got "+queries);
+  if(DrawWorkload.reasons!=reasons)throw new Exception("reasons "+scenario+" expected "+reasons+" got "+DrawWorkload.reasons);
   if(!ok && (!lm.enabled || !lm.waiting || !lm.currentAvailable || !ms.waiting))throw new Exception("failure");
+ }
+ void CompareFull(){
+  var full=new Gap{scenario=scenario,currentGap=currentGap,mediumGap=mediumGap,targetM5BarTime=targetM5BarTime,
+    useRecentHistoryFirst=false};
+  full.Read("F");
+  foreach(var field in typeof(CurrencyStrengthRankGapDirectionInfo).GetFields()){
+   if(!Equals(field.GetValue(lm),field.GetValue(full.lm)) || !Equals(field.GetValue(ms),field.GetValue(full.ms)))
+    throw new Exception("different full history result "+scenario+" "+field.Name);
+  }
  }
  public string Run(){
   new Gap{useRecentHistoryFirst=false}.Read("F");
   const long January=1768003200;
-  new Gap{targetM5BarTime=January}.Read("F");
+  new Gap{targetM5BarTime=January}.Read("F",true,"Y");
+  new Gap{targetM5BarTime=January,failure="F"}.Read("F",false,"Y");
   new Gap{targetM5BarTime=January,splitByYear=false}.Read("S");
   Read("S");Read("");
   if(historyRevision!=1 || lm.direction!=1 || ms.direction!=-1 || ms.directionChangedAt!=Target-300)
    throw new Exception("short history or cached directions");
   currentGap=1;Read("");if(lm.direction!=-1 || lm.directionChangedAt!=Target)throw new Exception("current revision");
-  tick+=15000;scenario="flat";Read("SF");
+  tick+=15000;scenario="flat";Read("SF",true,"F");
   if(historyRevision!=2 || ms.previousGap!=3 || ms.direction!= -1)throw new Exception("corrected tail");
-  var flat=new Gap{scenario="flat",mediumGap=3};flat.Read("SF");
+  var flat=new Gap{scenario="flat",mediumGap=3};flat.Read("SF",true,"F");
   var normal=new Gap{scenario="flat",mediumGap=3,useRecentHistoryFirst=false};normal.Read("F");
   if(flat.ms.direction!=1 || flat.ms.direction!=normal.ms.direction || flat.ms.directionChangedAt!=Target-86400
     || flat.ms.directionChangedAt!=normal.ms.directionChangedAt || flat.ms.previousGap!=normal.ms.previousGap)
    throw new Exception("full history parity");
-  var invalid=new Gap{scenario="invalid"};invalid.Read("SF");
+  var invalid=new Gap{scenario="invalid"};invalid.Read("S",true,"M");
   if(invalid.lm.waiting || !invalid.ms.waiting)throw new Exception("independent periods");
+  invalid.CompareFull();
+  var mixed=new Gap{scenario="mixed",mediumGap=3};mixed.Read("SF",true,"F");mixed.CompareFull();
+  if(!mixed.lm.waiting || mixed.ms.direction!=1)throw new Exception("independent expansion");
+  var broken=new Gap{scenario="break"};broken.Read("S",true,"B");broken.CompareFull();
+  if(broken.lm.direction!=1 || broken.ms.waiting || broken.ms.direction!=0)throw new Exception("broken history");
+  broken.tick+=15000;broken.modified=false;broken.Read("S");
+  broken.tick+=15000;broken.modified=true;broken.scenario="refill";broken.Read("SF");broken.CompareFull();
+  if(broken.ms.direction!=-1)throw new Exception("backfilled history after tail correction");
+  var boundary=new Gap{scenario="boundary",mediumGap=3};boundary.Read("S",true,"B");boundary.CompareFull();
   foreach(string missing in new[]{"missing","empty"}){
-   var missingCase=new Gap{scenario=missing};missingCase.Read("SF");
+   var missingCase=new Gap{scenario=missing};missingCase.Read("S",true,"M");
    if(!missingCase.lm.waiting || !missingCase.ms.waiting)throw new Exception("missing previous M5");
+   missingCase.CompareFull();
+   missingCase.scenario="";missingCase.Read("");missingCase.tick+=15000;missingCase.Read("S");
+   missingCase.CompareFull();
   }
-  var one=new Gap{scenario="one"};one.Read("SF");
+  var one=new Gap{scenario="one"};one.Read("S",true,"B");
   if(one.lm.waiting || !one.lm.hasPrevious || one.lm.direction!=0)throw new Exception("unknown direction");
+  one.CompareFull();
   var retry=new Gap();retry.Read("S");retry.tick+=15000;retry.failure="F";retry.scenario="flat";
-  retry.Read("SF",false);retry.Read("",false);retry.tick+=15000;retry.failure="";retry.modified=false;retry.Read("F");
+  retry.Read("SF",false,"F");retry.Read("",false);retry.tick+=15000;retry.failure="";retry.modified=false;retry.Read("F");
   if(retry.ms.previousGap!=3)throw new Exception("stale result after failed expansion");
   var failed=new Gap{failure="S"};failed.Read("S",false);failed.Read("",false);
   failed.tick+=15000;failed.failure="";failed.Read("S");

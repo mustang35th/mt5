@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
 
 
@@ -100,6 +100,69 @@ public class Checks : Api {
 
 
 class SqliteCoreTests(unittest.TestCase):
+    def test_point_insert_rebinds_all_values_and_recovers_after_failures(self):
+        db = ROOT / "Include/Mstng/Database"
+        dao = (db / "Dao/Alert/ZigZagElliotAlertPointDao.mqh").read_text(encoding="utf-8-sig")
+        mapper = (db / "Mapper/Alert/ZigZagElliotAlertPointMapper.mqh").read_text(encoding="utf-8-sig")
+        bind = method(mapper, "bindEntity")
+        fields = re.findall(r"index\+\+, fromEntity\.(\w+)\)", bind)
+        self.assertEqual(len(set(fields)), 33)
+        # 各列を行固有の整数で代用し、同じリクエストへの全列再設定を検証する。
+        values = "".join(f"public int {field}{{get{{return seed+{i};}}}}" for i, field in enumerate(fields))
+        insert = method(dao, "insert").replace("::", ".").replace("__FUNCTION__", '"insert"')
+        insert = insert.replace("getLastInsertId(fromEntity.id)", "getLastInsertId(ref fromEntity.id)")
+        last = method(dao, "getLastInsertId").replace("::", ".").replace("__FUNCTION__", '"id"')
+        last = last.replace(", fromInsertId,", ", ref fromInsertId,")
+        core = production_classes().replace("int getHandle()", "public int getHandle()")
+        api = API.replace("resets++;return true;", "resets++;return !failReset;")
+        api = api.replace("protected static bool failColumn", "protected static bool failReset,failColumn")
+        code = api + core + r"""
+public class Point {public long id;public int seed;""" + values + r"""}
+public class ZigZagElliotAlertPointMapper : Api {
+ public static int seed,binds,failAt=-1;
+ static bool DatabaseBind(int handle,int index,int value){
+  if(value!=seed+index || index!=binds++)throw new Exception("stale or skipped field");
+  return index!=failAt;
+ }
+ public static bool bindEntity(int fromRequestHandle,Point fromEntity){""" + bind + r"""}
+}
+public class Points : Api {
+ int databaseHandle=1;
+ Logger logger=new Logger();
+ SqliteReusableRequest insertRequest=new SqliteReusableRequest(),idRequest=new SqliteReusableRequest();
+ int builds;
+ bool isDatabaseReady(string name){return true;}
+ string buildInsertSql(){builds++;return "INSERT";}
+ bool insert(Point fromEntity){""" + insert + r"""}
+ bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
+ static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
+ bool save(int n){
+  var p=new Point();p.id=-1;p.seed=ZigZagElliotAlertPointMapper.seed=n*100;
+  ZigZagElliotAlertPointMapper.binds=0;rowId=n;
+  bool ok=insert(p);
+  if(ok)Check(p.id==n && ZigZagElliotAlertPointMapper.binds==33,"binding or id");
+  return ok;
+ }
+ public static string Run(){
+  var original=new Points();var corrected=new Points();
+  for(int i=1;i<=100;i++)Check(original.save(i),"normal row");
+  Check(prepares==2 && original.builds==1 && resets==200,"two statements per DAO");
+  Check(corrected.save(101) && prepares==4 && corrected.builds==1,"separate corrected table");
+  ZigZagElliotAlertPointMapper.failAt=28;
+  Check(!original.save(102) && closes==1,"partial bind released");
+  ZigZagElliotAlertPointMapper.failAt=-1;
+  Check(original.save(103) && prepares==5,"new insert");
+  readError=17;Check(!original.save(104) && closes==2,"write error released");
+  readError=0;failColumn=true;Check(!original.save(105) && closes==3,"id error released");
+  failColumn=false;Check(original.save(106) && prepares==7,"new id request");
+  failReset=true;Check(original.save(107) && closes==5,"reset failure retains successful row");
+  failReset=false;Check(original.save(108) && prepares==9,"reprepare after reset failure");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "[Points]::Run()"))
+
     def test_execute_connection_id_and_transaction_failures(self):
         output = run_csharp(API + production_classes(), '[Checks]::Run(); "PASS"')
         self.assertIn("PASS", output)

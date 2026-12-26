@@ -39,6 +39,7 @@ public:
         this.view.invalidateView();
         this.viewKey = "";
         this.pendingLabelKey = "";
+        this.pendingMarkerKey = "";
         this.scroll.clear();
         ArrayFree(this.points);
     }
@@ -49,6 +50,7 @@ public:
      */
     void prepare(const long fromChartId, const int fromWidth, const int fromHeight,
             const int fromCount, const bool fromSeriesReused) {
+        this.pendingMarkerKey = "";
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
         // 波動ラベルの取得失敗中は点を読み書きせず、同じ系列の直前1回分だけ照合用に残す。
         if (key == "" && this.viewKey != "" && fromSeriesReused && fromCount == ArraySize(this.points)) {
@@ -71,17 +73,51 @@ public:
     }
 
     /**
-     * 観測添字が同じなら座標配列を維持する。横移動・新規足・定期再取得では従来の3点照合を行う。
+     * 観測添字が同じなら座標配列を維持する。表示条件の取得失敗後は次の1回だけ復元を試す。
+     * @param fromFirst 復元時に照合する先頭の観測添字。
+     * @param fromMiddle 復元時に照合する中央の観測添字。
+     * @param fromLast 復元時に照合する末尾の観測添字。
      */
     void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
-            const int fromCount, const ENUM_MARKER_POSITION_MODE fromMode) {
+            const int fromCount, const ENUM_MARKER_POSITION_MODE fromMode,
+            const int fromFirst = -1, const int fromMiddle = -1, const int fromLast = -1) {
         this.pendingLabelKey = "";
         string oldKey = this.viewKey;
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
 
         this.refreshed = fromMode == markerPositionRefreshed || fromMode == markerPositionAlignedRefresh;
+        bool sameRecords = fromMode == markerPositionDirect && fromCount == ArraySize(this.points);
+        if (key == "") {
+            // 取得できない間は直接変換し、直前の有効な座標を読み書きしない。
+            if (sameRecords && oldKey != "" && fromCount >= 3) {
+                this.pendingMarkerKey = oldKey;
+                this.viewKey = "";
+                this.direct = false;
+            } else {
+                this.clear();
+            }
+            this.lookupResult = markerMissView;
+
+            return;
+        }
+
+        if (this.pendingMarkerKey != "") {
+            bool resume = sameRecords && key == this.pendingMarkerKey
+                && this.matchesUnshiftedPoints(fromChartId, fromFirst, fromMiddle, fromLast);
+            this.pendingMarkerKey = "";
+            if (resume) {
+                // 安値が変わった点はgetMarkerで個別に再変換する。
+                this.viewKey = key;
+                this.direct = true;
+                this.lookupResult = markerHitDirect;
+                DrawWorkload::recordCheck(markerViewResumed);
+
+                return;
+            }
+        }
+
         this.direct = (fromMode == markerPositionDirect || fromMode == markerPositionAlignedRefresh)
-            && key != "" && key == oldKey && ArraySize(this.points) == fromCount;
+            && key == oldKey && ArraySize(this.points) == fromCount;
         if (this.direct) {
             this.prepareDirectMarkers(fromChartId, key, fromCount);
 
@@ -94,9 +130,7 @@ public:
         this.scroll.validate(fromChartId, shape, this.viewKey != "",
             this.refreshed || this.viewKey != oldKey, fromMode == markerPositionAdvanced);
         this.lookupResult = markerHitOverlap;
-        if (key == "") {
-            this.lookupResult = markerMissView;
-        } else if (this.viewKey == "") {
+        if (this.viewKey == "") {
             this.lookupResult = markerMissStorage;
         } else if (this.refreshed) {
             this.lookupResult = markerHitRefresh;
@@ -156,6 +190,8 @@ public:
      * 分割している間に表示条件が変わった場合や、取得不能から復旧した場合は先頭から配置する。
      */
     bool matchesPartialView(const long fromChartId, const int fromWidth, const int fromHeight) {
+        // 分割した直接変換は途中結果の検証を優先し、失敗前の座標へ戻さない。
+        this.pendingMarkerKey = "";
         string current = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
 
         return this.viewKey == current && (current != "" || this.missingMarkerView());
@@ -215,10 +251,10 @@ public:
     }
 
     /**
-     * 表示条件の照合後も有効な基準点の時刻を返す。未取得・無効化済みは0。
+     * 観測添字の照合用に、復元候補を含む基準点の時刻を返す。未取得・無効化済みは0。
      */
     datetime getBarTime(const int fromIndex) const {
-        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
+        if ((this.viewKey == "" && this.pendingMarkerKey == "") || fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
             return 0;
         }
 
@@ -259,6 +295,9 @@ public:
 private:
     /** 表示条件が一時的に取得できなかった波動ラベルの直前のキー。保存マーカーでは使用しない。 */
     string pendingLabelKey;
+
+    /** 表示条件の取得に1回失敗した保存マーカーの復元候補キー。 */
+    string pendingMarkerKey;
 
     /** 今回の座標照合経路。時刻・安値の不一致などは各点で上書きする。 */
     MarkerPositionResult lookupResult;

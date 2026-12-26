@@ -1,5 +1,14 @@
 # ZigZagElliot
 
+## v3.68の順位差照会・描画確認・波動分析・保存処理
+
+- `TIMING` の `Work` に存在確認の単発最大時間（`findMaxUs`、定期確認のみは `auditFindMaxUs`）、点列複製の回数・点数・時間（`pointCopyCalls`、`pointCopyCount`、`pointCopyUs`）、再保存の試行数・合計時間・最大時間・失敗数（`alertRetryCalls`、`alertRetryUs`、`alertRetryMaxUs`、`alertRetryFailed`）を追加しました。`Us` はマイクロ秒です。各項目は既存処理時間の内数です。
+- 順位差の初回照会で直前M5が欠損・無効（`strengthGapStoppedMissing`）、またはそれ以前に履歴が途切れた場合（`strengthGapStoppedBreak`）は、そこで判定を止められるため過去への追加照会を省きます。どちらかの期間が取得下限まで連続して横ばいの場合（`strengthGapExtendedFlat`）と年別DBの年またぎ（`strengthGapExtendedYear`）は30日分を調べます。
+- 削除通知を利用できるとき、直近の保存マーカーと日本時間軸の確認間隔を成功回数に応じて延ばします。高負荷後はマーカーの確認件数も制限します。通知された削除の復旧は優先します。
+- 表示条件を一時的に取得できなかった保存マーカーは、復帰時に同一表示・同一系列と基準3点を照合し、再利用できた回数を `markerViewResumed` に記録します。選択を維持するパネル操作でも、再配置が不要なら補正と前後の移動先だけを同期します。
+- ZigZag生成後と補正結果の引き渡しでポイント列の所有権を移し、補正作業用の独立コピーは残します。アラートのポイント保存は通常・補正それぞれのDAOでINSERTと採番用のSQLを再利用し、全33列を毎回設定します。
+- [検証記録](ZigZagElliotVerification.md)に初回照会の比較と模擬テストの条件を記載しました。
+
 ## v3.67の足切替・アラート再保存・順位差履歴の改善
 
 - 通常版の表示と新規アラートRunの `program_version` を同じ定義から取得します。既存のRun・DB構造・売買条件は変更しません。H1の通貨強弱と日本時間軸の確認間隔は[現行仕様](ZigZagElliotCurrent.md)に反映しました。

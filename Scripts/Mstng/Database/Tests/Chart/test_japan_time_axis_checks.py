@@ -102,6 +102,7 @@ public class Axis:ChartViewApi {
  Market marketContext=new Market();
  bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false,deleteEvents;
  long lastLatestBarTime=123,lastViewRevision;
+ int stableAxisChecks;
  ulong lastViewCheck=100,lastAxisCheck=100;
  bool due(bool fromForce,ulong fromNow,long fromRevision){''' + method(AXIS, 'isAxisCheckDue').replace('::', '.') + r'''}
  bool reuse(bool fromForce,ulong fromNow,long fromRevision){''' + body + r'''}
@@ -113,6 +114,9 @@ public class Axis:ChartViewApi {
   deleteEvents=true;
   if(due(false,10099,lastViewRevision)||!due(false,10100,lastViewRevision)||!due(false,99,lastViewRevision)
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("event backup interval");
+  stableAxisChecks=2;
+  if(due(false,20099,lastViewRevision)||!due(false,20100,lastViewRevision)
+     ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("quiet interval and overrides");
   timeAxisUpdatePending=true;
   if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");
   timeAxisUpdatePending=false;
@@ -154,7 +158,7 @@ public class Axis:MqlApi {
  void label(long fromBarTime,double fromDrawPrice,string fromText){''' + method(AXIS, 'updateTimeLabel') + r'''}
  void line(long fromBarTime,int fromLineColor,int fromLineStyle,int fromLineWidth){
  ''' + method(AXIS[AXIS.rindex("    void drawVerticalLine("):], 'drawVerticalLine') + r'''}
- int axisLineChecks,axisTextChecks,axisRemainingChecks,axisMissing,axisRestored;
+ int stableAxisChecks,axisLineChecks,axisTextChecks,axisRemainingChecks,axisMissing,axisRestored;
  bool deleteEvents,remainingDeletionPending,timeAxisUpdatePending,timeAxisViewReady=true;
  string timeLabelPrefix="0",verticalLinePrefix="1";
  void notice(string fromName){''' + method(AXIS, 'noticeAxisDeletion') + r'''}
@@ -186,18 +190,18 @@ public class Axis:MqlApi {
    ObjectCreate(0,i.ToString(),OBJ_LABEL,0,0,0);
   }
   if(!ready(true)||finds!=5)throw new Exception("standalone checks all");
-  enableScheduledChecks();finds=0;cost=5000;
+  enableScheduledChecks();finds=0;cost=5000;deleteEvents=true;
   DrawAuditBudget.available=false;
   if(!ready(true)||finds!=0||nextAxisCheck!=0||lastAxisCheck!=0)throw new Exception("defer without rotating or consuming deadline");
   DrawAuditBudget.available=true;
-  if(!ready(true)||finds!=1||nextAxisCheck!=1)throw new Exception("slow audit stops after one");
+  if(!ready(true)||finds!=1||nextAxisCheck!=1||stableAxisChecks!=0)throw new Exception("slow audit stops after one");
   cost=0;
-  if(!ready(true)||finds!=3||nextAxisCheck!=3)throw new Exception("resume without repeating");
+  if(!ready(true)||finds!=3||nextAxisCheck!=3||stableAxisChecks!=1)throw new Exception("resume without repeating");
   nextAxisCheck=0;finds=0;Objects.Remove("4");
-  if(!ready(true)||!ready(true)||ready(true)||finds!=5)throw new Exception("rotation");
+  if(!ready(true)||stableAxisChecks!=2||!ready(true)||ready(true)||finds!=5||stableAxisChecks!=0)throw new Exception("rotation");
   if(axisLineChecks!=2||axisTextChecks!=6||axisMissing!=1)throw new Exception("axis audit breakdown");
   if(timeAxisObjects[4].isReady)throw new Exception("missing element must be rebuilt even when properties match");
-  label(1,10,"JST");line(1,3,4,1);finds=0;
+  deleteEvents=false;label(1,10,"JST");line(1,3,4,1);finds=0;
   label(1,10,"JST");line(1,3,4,1);
   if(finds!=0)throw new Exception("unchanged axis properties");
   label(1,11,"JST");line(1,3,4,2);

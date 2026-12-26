@@ -276,6 +276,16 @@ private:
     void preparePositionCache(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
             H1ObservationRepresentativeCache &fromHours, const int fromCount, const int fromWidth, const int fromHeight) {
         ENUM_MARKER_POSITION_MODE mode = this.positionMode(fromRecords, fromPeriod, fromHours, fromCount);
+        // H1は観測添字が飛ぶため、復元時は実際の代表記録から3点を選ぶ。
+        if (mode == markerPositionDirect && this.markerPositionCache.missingMarkerView() && fromCount >= 3) {
+            this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, ArraySize(fromRecords), mode,
+                M5ObservationMarkerTarget::targetIndex(fromPeriod, 0, fromHours),
+                M5ObservationMarkerTarget::targetIndex(fromPeriod, fromCount / 2, fromHours),
+                M5ObservationMarkerTarget::targetIndex(fromPeriod, fromCount - 1, fromHours));
+
+            return;
+        }
+
         this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, ArraySize(fromRecords), mode);
     }
 

@@ -97,6 +97,20 @@ enum ENUM_DRAW_CHECK_DETAIL {
     markerRetryMissing,
     markerRetryFailure,
     panelHiddenCleanup,
+    findMaxUs,
+    auditFindMaxUs,
+    pointCopyCalls,
+    pointCopyCount,
+    pointCopyUs,
+    strengthGapExtendedFlat,
+    strengthGapExtendedYear,
+    strengthGapStoppedMissing,
+    strengthGapStoppedBreak,
+    markerViewResumed,
+    alertRetryCalls,
+    alertRetryUs,
+    alertRetryMaxUs,
+    alertRetryFailed,
     drawCheckDetailCount
 };
 

@@ -15,6 +15,7 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertPointMapper.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -154,9 +155,12 @@ public:
 
         fromEntity.id = 0;
 
-        string sql = this.buildInsertSql();
+        // 通常・補正のテーブルはDAOごとに固定。Mapperで毎回全33列を設定する。
+        int requestHandle = this.insertRequest.getHandle();
         ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        if (requestHandle == INVALID_HANDLE) {
+            requestHandle = this.insertRequest.prepare(this.databaseHandle, this.buildInsertSql());
+        }
 
         if (requestHandle == INVALID_HANDLE) {
             this.logger.error(
@@ -169,7 +173,7 @@ public:
 
         if (!ZigZagElliotAlertPointMapper::bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.insertRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
@@ -183,8 +187,7 @@ public:
             __FUNCTION__,
             "insert alert point"
         );
-        DatabaseFinalize(requestHandle);
-
+        this.insertRequest.finish(isExecuted);
         if (!isExecuted) {
             return false;
         }
@@ -193,6 +196,12 @@ public:
     }
 
 private:
+    /** この接続・テーブルだけで使うINSERT。DAOの解放時に破棄する。 */
+    SqliteReusableRequest insertRequest;
+
+    /** 同じ接続での直前の登録ID取得に使うリクエスト。 */
+    SqliteReusableRequest idRequest;
+
     /** 固定候補から選択した保存テーブル名。 */
     string tableName;
 
@@ -223,7 +232,8 @@ private:
      * @return IDを取得できた場合はtrue。
      */
     bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
+            this.idRequest, true);
     }
 
     /**

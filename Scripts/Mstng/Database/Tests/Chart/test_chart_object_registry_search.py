@@ -175,6 +175,11 @@ public class Fixture : MqlApi {
   FailSetName="";Paint();ExpectInterval(90000);ExpectInterval(180000);
   Paint(true);DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
   Check(DrawChartObjectRegistry.markerRecentChecks==1,"priority still checks at 30 seconds");
+  DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
+  DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
+  Check(DrawChartObjectRegistry.markerRecentChecks==2,"stable priority skips third check at 30 seconds");
+  DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
+  Check(DrawChartObjectRegistry.markerRecentChecks==3,"stable priority checks by 60 seconds");
   Paint();ExpectInterval(90000);ExpectInterval(180000);
 
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
@@ -246,8 +251,9 @@ public class Fixture : MqlApi {
     DrawChartObjectRegistry.registryTick+=10000;
     registry.refreshPrioritizedObjects(0);
    }
-   Check(Finds.Count==(subscribed?14:42),"fallback sweep count "+Finds.Count);
-   Check(DrawChartObjectRegistry.markerRecentChecks==(subscribed?12:36)
+   // With notifications each recent marker is checked at 30, 60, 120 and 180 seconds.
+   Check(Finds.Count==(subscribed?10:42),"fallback sweep count "+Finds.Count);
+   Check(DrawChartObjectRegistry.markerRecentChecks==(subscribed?8:36)
        && DrawChartObjectRegistry.markerHistoryChecks==(subscribed?2:6),"recent/history checks");
    Finds.Clear();ObjectDelete(0,"Event2");DrawChartObjectRegistry.registryTick+=90000;
    Check(registry.refreshPrioritizedObjects(0),"missed deletion event recovered");Finds.Clear();
@@ -286,6 +292,18 @@ public class Fixture : MqlApi {
    DrawChartObjectRegistry.registryTick=51000;
    registry.refreshPrioritizedObjects(0);Check(Finds.Count==8,"full recovery");Finds.Clear();
   }
+  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+  foreach(ulong delay in new ulong[]{5000,20000}){
+   registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
+   for(int i=0;i<40;i++){registry.ensure("Watch"+i,OBJ_LABEL);registry.setAuditPriority(true);}
+   registry.finish();Finds.Clear();Cost=delay;DrawChartObjectRegistry.registryTick=31000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==1,"notified budget");Finds.Clear();
+   Cost=0;DrawChartObjectRegistry.registryTick=36000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==(delay==20000?1:2),"notified recovery");Finds.Clear();
+   DrawChartObjectRegistry.registryTick=51000;
+   registry.refreshPrioritizedObjects(0);Check(Finds.Count==8,"full recovery");Finds.Clear();
+  }
+  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
   for(long id=1;id<=3;id++){
    registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
    for(int i=0;i<4;i++){registry.ensure("P"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}

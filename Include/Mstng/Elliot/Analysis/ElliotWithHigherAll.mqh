@@ -173,8 +173,13 @@ private:
             return false;
         }
 
-        ZigZagPointUtil::copyZigZagPointList(zigZagCorrector.orgZigZagPointList, this.zigZagPointList);
-        
+        if (!ZigZagPointUtil::takeZigZagPointList(zigZagCorrector.orgZigZagPointList, this.zigZagPointList)) {
+            this.logger.error(__FUNCTION__, "Failed to transfer corrected ZigZag points.");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
         return true;

@@ -186,6 +186,7 @@ public:
         ArrayFree(this.timeAxisObjects);
         this.nextAxisCheck = 0;
         this.lastAxisCheck = 0;
+        this.stableAxisChecks = 0;
         this.timeAxisViewReady = false;
 
         this.update();
@@ -302,6 +303,9 @@ private:
 
     /** 通常版で時間軸の存在を確認した単調増加時刻。 */
     ulong lastAxisCheck;
+
+    /** 表示変更後に削除通知付きで所定件数の確認を完了した回数。2で間隔を延ばす。 */
+    int stableAxisChecks;
 
     /** 残り時間ラベルの存在を確認した単調増加時刻。 */
     ulong lastRemainingCheck;
@@ -432,6 +436,7 @@ private:
         this.scheduledChecks = false;
         this.nextAxisCheck = 0;
         this.lastAxisCheck = 0;
+        this.stableAxisChecks = 0;
         this.lastRemainingCheck = 0;
         this.lastViewCheck = 0;
         this.lastViewRevision = -1;
@@ -493,7 +498,7 @@ private:
     }
 
     /**
-     * 削除通知を利用できる静止中は10秒ごとに巡回する。画面変更・再試行時は待たせない。
+     * 削除通知が有効なら10秒、安定後は20秒ごとに巡回する。画面変更・再試行時は待たせない。
      */
     bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
         if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending || this.lastViewRevision != fromRevision) {
@@ -501,7 +506,12 @@ private:
         }
 
         if (deleteEvents) {
-            return this.lastAxisCheck == 0 || fromNow < this.lastAxisCheck || fromNow - this.lastAxisCheck >= 10000;
+            ulong interval = 10000;
+            if (this.stableAxisChecks >= 2) {
+                interval = 20000;
+            }
+
+            return this.lastAxisCheck == 0 || fromNow < this.lastAxisCheck || fromNow - this.lastAxisCheck >= interval;
         }
 
         return DrawSyncPolicy::isAxisDue(fromNow, this.lastAxisCheck, ChartID());
@@ -564,6 +574,7 @@ private:
 
         this.timeAxisViewReady = false;
         this.timeAxisUpdatePending = false;
+        this.stableAxisChecks = 0;
         int startIndex = 0;
         int copiedBarCount = 0;
         if (hasVisibleRange && !this.copyVisibleBarTimes(
@@ -661,7 +672,9 @@ private:
 
             // 設定の成否は描画直後に全件確認済み。静止中は手動削除だけを巡回する。
             ulong started = GetMicrosecondCount();
-            for (int i = 0; i < objectCount && i < 2; i++) {
+            int checkCount = MathMin(2, objectCount);
+            int checkedCount = 0;
+            for (int i = 0; i < checkCount; i++) {
                 // 最初の同期照会が5ms以上かかった場合、次の位置から次回再開する。
                 if (i > 0 && GetMicrosecondCount() - started >= 5000) {
                     break;
@@ -685,11 +698,20 @@ private:
                 }
 
                 if (DrawAuditBudget::find(this.chartId, this.timeAxisObjects[index].objectName, true) < 0) {
+                    this.stableAxisChecks = 0;
                     DrawWorkload::recordCheck(axisMissing);
                     this.timeAxisObjects[index].isReady = false;
 
                     return false;
                 }
+
+                checkedCount++;
+            }
+
+            if (!deleteEvents) {
+                this.stableAxisChecks = 0;
+            } else if (checkedCount > 0 && checkedCount == checkCount && this.stableAxisChecks < 2) {
+                this.stableAxisChecks++;
             }
 
             return true;

@@ -92,7 +92,7 @@ private:
             if (direction != 0) {
                 fromObservations.navigatePanel(direction);
             } else {
-                fromObservations.redraw();
+                fromObservations.redrawAfterPanelAction();
             }
         }
 

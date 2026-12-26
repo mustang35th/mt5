@@ -70,6 +70,10 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         fixture = r'''
 using System;
 using System.Collections.Generic;
+public class DrawWorkload {
+ public static int retries,failed;
+ public static void recordAlertRetry(ulong start,bool saved){retries++;if(!saved)failed++;}
+}
 public class MarketContext {}
 public class Util {public static bool tester=true;public static bool isStrategyTester(){return tester;}}
 public class Logger {
@@ -138,6 +142,7 @@ public class Writer {
  Mtf3In3AlertSnapshot[] pendingSnapshots=new Mtf3In3AlertSnapshot[''' + capacity + r'''];
  int pendingCount;ulong nextRetryTick;public ulong tick;
  ulong GetTickCount64(){return tick;}
+ ulong GetMicrosecondCount(){return tick*1000;}
  int ArraySize(Array items){return items.Length;}
  const int LOG_INFO=1,TIME_DATE=1,TIME_SECONDS=2;
  static string StringFormat(string format,params object[] args){return format;}
@@ -208,6 +213,7 @@ public class Fixture {
   Check(service.calls==5&&service.last==first&&first.currentBarTime==1000&&first.runId==7&&service.lastConversion.rate==rate,"first event and rate unchanged");
   Check(progress.calls==2&&progress.lastEntry&&writer.logger.infos.Count==2&&writer.logger.infos[0].Contains("retry succeeded"),"publish success once");
   writer.tick+=30000;writer.retryPendingSnapshotIfDue(run,context,progress);
+  Check(DrawWorkload.retries==3&&DrawWorkload.failed==1,"only actual writes timed");
   Check(service.calls==5&&captures==JpyPipConversionCapture.calls&&builds==Mtf3In3AlertSnapshotBuilder.calls&&Mtf3In3AlertSnapshot.alive==0,"retry never reanalyzes or recaptures");
   service.succeed=false;
   for(int i=0;i<17;i++){

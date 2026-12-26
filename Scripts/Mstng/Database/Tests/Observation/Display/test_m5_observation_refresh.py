@@ -549,7 +549,7 @@ public class Reader {
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
  const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationDraw=12;
- class Panel {public bool selected;public bool isSavedObservationMode(){return selected;}}
+ class Panel {public bool selected,visible=true;public bool isSavedObservationMode(){return selected;}public bool isVisible(){return visible;}}
  Panel panel=new Panel();int syncs;
  void updateSavedCorrection(){syncs++;}
  static class DrawChartRedrawBatch {public static int requests; public static void request(int chart){requests++;}}
@@ -653,6 +653,7 @@ public class Fixture {
         marker_actions = re.search(r'enum ENUM_M5_MARKER_ACTION\s*\{([^}]+)\}', redraw)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(marker_actions)) + ';\n'
         fixture += 'bool trySyncSelectedPanel(bool fromAnalysis){' + adapt('trySyncSelectedPanel') + '}'
+        fixture += 'void redrawAfterPanelAction(){' + adapt('redrawAfterPanelAction') + '}'
         fixture += 'bool canKeepAfterAnalysis(){' + adapt('canKeepAfterAnalysis') + '}'
         fixture += 'void applyMarkerAction(int fromAction){' + adapt('applyMarkerAction') + '}\n'
         redraw = redraw.replace('static ENUM_M5_MARKER_ACTION ', 'static int ')
@@ -1074,8 +1075,17 @@ public class Fixture {
   int corrections=M5ObservationCorrectionMarkerReader.checks;
   for(int i=0;i<8;i++)Poll();
   Check(syncs==9 && DrawChartRedrawBatch.requests==9,"polls synchronize panel without marker pass");
+  viewKept=true;redrawAfterPanelAction();
+  Check(!viewKept && draws==priorDraws && syncs==10 && DrawChartRedrawBatch.requests==10,
+    "panel operation synchronizes correction and navigation without a new marker pass");
+  drawer.missing=true;redrawAfterPanelAction();drawer.missing=false;
+  drawer.allowReuse=false;redrawAfterPanelAction();drawer.allowReuse=true;
+  panel.visible=false;redrawAfterPanelAction();panel.visible=true;
+  Util.tester=true;redrawAfterPanelAction();Util.tester=false;
   panel.selected=false;
-  Check(draws==priorDraws,"two unchanged correction checks skip drawing");
+  redrawAfterPanelAction();
+  Check(draws==priorDraws+5 && syncs==10,"missing, invalid layout, closed panel, tester and live mode keep full redraw");
+  priorDraws=draws;
   correctionMarkers.result=2;
   for(int i=0;i<4;i++)Poll();
   Check(draws==priorDraws+1,"correction reload redraws");

@@ -657,7 +657,7 @@ protected:
      * ZigZagを計算し、波動分析用ポイント列を設定する。
      *
      * ZigZag更新後、売買方向に必要な最新側の山または谷がない場合は
-     * 補完ポイントを追加してからディープコピーする。
+     * 補完ポイントを追加してから点列の所有権を受け取る。
      *
      * @param fromMaxBars ZigZag計算対象の最大バー数
      * @return ポイント列を設定できた場合true
@@ -693,8 +693,12 @@ protected:
             return false;
         }
     
-        // ZigZagの転換点リストを、解析対象の点列として保持する。
-        ZigZagPointUtil::copyZigZagPointList(zigZag.zigZagPointList, this.zigZagPointList);
+        if (!ZigZagPointUtil::takeZigZagPointList(zigZag.zigZagPointList, this.zigZagPointList)) {
+            this.logger.error(__FUNCTION__, "Failed to transfer ZigZag points.");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
 
         if (this.zigZagPointList.Total() < 2) {
             if (this.logger.isDebugOutputEnabled()) {

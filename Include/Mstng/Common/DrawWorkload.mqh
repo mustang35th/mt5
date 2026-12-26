@@ -36,6 +36,10 @@ public:
         }
 
         recordOperation(workloadAllFind, fromElapsed);
+        if (fromElapsed > totals.checkDetails[findMaxUs]) {
+            totals.checkDetails[findMaxUs] = fromElapsed;
+        }
+
         int index = DrawWorkloadGroup::findGroup(fromOwner, fromName);
         if (index >= 0) {
             recordOperation((ENUM_DRAW_WORKLOAD_GROUP)index, fromElapsed);
@@ -44,6 +48,10 @@ public:
         if (DrawWorkloadGroup::isFindPurpose(fromPurpose)) {
             recordOperation(fromPurpose, fromElapsed);
             if (fromPurpose == workloadAuditFind) {
+                if (fromElapsed > totals.checkDetails[auditFindMaxUs]) {
+                    totals.checkDetails[auditFindMaxUs] = fromElapsed;
+                }
+
                 recordOperation((ENUM_DRAW_WORKLOAD_GROUP)DrawWorkloadGroup::auditGroup(index), fromElapsed);
             }
         }
@@ -81,6 +89,57 @@ public:
     static void recordStrengthPart(const ENUM_DRAW_WORKLOAD_GROUP fromGroup, const ulong fromStarted) {
         if (active) {
             recordOperation(fromGroup, GetMicrosecondCount() - fromStarted);
+        }
+    }
+
+    /**
+     * ポイント列の複製を計測する場合だけ現在時刻を取得する。
+     */
+    static ulong startPointCopy() {
+        if (!active) {
+            return 0;
+        }
+
+        return GetMicrosecondCount();
+    }
+
+    /**
+     * ZigZagポイントの複製回数、登録点数と所要時間を記録する。
+     */
+    static void recordPointCopy(const ulong fromStarted, const int fromCount) {
+        if (!active || fromStarted == 0) {
+            return;
+        }
+
+        ulong ended = GetMicrosecondCount();
+        if (ended >= fromStarted) {
+            totals.checkDetails[pointCopyCalls]++;
+            totals.checkDetails[pointCopyCount] += (ulong)fromCount;
+            totals.checkDetails[pointCopyUs] += ended - fromStarted;
+        }
+    }
+
+    /**
+     * 実際に試行したアラート再保存だけを、初回保存と分けて計測する。
+     */
+    static void recordAlertRetry(const ulong fromStarted, const bool fromSaved) {
+        if (!active) {
+            return;
+        }
+
+        ulong ended = GetMicrosecondCount();
+        if (ended < fromStarted) {
+            return;
+        }
+
+        ulong elapsed = ended - fromStarted;
+        totals.checkDetails[alertRetryCalls]++;
+        totals.checkDetails[alertRetryUs] += elapsed;
+        if (elapsed > totals.checkDetails[alertRetryMaxUs]) {
+            totals.checkDetails[alertRetryMaxUs] = elapsed;
+        }
+        if (!fromSaved) {
+            totals.checkDetails[alertRetryFailed]++;
         }
     }
 

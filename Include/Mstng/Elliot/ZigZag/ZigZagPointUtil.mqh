@@ -12,6 +12,7 @@
 #define __ZIGZAG_POINT_UTIL_MQH__
 
 #include <Arrays\ArrayObj.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Elliot\Wave.mqh>
 
 /**
@@ -41,6 +42,7 @@ public:
      * @param toZigZagPointList コピー先のZigZagPointリスト
      */
     static void copyZigZagPointList(CArrayObj &fromZigZagPointList, CArrayObj &toZigZagPointList) {
+        ulong started = DrawWorkload::startPointCopy();
         toZigZagPointList.Clear();
         
         // コピー元リストの件数を取得
@@ -66,6 +68,50 @@ public:
             // クローンをコピー先リストに追加
             toZigZagPointList.Add(zigZagPointClone);
         }
+
+        DrawWorkload::recordPointCopy(started, toZigZagPointList.Total());
+    }
+
+    /**
+     * 破棄直前のZigZagまたは補正結果から、点の順序を保って所有権を移す。
+     *
+     * @param fromZigZagPointList 移管元の所有一覧。成功時は空にし、失敗時は変更しない。
+     * @param toZigZagPointList 移管先の所有一覧。追加失敗時は空になる。
+     * @return 全ポイントを移管できた場合true。
+     */
+    static bool takeZigZagPointList(CArrayObj &fromZigZagPointList, CArrayObj &toZigZagPointList) {
+        if (GetPointer(fromZigZagPointList) == GetPointer(toZigZagPointList)
+                || !fromZigZagPointList.FreeMode() || !toZigZagPointList.FreeMode()) {
+            return false;
+        }
+
+        int total = fromZigZagPointList.Total();
+        for (int i = 0; i < total; i++) {
+            ZigZagPoint *point = fromZigZagPointList.At(i);
+            if (CheckPointer(point) != POINTER_DYNAMIC) {
+                return false;
+            }
+        }
+
+        // AddArrayは全件分の領域を確保してから追加する。失敗時は移管元だけが点を所有する。
+        toZigZagPointList.Clear();
+        if (total > 0 && !toZigZagPointList.AddArray(GetPointer(fromZigZagPointList))) {
+            return false;
+        }
+
+        fromZigZagPointList.FreeMode(false);
+        fromZigZagPointList.Clear();
+        fromZigZagPointList.FreeMode(true);
+
+        // ZigZagPoint::cloneが引き継がない親WaveとCObjectの連結参照を解除する。
+        for (int i = 0; i < total; i++) {
+            ZigZagPoint *point = toZigZagPointList.At(i);
+            point.parentWave = NULL;
+            point.Prev(NULL);
+            point.Next(NULL);
+        }
+
+        return true;
     }
     
     /**

@@ -20,7 +20,7 @@ struct DrawChartObjectProperties {
     /** 優先巡回で短い確認周期を使う場合true。 */
     bool priorityCheck;
 
-    /** 削除通知が有効な間に過去マーカーの定期確認に連続して成功した回数。 */
+    /** 削除通知が有効な間に同じ優先度のマーカーの定期確認に連続して成功した回数。 */
     int historyChecks;
 
     /** 保存マーカーの並び順を示す時刻。状態表示などは0。 */

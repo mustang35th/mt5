@@ -18,6 +18,16 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 
 /**
+ * 直前M5から過去へ順位差をたどったときの終了理由。
+ */
+enum CurrencyStrengthGapHistoryState {
+    gapHistoryChanged,
+    gapHistoryFlat,
+    gapHistoryMissing,
+    gapHistoryBroken
+};
+
+/**
  * 両集計期間の増減情報に使う過去M5履歴を保持し、現在の分析順位と組み合わせる。
  * 現在値をDBから重複取得せず、同じM5内の履歴再取得間隔を守る。
  */
@@ -243,7 +253,8 @@ private:
     ulong cachedMediumShortHistoryRevision;
 
     /**
-     * 初回の保持開始時刻を固定して末尾更新を続け、根拠が不足した回は30日まで広げる。
+     * 初回は連続した横ばいが取得下限まで続く期間がある場合だけ30日まで広げる。
+     * 末尾更新後の欠損では、後から補填された履歴も確認するため従来どおり広げる。
      * 現在枠は実行時情報だけを使い、履歴の上限はどちらも直前M5とする。
      */
     bool refreshHistory(const datetime fromTargetTime, bool &fromChanged) {
@@ -252,10 +263,14 @@ private:
         datetime changedStart = 0;
 
         // 年をまたぐ初回は前年DBの有無と検索エラーも従来どおり確認する。
-        if (this.useRecentHistoryFirst && this.lastQueryTarget == 0
-                && (!this.splitByYear || CurrencyStrengthDatabaseFileResolver::getYear(firstTime)
-                    == CurrencyStrengthDatabaseFileResolver::getYear(previousTime))) {
-            this.recentHistoryStart = (datetime)MathMax(300, (long)fromTargetTime - 86400);
+        bool initial = this.useRecentHistoryFirst && this.lastQueryTarget == 0;
+        if (initial) {
+            if (this.splitByYear && CurrencyStrengthDatabaseFileResolver::getYear(firstTime)
+                    != CurrencyStrengthDatabaseFileResolver::getYear(previousTime)) {
+                DrawWorkload::recordCheck(strengthGapExtendedYear);
+            } else {
+                this.recentHistoryStart = (datetime)MathMax(300, (long)fromTargetTime - 86400);
+            }
         }
 
         if (this.recentHistoryStart > firstTime && fromTargetTime >= this.lastQueryTarget) {
@@ -263,8 +278,26 @@ private:
                 return false;
             }
 
-            if ((this.querySucceeded && !fromChanged && fromTargetTime == this.lastQueryTarget)
-                    || (this.hasHistoryChange(previousTime, true) && this.hasHistoryChange(previousTime, false))) {
+            if (this.querySucceeded && !fromChanged && fromTargetTime == this.lastQueryTarget) {
+                return true;
+            }
+
+            CurrencyStrengthGapHistoryState longMedium = this.inspectHistory(previousTime, true);
+            CurrencyStrengthGapHistoryState mediumShort = this.inspectHistory(previousTime, false);
+            if (longMedium == gapHistoryChanged && mediumShort == gapHistoryChanged) {
+                return true;
+            }
+
+            if (longMedium == gapHistoryFlat || mediumShort == gapHistoryFlat) {
+                DrawWorkload::recordCheck(strengthGapExtendedFlat);
+            } else if (initial) {
+                // 直前の欠損は待機、それ以前の断絶は方向不明。どちらも古い点では補えない。
+                if (longMedium == gapHistoryMissing || mediumShort == gapHistoryMissing) {
+                    DrawWorkload::recordCheck(strengthGapStoppedMissing);
+                } else {
+                    DrawWorkload::recordCheck(strengthGapStoppedBreak);
+                }
+
                 return true;
             }
 
@@ -282,14 +315,15 @@ private:
     }
 
     /**
-     * 現在順位が同一M5内で訂正されても、連続する履歴だけで横ばいの方向を復元できるか確認する。
+     * 同じM5内の現在順位の訂正に備え、現在値を使わず直前までの連続履歴を調べる。
+     * 取得下限より新しい点で履歴が尽きた場合も、途中の断絶として扱う。
      */
-    bool hasHistoryChange(const datetime fromPreviousTime, const bool fromLongMedium) const {
+    CurrencyStrengthGapHistoryState inspectHistory(const datetime fromPreviousTime, const bool fromLongMedium) const {
         int lastIndex = ArraySize(this.history.points) - 1;
         int previousGap = 0;
-        if (lastIndex <= this.history.startIndex || !CurrencyStrengthRankDeltaEvaluator::getGap(
+        if (lastIndex < this.history.startIndex || !CurrencyStrengthRankDeltaEvaluator::getGap(
                 this.history.points[lastIndex], fromPreviousTime, fromLongMedium, previousGap)) {
-            return false;
+            return gapHistoryMissing;
         }
 
         datetime expectedTime = fromPreviousTime;
@@ -298,15 +332,19 @@ private:
             int olderGap = 0;
             if (!CurrencyStrengthRankDeltaEvaluator::getGap(
                     this.history.points[i], expectedTime, fromLongMedium, olderGap)) {
-                return false;
+                return gapHistoryBroken;
             }
 
             if (olderGap != previousGap) {
-                return true;
+                return gapHistoryChanged;
             }
         }
 
-        return false;
+        if (expectedTime > this.recentHistoryStart) {
+            return gapHistoryBroken;
+        }
+
+        return gapHistoryFlat;
     }
 
     /**

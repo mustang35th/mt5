@@ -1394,6 +1394,8 @@ public class EventDependency : MqlApi {
     public static string deletedName;
     public void invalidateWaveObject(string name) { invalidatedName=name; }
     public DrawElliotPanel panel;public ElliotPanelData saved;
+    public int panelActions;
+    public void redrawAfterPanelAction() { panelActions++; }
     public void redraw() { panel.draw();panel.draw();DrawChartRedrawBatch.request(); }
     public void onMouseMove(int x,int y) { DrawChartRedrawBatch.request(); }
     public void draw(bool pending) { DrawChartRedrawBatch.request(); }
@@ -1504,6 +1506,12 @@ public class EventFixture : MqlApi {
         var alertData=Data("ALERT",true);alertData.savedAlertId=123;
         var alerts=new EventDependency{panel=panel,saved=alertData};
         var observations=new EventDependency{panel=panel,saved=Data("OBS",true)};
+        ResetCounts();savedTime=panel.getSavedTime();
+        using(var batch=new ZigZagElliotDrawBatch(panel)) {
+            Check(ZigZagElliotPanelInteraction.onObjectClick("Panel-Expand",panel,alerts,observations,null),"saved details toggle");
+        }
+        Check(observations.panelActions==1 && panel.getSavedTime()==savedTime && DrawPasses==1 && RedrawCalls==1,
+            "unchanged selection uses panel action synchronization");
         using(var batch=new ZigZagElliotDrawBatch(panel)) {
             Check(ZigZagElliotPanelInteraction.onObjectClick("Marker",panel,alerts,observations,null),"alert marker handled without chart controller");
         }
@@ -1512,7 +1520,7 @@ public class EventFixture : MqlApi {
         using(var batch=new ZigZagElliotDrawBatch(panel)) {
             Check(ZigZagElliotPanelInteraction.onObjectClick("Panel-Next",panel,alerts,observations,null),"alert next handled");
         }
-        Check(alerts.navigations==1 && observations.navigations==0 && panel.getSavedTime()==savedTime+300 && DrawPasses==1 && RedrawCalls==1,"alert navigation stays in its source and draws once");
+        Check(alerts.navigations==1 && observations.navigations==0 && observations.panelActions==1 && panel.getSavedTime()==savedTime+300 && DrawPasses==1 && RedrawCalls==1,"alert navigation stays in its source and draws once");
         alerts.canNavigate=false;savedTime=panel.getSavedTime();
         using(var batch=new ZigZagElliotDrawBatch(panel)) {
             Check(ZigZagElliotPanelInteraction.onObjectClick("Panel-Previous",panel,alerts,observations,null),"failed alert navigation consumes click");

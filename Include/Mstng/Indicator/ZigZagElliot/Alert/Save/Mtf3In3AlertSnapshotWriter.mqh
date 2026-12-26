@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
@@ -155,7 +156,10 @@ public:
             return;
         }
 
+        ulong started = GetMicrosecondCount();
         bool saved = this.persistSnapshot(fromContext, snapshot);
+        DrawWorkload::recordAlertRetry(started, saved);
+
         for (int i = 1; i < this.pendingCount; i++) {
             this.pendingSnapshots[i - 1] = this.pendingSnapshots[i];
         }

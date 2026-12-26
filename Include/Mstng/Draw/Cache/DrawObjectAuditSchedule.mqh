@@ -193,7 +193,7 @@ public:
     }
 
     /**
-     * 過去マーカーの定期確認に成功した場合だけ、最長の確認間隔に達するまで回数を進める。
+     * マーカーの定期確認に成功した場合だけ、最長の確認間隔に達するまで回数を進める。
      */
     int nextHistoryChecks(const int fromChecks) {
         if (!deleteEvents) {
@@ -222,6 +222,9 @@ public:
             interval = drawAuditNotifiedHistoryMs;
             if (fromPriority) {
                 interval = drawAuditNotifiedRecentMs;
+                if (fromHistoryChecks >= drawAuditLongHistoryChecks) {
+                    interval = drawAuditStableRecentMs;
+                }
             } else if (fromHistoryChecks >= drawAuditLongHistoryChecks) {
                 interval = drawAuditLongHistoryMs;
             } else if (fromHistoryChecks > 0) {
@@ -349,10 +352,18 @@ private:
      */
     int markerLimit(const ulong fromNow) {
         if (this.slowTick > 0 && fromNow - this.slowTick < drawAuditSlowPauseMs * 2) {
+            if (deleteEvents) {
+                return 1;
+            }
+
             return drawAuditMarkerChecks / 4;
         }
 
         if (this.overBudgetTick > 0) {
+            if (deleteEvents) {
+                return drawAuditMarkerChecks / 4;
+            }
+
             return drawAuditMarkerChecks / 2;
         }
 
