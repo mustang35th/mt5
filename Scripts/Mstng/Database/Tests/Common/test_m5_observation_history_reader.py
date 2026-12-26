@@ -727,6 +727,7 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     from Panel.test_jpy_pip_conversion import projection_fixture
     source = READER.with_name("M5ObservationSqlBuilder.mqh").read_text(encoding="utf-8-sig")
     adapted = "using System; public class M5ObservationSqlBuilder {\n"
+    adapted += "public static string IntegerToString(int value){return value.ToString();}\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
     adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "indexedMarkerSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql", "buildSymbolSql"))
@@ -740,6 +741,9 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
         adapted += "}\n"
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
+        "$navigation = @{}; foreach ($seconds in 300,900,3600,14400,86400) { "
+        "  $rows = [M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $false, $true, $seconds); "
+        "  $navigation[$seconds.ToString()] = [M5ObservationSqlBuilder]::orderRecords($rows) }; "
         "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); "
         "indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); "
         "records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); "
@@ -747,6 +751,8 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
         "symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); "
         "markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true); "
         "indexedMarkers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $false, $true); "
+        "indexedDetail = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false, $false, $true); "
+        "navigation = $navigation; "
         "indexedHourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $true); "
         "indexedSymbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $true)) } | ConvertTo-Json -Compress\n"
     )
@@ -774,6 +780,35 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         source = method(READER.read_text(encoding="utf-8-sig"), "hasRunIndex")
         sql = "".join(re.findall(r'"([^"]+)"', source))
         return self.database.execute(sql).fetchone() is not None
+
+    def test_navigation_keeps_openings_identity_and_single_detail(self):
+        db = self.database
+        db.execute(f"CREATE INDEX IF NOT EXISTS idx_zigzag_elliot_observations_mode_symbol_bar "
+                   f"ON {OBS}(source_mode,symbol_name,anchor_time_frame,anchor_bar_time)")
+        start = BASE_TIME // 86400 * 86400
+        add_run(db, 2, analysis_input_hash="hash-1")
+        for offset in (0, 300, 900, 14700, 86400):
+            add_observation(db, bar=start + offset, capture=start + offset + 10)
+        add_observation(db, run=2, bar=start + 14400, capture=start + 90000)
+        add_observation(db, run=2, bar=start + 3600, capture=start + 3610)
+        params = (2, "EURUSD", "LIVE", "Fixture-Server", start, start + 172800, start + 87000)
+        queries = self.queries()
+        old = [tuple(row) for row in db.execute(queries["markers"], params)]
+        for seconds in (300, 900, 3600, 14400, 86400):
+            sql = queries["navigation"][str(seconds)]
+            self.assertNotIn(FRAMES, sql)
+            rows = [tuple(row) for row in db.execute(sql, params)]
+            expected = [r for r in old[::7] if r[2] % seconds == 0]
+            self.assertEqual([r[:6] + r[19:24] + r[25:] for r in rows],
+                             [r[:6] + r[19:24] + r[25:] for r in expected])
+            self.assertTrue(all(len(r) == 27 and r[6:19] == (None,) * 13 and r[24] is None for r in rows))
+            self.assertEqual(rows[0][1], 1)
+            self.assertNotIn(start + 14400, [r[2] for r in rows])
+        selected = params[:4] + (start + 3600, start + 3601, params[-1])
+        detail = [tuple(r) for r in db.execute(queries["indexedDetail"], selected)]
+        self.assertEqual(detail, [tuple(r) for r in db.execute(queries["records"], selected)])
+        self.assertEqual(len(detail), 7)
+        self.assertEqual({r[1] for r in detail}, {2})
 
     def test_marker_index_preserves_rows_including_invalid_frames_and_falls_back(self):
         source = method(READER.read_text(encoding="utf-8-sig"), "hasSymbolBarIndex")
@@ -1522,7 +1557,7 @@ public class DetailFixture {
 
     def test_query_cache_reuses_only_validated_schema_on_same_connection(self):
         source = READER.read_text(encoding="utf-8-sig")
-        methods = extracted_methods(source, ("prepareQueries", "clearQueryCache", "close"))
+        methods = extracted_methods(source, ("prepareQueries", "clearQueryCache", "close", "setNavigationSeconds"))
         cache = READER.with_name("M5ObservationQueryCache.mqh").read_text(encoding="utf-8-sig")
         operations = extracted_methods(cache.replace("fromVersion) const", "fromVersion)"), ("clear", "matches", "build"))
         operations = operations.replace("M5ObservationSqlBuilder.", "owner.")
@@ -1534,6 +1569,7 @@ public class DetailFixture {
         fixture = r'''
 using System;
 public class QueryCache {
+    int navigationSeconds;
     long schema=1;
     struct M5ObservationReadResult { public bool reusedRange; }
     M5ObservationReadResult lastResult;
@@ -1567,7 +1603,8 @@ public class QueryCache {
     bool hasSymbolBarIndex(){return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
     string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers,bool hourly=false,bool indexed=false){if(markers && indexed!=(schema==2))throw new Exception("marker index");builds++;return markers?"marker"+frame:frame;}
-    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool hourly,bool indexed){
+    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool hourly,bool indexed,int seconds=0){
+        if(seconds>0 && markers && !hourly)return "navigation"+seconds;
         if(!markers||!hourly||indexed!=(schema==2))throw new Exception("not hourly");
         return frame;
     }
@@ -1596,6 +1633,12 @@ public class QueryCache {
         if(!prepareQueries("")||builds!=16)throw new Exception("retry");
         schema=0;
         if(!prepareQueries("")||!prepareQueries("")||builds!=24)throw new Exception("unavailable schema");
+        schema=2;setNavigationSeconds(14400);
+        if(!prepareQueries("")||queryCache.markerSql!="hourlynavigation14400"||queryCache.hourlySql!=""||queryCache.symbolSql!="")throw new Exception("navigation only");
+        close();
+        if(!prepareQueries("")||queryCache.markerSql!="hourlynavigation14400")throw new Exception("navigation after reopen");
+        setNavigationSeconds(0);
+        if(!prepareQueries("")||queryCache.markerSql!="markerframe2")throw new Exception("marker restored");
         return "PASS";
     }
 ''' + methods + "\n}"

@@ -25,6 +25,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Log\Logger.mqh>
 
 /**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
@@ -239,25 +240,25 @@ public:
             return false;
         }
 
+        this.updateTiming.begin(GetMicrosecondCount(), false);
         if (!showM5ObservationMarkers) {
             this.discardInvalidSelection();
             if (!this.loadObservations(true, false, bar)) {
-                return false;
+                return this.finishBarClick(bar, false);
             }
         }
 
-        if (!this.drawer.selectBar(this.records, period, bar, this.marketContext.digits)) {
-            if (!showM5ObservationMarkers) {
-                this.redraw();
-            }
-
-            return false;
+        this.updateTiming.enter(observationSelection, GetMicrosecondCount());
+        bool selected = this.drawer.selectBar(this.records, period, bar, this.marketContext.digits);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        if (selected) {
+            this.savedCorrection.invalidate();
+            this.redrawSelection();
+        } else if (!showM5ObservationMarkers) {
+            this.redraw();
         }
 
-        this.savedCorrection.invalidate();
-        this.redrawSelection();
-
-        return true;
+        return this.finishBarClick(bar, selected);
     }
 
     /**
@@ -304,6 +305,18 @@ private:
 
     /** このインスタンスが所有する目印・パネル。 */
     DrawZigZagElliotM5Observations *drawer;
+
+    /**
+     * 読込失敗時も計測を閉じ、パネル選択の結果をそのまま返す。
+     */
+    bool finishBarClick(const datetime fromBar, const bool fromSelected) {
+        ulong finished = GetMicrosecondCount();
+        Logger logger(this.marketContext, LOG_INFO);
+        logger.info(__FUNCTION__, this.updateTiming.finishClick(finished, ArraySize(this.records),
+            TimeToString(fromBar, TIME_DATE | TIME_MINUTES), (int)fromSelected));
+
+        return fromSelected;
+    }
 
     /**
      * 目印の選択と配置に変化がない場合も、選択中の補正とパネル更新は継続する。
@@ -366,6 +379,8 @@ private:
             this.drawer.setDetailSource(GetPointer(this.reader));
             if (showM5ObservationMarkers) {
                 this.mouseMoveSubscription.acquire(ChartID());
+            } else {
+                this.reader.setNavigationSeconds(MathMax(300, PeriodSeconds(this.marketContext.timeFrame)));
             }
         }
 

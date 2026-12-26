@@ -151,6 +151,15 @@ public class Fixture {
  Panel panel=new Panel();
  class Context {public int timeFrame=5,digits=3;}
  Context marketContext=new Context();
+ const int observationSelection=1,observationPrepare=0;
+ class Timing {
+  public bool active;
+  public void begin(ulong tick,bool changed){Check(!active,"previous click closed");active=true;}
+  public void enter(int phase,ulong tick){Check(active,"inside click");}
+ }
+ Timing updateTiming=new Timing();
+ ulong GetMicrosecondCount(){return 1;}
+ bool finishBarClick(long bar,bool selected){Check(updateTiming.active,"click started");updateTiming.active=false;return selected;}
  class Correction {public int invalidated;public void invalidate(){invalidated++;}}
  Correction savedCorrection=new Correction();
  class DrawChartRedrawBatch {public static void request(int chart){}}
@@ -379,6 +388,8 @@ public class Fixture {
         long[] times=new long[0];
         Check(copyDisplayBarTimes(3600,10800,7500,ref times)==14 && lastPeriod==PERIOD_H1);
         Check(times[0]==3600 && times[11]==6900 && times[12]==7200 && times[13]==7500);
+        Check(copyDisplayBarTimes(3600,10800,7500,ref times,true)==2 && times[0]==3600 && times[1]==7200);
+        Check(copyDisplayBarTimes(3600,10800,7199,ref times,true)==1 && times[0]==3600);
         Check(copyDisplayBarTimes(3600,10800,7499,ref times)==13 && times[12]==7200);
         input=new long[166];for(int i=0;i<input.Length;i++) input[i]=3600+i*3600;
         Check(copyDisplayBarTimes(3600,601200,601200,ref times)==1992);
@@ -389,6 +400,7 @@ public class Fixture {
             marketContext.timeFrame=frame;
             Check(copyDisplayBarTimes(86400,172800,172799,ref times)==PeriodSeconds(frame)/300 && lastPeriod==frame);
             Check(copyDisplayBarTimes(86400,172800,86700,ref times)==2 && times[1]==86700);
+            Check(copyDisplayBarTimes(86400,172800,172799,ref times,true)==1 && times[0]==86400);
         }
         marketContext.timeFrame=1;input=new long[]{3600};
         Check(copyDisplayBarTimes(3600,3900,3780,ref times)==1 && times[0]==3600 && lastPeriod==PERIOD_M5);

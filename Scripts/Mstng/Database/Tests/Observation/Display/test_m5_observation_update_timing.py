@@ -19,7 +19,7 @@ public class Api {
  public static ulong clock;
  public static ulong GetMicrosecondCount(){return ++clock;}
  protected static M5ObservationDrawTiming GetPointer(M5ObservationDrawTiming value){return value;}
- public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationVisibleBars=12,observationPhaseCount=13;
+ public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationVisibleBars=12,observationSelection=13,observationPhaseCount=14;
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static void ArrayInitialize(int[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
@@ -86,6 +86,10 @@ public class Fixture : Api {
   timing.enter(observationDbCorrection,251000);timing.enter(observationRecords,301000);
   timing.enter(observationStrength,601000);timing.enter(observationDraw,1001000);
   Check(timing.finish(1501000,2000,7)=="","first peak awaits window end");
+  timing.begin(1501000,false);timing.enter(observationSelection,1502000);
+  string click=timing.finishClick(1503000,4,"10:00",1);
+  Check(click.StartsWith("M5_OBS_CLICK bar=10:00 selected=1 path=skip records=4 totalMs=2.0 prepareMs=1.0") && click.Contains("selectMs=1.0"),"click selection");
+  Check(timing.finishClick(1504000,0,"10:00",0)=="","click closed");
   timing.begin(1600000,false);Check(timing.finish(1800000,5000,3)=="","shorter update retained only if largest");
   timing.begin(1900000,false);string text=timing.finish(1900001,62000,1);
   Check(text.Contains("fullReason=run"),"reason stays with the slowest update");

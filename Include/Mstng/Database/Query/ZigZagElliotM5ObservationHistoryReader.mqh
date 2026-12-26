@@ -65,6 +65,7 @@ public:
      * 未接続状態を初期化する。
      */
     ZigZagElliotM5ObservationHistoryReader() {
+        this.navigationSeconds = 0;
         this.database = NULL;
         ZeroMemory(this.lastResult);
         this.clearQueryCache();
@@ -77,6 +78,16 @@ public:
      */
     ~ZigZagElliotM5ObservationHistoryReader() {
         this.close();
+    }
+
+    /**
+     * 表示初期化時に一覧の用途を固定する。0なら従来のマーカー情報を取得する。
+     */
+    void setNavigationSeconds(const int fromSeconds) {
+        if (this.navigationSeconds != fromSeconds) {
+            this.navigationSeconds = fromSeconds;
+            this.clearQueryCache();
+        }
     }
 
     /**
@@ -306,6 +317,9 @@ private:
     /** 一覧と同じ条件で詳細を復元するための情報。 */
     M5ObservationDetailContext detailContext;
 
+    /** マーカー非表示時の移動単位。DB再接続でも保持する。 */
+    int navigationSeconds;
+
     /** 接続中の検証済み列と取得用途別のSQL。 */
     M5ObservationQueryCache queryCache;
 
@@ -429,7 +443,7 @@ private:
         }
 
         M5ObservationReadMode projection = observationDetailRows;
-        if (fromRead.plan.canUseHourlyProjection(fromRequest)) {
+        if (this.navigationSeconds == 0 && fromRead.plan.canUseHourlyProjection(fromRequest)) {
             projection = observationHourlyRows;
         } else if (fromRequest.markersOnly) {
             projection = observationMarkerRows;
@@ -545,7 +559,7 @@ private:
         }
 
         this.queryCache.build(schemaVersion, runColumns, observationColumns, frameColumns, metricsColumns,
-            this.hasRunIndex(), this.hasSymbolBarIndex());
+            this.hasRunIndex(), this.hasSymbolBarIndex(), this.navigationSeconds);
 
         return true;
     }

@@ -27,6 +27,7 @@ enum M5ObservationTimingPhase {
     observationSourceCheck,
     observationMarkerCheck,
     observationVisibleBars,
+    observationSelection,
     observationPhaseCount
 };
 
@@ -141,6 +142,28 @@ public:
         }
 
         return GetPointer(this.drawTiming);
+    }
+
+    /**
+     * クリックの成否と内訳をその場で返す。タイマーの最長更新・集計期間には含めない。
+     * selectMsは選択位置の検索・詳細の照合・パネルデータ組立を含む。
+     */
+    string finishClick(const ulong fromMicroseconds, const int fromRecordCount, const string fromBar, const int fromSelected) {
+        if (!this.active) {
+            return "";
+        }
+
+        this.enter(this.phase, fromMicroseconds);
+        this.active = false;
+        M5ObservationTimingTotals totals;
+        this.calculateTotals(fromMicroseconds, totals);
+
+        return StringFormat("M5_OBS_CLICK bar=%s selected=%d path=%s records=%d totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f selectMs=%.1f drawMs=%.1f",
+            fromBar, fromSelected, this.formatPath(), fromRecordCount, (double)totals.total / 1000.0,
+            (double)totals.prepare / 1000.0, (double)totals.database / 1000.0,
+            (double)this.elapsed[observationRecords] / 1000.0, (double)this.elapsed[observationStrength] / 1000.0,
+            (double)this.elapsed[observationSelection] / 1000.0, (double)this.elapsed[observationDraw] / 1000.0)
+            + this.formatDatabase(totals);
     }
 
     /**

@@ -26,7 +26,7 @@ struct M5ObservationQueryCache {
     /** 列構成に対応する親観測と7足の取得SQL。 */
     string recordsSql;
 
-    /** 詳細パネル専用の列を除いたマーカー・ホバー用SQL。 */
+    /** マーカー・ホバー用、または非表示時の移動候補用SQL。 */
     string markerSql;
 
     /** 完全なH1単位で読み込む場合のマーカーSQL。 */
@@ -63,11 +63,24 @@ struct M5ObservationQueryCache {
      * 列検査の成功後にだけ生成し、H1代表行の定義を一覧と銘柄照合で共有する。
      */
     void build(const long fromSchemaVersion, const string fromRunColumns, const string fromObservationColumns,
-            const string fromFrameColumns, const string fromMetricsColumns, const bool fromHasRunIndex, const bool fromHasSymbolBarIndex) {
+            const string fromFrameColumns, const string fromMetricsColumns, const bool fromHasRunIndex, const bool fromHasSymbolBarIndex,
+            const int fromNavigationSeconds = 0) {
         this.columnSignature = fromRunColumns + "|" + fromObservationColumns + "|" + fromFrameColumns + "|" + fromMetricsColumns;
         this.runSql = M5ObservationSqlBuilder::buildRunSql(fromMetricsColumns, fromHasRunIndex);
         this.recordsSql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, false);
+            fromFrameColumns, fromMetricsColumns, false, false, fromNavigationSeconds > 0 && fromHasSymbolBarIndex);
+        this.insertedRangeSql = M5ObservationSqlBuilder::buildInsertedRangeSql();
+        this.querySchemaVersion = fromSchemaVersion;
+        if (fromNavigationSeconds > 0) {
+            string rows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
+                fromFrameColumns, fromMetricsColumns, true, false, fromHasSymbolBarIndex, fromNavigationSeconds);
+            this.markerSql = M5ObservationSqlBuilder::orderRecords(rows);
+            this.hourlySql = "";
+            this.symbolSql = "";
+
+            return;
+        }
+
         this.markerSql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
             fromFrameColumns, fromMetricsColumns, true, false, fromHasSymbolBarIndex);
 
@@ -75,9 +88,6 @@ struct M5ObservationQueryCache {
             fromFrameColumns, fromMetricsColumns, true, true, fromHasSymbolBarIndex);
         this.hourlySql = M5ObservationSqlBuilder::orderRecords(hourlyRows);
         this.symbolSql = M5ObservationSqlBuilder::buildSymbolSql(hourlyRows);
-
-        this.insertedRangeSql = M5ObservationSqlBuilder::buildInsertedRangeSql();
-        this.querySchemaVersion = fromSchemaVersion;
     }
 };
 

@@ -426,7 +426,7 @@ public class Reader {
             body = body.replace('fromRefresh, fromSaved, fromError)', 'fromRefresh, ref fromSaved, ref fromError)')
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
             body = body.replace('M5ObservationDisplayRange.copyDisplayBarTimes(', 'this.copyDisplayBarTimes(')
-            body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
+            body = body.replace('fromRefresh.knownTime, fromBarTimes,', 'fromRefresh.knownTime, ref fromBarTimes,')
             body = body.replace('M5ObservationDisplayUpdate.', '')
             body = body.replace('this.records, refresh, barTimes)', 'this.records, refresh, ref barTimes)')
             body = re.sub(r'prepareDisplayBarTimes\(([^,]+), fromRefresh, fromBarTimes\)',
@@ -477,6 +477,7 @@ public class Drawer {
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
 public class Reader {
+ public int navigationSeconds;
  public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
  public M5ObservationHistoryRecord[] data;public long insertedStart;
  public bool reuse;public long fetched;public int queries;public bool profileChanged;
@@ -586,7 +587,7 @@ public class Fixture {
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  static string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited,long selected){start=rangeStart;end=rangeEnd;return true;}
- int copyDisplayBarTimes(Context context,long start,long end,long time,ref long[] times){
+ int copyDisplayBarTimes(Context context,long start,long end,long time,ref long[] times,bool openingsOnly){
   if(context!=marketContext)throw new Exception("display context");
   if(displayTimes!=null){times=displayTimes;return times.Length;}
   if(reader.data!=null){int count=(int)((Math.Min(end,time+1)-start+299)/300);times=new long[count];for(int i=0;i<count;i++)times[i]=start+300*i;return count;}

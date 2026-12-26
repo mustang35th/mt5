@@ -77,7 +77,7 @@ public:
      */
     static string buildRecordRows(const string fromRunColumns, const string fromObservationColumns,
             const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
-            const bool fromHourly, const bool fromUseSymbolBarIndex = false) {
+            const bool fromHourly, const bool fromUseSymbolBarIndex = false, const int fromNavigationSeconds = 0) {
         string capture = M5ObservationSqlBuilder::captureExpression(fromMetricsColumns);
         string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationProjection::optionalColumn(fromRunColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
@@ -93,7 +93,7 @@ public:
         sql += "MAX(o.run_id) OVER (PARTITION BY o.anchor_bar_time) AS preferred_run_id,";
         sql += capture + " AS recorded_capture_time,";
         sql += M5ObservationSqlBuilder::metricsCountExpression(fromMetricsColumns) + " AS recorded_metric_count ";
-        if (fromMarkersOnly && fromUseSymbolBarIndex) {
+        if (fromUseSymbolBarIndex) {
             sql += M5ObservationSqlBuilder::indexedMarkerSource();
         } else {
             sql += "FROM zigzag_elliot_observations o ";
@@ -102,23 +102,31 @@ public:
         sql += "JOIN compatible_runs r ON r.id=o.run_id ";
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
         sql += "AND o.anchor_bar_time>=?5 AND o.anchor_bar_time<?6 AND o.anchor_bar_time<=?7 ";
+        // 移動候補は足の開始時刻だけを残す。M1もその足を含むM5枠を使う。
+        bool navigation = fromMarkersOnly && fromNavigationSeconds > 0;
+        if (navigation && fromNavigationSeconds > 300) {
+            sql += "AND o.anchor_bar_time%" + IntegerToString(fromNavigationSeconds) + "=0 ";
+        }
+
         // 既知時刻は正の値。取得時刻が未記録の行も従来どおり候補に含める。
         sql += "AND COALESCE(" + capture + ",0)<=?7), ";
         sql += "selected AS (SELECT * FROM candidates WHERE run_id=preferred_run_id ";
         sql += "ORDER BY anchor_bar_time,id LIMIT 2001) ";
 
         // 件数を制限してから親観測の詳細と時間足を取得する。
-        bool hourly = fromMarkersOnly && fromHourly;
+        bool hourly = fromMarkersOnly && fromHourly && !navigation;
         if (hourly) {
             sql += M5ObservationHourlySql::ranked();
         }
 
-        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromMarkersOnly);
+        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromMarkersOnly, navigation);
         if (hourly) {
             sql += M5ObservationHourlySql::joinFrames();
         } else {
             sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
-            sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
+            if (!navigation) {
+                sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
+            }
         }
 
         return sql;

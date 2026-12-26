@@ -83,7 +83,7 @@ public:
      * 記録なしの枠も保持するが、既知時刻より後の枠は作らない。
      */
     static int copyDisplayBarTimes(const MarketContext &fromMarketContext, const datetime fromStart, const datetime fromEnd,
-            const datetime fromKnownTime, datetime &fromTimes[]) {
+            const datetime fromKnownTime, datetime &fromTimes[], const bool fromOpeningsOnly = false) {
         if (fromMarketContext.timeFrame <= PERIOD_M5) {
             if (fromKnownTime < fromStart) {
                 return -1;
@@ -99,6 +99,11 @@ public:
         int count = CopyTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromStart, fromEnd - 1, bars);
         if (slots <= 0 || count <= 0 || count > M5_OBSERVATION_MAX_SLOTS / slots) {
             return -1;
+        }
+
+        // 非表示の移動候補は実在する表示足の開始枠だけを作る。未記録でも選択位置は残す。
+        if (fromOpeningsOnly) {
+            slots = 1;
         }
 
         int slotCount = count * slots;
