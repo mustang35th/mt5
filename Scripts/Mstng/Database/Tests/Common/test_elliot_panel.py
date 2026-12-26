@@ -835,6 +835,80 @@ class ElliotPanelViewTests(unittest.TestCase):
 }'''
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
+    def test_quiet_panel_uses_longer_checks_only_with_delete_events(self):
+        source = self.panel_source().replace(
+            "return Objects.ContainsKey(name) ? 0 : -1;",
+            'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
+        source += PANEL_SETUP + r'''
+    static bool Checked(string key) {return Events.Contains("find:"+PanelName(key));}
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        var live=Data("USDJPY");
+        panel.setDistributedChecks(true);panel.updateLive(live);panel.draw();
+        DrawChartObjectRegistry.registryTick+=17000;ResetCounts();
+        live.headerTime="JST 2026/11/25 12:01:00";
+        Check(panel.updateLive(live) && Text("Panel-Time")==live.headerTime,"live data changes still reach the panel");
+        Check(!Checked("Close") && !Checked("Title") && !Checked("Time"),"quiet controls and header");
+        DrawChartObjectRegistry.registryTick+=5000;ResetCounts();panel.draw();
+        Check(Checked("Close") && !Checked("Title"),"button due after base plus fifteen seconds");
+        DrawChartObjectRegistry.registryTick+=11000;ResetCounts();panel.draw();
+        Check(!Checked("Title") && !Checked("Row15-ElliotMainWave"),"quiet title and table");
+        DrawChartObjectRegistry.registryTick+=4000;ResetCounts();panel.draw();
+        Check(Checked("Title") && !Checked("Row15-ElliotMainWave"),"title due after base plus thirty seconds");
+        DrawChartObjectRegistry.registryTick+=26000;ResetCounts();panel.draw();
+        Check(!Checked("Row15-ElliotMainWave"),"table not yet due");
+        DrawChartObjectRegistry.registryTick+=4000;ResetCounts();panel.draw();
+        Check(Checked("Row15-ElliotMainWave"),"table due after base plus sixty seconds");
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
+        DrawChartObjectRegistry.registryTick+=17000;ResetCounts();panel.draw();
+        Check(Checked("Close") && Checked("Title"),"unsubscribed controls and title return to normal");
+        DrawChartObjectRegistry.registryTick+=16000;ResetCounts();panel.draw();
+        Check(Checked("Row15-ElliotMainWave"),"unsubscribed table returns to normal");
+        return "PASS quiet panel";
+    }
+}
+'''
+        self.assertIn("PASS quiet panel", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_quiet_panel_resets_on_view_change_deletion_and_failed_drawing(self):
+        source = self.panel_source().replace(
+            "return Objects.ContainsKey(name) ? 0 : -1;",
+            'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
+        source += PANEL_SETUP + r'''
+    public static string Run() {
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+        foreach(string cause in new[]{"scroll","fit","resize","delete","failure"}){
+            DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+            var live=Data("USDJPY");
+            panel.setDistributedChecks(true);panel.updateLive(live);panel.draw();
+            if(cause=="scroll") DrawChartViewCache.invalidate();
+            if(cause=="fit") DrawChartViewCache.invalidatePriceRange();
+            if(cause=="resize") Width++;
+            if(cause=="delete"){
+                ObjectDelete(0,"Panel-Close");panel.noticePanelDeletion("Panel-Close");
+                Check(panel.isDrawPending(),"notice requests recovery");
+            }
+            if(cause=="failure"){
+                FailSetName="Panel-Time";FailSetProperty=OBJPROP_TEXT;live.headerTime="updated";
+                Check(!panel.updateLive(live) && panel.isDrawPending(),"failed update requests recovery");
+                FailSetName="";
+            }
+            DrawChartObjectRegistry.registryTick+=17000;ResetCounts();
+            Check(panel.draw() && Events.Contains("find:"+PanelName("Title")),"ordinary title check after "+cause);
+            Check(Objects.ContainsKey("Panel-Close") && Text("Panel-Time")==live.headerTime,"restored after "+cause);
+            DrawChartObjectRegistry.registryTick+=1000;panel.draw();
+            DrawChartObjectRegistry.registryTick+=16000;ResetCounts();panel.draw();
+            Check(!Events.Contains("find:"+PanelName("Title")),"quiet again after "+cause);
+            panel.Dispose();
+        }
+        return "PASS quiet recovery";
+    }
+}
+'''
+        self.assertIn("PASS quiet recovery", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
     def test_statistics_budget_resumes_at_unchecked_background(self):
         source = self.panel_source().replace('if(name.Contains("Statistics"))statisticsChecks++;',
             'if(name.Contains("Statistics")){statisticsChecks++;DrawChartObjectRegistry.registryMicros+=5000;}')

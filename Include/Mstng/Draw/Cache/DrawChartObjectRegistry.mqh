@@ -95,9 +95,11 @@ public:
 
     /**
      * 同じ表示世代・寸法の波動パネルだけ、文字とボタンの再照合を間引く。
+     * @param fromQuiet 前回の描画で新規作成・復旧がなく、表示条件も変わっていない場合true。
      */
-    void setStablePanel(const bool fromStable) {
+    void setStablePanel(const bool fromStable, const bool fromQuiet = false) {
         this.stablePanel = fromStable;
+        this.quietPanel = fromStable && fromQuiet;
         if (!fromStable) {
             this.panelAudit.reset();
         }
@@ -449,6 +451,9 @@ private:
     /** 通常版の安定した波動パネルで確認間隔を延長する場合true。 */
     bool stablePanel;
 
+    /** 表示条件に変化のないパネルで追加の間引きを許可する場合true。 */
+    bool quietPanel;
+
     /** 波動パネルの定期確認の再開状態。 */
     DrawPanelAuditState panelAudit;
 
@@ -462,6 +467,7 @@ private:
         this.currentIndex = -1;
         this.nextIntegerSlot = 0;
         this.nextDrawIndex = 0;
+        this.quietPanel = false;
         this.panelAudit.begin();
         this.createdObjects = false;
         this.propertiesChanged = false;
@@ -632,7 +638,7 @@ private:
 
         int delay = 0;
         if (this.stablePanel) {
-            delay = fromExtraAuditMs;
+            delay = this.audit.panelDelayMs(fromExtraAuditMs, this.quietPanel);
         }
 
         return fromManagedCheck || this.auditPrepared

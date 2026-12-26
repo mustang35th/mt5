@@ -37,6 +37,9 @@ public:
      * 各通常タイマーを完了時間で一度だけ分類する。保留件数は対象別に記録する。
      */
     void recordTimerWindow(const double fromMilliseconds, const bool fromSaved, const bool fromAuxiliary) {
+        if (fromMilliseconds > this.windowMaxMs) {
+            this.windowMaxMs = fromMilliseconds;
+        }
         if (fromMilliseconds < 50.0) {
             this.under50++;
         } else if (fromMilliseconds < 100.0) {
@@ -81,9 +84,9 @@ public:
     string takeLog(const ulong fromCurrentTick, UpdateTimingStats &fromStats, const long fromChartId) {
         this.record(fromCurrentTick);
 
-        string window = StringFormat(" timerBuckets=%d,%d,%d,%d,%d deferSaved=%d deferAux=%d",
+        string window = StringFormat(" timerBuckets=%d,%d,%d,%d,%d deferSaved=%d deferAux=%d windowMaxMs=%.1f",
             this.under50, this.under100, this.under500, this.under1000, this.atLeast1000,
-            this.savedDeferrals, this.auxiliaryDeferrals);
+            this.savedDeferrals, this.auxiliaryDeferrals, this.windowMaxMs);
         this.resetTimerWindow();
 
         return this.build(fromStats) + this.attemptStats.takeAttemptLog(fromChartId) + window;
@@ -132,6 +135,9 @@ public:
     }
 
 private:
+    /** 前回ログからの通常タイマーの最大処理時間。 */
+    double windowMaxMs;
+
     /** 50ms未満の件数。 */
     int under50;
 
@@ -157,6 +163,7 @@ private:
      * 通常タイマーの区間統計を初期化する。
      */
     void resetTimerWindow() {
+        this.windowMaxMs = 0.0;
         this.under50 = 0;
         this.under100 = 0;
         this.under500 = 0;

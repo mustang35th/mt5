@@ -289,10 +289,21 @@ public class Fixture : Api {
   for(int i=0;i<36;i++)cache.add("test"+i,100,1,200,2,10,1,"P",i<12 || i>=24 ? 1 : 0,i);
   Check(cache.apply(),"grouped lines");
   for(int i=0;i<24;i++){
-   now+=10000;ResetCounts();DrawObjectCheckSchedule.beginPair();
+   if(i>=2){
+    now+=19999;ResetCounts();DrawObjectCheckSchedule.beginPair();
+    Check(!cache.needsRepair() && finds==0,"quiet lines wait until 20 seconds");
+    DrawObjectCheckSchedule.endPair();now++;
+   }else now+=10000;
+   ResetCounts();DrawObjectCheckSchedule.beginPair();
    Check(!cache.needsRepair() && finds==(i<12 ? 3 : 1),"latest lines in both passes");
    DrawObjectCheckSchedule.endPair();
   }
+  cache.begin();failMove=true;
+  for(int i=0;i<36;i++)cache.add("test"+i,100,i==0 ? 1.5 : 1,200,2,10,1,"P",i<12 || i>=24 ? 1 : 0,i);
+  Check(!cache.apply(true),"line write failure");
+  now+=10000;ResetCounts();DrawObjectCheckSchedule.beginPair();
+  Check(!cache.needsRepair() && finds==3,"line failure restores normal cadence");
+  DrawObjectCheckSchedule.endPair();
   chart.Remove(Name("test0"));order.Remove(Name("test0"));
   DrawObjectCheckSchedule.noticeDeletion(Name("test0"),false);DrawObjectCheckSchedule.beginPair();
   ResetCounts();Check(cache.needsRepair() && finds==1,"past line notice bypasses scheduled checks");

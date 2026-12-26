@@ -42,6 +42,9 @@ public:
 
         if (DrawWorkloadGroup::isFindPurpose(fromPurpose)) {
             recordOperation(fromPurpose, fromElapsed);
+            if (fromPurpose == workloadAuditFind) {
+                recordOperation((ENUM_DRAW_WORKLOAD_GROUP)DrawWorkloadGroup::auditGroup(index), fromElapsed);
+            }
         }
     }
 
@@ -59,6 +62,40 @@ public:
      * 計測を無効にした通常処理で行ごとの時刻取得を避ける。
      */
     static bool isActive() { return active; }
+
+    /**
+     * 診断を有効にしている場合だけ通貨強弱の開始時刻を取得する。
+     */
+    static ulong startStrengthPart() {
+        if (!active) {
+            return 0;
+        }
+
+        return GetMicrosecondCount();
+    }
+
+    /**
+     * 通貨強弱の取得・表示を処理別に集計する。
+     */
+    static void recordStrengthPart(const ENUM_DRAW_WORKLOAD_GROUP fromGroup, const ulong fromStarted) {
+        if (active) {
+            recordOperation(fromGroup, GetMicrosecondCount() - fromStarted);
+        }
+    }
+
+    /**
+     * 分割した座標変換の完了回数と、待機も含む最長所要時間を記録する。
+     */
+    static void recordMarkerCompletion(const ulong fromElapsedMs) {
+        if (!active) {
+            return;
+        }
+
+        totals.checkDetails[markerProjectCompleted]++;
+        if (fromElapsedMs > totals.checkDetails[markerProjectMaxMs]) {
+            totals.checkDetails[markerProjectMaxMs] = fromElapsedMs;
+        }
+    }
 
     /**
      * マーカー読込時の取得行数とSQL時間を蓄積する。

@@ -1,5 +1,13 @@
 # ZigZagElliot
 
+## v3.66の定期確認・保存マーカー・通貨強弱の負荷対策
+
+- `TIMING` の `windowMaxMs` は前回のログ出力からの通常タイマー最大処理時間です。起動後最大の `maxTimerMs` と区別します。`Work` の `auditPanel`、`auditMarker`、`auditWave`、`auditZigZag`、`auditAxis`、`auditOther` は `auditFind` の内訳です。各項目の `Calls` は回数、`Us` は合計マイクロ秒です。
+- 通貨強弱の接続、LIVE・TESTERの候補検索と採用元の順位取得、順位差、パネル反映を `strengthOpen`、`strengthLive`、`strengthTester`、`strengthGap`、`strengthPanel` に分けます。LIVEとTESTERを比較する間だけ、別の年へ移った場合にLIVE候補の年別DB接続を保持します。比較後は採用に使わない退避接続を閉じます。両候補の検索、同時刻のLIVE優先、検索エラーの扱いは維持します。
+- 削除通知が有効で表示が安定した場合に、波動・ZigZag線と波動パネルの補完確認の間隔を延ばします。日本時間軸と残り時間の定期照会もタイマー共通の5msに含めます。照会を延期した回数は `auditAxisDeferred` です。
+- 保存マーカーの変換を再開する際は、再開可否の確認も20msに含めます。分割した変換の完了件数は `markerProjectCompleted`、待機を含む最長時間は `markerProjectMaxMs` です。中断分を破棄した理由は `markerCancelRecords`、`markerCancelView`、`markerCancelPrice`、`markerCancelOther` に分けます。
+- 選択中のマーカーを維持し、補正と保存パネルだけを同期した回数は `markerPanelOnly` です。表示中の観測配列を保持できる場合は、無効・対象外の通貨強弱の再代入と、H1補正の代表時刻を含むSQLの再生成を省きます。補正DBの更新時は再照合します。
+
 ## v3.65の保存観測・波動パネルの描画負荷対策
 
 - 通常チャートで定期分析と保存観測の更新が重なる場合、保存マーカーを分析後にまとめて更新します。新規足の優先分析・画面変更・延期後の再開は既存の制御を優先します。

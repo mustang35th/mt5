@@ -20,11 +20,12 @@ class MarkerDiffTests(unittest.TestCase):
         source = marker_layout_source().replace("ENUM_TIMEFRAMES markerPeriod() const", "int markerPeriod()")
         source = source.replace("string markerSymbol() const", "string markerSymbol()")
         source = source.replace("ENUM_MARKER_POSITION_MODE", "int")
+        source = source.replace("ENUM_DRAW_CHECK_DETAIL &fromReason", "ref int fromReason")
         methods = extracted_methods(source, (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
             "matchesMarkerRecords", "positionMode", "preparePositionCache", "collectMarkerPositions",
-            "noticeMarkerDeletion", "checkMarkerObjects", "canKeepMarkers", "clear",
+            "noticeMarkerDeletion", "checkMarkerObjects", "canKeepMarkers", "syncSelectedPanel", "clear",
             "targetIndex", "targetTime", "countTargets", "resolveRateRange", "markerPeriod", "markerSymbol",
             "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "cancelPartialLayout", "canResumeProjection",
@@ -32,16 +33,19 @@ class MarkerDiffTests(unittest.TestCase):
         layout = DRAWER.with_name("M5ObservationMarkerLayout.mqh").read_text(encoding="utf-8-sig")
         methods += extracted_methods(layout, ("hasPendingProjection", "hasMarkerSlice"))
         schedule = DRAWER.with_name("MarkerProjectionSchedule.mqh").read_text(encoding="utf-8-sig")
-        schedule = extracted_methods(schedule, ("setTimer", "reset", "holdView", "hasPending", "cursor", "alreadyDeferred",
+        schedule = schedule.replace("ENUM_DRAW_CHECK_DETAIL &fromReason", "ref int fromReason")
+        schedule = extracted_methods(schedule, ("setTimer", "reset", "cancel", "clearSlice", "holdView", "hasPending", "cursor", "alreadyDeferred",
                                                  "matchesRange", "capture", "matchesAnchors", "pauseIfDue", "finishSlice", "matchesPoint"))
         schedule = schedule.replace("MarkerProjection fromPoint", "MarkerPositionCache.MarkerProjection fromPoint")
         schedule = schedule.replace("GetMicrosecondCount()", "Api.GetMicrosecondCount()").replace("DrawSyncTiming.project(", "owner.ChartTimePriceToXY(")
         methods += """class MarkerProjectionSchedule {
-  public Fixture owner;public static bool enabled;static ulong timerId;ulong pausedTimer;
+  public Fixture owner;public static bool enabled;static ulong timerId;ulong pausedTimer,firstSliceStarted;
   int failures,nextTarget,width,height,count;long viewRevision;ulong attemptTick;bool waiting;
   MarkerPositionCache.MarkerProjection first,last;
 """ + schedule + "}"
         methods = methods.replace("DrawChartViewCache.getViewRevision()", "viewRevision")
+        methods = methods.replace("ENUM_DRAW_CHECK_DETAIL", "int")
+        methods = methods.replace("targetCount, reason)", "targetCount, ref reason)").replace("viewRevision, fromReason)", "viewRevision, ref fromReason)")
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         self.assertIn("this.ownedMarkers = M5ObservationObjectName::isGenerationPrefix(fromPrefix);", marker_renderer_source())
@@ -118,7 +122,7 @@ public class Fixture : MqlApi {
  const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9,markerView=10,markerProjection=11;
  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
- public long chartId=0,selectedTime,hoverTime;
+ public long chartId=0,selectedTime,hoverTime,drawnSelection; string drawnStatus="";
  string prefix="Saved-";
  M5ObservationMarkerRenderer markers=new M5ObservationMarkerRenderer();
  MarkerHitIndex markerPositions=new MarkerHitIndex();
@@ -126,14 +130,18 @@ public class Fixture : MqlApi {
  Panel panel=new Panel();
  public int chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  const int markerViewHold=4;
+ const int markerCancelRecords=5,markerCancelView=6,markerCancelPrice=7,markerCancelOther=8;
  MarkerProjectionSchedule projection=new MarkerProjectionSchedule();
  const int markerRetryFailure=0,markerRetryPanel=1,markerRetryLayout=2,markerRetryMissing=3;
  new class DrawWorkload {
   public static int passes,failures,reason,deferred,remaining;
+  public static int[] checks=new int[9];
+  public static List<ulong> completions=new List<ulong>();
+  public static void recordMarkerCompletion(ulong elapsedMs){completions.Add(elapsedMs);}
   public static void recordMarkerDeferred(int count){deferred++;remaining+=count;}
   public static void recordMarkerPass(){passes++;}
   public static void recordMarkerFailures(int count){failures=count;}
-  public static void recordCheck(int code){reason=code;}
+  public static void recordCheck(int code){reason=code;checks[code]++;}
  }
  bool drawingSucceeded=true,failRates,overlayChanged,hoverChanged,markerLayoutComplete;
  long viewRevision=1;
@@ -539,17 +547,19 @@ public class Fixture : MqlApi {
   Width=1400;Height=900;Objects.Clear();ResetCounts();
   var rows=Enumerable.Range(0,5).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
   latest=rows.Last().barTime;coordinateDelay=11000;Api.clock=0;
-  Action timer=()=>{tick+=250;MarkerProjectionSchedule.setTimer(true);};
+  Action timer=()=>{tick+=250;Api.clock+=250000;MarkerProjectionSchedule.setTimer(true);};
   timer();
   Check(draw(rows,"ready",5) && hasPendingProjection() && markerPositions.getCount()==2
     && markerCount==0 && Objects.Count==0 && !canKeepMarkers(),"partial positions stay private");
   Check(draw(rows,"ready",5) && markerPositions.getCount()==2 && Events.Count(e=>e.StartsWith("position:"))==2,
     "same timer cannot spend a second slice");
-  tick+=60000;timer();Check(draw(rows,"ready",5) && projection.cursor()==4 && markerCount==0 && Objects.Count==0
+  tick+=60000;Api.clock+=60000000;timer();Check(draw(rows,"ready",5) && projection.cursor()==4 && markerCount==0 && Objects.Count==0
     && fullReads==2,"resume after full price recheck at expiry");
+  Check(DrawWorkload.completions.Count==0,"deferred work is not complete");
   timer();Check(draw(rows,"ready",5) && !hasPendingProjection() && markerCount==5 && Objects.Count==6
     && markerXs[0]==42 && markerYs[4]==92 && Events.Count(e=>e.StartsWith("position:"))==5
     && DrawWorkload.deferred==2 && DrawWorkload.remaining==4,"one complete publication");
+  Check(DrawWorkload.completions.SequenceEqual(new ulong[]{60555}),"include 55ms projection and 60500ms waiting");
   markerPositionCache.prices[2]++;offset=3;ResetCounts();timer();
   Check(draw(rows,"ready",5) && projection.cursor()==2 && markerCount==0 && !needsRedraw()
     && !Events.Any(e=>e.StartsWith("write:")),"keep old objects without stale redraw request");
@@ -557,24 +567,38 @@ public class Fixture : MqlApi {
   offset=6;viewRevision++;timer();Check(draw(rows,"ready",5) && projection.cursor()==2,"chart change restarts");
   offset=7;markerPositionCache.prices[2]++;timer();Check(draw(rows,"ready",5) && projection.cursor()==2,"scale change restarts");
   changedLow=3900;tick+=60000;timer();Check(draw(rows,"ready",5) && projection.cursor()==2,"historical change restarts at expiry");
-  latestLow=0.75;timer();Check(draw(rows,"ready",5) && projection.cursor()==2,"price change restarts");
+  latestLow=0.75;ResetCounts();timer();
+  Check(draw(rows,"ready",5) && projection.cursor()==4 && Events.SequenceEqual(new[]{"position:4200","position:4500"}),
+    "unprocessed latest low preserves completed positions");
   coordinateDelay=0;timer();Check(draw(rows,"ready",5) && markerXs[0]==49 && markerYs[1]==72 && markerYs[4]==72 && markerCount==5,"no old coordinates");
+  Check(DrawWorkload.checks[markerCancelView]==3 && DrawWorkload.checks[markerCancelPrice]==1
+    && DrawWorkload.completions.SequenceEqual(new ulong[]{60555,544}),"only the historical change resets elapsed time");
   markerPositionCache.failRead=true;coordinateDelay=11000;timer();
   Check(draw(rows,"ready",5) && projection.cursor()==2,"failed view can pause");
-  timer();Check(draw(rows,"ready",5) && projection.cursor()==4,"unchanged anchors resume");
-  offset=10;timer();Check(draw(rows,"ready",5) && projection.cursor()==2,"changed anchor restarts");
+  ResetCounts();timer();Check(draw(rows,"ready",5) && projection.cursor()==3
+    && Events.SequenceEqual(new[]{"position:3600","position:3900","position:4200"}),
+    "22ms anchor checks still allow exactly one new target");
+  offset=10;timer();Check(draw(rows,"ready",5) && projection.cursor()==1,"failed anchor check counts toward restart budget");
   markerPositionCache.failRead=false;timer();Check(draw(rows,"ready",5) && projection.cursor()==2,"valid view restarts");
   invalidateHourRepresentatives();Check(projection.cursor()==0 && markerPositions.getCount()==0,"replaced records cancel staging");
   markerPositionCache.failResize=true;timer();
   Check(draw(rows,"ready",5) && !hasPendingProjection() && markerCount==5 && markerXs[0]==52,"storage failure completes directly");
+  Check(DrawWorkload.checks[markerCancelView]==5 && DrawWorkload.checks[markerCancelRecords]==1
+    && DrawWorkload.completions.Count==2,"anchor changes, record replacement and unsplit fallback");
   markerPositionCache.failResize=false;period=PERIOD_H1;
   rows=Enumerable.Range(0,36).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
   latest=10800;invalidateHourRepresentatives();timer();
   Check(draw(rows,"ready",5) && projection.cursor()==2 && markerCount==0,"H1 pauses by representative");
-  timer();Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==11 && markerIndexes[2]==35,"H1 resumes sparse targets");
-  MarkerProjectionSchedule.setTimer(false);markerPositionCache.prices[2]++;
+  latestLow=0.5;tick+=60000;ResetCounts();timer();
+  Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==11 && markerIndexes[2]==35
+    && markerYs[2]==52 && Events.Count(e=>e.StartsWith("position:"))==1,
+    "H1 resumes sparse targets with the refreshed hourly low at expiry");
+  markerPositionCache.prices[2]++;timer();Check(draw(rows,"ready",5) && hasMarkerSlice(),"H1 restart");
+  MarkerProjectionSchedule.setTimer(false);
   Check(draw(rows,"ready",5) && !hasPendingProjection() && markerCount==3,"off-timer call completes immediately");
   clear();Objects.Clear();ResetCounts();period=5;tick=0;offset=0;
+  Check(DrawWorkload.checks[markerCancelOther]==1 && DrawWorkload.completions.Count==3,
+    "off-timer restart cancels once and clear does not count completed work");
   rows=Enumerable.Range(0,301).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
   latest=rows.Last().barTime;latestLow=1;changedLow=0;
   int cycles=0;
@@ -639,6 +663,21 @@ public class Fixture : MqlApi {
   MarkerProjectionSchedule.enabled=false;
   return "PASS idle refresh";
  }
+ public string RunSelection(){
+  Objects.Clear();Width=1400;Height=900;latest=3900;
+  var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+  showRecord(rows,0,5);Check(!canKeepMarkers(true,true,"ready"),"first selection requires draw");
+  Check(draw(rows,"ready",5),"draw selection");
+  int passes=DrawWorkload.passes;ResetCounts();
+  Check(canKeepMarkers(true,true,"ready") && !canKeepMarkers(),"selection only reused with sync");
+  canNext=true;syncSelectedPanel(rows,5);
+  Check(panel.updates==1 && DrawWorkload.passes==passes && markerCount==2,"navigation synced without marker pass");
+  Check(!canKeepMarkers(false,true,"new run"),"status changed");
+  hoverTime=3600;Check(!canKeepMarkers(true,true,"ready"),"selection with hover");hoverTime=0;
+  latestLow=0.9;Check(!canKeepMarkers(false,true,"ready"),"changed low");latestLow=1;
+  showRecord(rows,1,5);Check(!canKeepMarkers(true,true,"ready"),"new selection must be drawn");
+  return "PASS selection";
+ }
  public string RunPanelCache(){
   Objects.Clear();Width=1400;Height=900;ElliotPanelSavedAdapter.builds=0;
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
@@ -696,12 +735,13 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture().replace("markerPositionCache.owner=this;", "markerPositionCache.owner=this;projection.owner=this;")+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture(with_layout=True)+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices()")
         self.assertIn("PASS slices", result)
         self.assertIn("PASS idle refresh", result)
         self.assertIn("PASS bulk", result)
         self.assertIn("PASS deletion", result)
         self.assertIn("PASS positions", result)
+        self.assertIn("PASS selection", result)
         self.assertIn("PASS panel cache", result)
 
 

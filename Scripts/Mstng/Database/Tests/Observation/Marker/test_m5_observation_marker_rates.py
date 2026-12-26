@@ -211,7 +211,7 @@ def rate_cache_fixture():
     declarations += "\n".join("public " + field for field in re.findall(r"^    ((?:long|ulong|int|MqlRates) \w+;)", checked, re.M))
     declarations += "\n" + extracted_methods(checked, ("capture", "consumeRevision")) + "}\n"
     methods = extracted_methods(source, ("clear", "prepare", "resetLookup", "loadSeriesState", "reuseCurrentRates", "capturePreviousTimes",
-                                         "canRefreshLows", "refreshUnchangedLows",
+                                         "canRefreshLows", "refreshUnchangedLows", "canResumeLows", "updateUnusedLow",
                                          "matchesPreviousTimes", "reloadRates", "isSeriesReused", "hasAdvanced", "hasRefreshed", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     series = DRAWER.with_name("MarkerSeriesState.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (\w+);", series, re.M)
@@ -437,6 +437,25 @@ public class Fixture : Api {
         bulk=bulkCalls;Check(prepareMarkerRates(hourly,"USDJPY",5) && bulkCalls==bulk+1);
         return "PASS cache";
     }
+    public void RunResumeRates(){
+        input=new[]{new MqlRates{time=3600,low=1.1},new MqlRates{time=3900,low=1.2}};
+        seriesFirst=300;seriesCount=12;seriesLast=3900;synchronized=true;tick=10;
+        Check(markerPriceCache.prepare("EURUSD",5,3600,3900));
+        double low=0;
+        Check(markerPriceCache.getLow(3600,ref low));
+        input[1].low=0.9;Check(markerPriceCache.canResumeLows("EURUSD",5,0) && markerRates[1].low==0.9);
+        input[1].low=0.8;Check(markerPriceCache.canResumeLows("EURUSD",5,1) && markerRates[1].low==0.8);
+        Check(markerPriceCache.getLow(3900,ref low) && low==0.8);
+        input[1].low=0.7;Check(!markerPriceCache.canResumeLows("EURUSD",5,2) && markerRates[1].low==0.8);
+        tick+=60000;Check(!markerPriceCache.canResumeLows("EURUSD",5,3) && markerRates[1].low==0.8);
+        Check(markerPriceCache.prepare("EURUSD",5,3600,3900) && markerRates[1].low==0.7);
+        tick+=60000;input[0].low=0.5;input[1].low=0.6;
+        Check(!markerPriceCache.canResumeLows("EURUSD",5,4) && markerRates[1].low==0.7);
+        input[0].low=1.1;input[1].time++;
+        Check(!markerPriceCache.canResumeLows("EURUSD",5,5) && markerRates[1].low==0.7);
+        input[1].time--;Check(markerPriceCache.canResumeLows("EURUSD",5,6) && markerRates[1].low==0.6);
+        seriesLast+=300;seriesCount++;Check(!markerPriceCache.canResumeLows("EURUSD",5,7));
+    }
     public void RunCheckedRates(){
         var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
         input=new[]{new MqlRates{time=3600,low=1.1},new MqlRates{time=3900,low=1.2}};
@@ -486,7 +505,7 @@ public class Fixture : Api {
         source = source[:fixture_start] + re.sub(r"(?<!\.)\b(markerRates|markerRateCount|findMarkerRateIndex)\b",
                                                r"markerPriceCache.\1", source[fixture_start:])
         self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + marker_hit_fixture() + marker_name_fixture() + methods + "}",
-                                               "(New-Object Fixture).RunCheckedRates(); (New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
+                                               "(New-Object Fixture).RunResumeRates(); (New-Object Fixture).RunCheckedRates(); (New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
 
 
 if __name__ == "__main__":

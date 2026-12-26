@@ -96,7 +96,7 @@ public class Fixture : Api {
 ''' + log + r'''
  }
  public string Run(){
-  const string empty=" chart=12 regular=0 regularUs=0 fallback=0 fallbackUs=0 processed=0 expired=0 waiting=0 retry=0 preparing=0 regularProcessed=0 regularExpired=0 regularWaiting=0 regularRetry=0 regularPreparing=0 timerBuckets=0,0,0,0,0 deferSaved=0 deferAux=0";
+  const string empty=" chart=12 regular=0 regularUs=0 fallback=0 fallbackUs=0 processed=0 expired=0 waiting=0 retry=0 preparing=0 regularProcessed=0 regularExpired=0 regularWaiting=0 regularRetry=0 regularPreparing=0 timerBuckets=0,0,0,0,0 deferSaved=0 deferAux=0 windowMaxMs=0.0";
   logTimingDiagnostics(1000);
   Check(logger.calls==1 && logger.text=="TIMING timerMs=0.0 labelsMs=0.0 maxTimerMs=0.0 maxLabelsMs=0.0 gapMs=-- mode=idle attemptIntervalMs=-- timerDelayMs=-- state=未計測"+empty+DrawWorkload.suffix,"initial unmeasured log");
   timingDiagnostics.recordAttempt(analysisTimer,updateNormal,150);
@@ -112,7 +112,7 @@ public class Fixture : Api {
   updateTimingStats.finishAttempt(1220,10000,true,"ready");
   updateTimingStats.recordTimer(1200,1220,15000,500,true);
   logTimingDiagnostics(61000);
-  Check(logger.calls==2 && logger.text=="TIMING timerMs=15.0 labelsMs=0.5 maxTimerMs=20.0 maxLabelsMs=1.0 gapMs=1080 mode=analysis attemptIntervalMs=1100 timerDelayMs=90 state=ready chart=12 regular=1 regularUs=150 fallback=1 fallbackUs=200 processed=0 expired=0 waiting=1 retry=0 preparing=0 regularProcessed=0 regularExpired=0 regularWaiting=0 regularRetry=0 regularPreparing=0 timerBuckets=2,2,2,2,1 deferSaved=1 deferAux=3"+DrawWorkload.suffix,"measured log and 60-second boundary");
+  Check(logger.calls==2 && logger.text=="TIMING timerMs=15.0 labelsMs=0.5 maxTimerMs=20.0 maxLabelsMs=1.0 gapMs=1080 mode=analysis attemptIntervalMs=1100 timerDelayMs=90 state=ready chart=12 regular=1 regularUs=150 fallback=1 fallbackUs=200 processed=0 expired=0 waiting=1 retry=0 preparing=0 regularProcessed=0 regularExpired=0 regularWaiting=0 regularRetry=0 regularPreparing=0 timerBuckets=2,2,2,2,1 deferSaved=1 deferAux=3 windowMaxMs=1000.0"+DrawWorkload.suffix,"measured log and 60-second boundary");
   timerMode=false;logTimingDiagnostics(121000);logTimingDiagnostics(1);Check(logger.calls==2,"tester disabled including rewind");
   timerMode=true;logTimingDiagnostics(1);Check(logger.calls==3 && logger.text.EndsWith(empty+DrawWorkload.suffix),"clock rollback emits a fresh window");
   timingDiagnostics.recordAttempt(analysisTimer,updateNormal,100);

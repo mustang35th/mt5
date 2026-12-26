@@ -10,6 +10,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_EXECUTION_INFO_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_EXECUTION_INFO_PROVIDER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -370,39 +371,31 @@ private:
         CurrencyStrengthRankCandidate tester;
         this.queryCandidate(false, fromTargetM5BarTime, fromSourceServer, fromSourceLogin,
             fromBaseCurrency, fromQuoteCurrency, fromInfo, live);
+        bool liveFound = live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        if (liveFound) {
+            this.queryService.retainRankSource();
+        }
+
         this.queryCandidate(true, fromTargetM5BarTime, fromSourceServer, fromSourceLogin,
             fromBaseCurrency, fromQuoteCurrency, fromInfo, tester);
 
         fromInfo.sourceMode = "LIVE>TESTER";
+        bool testerFound = tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
         if (live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR
                 || tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
             fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
-
-            return;
-        }
-
-        bool liveFound = live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        bool testerFound = tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        if (testerFound && (!liveFound || tester.pairRankInfo.m5BarTime > live.pairRankInfo.m5BarTime)) {
+        } else if (testerFound && (!liveFound || tester.pairRankInfo.m5BarTime > live.pairRankInfo.m5BarTime)) {
             this.applyCandidate(tester, fromInfo, __FUNCTION__);
-
-            return;
-        }
-
-        if (liveFound) {
+        } else if (liveFound) {
             this.applyCandidate(live, fromInfo, __FUNCTION__);
-
-            return;
-        }
-
-        if (live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND
+        } else if (live.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND
                 && tester.status == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND) {
             fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_DATABASE_NOT_FOUND;
-
-            return;
+        } else {
+            fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_RECORD_NOT_FOUND;
         }
 
-        fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_RECORD_NOT_FOUND;
+        this.queryService.releaseRankSource();
     }
 
     /**
@@ -459,7 +452,16 @@ private:
 
         fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
         CurrencyStrengthRankInfo ranks[];
-        if (!this.loadCurrencyRanks(fromInfo.pairRankInfo.runId, ranks)) {
+        // 全通貨の検索は、採用した取得元の時間と回数にだけ加える。
+        ulong started = DrawWorkload::startStrengthPart();
+        bool loaded = this.loadCurrencyRanks(fromInfo.pairRankInfo.runId, ranks);
+        if (fromCandidate.sourceMode == "LIVE") {
+            DrawWorkload::recordStrengthPart(workloadStrengthLive, started);
+        } else if (fromCandidate.sourceMode == "TESTER") {
+            DrawWorkload::recordStrengthPart(workloadStrengthTester, started);
+        }
+
+        if (!loaded) {
             ArrayResize(ranks, 0);
         }
 

@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
 #include <Mstng\Draw\Cache\DrawObjectDeletionNotice.mqh>
@@ -91,6 +92,8 @@ public:
         this.firstGroup = 0;
         this.dueGroups = 0;
         this.lastTick = 0;
+        this.slotTick = 0;
+        this.invalidateQuiet();
         this.nextGroup = 0;
         this.count = 0;
         this.budget.reset();
@@ -99,6 +102,15 @@ public:
             this.groups[i].position = -1;
             this.groups[i].phase = waveAuditInitial;
         }
+    }
+
+    /**
+     * 描画・確認失敗時は未確認位置を保ち、次の正常巡回まで通常間隔に戻す。
+     */
+    void invalidateQuiet() {
+        this.viewRevision = -1;
+        this.quietReady = false;
+        this.quietEligible = false;
     }
 
     /**
@@ -137,17 +149,21 @@ public:
      * 前回途中で止まった組には、新しい期限が来ても未確認の位置を優先する。
      */
     void begin(const int fromCount) {
-        ulong slotMillis = DrawObjectCheckBudget::slotMillis(fromCount);
         ulong now = GetTickCount64();
-        ulong previousSlot = this.lastTick / slotMillis;
-        ulong currentSlot = now / slotMillis;
-        this.firstGroup = (int)(previousSlot % (ulong)this.groupCount);
-        this.dueGroups = this.groupCount;
-        if (now >= this.lastTick && currentSlot - previousSlot < (ulong)this.groupCount) {
-            this.dueGroups = (int)(currentSlot - previousSlot);
+        long revision = DrawChartViewCache::getViewRevision();
+        this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
+        this.quietEligible = this.alternateHistory && this.viewRevision == revision && this.count == fromCount
+            && now >= this.lastTick && !deletions.pending(checkingWaves);
+        this.viewRevision = revision;
+
+        ulong slotMillis = DrawObjectCheckBudget::slotMillis(fromCount);
+        if (!this.quietEligible) {
+            this.quietReady = false;
+        } else if (this.quietReady) {
+            slotMillis = drawAuditQuietWaveSlotMs;
         }
 
-        this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
+        this.advanceSlots(now, slotMillis);
         bool restartHistory = this.dueGroups == this.groupCount || fromCount != this.count || !this.alternateHistory;
         this.lastTick = now;
         this.budget.reset();
@@ -237,6 +253,18 @@ private:
     /** 前回の描画時刻。ミリ秒。 */
     ulong lastTick;
 
+    /** 確認期限を迎えた最後の組の基準時刻（ミリ秒）。 */
+    ulong slotTick;
+
+    /** 前回確認時の画面変更・上下FITの通し番号。 */
+    long viewRevision;
+
+    /** 表示条件が変わらず、削除通知の照合待ちもない場合true。 */
+    bool quietEligible;
+
+    /** 静止した状態で1組の確認を終え、次の組から巡回間隔を延長できる場合true。 */
+    bool quietReady;
+
     /** 次に確認する組の探索開始位置。 */
     int nextGroup;
 
@@ -251,6 +279,29 @@ private:
 
     /** 今回確認する組数。 */
     int dueGroups;
+
+    /**
+     * 前回の予約直後の組から順に進める。間隔が切り替わっても時刻から組番号を引き直さない。
+     */
+    void advanceSlots(const ulong fromNow, const ulong fromInterval) {
+        if (fromNow < this.lastTick) {
+            this.slotTick = fromNow - fromNow % fromInterval;
+            this.firstGroup = (int)((fromNow / fromInterval) % (ulong)this.groupCount);
+            this.dueGroups = this.groupCount;
+
+            return;
+        }
+
+        this.firstGroup = (this.firstGroup + this.dueGroups) % this.groupCount;
+        ulong slots = (fromNow - this.slotTick) / fromInterval;
+        this.slotTick += slots * fromInterval;
+        if (slots >= (ulong)this.groupCount) {
+            this.dueGroups = this.groupCount;
+            this.firstGroup = (this.firstGroup + (int)(slots % (ulong)this.groupCount)) % this.groupCount;
+        } else {
+            this.dueGroups = (int)slots;
+        }
+    }
 
     /**
      * 期限を迎えた組を予約する。件数変更・時計の巻戻り・長時間中断後は過去分も確認する。
@@ -329,7 +380,11 @@ private:
             }
 
             if (this.alternateHistory) {
-                this.skipHistory(fromApplied, index % this.groupCount);
+                int group = index % this.groupCount;
+                this.skipHistory(fromApplied, group);
+                if (this.quietEligible && this.groups[group].position < 0) {
+                    this.quietReady = true;
+                }
             }
         }
 
@@ -375,6 +430,7 @@ private:
         }
 
         fromApplied[fromIndex].valid = false;
+        this.invalidateQuiet();
         this.trim(fromIndex);
 
         return false;

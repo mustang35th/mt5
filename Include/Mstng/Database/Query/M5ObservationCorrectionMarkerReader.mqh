@@ -47,6 +47,7 @@ public:
         this.handle = INVALID_HANDLE;
         this.dataVersion = 0;
         this.missingFileCleared = false;
+        this.hourlySql = "";
     }
 
     /**
@@ -67,6 +68,7 @@ public:
 
         this.dataVersion = 0;
         this.missingFileCleared = false;
+        this.hourlySql = "";
     }
 
     /**
@@ -74,6 +76,7 @@ public:
      * 他銘柄の更新などで再照合しても、保持中の補正表示が変わらなければ再配置を要求しない。
      * 補正DBの不在が続く間も毎回存在を確認し、同じ配列の消去と再配置だけを省く。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
+     * @param fromRetained 観測の差し替えや差分統合がなく、代表記録も変わらない場合true。
      * @param fromHourly H1表示では結合後の代表記録だけを照合する。
      */
     ENUM_M5_MARKER_READ_RESULT apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
@@ -127,7 +130,16 @@ public:
 
         clearStates(fromRecords);
 
-        int request = DatabasePrepare(this.handle, M5ObservationCorrectionSqlBuilder::build(fromRecords, fromHourly));
+        // 保持中のH1は代表時刻を含むSQLだけを再利用し、補正DBは毎回照合する。
+        string sql = "";
+        if (fromHourly && sameTarget && version > 0) {
+            sql = this.hourlySql;
+        }
+        if (sql == "") {
+            sql = M5ObservationCorrectionSqlBuilder::build(fromRecords, fromHourly);
+        }
+
+        int request = DatabasePrepare(this.handle, sql);
         if (request == INVALID_HANDLE) {
             this.close();
 
@@ -147,6 +159,12 @@ public:
 
         this.dataVersion = version;
         this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
+        if (fromHourly && version > 0) {
+            this.hourlySql = sql;
+        } else {
+            this.hourlySql = "";
+        }
+
         if (compare && matchesPrevious(fromRecords, previous)) {
             return M5_MARKER_READ_UNCHANGED;
         }
@@ -187,6 +205,9 @@ private:
 
     /** 直近の照合をH1代表記録に限定した場合true。 */
     bool hourly;
+
+    /** 最後に照合が成功したH1の代表時刻を含むSQL。 */
+    string hourlySql;
 
     /**
      * 照合成功時とファイル不在による消去時に、結果を保持できる対象を記録する。

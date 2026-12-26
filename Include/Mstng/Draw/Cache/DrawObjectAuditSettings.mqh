@@ -43,6 +43,18 @@ const ulong drawAuditPairedSlotMs = 7500;
 /** 多数の波動と線を同時表示したときの巡回間隔（ミリ秒）。 */
 const ulong drawAuditLargeWaveSlotMs = 10000;
 
+/** 削除通知のある静止時に波動・線の次の組を確認する間隔（ミリ秒）。 */
+const ulong drawAuditQuietWaveSlotMs = 20000;
+
+/** 削除通知のある静止時にパネルのボタン確認へ加える時間（ミリ秒）。 */
+const int drawAuditQuietPanelButtonMs = 15000;
+
+/** 削除通知のある静止時にパネルの見出し確認へ加える時間（ミリ秒）。 */
+const int drawAuditQuietPanelHeaderMs = 30000;
+
+/** 削除通知のある静止時にパネルの文字確認へ加える時間（ミリ秒）。 */
+const int drawAuditQuietPanelLabelMs = 60000;
+
 /** 波動とZigZag線の合計確認数。先行する線は半数まで使用する。 */
 const int drawAuditPairChecks = 24;
 

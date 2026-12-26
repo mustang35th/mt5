@@ -89,6 +89,15 @@ public class CurrencyStrengthGapRequirements {
 """ + requirements + """
 }
 public class Fixture {
+ const int workloadStrengthPanel=1;
+ static class DrawWorkload {
+  public static int panels;
+  public static ulong startStrengthPart(){return 42;}
+  public static void recordStrengthPart(int group,ulong start){
+   if(group!=workloadStrengthPanel || start!=42)throw new Exception("panel timing");
+   panels++;
+  }
+ }
  CurrencyStrengthGapRequirements gapRequirements=new CurrencyStrengthGapRequirements();
  Fixture gapDirectionProvider,executionInfoProvider,pairRankDraw;
  Fixture providers {get{return this;}}
@@ -163,14 +172,15 @@ public class Fixture {
   marketContext.timeFrame=1;
   gapRequirements.mediumShortEnabled=true;
   update();
-  if(calls!=1 || !m1 || loaded!=2 || executionInfo.targetM5BarTime!=1250 || draws!=0)
+  if(calls!=1 || !m1 || loaded!=2 || executionInfo.targetM5BarTime!=1250 || draws!=0 || DrawWorkload.panels!=0)
    throw new Exception("hidden rank panel still loads M1 and gap data");
   pairRankDraw=this;now=0;marketContext.timeFrame=5;update();
   if(calls!=2 || m1 || executionInfo.targetM5BarTime!=900 || draws!=1)throw new Exception("fallback time");
   answer=-1;update();answer=1;update();answer=3;update();
   if(errors!=1 || missing!=1 || draws!=2)throw new Exception("display routing");
   executionInfoProvider=null;update();
-  if(calls!=5 || executionInfo.targetM5BarTime!=0 || draws!=2)throw new Exception("unavailable provider");
+  if(calls!=5 || executionInfo.targetM5BarTime!=0 || draws!=2 || DrawWorkload.panels!=4)
+   throw new Exception("unavailable provider or wrong visible panel timing count");
   return "PASS updates";
  }
  public string Gaps(){

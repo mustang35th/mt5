@@ -10,6 +10,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_YEARLY_RANK_QUERY_SERVICE_MQH
 #define MSTNG_CURRENCY_STRENGTH_YEARLY_RANK_QUERY_SERVICE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
@@ -46,6 +47,8 @@ public:
         this.activeYear = 0;
         this.activeFileName = "";
         this.database = NULL;
+        this.retainedDatabase = NULL;
+        this.retainedFileName = "";
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -85,7 +88,7 @@ public:
         );
         bool databaseExists = false;
 
-        if (!this.openFor(fromTargetM5BarTime, databaseExists)) {
+        if (!this.openFor(fromTargetM5BarTime, databaseExists, true)) {
             return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
         }
 
@@ -114,7 +117,7 @@ public:
 
         bool previousDatabaseExists = false;
 
-        if (!this.openForYear(targetYear - 1, previousDatabaseExists)) {
+        if (!this.openForYear(targetYear - 1, previousDatabaseExists, true)) {
             return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
         }
 
@@ -775,6 +778,7 @@ public:
      * データベース関連リソースを解放する。
      */
     void close() {
+        this.releaseRankSource();
         if (this.database != NULL) {
             delete this.database;
             this.database = NULL;
@@ -812,7 +816,28 @@ public:
 
         bool exists = false;
 
-        return this.openForYear(fromYear, exists) && exists && this.activeFileName == fromFileName;
+        return this.openForYear(fromYear, exists, true) && exists && this.activeFileName == fromFileName;
+    }
+
+    /**
+     * LIVE候補を取得した年の接続を、続くTESTERとの比較中だけ保持する。
+     */
+    void retainRankSource() {
+        this.releaseRankSource();
+        if (this.splitByYear && this.database != NULL) {
+            this.retainedFileName = this.activeFileName;
+        }
+    }
+
+    /**
+     * 順位の取得後や比較失敗時に、選択されなかった接続を閉じる。
+     */
+    void releaseRankSource() {
+        this.retainedFileName = "";
+        if (this.retainedDatabase != NULL) {
+            delete this.retainedDatabase;
+            this.retainedDatabase = NULL;
+        }
     }
 
 private:
@@ -833,6 +858,12 @@ private:
 
     /** 現在選択している読み取り専用データベース。 */
     SqliteDatabase *database;
+
+    /** LIVE候補の順位照会まで同じ接続を使う年別ファイル名。 */
+    string retainedFileName;
+
+    /** 比較中に別の年へ切り替えた場合だけ退避する接続。 */
+    SqliteDatabase *retainedDatabase;
 
     /** ロガー。 */
     Logger logger;
@@ -1362,7 +1393,8 @@ private:
         CurrencyStrengthResultDao resultDao(this.database.getHandle());
         bool isFound = false;
 
-        if (!resultDao.findLatestPairRanksAtOrBefore(
+        ulong started = DrawWorkload::startStrengthPart();
+        bool success = resultDao.findLatestPairRanksAtOrBefore(
             fromTargetM5BarTime,
             fromCalculationVersion,
             fromSourceMode,
@@ -1372,7 +1404,14 @@ private:
             fromQuoteCurrency,
             fromInfo,
             isFound
-        )) {
+        );
+        if (fromSourceMode == "LIVE") {
+            DrawWorkload::recordStrengthPart(workloadStrengthLive, started);
+        } else if (fromSourceMode == "TESTER") {
+            DrawWorkload::recordStrengthPart(workloadStrengthTester, started);
+        }
+
+        if (!success) {
             return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
         }
 
@@ -1391,11 +1430,13 @@ private:
      *
      * @param fromM5BarTime 検索上限となるM5バー時刻。
      * @param fromDatabaseExists 対象DBが存在する場合true。
+     * @param fromCurrentRanks 現在順位の検索で接続時間を計測する場合true。
      * @return ファイル解決とオープン判定に成功した場合true。
      */
     bool openFor(
         const datetime fromM5BarTime,
-        bool &fromDatabaseExists
+        bool &fromDatabaseExists,
+        const bool fromCurrentRanks = false
     ) {
         fromDatabaseExists = false;
         int resolvedYear = CurrencyStrengthDatabaseFileResolver::getYear(
@@ -1415,7 +1456,7 @@ private:
             return false;
         }
 
-        return this.openForYear(resolvedYear, fromDatabaseExists);
+        return this.openForYear(resolvedYear, fromDatabaseExists, fromCurrentRanks);
     }
 
     /**
@@ -1426,11 +1467,13 @@ private:
      *
      * @param fromYear 参照対象年。
      * @param fromDatabaseExists 対象DBが存在する場合true。
+     * @param fromCurrentRanks 順位差などの履歴取得と重複させず、現在順位の接続だけを計測する。
      * @return ファイル解決とオープン判定に成功した場合true。
      */
     bool openForYear(
         const int fromYear,
-        bool &fromDatabaseExists
+        bool &fromDatabaseExists,
+        const bool fromCurrentRanks = false
     ) {
         fromDatabaseExists = false;
         string resolvedFileName = this.baseFileName;
@@ -1476,29 +1519,17 @@ private:
             return true;
         }
 
-        SqliteDatabase *nextDatabase = new SqliteDatabase(
-            resolvedFileName,
-            this.useCommonFolder
-        );
-
-        if (nextDatabase == NULL || !nextDatabase.openReadOnly()) {
-            if (nextDatabase != NULL) {
-                delete nextDatabase;
-                nextDatabase = NULL;
-            }
-
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "read-only database open failed. fileName=%s",
-                    resolvedFileName
-                )
-            );
-
+        SqliteDatabase *nextDatabase = this.acquireDatabase(resolvedFileName, fromCurrentRanks);
+        if (nextDatabase == NULL) {
             return false;
         }
 
         SqliteDatabase *previousDatabase = this.database;
+        if (previousDatabase != NULL && this.activeFileName == this.retainedFileName) {
+            this.retainedDatabase = previousDatabase;
+            previousDatabase = NULL;
+        }
+
         this.database = nextDatabase;
         this.activeYear = fromYear;
         this.activeFileName = resolvedFileName;
@@ -1519,6 +1550,52 @@ private:
         );
 
         return true;
+    }
+
+    /**
+     * 同一照会中の退避接続を戻す。新規に開く場合だけ接続時間を計測する。
+     */
+    SqliteDatabase *acquireDatabase(const string fromFileName, const bool fromCurrentRanks) {
+        if (this.retainedDatabase != NULL && this.retainedFileName == fromFileName
+                && this.retainedDatabase.isOpen()) {
+            SqliteDatabase *retained = this.retainedDatabase;
+            this.retainedDatabase = NULL;
+
+            return retained;
+        }
+
+        ulong started = 0;
+        if (fromCurrentRanks) {
+            started = DrawWorkload::startStrengthPart();
+        }
+
+        SqliteDatabase *nextDatabase = new SqliteDatabase(
+            fromFileName,
+            this.useCommonFolder
+        );
+        bool opened = nextDatabase != NULL && nextDatabase.openReadOnly();
+        if (fromCurrentRanks) {
+            DrawWorkload::recordStrengthPart(workloadStrengthOpen, started);
+        }
+
+        if (!opened) {
+            if (nextDatabase != NULL) {
+                delete nextDatabase;
+                nextDatabase = NULL;
+            }
+
+            this.logger.error(
+                __FUNCTION__,
+                StringFormat(
+                    "read-only database open failed. fileName=%s",
+                    fromFileName
+                )
+            );
+
+            return NULL;
+        }
+
+        return nextDatabase;
     }
 };
 

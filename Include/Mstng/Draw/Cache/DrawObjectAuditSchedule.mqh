@@ -170,6 +170,29 @@ public:
     }
 
     /**
+     * 削除通知を受け取れる静止中のパネルだけ、ボタン・見出し・文字の追加間隔を延ばす。
+     */
+    int panelDelayMs(const int fromExtraMs, const bool fromQuiet) {
+        if (!deleteEvents || !fromQuiet) {
+            return fromExtraMs;
+        }
+
+        if (fromExtraMs == drawAuditPanelButtonMs) {
+            return drawAuditQuietPanelButtonMs;
+        }
+
+        if (fromExtraMs == drawAuditPanelHeaderMs) {
+            return drawAuditQuietPanelHeaderMs;
+        }
+
+        if (fromExtraMs == drawAuditPanelLabelMs) {
+            return drawAuditQuietPanelLabelMs;
+        }
+
+        return fromExtraMs;
+    }
+
+    /**
      * 過去マーカーの定期確認に成功した場合だけ、最長の確認間隔に達するまで回数を進める。
      */
     int nextHistoryChecks(const int fromChecks) {

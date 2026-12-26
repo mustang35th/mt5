@@ -15,6 +15,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
@@ -290,6 +291,12 @@ private:
     /** 通常タイマーで存在確認を分散する場合true。 */
     bool scheduledChecks;
 
+    /** 目盛りと縦線が共有する定期確認の延期状態。 */
+    DrawAuditBudget axisBudget;
+
+    /** 残り時間ラベルの定期確認の延期状態。 */
+    DrawAuditBudget remainingBudget;
+
     /** 次に存在確認する時間軸オブジェクトの位置。 */
     int nextAxisCheck;
 
@@ -511,7 +518,6 @@ private:
         // 全体更新時も先に巡回し、変更のない文字・縦線への重複照会を避ける。
         if (this.scheduledChecks && this.isAxisCheckDue(fromForce, now, revision)
                 && !(this.remainingLabelReady && this.isRemainingCheckDue(now))) {
-            this.lastAxisCheck = now;
             if (!this.areTimeAxisObjectsReady(true)) {
                 this.timeAxisViewReady = false;
             }
@@ -648,7 +654,8 @@ private:
         int objectCount = ArraySize(this.timeAxisObjects);
         if (fromCheckExistence && this.scheduledChecks) {
             // 残り時間の定期照会と重なるときだけ、軸の巡回位置を次回まで保持する。
-            if (this.remainingLabelReady && this.isRemainingCheckDue(GetTickCount64())) {
+            ulong now = GetTickCount64();
+            if (this.remainingLabelReady && this.isRemainingCheckDue(now)) {
                 return true;
             }
 
@@ -660,6 +667,12 @@ private:
                     break;
                 }
 
+                // 他の表示が上限に達した場合は、次の確認位置と期限を進めない。
+                if (!this.axisBudget.allow(now, auditAxisDeferred)) {
+                    break;
+                }
+
+                this.lastAxisCheck = now;
                 if (this.nextAxisCheck >= objectCount) {
                     this.nextAxisCheck = 0;
                 }
@@ -671,7 +684,7 @@ private:
                     DrawWorkload::recordCheck(axisTextChecks);
                 }
 
-                if (DrawSyncTiming::findObject(this.chartId, this.timeAxisObjects[index].objectName) < 0) {
+                if (DrawAuditBudget::find(this.chartId, this.timeAxisObjects[index].objectName, true) < 0) {
                     DrawWorkload::recordCheck(axisMissing);
                     this.timeAxisObjects[index].isReady = false;
 
@@ -1148,13 +1161,15 @@ private:
      */
     void updateRemainingTimeLabel() {
         ulong now = GetTickCount64();
-        if (this.isRemainingCheckDue(now)) {
+        bool periodic = this.scheduledChecks && this.remainingLabelReady;
+        // 照合だけを延期し、文字更新と削除検出後の復旧は止めない。
+        if (this.isRemainingCheckDue(now) && (!periodic || this.remainingBudget.allow(now, auditAxisDeferred))) {
             this.lastRemainingCheck = now;
-            if (this.scheduledChecks && this.remainingLabelReady) {
+            if (periodic) {
                 DrawWorkload::recordCheck(axisRemainingChecks);
             }
 
-            if (DrawSyncTiming::findObject(this.chartId, this.remainingObjectName) < 0) {
+            if (DrawAuditBudget::find(this.chartId, this.remainingObjectName, periodic) < 0) {
                 if (this.scheduledChecks && this.remainingLabelReady) {
                     DrawWorkload::recordCheck(axisMissing);
                 }

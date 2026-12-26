@@ -69,6 +69,7 @@ public:
      */
     void clear() {
         this.resetLookup();
+        this.markerRateLatestUsed = false;
         ZeroMemory(this.checkedRate);
         ArrayFree(this.markerRates);
         this.markerRateCount = 0;
@@ -78,16 +79,21 @@ public:
     /**
      * 同じ範囲・系列は再利用し、含まれる未確定足だけを取り直す。
      * 系列変更・60秒経過時は全体を更新する。取得失敗時は前回値を使用しない。
-     * @param fromCheckOnly trueの場合は再取得せず、保持中の系列と未確定足の安値が同じかだけを返す。
+     * @param fromCheckOnly trueの場合は保持中の系列と未確定足の安値を照合する。
      * @param fromStartTime 必要なチャート足の開始時刻。
      * @param fromEndTime 必要なチャート足の終了時刻。範囲に含める。
      * @param fromRevision 描画区間の識別値。0の場合は確認結果を引き継がない。
+     * @param fromResume 分割再開時に限り、まだ参照していない末尾の最新足の安値更新を許可する。
      * @return 指定範囲の価格を1本以上取得できた場合true。
      */
     bool prepare(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
             const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false,
-            const long fromRevision = 0) {
+            const long fromRevision = 0, const bool fromResume = false) {
         this.resetLookup();
+        if (!fromCheckOnly) {
+            this.markerRateLatestUsed = false;
+        }
+
         bool sameRevision = this.checkedRate.consumeRevision(fromRevision);
 
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
@@ -123,7 +129,7 @@ public:
 
             int index = this.findMarkerRateIndex(current.lastBar);
             if (index >= 0) {
-                return this.reuseCurrentRates(current, index, fromCheckOnly, fromRevision);
+                return this.reuseCurrentRates(current, index, fromCheckOnly, fromRevision, fromResume);
             }
 
             // 最新足の不足時は確認だけで成功とせず、通常更新で範囲全体を取り直す。
@@ -163,6 +169,16 @@ public:
     }
 
     /**
+     * 分割済みの座標に影響しない未処理の最新足だけ、再開前に安値を更新できる。
+     * 期限を迎えた場合は全足の時刻と、それ以外の安値が一致することを確認する。
+     */
+    bool canResumeLows(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod, const long fromRevision) {
+        return this.markerRateCount > 0
+            && (this.prepare(fromSymbol, fromPeriod, this.series.startTime, this.series.endTime, true, fromRevision, true)
+                || (this.canRefreshLows() && this.refreshUnchangedLows(true)));
+    }
+
+    /**
      * 直前の確認で同一価格系列の再取得期限だけが到来した場合true。
      */
     bool canRefreshLows() {
@@ -170,10 +186,10 @@ public:
     }
 
     /**
-     * 表示条件と座標の照合後に全件を再取得し、時刻と安値が一致した場合だけ期限を更新する。
+     * 全件を再取得し、時刻と安値が一致した場合だけ期限を更新する。分割再開時は未処理の最新安値を除く。
      * 不一致・取得失敗では前回描画した価格を維持し、通常描画の再取得へ戻す。
      */
-    bool refreshUnchangedLows() {
+    bool refreshUnchangedLows(const bool fromResume = false) {
         if (!this.canRefreshLows()) {
             return false;
         }
@@ -187,7 +203,11 @@ public:
         }
 
         for (int i = 0; i < copied; i++) {
-            if (rates[i].time != this.markerRates[i].time || rates[i].low != this.markerRates[i].low) {
+            if (rates[i].time != this.markerRates[i].time) {
+                return false;
+            }
+
+            if (rates[i].low != this.markerRates[i].low && (!fromResume || !this.updateUnusedLow(i, rates[i]))) {
                 return false;
             }
         }
@@ -203,6 +223,10 @@ public:
      * @return 対応する足を保持している場合true。
      */
     bool getLow(const datetime fromTime, double &fromLow) {
+        if (fromTime == this.series.lastBar) {
+            this.markerRateLatestUsed = true;
+        }
+
         fromLow = 0.0;
         int rateIndex = this.markerRateNextIndex;
         if (rateIndex >= this.markerRateCount || this.markerRates[rateIndex].time != fromTime) {
@@ -243,6 +267,9 @@ private:
     /** 時刻順に安値を取得するときの次の候補。 */
     int markerRateNextIndex;
 
+    /** 今回の配置で最新足を参照済みならtrue。画面外や変換失敗も含む。 */
+    bool markerRateLatestUsed;
+
     /** 最後に価格を全件取得したときの系列。 */
     MarkerSeriesState series;
 
@@ -281,10 +308,10 @@ private:
     }
 
     /**
-     * 最新足だけ再取得する。確認時は安値を比較し、前回の価格を維持する。
+     * 最新足だけ再取得する。通常の確認時は安値を比較し、前回の価格を維持する。
      */
     bool reuseCurrentRates(const MarkerSeriesState &fromCurrent, const int fromIndex, const bool fromCheckOnly,
-            const long fromRevision) {
+            const long fromRevision, const bool fromResume) {
         MqlRates latestRate[1];
         if (CopyRates(fromCurrent.symbol, fromCurrent.period, fromCurrent.lastBar, 1, latestRate) != 1
                 || latestRate[0].time != fromCurrent.lastBar) {
@@ -294,6 +321,10 @@ private:
         }
 
         if (fromCheckOnly) {
+            if (fromResume && this.updateUnusedLow(fromIndex, latestRate[0])) {
+                return true;
+            }
+
             this.checkedRate.capture(fromRevision, fromCurrent.tick, fromIndex, latestRate[0]);
 
             return this.markerRates[fromIndex].low == latestRate[0].low;
@@ -301,6 +332,20 @@ private:
 
         this.markerRates[fromIndex] = latestRate[0];
         this.markerRatesReused = true;
+
+        return true;
+    }
+
+    /**
+     * 時刻が変わらず、末尾にある未確定足をまだ配置に使用していない場合だけ安値を反映する。
+     */
+    bool updateUnusedLow(const int fromIndex, const MqlRates &fromRate) {
+        if (this.markerRateLatestUsed || fromIndex != this.markerRateCount - 1 || fromRate.low <= 0.0
+                || fromRate.time != this.series.lastBar || fromRate.time != this.series.endTime) {
+            return false;
+        }
+
+        this.markerRates[fromIndex].low = fromRate.low;
 
         return true;
     }

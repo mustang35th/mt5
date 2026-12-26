@@ -49,7 +49,8 @@ def with_check_schedule(source):
     body += "\npublic " + phases + "\npublic " + group + "\n"
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
-    return source + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
+    view = "public static class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}\n"
+    return source + view + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
 
 
 def methods(source, signatures):
@@ -321,7 +322,7 @@ class WaveObjectCacheTests(unittest.TestCase):
    DrawObjectCheckSchedule.setDeleteEvents(enabled);
    var cache=new Cache();now=0;Series(cache);
    for(int i=0;i<36;i++){
-    now+=10000;Check(!Probe(cache),"no missing labels");
+    now+=enabled && i>=2 ? 20000UL : 10000UL;Check(!Probe(cache),"no missing labels");
     if(enabled && i>=12 && i<24)Check(finds==1 && probes[0]==Name("L"+i),"latest stays in every group");
     else Check(finds==3,"first and third pass or no subscription");
    }
@@ -331,7 +332,7 @@ class WaveObjectCacheTests(unittest.TestCase):
   now=10000;Check(!Probe(mixed) && finds==3,"initial group");
   now=120000;Check(!Probe(mixed) && finds==24,"budget");
   Check(!Probe(mixed) && finds==9,"resume");
-  now=130000;chart.Remove(Name("L0"));order.Remove(Name("L0"));
+  now=140000;chart.Remove(Name("L0"));order.Remove(Name("L0"));
   Check(!Probe(mixed) && finds==1,"no notice defers history");
   DrawObjectCheckSchedule.noticeDeletion(Name("L0"),true);
   Check(Probe(mixed) && finds==1 && probes[0]==Name("L0"),"notice takes precedence");
@@ -351,6 +352,50 @@ class WaveObjectCacheTests(unittest.TestCase):
   mixed.clear();now=0;Series(mixed);
   for(int i=0;i<24;i++){now+=5000;ResetCounts();Check(!mixed.needsRepair() && finds==3,"standalone frequency");}
   DrawObjectCheckSchedule.setDeleteEvents(false);
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_quiet_wave_slots_preserve_sequence_and_partial_groups(self):
+        source = fixture() + SETUP + r'''
+ static bool Paint(Cache cache,int count,string text="label",bool defer=false){
+  cache.begin();
+  for(int i=0;i<count;i++)cache.addText("Q"+i,"MS Gothic",10,12,text,100+i,1);
+  return cache.apply(defer);
+ }
+ static void Probe(Cache cache,ulong tick,params int[] expected){
+  now=tick;ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  Check(!cache.needsRepair(),"intact");
+  DrawObjectCheckSchedule.endPair();
+  Check(probes.SequenceEqual(expected.Select(i=>Name("Q"+i))),"at "+tick+" got "+String.Join(",",probes));
+ }
+ public static string Run(){
+  DrawObjectCheckSchedule.setDeleteEvents(true);
+  var cache=new Cache();now=0;Check(Paint(cache,12),"initial");
+  Probe(cache,7500,0);Probe(cache,15000,1);
+  Probe(cache,34999);Probe(cache,35000,2);Probe(cache,55000,3);
+  DrawChartViewCache.revision++;
+  Probe(cache,62500,4);Probe(cache,70000,5);
+  DrawObjectCheckSchedule.noticeDeletion(Name("Q11"),true);
+  Probe(cache,77500,11,6);Probe(cache,85000,7);
+  DrawObjectCheckSchedule.setDeleteEvents(false);Probe(cache,92500,8);
+  DrawObjectCheckSchedule.setDeleteEvents(true);Probe(cache,100000,9);
+  now=105000;ResetCounts();Check(!cache.needsRepair() && probes.SequenceEqual(new[]{Name("Q10")}),"standalone");
+  Probe(cache,112500,11);Probe(cache,132499);Probe(cache,132500,0);
+  now=140000;failProperty=OBJPROP_TEXT;Check(!Paint(cache,12,"changed",true),"failed write");
+  Probe(cache,140000,1);Probe(cache,147500,2);
+  Probe(cache,0,0,1,2,3,4,5,6,7,8,9,10,11);Probe(cache,7500,0);
+
+  cache.clear();now=0;Check(Paint(cache,36),"large initial");
+  Probe(cache,10000,0,12,24);Probe(cache,20000,1,13,25);Probe(cache,39999);
+  findCost=7000;Probe(cache,40000,2);findCost=0;DrawChartViewCache.revision++;
+  Probe(cache,40001,14,26);Probe(cache,50000,3,15,27);Probe(cache,59999);
+  now=60000;ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  Check(Paint(cache,35) && probes.SequenceEqual(new[]{Name("Q4"),Name("Q16"),Name("Q28")}),"count change");
+  DrawObjectCheckSchedule.endPair();
+  Probe(cache,70000,5,17,29);Probe(cache,89999);Probe(cache,90000,6,18,30);
   return "OK";
  }
 }

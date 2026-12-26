@@ -29,6 +29,7 @@ public class Groups {
             program += 'static int '+name+'('+args+'){'+method(group,name)+'}'
         workload = STATS.with_name('DrawWorkload.mqh').read_text(encoding='utf-8-sig')
         record = method(workload, 'recordFind').replace('DrawWorkloadGroup::', '').replace('(ENUM_DRAW_WORKLOAD_GROUP)', '')
+        program += 'static int auditGroup(int fromTarget){'+method(group,'auditGroup')+'}'
         program += 'static bool isFindPurpose(int fromPurpose){'+method(group,'isFindPurpose')+'}'
         program += 'static void recordFind(int fromOwner,string fromName,ulong fromElapsed,int fromPurpose){'+record+'}'
         program += 'static string logName(int fromGroup){'+method(group,'logName')+'}'+r'''
@@ -41,6 +42,7 @@ public class Groups {
   recordFind(syncOther,"WaveObject-1",4,workloadMarkerFind);
   active=false;recordFind(syncMarkers,"Saved-1",10,workloadAuditFind);
   if(times[workloadAllFind]!=34 || times[workloadAuditFind]!=10 || times[workloadRepairFind]!=20
+    || times[workloadAuditZigZag]!=10 || times[workloadAuditMarker]!=0 || times[workloadAuditOther]!=0
     || times[workloadZigZagFind]!=10 || times[workloadMarkerFind]!=20 || times[workloadWaveFind]!=4)
     throw new Exception("target and purpose are breakdowns of the same search");
   if(logName(findGroup(syncPanel,"ZzePanel-1-Row0Background"))!="panelRow"

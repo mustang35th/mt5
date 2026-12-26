@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
@@ -98,8 +99,10 @@ public:
             datetime firstTime = (datetime)MathMax(300, (long)targetTime - 30 * 86400);
             datetime changedStart = 0;
             // 現在枠は実行時情報だけを使う。履歴側の取得上限は必ず直前M5とする。
+            ulong started = DrawWorkload::startStrengthPart();
             this.querySucceeded = this.history.refresh(firstTime, targetTime - 300,
                 false, changedStart, historyChanged);
+            DrawWorkload::recordStrengthPart(workloadStrengthGap, started);
             if (this.querySucceeded && historyChanged) {
                 this.historyRevision++;
             }

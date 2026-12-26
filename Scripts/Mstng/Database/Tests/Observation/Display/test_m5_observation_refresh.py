@@ -442,7 +442,7 @@ public class Reader {
         fixture = r'''
 using System;
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
-public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
+public class Context {public string symbolName="CHFJPY";public int timeFrame=1,digits=5;}
 public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionMarkerReader {
  public static int checks;
@@ -472,7 +472,8 @@ public class Drawer {
  public bool checkMarkerObjects(){checks++;return missing;}
  public bool pendingProjection;public bool hasPendingProjection(){return pendingProjection;}
  public bool allowReuse=false;public int reuseChecks;
- public bool canKeepMarkers(){reuseChecks++;return allowReuse && !missing;}
+ public bool canKeepMarkers(bool analysis=false,bool selected=false,string status=""){reuseChecks++;return allowReuse && !missing;}
+ public bool syncSelectedPanel(M5ObservationHistoryRecord[] rows,int digits){return digits==5 && rows.Length>0;}
  public void invalidateHourRepresentatives(){invalidations++;}
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
@@ -547,8 +548,13 @@ public class Reader {
 }
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
- const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11;
- static class DrawWorkload {public static void recordQuery(int rows,ulong us,bool changed,bool hit){Check(rows==7 && us==20,"query metrics");}}
+ const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationDraw=12;
+ class Panel {public bool selected;public bool isSavedObservationMode(){return selected;}}
+ Panel panel=new Panel();int syncs;
+ void updateSavedCorrection(){syncs++;}
+ static class DrawChartRedrawBatch {public static int requests; public static void request(int chart){requests++;}}
+ const int markerPanelOnly=1,markerRetryPanel=2;
+ static class DrawWorkload {public static void recordCheck(int reason){} public static void recordQuery(int rows,ulong us,bool changed,bool hit){Check(rows==7 && us==20,"query metrics");}}
  class Timing {public string reason;public void setFullReason(string reason){this.reason=reason;}public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public ENUM_M5_OBSERVATION_READ_PATH path;public void setPath(ENUM_M5_OBSERVATION_READ_PATH path){this.path=path;}
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
@@ -646,6 +652,8 @@ public class Fixture {
         redraw = DISPLAY.with_name('M5ObservationRedrawPolicy.mqh').read_text(encoding='utf-8-sig')
         marker_actions = re.search(r'enum ENUM_M5_MARKER_ACTION\s*\{([^}]+)\}', redraw)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(marker_actions)) + ';\n'
+        fixture += 'bool trySyncSelectedPanel(bool fromAnalysis){' + adapt('trySyncSelectedPanel') + '}'
+        fixture += 'bool canKeepAfterAnalysis(){' + adapt('canKeepAfterAnalysis') + '}'
         fixture += 'void applyMarkerAction(int fromAction){' + adapt('applyMarkerAction') + '}\n'
         redraw = redraw.replace('static ENUM_M5_MARKER_ACTION ', 'static int ')
         fixture += 'class M5ObservationRedrawPolicy {'
@@ -1060,8 +1068,13 @@ public class Fixture {
   Check(draws==priorDraws,"unchanged polls skip marker preparation");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd && drawer.panelChanges==1,"cached observations do not invalidate panel again");
+  panel.selected=true;
+  Check(canKeepAfterAnalysis() && syncs==1,"stable selection synchronizes correction after analysis");
+  drawer.missing=true;Check(!canKeepAfterAnalysis() && syncs==1,"missing marker needs normal pass");drawer.missing=false;
   int corrections=M5ObservationCorrectionMarkerReader.checks;
   for(int i=0;i<8;i++)Poll();
+  Check(syncs==9 && DrawChartRedrawBatch.requests==9,"polls synchronize panel without marker pass");
+  panel.selected=false;
   Check(draws==priorDraws,"two unchanged correction checks skip drawing");
   correctionMarkers.result=2;
   for(int i=0;i<4;i++)Poll();

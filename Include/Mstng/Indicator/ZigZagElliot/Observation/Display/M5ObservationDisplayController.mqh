@@ -104,6 +104,11 @@ public:
 
         if (refresh.reused) {
             bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false, this.drawer);
+            if (!restore && !correctionRedrawRequired && !fromViewChanged && !Util::isStrategyTester()
+                    && this.trySyncSelectedPanel(false)) {
+                return;
+            }
+
             this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, restore,
                 correctionRedrawRequired, fromViewChanged));
 
@@ -158,13 +163,17 @@ public:
     }
 
     /**
-     * 補正情報の再取得やマーカーの描き直しが不要な状態か確認する。
+     * 分析後に選択中のパネルを同期し、マーカーの描き直しが必要か確認する。
      */
     bool canKeepAfterAnalysis() {
-        if (this.drawer == NULL || this.panel == NULL || this.panel.isSavedObservationMode()) {
+        if (this.drawer == NULL || this.panel == NULL) {
             DrawWorkload::recordCheck(markerRetryPanel);
 
             return false;
+        }
+
+        if (this.panel.isSavedObservationMode()) {
+            return this.trySyncSelectedPanel(true);
         }
 
         return this.drawer.canKeepMarkers(true);
@@ -247,6 +256,27 @@ private:
 
     /** このインスタンスが所有する目印・パネル。 */
     DrawZigZagElliotM5Observations *drawer;
+
+    /**
+     * 目印の選択と配置に変化がない場合も、選択中の補正とパネル更新は継続する。
+     */
+    bool trySyncSelectedPanel(const bool fromAnalysis) {
+        if (this.panel == NULL || !this.panel.isSavedObservationMode()
+                || !this.drawer.canKeepMarkers(fromAnalysis, true, this.status)) {
+            return false;
+        }
+
+        this.updateSavedCorrection();
+        this.updateTiming.enter(observationDraw, GetMicrosecondCount());
+        if (this.drawer.syncSelectedPanel(this.records, this.marketContext.digits)) {
+            DrawChartRedrawBatch::request(0);
+        }
+
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        DrawWorkload::recordCheck(markerPanelOnly);
+
+        return true;
+    }
 
     /**
      * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。

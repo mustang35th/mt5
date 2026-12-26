@@ -11,7 +11,7 @@ from Common.test_elliot_panel import API
 from Common.test_m5_observation_history_reader import ROOT, draw_sync_policy_fixture, method, run_csharp
 
 AXIS = (ROOT / "Include/Mstng/Indicator/JapanTimeAxisView.mqh").read_text(encoding="utf-8-sig")
-AXIS = AXIS.replace("DrawSyncTiming::findObject", "ObjectFind")
+AXIS = AXIS.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawAuditBudget::", "DrawAuditBudget.")
 AXIS = re.sub(r'DrawWorkload::recordCheck\((axis\w+)\);', r'\1++;', AXIS)
 
 
@@ -163,7 +163,15 @@ public class Axis:MqlApi {
  int chartId=0,nextAxisCheck=0,remainingXDistance=10,fontColor=1,remainingFontSize=9;
  bool scheduledChecks=false,remainingLabelReady=false,remainingTimeUpdateSucceeded=false,remainingTimeDataReady=true;
  string remainingObjectName="clock",remainingLabelText="",fontFace="Arial";
- ulong now=1,lastRemainingCheck=0,cost;
+ const int auditAxisDeferred=1;
+ class DrawAuditBudget {
+  public static bool available=true;
+  public static int checks;
+  public bool allow(ulong time,int part){return available;}
+  public static int find(long id,string name,bool periodic){if(periodic)checks++;return ObjectFind(id,name);}
+ }
+ DrawAuditBudget axisBudget=new DrawAuditBudget(),remainingBudget=new DrawAuditBudget();
+ ulong now=1,lastRemainingCheck=0,lastAxisCheck=0,cost;
  ulong GetMicrosecondCount(){return (ulong)finds*cost;}
  ulong GetTickCount64(){return now;}
  int getRemainingSeconds(){return (int)(now/1000);}
@@ -179,6 +187,9 @@ public class Axis:MqlApi {
   }
   if(!ready(true)||finds!=5)throw new Exception("standalone checks all");
   enableScheduledChecks();finds=0;cost=5000;
+  DrawAuditBudget.available=false;
+  if(!ready(true)||finds!=0||nextAxisCheck!=0||lastAxisCheck!=0)throw new Exception("defer without rotating or consuming deadline");
+  DrawAuditBudget.available=true;
   if(!ready(true)||finds!=1||nextAxisCheck!=1)throw new Exception("slow audit stops after one");
   cost=0;
   if(!ready(true)||finds!=3||nextAxisCheck!=3)throw new Exception("resume without repeating");
@@ -222,7 +233,12 @@ public class Axis:MqlApi {
   if(!timeAxisViewReady||timeAxisUpdatePending)throw new Exception("ignore unrelated deletes");
   finds=0;now=12000;tick();
   if(finds!=0||remainingLabelText!="12")throw new Exception("countdown without find");
-  now=32000;tick();if(finds!=1)throw new Exception("countdown backup");
+  DrawAuditBudget.available=false;
+  now=32000;tick();if(finds!=0||remainingLabelText!="32"||!remainingTimeUpdateSucceeded||lastRemainingCheck==now)
+    throw new Exception("countdown text survives exhausted budget");
+  int audits=DrawAuditBudget.checks;DrawAuditBudget.available=true;
+  now=33000;tick();if(finds!=1||DrawAuditBudget.checks!=audits+1)throw new Exception("overdue countdown backup");
+  DrawAuditBudget.available=false;
   Objects.Remove("clock");Objects.Remove("0");Objects.Remove("1");
   notice("clock");notice("clock");notice("0");notice("1");
   if(finds!=1||timeAxisViewReady||!timeAxisUpdatePending||remainingLabelReady)throw new Exception("event only invalidates");

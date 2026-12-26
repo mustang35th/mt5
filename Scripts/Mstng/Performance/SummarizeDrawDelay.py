@@ -28,10 +28,13 @@ def summarize(lines, tolerance=50, start=None, end=None):
         message = parts[4]
         if " TIMING timerMs=" in message or message.startswith("TIMING timerMs="):
             buckets = re.search(r"\btimerBuckets=(\d+),(\d+),(\d+),(\d+),(\d+)\b", message)
+            peak = re.search(r"\bwindowMaxMs=(\d+(?:\.\d+)?)\b", message)
+            if peak:
+                counts["windowMaxMs"] = max(counts["windowMaxMs"], float(peak[1]))
             work = re.search(r"\bWork\(([^)]*)\)", message)
             if work:
                 for key, value in re.findall(r"(\w+)=(\d+)", work[1]):
-                    if key == "markerViewFailMax":
+                    if key in ("markerViewFailMax", "markerProjectMaxMs", "auditWaitMaxMs", "auditResumeMaxMs"):
                         counts["work_" + key] = max(counts["work_" + key], int(value))
                     else:
                         counts["work_" + key] += int(value)

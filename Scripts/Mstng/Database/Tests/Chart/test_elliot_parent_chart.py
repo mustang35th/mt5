@@ -117,7 +117,11 @@ public class Fixture {
  Item[] applied,requested;
  bool requestFailed=false;
  static string deleted,created,updated,fail;
- class Audit {public int limit=100; public int audit(Item[] data,int count){return Math.Min(limit,count);}}
+ class Audit {
+  public int limit=100;public bool invalidated;
+  public void invalidateQuiet(){invalidated=true;}
+  public int audit(Item[] data,int count){return Math.Min(limit,count);}
+ }
  Audit checks=new Audit();
  static class DrawSyncTiming {
   public static bool command(bool ok){return ok;}
@@ -157,7 +161,7 @@ public class Fixture {
   x=Case("ABCD","ACD");x.applied[2].valid=false;
   Check(x.apply() && created=="CD","missing suffix");
   x=Case("ABCDE","ADE");fail="B";
-  Check(!x.apply() && !x.applied[2].valid && x.applied.Length==5,"delete failure");
+  Check(!x.apply() && x.checks.invalidated && !x.applied[2].valid && x.applied.Length==5,"delete failure");
   fail="";Check(x.apply() && x.applied.Length==3 && updated=="ADE","retry");
   return "OK";
  }

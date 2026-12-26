@@ -202,6 +202,8 @@ public:
      */
     bool apply(const bool fromDeferChecks = false) {
         if (this.requestFailed) {
+            this.checks.invalidateQuiet();
+
             return false;
         }
 
@@ -210,6 +212,10 @@ public:
 
         DrawWaveObjectDiff diff;
         this.planDiff(oldCount, count, fromDeferChecks, diff);
+        if (oldCount != count || diff.retainedCount != count) {
+            this.checks.invalidateQuiet();
+        }
+
         if (diff.removeCount > 0) {
             if (!this.deleteRange(diff.removeStart, diff.removeStart + diff.removeCount)
                     || !ArrayRemove(this.applied, diff.removeStart, diff.removeCount)) {
@@ -233,7 +239,12 @@ public:
             return false;
         }
 
-        return this.writeObjects(count, retainedCount);
+        bool succeeded = this.writeObjects(count, retainedCount);
+        if (!succeeded) {
+            this.checks.invalidateQuiet();
+        }
+
+        return succeeded;
     }
 
     /**
@@ -250,6 +261,8 @@ public:
         for (int i = 0; i < ArraySize(this.applied); i++) {
             if (this.applied[i].name == fromName) {
                 this.applied[i].valid = false;
+                this.checks.invalidateQuiet();
+
                 return;
             }
         }

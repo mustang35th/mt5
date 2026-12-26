@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
 #define MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
 
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
 
 /**
@@ -24,6 +25,7 @@ public:
         this.previousPanelWidth = 0;
         this.previousPanelHeight = 0;
         this.reusable = false;
+        this.quietRevision = -1;
         this.lastDraw = 0;
         this.auditWidth = 0;
         this.auditHeight = 0;
@@ -41,6 +43,7 @@ public:
      */
     void invalidateLayout() {
         this.invalidateDraw();
+        this.quietRevision = -1;
         this.backgroundCheck.invalidate();
     }
 
@@ -50,6 +53,7 @@ public:
     void updateOffset(int &fromOffset, const int fromNext) {
         if (fromOffset != fromNext) {
             this.invalidateDraw();
+            this.quietRevision = -1;
             fromOffset = fromNext;
         }
     }
@@ -59,6 +63,7 @@ public:
      */
     void requestRetry() {
         this.invalidateDraw();
+        this.quietRevision = -1;
         this.setPending(true);
     }
 
@@ -67,6 +72,7 @@ public:
      */
     void setDistributed(const bool fromEnabled) {
         this.invalidateDraw();
+        this.quietRevision = -1;
         this.backgroundCheck.setDistributed(fromEnabled);
     }
 
@@ -94,11 +100,23 @@ public:
     }
 
     /**
+     * 同じ画面で作成・復旧のない描画が成功した後だけ、文字とボタンの確認間隔を延ばせる。
+     */
+    bool isQuiet() const {
+        return this.quietRevision == DrawChartViewCache::getViewRevision() && GetTickCount64() >= this.lastDraw;
+    }
+
+    /**
      * 初回レイアウト直後は全背景を確認してから省略を許可する。
      */
-    void markDrawn() {
+    void markDrawn(const bool fromCreated) {
         this.reusable = this.previousPanelWidth > 0 && this.previousPanelHeight > 0;
         this.lastDraw = GetTickCount64();
+
+        this.quietRevision = -1;
+        if (this.reusable && !fromCreated) {
+            this.quietRevision = DrawChartViewCache::getViewRevision();
+        }
     }
 
     /**
@@ -153,6 +171,7 @@ public:
         this.auditHeight = fromChartHeight;
 
         if (changed) {
+            this.quietRevision = -1;
             this.backgroundCheck.invalidate();
         }
 
@@ -180,6 +199,9 @@ private:
 
     /** 表示データと操作状態が直前の描画から変化していない場合true。 */
     bool reusable;
+
+    /** 確認間隔を延ばせる画面の更新番号。配置変更・復旧時は-1。 */
+    long quietRevision;
 
     /** 前回描画成功時の時刻（ミリ秒）。 */
     ulong lastDraw;

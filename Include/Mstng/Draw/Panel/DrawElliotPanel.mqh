@@ -688,7 +688,7 @@ private:
             return false;
         }
 
-        this.elements.objects.setStablePanel(this.distributedChecks && stable && !replace);
+        this.elements.objects.setStablePanel(this.distributedChecks && stable && !replace, this.drawState.isQuiet());
 
         return true;
     }
@@ -722,7 +722,7 @@ private:
         }
 
         if (this.distributedChecks) {
-            this.drawState.markDrawn();
+            this.drawState.markDrawn(this.elements.objects.hasCreatedObjects());
         }
 
         return true;

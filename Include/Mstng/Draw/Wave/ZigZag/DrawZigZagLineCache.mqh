@@ -152,6 +152,8 @@ public:
      */
     bool apply(const bool fromDeferCheck = false) {
         if (this.requestFailed) {
+            this.checks.invalidateQuiet();
+
             return false;
         }
 
@@ -166,6 +168,10 @@ public:
             }
 
             retainedCount++;
+        }
+
+        if (oldCount != count || retainedCount != count) {
+            this.checks.invalidateQuiet();
         }
 
         // 途中の連続した線だけが減った場合は、後続の主波・上位足の線も差分更新する。
@@ -222,6 +228,10 @@ public:
             if (i < oldCount) {
                 DrawWorkload::recordCheck(zigZagRebuilds);
             }
+        }
+
+        if (!succeeded) {
+            this.checks.invalidateQuiet();
         }
 
         return succeeded;

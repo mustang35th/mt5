@@ -64,12 +64,15 @@ public class ProviderFixture {
 '''
         self.assertIn('PASS', run_csharp(fixture + methods + '}', '(New-Object ProviderFixture).Run()'))
 
-    def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
+    def loader_fixture(self):
         source = LOADER.read_text(encoding='utf-8-sig')
-        body = extracted_methods(source, ('update', 'reset', 'resolveApplyStart', 'needsFullRefresh',
+        body = extracted_methods(source, ('update', 'reset', 'getLastAppliedStartTime', 'canReuseInactive',
+                                          'resolveApplyStart', 'needsFullRefresh',
                                           'prepareStrength', 'ensureProvider',
                                           'refreshHistory', 'handleRefreshFailure', 'applyHistory'))
         body = body.replace('M5ObservationStrengthMapper.applyStrengthPoint(', 'applyStrengthPoint(')
+        body = body.replace('bool fromInactive)', 'ref bool fromInactive)')
+        body = body.replace('fromSymbolName, strength, inactive)', 'fromSymbolName, strength, ref inactive)')
         body = body.replace('long fromApplyStart)', 'ref long fromApplyStart)')
         body = body.replace('fromForce, strength, applyStart)', 'fromForce, strength, ref applyStart)')
         body = body.replace('M5ObservationHistoryStrength strength;',
@@ -116,7 +119,7 @@ public class CurrencyStrengthRankDeltaHistoryProvider {
 public class Fixture {
  const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
  CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFullRefreshTick;bool strengthApplied;long lastAppliedStartTime;
- int applications;
+ int applications,inactiveCount;
  M5ObservationHistoryStrength copyStrength(M5ObservationHistoryStrength source){
   applications++;var target=new M5ObservationHistoryStrength();
   foreach(var field in typeof(M5ObservationHistoryStrength).GetFields()){
@@ -142,7 +145,10 @@ public class Fixture {
 '''
         fixture += pair_fixture() + panel_text_fixture()
         fixture += 'public Fixture(){' + constructor + '}\n' + body
-        fixture += r'''
+        return resolve_refresh_intervals(fixture)
+
+    def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
+        fixture = self.loader_fixture() + r'''
  public string Run(){
   var config=new ZigZagElliotConfig();var rows=new[]{new M5ObservationHistoryRecord()};
   update(config,"USDJPY",rows,3600,4500,4199,false);
@@ -228,7 +234,58 @@ public class Fixture {
  }
 }
 '''
-        self.assertIn('PASS strength loader lifecycle', run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run()'))
+        self.assertIn('PASS strength loader lifecycle', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
+    def test_unchanged_inactive_strength_keeps_the_saved_panel_and_avoids_row_writes(self):
+        fixture = self.loader_fixture() + r'''
+ ZigZagElliotConfig config=new ZigZagElliotConfig();
+ M5ObservationHistoryRecord[] rows=new M5ObservationHistoryRecord[2000];
+ void Apply(string reason,bool reuse=false,bool force=false,long changed=600300,long known=600000){
+  applications=0;M5ObservationHistoryRecord.timeReads=0;
+  update(config,"USDJPY",rows,300,600300,known,force,changed);
+  if(reuse){
+   Check(applications==0 && M5ObservationHistoryRecord.timeReads==0,reason+" no assignments or range scan");
+   Check(getLastAppliedStartTime()==600300,reason+" empty panel invalidation range");
+  }else{
+   Check(applications==rows.Length && M5ObservationHistoryRecord.timeReads==rows.Length,reason+" full application");
+   Check(getLastAppliedStartTime()==300,reason+" full panel invalidation range");
+  }
+ }
+ public string Run(){
+  for(int i=0;i<rows.Length;i++){rows[i]=new M5ObservationHistoryRecord{barTime=300+i*300};}
+  config.currencyStrengthEnabled=false;
+  Apply("first disabled");Apply("same disabled",true);
+  config.currencyStrengthVoteWeightMode=0;Apply("changed weight");
+  Check(rows[1999].strength.weightLabel=="均等","weight reaches last observation");
+  Apply("reused weight",true);Apply("force",false,true);
+  Util.tester=true;Apply("tester");Util.tester=false;
+  rows[1999].strength=null;Apply("replaced observation",false,false,600000);
+  Check(rows[1999].strength.status=="無効","replacement is initialized");
+  reset();Apply("reset disables reuse");Apply("disabled again",true);
+  config.currencyStrengthEnabled=true;config.currencyStrengthVoteWeightMode=1;
+  quoteName="USD";Apply("unsupported pair");Apply("same pair",true);
+  quoteName="";Apply("missing quote");Apply("same missing quote",true);
+  baseName="EUR";Apply("changed base");Apply("same base",true);
+  Check(rows[1999].strength.status=="対象外" && rows[1999].strength.baseCurrency=="EUR"
+      && rows[1999].strength.quoteCurrency=="" && strengthProvider==null,"inactive metadata without DB");
+  baseName="USD";quoteName="JPY";config.currencyStrengthVoteWeightMode=99;
+  Apply("invalid settings");Apply("repeat invalid settings");
+  config.currencyStrengthVoteWeightMode=1;
+  Apply("enabled");Check(rows[0].strength.runId==7,"active ranks restored");
+  Apply("waiting for known time",known:100);Apply("still waiting",known:100);
+  Apply("known time recovery");Check(rows[0].strength.runId==7,"waiting cannot suppress recovery");
+  strengthProvider.fail=true;Apply("database error");Apply("database retry");
+  Check(strengthProvider.reopens==2 && rows[1999].strength.runId==0,"failed reads still reopen and clear old ranks");
+  strengthProvider.fail=false;Apply("database recovery");
+  config.currencyStrengthEnabled=false;Apply("clear active ranks");
+  Check(rows[1999].strength.runId==0 && !rows[1999].strength.longMedium.valid,"old ranks cleared before reuse");
+  Apply("disabled after recovery",true);
+  Array.Resize(ref rows,1999);Apply("count changed");Apply("same count again",true);
+  reset();return "PASS inactive strength";
+ }
+}
+'''
+        self.assertIn('PASS inactive strength', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
 
 if __name__ == '__main__':

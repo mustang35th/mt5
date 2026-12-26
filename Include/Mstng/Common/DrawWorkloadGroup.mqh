@@ -43,6 +43,17 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadAxisFind,
     workloadAuditFind,
     workloadRepairFind,
+    workloadAuditPanel,
+    workloadAuditMarker,
+    workloadAuditWave,
+    workloadAuditZigZag,
+    workloadAuditAxis,
+    workloadAuditOther,
+    workloadStrengthOpen,
+    workloadStrengthLive,
+    workloadStrengthTester,
+    workloadStrengthGap,
+    workloadStrengthPanel,
     workloadGroupCount
 };
 
@@ -88,7 +99,29 @@ public:
     }
 
     /**
-     * 検索対象と併せて記録できる確認目的か判定する。
+     * 定期巡回の検索対象を集計グループへ変換する。
+     */
+    static int auditGroup(const int fromTarget) {
+        switch (fromTarget) {
+            case workloadPanelBack:
+            case workloadPanelRow:
+            case workloadPanelOther:
+            case workloadPanelStats:
+            case workloadPanelButton:
+            case workloadPanelHeader:
+            case workloadPanelLabel:
+                return workloadAuditPanel;
+            case workloadMarkerFind: return workloadAuditMarker;
+            case workloadWaveFind: return workloadAuditWave;
+            case workloadZigZagFind: return workloadAuditZigZag;
+            case workloadAxisFind: return workloadAuditAxis;
+        }
+
+        return workloadAuditOther;
+    }
+
+    /**
+     * 定期巡回または個別の復旧を表す検索目的か返す。
      */
     static bool isFindPurpose(const ENUM_DRAW_WORKLOAD_GROUP fromPurpose) {
         return fromPurpose == workloadAuditFind || fromPurpose == workloadRepairFind;
@@ -100,6 +133,17 @@ public:
     static string logName(const int fromGroup) {
         switch (fromGroup) {
             // 同期検索の総数と目的別の内訳。目的別の値は対象別にも含まれる。
+            case workloadAuditPanel: return "auditPanel";
+            case workloadAuditMarker: return "auditMarker";
+            case workloadAuditWave: return "auditWave";
+            case workloadAuditZigZag: return "auditZigZag";
+            case workloadAuditAxis: return "auditAxis";
+            case workloadAuditOther: return "auditOther";
+            case workloadStrengthOpen: return "strengthOpen";
+            case workloadStrengthLive: return "strengthLive";
+            case workloadStrengthTester: return "strengthTester";
+            case workloadStrengthGap: return "strengthGap";
+            case workloadStrengthPanel: return "strengthPanel";
             case workloadAllFind: return "allFind";
             case workloadAuditFind: return "auditFind";
             case workloadRepairFind: return "repairFind";

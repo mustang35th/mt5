@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_CURRENCY_STRENGTH_RANK_PRESENTER_MQH
 #define MSTNG_INDICATOR_CURRENCY_STRENGTH_RANK_PRESENTER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
@@ -89,19 +90,16 @@ public:
             return;
         }
 
+        ulong started = DrawWorkload::startStrengthPart();
         if (fromStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
             this.updateError();
-
-            return;
-        }
-
-        if (fromStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND) {
+        } else if (fromStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND) {
             this.updateUnavailable(fromStatus);
-
-            return;
+        } else {
+            this.updateFound(fromInfo);
         }
 
-        this.updateFound(fromInfo);
+        DrawWorkload::recordStrengthPart(workloadStrengthPanel, started);
     }
 
     /**

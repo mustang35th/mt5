@@ -44,7 +44,7 @@ public:
         this.markerPositions.clear();
         this.markerPositionCache.clear();
         this.markerPriceCache.clear();
-        this.projection.reset();
+        this.projection.cancel(markerCancelOther);
         this.markerLayoutComplete = false;
     }
 
@@ -53,9 +53,11 @@ public:
      */
     void invalidateLayout(const bool fromResetView) {
         this.markerLayoutComplete = false;
-        this.projection.reset();
         if (fromResetView) {
+            this.projection.cancel(markerCancelView);
             this.markerPositionCache.clear();
+        } else {
+            this.projection.cancel(markerCancelOther);
         }
     }
 
@@ -70,14 +72,14 @@ public:
     bool hasMarkerSlice() { return this.projection.cursor() > 0; }
 
     /**
-     * 観測配列の入れ替え前に、旧添字の途中結果だけを破棄する。
+     * 観測配列の入れ替えや再開条件の不一致で、旧添字の途中結果だけを破棄する。
      */
-    void cancelPartialLayout() {
+    void cancelPartialLayout(const ENUM_DRAW_CHECK_DETAIL fromReason = markerCancelRecords) {
         if (this.projection.cursor() > 0) {
             this.markerPositionCache.clear();
             this.markerPositions.reset();
             this.markerLayoutComplete = false;
-            this.projection.reset();
+            this.projection.cancel(fromReason);
         }
     }
 
@@ -139,15 +141,20 @@ public:
             return true;
         }
 
-        if (this.projection.cursor() > 0) {
-            if (this.canResumeProjection(symbol, fromPeriod, fromWidth, fromHeight, targetCount)) {
+        // 再開確認で使った時間は、途中結果を破棄して先頭から変換する場合も今回の予算に含める。
+        bool resuming = this.projection.cursor() > 0;
+        ulong sliceStarted = phaseStarted;
+        if (resuming) {
+            ENUM_DRAW_CHECK_DETAIL reason = markerCancelView;
+            if (this.canResumeProjection(symbol, fromPeriod, fromWidth, fromHeight, targetCount, reason)) {
                 M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
-                this.collectMarkerPositions(fromRecords, fromPeriod, fromTiming, fromWidth, fromHeight, fromHours, targetCount);
+                this.collectMarkerPositions(fromRecords, fromPeriod, fromTiming, fromWidth, fromHeight,
+                    fromHours, targetCount, sliceStarted);
 
                 return true;
             }
 
-            this.cancelPartialLayout();
+            this.cancelPartialLayout(reason);
         }
 
         if (!this.markerPositions.reserve(recordCount)) {
@@ -172,7 +179,12 @@ public:
         M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
 
         if (ratesReady) {
-            this.collectMarkerPositions(fromRecords, fromPeriod, fromTiming, fromWidth, fromHeight, fromHours, targetCount);
+            if (!resuming) {
+                sliceStarted = GetMicrosecondCount();
+            }
+
+            this.collectMarkerPositions(fromRecords, fromPeriod, fromTiming, fromWidth, fromHeight,
+                fromHours, targetCount, sliceStarted);
         }
 
         return true;
@@ -271,25 +283,25 @@ private:
      * 前回の表示範囲、系列、未確定足の安値と座標が有効な間だけ途中結果を引き継ぐ。
      */
     bool canResumeProjection(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
-            const int fromWidth, const int fromHeight, const int fromCount) {
-        if (!this.projection.matchesRange(fromWidth, fromHeight, fromCount, DrawChartViewCache::getViewRevision())
+            const int fromWidth, const int fromHeight, const int fromCount, ENUM_DRAW_CHECK_DETAIL &fromReason) {
+        if (!this.projection.matchesRange(fromWidth, fromHeight, fromCount, DrawChartViewCache::getViewRevision(), fromReason)
                 || !this.markerPositionCache.matchesPartialView(this.chartId, fromWidth, fromHeight)
                 || (this.markerPositionCache.missingMarkerView() && !this.projection.matchesAnchors(this.chartId))) {
             return false;
         }
 
-        // 長時間の変換中に期限だけが来た場合は、全足の時刻と安値を照合して続行する。
-        return this.markerPriceCache.canKeepLows(fromSymbol, fromPeriod, DrawChartViewCache::getProjectionRevision(this.chartId))
-            || (this.markerPriceCache.canRefreshLows() && this.markerPriceCache.refreshUnchangedLows());
+        fromReason = markerCancelPrice;
+
+        return this.markerPriceCache.canResumeLows(fromSymbol, fromPeriod, DrawChartViewCache::getProjectionRevision(this.chartId));
     }
 
     /**
      * M5の全対象またはH1の代表だけを配置し、表示対象外の件数も記録する。
+     * 再開確認で予算を使い切っても、次の1件を処理してから保留する。
      */
     void collectMarkerPositions(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
             M5ObservationDrawTiming *fromTiming, const int fromWidth, const int fromHeight,
-            H1ObservationRepresentativeCache &fromHours, const int fromCount) {
-        ulong started = GetMicrosecondCount();
+            H1ObservationRepresentativeCache &fromHours, const int fromCount, const ulong fromStarted) {
         long revision = DrawChartViewCache::getViewRevision();
         // 座標キャッシュの確保に失敗した場合は再開時に照合できないため、一度で直接変換する。
         bool canPause = this.markerPositionCache.getProjectionKey() != "" || this.markerPositionCache.missingMarkerView();
@@ -301,7 +313,7 @@ private:
                 fromTiming.countMarker(false);
             }
 
-            if (canPause && this.projection.pauseIfDue(started, i + 1, fromCount, fromWidth, fromHeight, revision)) {
+            if (canPause && this.projection.pauseIfDue(fromStarted, i + 1, fromCount, fromWidth, fromHeight, revision)) {
                 return;
             }
         }

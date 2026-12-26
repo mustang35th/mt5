@@ -31,6 +31,7 @@ public:
         this.strengthProvider = NULL;
         this.lastStrengthFullRefreshTick = 0;
         this.strengthApplied = false;
+        this.inactiveCount = 0;
         this.lastAppliedStartTime = 0;
     }
 
@@ -47,6 +48,7 @@ public:
     void reset() {
         this.lastStrengthFullRefreshTick = 0;
         this.strengthApplied = false;
+        this.inactiveCount = 0;
         this.lastAppliedStartTime = 0;
         if (this.strengthProvider != NULL) {
             delete this.strengthProvider;
@@ -64,15 +66,24 @@ public:
             const datetime fromKnownTime, const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         M5ObservationHistoryStrength strength;
         bool loaded = false;
+        bool inactive = false;
         datetime applyStart = this.resolveApplyStart(fromForce, fromRecordsChangedStart);
 
-        if (this.prepareStrength(fromConfig, fromSymbolName, strength)) {
+        if (this.prepareStrength(fromConfig, fromSymbolName, strength, inactive)) {
             this.ensureProvider(fromConfig, strength);
             loaded = this.refreshHistory(fromStart, fromEnd, fromKnownTime, fromForce, strength, applyStart);
+        } else if (inactive && this.canReuseInactive(fromRecords, strength, fromForce, fromEnd, fromRecordsChangedStart)) {
+            this.lastAppliedStartTime = fromEnd;
+
+            return;
         }
 
         this.applyHistory(fromRecords, strength, loaded, applyStart, fromEnd);
         this.strengthApplied = loaded;
+        this.inactiveCount = 0;
+        if (inactive) {
+            this.inactiveCount = ArraySize(fromRecords);
+        }
     }
 
     /**
@@ -92,6 +103,27 @@ private:
 
     /** 正常な取得結果を表示配列へ反映済みの場合true。失敗後は全件反映する。 */
     bool strengthApplied;
+
+    /** 直前に無効・対象外の同じ表示値を全件へ反映した観測数。 */
+    int inactiveCount;
+
+    /**
+     * 観測の置換がなく、全件に反映済みの無効・対象外の表示値が変わっていないか確認する。
+     * 前回一律に設定した値は、再利用する配列の先頭で照合する。
+     */
+    bool canReuseInactive(const M5ObservationHistoryRecord &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
+            const bool fromForce, const datetime fromEnd, const datetime fromRecordsChangedStart) {
+        if (this.inactiveCount == 0 || this.inactiveCount != ArraySize(fromRecords) || fromEnd <= 0
+                || fromRecordsChangedStart < fromEnd || fromForce || Util::isStrategyTester()) {
+            return false;
+        }
+
+        return fromRecords[0].strength.enabled == fromStrength.enabled
+            && fromRecords[0].strength.status == fromStrength.status
+            && fromRecords[0].strength.baseCurrency == fromStrength.baseCurrency
+            && fromRecords[0].strength.quoteCurrency == fromStrength.quoteCurrency
+            && fromRecords[0].strength.weightLabel == fromStrength.weightLabel;
+    }
 
     /**
      * 初回・取得失敗後・強制更新・テスターは全件に反映し、通常は観測の変更位置から反映する。
@@ -115,9 +147,10 @@ private:
 
     /**
      * 表示用の基本情報を設定し、取得対象外の場合は理由を残す。
+     * @param fromInactive 無効または対象外で、履歴を取得せずに表示値が決まる場合true。
      */
     bool prepareStrength(const ZigZagElliotConfig &fromConfig, const string fromSymbolName,
-            M5ObservationHistoryStrength &fromStrength) {
+            M5ObservationHistoryStrength &fromStrength, bool &fromInactive) {
         fromStrength.clear();
         CurrencyStrengthPairInfo pair;
         pair.load(fromSymbolName);
@@ -127,9 +160,10 @@ private:
         fromStrength.quoteCurrency = pair.quoteCurrency;
         fromStrength.weightLabel = CurrencyStrengthPanelText::getWeightLabel(fromConfig.currencyStrengthVoteWeightMode);
 
+        fromInactive = !fromStrength.enabled || !pair.isDistinctPair();
         if (!fromStrength.enabled) {
             fromStrength.status = "無効";
-        } else if (!pair.isDistinctPair()) {
+        } else if (fromInactive) {
             fromStrength.status = "対象外";
         } else if (!CurrencyStrengthCalculationProfile::isVoteWeightModeValid(
                 fromConfig.currencyStrengthVoteWeightMode)) {

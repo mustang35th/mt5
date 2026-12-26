@@ -31,10 +31,21 @@ public:
      * 表示対象・価格の消失時は以前の保留を破棄する。
      */
     void reset() {
-        this.finishSlice();
+        this.clearSlice();
         this.failures = 0;
         this.attemptTick = 0;
         this.waiting = false;
+    }
+
+    /**
+     * 実際に分割した処理を破棄する場合だけ、理由を1回記録する。
+     */
+    void cancel(const ENUM_DRAW_CHECK_DETAIL fromReason) {
+        if (this.nextTarget > 0) {
+            DrawWorkload::recordCheck(fromReason);
+        }
+
+        this.reset();
     }
 
     /**
@@ -57,9 +68,23 @@ public:
     /**
      * 対象範囲や上下FITに変更があれば、途中まで作った座標を使わない。
      */
-    bool matchesRange(const int fromWidth, const int fromHeight, const int fromCount, const long fromRevision) {
-        return enabled && this.nextTarget > 0 && this.count == fromCount
-            && this.width == fromWidth && this.height == fromHeight && this.viewRevision == fromRevision;
+    bool matchesRange(const int fromWidth, const int fromHeight, const int fromCount, const long fromRevision,
+            ENUM_DRAW_CHECK_DETAIL &fromReason) {
+        if (!enabled || this.nextTarget == 0) {
+            fromReason = markerCancelOther;
+
+            return false;
+        }
+
+        if (this.count != fromCount) {
+            fromReason = markerCancelRecords;
+
+            return false;
+        }
+
+        fromReason = markerCancelView;
+
+        return this.width == fromWidth && this.height == fromHeight && this.viewRevision == fromRevision;
     }
 
     /**
@@ -92,6 +117,10 @@ public:
             return false;
         }
 
+        if (this.nextTarget == 0) {
+            this.firstSliceStarted = fromStarted;
+        }
+
         this.nextTarget = fromNext;
         this.count = fromCount;
         this.width = fromWidth;
@@ -104,11 +133,17 @@ public:
     }
 
     /**
-     * 連続失敗の抑制時刻を残し、処理中の座標に関する情報だけを解除する。
+     * 分割時のみ、最初の変換開始から最終点までの待ち時間を含む経過時間を記録する。
      */
     void finishSlice() {
-        this.nextTarget = 0;
-        this.first.barTime = 0;
+        if (this.nextTarget > 0) {
+            ulong now = GetMicrosecondCount();
+            if (now >= this.firstSliceStarted) {
+                DrawWorkload::recordMarkerCompletion((now - this.firstSliceStarted) / 1000);
+            }
+        }
+
+        this.clearSlice();
     }
 
     /**
@@ -147,6 +182,9 @@ private:
     /** 前回の保留を決めたタイマー番号。 */
     ulong pausedTimer;
 
+    /** 最初の分割処理で座標変換を開始した時刻（マイクロ秒）。 */
+    ulong firstSliceStarted;
+
     /** 次に座標変換する表示対象の添字。 */
     int nextTarget;
 
@@ -176,6 +214,15 @@ private:
 
     /** 表示条件の再取得を待っている場合true。 */
     bool waiting;
+
+    /**
+     * 連続失敗の抑制時刻を残し、処理中の座標と計測開始時刻だけを解除する。
+     */
+    void clearSlice() {
+        this.nextTarget = 0;
+        this.first.barTime = 0;
+        this.firstSliceStarted = 0;
+    }
 
     /**
      * 表示位置の変化や変換失敗を検出する。

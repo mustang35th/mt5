@@ -37,6 +37,8 @@ public:
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.selectedTime = 0;
+        this.drawnSelection = 0;
+        this.drawnStatus = "";
         this.presenter.initialize(fromChartId, this.markerHits, this.hourRepresentatives);
         this.hoverTime = 0;
         this.chartWidth = 0;
@@ -144,9 +146,19 @@ public:
     bool hasMarkerSlice() { return this.layout.hasMarkerSlice(); }
 
     /**
-     * 保存内容が同じ定期更新で、選択・ホバー・復旧と座標の再計算がすべて不要な場合だけ表示を保つ。
+     * 選択中の目印を維持し、保存パネルの内容・ナビゲーションと描画待ちだけを反映する。
      */
-    bool canKeepMarkers(const bool fromAnalysis = false) {
+    bool syncSelectedPanel(const M5ObservationHistoryRecord &fromRecords[], const int fromDigits) {
+        int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.drawnSelection);
+
+        return this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits, false);
+    }
+
+    /**
+     * ホバー・復旧・座標更新が不要で、選択状態が描画済みの場合だけ目印を維持する。
+     */
+    bool canKeepMarkers(const bool fromAnalysis = false, const bool fromSelected = false,
+            const string fromStatus = "") {
         if (!this.drawingSucceeded) {
             if (fromAnalysis) {
                 DrawWorkload::recordCheck(markerRetryFailure);
@@ -155,7 +167,15 @@ public:
             return false;
         }
 
-        if (this.selectedTime > 0 || this.hoverTime > 0 || this.presenter.requiresUpdate()) {
+        bool panelChanged;
+        if (fromSelected) {
+            panelChanged = this.drawnSelection <= 0 || this.selectedTime != this.drawnSelection
+                || this.presenter.getSelectedObservationTime() != this.drawnSelection || this.drawnStatus != fromStatus;
+        } else {
+            panelChanged = this.selectedTime > 0 || this.presenter.requiresUpdate();
+        }
+
+        if (this.hoverTime > 0 || panelChanged) {
             if (fromAnalysis) {
                 DrawWorkload::recordCheck(markerRetryPanel);
             }
@@ -230,6 +250,11 @@ public:
         this.markers.drawStatus(fromStatus, this.chartWidth, this.chartHeight);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         this.drawingSucceeded = this.markers.finish();
+        if (this.drawingSucceeded) {
+            this.drawnSelection = this.selectedTime;
+            this.drawnStatus = fromStatus;
+        }
+
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
 
         this.overlayChanged = this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits,
@@ -369,6 +394,12 @@ private:
     /** 詳細表示中のM5バー開始時刻。0は未選択。 */
     datetime selectedTime;
 
+    /** 最後に目印を描画した選択時刻。選択操作直後の未反映状態を区別する。 */
+    datetime drawnSelection;
+
+    /** 最後に描画した件数・Runなどの状態表示。 */
+    string drawnStatus;
+
     /** ホバー表示中のM5バー開始時刻。0は未表示。 */
     datetime hoverTime;
 
@@ -481,6 +512,8 @@ private:
      * 選択情報は保持したまま、目印とホバーの表示を消去する。
      */
     void clearMarkerDisplay(const bool fromResetView = false) {
+        this.drawnSelection = 0;
+        this.drawnStatus = "";
         this.layout.invalidateLayout(fromResetView);
         this.markers.clear();
         this.clearHover();
