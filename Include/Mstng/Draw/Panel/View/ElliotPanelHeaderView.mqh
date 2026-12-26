@@ -49,6 +49,19 @@ public:
             fromLayout.contentLeft, fromLayout.getTitleTop(), header.titleWidth, 12, modeColor);
         fromElements.drawButton("Close", "×", "波動パネルを閉じる",
             fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
+        if (fromLayout.savedRowsButtonLeft > 0) {
+            string rowsText = "M5まで";
+            string rowsHint = "保存した下位足をM5まで表示します。";
+            if (fromControls.savedToM5) {
+                int index = fromControls.savedChartRows(fromData) - 1;
+                rowsText = fromData.frames[index].row.timeFrameLabel + "まで";
+                rowsHint = "チャートと同じ時間足と上位足だけを表示します。";
+            }
+
+            fromElements.drawButton("SavedRows", rowsText, rowsHint,
+                fromLayout.savedRowsButtonLeft, fromLayout.getButtonTop(), 80, true);
+        }
+
         if (fromLayout.widthButtonLeft > 0) {
             string widthText = "コンパクト";
             if (fromControls.compact) {

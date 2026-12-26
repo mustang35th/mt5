@@ -30,6 +30,9 @@ public:
     /** 幅切替ボタンの左端。非表示時は0。 */
     int widthButtonLeft;
 
+    /** 保存観測の表示行切替ボタンの左端。非表示時は0。 */
+    int savedRowsButtonLeft;
+
     /** パネル高さ。 */
     int panelHeight;
 
@@ -182,10 +185,14 @@ public:
             return false;
         }
 
-        fromSelectedIndex = ElliotPanelRowSelection::resolveSelectedIndex(fromData, fromControls.selectedTimeFrame);
+        int rows = fromControls.visibleRows(fromData);
+        fromSelectedIndex = ElliotPanelRowSelection::resolveSelectedIndex(fromData, fromControls.selectedTimeFrame, rows);
         calculatePanel(fromLayout, fromData, fromSelectedIndex, fromControls.expanded,
-            fromControls.statisticsExpanded, fromChartWidth, fromChartHeight, fromFallbackLeft);
+            fromControls.statisticsExpanded, fromChartWidth, fromChartHeight, fromFallbackLeft, rows);
         fromLayout.reserveWidthButton(fromControls.widthSwitch);
+        if (fromControls.savedChartRows(fromData) < fromData.rowCount) {
+            fromLayout.reserveSavedRowsButton();
+        }
 
         return true;
     }
@@ -198,7 +205,9 @@ public:
      */
     static void calculatePanel(ElliotPanelLayout &fromLayout, const ElliotPanelData &fromData,
             const int fromSelectedIndex, const bool fromExpanded, const bool fromStatisticsExpanded,
-            const int fromChartWidth, const int fromChartHeight, const int fromFallbackLeft) {
+            const int fromChartWidth, const int fromChartHeight, const int fromFallbackLeft,
+            const int fromVisibleRows = 8) {
+        int rows = MathMin(fromData.rowCount, fromVisibleRows);
         bool selected = fromSelectedIndex >= 0;
         int extraCount = 0;
         bool showParent = false;
@@ -207,7 +216,7 @@ public:
             showParent = fromData.showParentWave && StringLen(fromData.frames[fromSelectedIndex].row.subWave) > 0;
         }
 
-        fromLayout.calculate(fromData.rowCount, selected, extraCount, fromExpanded,
+        fromLayout.calculate(rows, selected, extraCount, fromExpanded,
             true, showParent, true, fromStatisticsExpanded);
         if (!fromExpanded || fromLayout.showDetails || !selected || fromFallbackLeft <= 0) {
             return;
@@ -218,7 +227,7 @@ public:
             return;
         }
 
-        sideLayout.calculate(fromData.rowCount, true, extraCount, true,
+        sideLayout.calculate(rows, true, extraCount, true,
             true, showParent, true, fromStatisticsExpanded);
         if (sideLayout.showDetails && (!fromLayout.showStatistics || sideLayout.showStatistics)) {
             fromLayout = sideLayout;
@@ -275,6 +284,22 @@ public:
 
         int space = 100;
         this.widthButtonLeft = this.getExpandLeft() - space;
+        this.titleWidth -= space;
+        if (!this.isHeaderStacked()) {
+            this.navigationLeft -= space;
+        }
+    }
+
+    /**
+     * 幅切替の左に表示行ボタンを配置し、一段見出しでは履歴移動も左へ寄せる。
+     */
+    void reserveSavedRowsButton() {
+        if (this.widthButtonLeft <= 0 || this.panelWidth < 360) {
+            return;
+        }
+
+        int space = 86;
+        this.savedRowsButtonLeft = this.widthButtonLeft - space;
         this.titleWidth -= space;
         if (!this.isHeaderStacked()) {
             this.navigationLeft -= space;
@@ -486,6 +511,7 @@ private:
      */
     void calculateHeader() {
         this.widthButtonLeft = 0;
+        this.savedRowsButtonLeft = 0;
         this.navigationTop = this.panelTop + 6;
         this.titleWidth = this.panelWidth - 390;
         this.timeTop = this.panelTop + 32;

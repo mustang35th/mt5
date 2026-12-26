@@ -51,7 +51,8 @@ public:
      */
     void selectRow(ElliotPanelControls &fromControls, const ElliotPanelData &fromData,
             const string fromPrefix, const string fromName) {
-        int frame = ElliotPanelRowSelection::clickedFrame(fromData, fromPrefix, fromName);
+        int frame = ElliotPanelRowSelection::clickedFrame(fromData, fromPrefix, fromName,
+            fromControls.visibleRows(fromData));
         this.redraw = frame >= 0;
         if (this.redraw) {
             fromControls.selectedTimeFrame = frame;

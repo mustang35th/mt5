@@ -65,6 +65,7 @@ public:
      * 保存した7行と観測時刻を維持し、代表記録を選んだ表示足の開始時刻を併記する。
      */
     static void setDisplayBar(ElliotPanelData &fromData, const ENUM_TIMEFRAMES fromPeriod) {
+        fromData.observationPeriod = fromPeriod;
         string period = TimeUtil::convertTimeFrameToString(fromPeriod);
         int seconds = PeriodSeconds(fromPeriod);
         fromData.metadata = period + "足 SRV " + timeText(fromData.savedTime / seconds * seconds)

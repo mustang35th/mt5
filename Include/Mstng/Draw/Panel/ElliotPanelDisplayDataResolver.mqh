@@ -66,6 +66,7 @@ public:
             data.title = "保存：補正後";
         }
 
+        data.observationPeriod = fromSaved.observationPeriod;
         data.savedTime = fromSaved.savedTime;
         data.savedAlertId = 0;
         data.allowLive = true;

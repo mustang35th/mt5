@@ -58,6 +58,9 @@ public:
     /** 保存観測の補正後を選択している場合true。 */
     bool savedCorrected;
 
+    /** 保存観測の下位足をM5まで展開する。詳細の開閉とは独立する。 */
+    bool savedToM5;
+
     /** 保存観測の移動条件。前後移動とマーカーの再選択では維持する。 */
     int savedFilterIndex;
 
@@ -87,6 +90,7 @@ public:
         this.selectedTimeFrame = PERIOD_M5;
         this.savedMode = false;
         this.savedCorrected = false;
+        this.savedToM5 = false;
         this.savedFilterIndex = 0;
         this.savedFilterOpen = false;
         this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
@@ -100,6 +104,7 @@ public:
      */
     void showSaved(const ElliotPanelData &fromData) {
         if (!this.savedMode) {
+            this.savedToM5 = false;
             this.expanded = true;
         }
         if (!fromData.allowLive || fromData.savedAlertId > 0) {
@@ -121,6 +126,36 @@ public:
         this.savedFilterOpen = false;
         this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
         this.visible = true;
+    }
+
+    /**
+     * 上位足で開いた保存観測だけ、チャート足までの行数を返す。
+     * 比較や統計に使う元データは7行のまま維持する。
+     */
+    int savedChartRows(const ElliotPanelData &fromData) const {
+        if (!this.savedMode || !fromData.allowLive || fromData.savedAlertId != 0
+                || fromData.observationPeriod <= PERIOD_M5 || fromData.rowCount != 7) {
+            return fromData.rowCount;
+        }
+
+        for (int i = 0; i < fromData.rowCount; i++) {
+            if (fromData.frames[i].timeFrame == fromData.observationPeriod) {
+                return i + 1;
+            }
+        }
+
+        return fromData.rowCount;
+    }
+
+    /**
+     * 現在の一覧と詳細で選択できる行数を返す。
+     */
+    int visibleRows(const ElliotPanelData &fromData) const {
+        if (this.savedToM5) {
+            return fromData.rowCount;
+        }
+
+        return this.savedChartRows(fromData);
     }
 
     /**
@@ -226,6 +261,13 @@ private:
             }
 
             this.showLive();
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "SavedRows" && this.savedChartRows(fromSavedData) < fromSavedData.rowCount) {
+            this.savedToM5 = !this.savedToM5;
             fromRedraw = true;
 
             return ELLIOT_PANEL_ACTION_HANDLED;

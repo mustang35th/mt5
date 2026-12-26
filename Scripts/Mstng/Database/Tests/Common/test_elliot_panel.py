@@ -941,6 +941,65 @@ class ElliotPanelViewTests(unittest.TestCase):
 }'''
         self.assertIn("PASS",run_panel_csharp(source,"[PanelFixture]::Run()"))
 
+    def test_saved_rows_toggle_keeps_observations_and_restricts_details(self):
+        source = self.panel_source() + PANEL_SETUP + r"""
+    public static string Run() {
+        Width=1400;Height=1400;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.enableWidthSwitch("rowTest");
+        panel.updateLive(Data("USDJPY"));
+        Check(!Objects.ContainsKey("Panel-SavedRows"),"no live toggle");
+        var saved=Data("USDJPY",true);
+        saved.frames[4].row.hasParentWave=true;
+        saved.frames[4].row.parentWaveIndex=1;
+        saved.frames[4].row.parentPipsDiff=100;
+        panel.showSaved(saved);
+        Check(!Objects.ContainsKey("Panel-SavedRows") && Objects.ContainsKey("Panel-Row5-TimeFrame"),"M1/M5 unchanged");
+        foreach(int period in new[]{PERIOD_M15,PERIOD_H1,PERIOD_H4,PERIOD_D1}){
+            panel.showLive();
+            saved.observationPeriod=period;
+            panel.showSaved(saved);
+            Check(Text("Panel-SavedRows")=="M5まで" && !Objects.ContainsKey("Panel-Row5-TimeFrame"),"collapsed "+period);
+            Check(Number("Panel-SavedRows",OBJPROP_XDISTANCE)+80<Number("Panel-Width",OBJPROP_XDISTANCE),"button order");
+            foreach(var frame in saved.frames.Take(7)){
+                Check(Objects.ContainsKey(PanelName("Row"+frame.timeFrame+"-TimeFrame"))==(frame.timeFrame>=period),"row cutoff");
+            }
+            Check(Text("Panel-StatisticsRemaining1")=="値幅 100.0p","hidden H1 still used");
+            long height=Number("Panel-Background",OBJPROP_YSIZE);
+            panel.onObjectClick("Panel-SavedRows");
+            string label=saved.frames.First(frame=>frame.timeFrame==period).row.timeFrameLabel;
+            Check(Text("Panel-SavedRows")==label+"まで" && Objects.ContainsKey("Panel-Row5-TimeFrame"),"expand");
+            Check(Number("Panel-Background",OBJPROP_YSIZE)>height,"height tracks visible rows");
+            panel.onObjectClick("Panel-Row5-TimeFrame");
+            saved.savedTime+=86400;panel.showSaved(saved);
+            Check(panel.getSelectedTimeFrame()==PERIOD_M5 && Text("Panel-SavedRows")==label+"まで","navigate expanded");
+            var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,correctionTimeFrame=PERIOD_H1};
+            pair.original=Clone(saved);pair.corrected=Clone(saved);
+            pair.original.observationPeriod=pair.corrected.observationPeriod=PERIOD_CURRENT;
+            panel.updateSavedComparison(pair);panel.draw();
+            panel.onObjectClick("Panel-SavedComparison");
+            Check(Text("Panel-SavedRows")==label+"まで" && Objects.ContainsKey("Panel-Row5-TimeFrame"),"corrected stays expanded");
+            panel.onObjectClick("Panel-SavedRows");
+            Check(panel.getSelectedTimeFrame()==period && Text("Panel-DetailTitle")=="波動詳細パネル｜"+label,"hidden selection falls back");
+            panel.onObjectClick("Panel-SavedOriginal");
+            panel.onObjectClick("Panel-Width");
+            Check(Text("Panel-SavedRows")=="M5まで" && !Objects.ContainsKey("Panel-Row5-TimeFrame"),"width and original retain limit");
+            panel.onObjectClick("Panel-Row49153-TimeFrame");
+            panel.onObjectClick("Panel-SavedRows");
+            panel.onObjectClick("Panel-SavedRows");
+            Check(panel.getSelectedTimeFrame()==PERIOD_MN1,"upper selection retained");
+        }
+        saved.savedAlertId=45;panel.showSaved(saved);
+        Check(!Objects.ContainsKey("Panel-SavedRows") && Objects.ContainsKey("Panel-Row5-TimeFrame"),"alert unaffected");
+        saved.savedAlertId=0;saved.rowCount=0;panel.showSaved(saved);
+        Check(!Objects.ContainsKey("Panel-SavedRows"),"empty observation");
+        panel.clear();
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
     def test_compact_toggle_preserves_selection_and_chart_preference(self):
         source = self.panel_source() + PANEL_SETUP + r"""
     public static string Run() {
@@ -2546,6 +2605,7 @@ public class SavedPanelFixture : MqlApi {
         foreach(int period in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1,PERIOD_H4,PERIOD_D1}){
             currentPeriod=period;showRecord(records,1,3);
             Check(panel.shown.rowCount==7 && panel.shown.frames[6].timeFrame==PERIOD_M5,"all six chart periods keep MN1 through M5");
+            Check(panel.shown.observationPeriod==(period>PERIOD_M5 ? period : PERIOD_CURRENT),"only higher charts carry the row limit");
             if(period>PERIOD_M5){
                 string name=TimeUtil.convertTimeFrameToString(period);
                 long step=PeriodSeconds(period);

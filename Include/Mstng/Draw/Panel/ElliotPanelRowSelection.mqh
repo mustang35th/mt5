@@ -18,8 +18,9 @@ public:
     /**
      * 行に属するオブジェクトの時間足を返す。行以外なら未選択とする。
      */
-    static int clickedFrame(const ElliotPanelData &fromData, const string fromPrefix, const string fromName) {
-        int count = rowCount(fromData);
+    static int clickedFrame(const ElliotPanelData &fromData, const string fromPrefix, const string fromName,
+            const int fromVisibleRows = 8) {
+        int count = MathMin(rowCount(fromData), fromVisibleRows);
         for (int i = 0; i < count; i++) {
             string rowPrefix = ElliotPanelObjectName::rowPrefix(fromPrefix, fromData.frames[i].timeFrame);
             if (StringFind(fromName, rowPrefix) == 0) {
@@ -33,8 +34,9 @@ public:
     /**
      * 切替先に同じ時間足がなければM5、さらに無ければ最後の行を選択する。
      */
-    static int resolveSelectedIndex(const ElliotPanelData &fromData, const int fromSelected) {
-        int count = rowCount(fromData);
+    static int resolveSelectedIndex(const ElliotPanelData &fromData, const int fromSelected,
+            const int fromVisibleRows = 8) {
+        int count = MathMin(rowCount(fromData), fromVisibleRows);
         int fallbackIndex = count - 1;
         for (int i = 0; i < count; i++) {
             if (fromData.frames[i].timeFrame == fromSelected) {

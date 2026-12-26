@@ -192,6 +192,9 @@ struct ElliotPanelData {
     /** 分析・アラートの対象足。保存観測の対象足は表示切替後もM5。 */
     int sourceTimeFrame;
 
+    /** M5保存観測を選んだ上位チャート足。行切替の対象外はPERIOD_CURRENT。 */
+    int observationPeriod;
+
     /** パネル下端の操作説明。 */
     string hint;
 
@@ -279,6 +282,7 @@ struct ElliotPanelData {
         this.headerTime = "";
         this.metadata = "";
         this.sourceTimeFrame = PERIOD_CURRENT;
+        this.observationPeriod = PERIOD_CURRENT;
         this.hint = "";
         this.status = "";
         this.digits = 0;
