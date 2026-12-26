@@ -253,8 +253,22 @@ private:
         }
 
         ZigZagPoint *sourceSignalPoint = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (sourceSignalPoint == NULL || !this.restoreAlertSignalCount(
-                sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy)) {
+        if (sourceSignalPoint == NULL) {
+            return false;
+        }
+
+        if (!this.restoreAlertSignalCount(sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy)) {
+            this.lastExecution.signalRestorePending = true;
+
+            return false;
+        }
+
+        // 再接続・照合中に新足へ進んだ場合は、通知回数を加算する前に中止する。
+        if (Mtf3In3AlertDatabaseSession::supportsSignalRestore(this.config, this.marketContext.timeFrame)
+                && iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)
+                    != fromElliotAll.elliotCurrent.currentOhlcBarTime) {
+            this.lastExecution.barChanged = true;
+
             return false;
         }
 
@@ -320,7 +334,7 @@ private:
      * 初めて判定する起点・方向のアラート済み状態をDBから復元する。
      *
      * テスターとDB保存無効時は従来どおり。照合失敗時はキャッシュせず、
-     * 次回のバー判定で再試行する。復元は分析・描画・メール処理より前に行う。
+     * 同じ足の次回分析で再試行する。復元は分析・描画・メール処理より前に行う。
      * @param fromReferenceTime 補正前のシグナル基準時刻。
      * @param fromIsBuy 補正前の分析方向。
      * @return 判定を継続できる場合true。

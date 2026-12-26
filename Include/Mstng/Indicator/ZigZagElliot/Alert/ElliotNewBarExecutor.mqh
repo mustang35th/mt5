@@ -16,13 +16,13 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 新規足のCSV出力とアラート実行をまとめ、通常チャートのM1だけ補正待ちを返す。
+ * 新規足のCSV出力とアラート実行をまとめ、補正待ちと通知回数の復元待ちを区別する。
  */
 class ElliotNewBarExecutor {
 public:
     /**
      * 判定可能な新規足だけを対象に、テスターのCSV出力後にアラートを実行する。
-     * LIVEのM1で補正が未準備の場合だけ同じ足の再判定を許可する。
+     * M1の補正待ちは前倒し、M5・H1の復元待ちは同じ足の間だけ通常周期で再試行する。
      */
     static ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod,
             const bool fromLiveM1, const bool fromTimerMode, Logger &fromLogger,
@@ -33,34 +33,46 @@ public:
         }
 
         fromLogger.debug(fromMethod, "exec EA!!!");
-        bool correctionPending = executeNewBarAlert(fromElliotAll, fromAlert, fromChart, fromConversion);
-        if (fromLiveM1 && correctionPending) {
-            return updateCorrectionWaiting;
+        ElliotUpdateResult result = executeNewBarAlert(fromElliotAll, fromAlert, fromChart, fromConversion);
+        if (result == updateCorrectionWaiting && !fromLiveM1) {
+            return updateNewBar;
         }
 
-        return updateNewBar;
+        return result;
     }
 
 private:
     /**
      * 新しい足のアラートを実行し、同じ判定結果をM1・M5背景へ反映する。
-     * @return 今回の補正分析が準備待ちの場合true。
+     * @return 判定結果に応じた完了または待機状態。
      */
-    static bool executeNewBarAlert(ElliotAll *fromElliotAll, Mtf3In3AlertController *fromAlert,
+    static ElliotUpdateResult executeNewBarAlert(ElliotAll *fromElliotAll, Mtf3In3AlertController *fromAlert,
             ElliotChartController *fromChart, const JpyPipConversion &fromConversion) {
         if (fromAlert == NULL) {
-            return false;
+            return updateNewBar;
         }
 
         bool showEntryBackground = fromChart != NULL && fromChart.isEntryBackgroundEnabled();
         fromAlert.setPanelJpyConversion(fromConversion);
         ZigZagElliotAlertExecutionResult execution =
             fromAlert.executeWithResult(fromElliotAll, showEntryBackground);
+        if (execution.barChanged) {
+            return updateRetry;
+        }
+
+        if (execution.signalRestorePending) {
+            return updateSignalRestoreWaiting;
+        }
+
         if (showEntryBackground && fromElliotAll != NULL && fromElliotAll.elliotCurrent != NULL) {
             fromChart.updateEntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime, execution.background);
         }
 
-        return execution.correctionPending;
+        if (execution.correctionPending) {
+            return updateCorrectionWaiting;
+        }
+
+        return updateNewBar;
     }
 };
 

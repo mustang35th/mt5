@@ -1387,7 +1387,8 @@ public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";
     public int clicks,navigations;public bool canNavigate=true;
-    public static string axisDeletion,timingDeletion;
+    public static string axisDeletion,timingDeletion,rankDeletion;
+    public void noticeRankDeletion(string name){rankDeletion=name;}
     public void noticeAxisDeletion(string name){axisDeletion=name;}
     public void noticeTimingDeletion(string name){timingDeletion=name;}
     public void noticeWaveDeletion(string name) { deletedName=name; }
@@ -1480,6 +1481,7 @@ public class EventFixture : MqlApi {
         Check(controller.markerDeletion==null,"drag and change never signal marker deletion");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"WaveRemoved");
         Check(controller.markerDeletion=="WaveRemoved","forward original deleted name to marker registry");
+        Check(EventDependency.rankDeletion=="WaveRemoved","forward original deleted name to rank panel");
         Check(EventDependency.axisDeletion=="WaveRemoved" && EventDependency.timingDeletion=="WaveRemoved",
             "axis and timing labels receive the original name");
         Check(EventDependency.deletedName=="WaveRemoved" && EventDependency.invalidatedName=="WaveText"

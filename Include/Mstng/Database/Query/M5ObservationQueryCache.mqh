@@ -63,16 +63,16 @@ struct M5ObservationQueryCache {
      * 列検査の成功後にだけ生成し、H1代表行の定義を一覧と銘柄照合で共有する。
      */
     void build(const long fromSchemaVersion, const string fromRunColumns, const string fromObservationColumns,
-            const string fromFrameColumns, const string fromMetricsColumns, const bool fromHasRunIndex) {
+            const string fromFrameColumns, const string fromMetricsColumns, const bool fromHasRunIndex, const bool fromHasSymbolBarIndex) {
         this.columnSignature = fromRunColumns + "|" + fromObservationColumns + "|" + fromFrameColumns + "|" + fromMetricsColumns;
         this.runSql = M5ObservationSqlBuilder::buildRunSql(fromMetricsColumns, fromHasRunIndex);
         this.recordsSql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
             fromFrameColumns, fromMetricsColumns, false);
         this.markerSql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, true);
+            fromFrameColumns, fromMetricsColumns, true, false, fromHasSymbolBarIndex);
 
         string hourlyRows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, true, true);
+            fromFrameColumns, fromMetricsColumns, true, true, fromHasSymbolBarIndex);
         this.hourlySql = M5ObservationSqlBuilder::orderRecords(hourlyRows);
         this.symbolSql = M5ObservationSqlBuilder::buildSymbolSql(hourlyRows);
 

@@ -75,10 +75,21 @@ public:
             return;
         }
 
-        this.pairRankDraw.drawUnavailable(
+        if (!this.pairRankDraw.drawUnavailable(
             this.pair.baseCurrency,
             this.pair.quoteCurrency
-        );
+        )) {
+            this.displayState.invalidate();
+        }
+    }
+
+    /**
+     * 順位パネルの部品が欠落した場合だけ、次回の表示更新を必須とする。
+     */
+    void noticeRankDeletion(const string fromObjectName) {
+        if (this.pairRankDraw != NULL && this.pairRankDraw.noticeRankDeletion(fromObjectName)) {
+            this.displayState.invalidate();
+        }
     }
 
     /**
@@ -156,6 +167,7 @@ public:
         }
 
         if (!this.pairRankDraw.redrawOnTop()) {
+            this.displayState.invalidate();
             DrawLayerOrder::invalidate(frontRetry);
             this.logger.error(
                 __FUNCTION__,
@@ -203,6 +215,7 @@ private:
     void updateError() {
         if (!this.displayState.isErrorDisplayed()
                 && !this.pairRankDraw.drawError()) {
+            this.displayState.invalidate();
             this.logger.error(
                 __FUNCTION__,
                 "currency strength error status draw failed"
@@ -229,6 +242,7 @@ private:
         if (!this.pairRankDraw.drawUnavailable(
                 this.pair.baseCurrency,
                 this.pair.quoteCurrency)) {
+            this.displayState.invalidate();
             this.logger.error(
                 __FUNCTION__,
                 "currency strength unavailable rank draw failed"
@@ -246,6 +260,7 @@ private:
     void updateFound(CurrencyStrengthExecutionInfo &fromInfo) {
         if (this.displayState.hasChanged(fromInfo)
                 && !this.pairRankDraw.draw(fromInfo)) {
+            this.displayState.invalidate();
             this.logger.error(
                 __FUNCTION__,
                 "currency strength rank draw failed"

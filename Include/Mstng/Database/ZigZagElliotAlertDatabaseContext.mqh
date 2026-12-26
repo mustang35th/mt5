@@ -226,6 +226,24 @@ public:
             && this.persistenceService != NULL;
     }
 
+    /**
+     * 終了時の最終保存で他の書き込みを待たないようにする。
+     * この接続の待機設定は戻さないため、保存後すぐにcloseする場合だけ呼び出す。
+     * @return 待機なしの設定を確認できた場合true
+     */
+    bool disableBusyWaitForFinalSaveBeforeClose() {
+        if (!this.isReady()) {
+            return false;
+        }
+
+        int databaseHandle = this.database.getHandle();
+        long busyTimeout = -1;
+
+        return DatabaseExecute(databaseHandle, "PRAGMA busy_timeout = 0")
+            && this.readLongPragma(databaseHandle, "PRAGMA busy_timeout", busyTimeout)
+            && busyTimeout == 0;
+    }
+
 private:
     /** データベースファイル名。 */
     string fileName;

@@ -55,9 +55,15 @@ public:
 
     /**
      * 表示順を維持してラベルを作成する。失敗時の一括削除は呼出元が行う。
+     * @param fromOnlyName 個別削除の復旧時だけ、作成するラベルのオブジェクト名を指定する。
      */
-    bool create() {
-        return this.createBadges() && this.createRankLabels() && this.createTimeAndMode();
+    bool create(const string fromOnlyName = "") {
+        this.onlyName = fromOnlyName;
+        this.updateSucceeded = true;
+        bool created = this.createBadges() && this.createRankLabels() && this.createTimeAndMode();
+        this.onlyName = "";
+
+        return created && this.updateSucceeded;
     }
 
     /**
@@ -98,6 +104,7 @@ public:
      * 取得済みの順位と方向判定を描画する。
      */
     bool drawRanks(CurrencyStrengthExecutionInfo &fromInfo) {
+        this.updateSucceeded = true;
         int longMediumDifference = fromInfo.getLongMediumRankDifference();
         int mediumShortDifference = fromInfo.getMediumShortRankDifference();
 
@@ -123,13 +130,14 @@ public:
         );
         this.updateRankColumns(fromInfo.pairRankInfo);
 
-        return true;
+        return this.updateSucceeded;
     }
 
     /**
      * 接続線の反映後に時刻と遅延表示を更新する。
      */
-    void drawTime(CurrencyStrengthExecutionInfo &fromInfo) {
+    bool drawTime(CurrencyStrengthExecutionInfo &fromInfo) {
+        this.updateSucceeded = true;
         string m5BarTimeText = this.formatM5BarTime(fromInfo.pairRankInfo);
 
         this.setLabelText("M5BarTime", m5BarTimeText, this.mutedColor);
@@ -140,12 +148,15 @@ public:
         } else {
             this.setLabelText("StateBadge", " ", this.mutedColor);
         }
+
+        return this.updateSucceeded;
     }
 
     /**
      * 取得前の通貨名と欠測表示を描画する。
      */
     bool drawUnavailable(const string fromBaseCurrency, const string fromQuoteCurrency) {
+        this.updateSucceeded = true;
         this.setLabelText("SourceBadge", "-", this.mutedColor);
         this.setLabelText(
             "ModeBadge",
@@ -163,13 +174,14 @@ public:
         this.updateEmptyColumns(fromBaseCurrency, fromQuoteCurrency);
         this.setLabelText("M5BarTime", "-", this.mutedColor);
 
-        return true;
+        return this.updateSucceeded;
     }
 
     /**
      * 取得エラー時は前回値の有無によって表示を切り替える。
      */
     bool drawError() {
+        this.updateSucceeded = true;
         string errorText = "ERROR";
 
         if (this.state.hasRankData) {
@@ -184,7 +196,7 @@ public:
 
         this.setLabelText("StateBadge", errorText, this.errorColor);
 
-        return true;
+        return this.updateSucceeded;
     }
 
 private:
@@ -193,6 +205,12 @@ private:
 
     /** 所有元が保持する直近の表示内容。 */
     CurrencyStrengthRankRedrawState *state;
+
+    /** 個別復旧で作成するラベル名。空文字なら全ラベルを作成する。 */
+    string onlyName;
+
+    /** 今回のラベル更新で文字・色・位置の設定がすべて成功した場合true。 */
+    bool updateSucceeded;
 
     /** 判定ラベルの文字・色・説明を反映済みの場合true。 */
     bool decisionReady;
@@ -653,24 +671,27 @@ private:
         ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER
     ) {
         string objectName = this.layout.objectPrefix + fromNameSuffix;
+        if (this.onlyName != "" && this.onlyName != objectName) {
+            return true;
+        }
 
-        if (!ObjectCreate(this.layout.chartId, objectName, OBJ_LABEL, 0, 0, 0)) {
+        if (!ObjectCreate(this.layout.chartId, objectName, OBJ_LABEL, 0, 0, 0)
+                || !ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_CORNER, this.layout.corner)
+                || !ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_ANCHOR, fromAnchor)) {
             return false;
         }
 
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_CORNER, this.layout.corner);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_ANCHOR, fromAnchor);
         this.setLabelPosition(fromNameSuffix, fromLeftOffset, fromTopOffset);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_FONTSIZE, fromFontSize);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_COLOR, fromColor);
-        ObjectSetString(this.layout.chartId, objectName, OBJPROP_FONT, this.fontName);
-        ObjectSetString(this.layout.chartId, objectName, OBJPROP_TEXT, fromText);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_ZORDER, 2);
 
-        return true;
+        return this.updateSucceeded
+            && ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_FONTSIZE, fromFontSize)
+            && ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_COLOR, fromColor)
+            && ObjectSetString(this.layout.chartId, objectName, OBJPROP_FONT, this.fontName)
+            && ObjectSetString(this.layout.chartId, objectName, OBJPROP_TEXT, fromText)
+            && ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_SELECTABLE, false)
+            && ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_SELECTED, false)
+            && ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_HIDDEN, true)
+            && ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_ZORDER, 2);
     }
 
     /**
@@ -698,6 +719,7 @@ private:
         );
 
         if (!xSucceeded || !ySucceeded) {
+            this.updateSucceeded = false;
             this.layout.positionsReady = false;
         }
     }
@@ -720,6 +742,7 @@ private:
         bool colorSucceeded = ObjectSetInteger(this.layout.chartId, objectName, OBJPROP_COLOR, fromColor);
 
         if (!textSucceeded || !colorSucceeded) {
+            this.updateSucceeded = false;
             this.layout.positionsReady = false;
         }
     }

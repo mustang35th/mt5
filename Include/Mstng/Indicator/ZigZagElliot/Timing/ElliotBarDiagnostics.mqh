@@ -257,13 +257,17 @@ public:
     }
 
     /**
-     * 処理済み時刻が進む直前にだけ中間足を集計する。順位・補正待ちは確定させない。
+     * 処理済み時刻が進む直前にだけ中間足を集計する。順位・補正・通知回数の復元待ちは確定させない。
      * 期限切れの現在足は中間足と別に扱い、観測と対象足が異なる場合は本数を不明とする。
      */
     void recordDecision(const datetime fromPrevious, const datetime fromCurrent,
             const ElliotUpdateResult fromResult, Logger &fromLogger) {
-        if (ElliotUpdateStatus::shouldRetryM1(fromResult)) {
-            this.m1.recordWait(fromCurrent, fromResult);
+        bool retryM1 = ElliotUpdateStatus::shouldRetryM1(fromResult);
+        if (retryM1 || fromResult == updateSignalRestoreWaiting) {
+            if (retryM1) {
+                this.m1.recordWait(fromCurrent, fromResult);
+            }
+
             this.waitBar = fromCurrent;
             this.waitResult = fromResult;
             return;

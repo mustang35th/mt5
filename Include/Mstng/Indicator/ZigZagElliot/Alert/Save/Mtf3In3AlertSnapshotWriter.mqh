@@ -29,6 +29,7 @@ public:
      */
     Mtf3In3AlertSnapshotWriter() {
         this.pendingCount = 0;
+        this.overflowCount = 0;
         this.nextRetryTick = 0;
     }
 
@@ -56,8 +57,9 @@ public:
     void reset() {
         if (this.pendingCount > 0) {
             this.logger.error(__FUNCTION__, StringFormat(
-                "MTF_3in3 pending alert snapshots discarded. runId=%I64d pending=%d",
-                this.pendingSnapshots[0].alert.runId, this.pendingCount));
+                "MTF_3in3 pending alert snapshots discarded. runId=%I64d pending=%d firstEventUid=%s overflowCount=%d",
+                this.pendingSnapshots[0].alert.runId, this.pendingCount,
+                this.pendingSnapshots[0].alert.eventUid, this.overflowCount));
         }
 
         for (int i = 0; i < this.pendingCount; i++) {
@@ -66,6 +68,7 @@ public:
         }
 
         this.pendingCount = 0;
+        this.overflowCount = 0;
         this.nextRetryTick = 0;
         this.savePeriod.reset();
     }
@@ -149,38 +152,50 @@ public:
             return;
         }
 
-        Mtf3In3AlertSnapshot *snapshot = this.pendingSnapshots[0];
-        if (snapshot.alert.runId != fromRun.id
-                || snapshot.alert.eventUid != fromRun.runUid + "|" + snapshot.alert.marketSignalKey) {
+        if (!this.isPendingRun(fromRun)) {
             this.reset();
+
+            return;
+        }
+
+        this.retryFirstSnapshot(fromContext, fromProgress, __FUNCTION__);
+    }
+
+    /**
+     * 接続を閉じる直前だけ、通常タイマーの待機期限を待たずに保留分を各1回まで再保存する。
+     * 100ms経過または2件連続失敗で次の保存を止める。実行中の保存は中断しない。
+     */
+    void retryPendingSnapshotsBeforeClose(const ZigZagElliotAlertRunEntity &fromRun,
+            ZigZagElliotAlertDatabaseContext *fromContext) {
+        if (this.pendingCount == 0 || fromContext == NULL || !this.isPendingRun(fromRun)) {
             return;
         }
 
         ulong started = GetMicrosecondCount();
-        bool saved = this.persistSnapshot(fromContext, snapshot);
-        DrawWorkload::recordAlertRetry(started, saved);
-
-        for (int i = 1; i < this.pendingCount; i++) {
-            this.pendingSnapshots[i - 1] = this.pendingSnapshots[i];
-        }
-
-        if (!saved) {
-            this.pendingSnapshots[this.pendingCount - 1] = snapshot;
-            this.nextRetryTick = GetTickCount64() + 30000;
+        if (!fromContext.disableBusyWaitForFinalSaveBeforeClose()) {
             this.logger.error(__FUNCTION__, StringFormat(
-                "MTF_3in3 alert database retry failed. eventUid=%s pending=%d",
-                snapshot.alert.eventUid, this.pendingCount));
+                "MTF_3in3 alert database final retry skipped. busy timeout unavailable. runId=%I64d pending=%d",
+                fromRun.id, this.pendingCount));
+
             return;
         }
 
-        this.pendingCount--;
-        this.pendingSnapshots[this.pendingCount] = NULL;
-        this.nextRetryTick = 0;
-        this.recordProgress(fromProgress, snapshot, __FUNCTION__);
+        int initialCount = this.pendingCount;
+        int attempts = 0;
+        int consecutiveFailures = 0;
+        while (attempts < initialCount && consecutiveFailures < 2
+                && GetMicrosecondCount() - started < 100000 && this.isPendingRun(fromRun)) {
+            attempts++;
+            if (this.retryFirstSnapshot(fromContext, NULL, __FUNCTION__)) {
+                consecutiveFailures = 0;
+            } else {
+                consecutiveFailures++;
+            }
+        }
+
         this.logger.info(__FUNCTION__, StringFormat(
-            "MTF_3in3 alert database retry succeeded. eventUid=%s alertId=%I64d pending=%d",
-            snapshot.alert.eventUid, snapshot.alert.id, this.pendingCount));
-        delete snapshot;
+            "MTF_3in3 alert database final retry. runId=%I64d attempts=%d saved=%d pending=%d elapsedUs=%I64u",
+            fromRun.id, attempts, initialCount - this.pendingCount, this.pendingCount, GetMicrosecondCount() - started));
     }
 
     /**
@@ -213,6 +228,9 @@ private:
     /** 先頭から連続して使用している保留件数。 */
     int pendingCount;
 
+    /** 現在のRunで保留上限を超えて破棄した件数。 */
+    int overflowCount;
+
     /** DB失敗後に次の再試行を許可する時刻（ミリ秒）。 */
     ulong nextRetryTick;
 
@@ -221,6 +239,57 @@ private:
 
     /** 保存処理のロガー。 */
     Logger logger;
+
+    /**
+     * 先頭の保留分が登録済みのRunと一致するか、IDとイベント識別子の両方で確認する。
+     */
+    bool isPendingRun(const ZigZagElliotAlertRunEntity &fromRun) {
+        if (this.pendingCount == 0 || fromRun.id <= 0 || fromRun.runUid == "") {
+            return false;
+        }
+
+        Mtf3In3AlertSnapshot *snapshot = this.pendingSnapshots[0];
+
+        return snapshot.alert.runId == fromRun.id
+            && snapshot.alert.eventUid == fromRun.runUid + "|" + snapshot.alert.marketSignalKey;
+    }
+
+    /**
+     * Run照合済みの先頭1件を再保存する。成功した分だけ解放し、失敗した分は末尾へ回す。
+     * @return 保存に成功した場合true
+     */
+    bool retryFirstSnapshot(ZigZagElliotAlertDatabaseContext *fromContext,
+            ZigZagElliotTesterProgress *fromProgress, const string fromMethod) {
+        Mtf3In3AlertSnapshot *snapshot = this.pendingSnapshots[0];
+        ulong started = GetMicrosecondCount();
+        bool saved = this.persistSnapshot(fromContext, snapshot);
+        DrawWorkload::recordAlertRetry(started, saved);
+
+        for (int i = 1; i < this.pendingCount; i++) {
+            this.pendingSnapshots[i - 1] = this.pendingSnapshots[i];
+        }
+
+        if (!saved) {
+            this.pendingSnapshots[this.pendingCount - 1] = snapshot;
+            this.nextRetryTick = GetTickCount64() + 30000;
+            this.logger.error(fromMethod, StringFormat(
+                "MTF_3in3 alert database retry failed. eventUid=%s pending=%d",
+                snapshot.alert.eventUid, this.pendingCount));
+
+            return false;
+        }
+
+        this.pendingCount--;
+        this.pendingSnapshots[this.pendingCount] = NULL;
+        this.nextRetryTick = 0;
+        this.recordProgress(fromProgress, snapshot, fromMethod);
+        this.logger.info(fromMethod, StringFormat(
+            "MTF_3in3 alert database retry succeeded. eventUid=%s alertId=%I64d pending=%d",
+            snapshot.alert.eventUid, snapshot.alert.id, this.pendingCount));
+        delete snapshot;
+
+        return true;
+    }
 
     /**
      * 同じRunの同じイベントは、最初に固定した未保存分を優先する。
@@ -247,10 +316,14 @@ private:
         }
 
         if (this.pendingCount >= ArraySize(this.pendingSnapshots)) {
+            // 保存失敗直後に通常タイマーで再度ロック待ちしない。
+            this.nextRetryTick = GetTickCount64() + 30000;
+            this.overflowCount++;
             this.logger.error(__FUNCTION__, StringFormat(
-                "MTF_3in3 alert database save failed. retry queue full, discarded eventUid=%s pending=%d",
-                fromSnapshot.alert.eventUid, this.pendingCount));
+                "MTF_3in3 alert database save failed. retry queue full, discarded eventUid=%s pending=%d runId=%I64d overflowCount=%d",
+                fromSnapshot.alert.eventUid, this.pendingCount, fromSnapshot.alert.runId, this.overflowCount));
             delete fromSnapshot;
+
             return;
         }
 

@@ -121,7 +121,7 @@ public:
                 break;
             case CHARTEVENT_OBJECT_DELETE:
                 ZigZagElliotChartEventController::processObjectDelete(fromObjectName, this.savedDisplays,
-                    this.elliotPanel, this.chartController);
+                    this.elliotPanel, this.chartController, this.currencyStrengthController);
                 break;
             case CHARTEVENT_OBJECT_DRAG:
             case CHARTEVENT_OBJECT_CHANGE:

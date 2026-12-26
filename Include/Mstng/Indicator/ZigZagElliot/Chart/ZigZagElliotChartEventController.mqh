@@ -54,7 +54,7 @@ public:
      * 削除時の名前を各描画担当に渡す。所有の判定と次回の復旧は各担当に任せる。
      */
     static void processObjectDelete(const string fromObjectName, ZigZagElliotSavedDisplays &fromSaved,
-            DrawElliotPanel *fromPanel, ElliotChartController *fromChart) {
+            DrawElliotPanel *fromPanel, ElliotChartController *fromChart, CurrencyStrengthPairRankController *fromStrength) {
         fromSaved.noticeMarkerDeletion(fromObjectName);
         if (fromPanel != NULL) {
             fromPanel.noticePanelDeletion(fromObjectName);
@@ -64,6 +64,10 @@ public:
             fromChart.noticeAxisDeletion(fromObjectName);
             fromChart.noticeTimingDeletion(fromObjectName);
             fromChart.noticeWaveDeletion(fromObjectName);
+        }
+
+        if (fromStrength != NULL) {
+            fromStrength.noticeRankDeletion(fromObjectName);
         }
     }
 

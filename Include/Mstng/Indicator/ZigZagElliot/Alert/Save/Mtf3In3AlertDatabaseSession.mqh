@@ -183,10 +183,11 @@ public:
     }
 
     /**
-     * ZigZagElliotデータベース関連リソースを解放する。
+     * 現在のRunで保留分の最終保存を試みてから接続を解放する。
      */
     void releaseDatabase() {
         this.nextOpenTick = 0;
+        this.snapshotWriter.retryPendingSnapshotsBeforeClose(this.databaseRun, this.databaseContext);
         this.snapshotWriter.reset();
         ZeroMemory(this.databaseRun);
 
@@ -195,6 +196,15 @@ public:
             delete this.databaseContext;
             this.databaseContext = NULL;
         }
+    }
+
+    /**
+     * 保存が有効な通常チャートのM5・H1だけでアラート回数を照合する。
+     */
+    static bool supportsSignalRestore(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
+        return fromConfig.mtf3In3AlertDatabaseEnabled
+            && !Util::isStrategyTester() && !MQLInfoInteger(MQL_OPTIMIZATION)
+            && (fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_H1);
     }
 
 private:
@@ -218,15 +228,6 @@ private:
         if ((fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M15) && !Util::isStrategyTester()) {
             this.nextOpenTick = GetTickCount64() + 30000;
         }
-    }
-
-    /**
-     * 保存が有効な通常チャートのM5・H1だけでアラート回数を照合する。
-     */
-    static bool supportsSignalRestore(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
-        return fromConfig.mtf3In3AlertDatabaseEnabled
-            && !Util::isStrategyTester() && !MQLInfoInteger(MQL_OPTIMIZATION)
-            && (fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_H1);
     }
 
     /**

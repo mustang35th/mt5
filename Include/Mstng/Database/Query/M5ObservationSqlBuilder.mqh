@@ -64,9 +64,9 @@ public:
      */
     static string buildRecordsSql(const string fromRunColumns, const string fromObservationColumns,
             const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
-            const bool fromHourly = false) {
+            const bool fromHourly = false, const bool fromUseSymbolBarIndex = false) {
         string rows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, fromMarkersOnly, fromHourly);
+            fromFrameColumns, fromMetricsColumns, fromMarkersOnly, fromHourly, fromUseSymbolBarIndex);
 
         return M5ObservationSqlBuilder::orderRecords(rows);
     }
@@ -77,7 +77,7 @@ public:
      */
     static string buildRecordRows(const string fromRunColumns, const string fromObservationColumns,
             const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
-            const bool fromHourly) {
+            const bool fromHourly, const bool fromUseSymbolBarIndex = false) {
         string capture = M5ObservationSqlBuilder::captureExpression(fromMetricsColumns);
         string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationProjection::optionalColumn(fromRunColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
@@ -93,7 +93,13 @@ public:
         sql += "MAX(o.run_id) OVER (PARTITION BY o.anchor_bar_time) AS preferred_run_id,";
         sql += capture + " AS recorded_capture_time,";
         sql += M5ObservationSqlBuilder::metricsCountExpression(fromMetricsColumns) + " AS recorded_metric_count ";
-        sql += "FROM zigzag_elliot_observations o JOIN compatible_runs r ON r.id=o.run_id ";
+        if (fromMarkersOnly && fromUseSymbolBarIndex) {
+            sql += M5ObservationSqlBuilder::indexedMarkerSource();
+        } else {
+            sql += "FROM zigzag_elliot_observations o ";
+        }
+
+        sql += "JOIN compatible_runs r ON r.id=o.run_id ";
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
         sql += "AND o.anchor_bar_time>=?5 AND o.anchor_bar_time<?6 AND o.anchor_bar_time<=?7 ";
         // 既知時刻は正の値。取得時刻が未記録の行も従来どおり候補に含める。
@@ -146,6 +152,20 @@ public:
     }
 
 private:
+    /**
+     * 基準足を先に決めて銘柄別索引の時刻範囲を直接検索する。
+     * 5だけに絞ると不正な基準足や同時刻の重複が検査から漏れるため、両側の値とNULLも残す。
+     */
+    static string indexedMarkerSource() {
+        string indexName = "idx_zigzag_elliot_observations_mode_symbol_bar";
+        string otherFrames = "SELECT DISTINCT anchor_time_frame FROM zigzag_elliot_observations INDEXED BY "
+            + indexName + " WHERE source_mode=?3 AND symbol_name=?2 AND anchor_time_frame";
+
+        return "FROM (SELECT 5 AS tf UNION ALL SELECT NULL UNION ALL " + otherFrames + "<5 UNION ALL "
+            + otherFrames + ">5) frames CROSS JOIN zigzag_elliot_observations o INDEXED BY "
+            + indexName + " ON o.anchor_time_frame IS frames.tf ";
+    }
+
 
     /**
      * 品質表の観測ID索引で保存取得時刻を取得する。全表集計は行わない。

@@ -103,7 +103,7 @@ def update_methods():
         ('isLiveM1', 'bool isLiveM1()'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
-        ('executeNewBarAlert', 'bool executeNewBarAlert(ElliotAll fromElliotAll)'),
+        ('executeNewBarAlert', 'ElliotUpdateResult executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate)'),
         ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
@@ -142,12 +142,18 @@ def update_methods():
     return enum[0] + ''.join(f'const int {key.strip()}={i};' for i, key in enumerate(metrics)) + methods
 
 
+def prepare_signal_fixture():
+    source = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh'
+    return syntax(method(source.read_text(encoding='utf-8-sig'), 'prepareSignal')).replace(
+        'ZigZagPoint *', 'ZigZagPoint ')
+
+
 API = r'''
 using System;using System.Collections.Generic;
 public class Api {
  public const int CURRENCY_STRENGTH_WAIT_READY=0,CURRENCY_STRENGTH_WAIT_PENDING=1,CURRENCY_STRENGTH_WAIT_EXPIRED=2;
  public static List<string> events=new List<string>();
- public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;
+ public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;public static long afterDraw=-1;
  public static bool ready=true,analysisOk=true,gap,waiting,expired;
  public const int PERIOD_M1=1;
  public const int stageStrengthUpdate=1,stageElliotAnalysis=2,stageRedraw=3,TIME_SECONDS=1;
@@ -157,7 +163,7 @@ public class Api {
  public static long GetTickCount(){return 10+125*++tickReads;}
  public static long TimeTradeServer(){return server;}public static long server;
  public static long TimeCurrent(){return now;}
- public static long iTime(string symbol,int frame,int shift){return timeReads++==0?startBar:endBar;}
+ public static long iTime(string symbol,int frame,int shift){return timeReads++==0?startBar:(timeReads==2 || afterDraw<0?endBar:afterDraw);}
  public static string TimeToString(long time,int mode){return "time";}
  public static string StringFormat(string format,params object[] args){
   if(format.Contains("Total Elapsed Time"))Check((long)args[0]==125 && (double)args[1]==0.125,"elapsed units");
@@ -178,7 +184,11 @@ public class Strength : Api {
  public void update(){events.Add("strength");}
  public CurrencyStrengthExecutionInfo getExecutionInfo(){return info;}
 }
-public class Current {public long currentOhlcBarTime=1200;}
+public class ZigZagPoint {public long barTime=900;}
+public class Current {
+ public long currentOhlcBarTime=1200;public bool isBuy;
+ public ZigZagPoint getLatestPoint2(){return new ZigZagPoint();}
+}
 public class ElliotAll {public Current elliotCurrent=new Current();public bool isCurrencyStrengthEntryFilterEnabled=true;}
 public class Analysis : Api {
  public ElliotAll data=new ElliotAll();
@@ -210,12 +220,28 @@ public class Chart : Api {
 public class ElliotEntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
 public class ZigZagElliotAlertExecutionResult {
  public ElliotEntryBackgroundResult background=new ElliotEntryBackgroundResult();
- public bool correctionPending;
+ public bool correctionPending,signalRestorePending,barChanged;
+}
+public static class Mtf3In3AlertDatabaseSession {
+ public static bool supportsSignalRestore(bool enabled,int frame){return enabled && (frame==5 || frame==16385);}
 }
 public class Alert : Api {
- public bool pending;
+ public MarketContext marketContext=new MarketContext();
+ public bool pending,restoreFailed,config;
+ public long duringRestore=-1;
+ ZigZagElliotAlertExecutionResult lastExecution;
+ bool canAnalyze(ElliotAll value){return value!=null;}
+ bool restoreAlertSignalCount(long bar,bool buy){
+  if(restoreFailed)events.Add("restoreFailed");
+  if(duringRestore>=0)afterDraw=duringRestore;
+  return !restoreFailed;
+ }
+ bool prepareSignal(ElliotAll fromElliotAll){''' + prepare_signal_fixture() + r'''}
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
  public ZigZagElliotAlertExecutionResult executeWithResult(ElliotAll value,bool show){
+  value.elliotCurrent.currentOhlcBarTime=startBar;
+  lastExecution=new ZigZagElliotAlertExecutionResult();
+  if(!prepareSignal(value))return lastExecution;
   events.Add("alert");return new ZigZagElliotAlertExecutionResult{correctionPending=pending};
  }
 }
@@ -252,6 +278,15 @@ public class LogUtil : Api {
 
 
 class UpdateFlowTests(unittest.TestCase):
+    def test_alert_text_uses_same_source_bar_as_entry_line(self):
+        source = ROOT / 'Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh'
+        draw = method(source.read_text(encoding='utf-8-sig'), 'drawArrow')
+        self.assertIn('sourceAnalysis = this.getSourceElliotAll()', draw)
+        self.assertIn('drawDatetime = sourceAnalysis.elliotCurrent.currentOhlcBarTime;', draw)
+        self.assertIn('drawPrice = sourceAnalysis.elliotCurrent.currentOhlcInfo.open;', draw)
+        self.assertNotIn('iTime(', draw)
+        self.assertNotIn('iOpen(', draw)
+
     def test_background_preparation_uses_judge_step_wave_and_original_signal(self):
         source = (ROOT / 'Include/Mstng/ExpertAdvisor/ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
         body = syntax(method(source, 'getBackgroundPreparationDirection')).replace('SignalCount *', 'Fixture ')
@@ -784,6 +819,56 @@ public class Fixture : Api {
  void Attempt(long first,long last,long clock){
   events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(analysisTimer,true);
  }
+ static void CheckRestoreRetry(){
+  ready=analysisOk=true;gap=waiting=expired=false;
+  foreach(int frame in new[]{5,16385}){
+   var test=new Fixture();test.marketContext.timeFrame=frame;
+   test.alertController.config=true;test.alertController.marketContext=test.marketContext;
+   test.alertController.restoreFailed=true;
+   test.Attempt(3600,3600,3601);
+   Check(events.Contains("restoreFailed") && events.Contains("status:False:通知回数復元待ち")
+      && !events.Contains("background") && !test.barProcessingState.isProcessed(3600)
+      && test.analysisSchedule.retries==0,"restore wait without M1 retry or background");
+   test.alertController.restoreFailed=false;
+   test.alertController.duringRestore=0;
+   test.Attempt(3600,3600,3611);
+   Check(!events.Contains("alert") && !events.Contains("background") && !test.barProcessingState.isProcessed(3600),
+     "missing time after DB access");
+   test.alertController.duringRestore=afterDraw=-1;
+   test.Attempt(3600,3600,3621);
+   Check(events.Contains("alert") && test.barProcessingState.isProcessed(3600),"retry same bar");
+   test.Attempt(3600,3600,3641);
+   Check(!events.Contains("alert"),"no duplicate after restore");
+   test.alertController.restoreFailed=true;
+   test.Attempt(7200,7200,7201);
+   test.alertController.restoreFailed=false;test.alertController.duringRestore=10800;
+   test.Attempt(7200,7200,7221);
+   Check(!events.Contains("alert") && !test.barProcessingState.isProcessed(7200),"switch during DB access");
+   test.alertController.duringRestore=afterDraw=-1;
+   test.Attempt(10800,10800,10801);
+   Check(test.barProcessingState.isProcessed(10800) && events.FindAll(x=>x=="alert").Count==1,
+      "do not replay the previous bar");
+  }
+ }
+ static void CheckDrawSwitch(){
+  ready=analysisOk=true;gap=waiting=expired=false;
+  foreach(int frame in new[]{1,5,15,16385}){
+   foreach(bool live in new[]{true,false}){
+    foreach(long changed in new long[]{0,1260}){
+     var test=new Fixture();test.marketContext.timeFrame=frame;test.timerMode=live;
+     afterDraw=changed;
+     test.Attempt(1200,1200,1201);
+     Check(events.Contains("draw") && !events.Contains("csv") && !events.Contains("alert")
+       && test.capturedOutcome==analysisBarChanged && test.barProcessingState.getLastProcessedTime()==0,
+       "bar switched or missing during draw");
+     Check(test.analysisSchedule.retries==(live && frame==1?1:0),"retry only live M1 immediately");
+     afterDraw=-1;
+     test.Attempt(1260,1260,1261);
+     Check(events.Contains("alert") && test.barProcessingState.isProcessed(1260),"next bar after draw switch");
+    }
+   }
+  }
+ }
  static void CheckBarSwitch(){
   foreach(int frame in new[]{5,15,16385}){
    foreach(bool live in new[]{true,false}){
@@ -875,6 +960,8 @@ public class Fixture : Api {
   Check(!events.Contains("alert") && test.analysisSchedule.retries==retries,"no repeat M5 alert");
  }
  public static string Run(){
+  CheckRestoreRetry();
+  CheckDrawSwitch();
   CheckBarSwitch();
   CheckM1Retry();
   for(int i=0;i<=17;i++)new Fixture().RunCase(i);

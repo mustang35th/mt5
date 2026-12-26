@@ -126,7 +126,7 @@ private:
             toProcessedCount++;
         } else if (fromResult == updateRankExpired) {
             toExpiredCount++;
-        } else if (ElliotUpdateStatus::shouldRetryM1(fromResult)) {
+        } else if (ElliotUpdateStatus::shouldRetryM1(fromResult) || fromResult == updateSignalRestoreWaiting) {
             toWaitCount++;
         } else if (fromResult == updateRetry) {
             toRetryCount++;

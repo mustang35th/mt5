@@ -18,7 +18,8 @@ enum ElliotUpdateResult {
     updateRankRefreshWaiting,
     updateRankDataWaiting,
     updateRankExpired,
-    updateCorrectionWaiting
+    updateCorrectionWaiting,
+    updateSignalRestoreWaiting
 };
 
 /**
@@ -75,6 +76,8 @@ public:
                 return "順位データ待ち";
             case updateRankExpired:
                 return "順位待機期限終了";
+            case updateSignalRestoreWaiting:
+                return "通知回数復元待ち";
             case updateCorrectionWaiting:
                 return "補正待ち";
         }

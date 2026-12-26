@@ -154,6 +154,10 @@ public class Fixture:Api {
   barDiagnostics.recordFallback(3300,250,"waiting",logger,true);
   Check(lines[lines.Count-1]=="CALCULATE_FALLBACK currentSrv=3300 gapMs=250 state=waiting reason=M1_DEADLINE",
     "distinguish M1 deadline from timer gap");
+  barDiagnostics.reset();
+  observe(3600,3900,new long[]{3600,3900});result(3600,3900,updateSignalRestoreWaiting);
+  observe(3600,4200,new long[]{3600,3900,4200});result(3600,4200,updateNewBar);
+  Check(lines[lines.Count-1].Contains("lastWaitSrv=3900 lastWait=通知回数復元待ち"),"missed bar after failed restore");
   var attempts=new ElliotAnalysisAttemptStats();attempts.reset();
   attempts.recordAttempt(analysisTester,updateNewBar,1000);
   attempts.recordAttempt(analysisTimer,updateNewBar,200);
@@ -162,9 +166,9 @@ public class Fixture:Api {
    attempts.recordAttempt(analysisCalculateFallback,state,50);
   }
   Check(attempts.takeAttemptLog(42)==" chart=42 regular=1 regularUs=200 fallback=8 fallbackUs=400 processed=1 expired=1 waiting=3 retry=1 preparing=1 regularProcessed=1 regularExpired=0 regularWaiting=0 regularRetry=0 regularPreparing=0","all attempts including suppressed states");
-  foreach(int timerResult in new int[]{updateRankExpired,updateCorrectionWaiting,updateRetry,updatePreparing})
+  foreach(int timerResult in new int[]{updateRankExpired,updateCorrectionWaiting,updateRetry,updatePreparing,updateSignalRestoreWaiting})
    attempts.recordAttempt(analysisTimer,timerResult,1);
-  Check(attempts.takeAttemptLog(42).Contains("regularProcessed=0 regularExpired=1 regularWaiting=1 regularRetry=1 regularPreparing=1"),"timer outcomes independent of fallback");
+  Check(attempts.takeAttemptLog(42).Contains("regularProcessed=0 regularExpired=1 regularWaiting=2 regularRetry=1 regularPreparing=1"),"timer outcomes independent of fallback");
   Check(attempts.takeAttemptLog(42).Contains("regular=0 regularUs=0 fallback=0 fallbackUs=0"),"no double counting");
   return "PASS";
  }

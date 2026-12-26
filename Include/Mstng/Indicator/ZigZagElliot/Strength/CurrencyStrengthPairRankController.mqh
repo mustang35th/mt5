@@ -86,6 +86,13 @@ public:
     }
 
     /**
+     * チャート上の削除通知を順位パネルへ渡す。
+     */
+    void noticeRankDeletion(const string fromObjectName) {
+        this.presenter.noticeRankDeletion(fromObjectName);
+    }
+
+    /**
      * 初期化時に決めた条件を分析側の待機判定へ渡す。
      */
     CurrencyStrengthGapRequirements getGapRequirements() const {

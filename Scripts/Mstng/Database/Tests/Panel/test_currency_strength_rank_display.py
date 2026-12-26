@@ -8,7 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common.test_elliot_panel import syntax
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
@@ -57,11 +57,18 @@ public struct CurrencyStrengthRankGapDirectionInfo {
  public void reset(){this = new CurrencyStrengthRankGapDirectionInfo();}
 }
 public class Rank {
+ public string baseCurrency{get;set;}
+ public string quoteCurrency{get;set;}
+ public Rank(){baseCurrency="USD";quoteCurrency="JPY";}
+ public void reset(){}
  public long runId, m5BarTime, updatedAt;
  public int baseLongMediumTermAverageRank, baseMediumShortTermAverageRank;
  public int quoteLongMediumTermAverageRank, quoteMediumShortTermAverageRank;
 }
 public class CurrencyStrengthExecutionInfo {
+ public bool isAvailable(){return true;}
+ public int getLongMediumRankDifference(){return 1;}
+ public int getMediumShortRankDifference(){return 2;}
  public Rank pairRankInfo = new Rank();
  public bool exactBoth,exactMediumShort,exactLongMedium;
  public bool isExactLongMediumM5Bar(){return exactLongMedium;}
@@ -259,7 +266,166 @@ public class Fixture {
 """
 
 
+def rank_drawing_fixture():
+    """Run the label setters, drawer and presenter together against a fallible chart."""
+    draw = ROOT / 'Include/Mstng/Draw/Strength'
+    labels = (draw / 'PairRank/CurrencyStrengthRankLabels.mqh').read_text(encoding='utf-8-sig')
+    drawer = (draw / 'DrawCurrencyStrengthPairRank.mqh').read_text(encoding='utf-8-sig')
+    redraw = (draw / 'PairRank/CurrencyStrengthRankRedrawState.mqh').read_text(encoding='utf-8-sig')
+    presenter = (DIRECTORY / 'Strength/CurrencyStrengthRankPresenter.mqh').read_text(encoding='utf-8-sig')
+    label_methods = extracted_methods(labels, (
+        'invalidate', 'create', 'createBadges', 'createRankLabels', 'createColumnPair', 'createTimeAndMode',
+        'createLabel', 'drawRanks', 'drawTime', 'drawUnavailable', 'drawError', 'setDecision', 'updateSourceBadge',
+        'updateRankColumns', 'updateEmptyColumns', 'updateRankColumn', 'positionRankColumn', 'formatRankEntry',
+        'formatM5BarTime', 'setLabelPosition', 'setLabelText'))
+    label_methods = label_methods.replace('CurrencyStrengthPairRankInfo empty;', 'var empty = new Rank();')
+    label_methods = label_methods.replace('CurrencyStrengthPairRankInfo', 'Rank')
+    label_methods = label_methods.replace('StringToUpper(sourceMode);', 'sourceMode=sourceMode.ToUpperInvariant();')
+    draw_methods = extracted_methods(drawer, (
+        'draw', 'drawError', 'drawUnavailable', 'redrawOnTop', 'restoreContent', 'noticeRankDeletion',
+        'ensureCreated', 'create', 'destroyObjects'))
+    updates = extracted_methods(presenter, ('updateFound', 'updateError', 'updateUnavailable', 'noticeRankDeletion'))
+    updates = updates.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
+    updates = updates.replace('this.logger.error(', 'error(').replace('__FUNCTION__', '""')
+    return fixture().split('public class Fixture {')[0] + r'''
+public class Fixture {
+ const int OBJPROP_TEXT=1,OBJPROP_COLOR=2,OBJPROP_XDISTANCE=3,OBJPROP_YDISTANCE=4,OBJPROP_TOOLTIP=5;
+ const int OBJ_LABEL=6,OBJPROP_CORNER=7,OBJPROP_ANCHOR=8,OBJPROP_FONT=9,OBJPROP_FONTSIZE=10,
+  OBJPROP_SELECTABLE=11,OBJPROP_SELECTED=12,OBJPROP_HIDDEN=13,OBJPROP_ZORDER=14;
+ const int ANCHOR_LEFT_UPPER=1,ANCHOR_RIGHT_UPPER=2,ANCHOR_UPPER=3,clrLime=20;
+ static string fault,missing;
+ static int failures,creates,writes,finds;
+ static System.Collections.Generic.Dictionary<string,string> chart=new System.Collections.Generic.Dictionary<string,string>();
+ static bool write(string name,int prop,object value){
+  writes++;
+  if(name+prop==fault){fault=null;return false;}
+  chart[name+prop]=value.ToString();return true;
+ }
+ static bool ObjectSetInteger(int chartId,string name,int prop,object value){return write(name,prop,value);}
+ static bool ObjectSetString(int chartId,string name,int prop,string value){return write(name,prop,value);}
+ static int StringFind(string name,string prefix){return name.IndexOf(prefix);}
+ static int ObjectFind(int id,string name){finds++;return name==missing?-1:0;}
+ static bool ObjectCreate(int id,string name,params int[] args){creates++;if(name==missing)missing=null;return true;}
+ static void ObjectsDeleteAll(int id,string prefix,int window,int type){chart.Clear();}
+ static string IntegerToString(int value){return value.ToString();}
+ static class DrawLayerOrder {public static void invalidate(string reason){}}
+ static class DrawZigZagElliotInfoLayout {
+  public static int getXDistance(int x,int offset){return x-offset;}
+  public static int getTimeFontSize(){return 10;}
+ }
+ static class TimeUtil {public static string formatYyyymmddhhmiss(long value){return value.ToString();}}
+ static class ConstantCurrency {public static int getColor(string name){return 1;}}
+ class Labels {
+  public Drawer layout,state;
+  Labels decisionFormatter {get{return this;}}
+  bool decisionReady,updateSucceeded;
+  string onlyName,lastDecisionText,lastDecisionTooltip,calculationModeText="mode",fontName="font";
+  int lastDecisionColor,mutedColor=1,errorColor=2,warningColor=3,headerColor=4,bodyFontSize=10,titleFontSize=12;
+  bool isM15(){return false;}
+  string formatSignal(int diff){return diff.ToString();}
+  int getSignalColor(int diff){return 3;}
+  bool updateDecision(CurrencyStrengthExecutionInfo info,bool error=false){
+   return setDecision(error?"ERR":"READY",error?2:1,"tip");
+  }
+''' + label_methods + r'''
+ }
+ class Drawer {
+  Drawer layout {get{return this;}}
+  Drawer state {get{return this;}}
+  Drawer connections {get{return this;}}
+  Drawer grid {get{return this;}}
+  Labels labels;
+  public Drawer(){labels=new Labels{layout=this,state=this};}
+  public bool positionsReady=true,hasRankData,lastDisplayError,lastDisplayAvailable;
+  bool created,contentReady;
+  public string objectPrefix="P_",lastBaseCurrency,lastQuoteCurrency;
+  string pendingLabel="";
+  public CurrencyStrengthExecutionInfo lastExecutionInfo=new CurrencyStrengthExecutionInfo();
+  public int chartId=0,panelWidth=120,rankTopOffset=61,rankRowHeight=15,xDistance=200,yDistance=50,corner=2;
+  public int getColumnCenter(bool left){return left?30:90;}
+  public bool isValidRank(int rank){return rank>0;}
+  public int getRankTopOffset(int rank){return rankTopOffset+rank*rankRowHeight;}
+  public int getModeBadgeTopOffset(){return 150;}
+  public int getModeBadgeLeftOffset(){return 10;}
+  public int getM5BarTimeLeftOffset(){return 5;}
+  public int getM5BarTimeTopOffset(){return 140;}
+  void calculateYDistance(){} void clear(){} void requestRedraw(){}
+  bool createRankGrid(){return true;} bool createRankConnections(){missing=null;return true;}
+  bool isAvailable(){return true;} bool updateRankConnections(){return true;}
+''' + extracted_methods(redraw, ('accept', 'unavailable')) + draw_methods + r'''
+ }
+ Drawer pairRankDraw=new Drawer();
+ State displayState=new State();
+ Rank pair=new Rank();
+ void error(string name,string message){failures++;}
+''' + updates + r'''
+ void Retry(Action draw,string key){
+  int before=failures;
+  fault="P_"+key;draw();
+  if(fault!=null || failures!=before+1)throw new Exception("failure not reported "+key);
+  int after=writes;draw();
+  if(writes==after || failures!=before+1)throw new Exception("no retry "+key);
+  after=writes;draw();
+  if(writes!=after)throw new Exception("successful retry repeated "+key);
+ }
+ public string Run(){
+  var info=new CurrencyStrengthExecutionInfo{targetM5BarTime=900,sourceMode="LIVE"};
+  var rank=info.pairRankInfo;rank.m5BarTime=600;rank.baseLongMediumTermAverageRank=3;
+  Action found=()=>updateFound(info);
+  found();
+  foreach(string key in new[]{"SourceBadge1","ModeBadge2","LongMediumSignal1","BaseLongMediumRank3",
+     "QuoteLongMediumRank4","BaseMediumShortRank2","QuoteMediumShortRank1","M5BarTime1","StateBadge2"}){
+   rank.runId++;Retry(found,key);
+  }
+  rank.baseLongMediumTermAverageRank=6;fault="P_M5BarTime2";found();
+  rank.baseLongMediumTermAverageRank=3;found();
+  if(chart["P_BaseLongMediumRank1"]!="USD 3位")throw new Exception("return to old rank after time failure");
+  Retry(updateError,"StateBadge1");
+  fault="P_StateBadge2";found();updateError();
+  if(chart["P_StateBadge1"]!="ERR 前回値" || chart["P_M5BarTime1"]!="600")throw new Exception("return to error");
+  Retry(()=>updateUnavailable(1),"QuoteMediumShortRank4");
+  fault="P_M5BarTime1";found();updateUnavailable(1);
+  if(chart["P_BaseLongMediumRank1"]!="USD -")throw new Exception("return to missing");
+  Retry(updateError,"StateBadge2");
+  if(chart["P_StateBadge1"]!="ERROR")throw new Exception("missing error badge");
+  found();updateError();
+  int checks=finds,previous=creates;
+  noticeRankDeletion("Other_Decision");
+  if(finds!=checks)throw new Exception("unrelated lookup");
+  noticeRankDeletion("P_Decision");updateError();
+  if(creates!=previous || finds!=checks+1)throw new Exception("delayed deletion after recreation");
+  missing="P_Decision";noticeRankDeletion(missing);chart.Remove("P_Decision1");updateError();
+  if(creates!=previous+1 || chart["P_Decision1"]!="ERR" || chart["P_StateBadge1"]!="ERR 前回値")
+   throw new Exception("restore single decision while error displayed");
+  found();missing="P_LongMediumHeader";noticeRankDeletion(missing);
+  Retry(found,"LongMediumHeader2");
+  if(chart["P_LongMediumHeader1"]!="長中期")throw new Exception("restore static label after failed creation");
+  fault="P_StateBadge2";updateError();found();
+  if(chart["P_Decision1"]!="READY" || chart["P_StateBadge1"]=="ERR 前回値")
+   throw new Exception("restore previous found display after error label failure");
+  previous=creates;
+  missing="P_RankConnections";noticeRankDeletion(missing);found();
+  if(missing!=null || creates!=previous)throw new Exception("connection recovery should keep labels");
+  updateUnavailable(0);
+  missing="P_M5BarTime";noticeRankDeletion(missing);chart.Remove("P_M5BarTime1");updateUnavailable(0);
+  if(creates!=previous+1 || chart["P_M5BarTime1"]!="-")throw new Exception("missing time recovery");
+  missing="P_BaseLongMediumRank";noticeRankDeletion(missing);
+  missing="P_QuoteLongMediumRank";noticeRankDeletion(missing);
+  previous=creates;updateUnavailable(0);
+  if(creates!=previous+15 || chart["P_BaseLongMediumRank1"]!="USD -" || chart["P_QuoteLongMediumRank1"]!="JPY -")
+   throw new Exception("multiple deletions should rebuild panel once");
+  updateError();previous=creates;
+  missing="P_RankGridCenter";noticeRankDeletion(missing);updateError();updateError();
+  if(creates!=previous+15 || chart["P_StateBadge1"]!="ERROR")throw new Exception("grid recovery below error badge");
+  return "PASS partial updates";
+ }
+}'''
+
+
 class RankDisplayTests(unittest.TestCase):
+    def test_partial_label_failures_and_deleted_label_recovery(self):
+        self.assertIn('PASS partial updates', run_csharp(rank_drawing_fixture(), '(New-Object Fixture).Run()'))
+
     def test_label_columns_and_creation_order(self):
         labels = (ROOT / 'Include/Mstng/Draw/Strength/PairRank/CurrencyStrengthRankLabels.mqh').read_text(encoding='utf-8-sig')
         rank = (ROOT / 'Include/Mstng/Strength/Rank/CurrencyStrengthPairRankInfo.mqh').read_text(encoding='utf-8-sig')

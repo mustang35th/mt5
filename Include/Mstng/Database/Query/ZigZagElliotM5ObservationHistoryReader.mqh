@@ -544,7 +544,8 @@ private:
             return false;
         }
 
-        this.queryCache.build(schemaVersion, runColumns, observationColumns, frameColumns, metricsColumns, this.hasRunIndex());
+        this.queryCache.build(schemaVersion, runColumns, observationColumns, frameColumns, metricsColumns,
+            this.hasRunIndex(), this.hasSymbolBarIndex());
 
         return true;
     }
@@ -632,6 +633,26 @@ private:
             "SELECT 1 FROM pragma_index_list('zigzag_elliot_observations') i "
             "JOIN pragma_index_info(i.name) c ON c.seqno=0 AND c.name='run_id' "
             "WHERE i.name='idx_zigzag_elliot_observations_run_id' AND i.partial=0 LIMIT 1");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool found = DatabaseRead(request);
+        DatabaseFinalize(request);
+
+        return found;
+    }
+
+    /**
+     * 銘柄・基準足・時刻を順に検索できる全行索引か、スキーマ変更時だけ確認する。
+     * 旧DB・部分索引・列順違い・取得失敗時は従来のSQLを使う。
+     */
+    bool hasSymbolBarIndex() {
+        int request = DatabasePrepare(this.database.getHandle(),
+            "SELECT 1 FROM pragma_index_list('zigzag_elliot_observations') i "
+            "WHERE i.name='idx_zigzag_elliot_observations_mode_symbol_bar' AND i.partial=0 "
+            "AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_index_info(i.name) "
+            "ORDER BY seqno LIMIT 4))='source_mode,symbol_name,anchor_time_frame,anchor_bar_time'");
         if (request == INVALID_HANDLE) {
             return false;
         }

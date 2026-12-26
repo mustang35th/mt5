@@ -119,7 +119,12 @@ public:
                 return false;
             }
 
-            this.setSubwaves();
+            if (!this.setSubwaves()) {
+                this.logger.error(__FUNCTION__, "setSubwaves false");
+                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+                return false;
+            }
         }
         
         
@@ -1007,7 +1012,7 @@ private:
     /**
      * 生成した全WaveへElliott再カウントを適用する。
      *
-     * @return 再カウントの削除対象除外に成功した場合true。
+     * @return 再カウントと結果の引き継ぎに成功した場合true。
      */
     bool recount() {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
@@ -1021,7 +1026,12 @@ private:
             return false;
         }
         
-        WaveUtil::copyWaveList(elliotRecount.waveList, this.waveList);
+        // 再カウント用の独立した一覧はここで使い終わる。
+        if (!WaveUtil::takeWaveList(elliotRecount.waveList, this.waveList)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
         
         this.analyzeWave();
         
@@ -1033,8 +1043,10 @@ private:
     
     /**
      * 生成した全Waveへ内部波動ラベルを設定する。
+     *
+     * @return ラベル設定済みの一覧を引き継げた場合true。
      */
-    void setSubwaves() {
+    bool setSubwaves() {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         
@@ -1042,10 +1054,15 @@ private:
         
         elliotSubwaves.setSubwaves();
         
-        WaveUtil::copyWaveList(elliotSubwaves.waveList, this.waveList);
-        
+        if (!WaveUtil::takeWaveList(elliotSubwaves.waveList, this.waveList)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-    
+
+        return true;
     }
 };    
 

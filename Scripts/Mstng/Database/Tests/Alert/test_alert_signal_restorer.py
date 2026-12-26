@@ -175,6 +175,7 @@ public class Session {
  static void ZeroMemory(RunData run){run.id=0;run.runUid="";}
  class Mtf3In3AlertSnapshotWriter {
   public int resets;public void reset(){resets++;}
+  public void retryPendingSnapshotsBeforeClose(RunData run,ZigZagElliotAlertDatabaseContext context){}
   public long getEffectiveDatabaseSaveStartTime(){return 300;}
   public static string formatDatabaseSaveStartTime(long time){return time.ToString();}
  }

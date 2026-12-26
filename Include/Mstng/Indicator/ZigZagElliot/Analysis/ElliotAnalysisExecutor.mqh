@@ -313,6 +313,17 @@ private:
         this.drawAnalyzedWaves(elliotAll);
         this.eventTiming.markTimer(timerWaveDraw);
 
+        // 描画中に足が切り替わった場合、旧足のCSV・通知・保存を行わない。
+        if (!this.analysisState.bars.isProcessed(analysisEndBarTime)
+                && iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0) != analysisEndBarTime) {
+            fromUpdate.outcome = analysisBarChanged;
+            if (fromUpdate.liveM1) {
+                this.analysisSchedule.requestM1Retry();
+            }
+
+            return;
+        }
+
         fromUpdate.endBarTime = analysisEndBarTime;
         fromUpdate.outcome = analysisWavesDrawn;
     }
@@ -373,7 +384,7 @@ private:
 
     /**
      * 判定可能な新規足だけを対象に、テスターのCSV出力後にアラートを実行する。
-     * LIVEのM1で補正が未準備の場合だけ同じ足の再判定を許可する。
+     * 補正待ちと通知回数の復元待ちは同じ足で再試行する。
      */
     ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod, const bool fromLiveM1) {
         return ElliotNewBarExecutor::processNewBar(fromElliotAll, fromMethod, fromLiveM1,

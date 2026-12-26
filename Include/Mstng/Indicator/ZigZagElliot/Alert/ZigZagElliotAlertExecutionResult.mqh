@@ -19,6 +19,12 @@ struct ZigZagElliotAlertExecutionResult {
 
     /** 補正分析の準備が完了していない場合true。 */
     bool correctionPending;
+
+    /** LIVEのM5・H1で通知回数を復元できず、判定を保留した場合true。 */
+    bool signalRestorePending;
+
+    /** 通知回数の照合中に対象足が変わったか、足時刻を取得できなかった場合true。 */
+    bool barChanged;
 };
 
 #endif // MSTNG_ZZE_ALERT_EXECUTION_RESULT_MQH

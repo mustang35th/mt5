@@ -934,9 +934,11 @@ private:
                 }
             }
             
+            ElliotAll *sourceAnalysis = this.getSourceElliotAll();
             if (this.isDarwText) {
-                datetime drawDatetime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-                double drawPrice = iOpen(this.marketContext.symbolName, this.marketContext.timeFrame, 0) /*+ common.getOffset(isBuy, offset)*/;
+                // 判定中に新足へ進んでも、縦線・保存記録と同じ元分析の足に固定する。
+                datetime drawDatetime = sourceAnalysis.elliotCurrent.currentOhlcBarTime;
+                double drawPrice = sourceAnalysis.elliotCurrent.currentOhlcInfo.open;
     
                 DrawUtil::setTextFixed("Text" + this.name  + IntegerToString((int)drawDatetime), "MS Gothic", fontColor, 
                         this.fontSize, this.getChartAlertText(), drawDatetime, drawPrice);
@@ -945,7 +947,6 @@ private:
                 DrawUtil::setArrow("Arrow" + this.name, fontColor, arrowCd, this.fontSize, 0, offset);
             }
             
-            ElliotAll *sourceAnalysis = this.getSourceElliotAll();
             if (sourceAnalysis.isSendMail) {
                 this.sendAlertMail();
             } else {

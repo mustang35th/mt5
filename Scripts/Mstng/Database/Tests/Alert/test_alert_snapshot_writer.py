@@ -24,12 +24,18 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         self.assertEqual("".join(method(session, "retryPendingSnapshotIfDue").split()),
                          "if(this.isReady()){this.snapshotWriter.retryPendingSnapshotIfDue("
                          "this.databaseRun,this.databaseContext,fromProgress);}")
-        self.assertIn("this.snapshotWriter.reset();", method(session, "releaseDatabase"))
+        release = method(session, "releaseDatabase")
+        final_retry = "this.snapshotWriter.retryPendingSnapshotsBeforeClose(this.databaseRun, this.databaseContext);"
+        self.assertEqual(release.count(final_retry), 1)
+        for cleanup in ("this.snapshotWriter.reset();", "ZeroMemory(this.databaseRun);", "this.databaseContext.close();"):
+            self.assertLess(release.index(final_retry), release.index(cleanup))
 
     def test_period_reset_snapshot_failure_and_success_notifications(self):
         source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
         period = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertSavePeriod.mqh").read_text(encoding="utf-8-sig")
         service = (ROOT / "Include/Mstng/Database/Service/ZigZagElliotAlertPersistenceService.mqh").read_text(encoding="utf-8-sig")
+        context = (ROOT / "Include/Mstng/Database/ZigZagElliotAlertDatabaseContext.mqh").read_text(encoding="utf-8-sig")
+        no_wait = syntax(method(context, "disableBusyWaitForFinalSaveBeforeClose")).replace(", busyTimeout)", ", ref busyTimeout)")
         internal = method(service, "saveSnapshotInternal")
         conversion = syntax(internal[internal.index("JpyPipConversion conversion;"):
                                      internal.index("isSaved = JpyPipConversionDao::save")])
@@ -55,6 +61,9 @@ class AlertSnapshotWriterTests(unittest.TestCase):
             "recordFirstSave": "void recordFirstSave(long fromRunId,long fromCurrentBarTime,string fromMethod)",
             "isPending": "bool isPending(Mtf3In3AlertSnapshot fromSnapshot)",
             "retainFailedSnapshot": "void retainFailedSnapshot(Mtf3In3AlertSnapshot fromSnapshot)",
+            "isPendingRun": "bool isPendingRun(ZigZagElliotAlertRunEntity fromRun)",
+            "retryFirstSnapshot": "bool retryFirstSnapshot(ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress,string fromMethod)",
+            "retryPendingSnapshotsBeforeClose": "void retryPendingSnapshotsBeforeClose(ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext)",
             "retryPendingSnapshotIfDue": "void retryPendingSnapshotIfDue(ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress)",
             "save": "void save(ElliotAll fromElliotAll,Judgment fromJudgment,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress)",
         }
@@ -121,8 +130,10 @@ public class Mtf3In3AlertSnapshotBuilder {
 }
 public class ZigZagElliotAlertPersistenceService {
  public bool succeed=true;public int calls;public Alert last;public JpyPipConversion lastConversion;
+ public Action onWrite;
  public bool saveSnapshot(Alert alert,object frames,object points,object correction,object correctedFrames,object correctedPoints){
   calls++;last=alert;var snapshot=alert.snapshot;
+  if(onWrite!=null)onWrite();
   if(snapshot.disposed||alert.id!=0)throw new Exception("freed snapshot or stale ID");
   var fromAlertEntity=alert;
 ''' + conversion + r'''
@@ -131,7 +142,23 @@ public class ZigZagElliotAlertPersistenceService {
   alert.id=99;return succeed;
  }
 }
-public class ZigZagElliotAlertDatabaseContext {public ZigZagElliotAlertPersistenceService service=new ZigZagElliotAlertPersistenceService();public ZigZagElliotAlertPersistenceService getPersistenceService(){return service;}}
+public class ZigZagElliotAlertDatabaseContext {
+ public ZigZagElliotAlertPersistenceService service=new ZigZagElliotAlertPersistenceService();
+ public ZigZagElliotAlertPersistenceService getPersistenceService(){return service;}
+ public bool ready=true,canSet=true,canRead=true;public long busyTimeout;public int changes;
+ bool isReady(){return ready;}
+ class Connection {public int getHandle(){return 11;}}
+ Connection database=new Connection();
+ bool DatabaseExecute(int handle,string sql){
+  if(handle!=11||sql!="PRAGMA busy_timeout = 0")throw new Exception("unexpected timeout change");
+  changes++;return canSet;
+ }
+ bool readLongPragma(int handle,string sql,ref long value){
+  if(handle!=11||sql!="PRAGMA busy_timeout")throw new Exception("unexpected timeout check");
+  value=busyTimeout;return canRead;
+ }
+ public bool disableBusyWaitForFinalSaveBeforeClose(){''' + no_wait + r'''}
+}
 public class ZigZagElliotTesterProgress {public bool succeed=true,lastEntry;public long lastId;public int calls;public bool recordSavedAlert(long id,bool entry){calls++;lastId=id;lastEntry=entry;return succeed;}}
 public class Mtf3In3AlertSavePeriod {
  long saveStartTime;bool databaseSavePeriodReached,databaseFirstSnapshotSaved;
@@ -140,12 +167,15 @@ public class Mtf3In3AlertSavePeriod {
 public class Writer {
  Mtf3In3AlertSavePeriod savePeriod=new Mtf3In3AlertSavePeriod();public Logger logger=new Logger();
  Mtf3In3AlertSnapshot[] pendingSnapshots=new Mtf3In3AlertSnapshot[''' + capacity + r'''];
- int pendingCount;ulong nextRetryTick;public ulong tick;
+ int pendingCount,overflowCount;ulong nextRetryTick;public ulong tick;
  ulong GetTickCount64(){return tick;}
  ulong GetMicrosecondCount(){return tick*1000;}
  int ArraySize(Array items){return items.Length;}
  const int LOG_INFO=1,TIME_DATE=1,TIME_SECONDS=2;
- static string StringFormat(string format,params object[] args){return format;}
+ static string StringFormat(string format,params object[] args){
+  int index=0;
+  return System.Text.RegularExpressions.Regex.Replace(format,@"%(I64)?[sdu]",m=>args[index++].ToString());
+ }
  static string TimeToString(long time,int flags){return time.ToString();}
 ''' + methods + r'''
 }
@@ -184,6 +214,18 @@ public class Fixture {
   Check(writer.formatDatabaseSaveStartTime(0)=="0"&&writer.formatDatabaseSaveStartTime(1000)=="1000","recorded start formatting");
   Check(Mtf3In3AlertSnapshot.alive==0,"no tester retry or allocation leak");
   CheckLiveRetries();
+  // Scenario, pending snapshots, timeout changes, attempted writes, successful writes.
+  CheckFinalRetry("empty",0,0,0,0);
+  CheckFinalRetry("full",16,1,16,16);
+  CheckFinalRetry("mixed",4,1,4,3);
+  CheckFinalRetry("failure",4,1,2,0);
+  CheckFinalRetry("slow",4,1,2,2);
+  CheckFinalRetry("otherRun",4,0,0,0);
+  CheckFinalRetry("otherId",4,0,0,0);
+  CheckFinalRetry("closed",4,0,0,0);
+  CheckFinalRetry("setFailed",4,1,0,0);
+  CheckFinalRetry("readFailed",4,1,0,0);
+  CheckFinalRetry("stillBusy",4,1,0,0);
   return "PASS";
  }
  void CheckLiveRetries(){
@@ -217,10 +259,18 @@ public class Fixture {
   Check(service.calls==5&&captures==JpyPipConversionCapture.calls&&builds==Mtf3In3AlertSnapshotBuilder.calls&&Mtf3In3AlertSnapshot.alive==0,"retry never reanalyzes or recaptures");
   service.succeed=false;
   for(int i=0;i<17;i++){
+   if(i==16)writer.tick+=30000;
    analysis.elliotCurrent.currentOhlcBarTime++;
    writer.save(analysis,judgment,new H1RangeWarning(),run,context,progress);
   }
   Check(Mtf3In3AlertSnapshot.alive==16&&writer.logger.errors[writer.logger.errors.Count-1].Contains("queue full"),"bounded queue releases rejected event");
+  Check(writer.logger.errors[writer.logger.errors.Count-1].Contains("eventUid=RUN|EURUSD|2017 pending=16 runId=7 overflowCount=1"),"identify discarded event");
+  analysis.elliotCurrent.currentOhlcBarTime++;
+  writer.save(analysis,judgment,new H1RangeWarning(),run,context,progress);
+  Check(writer.logger.errors[writer.logger.errors.Count-1].Contains("eventUid=RUN|EURUSD|2018 pending=16 runId=7 overflowCount=2"),"count discarded events per run");
+  int fullCalls=service.calls;
+  writer.retryPendingSnapshotIfDue(run,context,progress);
+  Check(service.calls==fullCalls&&context.changes==0,"no second busy wait or timeout changes after overflow");
   service.succeed=true;writer.tick+=30000;writer.retryPendingSnapshotIfDue(run,context,progress);
   Check(service.last.currentBarTime==2001&&Mtf3In3AlertSnapshot.alive==15,"oldest entry retained at capacity");
   int before=service.calls;run.runUid="OTHER";writer.retryPendingSnapshotIfDue(run,context,progress);
@@ -230,6 +280,40 @@ public class Fixture {
   writer.initialize(new MarketContext(),0);writer.reset();context.service=service;
   writer.tick+=30000;writer.retryPendingSnapshotIfDue(run,context,progress);
   Check(service.calls==before&&Mtf3In3AlertSnapshot.alive==0,"reinitialization and repeated reset leave no stale pointers");
+ }
+ void CheckFinalRetry(string scenario,int total,int expectedChanges,int count,int saved){
+  var writer=new Writer();var context=new ZigZagElliotAlertDatabaseContext();var service=context.service;
+  var run=new ZigZagElliotAlertRunEntity();var analysis=new ElliotAll();var judgment=new Judgment();
+  Util.tester=false;writer.initialize(new MarketContext(),0);service.succeed=false;
+  for(int i=0;i<total;i++){
+   analysis.elliotCurrent.currentOhlcBarTime=1000+i;
+   writer.save(analysis,judgment,new H1RangeWarning{enabled=false},run,context,null);
+  }
+
+  Check(service.calls==total&&context.changes==0,"normal writes keep original busy timeout");
+  if(scenario=="otherRun"){run.runUid="OTHER";}
+  if(scenario=="otherId"){run.id++;}
+  context.ready=scenario!="closed";context.canSet=scenario!="setFailed";context.canRead=scenario!="readFailed";
+  if(scenario=="stillBusy"){context.busyTimeout=5000;}
+  var attempted=new List<long>();int captures=JpyPipConversionCapture.calls,builds=Mtf3In3AlertSnapshotBuilder.calls;
+  service.onWrite=()=>{
+   Check(context.changes==1,"no final write before switching to nonblocking mode");
+   attempted.Add(service.last.currentBarTime);
+   service.succeed=scenario!="failure"&&(scenario!="mixed"||attempted.Count!=1);
+   if(scenario=="slow"){writer.tick+=50;}
+  };
+
+  writer.retryPendingSnapshotsBeforeClose(run,context);
+  Check(context.changes==expectedChanges,"timeout changes: "+scenario);
+  Check(attempted.Count==count&&Mtf3In3AlertSnapshot.alive==total-saved,"bounded final writes: "+scenario);
+  for(int i=0;i<count;i++){Check(attempted[i]==1000+i,"each snapshot once in order");}
+
+  if(count>0){
+   Check(writer.logger.infos[writer.logger.infos.Count-1].Contains("attempts="+count+" saved="+saved+" pending="+(total-saved)),"final counts");
+  }
+  Check(captures==JpyPipConversionCapture.calls&&builds==Mtf3In3AlertSnapshotBuilder.calls,"reuse frozen snapshots");
+  writer.reset();writer.retryPendingSnapshotsBeforeClose(run,context);writer.reset();
+  Check(Mtf3In3AlertSnapshot.alive==0&&service.calls==total+count,"release once without stale retries");
  }
 }
 '''

@@ -64,6 +64,8 @@ public:
         }
 
         this.created = false;
+        this.contentReady = false;
+        this.pendingLabel = "";
         this.layout.initialize(fromXDistance);
         this.connections.initialize(GetPointer(this.layout), GetPointer(this.state));
         this.state.unavailable("", "");
@@ -107,6 +109,34 @@ public:
     }
 
     /**
+     * このパネルで実際に欠落した部品だけ次回描画で復旧する。
+     * @return 表示済みの記録を無効にする場合true。
+     */
+    bool noticeRankDeletion(const string fromObjectName) {
+        // 前面化で同名の部品を作り直した後に届く削除通知は無視する。
+        if (!this.created || StringFind(fromObjectName, this.layout.objectPrefix) != 0
+                || ObjectFind(this.layout.chartId, fromObjectName) >= 0) {
+            return false;
+        }
+
+        this.layout.positionsReady = false;
+        if (fromObjectName == this.layout.objectPrefix + "RankConnections") {
+            return true;
+        }
+
+        this.contentReady = false;
+        if (StringFind(fromObjectName, this.layout.objectPrefix + "RankGrid") == 0
+                || (this.pendingLabel != "" && this.pendingLabel != fromObjectName)) {
+            // 罫線の重なり順を保つ場合と複数欠落時はパネル単位で再生成する。
+            this.created = false;
+        } else {
+            this.pendingLabel = fromObjectName;
+        }
+
+        return true;
+    }
+
+    /**
      * 表示中の通貨ペアに対応する順位を描画する。
      *
      * @param fromInfo 実行時通貨強弱情報。
@@ -121,6 +151,7 @@ public:
         }
 
         // 描画に失敗しても、再生成時は今回取得した状態を使用する。
+        this.contentReady = false;
         this.layout.positionsReady = false;
         this.state.accept(fromInfo);
         if (!this.ensureCreated()) {
@@ -135,7 +166,11 @@ public:
             return false;
         }
 
-        this.labels.drawTime(fromInfo);
+        if (!this.labels.drawTime(fromInfo)) {
+            return false;
+        }
+
+        this.contentReady = true;
         this.state.hasRankData = true;
         this.requestRedraw();
 
@@ -167,6 +202,7 @@ public:
      * @return 描画に成功した場合true。
      */
     bool drawUnavailable(string fromBaseCurrency, string fromQuoteCurrency) {
+        this.contentReady = false;
         this.layout.positionsReady = false;
         this.state.unavailable(fromBaseCurrency, fromQuoteCurrency);
         if (!this.ensureCreated()) {
@@ -181,6 +217,7 @@ public:
             return false;
         }
 
+        this.contentReady = true;
         this.requestRedraw();
 
         return true;
@@ -193,7 +230,12 @@ public:
      */
     bool drawError() {
         this.state.lastDisplayError = true;
-        if (!this.ensureCreated()) {
+        // 途中失敗や個別削除の後は、エラーを重ねる前に順位と時刻も復元する。
+        if (!this.contentReady) {
+            if (!this.restoreContent()) {
+                return false;
+            }
+        } else if (!this.ensureCreated()) {
             return false;
         }
 
@@ -216,31 +258,13 @@ public:
      * @return 再描画に成功した場合true。
      */
     bool redrawOnTop() {
-        CurrencyStrengthExecutionInfo executionInfo;
-        executionInfo = this.state.lastExecutionInfo;
-        string baseCurrency = this.state.lastBaseCurrency;
-        string quoteCurrency = this.state.lastQuoteCurrency;
-        bool displayAvailable = this.state.lastDisplayAvailable;
-        bool displayError = this.state.lastDisplayError;
-
         // 再生成を要求し、旧オブジェクトの削除はcreate()へ集約する。
         this.created = false;
-
-        bool isSuccess = false;
-
-        if (displayAvailable) {
-            isSuccess = this.draw(executionInfo);
-        } else {
-            isSuccess = this.drawUnavailable(baseCurrency, quoteCurrency);
-        }
-
-        // 再生成の途中で失敗しても、前回値に重ねる取得エラーを保持する。
-        this.state.lastDisplayError = displayError;
-        if (!isSuccess) {
+        if (!this.restoreContent()) {
             return false;
         }
 
-        if (displayError) {
+        if (this.state.lastDisplayError) {
             return this.drawError();
         }
 
@@ -327,6 +351,31 @@ private:
     /** パネル生成済みの場合true。 */
     bool created;
 
+    /** エラー表示の下に残す順位または欠測表示を反映済みの場合true。 */
+    bool contentReady;
+
+    /** 単独で再生成するラベル名。 */
+    string pendingLabel;
+
+    /**
+     * 保持している順位または欠測表示を復元し、取得エラーの有無を維持する。
+     */
+    bool restoreContent() {
+        bool displayError = this.state.lastDisplayError;
+        bool isSuccess = false;
+        if (this.state.lastDisplayAvailable) {
+            CurrencyStrengthExecutionInfo executionInfo;
+            executionInfo = this.state.lastExecutionInfo;
+            isSuccess = this.draw(executionInfo);
+        } else {
+            isSuccess = this.drawUnavailable(this.state.lastBaseCurrency, this.state.lastQuoteCurrency);
+        }
+
+        this.state.lastDisplayError = displayError;
+
+        return isSuccess;
+    }
+
     /**
      * 集約中は再描画を保留し、それ以外は直ちに再描画する。
      */
@@ -347,6 +396,15 @@ private:
      */
     bool ensureCreated() {
         if (this.created) {
+            if (this.pendingLabel != "") {
+                this.labels.invalidate();
+                if (!this.labels.create(this.pendingLabel)) {
+                    return false;
+                }
+
+                this.pendingLabel = "";
+            }
+
             if (ObjectFind(this.layout.chartId, this.layout.objectPrefix + "RankConnections") < 0
                     || !this.connections.isAvailable()) {
                 DrawLayerOrder::invalidate(frontStrength);
@@ -391,6 +449,8 @@ private:
      */
     void destroyObjects() {
         this.layout.positionsReady = false;
+        this.contentReady = false;
+        this.pendingLabel = "";
         this.connections.clear();
         ObjectsDeleteAll(this.layout.chartId, this.layout.objectPrefix, 0, -1);
         this.created = false;

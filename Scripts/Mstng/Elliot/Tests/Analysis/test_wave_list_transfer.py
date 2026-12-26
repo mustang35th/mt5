@@ -10,17 +10,28 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 ELLIOT = ROOT / 'Include/Mstng/Elliot'
 
 
-def body(file, name):
+def body(file, name, skip=0):
     source = (ELLIOT / file).read_text(encoding='utf-8-sig')
-    source = re.sub(r'\b(Wave|ZigZagPoint)\s*\*\s*(?=clone\()', 'int ', source)
+    if skip:
+        source = re.sub(r'\bvoid ' + name + r'\s*\(', 'void ignored(', source, count=skip)
+    source = re.sub(r'\b(Wave|ZigZagPoint)\s*\*\s*(?=(?:clone|getFromBarIndex)\()', 'int ', source)
     text = method(source, name).replace('NULL', 'null').replace('::', '.')
     text = re.sub(r'\b(Wave|ZigZagPoint)\s*\*', r'\1 ', text)
     text = re.sub(r'\b(Wave|ZigZagPoint) (\w+) = ([\w.]+\.At\([^;]+\));', r'\1 \2 = (\1)\3;', text)
     return text
 
 
+def analysis_body(owner, name, skip=0):
+    code = body('Analysis/' + owner + '.mqh', name, skip)
+    code = re.sub(r'if \(isDebugOutputEnabled\) \{[^}]*\}', '', code)
+    code = re.sub(r'bool isDebugOutputEnabled = [^;]+;|this\.logger\.\w+\([^;]*\);', '', code)
+    code = re.sub(r'LogUtil\.printMethod(?:Start|End)\([^;]*\);', '', code)
+    code = code.replace('CArrayObj zigZagPointList;', 'var zigZagPointList=new CArrayObj();')
+    return code.replace('delete zigZagPointNew;', 'zigZagPointNew.Dispose();')
+
+
 class WaveListTransferTests(unittest.TestCase):
-    def test_values_parent_links_allocation_failures_and_single_owner(self):
+    def wave_fixture(self):
         point_source = (ELLIOT / 'ZigZag/ZigZagPoint.mqh').read_text(encoding='utf-8-sig')
         fields = re.findall(r'^    (MarketContext|double|int|datetime|bool|string|ENUM_FIBO_DEPTH_ZONE) (\w+);', point_source, re.M)
         declarations = ''.join('public '+{'datetime': 'long', 'ENUM_FIBO_DEPTH_ZONE': 'int'}.get(kind, kind)+' '+name+
@@ -62,6 +73,10 @@ public class DrawWorkload:Api {
  public static void recordPointCopy(ulong started,int count){Check(started==123,"copy timer paired");calls++;points+=count;}
 }
 public class ZigZagPointUtil:Api {
+ public static void setOrgField(CArrayObj fromZigZagPointList){
+'''+body('ZigZag/ZigZagPointUtil.mqh', 'setOrgField')+r'''}
+ public static ZigZagPoint getFromBarIndex(CArrayObj fromZigZagPointList,int barIndex,bool isPeak){
+'''+body('ZigZag/ZigZagPointUtil.mqh', 'getFromBarIndex')+r'''}
  public static void copyZigZagPointList(CArrayObj fromZigZagPointList,CArrayObj toZigZagPointList){
 '''+body('ZigZag/ZigZagPointUtil.mqh', 'copyZigZagPointList')+r'''}
  public static bool takeZigZagPointList(CArrayObj fromZigZagPointList,CArrayObj toZigZagPointList){
@@ -84,7 +99,7 @@ public class WaveUtil:Api {
  public static bool takeWaveList(CArrayObj fromWaveList,CArrayObj toWaveList){
 '''+body('WaveUtil.mqh', 'takeWaveList')+r'''}
 }
-public class Fixture:Api {
+public partial class Fixture:Api {
  static ZigZagPoint Point(int seed){
   var point=new ZigZagPoint();
   foreach(var field in typeof(ZigZagPoint).GetFields(BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly)){
@@ -187,7 +202,145 @@ public class Fixture:Api {
  }
 }
 '''
-        self.assertIn('PASS transfer', run_csharp(source, '[Fixture]::Run()'))
+        return source
+
+    def test_values_parent_links_allocation_failures_and_single_owner(self):
+        self.assertIn('PASS transfer', run_csharp(self.wave_fixture(), '[Fixture]::Run()'))
+
+    def test_recount_and_subwave_handoffs_match_copies_and_propagate_failures(self):
+        owner = 'ElliotWithHigherAll'
+        higher = (ELLIOT / 'Analysis' / (owner + '.mqh')).read_text(encoding='utf-8-sig')
+        self.assertIsNotNone(re.search(r'\bbool\s+setSubwaves\(\)', higher), 'setSubwaves must return success')
+
+        def handoff(name, worker):
+            text = analysis_body(owner, name)
+            self.assertEqual(1, text.count('WaveUtil.takeWaveList('))
+            self.assertNotIn('WaveUtil.copyWaveList(', text)
+            # Dispose the worker's owned list on every exit, just like a local MQL object.
+            text = re.sub(worker + r' (\w+)\(([^;]*)\);',
+                          r'using(var \1=new ' + worker + r'(\2)){', text)
+            return text.replace('WaveUtil.takeWaveList(', 'ReturnWaves(') + '}'
+
+        source = self.wave_fixture() + r'''
+public class Constant { public const int DELETE_FLG=-1; }
+public class StringUtil { public static string toRoman(int index){return new[]{"","i","ii","iii"}[index];} }
+public class ElliotWithHigherUtil {
+ public static int getBars(object logger,object higher,MarketContext context){return 4;}
+}
+public class Worker:Api,IDisposable {
+ public CArrayObj waveList=new CArrayObj();
+ protected void initializeMarketContext(MarketContext context){}
+ public void Dispose(){Check(waveList.FreeMode(),"worker ownership restored");waveList.Clear();}
+}
+public class ElliotRecount:Worker {
+ public static bool exclude;
+ public ElliotRecount(MarketContext fromMarketContext,CArrayObj fromWaveList){
+'''+analysis_body('ElliotRecount','initialize')+r'''}
+ public bool recount(){
+'''+analysis_body('ElliotRecount','recount')+r'''}
+ // Control the deletion flag only. Keep the production exclusion and restoration loops.
+ void recount(Wave wave){
+  if(exclude && wave.index==0){
+   ((ZigZagPoint)wave.zigZagPointList.At(1)).elliotIndex=Constant.DELETE_FLG;
+  }
+ }
+ bool deleteZigZagPoint(Wave wave){
+'''+analysis_body('ElliotRecount','deleteZigZagPoint')+r'''}
+}
+public class ElliotSubwaves:Worker {
+ public ElliotSubwaves(MarketContext fromMarketContext,CArrayObj fromWaveList){
+'''+analysis_body('ElliotSubwaves','initialize')+r'''}
+ public void setSubwaves(){
+'''+analysis_body('ElliotSubwaves','setSubwaves')+r'''}
+ void setRecount(Wave wave){
+'''+analysis_body('ElliotSubwaves','setRecount')+r'''}
+ void setSubwaves(Wave wave){
+'''+analysis_body('ElliotSubwaves','setSubwaves',1)+r'''}
+ void setSubwaves(Wave wave,int endIndex,int countNon){
+'''+analysis_body('ElliotSubwaves','setSubwaves',2)+r'''}
+}
+public partial class Fixture {
+ object logger=new object();MarketContext marketContext=new MarketContext();
+ bool needsReanalyzeWave0=false,isReanalyze=true,copy;
+ int failAt,returns,analyses;
+ CArrayObj waveList=Make();
+ string recounted;
+ bool setZigZagPointList(int bars){return true;}
+ bool correctZigZagPoint(object higher){return true;}
+ bool analyzeWithHigher(object higher){return true;}
+ bool analyzeElliotWave0(){throw new Exception("unexpected reanalysis");}
+ bool analyze(object elliotHigher){
+'''+analysis_body(owner,'analyze')+r'''}
+ bool recount(){
+'''+handoff('recount','ElliotRecount')+r'''}
+ bool setSubwaves(){
+'''+handoff('setSubwaves','ElliotSubwaves')+r'''}
+ bool ReturnWaves(CArrayObj result,CArrayObj target){
+  returns++;
+  Check(target==waveList && result.Total()==3 && target.Total()==3,"result and destination");
+  Check(!target.items.Intersect(result.items).Any(),"independent work waves");
+  if(copy){WaveUtil.copyWaveList(result,target);return true;}
+  target.failAddArray=returns==failAt;
+  bool ok=WaveUtil.takeWaveList(result,target);
+  if(ok){
+   Check(result.Total()==0,"transferred producer empty");
+  }else{
+   Check(result.Total()==3 && target.Total()==0,"failed producer keeps sole ownership");
+  }
+  return ok;
+ }
+ void analyzeWave(){
+  analyses++;Parents(waveList);
+  int remaining=waveList.items.Cast<Wave>().Sum(wave=>wave.zigZagPointList.Total());
+  Check(remaining==12-Convert.ToInt32(ElliotRecount.exclude),"recounted point total");
+  recounted=String.Join(";",waveList.items.Select(Values));
+  foreach(Wave wave in waveList.items){
+   int index=0;
+   foreach(ZigZagPoint point in wave.zigZagPointList.items){
+    point.elliotIndex=index++;point.elliotLabel=point.elliotIndex.ToString();
+   }
+  }
+ }
+ string RunStages(bool legacy,int failure){
+  copy=legacy;failAt=failure;
+  foreach(Wave wave in waveList.items){
+   wave.orgZigZagPointList.Clear();wave.recountZigZagPointList.Clear();wave.setParentWave(wave);
+  }
+  DrawWorkload.calls=DrawWorkload.points=0;
+  bool success=analyze(null);
+  string values="";
+  if(failure>0){
+   Check(!success && returns==failure && analyses==failure-1,"stop analysis on failed handoff "+failure);
+  }else{
+   Check(success && returns==2 && analyses==1,"both analysis stages");
+   Parents(waveList);
+   foreach(Wave wave in waveList.items){
+    Check(wave.zigZagPointList.Total()==4 && wave.orgZigZagPointList.Total()==4,"restore four original points");
+   }
+   if(ElliotRecount.exclude){
+    var restored=(Wave)waveList.At(0);
+    Check(((ZigZagPoint)restored.zigZagPointList.At(1)).subElliotLabel=="i"
+     && ((ZigZagPoint)restored.zigZagPointList.At(2)).subElliotLabel=="ii","restored subwave labels");
+   }
+   values=recounted+"/"+String.Join(";",waveList.items.Select(Values));
+  }
+  waveList.Clear();Check(Resource.created==Resource.deleted,"each stage releases all resources once");
+  return values;
+ }
+ public static string Stages(){
+  foreach(bool exclude in new[]{false,true}){
+   ElliotRecount.exclude=exclude;
+   string copied=new Fixture().RunStages(true,0);
+   int removed=Convert.ToInt32(exclude);
+   Check(DrawWorkload.calls==33 && DrawWorkload.points==120-3*removed,"legacy deep copies");
+   Check(copied==new Fixture().RunStages(false,0),"all intermediate and final fields equal");
+   Check(DrawWorkload.calls==21 && DrawWorkload.points==72-2*removed,"only work copies retained");
+   new Fixture().RunStages(false,1);new Fixture().RunStages(false,2);
+  }
+  return "PASS stages";
+ }
+}'''
+        self.assertIn('PASS stages', run_csharp(source, '[Fixture]::Stages()'))
 
     def test_point_transfers_are_limited_to_discarded_results(self):
         for filename, name, producer, step in (

@@ -710,7 +710,7 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     adapted = "using System; public class M5ObservationSqlBuilder {\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
-    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql", "buildSymbolSql"))
+    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "indexedMarkerSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql", "buildSymbolSql"))
     adapted += "\n}" + projection_fixture()
     for name, methods in (("M5ObservationProjection", ("selectColumns", "optionalColumn", "detailColumns")),
                           ("M5ObservationHourlySql", ("ranked", "joinFrames")),
@@ -721,7 +721,15 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
         adapted += "}\n"
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
-        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); hourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
+        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); "
+        "indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); "
+        "records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); "
+        "hourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); "
+        "symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); "
+        "markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true); "
+        "indexedMarkers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $false, $true); "
+        "indexedHourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $true); "
+        "indexedSymbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $true)) } | ConvertTo-Json -Compress\n"
     )
     return json.loads(run_csharp(adapted, script, dict(observations=observation_columns, frames=frame_columns, metrics=metrics_columns)))
 
@@ -747,6 +755,40 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         source = method(READER.read_text(encoding="utf-8-sig"), "hasRunIndex")
         sql = "".join(re.findall(r'"([^"]+)"', source))
         return self.database.execute(sql).fetchone() is not None
+
+    def test_marker_index_preserves_rows_including_invalid_frames_and_falls_back(self):
+        source = method(READER.read_text(encoding="utf-8-sig"), "hasSymbolBarIndex")
+        check = "".join(re.findall(r'"([^"]+)"', source))
+        index = "idx_zigzag_elliot_observations_mode_symbol_bar"
+        columns = "source_mode,symbol_name,anchor_time_frame,anchor_bar_time"
+        db = self.database
+        db.execute(f"CREATE INDEX IF NOT EXISTS {index} ON {OBS}({columns})")
+        self.assertIsNotNone(db.execute(check).fetchone())
+        start = BASE_TIME // 3600 * 3600
+        for slot in range(36):
+            bar = start + slot * 300
+            add_observation(db, symbol="USDJPY", bar=bar)
+            identifier = add_observation(db, bar=bar)
+            if slot in (2, 14, 16):
+                db.execute(f"UPDATE {OBS} SET anchor_time_frame=? WHERE id=?", (1 if slot == 2 else 15, identifier))
+        params = (1, "EURUSD", "LIVE", "Fixture-Server", start, start + 10800, start + 9000)
+        queries = self.queries()
+        for base, indexed in (("markers", "indexedMarkers"), ("hourly", "indexedHourly"),
+                              ("symbolRows", "indexedSymbolRows")):
+            expected = [tuple(r) for r in db.execute(queries[base], params)]
+            actual = [tuple(r) for r in db.execute(queries[indexed], params)]
+            self.assertEqual(expected, actual)
+            self.assertTrue({1, 5, 15}.issubset({r[19] for r in actual}))
+            plan = list(db.execute("EXPLAIN QUERY PLAN " + queries[indexed], params))
+            self.assertTrue(any(index in r[3] and "anchor_bar_time>?" in r[3] for r in plan))
+        db.execute(f"DROP INDEX {index}")
+        self.assertIsNone(db.execute(check).fetchone())
+        for layout in ("(source_mode,symbol_name,anchor_bar_time,anchor_time_frame)",
+                       f"({columns}) WHERE anchor_time_frame=5"):
+            db.execute(f"CREATE INDEX {index} ON {OBS}{layout}")
+            self.assertIsNone(db.execute(check).fetchone())
+            db.execute(f"DROP INDEX {index}")
+        self.assertEqual(expected, [tuple(r) for r in db.execute(queries["symbolRows"], params)])
 
     def test_hourly_projection_keeps_m5_parents_and_winning_frames(self):
         self.allow_legacy_overlaps()
@@ -1500,10 +1542,11 @@ public class QueryCache {
     }
     int indexChecks;
     bool hasRunIndex(){indexChecks++;return schema==2;}
+    bool hasSymbolBarIndex(){return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
-    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers){builds++;return markers?"marker"+frame:frame;}
-    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool hourly){
-        if(!markers||!hourly)throw new Exception("not hourly");
+    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers,bool hourly=false,bool indexed=false){if(markers && indexed!=(schema==2))throw new Exception("marker index");builds++;return markers?"marker"+frame:frame;}
+    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool hourly,bool indexed){
+        if(!markers||!hourly||indexed!=(schema==2))throw new Exception("not hourly");
         return frame;
     }
     string orderRecords(string rows){return "hourly"+rows;}

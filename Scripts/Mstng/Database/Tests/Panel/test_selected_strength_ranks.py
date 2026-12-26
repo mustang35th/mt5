@@ -107,7 +107,7 @@ public class Timings {
 }"""
         self.assertIn("PASS", run_csharp(program, "(New-Object Timings).Run()"))
 
-    def test_gap_history_timing_only_on_refresh_attempts(self):
+    def gap_fixture(self):
         directory = ROOT / "Include/Mstng/Strength/Rank"
 
         def source(name):
@@ -119,7 +119,7 @@ public class Timings {
         state_values = ",".join(f"{name.strip()}={index}" for index, name in enumerate(states.split(",")))
         provider = provider.replace("CurrencyStrengthGapHistoryState", "int")
         provider = provider.replace("void load(", "void loadSingle(", 1).replace(") const {", ") {")
-        load = extracted_methods(provider, ("loadSingle", "load", "refreshHistory", "inspectHistory"))
+        load = extracted_methods(provider, ("loadSingle", "load", "refreshHistory", "inspectHistory", "rememberBreak"))
         load = load.replace("this.load(fromExecutionInfo, fromLongMediumResult)", "this.loadSingle(fromExecutionInfo, ref fromLongMediumResult)")
         load = load.replace("CurrencyStrengthRankGapDirectionInfo from", "ref CurrencyStrengthRankGapDirectionInfo from")
         load = load.replace("bool fromChanged", "ref bool fromChanged").replace("targetTime, historyChanged", "targetTime, ref historyChanged")
@@ -159,7 +159,7 @@ public class Gap {
   }
  }
  const long Target=1795500000;
- long targetM5BarTime=Target,lastQueryTarget,runId=1,recentHistoryStart;
+ long targetM5BarTime=Target,lastQueryTarget,runId=1,recentHistoryStart,recheckM5Time;
  string baseCurrency="USD",quoteCurrency="JPY",calculationVersion="v";
  int historyRevision,startIndex=0,cachedMediumShortHistoryRevision,currentGap=2,mediumGap=2;
  ulong tick=1,lastQueryTicks,refreshMilliseconds=15000;
@@ -167,14 +167,19 @@ public class Gap {
  Gap pairRankInfo,history;
  CurrencyStrengthPairRankPoint[] points;
  CurrencyStrengthRankGapDirectionInfo cachedResult,cachedMediumShortResult,lm,ms;
- string queries="",failure="",scenario="";
- bool modified=true;
  bool isExactM5Bar(){return true;}
  bool prepareHistory(){return true;}
  int getLongMediumRankDifference(){return currentGap;}
  int getMediumShortRankDifference(){return mediumGap;}
  ulong GetTickCount64(){return tick;}
- bool refresh(long first,long last,bool force,ref long start,ref bool changed){
+""" + load
+        return program.replace("CurrencyStrengthExecutionInfo", "Gap").replace("MathMax", "Math.Max")
+
+    def test_gap_history_timing_only_on_refresh_attempts(self):
+        program = self.gap_fixture() + r"""
+ string queries="",failure="",scenario="";
+ bool modified=true;
+ bool refresh(long first,long last,bool force,ref long start,ref bool changed,bool metadata,long recheck){
   string range=first==Math.Min(Target,targetM5BarTime)-86400?"S":"F";
   if(last!=targetM5BarTime-300 || force || (range=="F" && first!=targetM5BarTime-30*86400))
    throw new Exception("history bounds");
@@ -202,7 +207,6 @@ public class Gap {
   if(scenario=="mixed")points[count-1].baseLongMediumTermAverageRank=0;
   return true;
  }
- """ + load + r"""
  void Read(string expected,bool ok=true,string reasons=""){
   history=pairRankInfo=this;
   lm=new CurrencyStrengthRankGapDirectionInfo();ms=new CurrencyStrengthRankGapDirectionInfo();
@@ -270,8 +274,90 @@ public class Gap {
   return "PASS";
  }
 }"""
-        program = program.replace("CurrencyStrengthExecutionInfo", "Gap").replace("MathMax", "Math.Max")
         self.assertIn("PASS", run_csharp(program, "(New-Object Gap).Run()"))
+
+    def test_gap_backfill_with_unchanged_tail(self):
+        # Keep both production providers and replace just the DB range query with time-filtered rows.
+        path = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaHistoryProvider.mqh"
+        source = path.read_text(encoding="utf-8-sig").replace(") const {", ") {")
+        methods = extracted_methods(source, ("refresh", "replaceRange", "lowerBound", "prune",
+                                             "samePoint", "sameDisplay", "fail"))
+        methods = methods.replace("ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS", "int")
+        methods = methods.replace("long fromChangedStartM5Time,", "ref long fromChangedStartM5Time,")
+        methods = methods.replace("bool fromChanged,", "ref bool fromChanged,")
+        methods = methods.replace("queriedPoints, rangeChanged,", "queriedPoints, ref rangeChanged,")
+        methods = methods.replace("CurrencyStrengthPairRankPoint queriedPoints[];", "CurrencyStrengthPairRankPoint[] queriedPoints;")
+        methods = methods.replace("maximumPointCount, queriedPoints)", "maximumPointCount, out queriedPoints)")
+        methods = methods.replace("ArrayResize(this.points,", "ArrayResize(ref this.points,")
+        methods = methods.replace("ArrayFree(this.points);", "Array.Resize(ref this.points, 0);")
+        program = self.gap_fixture() + methods + r"""
+ const int ACCOUNT_SERVER=0, ACCOUNT_LOGIN=1, CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR=-1,
+  CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND=0;
+ bool preferLive=true,ready,error,failQuery;
+ string sourceMode="LIVE",statusText;
+ long cacheStartM5Time,targetM5Time,queriedStart;
+ int queryCount;
+ Gap queryService{get{return this;}}
+ string AccountInfoString(int key){return "server";}
+ long AccountInfoInteger(int key){return 1;}
+ static int ArrayResize<T>(ref T[] items,int size,int reserve=0){Array.Resize(ref items,size);return size;}
+ CurrencyStrengthPairRankPoint[] rows;
+ int findPairRankPointsInRangePreferLive(long first,long last,string version,string server,long login,
+        string basis,string quote,int limit,out CurrencyStrengthPairRankPoint[] result){
+  return findPairRankPointsInRange(first,last,version,sourceMode,server,login,basis,quote,limit,out result);
+ }
+ int findPairRankPointsInRange(long first,long last,string version,string mode,string server,long login,
+        string basis,string quote,int limit,out CurrencyStrengthPairRankPoint[] result){
+  queryCount++;queriedStart=first;
+  result=Array.FindAll(rows,row=>row.m5BarTime>=first && row.m5BarTime<=last);
+  if(last!=targetM5BarTime-300 || result.Length>limit)throw new Exception("query bounds");
+  if(failQuery){return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;}
+  return 2;
+ }
+ CurrencyStrengthPairRankPoint Row(int age,int longGap,int shortGap){
+  return new CurrencyStrengthPairRankPoint{runId=1,m5BarTime=targetM5BarTime-age*300,
+   baseLongMediumTermAverageRank=1,quoteLongMediumTermAverageRank=1+longGap,
+   baseMediumShortTermAverageRank=1,quoteMediumShortTermAverageRank=1+shortGap};
+ }
+ void Read(long seconds,int expectedCount=1){
+  tick+=15000;queryCount=0;
+  history=pairRankInfo=this;
+  lm=new CurrencyStrengthRankGapDirectionInfo();ms=new CurrencyStrengthRankGapDirectionInfo();
+  load(this,ref lm,ref ms);
+  if(queryCount!=expectedCount || (expectedCount>0 && queriedStart!=targetM5BarTime-seconds))
+   throw new Exception("range "+queryCount+" "+(targetM5BarTime-queriedStart)+" expected "+seconds);
+ }
+ public string Backfill(){
+  points=new CurrencyStrengthPairRankPoint[0];
+  rows=new[]{Row(3,1,3),Row(1,2,2)};
+  Read(86400);
+  if(lm.waiting || ms.waiting || lm.direction!=0 || ms.direction!=0)throw new Exception("initial break");
+  Read(600);failQuery=true;Read(600);
+  if(!lm.waiting || !ms.waiting || !error || statusText!="取得失敗")throw new Exception("query failed");
+  failQuery=false;rows=new[]{Row(3,1,3),Row(2,1,3),Row(1,2,2)};
+  Read(600);
+  if(lm.direction!=1 || ms.direction!=-1 || lm.directionChangedAt!=Target-300 || historyRevision!=2)
+   throw new Exception("unchanged tail hides late row");
+  Read(300);
+  var year=new Gap{targetM5BarTime=1768003200,points=new CurrencyStrengthPairRankPoint[0]};
+  year.rows=new[]{year.Row(3,2,8),year.Row(2,8,2),year.Row(1,2,2)};
+  year.Read(30*86400);
+  year.rows=new[]{year.Row(3,2,3),year.Row(2,1,2),year.Row(1,2,2)};
+  year.Read(900);
+  if(year.lm.direction!=1 || year.ms.direction!=-1 || year.ms.directionChangedAt!=year.targetM5BarTime-600)
+   throw new Exception("earlier of the two invalid ranks");
+  year.Read(300);
+  var one=new Gap{points=new CurrencyStrengthPairRankPoint[0]};
+  one.rows=new[]{one.Row(1,2,2)};one.Read(86400);
+  one.rows=new[]{one.Row(2,1,3),one.Row(1,2,2)};one.Read(600);
+  if(one.lm.direction!=1 || one.ms.direction!=-1)throw new Exception("missing first row");
+  var testerCase=new Gap{tester=true,points=new CurrencyStrengthPairRankPoint[0]};
+  testerCase.rows=new[]{Row(3,1,3),Row(1,2,2)};testerCase.Read(86400);testerCase.Read(0,0);
+  if(testerCase.recheckM5Time!=0)throw new Exception("tester must keep tail-only refresh");
+  return "PASS";
+ }
+}"""
+        self.assertIn("PASS", run_csharp(program, "(New-Object Gap).Backfill()"))
 
     def test_queries_only_selected_rank_source(self):
         service = ROOT / "Include/Mstng/Database/Service"

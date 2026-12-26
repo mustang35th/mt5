@@ -75,11 +75,12 @@ public:
      * @param fromChangedStartM5Time 表示変更がある範囲の開始時刻。
      * @param fromChanged 時刻・順位・取得元が変わった場合、または初回取得時はtrue。
      * @param fromIncludeMetadataChanges Run番号・更新日時だけの変更も通知する場合true。
+     * @param fromRecheckM5Time 末尾より前の欠損を再確認する開始M5時刻。0なら通常の末尾更新。
      * @return 取得とキャッシュ更新が成功した場合true。正常な0件も含む。
      */
     bool refresh(const datetime fromCacheStartM5Time, const datetime fromTargetM5Time,
             const bool fromForce, datetime &fromChangedStartM5Time, bool &fromChanged,
-            const bool fromIncludeMetadataChanges = false) {
+            const bool fromIncludeMetadataChanges = false, const datetime fromRecheckM5Time = 0) {
         fromChangedStartM5Time = fromTargetM5Time;
         fromChanged = false;
         this.error = false;
@@ -97,6 +98,10 @@ public:
             datetime lastTime = this.points[ArraySize(this.points) - 1].m5BarTime;
             if (lastTime >= fromCacheStartM5Time && lastTime <= fromTargetM5Time) {
                 queryStartM5Time = lastTime;
+                if (fromRecheckM5Time >= fromCacheStartM5Time && fromRecheckM5Time < lastTime
+                        && fromRecheckM5Time % 300 == 0) {
+                    queryStartM5Time = fromRecheckM5Time;
+                }
             }
         }
 

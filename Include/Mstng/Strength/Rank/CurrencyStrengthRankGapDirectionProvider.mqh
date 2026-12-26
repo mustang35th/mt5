@@ -53,6 +53,7 @@ public:
         this.refreshMilliseconds = (ulong)MathMax(1, fromRefreshSeconds) * 1000;
         this.useRecentHistoryFirst = fromUseRecentHistoryFirst;
         this.recentHistoryStart = 0;
+        this.recheckM5Time = 0;
         this.calculationVersion = CurrencyStrengthCalculationProfile::getCalculationVersion(
             fromTester, fromWeightMode);
         this.history = NULL;
@@ -216,6 +217,9 @@ private:
     /** 短縮取得時の保持開始時刻。通常の30日を参照する場合は0。 */
     datetime recentHistoryStart;
 
+    /** 直前M5より古い断絶のうち、次の末尾照会に含める最も古い時刻。 */
+    datetime recheckM5Time;
+
     /** 最大30日を保持し、通常は末尾だけ再取得する履歴管理。 */
     CurrencyStrengthRankDeltaHistoryProvider *history;
 
@@ -274,7 +278,8 @@ private:
         }
 
         if (this.recentHistoryStart > firstTime && fromTargetTime >= this.lastQueryTarget) {
-            if (!this.history.refresh(this.recentHistoryStart, previousTime, false, changedStart, fromChanged)) {
+            if (!this.history.refresh(this.recentHistoryStart, previousTime, false, changedStart, fromChanged,
+                    false, this.recheckM5Time)) {
                 return false;
             }
 
@@ -282,8 +287,9 @@ private:
                 return true;
             }
 
-            CurrencyStrengthGapHistoryState longMedium = this.inspectHistory(previousTime, true);
-            CurrencyStrengthGapHistoryState mediumShort = this.inspectHistory(previousTime, false);
+            this.recheckM5Time = 0;
+            CurrencyStrengthGapHistoryState longMedium = this.inspectHistory(previousTime, true, this.recentHistoryStart);
+            CurrencyStrengthGapHistoryState mediumShort = this.inspectHistory(previousTime, false, this.recentHistoryStart);
             if (longMedium == gapHistoryChanged && mediumShort == gapHistoryChanged) {
                 return true;
             }
@@ -308,8 +314,17 @@ private:
 
         this.recentHistoryStart = 0;
         bool fullChanged = false;
-        bool succeeded = this.history.refresh(firstTime, previousTime, false, changedStart, fullChanged);
+        bool succeeded = this.history.refresh(firstTime, previousTime, false, changedStart, fullChanged,
+            false, this.recheckM5Time);
         fromChanged = fromChanged || fullChanged;
+
+        // 年またぎ・30日への拡張後も、途中の欠損だけが後から埋まる場合に備える。
+        if (succeeded && this.useRecentHistoryFirst && !this.tester
+                && (fromChanged || fromTargetTime != this.lastQueryTarget || !this.querySucceeded)) {
+            this.recheckM5Time = 0;
+            this.inspectHistory(previousTime, true, firstTime);
+            this.inspectHistory(previousTime, false, firstTime);
+        }
 
         return succeeded;
     }
@@ -318,7 +333,8 @@ private:
      * 同じM5内の現在順位の訂正に備え、現在値を使わず直前までの連続履歴を調べる。
      * 取得下限より新しい点で履歴が尽きた場合も、途中の断絶として扱う。
      */
-    CurrencyStrengthGapHistoryState inspectHistory(const datetime fromPreviousTime, const bool fromLongMedium) const {
+    CurrencyStrengthGapHistoryState inspectHistory(const datetime fromPreviousTime, const bool fromLongMedium,
+            const datetime fromFirstTime) {
         int lastIndex = ArraySize(this.history.points) - 1;
         int previousGap = 0;
         if (lastIndex < this.history.startIndex || !CurrencyStrengthRankDeltaEvaluator::getGap(
@@ -332,6 +348,8 @@ private:
             int olderGap = 0;
             if (!CurrencyStrengthRankDeltaEvaluator::getGap(
                     this.history.points[i], expectedTime, fromLongMedium, olderGap)) {
+                this.rememberBreak(expectedTime);
+
                 return gapHistoryBroken;
             }
 
@@ -340,11 +358,22 @@ private:
             }
         }
 
-        if (expectedTime > this.recentHistoryStart) {
+        if (expectedTime > fromFirstTime) {
+            this.rememberBreak(expectedTime - 300);
+
             return gapHistoryBroken;
         }
 
         return gapHistoryFlat;
+    }
+
+    /**
+     * 両期間の断絶を1回の末尾照会で確認する。テスターでは過去の再確認を増やさない。
+     */
+    void rememberBreak(const datetime fromTime) {
+        if (!this.tester && (this.recheckM5Time == 0 || fromTime < this.recheckM5Time)) {
+            this.recheckM5Time = fromTime;
+        }
     }
 
     /**
@@ -379,6 +408,7 @@ private:
         }
 
         this.recentHistoryStart = 0;
+        this.recheckM5Time = 0;
         this.lastQueryTarget = 0;
         this.lastQueryTicks = 0;
         this.querySucceeded = false;

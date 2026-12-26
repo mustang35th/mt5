@@ -130,6 +130,14 @@ public:
         ZeroMemory(this.snapshot);
         this.rankAvailable = false;
         this.lastDisplayStatus = fromStatus;
+        this.redrawRequired = false;
+    }
+
+    /**
+     * 部分更新の失敗や個別削除の後は、前回と同じ値でも描画をやり直す。
+     */
+    void invalidate() {
+        this.redrawRequired = true;
     }
 
     /**
@@ -137,27 +145,28 @@ public:
      */
     void markError() {
         this.lastDisplayStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
+        this.redrawRequired = false;
     }
 
     /**
      * エラーを表示済みか判定する。
      */
     bool isErrorDisplayed() const {
-        return this.lastDisplayStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
+        return !this.redrawRequired && this.lastDisplayStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
     }
 
     /**
      * 同じ未取得状態を表示済みか判定する。
      */
     bool isUnavailableDisplayed(ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus) const {
-        return !this.rankAvailable && this.lastDisplayStatus == fromStatus;
+        return !this.redrawRequired && !this.rankAvailable && this.lastDisplayStatus == fromStatus;
     }
 
     /**
      * 状態の復帰時、または表示対象の値が変化したときに再描画する。
      */
     bool hasChanged(const CurrencyStrengthExecutionInfo &fromInfo) const {
-        return !this.rankAvailable
+        return this.redrawRequired || !this.rankAvailable
             || this.lastDisplayStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
             || this.snapshot.hasChanged(fromInfo);
     }
@@ -169,6 +178,7 @@ public:
         this.snapshot.accept(fromInfo);
         this.rankAvailable = true;
         this.lastDisplayStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
+        this.redrawRequired = false;
     }
 
 private:
@@ -177,6 +187,9 @@ private:
 
     /** 有効な順位を表示済みの場合true。 */
     bool rankAvailable;
+
+    /** 前回値では描画を省略できない場合true。 */
+    bool redrawRequired;
 
     /** 前回表示した実行状態。 */
     ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS lastDisplayStatus;

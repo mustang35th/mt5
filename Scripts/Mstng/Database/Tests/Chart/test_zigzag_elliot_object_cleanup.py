@@ -54,7 +54,8 @@ public class Cleanup {
         self.assertIn("processObjectDelete(fromObjectName, this.savedDisplays,", method(controller, "onChartEvent"))
         deletion = method(events, "processObjectDelete")
         self.assertEqual(re.findall(r"\.(notice\w+Deletion)\(fromObjectName\)", deletion), [
-            "noticeMarkerDeletion", "noticePanelDeletion", "noticeAxisDeletion", "noticeTimingDeletion", "noticeWaveDeletion"
+            "noticeMarkerDeletion", "noticePanelDeletion", "noticeAxisDeletion", "noticeTimingDeletion",
+            "noticeWaveDeletion", "noticeRankDeletion"
         ])
         source = r'''
 using System;
