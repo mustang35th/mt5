@@ -22,6 +22,7 @@
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
+#include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAuxiliaryDisplayController.mqh>
@@ -284,7 +285,12 @@ public:
      * @param fromReused 処理済み足の分析結果を再利用した場合true
      */
     void drawAll(ElliotAll *fromElliotAll, const bool fromReused = false) {
-        this.redraw(fromElliotAll, true, fromReused);
+        WaveDrawSource source = waveSourceAnalysis;
+        if (fromReused) {
+            source = waveSourceReuse;
+        }
+
+        this.redraw(fromElliotAll, source);
     }
 
     /**
@@ -533,16 +539,16 @@ private:
      * 分析後の全体描画とチャート操作による再描画を同じ区間で計測する。
      *
      * @param fromElliotAll Elliott分析結果
-     * @param fromAnalysis 分析後に上下FITと初回調整を行う場合true
-     * @param fromReused 処理済み足の分析結果を再利用した場合true
+     * @param fromSource チャート操作、通常分析、分析再利用のいずれか
      */
-    void redraw(ElliotAll *fromElliotAll, const bool fromAnalysis = false, const bool fromReused = false) {
+    void redraw(ElliotAll *fromElliotAll, const WaveDrawSource fromSource = waveSourceChart) {
         if (fromElliotAll == NULL) {
             return;
         }
 
-        WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(fromAnalysis);
-        if (fromAnalysis) {
+        bool afterAnalysis = fromSource != waveSourceChart;
+        WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(afterAnalysis);
+        if (afterAnalysis) {
             this.verticalFit.updateAfterAnalysis(fromElliotAll, this.buttons, this.logger);
             WaveDrawTiming::mark(timing, waveDrawFit);
         }
@@ -550,7 +556,7 @@ private:
         ElliotDrawOptions options;
         this.displaySettings.buildDrawOptions(options, this.panelDisplay,
             this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());
-        this.draw.drawAll(fromElliotAll, options, timing, fromAnalysis, fromReused);
+        this.draw.drawAll(fromElliotAll, options, timing, fromSource);
 
         ElliotChartViewState view;
         if (view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame, this.lastHorizontalView)) {

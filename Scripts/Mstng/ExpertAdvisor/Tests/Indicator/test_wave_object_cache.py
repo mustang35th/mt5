@@ -146,6 +146,8 @@ public class Api {
 def fixture():
     text = (DRAW / "Wave/DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
     text = text.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
+    modes = re.search(r"enum WaveObjectCheckMode \{[^}]+\}", text)[0]
+    text = re.sub(r"\bwaveCheck\w+", r"WaveObjectCheckMode.\g<0>", text)
     writer = (DRAW / "Wave/DrawWaveObjectWriter.mqh").read_text(encoding="utf-8-sig")
     writer = writer.replace("DrawSyncTiming::command", "")
     fields = writer[writer.index("struct DrawWaveObjectValue"):writer.index("class DrawWaveObjectWriter")]
@@ -155,7 +157,8 @@ def fixture():
         value += "public " + kind + " " + name + ";\n"
     value += "}\n"
     # planDiff updates the MQL structure by reference.
-    cache = class_fixture(text, "DrawWaveObjectDiff").replace(" : MqlApi", "")
+    cache = "public " + modes + "\n"
+    cache += class_fixture(text, "DrawWaveObjectDiff").replace(" : MqlApi", "")
     cache += "public class Cache : Api {\n"
     cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
     cache += "public bool initialized,requestFailed,historyLabels;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi;\n"
@@ -167,8 +170,9 @@ def fixture():
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
-        ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false,bool fromAlreadyChecked=false)"),
-        ("planDiff", "void planDiff(int fromOldCount,int fromCount,bool fromDeferChecks,DrawWaveObjectDiff fromDiff)"),
+        ("add", "void add(DrawWaveObjectValue fromValue)"),
+        ("apply", "bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckNormal)"),
+        ("planDiff", "void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff)"),
         ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount)"),
         ("matchesSuffix", "bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)"),
         ("deleteRange", "bool deleteRange(int fromStart,int fromEnd)"),
@@ -271,6 +275,28 @@ class WaveObjectCacheTests(unittest.TestCase):
 '''
         self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
 
+    def test_audit_modes_for_unchanged_and_compacted_objects(self):
+        source = fixture() + SETUP + r'''
+ static void CheckMode(WaveObjectCheckMode mode,int stableChecks,int compactedChecks){
+  var cache=new Cache();Check(Draw(cache),"initial");
+  now+=60000;Request(cache);ResetCounts();
+  Check(cache.apply(mode) && finds==stableChecks,mode+" unchanged");
+  now+=60000;Request(cache);ArrayRemove(ref cache.requested,1,1);ResetCounts();
+  Check(cache.apply(mode) && finds==compactedChecks && deletes==1 && creates==0,mode+" middle deletion");
+  Ordered("Wave","Price","FE");
+  Check(probes.SequenceEqual(order.Take(compactedChecks)),mode+" audits compacted order");
+  cache.clear();
+ }
+ public static string Run(){
+  CheckMode(WaveObjectCheckMode.waveCheckNormal,4,3);
+  CheckMode(WaveObjectCheckMode.waveCheckDeferred,0,3);
+  CheckMode(WaveObjectCheckMode.waveCheckDone,0,0);
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_existence_checks_spread_over_draws_without_skipping_objects(self):
         source = fixture() + SETUP + r'''
  static void Many(Cache cache){
@@ -360,10 +386,10 @@ class WaveObjectCacheTests(unittest.TestCase):
 
     def test_idle_audits_only_extend_quiet_slots_and_keep_deletion_priority(self):
         source = fixture() + SETUP + r'''
- static void Paint(Cache cache,bool audited=false){
+ static void Paint(Cache cache,WaveObjectCheckMode mode=WaveObjectCheckMode.waveCheckNormal){
   cache.begin();
   for(int i=0;i<12;i++)cache.addText("Q"+i,"MS Gothic",10,12,"label",100+i,1);
-  Check(cache.apply(false,audited),"paint");
+  Check(cache.apply(mode),"paint");
  }
  static bool Probe(Cache cache,ulong tick,bool idle,params int[] expected){
   now=tick;ResetCounts();DrawObjectCheckSchedule.beginPair(idle);DrawObjectCheckSchedule.beginWaves();
@@ -381,7 +407,7 @@ class WaveObjectCacheTests(unittest.TestCase):
   chart.Remove(Name("Q9"));order.Remove(Name("Q9"));
   DrawObjectCheckSchedule.noticeDeletion(Name("Q9"),true);
   Check(Probe(cache,65001,true,9),"immediate repair");
-  Paint(cache,true);
+  Paint(cache,WaveObjectCheckMode.waveCheckDone);
   // The failed delete of the missing object also verifies that its name is absent.
   Check(probes.SequenceEqual(new[]{Name("Q9"),Name("Q9")}) && creates==3 && order.Count==12,"only the missing object rechecked");
   Probe(cache,72500,true,4);Probe(cache,80000,true,5);
@@ -397,10 +423,10 @@ class WaveObjectCacheTests(unittest.TestCase):
 
     def test_quiet_wave_slots_preserve_sequence_and_partial_groups(self):
         source = fixture() + SETUP + r'''
- static bool Paint(Cache cache,int count,string text="label",bool defer=false){
+ static bool Paint(Cache cache,int count,string text="label",WaveObjectCheckMode mode=WaveObjectCheckMode.waveCheckNormal){
   cache.begin();
   for(int i=0;i<count;i++)cache.addText("Q"+i,"MS Gothic",10,12,text,100+i,1);
-  return cache.apply(defer);
+  return cache.apply(mode);
  }
  static void Probe(Cache cache,ulong tick,params int[] expected){
   now=tick;ResetCounts();DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
@@ -421,7 +447,7 @@ class WaveObjectCacheTests(unittest.TestCase):
   DrawObjectCheckSchedule.setDeleteEvents(true);Probe(cache,100000,9);
   now=105000;ResetCounts();Check(!cache.needsRepair() && probes.SequenceEqual(new[]{Name("Q10")}),"standalone");
   Probe(cache,112500,11);Probe(cache,132499);Probe(cache,132500,0);
-  now=140000;failProperty=OBJPROP_TEXT;Check(!Paint(cache,12,"changed",true),"failed write");
+  now=140000;failProperty=OBJPROP_TEXT;Check(!Paint(cache,12,"changed",WaveObjectCheckMode.waveCheckDeferred),"failed write");
   Probe(cache,140000,1);Probe(cache,147500,2);
   Probe(cache,0,0,1,2,3,4,5,6,7,8,9,10,11);Probe(cache,7500,0);
 
@@ -656,7 +682,7 @@ class WaveObjectCacheTests(unittest.TestCase):
   chart.Remove(Name("Price"));order.Remove(Name("Price"));now+=1000;ResetCounts();
   Check(Draw(cache) && finds==0,"ordinary updates avoid existence probes");
   now+=60000;Request(cache);cache.requested[0].priceFrom+=1;ResetCounts();
-  Check(cache.apply(true) && finds==0 && moves>0,"delayed draw updates latest data without synchronous audit");
+  Check(cache.apply(WaveObjectCheckMode.waveCheckDeferred) && finds==0 && moves>0,"delayed draw updates latest data without synchronous audit");
   Check(cache.needsRepair(),"idle audit finds missing price label");
   Check(Draw(cache),"periodic recovery");Ordered("Wave","Line","Price","FE");
   chart.Remove(Name("Wave"));order.Remove(Name("Wave"));now=1;Check(Draw(cache),"clock rollback recovery");Ordered("Wave","Line","Price","FE");

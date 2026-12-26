@@ -13,6 +13,15 @@
 #include <Mstng\Draw\Wave\DrawWaveObjectWriter.mqh>
 
 /**
+ * 波動オブジェクトの消失確認を実施する条件。
+ */
+enum WaveObjectCheckMode {
+    waveCheckNormal,
+    waveCheckDeferred,
+    waveCheckDone
+};
+
+/**
  * 波動の描画順を維持できる範囲と、中間削除の候補。
  */
 struct DrawWaveObjectDiff {
@@ -25,8 +34,8 @@ struct DrawWaveObjectDiff {
     /** 中間削除の件数。0の場合は末尾だけを処理する。 */
     int removeCount;
 
-    /** 今回の照合で消失を確認する場合true。 */
-    bool checkObjects;
+    /** 中間削除による圧縮前に、件数・名前・種類・有効性の差があった場合true。 */
+    bool structureChanged;
 };
 
 /**
@@ -206,10 +215,9 @@ public:
     /**
      * 同じ構成の先頭を再利用し、途中の削除だけなら後続の描画順も維持する。
      * 要求準備の失敗時は旧表示を維持し、送信失敗した要素は次回再作成する。
-     * @param fromDeferChecks 遅延復帰時に同じ構成の定期確認を後に回す場合true
-     * @param fromAlreadyChecked 今回の描画前に消失確認を済ませた場合true
+     * @param fromCheck 通常確認・遅延復帰による延期・照合済みのいずれか
      */
-    bool apply(const bool fromDeferChecks = false, const bool fromAlreadyChecked = false) {
+    bool apply(const WaveObjectCheckMode fromCheck = waveCheckNormal) {
         if (this.requestFailed) {
             this.checks.invalidateQuiet();
 
@@ -220,8 +228,8 @@ public:
         int count = ArraySize(this.requested);
 
         DrawWaveObjectDiff diff;
-        this.planDiff(oldCount, count, fromDeferChecks, diff);
-        if (oldCount != count || diff.retainedCount != count) {
+        this.planDiff(oldCount, count, diff);
+        if (diff.structureChanged) {
             this.checks.invalidateQuiet();
         }
 
@@ -235,8 +243,10 @@ public:
         }
 
         int retainedCount = diff.retainedCount;
-        // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
-        if (diff.checkObjects && !fromAlreadyChecked) {
+        // 延期中でも構成が変われば確認する。描画前に照合した場合は再確認しない。
+        bool checkObjects = fromCheck == waveCheckNormal
+            || (fromCheck == waveCheckDeferred && diff.structureChanged);
+        if (checkObjects) {
             retainedCount = this.checks.audit(this.applied, retainedCount);
         }
 
@@ -316,7 +326,7 @@ private:
     /**
      * チャートを操作せず、名前・種類・順序から再利用可能な範囲を求める。
      */
-    void planDiff(const int fromOldCount, const int fromCount, const bool fromDeferChecks, DrawWaveObjectDiff &fromDiff) {
+    void planDiff(const int fromOldCount, const int fromCount, DrawWaveObjectDiff &fromDiff) {
         int retainedCount = 0;
         while (retainedCount < fromOldCount && retainedCount < fromCount) {
             if (!this.applied[retainedCount].valid
@@ -328,7 +338,7 @@ private:
             retainedCount++;
         }
 
-        fromDiff.checkObjects = !fromDeferChecks || retainedCount != fromOldCount || retainedCount != fromCount;
+        fromDiff.structureChanged = retainedCount != fromOldCount || retainedCount != fromCount;
         fromDiff.retainedCount = retainedCount;
         fromDiff.removeStart = retainedCount;
         fromDiff.removeCount = 0;

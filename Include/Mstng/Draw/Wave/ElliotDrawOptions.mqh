@@ -10,6 +10,15 @@
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 
 /**
+ * 波動の描画経路。通常分析と分析再利用の両方で上下FITを更新する。
+ */
+enum WaveDrawSource {
+    waveSourceChart,
+    waveSourceAnalysis,
+    waveSourceReuse
+};
+
+/**
  * チャートの再描画時点で確定した波動・背景の表示設定。
  */
 struct ElliotDrawOptions {

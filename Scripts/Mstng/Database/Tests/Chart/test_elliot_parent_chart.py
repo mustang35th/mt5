@@ -106,12 +106,15 @@ public class Fixture {
         body = adapt(method(cache, 'apply')).replace('ArrayResize(this.applied,', 'Resize(ref this.applied,')
         body = body.replace('ArrayRemove(this.applied,', 'Remove(ref this.applied,')
         body = body.replace('DrawWaveObjectDiff diff;', 'var diff=new DrawWaveObjectDiff();')
+        modes = re.search(r'enum WaveObjectCheckMode \{[^}]+\}', cache)[0]
+        body = re.sub(r'\bwaveCheck\w+', r'WaveObjectCheckMode.\g<0>', body)
         fields = re.search(r'struct DrawWaveObjectDiff \{(.*?)\};', cache, re.S)[1]
         fields = re.sub(r'^    (int|bool) ', r'    public \1 ', fields, flags=re.M)
         source = r'''
 using System;
 using System.Linq;
 public class Fixture {
+ ''' + modes + r'''
  class DrawWaveObjectDiff {''' + fields + r'''}
  struct Item {public string name;public int type;public bool valid;}
  Item[] applied,requested;
@@ -138,11 +141,11 @@ public class Fixture {
  static int ArraySize(Item[] data){return data.Length;}
  static int Resize(ref Item[] data,int n){Array.Resize(ref data,n);return data.Length;}
  static bool Remove(ref Item[] data,int start,int n){data=data.Take(start).Concat(data.Skip(start+n)).ToArray();return true;}
- void planDiff(int fromOldCount,int fromCount,bool fromDeferChecks,DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'planDiff')) + r'''}
+ void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'planDiff')) + r'''}
  bool writeObjects(int fromCount,int fromRetainedCount){''' + adapt(method(cache, 'writeObjects')) + r'''}
  bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
  bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
- bool apply(bool fromDeferChecks=true,bool fromAlreadyChecked=false){''' + body + r'''}
+ bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckDeferred){''' + body + r'''}
  static Item[] Items(string names){return names.Select(c=>new Item{name=c.ToString(),valid=true,type=1}).ToArray();}
  static Fixture Case(string before,string after){
   deleted=created=updated=fail="";

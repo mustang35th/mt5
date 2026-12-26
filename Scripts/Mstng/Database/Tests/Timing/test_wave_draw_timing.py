@@ -247,7 +247,7 @@ public class Fixture {
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         redraw = method(chart, 'redraw')
         self.assertLess(redraw.index('this.displaySettings.buildDrawOptions(options, this.panelDisplay,'),
-                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing, fromAnalysis, fromReused);'))
+                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing, fromSource);'))
         init = method(chart, 'initialize')
         self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
@@ -268,7 +268,45 @@ public class Fixture {
         }
         for field, value in settings.items():
             self.assertIn(f'fromOptions.{field} = {value};', build)
-            self.assertIn('fromOptions.' + field, method(draw, 'drawAll') + method(draw, 'drawWaveObjects'))
+            self.assertIn('fromOptions.' + field, method(draw, 'drawAll') + method(draw, 'renderWaves')
+                          + method(draw, 'drawWaveObjects'))
+
+    def test_chart_actions_and_analysis_use_distinct_draw_sources(self):
+        chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        options = (DRAW / 'Wave/ElliotDrawOptions.mqh').read_text(encoding='utf-8-sig')
+        sources = re.search(r'enum WaveDrawSource\s*\{([^}]+)\}', options)[1].split(',')
+        self.assertEqual([s.strip() for s in sources], ['waveSourceChart', 'waveSourceAnalysis', 'waveSourceReuse'])
+        self.assertIn('const WaveDrawSource fromSource = waveSourceChart', chart)
+        entry = method(chart, 'drawAll').replace('WaveDrawSource source', 'int source')
+        redraw = method(chart, 'redraw')
+        fit = redraw[redraw.index('bool afterAnalysis'):redraw.index('ElliotDrawOptions options;')]
+        fit = fit.replace('WaveDrawTiming *timing', 'int timing').replace('WaveDrawTiming::mark', 'mark')
+        source = r'''
+public class Fixture {
+ const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4;
+ int last,updates,marks,buttons=0,logger=0;
+ Fixture chartTiming,verticalFit;
+ int beginWaveDrawTiming(bool analysis){return analysis?1:0;}
+ void mark(int timing,int phase){if(timing==1 && phase==waveDrawFit)marks++;}
+ void updateAfterAnalysis(int data,int control,int log){updates++;}
+ void drawAll(int fromElliotAll,bool fromReused){''' + entry + r'''}
+ void redraw(int fromElliotAll,int fromSource){
+  last=fromSource;
+''' + fit + r'''
+  if(timing!=(fromSource==waveSourceChart?0:1))throw new System.Exception("timing path");
+ }
+ public string Run(){
+  chartTiming=verticalFit=this;
+  redraw(1,waveSourceChart);
+  if(updates!=0 || marks!=0)throw new System.Exception("chart must not repeat FIT");
+  drawAll(1,false);
+  if(last!=waveSourceAnalysis || updates!=1 || marks!=1)throw new System.Exception("analysis");
+  drawAll(1,true);
+  if(last!=waveSourceReuse || updates!=2 || marks!=2)throw new System.Exception("reuse");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
 
     def test_reused_analysis_skips_only_the_wave_pass_and_keeps_repairs(self):
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig').replace('ENUM_DRAW_CHECK_DETAIL', 'int')
@@ -277,12 +315,21 @@ public class Fixture {
         view = method(projection, 'matchesDrawnView').replace('datetime ', 'long ').replace(
             'readView(latest, count)', 'readView(ref latest, ref count)')
         draw = re.sub(r'^\s*(?:LogUtil|WaveDrawTiming)::.*;', '', method(owner, 'drawAll'), flags=re.M)
-        draw = draw.replace('DrawElliot drawElliot(', 'var drawElliot=new DrawElliot(').replace('::', '.')
+        render = re.sub(r'^\s*WaveDrawTiming::.*;', '', method(owner, 'renderWaves'), flags=re.M)
+        render = render.replace('DrawElliot drawElliot(', 'var drawElliot=new DrawElliot(').replace('::', '.')
+        render = render.replace('WaveObjectCheckMode ', 'int ')
+        reuse = csharp_class(DRAW / 'Wave/WaveDrawReuseState.mqh', 'WaveDrawReuseState')
+        reuse = reuse.replace('public class WaveDrawReuseState : Api', 'class WaveDrawReuseState')
+        reuse = reuse.replace('ENUM_DRAW_CHECK_DETAIL evaluate', 'public int evaluate').replace('::', '.')
+        reuse = reuse.replace('DrawWaveObjectCache &', 'Cache ').replace('ElliotWaveLabelCaches &', 'Labels ')
+        reuse = reuse.replace('ElliotDrawOptions &', 'ElliotDrawOptions ').replace('WaveDrawSource ', 'int ')
         decision = method(owner, 'resolveWaveRender').replace('::', '.')
         audit = method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '').replace('::', '.')
         source = r'''
 using System;
 public class Fixture {
+ const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3;
+ const int waveCheckNormal=1,waveCheckDeferred=2,waveCheckDone=3;
  const int waveRenderChart=1,waveRenderAnalysis=2,waveRenderView=3,waveRenderRetry=4,waveRenderRepair=5,waveRenderSkipped=6;
  const string __FUNCTION__="drawAll";
  struct ElliotDrawOptions {
@@ -305,10 +352,10 @@ public class Fixture {
   public bool isPending(){return pending;}public void prepare(bool cleanup){}
  }
  class Cache {
-  public bool missing,failed,stable=true;public int checks,draws;
+  public bool missing,failed,deferred,stable=true;public int checks,draws;
   public bool needsRepair(){checks++;return missing;}
   public void begin(){draws++;}
-  public void draw(All data,bool defer){draws++;if(missing && !defer)throw new Exception("second audit");missing=false;}
+  public void draw(All data,bool defer){draws++;deferred=defer;if(missing && !defer)throw new Exception("second audit");missing=false;}
   public bool isDrawComplete(){return !failed;}
   public bool matchesDpi(){return stable;}
   public void invalidate(string name){}
@@ -320,25 +367,30 @@ public class Fixture {
   bool readView(ref long time,ref int count){time=latestTime;count=bars;return readable;}
   public bool matchesDrawnView(){''' + view + r'''}
  }
- All elliotAll;bool temporaryCleanupPending=true,waveDrawComplete;
- long waveViewRevision;ElliotDrawOptions waveOptions,options;
+ ''' + reuse + r'''
+ WaveDrawReuseState waveReuse=new WaveDrawReuseState();
+ All elliotAll;bool temporaryCleanupPending=true;ElliotDrawOptions options;
  Recovery recovery=new Recovery();Cache zigZagDraw=new Cache(),waveObjectCache=new Cache();
  Labels labelCaches=new Labels();
  int rounds,today,clock,quotes,background,renders;
  void prepareTemporaryObjects(bool visible){temporaryCleanupPending=visible;}
  void drawRoundLines(){rounds++;}void drawTodayRate(){today++;}void drawTime(){clock++;}
  void drawBidAsk(int context){quotes++;}void drawBgColor(){background++;}
- bool drawWaveObjects(DrawElliot draw,ElliotDrawOptions data,int timing,string caller,bool audited){
-  if(waveObjectCache.missing && !audited)throw new Exception("second audit");
-  waveObjectCache.missing=false;DrawObjectCheckSchedule.endPair();return !waveObjectCache.failed;
+ bool drawWaveObjects(DrawElliot draw,ElliotDrawOptions data,int timing,string caller,int mode){
+  int expected=DrawWorkload.reason==waveRenderRepair?waveCheckDone:recovery.pending?waveCheckDeferred:waveCheckNormal;
+  if(mode!=expected || zigZagDraw.deferred!=(mode!=waveCheckNormal))throw new Exception("wrong audit mode");
+  if(caller!="drawAll" || DrawObjectCheckSchedule.depth!=1)throw new Exception("caller or budget");
+  waveObjectCache.missing=false;return !waveObjectCache.failed;
  }
+ void renderWaves(ElliotDrawOptions fromOptions,int fromSource,bool fromRetryPending,int fromTiming,string fromMethod){
+''' + render + r'''}
  void invalidateWaveObject(string fromName){''' + method(owner, 'invalidateWaveObject') + r'''}
  bool needsWaveRepair(bool fromIdle){''' + audit + r'''}
- int resolveWaveRender(ElliotDrawOptions fromOptions,bool fromAnalysis,bool fromReused,bool fromRetryPending){''' + decision + r'''}
- void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,bool fromAnalysis,bool fromReused){''' + draw + r'''}
- void Check(int reason,bool analysis=true,bool reuse=true){
+ int resolveWaveRender(ElliotDrawOptions fromOptions,int fromSource,bool fromRetryPending){''' + decision + r'''}
+ void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource){''' + draw + r'''}
+ void Check(int reason,int source=waveSourceReuse){
   int previous=clock;
-  drawAll(new All(),options,0,analysis,reuse);
+  drawAll(new All(),options,0,source);
   if(reason!=waveRenderSkipped)renders++;
   if(DrawWorkload.reason!=reason || DrawWorkload.records!=clock || clock!=previous+1 ||
     renders!=waveObjectCache.draws || renders!=zigZagDraw.draws || DrawObjectCheckSchedule.depth!=0 ||
@@ -347,9 +399,9 @@ public class Fixture {
  }
  public string Run(){
   options.drawBackground=true;
-  Check(waveRenderAnalysis,true,false);Check(waveRenderSkipped);Check(waveRenderSkipped);
+  Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderSkipped);Check(waveRenderSkipped);
   if(zigZagDraw.checks!=2 || waveObjectCache.checks!=2)throw new Exception("audits lost");
-  Check(waveRenderChart,false,false);DrawChartViewCache.revision++;Check(waveRenderView);Check(waveRenderSkipped);
+  Check(waveRenderChart,waveSourceChart);DrawChartViewCache.revision++;Check(waveRenderView);Check(waveRenderSkipped);
   labelCaches.points.stable=false;Check(waveRenderView);labelCaches.points.stable=true;
   labelCaches.readable=false;Check(waveRenderView);labelCaches.readable=true;
   labelCaches.bars++;Check(waveRenderView);labelCaches.bars--;
@@ -361,8 +413,8 @@ public class Fixture {
   options.infoVisible=true;Check(waveRenderRetry);options.infoVisible=false;Check(waveRenderRetry);
   invalidateWaveObject("Wave");Check(waveRenderRetry);Check(waveRenderSkipped);
   zigZagDraw.missing=true;Check(waveRenderRepair);waveObjectCache.missing=true;Check(waveRenderRepair);
-  waveObjectCache.failed=true;Check(waveRenderAnalysis,true,false);waveObjectCache.failed=false;Check(waveRenderRetry);
-  zigZagDraw.failed=true;Check(waveRenderAnalysis,true,false);zigZagDraw.failed=false;Check(waveRenderRetry);
+  waveObjectCache.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);waveObjectCache.failed=false;Check(waveRenderRetry);
+  zigZagDraw.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);zigZagDraw.failed=false;Check(waveRenderRetry);
   Check(waveRenderSkipped);recovery.pending=true;Check(waveRenderRetry);
   return "PASS";
  }
@@ -413,15 +465,17 @@ public class Fixture {
         controller = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         draw = method(owner, 'drawAll')
+        render = method(owner, 'renderWaves')
         waves = method(owner, 'drawWaveObjects')
-        self.assertLess(draw.index('this.waveObjectCache.begin()'), draw.index('this.drawWaveObjects('))
-        self.assertEqual(waves.count('this.waveObjectCache.apply(this.recovery.hasWaveCheck(), fromAlreadyChecked)'), 1)
+        self.assertLess(render.index('this.waveObjectCache.begin()'), render.index('this.drawWaveObjects('))
+        self.assertEqual(waves.count('this.waveObjectCache.apply(fromCheck)'), 1)
         order = [waves.index(step) for step in (
             'this.prepareWaveLabels(fromDrawElliot, fromTiming);', 'fromDrawElliot.draw(',
             'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'this.waveObjectCache.apply(', 'if (!applied)',
-            'this.labelCaches.invalidateFrames()', 'this.logger.error(fromMethod,', 'DrawObjectCheckSchedule::endPair()')]
+            'this.labelCaches.invalidateFrames()', 'this.logger.error(fromMethod,')]
         self.assertEqual(order, sorted(order))
-        draw = draw.replace('this.drawWaveObjects(', waves)
+        self.assertLess(render.index('this.drawWaveObjects('), render.index('DrawObjectCheckSchedule::endPair()'))
+        draw = draw.replace('this.renderWaves(', render.replace('this.drawWaveObjects(', waves))
         caches = (DRAW / 'Wave/Label/ElliotWaveLabelCaches.mqh').read_text(encoding='utf-8-sig')
         prepare = method(owner, 'prepareWaveLabels').replace('this.labelCaches.prepare(fromDrawElliot, fromTiming);', method(caches, 'prepare'))
         order = [prepare.index(step) for step in (
@@ -429,9 +483,9 @@ public class Fixture {
             'setLabelFrames(', 'this.labelTexts.begin()', 'setLabelTexts(', 'setReservedRightWidth(')]
         self.assertEqual(order, sorted(order))
         self.assertIn('DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12', prepare)
-        self.assertIn('this.redraw(fromElliotAll, true, fromReused)', method(controller, 'drawAll'))
+        self.assertIn('this.redraw(fromElliotAll, source)', method(controller, 'drawAll'))
         redraw = method(controller, 'redraw')
-        self.assertLess(redraw.index('this.chartTiming.beginWaveDrawTiming(fromAnalysis)'), redraw.index('if (fromAnalysis)'))
+        self.assertLess(redraw.index('this.chartTiming.beginWaveDrawTiming(afterAnalysis)'), redraw.index('if (afterAnalysis)'))
         self.assertLess(redraw.index('waveDrawView'), redraw.index('this.chartTiming.completeWaveDrawTiming(timing)'))
         self.assertIn('this.chartTiming.flushSlowOperationDiagnostics(this.logger, __FUNCTION__)', method(controller, 'flushSlowOperationDiagnostics'))
         timing = (DIRECTORY / 'Timing/ElliotChartTiming.mqh').read_text(encoding='utf-8-sig')

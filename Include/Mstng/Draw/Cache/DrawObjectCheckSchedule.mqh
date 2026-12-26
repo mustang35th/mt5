@@ -153,22 +153,8 @@ public:
      */
     void begin(const int fromCount) {
         ulong now = GetTickCount64();
-        long revision = DrawChartViewCache::getViewRevision();
-        this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
-        this.quietEligible = this.alternateHistory && this.viewRevision == revision && this.count == fromCount
-            && now >= this.lastTick && !deletions.pending(checkingWaves);
-        this.viewRevision = revision;
-
-        ulong slotMillis = DrawObjectCheckBudget::slotMillis(fromCount);
-        if (!this.quietEligible) {
-            this.quietReady = false;
-        } else if (this.quietReady && idlePair) {
-            slotMillis = drawAuditIdleWaveSlotMs;
-        } else if (this.quietReady) {
-            slotMillis = drawAuditQuietWaveSlotMs;
-        }
-
-        this.advanceSlots(now, slotMillis);
+        ulong interval = this.resolveSlotInterval(fromCount, now);
+        this.advanceSlots(now, interval);
         bool restartHistory = this.dueGroups == this.groupCount || fromCount != this.count || !this.alternateHistory;
         this.lastTick = now;
         this.budget.reset();
@@ -287,6 +273,31 @@ private:
 
     /** 今回確認する組数。 */
     int dueGroups;
+
+    /**
+     * 削除通知を購読した組み合わせ描画で、静止中の確認を1組終えた場合だけ間隔を延ばす。
+     * 状態が変わった回は通常間隔に戻し、未確認位置は維持する。
+     */
+    ulong resolveSlotInterval(const int fromCount, const ulong fromNow) {
+        long revision = DrawChartViewCache::getViewRevision();
+        this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
+        this.quietEligible = this.alternateHistory && this.viewRevision == revision && this.count == fromCount
+            && fromNow >= this.lastTick && !deletions.pending(checkingWaves);
+        this.viewRevision = revision;
+        if (!this.quietEligible) {
+            this.quietReady = false;
+        }
+
+        if (!this.quietReady) {
+            return DrawObjectCheckBudget::slotMillis(fromCount);
+        }
+
+        if (idlePair) {
+            return drawAuditIdleWaveSlotMs;
+        }
+
+        return drawAuditQuietWaveSlotMs;
+    }
 
     /**
      * 前回の予約直後の組から順に進める。間隔が切り替わっても時刻から組番号を引き直さない。
