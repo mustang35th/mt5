@@ -204,6 +204,49 @@ public partial class Fixture:Api {
 '''
         return source
 
+    def test_horizontal_points_built_once_for_the_immediate_higher_frame(self):
+        source = self.wave_fixture().replace(
+            'public static int calls,points;',
+            'public static int calls,points,horizontal;'
+            ' public static void recordHorizontalCopies(int count){horizontal+=count;}')
+        builder = body('Elliot.mqh', 'setZigZagPointList').replace(
+            'delete zigZagPointClone;', 'zigZagPointClone.Dispose();')
+        source += r'''
+public partial class Fixture {
+ class Frame {
+  public CArrayObj waveList=Make(),zigZagPointList=new CArrayObj();
+  public bool horizontalPointsPending=true;
+  public void prepareHorizontalPoints(){''' + body('Elliot.mqh', 'prepareHorizontalPoints') + r'''}
+  public void setZigZagPointList(){''' + builder + r'''}
+ }
+ public static string Horizontal(){
+  var frames=Enumerable.Range(0,8).Select(i=>new Frame()).ToArray();
+  var higher=frames[1];
+  higher.prepareHorizontalPoints();
+  int allocations=Resource.created;
+  higher.prepareHorizontalPoints();
+  Check(Resource.created==allocations && DrawWorkload.horizontal==9,"one display copy across repeated draws");
+  Check(frames.Where(frame=>frame!=higher).All(frame=>frame.zigZagPointList.Total()==0),"unrequested frames");
+  int count=0;
+  foreach(Wave wave in higher.waveList.items){
+   for(int j=wave.zigZagPointList.Total()-1;j>0;j--){
+    var original=(ZigZagPoint)wave.zigZagPointList.At(j);
+    var point=(ZigZagPoint)higher.zigZagPointList.At(count++);
+    Check(original!=point && point.barTime==original.barTime && point.rate==original.rate
+       && point.isPeak==original.isPeak,"horizontal line coordinates and order");
+   }
+  }
+  foreach(var frame in frames){frame.zigZagPointList.Clear();frame.waveList.Clear();}
+  Check(Resource.created==Resource.deleted,"no retained display points");
+  return "PASS horizontal";
+ }
+}
+'''
+        self.assertIn('PASS horizontal', run_csharp(source, '[Fixture]::Horizontal()'))
+        draw = (ROOT / 'Include/Mstng/Draw/Chart/DrawHorizontalLine.mqh').read_text(encoding='utf-8-sig')
+        self.assertLess(draw.index('elliotHigher.prepareHorizontalPoints();'), draw.index('this.draw(elliotHigher,'))
+        self.assertIn('if (!this.horizontalPointsPending)', body('Elliot.mqh', 'analyzeWaves'))
+
     def test_values_parent_links_allocation_failures_and_single_owner(self):
         self.assertIn('PASS transfer', run_csharp(self.wave_fixture(), '[Fixture]::Run()'))
 

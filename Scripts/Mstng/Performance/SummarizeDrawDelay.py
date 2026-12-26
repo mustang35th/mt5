@@ -34,9 +34,7 @@ def summarize(lines, tolerance=50, start=None, end=None):
             work = re.search(r"\bWork\(([^)]*)\)", message)
             if work:
                 for key, value in re.findall(r"(\w+)=(\d+)", work[1]):
-                    if key in ("findMaxUs", "auditFindMaxUs", "alertRetryMaxUs",
-                               "markerViewFailMax", "markerProjectMaxMs", "markerResumeMaxUs", "markerApplyMaxUs",
-                               "auditWaitMaxMs", "auditResumeMaxMs"):
+                    if key.endswith(("MaxUs", "MaxMs")) or key == "markerViewFailMax":
                         counts["work_" + key] = max(counts["work_" + key], int(value))
                     else:
                         counts["work_" + key] += int(value)

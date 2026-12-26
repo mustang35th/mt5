@@ -285,7 +285,7 @@ public class Gap {
         methods = methods.replace("ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS", "int")
         methods = methods.replace("long fromChangedStartM5Time,", "ref long fromChangedStartM5Time,")
         methods = methods.replace("bool fromChanged,", "ref bool fromChanged,")
-        methods = methods.replace("queriedPoints, rangeChanged,", "queriedPoints, ref rangeChanged,")
+        methods = methods.replace("queriedPoints, rangeChanged,", "queriedPoints, ref rangeChanged, ref")
         methods = methods.replace("CurrencyStrengthPairRankPoint queriedPoints[];", "CurrencyStrengthPairRankPoint[] queriedPoints;")
         methods = methods.replace("maximumPointCount, queriedPoints)", "maximumPointCount, out queriedPoints)")
         methods = methods.replace("ArrayResize(this.points,", "ArrayResize(ref this.points,")
@@ -295,7 +295,7 @@ public class Gap {
   CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND=0;
  bool preferLive=true,ready,error,failQuery;
  string sourceMode="LIVE",statusText;
- long cacheStartM5Time,targetM5Time,queriedStart;
+ long cacheStartM5Time,targetM5Time,queriedStart,observationVersion;
  int queryCount;
  Gap queryService{get{return this;}}
  string AccountInfoString(int key){return "server";}
@@ -321,9 +321,11 @@ public class Gap {
  }
  void Read(long seconds,int expectedCount=1){
   tick+=15000;queryCount=0;
+  observationVersion=7;
   history=pairRankInfo=this;
   lm=new CurrencyStrengthRankGapDirectionInfo();ms=new CurrencyStrengthRankGapDirectionInfo();
   load(this,ref lm,ref ms);
+  if(queryCount>0 && observationVersion!=0)throw new Exception("ordinary query retained the observation version");
   if(queryCount!=expectedCount || (expectedCount>0 && queriedStart!=targetM5BarTime-seconds))
    throw new Exception("range "+queryCount+" "+(targetM5BarTime-queriedStart)+" expected "+seconds);
  }

@@ -212,7 +212,7 @@ private:
         bool changed = false;
         ulong nowTick = GetTickCount64();
         bool fullRefresh = this.needsFullRefresh(nowTick, fromForce);
-        if (!this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed, true)) {
+        if (!this.strengthProvider.refreshForObservation(startTime, targetTime, fullRefresh, changedStart, changed)) {
             this.handleRefreshFailure(fromStrength);
 
             return false;

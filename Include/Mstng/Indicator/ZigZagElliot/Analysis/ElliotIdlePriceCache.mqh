@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_IDLE_PRICE_CACHE_MQH
 #define MSTNG_ELLIOT_IDLE_PRICE_CACHE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherUtil.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -26,7 +27,7 @@ public:
     }
 
     /**
-     * 初回と期限切れ時は履歴を保存し、分析を実行させる。
+     * 初回・期限切れ・気配や履歴の変更時は照合元を更新し、必ず通常分析を実行させる。
      * @return 保存から60秒未満で、照合中も価格が変化しなかった場合だけtrue。
      */
     bool matchesOrCapture(ElliotAll *fromPrevious, Logger &fromLogger) {
@@ -34,28 +35,60 @@ public:
         string symbol = fromPrevious.marketContext.symbolName;
         MqlTick tick;
         if (now == 0 || !SymbolInfoTick(symbol, tick) || tick.time_msc <= 0) {
-            this.reset();
+            return this.reject(idleMissTick);
+        }
 
+        bool compare = false;
+        ENUM_DRAW_CHECK_DETAIL reason = idleMissChanged;
+        if (this.capturedAt == 0) {
+            reason = idleMissCapture;
+        } else if (now < this.capturedAt || now - this.capturedAt >= 60000) {
+            reason = idleMissExpired;
+        } else if (!this.sameTick(this.previousTick, tick)) {
+            reason = idleMissTick;
+        } else {
+            compare = true;
+        }
+
+        if (!this.prepareSeries(fromPrevious, compare, fromLogger)) {
             return false;
         }
 
-        bool compare = this.capturedAt > 0 && now >= this.capturedAt && now - this.capturedAt < 60000
-            && this.sameTick(this.previousTick, tick);
-        if (!this.checkSeries(fromPrevious, compare, fromLogger)) {
-            this.reset();
+        int offset = 0;
+        for (int i = this.frameCount - 1; i >= 0; i--) {
+            int length = this.lengths[i];
+            if (!SeriesInfoInteger(symbol, this.frames[i], SERIES_SYNCHRONIZED)
+                    || CopyRates(symbol, this.frames[i], 0, length, this.current) != length) {
+                return this.reject(idleMissHistory);
+            }
 
-            return false;
+            if (Bars(symbol, this.frames[i]) != this.totals[i]) {
+                return this.reject(idleMissChanged);
+            }
+
+            // 一致済みの上位足はそのまま残し、修正を検知した時間足以降を保存し直す。
+            if (compare && !this.matchesFrame(offset, length)) {
+                compare = false;
+            }
+
+            if (!compare && ArrayCopy(this.saved, this.current, offset, 0, length) != length) {
+                return this.reject(idleMissHistory);
+            }
+
+            offset += length;
+        }
+
+        if (fromPrevious.tradeTimeInfo.serverTime != TimeCurrent()) {
+            return this.reject(idleMissServer);
         }
 
         MqlTick verified;
-        if (fromPrevious.tradeTimeInfo.serverTime != TimeCurrent() || !SymbolInfoTick(symbol, verified)
-                || !this.sameTick(tick, verified)) {
-            this.reset();
-
-            return false;
+        if (!SymbolInfoTick(symbol, verified) || !this.sameTick(tick, verified)) {
+            return this.reject(idleMissTick);
         }
 
         if (!compare) {
+            DrawWorkload::recordCheck(reason);
             this.capturedAt = now;
             this.previousTick = tick;
 
@@ -91,12 +124,26 @@ private:
     MqlRates current[];
 
     /**
-     * 上位足から分析対象の範囲を照合する。大きな履歴ではメモリを増やさず通常分析に戻す。
+     * 照合や保存に失敗した最初の理由だけを記録し、未完成の履歴を破棄する。
      */
-    bool checkSeries(ElliotAll *fromPrevious, const bool fromCompare, Logger &fromLogger) {
+    bool reject(const ENUM_DRAW_CHECK_DETAIL fromReason) {
+        DrawWorkload::recordCheck(fromReason);
+        this.reset();
+
+        return false;
+    }
+
+    /**
+     * 全時間足の必要本数を先に確認し、上限超過時は価格配列の確保と取得を省く。
+     */
+    bool prepareSeries(ElliotAll *fromPrevious, const bool fromCompare, Logger &fromLogger) {
         int count = fromPrevious.elliotList.Total();
-        if (count <= 0 || count > ArraySize(this.frames) || (fromCompare && count != this.frameCount)) {
-            return false;
+        if (count <= 0 || count > ArraySize(this.frames)) {
+            return this.reject(idleMissHistory);
+        }
+
+        if (fromCompare && count != this.frameCount) {
+            return this.reject(idleMissChanged);
         }
 
         this.frameCount = count;
@@ -104,8 +151,8 @@ private:
         Elliot *higher = NULL;
         for (int i = count - 1; i >= 0; i--) {
             Elliot *frame = fromPrevious.elliotList.At(i);
-            if (frame == NULL) {
-                return false;
+            if (frame == NULL || frame.marketContext.symbolName != fromPrevious.marketContext.symbolName) {
+                return this.reject(idleMissHistory);
             }
 
             int required = ZigZagElliotAnalysisProfile::getZigZagHighestMaxBars();
@@ -113,12 +160,20 @@ private:
                 required = ElliotWithHigherUtil::getBars(fromLogger, higher, frame.marketContext);
             }
 
-            if (required <= 0 || !this.checkFrame(i, frame.marketContext, required, offset, fromCompare)) {
+            if (required <= 0) {
+                return this.reject(idleMissHistory);
+            }
+
+            if (!this.prepareFrame(i, frame.marketContext, required, offset, fromCompare)) {
                 return false;
             }
 
             offset += this.lengths[i];
             higher = frame;
+        }
+
+        if (!fromCompare && ArraySize(this.saved) < offset && ArrayResize(this.saved, offset, 512) != offset) {
+            return this.reject(idleMissHistory);
         }
 
         return true;
@@ -128,7 +183,7 @@ private:
      * ZigZagとGMMAの最大参照範囲を照合する。M5確定足のシフトも含める。
      * 取得不足や再同期、足数の変化は全て再分析する。
      */
-    bool checkFrame(const int fromIndex, const MarketContext &fromMarket, const int fromRequired,
+    bool prepareFrame(const int fromIndex, const MarketContext &fromMarket, const int fromRequired,
             const int fromOffset, const bool fromCompare) {
         string symbol = fromMarket.symbolName;
         ENUM_TIMEFRAMES frame = fromMarket.timeFrame;
@@ -136,30 +191,33 @@ private:
         int gmmaBars = GmmaUtil::getRequiredBars(ZigZagElliotAnalysisProfile::getGmmaTrendLookback(),
             ZigZagElliotAnalysisProfile::getGmmaCrossLookback(), MathMax(1, ZigZagElliotAnalysisProfile::getGmmaShift()));
         int length = MathMin(total, MathMax(gmmaBars, fromRequired));
-        if (length < 2 || length > 16384 - fromOffset
-                || !SeriesInfoInteger(symbol, frame, SERIES_SYNCHRONIZED)
-                || (fromCompare && (this.frames[fromIndex] != frame || this.totals[fromIndex] != total
-                    || this.lengths[fromIndex] != length))) {
-            return false;
+        if (length > 16384 - fromOffset) {
+            return this.reject(idleMissLimit);
         }
 
-        if (CopyRates(symbol, frame, 0, length, this.current) != length || Bars(symbol, frame) != total) {
-            return false;
+        if (length < 2) {
+            return this.reject(idleMissHistory);
+        }
+
+        if (fromCompare && (this.frames[fromIndex] != frame || this.totals[fromIndex] != total
+                || this.lengths[fromIndex] != length)) {
+            return this.reject(idleMissChanged);
         }
 
         if (!fromCompare) {
             this.frames[fromIndex] = frame;
             this.totals[fromIndex] = total;
             this.lengths[fromIndex] = length;
-            if (ArraySize(this.saved) < fromOffset + length
-                    && ArrayResize(this.saved, fromOffset + length, 512) != fromOffset + length) {
-                return false;
-            }
-
-            return ArrayCopy(this.saved, this.current, fromOffset, 0, length) == length;
         }
 
-        for (int i = 0; i < length; i++) {
+        return true;
+    }
+
+    /**
+     * 今回読み込んだ時間足と保存済みの同じ範囲を全項目で照合する。
+     */
+    bool matchesFrame(const int fromOffset, const int fromLength) const {
+        for (int i = 0; i < fromLength; i++) {
             if (!this.sameRate(this.saved[fromOffset + i], this.current[i])) {
                 return false;
             }

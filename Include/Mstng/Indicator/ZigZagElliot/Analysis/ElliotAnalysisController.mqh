@@ -240,6 +240,7 @@ private:
      */
     void configureAnalysis(ElliotAll &fromAnalysis) {
         fromAnalysis.isTimer = this.timerMode;
+        fromAnalysis.deferHorizontalPoints = this.timerMode;
         fromAnalysis.setAnalysisStartTimeFrame(
             this.analysisStartTimeFrame
         );

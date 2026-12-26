@@ -43,6 +43,9 @@ public:
         int index = DrawWorkloadGroup::findGroup(fromOwner, fromName);
         if (index >= 0) {
             recordOperation((ENUM_DRAW_WORKLOAD_GROUP)index, fromElapsed);
+            if (fromElapsed > totals.findPeakUs[index]) {
+                totals.findPeakUs[index] = fromElapsed;
+            }
         }
 
         if (DrawWorkloadGroup::isFindPurpose(fromPurpose)) {
@@ -89,6 +92,25 @@ public:
     static void recordStrengthPart(const ENUM_DRAW_WORKLOAD_GROUP fromGroup, const ulong fromStarted) {
         if (active) {
             recordOperation(fromGroup, GetMicrosecondCount() - fromStarted);
+        }
+    }
+
+    /**
+     * 名前索引の再構築回数と既存添字の転記数を処理単位で加算する。
+     */
+    static void recordIndexWork(const ulong fromRebuilds, const ulong fromMoves) {
+        if (active) {
+            totals.checkDetails[nameIndexRebuilds] += fromRebuilds;
+            totals.checkDetails[nameIndexMoves] += fromMoves;
+        }
+    }
+
+    /**
+     * 水平線用一覧に実際に登録できた複製点数を記録する。
+     */
+    static void recordHorizontalCopies(const int fromCount) {
+        if (active && fromCount > 0) {
+            totals.checkDetails[horizontalPointCopies] += (ulong)fromCount;
         }
     }
 

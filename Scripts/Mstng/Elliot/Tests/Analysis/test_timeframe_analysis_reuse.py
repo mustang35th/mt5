@@ -48,7 +48,7 @@ public class Elliot : Resource {
  public Result observationPrices=new Result();
  public Children waveList=new Children(),zigZagPointList=new Children();public Oscillator oscillator=new Oscillator();
  public long currentOhlcBarTime,previousOhlcBarTime;public Result currentOhlcInfo=new Result(),previousOhlcInfo=new Result(),fiboExpansionPriceInfo=new Result();
- public bool isBuy;public string buySellLabel="";public int generation;
+ public bool isBuy;public string buySellLabel="";public int generation;public bool horizontalPointsPending;
  public Elliot(MarketContext context){created++;setMarketContext(context);}
  void initializeMarketContext(MarketContext context){marketContext=context;oscillator.setMarketContext(context);}
  public bool analyze(Elliot higher,Resource pool){
@@ -66,6 +66,7 @@ public class Elliot : Resource {
 }
 '''
         methods = wrap(elliot, 'setMarketContext', 'void setMarketContext(MarketContext fromMarketContext)')
+        methods += wrap(elliot, 'deferHorizontalPointList', 'void deferHorizontalPointList()')
         methods += wrap(elliot, 'resetForAnalysis', 'void resetForAnalysis()')
         source = source.replace(' public bool analyze(Elliot higher,Resource pool){', methods + ' public bool analyze(Elliot higher,Resource pool){')
         source = source.replace('public bool analyze(Elliot higher,Resource pool){',
@@ -79,6 +80,7 @@ public class OwnedList {
  public void Clear(){foreach(var value in items)value.Dispose();items.Clear();}
 }
 public class Root : Resource {
+ public bool deferHorizontalPoints;
  public MarketContext marketContext=new MarketContext("USDJPY",1);public Logger logger=new Logger();
  public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Resource oscillatorHandlePool=new Resource();
  public Elliot getElliot(int frame,int offset){foreach(var value in elliotList.items)if(value.marketContext.timeFrame==frame+1)return value;return null;}
@@ -98,9 +100,12 @@ public class Fixture : Api {
   var original=root.elliotList.items.ToArray();var wave=original[0].waveList.items[0];var capacity=original[0].waveList.items;
   root.recycleElliots();Check(root.elliotList.Total()==0 && root.reusableElliotList.Total()==8,"active list emptied and ownership transferred");
   Check(wave.disposed && !original[0].disposed && original[0].oscillator.ema200.pool==null && !root.oscillatorHandlePool.disposed,"child disposed; outer shell and shared pool retained");
-  serial++;Analyze(root);Check(Elliot.created==8 && Object.ReferenceEquals(capacity,root.elliotList.At(0).waveList.items),"all frames and list storage reused");
+  root.deferHorizontalPoints=true;serial++;Analyze(root);Check(Elliot.created==8 && Object.ReferenceEquals(capacity,root.elliotList.At(0).waveList.items),"all frames and list storage reused");
   for(int i=0;i<8;i++)Check(Object.ReferenceEquals(original[i],root.elliotList.At(i)),"correct frame identity");
-  root.recycleElliots();serial++;Analyze(root,5);Check(root.elliotList.Total()==4 && root.reusableElliotList.Total()==4,"target range shrinks without publishing stale lower frames");
+  foreach(var frame in original)Check(frame.horizontalPointsPending,"all chart frames defer display points");
+  root.recycleElliots();root.deferHorizontalPoints=false;
+  foreach(var frame in original)Check(!frame.horizontalPointsPending,"reuse clears pending state");
+  serial++;Analyze(root,5);Check(root.elliotList.Total()==4 && root.reusableElliotList.Total()==4,"target range shrinks without publishing stale lower frames");
   root.recycleElliots();serial++;Analyze(root);Check(Elliot.created==8 && root.elliotList.Total()==8,"target range expands from pool");
   root.recycleElliots();failFrame=4;serial++;Analyze(root);Check(root.elliotList.Total()==4 && original[4].disposed,"failed frame disposed and lower frames not analyzed");
   root.recycleElliots();failFrame=0;serial++;Analyze(root);Check(Elliot.created==9 && root.elliotList.Total()==8,"failed frame replaced and remaining frames reused");

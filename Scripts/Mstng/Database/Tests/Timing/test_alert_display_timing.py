@@ -34,7 +34,7 @@ public class Groups {
         program += 'static void recordFind(int fromOwner,string fromName,ulong fromElapsed,int fromPurpose){'+record+'}'
         program += 'static string logName(int fromGroup){'+method(group,'logName')+'}'+r'''
  const int findMaxUs=0,auditFindMaxUs=1;
- class Totals {public ulong[] checkDetails=new ulong[2];}
+ class Totals {public ulong[] checkDetails=new ulong[2],findPeakUs=new ulong[''' + str(len(keys)) + r'''];}
  static Totals totals=new Totals();
  static bool active=true;
  static ulong[] times=new ulong[''' + str(len(keys)) + r'''];
@@ -49,6 +49,10 @@ public class Groups {
     || times[workloadAuditZigZag]!=10 || times[workloadAuditMarker]!=0 || times[workloadAuditOther]!=0
     || times[workloadZigZagFind]!=10 || times[workloadMarkerFind]!=20 || times[workloadWaveFind]!=4)
     throw new Exception("target and purpose are breakdowns of the same search");
+  recordFind(syncMarkers,"Saved-1",90,workloadAuditFind);
+  active=true;recordFind(syncMarkers,"Saved-1",3,workloadAuditFind);
+  if(totals.findPeakUs[workloadZigZagFind]!=10 || totals.findPeakUs[workloadMarkerFind]!=20
+    || totals.findPeakUs[workloadWaveFind]!=4)throw new Exception("peaks by object group");
   if(logName(findGroup(syncPanel,"ZzePanel-1-Row0Background"))!="panelRow"
    || logName(findGroup(syncPanel,"ZzePanel-1-Close"))!="panelButton"
    || logName(findGroup(syncStatistics,"ZzePanel-1-Close"))!="panelStats"

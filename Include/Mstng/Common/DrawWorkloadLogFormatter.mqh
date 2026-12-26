@@ -27,6 +27,9 @@ public:
             if (fromTotals.calls[i] > 0) {
                 string name = DrawWorkloadGroup::logName(i);
                 result += StringFormat(" %sCalls=%I64u %sUs=%I64u", name, fromTotals.calls[i], name, fromTotals.waitUs[i]);
+                if (fromTotals.findPeakUs[i] > 0) {
+                    result += StringFormat(" %sMaxUs=%I64u", name, fromTotals.findPeakUs[i]);
+                }
             }
         }
 

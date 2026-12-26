@@ -775,6 +775,43 @@ public:
     }
 
     /**
+     * 保存観測の順位照会前に同じ年の読取接続で更新番号を取得する。
+     * @param fromSameConnection 前回の接続を引き続き使う場合true。
+     * @return 年跨ぎや取得失敗で比較できない場合は0。
+     */
+    long getObservationDataVersion(const datetime fromStartM5Time, const datetime fromTargetM5Time,
+            bool &fromSameConnection) {
+        fromSameConnection = false;
+        int year = CurrencyStrengthDatabaseFileResolver::getYear(fromTargetM5Time);
+        if (year <= 0 || fromTargetM5Time < fromStartM5Time
+                || CurrencyStrengthDatabaseFileResolver::getYear(fromStartM5Time) != year) {
+            return 0;
+        }
+
+        fromSameConnection = this.database != NULL && this.database.isOpen() && this.activeYear == year;
+        if (!fromSameConnection) {
+            bool exists = false;
+            if (!this.openForYear(year, exists) || !exists) {
+                return 0;
+            }
+        }
+
+        int request = DatabasePrepare(this.database.getHandle(), "PRAGMA data_version");
+        if (request == INVALID_HANDLE) {
+            return 0;
+        }
+
+        long version = 0;
+        if (!DatabaseRead(request) || !DatabaseColumnLong(request, 0, version)) {
+            version = 0;
+        }
+
+        DatabaseFinalize(request);
+
+        return version;
+    }
+
+    /**
      * データベース関連リソースを解放する。
      */
     void close() {

@@ -7,9 +7,11 @@
 #ifndef MSTNG_DRAW_CHART_OBJECT_NAME_INDEX_MQH
 #define MSTNG_DRAW_CHART_OBJECT_NAME_INDEX_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
+
 /**
  * チャートオブジェクトの作成順を保ったまま名前順の索引を管理する。
- * 名前配列の削除・詰め直し後はclearで破棄し、次の検索時に再構築する。
+ * 名前配列の詰め直しでは名前順を保って添字を更新し、確保失敗時は次の検索で再構築する。
  */
 class DrawChartObjectNameIndex {
 public:
@@ -32,11 +34,17 @@ public:
         if (ArraySize(this.indexes) != count) {
             this.clear();
 
+            ulong moves = 0;
             for (int i = 0; i < count; i++) {
-                if (!this.insert(fromNames, i)) {
+                int shifted = this.insertIndex(fromNames, i, -1);
+                if (shifted < 0) {
                     break;
                 }
+
+                moves += (ulong)shifted;
             }
+
+            DrawWorkload::recordIndexWork(1, moves);
         }
 
         if (ArraySize(this.indexes) == count) {
@@ -63,31 +71,40 @@ public:
      * 作成順を変更せず、末尾へ追加した名前を検索索引へ登録する。
      */
     bool insert(const string &fromNames[], const int fromIndex, const int fromPosition = -1) {
-        int count = ArraySize(this.indexes);
-        if (count != fromIndex) {
+        int shifted = this.insertIndex(fromNames, fromIndex, fromPosition);
+        if (shifted > 0) {
+            DrawWorkload::recordIndexWork(0, (ulong)shifted);
+        }
+
+        return shifted >= 0;
+    }
+
+    /**
+     * 削除した要素を除き、残る添字を名前順に一度だけ転記する。
+     * @param fromNewIndexes 旧作成順の添字に対応する新しい添字。削除した要素は-1。
+     * @param fromCount 詰め直した後の名前数。
+     */
+    void compact(const int &fromNewIndexes[], const int fromCount) {
+        int originalCount = ArraySize(this.indexes);
+        if (fromCount == 0 || originalCount != ArraySize(fromNewIndexes)) {
             this.clear();
 
-            return false;
+            return;
         }
 
-        int position = fromPosition;
-        if (position < 0 || position > count) {
-            position = this.findNamePosition(fromNames, fromNames[fromIndex]);
+        int count = 0;
+        for (int i = 0; i < originalCount; i++) {
+            int newIndex = fromNewIndexes[this.indexes[i]];
+            if (newIndex >= 0) {
+                this.indexes[count] = newIndex;
+                count++;
+            }
         }
 
-        if (ArrayResize(this.indexes, count + 1, 128) != count + 1) {
+        DrawWorkload::recordIndexWork(0, (ulong)count);
+        if (count != fromCount || ArrayResize(this.indexes, count) != count) {
             this.clear();
-
-            return false;
         }
-
-        for (int i = count; i > position; i--) {
-            this.indexes[i] = this.indexes[i - 1];
-        }
-
-        this.indexes[position] = fromIndex;
-
-        return true;
     }
 
     /**
@@ -100,6 +117,38 @@ public:
 private:
     /** 名前順に並べた作成順配列の添字。 */
     int indexes[];
+
+    /**
+     * 指定した作成順の添字を名前順に挿入する。
+     * @return 後ろへ転記した既存の添字数。登録失敗時は-1。
+     */
+    int insertIndex(const string &fromNames[], const int fromIndex, const int fromPosition) {
+        int count = ArraySize(this.indexes);
+        if (count != fromIndex) {
+            this.clear();
+
+            return -1;
+        }
+
+        int position = fromPosition;
+        if (position < 0 || position > count) {
+            position = this.findNamePosition(fromNames, fromNames[fromIndex]);
+        }
+
+        if (ArrayResize(this.indexes, count + 1, 128) != count + 1) {
+            this.clear();
+
+            return -1;
+        }
+
+        for (int i = count; i > position; i--) {
+            this.indexes[i] = this.indexes[i - 1];
+        }
+
+        this.indexes[position] = fromIndex;
+
+        return count - position;
+    }
 
     /**
      * 名前順の索引内で一致位置、または挿入位置を返す。

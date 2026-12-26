@@ -20,6 +20,9 @@ struct DrawChartObjectProperties {
     /** 優先巡回で短い確認周期を使う場合true。 */
     bool priorityCheck;
 
+    /** 選択中のマーカー・状態表示の確認周期を維持する場合true。 */
+    bool keepPriorityInterval;
+
     /** 削除通知が有効な間に同じ優先度のマーカーの定期確認に連続して成功した回数。 */
     int historyChecks;
 
@@ -120,6 +123,7 @@ struct DrawChartObjectProperties {
         this.existenceReady = false;
         this.deletionPending = false;
         this.priorityCheck = false;
+        this.keepPriorityInterval = false;
         this.historyChecks = 0;
         this.auditTime = 0;
         this.lastExistenceCheckTick = 0;

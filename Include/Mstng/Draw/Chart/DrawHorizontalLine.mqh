@@ -56,6 +56,7 @@ public:
             Elliot *elliotHigher = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame, 1); // 上位足
             
             if (elliotHigher != NULL) {
+                elliotHigher.prepareHorizontalPoints();
                 this.draw(elliotHigher, 3, true);
             }
         }

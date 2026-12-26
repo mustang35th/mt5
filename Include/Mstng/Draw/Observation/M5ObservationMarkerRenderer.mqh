@@ -75,7 +75,7 @@ public:
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
                 fromPositions.getX(i), fromPositions.getY(i), fromPeriod, selected, fromHits, fromTiming);
             bool priority = i >= count - drawAuditRecentCount || selected;
-            this.markerObjects.setAuditPriority(priority, (long)fromRecords[markerIndex].barTime);
+            this.markerObjects.setAuditPriority(priority, (long)fromRecords[markerIndex].barTime, selected);
             if (fromTiming != NULL) {
                 fromTiming.countMarker(visible);
             }
@@ -89,7 +89,7 @@ public:
         int statusY = MathMax(20, fromHeight - 142);
         this.drawLabel("Status", ElliotTableFormatter::shorten(fromStatus, MathMax(8, (fromWidth - 24) / 11)),
             12, statusY, 8, clrSilver, ElliotTableFormatter::shorten(fromStatus, 159), 8);
-        this.markerObjects.setAuditPriority(true);
+        this.markerObjects.setAuditPriority(true, 0, true);
     }
 
     /**

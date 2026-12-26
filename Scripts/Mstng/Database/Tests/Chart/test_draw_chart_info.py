@@ -224,6 +224,24 @@ class ChartInfoTests(unittest.TestCase):
   Check(labels.Count==20 && measurements>count && labels[prefix+"execTime"]=="[21ms]<20s>","fresh state");
 """, ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime", "DrawTodayRate", "DrawSymbolName", "DrawChartInfo"]))
 
+    def test_clock_checks_precede_writes_and_only_changed_values_are_applied(self):
+        self.assertIn("PASS", exercise(r"""
+  var clock=new DrawTradeTime();var time=new TradeTimeInfo();
+  clock.reset();
+  Action collect=()=>{view.beginLabelChecks(true);clock.draw(view,time,35,20);};
+  collect();
+  Check(finds==6 && writes==0 && labels.Count==0,"clock checks before creation");
+  view.endLabelChecks();
+  string name=prefix+"SysdateJST";
+  Check(labels.Count==6 && labels[name]==time.jstTime+" JST","clock flush");
+  time.jstTime="changed";writes=0;
+  collect();Check(writes==0 && labels[name]!="changed JST","defer text");
+  view.endLabelChecks();Check(writes==1 && labels[name]=="changed JST","only changed value");
+  labels.Remove(name);view.noticeDeletion(name);finds=writes=0;
+  collect();Check(finds==1 && writes==0,"immediate recovery check");
+  view.endLabelChecks();Check(labels[name]=="changed JST","recreated clock");
+""", ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime"]))
+
     def test_analysis_clock_and_timer_only_update(self):
         self.assertIn("PASS", exercise(r"""
   var clock=new DrawTradeTime();var time=new TradeTimeInfo();

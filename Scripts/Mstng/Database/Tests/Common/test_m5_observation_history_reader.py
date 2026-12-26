@@ -509,6 +509,7 @@ def registry_fixture(base="MqlApi"):
     body = source[opening:block_end(code_only(source), opening - 1)]
     index = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectNameIndex.mqh").read_text(encoding="utf-8-sig")
     index = index[index.index("class DrawChartObjectNameIndex"):index.rindex("};") + 1]
+    index = index.replace("DrawWorkload::recordIndexWork", "recordIndexWork")
     index = index.replace("const string &fromNames[]", "string[] fromNames")
     index = index.replace("int &fromPosition", "ref int fromPosition").replace("fromName, position);", "fromName, ref position);")
     body = body.replace("int &fromPosition", "ref int fromPosition").replace("fromName, fromPosition);", "fromName, ref fromPosition);")
@@ -517,6 +518,8 @@ def registry_fixture(base="MqlApi"):
     panel = panel[panel.index("class DrawPanelAuditState"):panel.rindex("};") + 1]
     body = panel + "\n" + body.replace("DrawPanelAuditState panelAudit;", "DrawPanelAuditState panelAudit=new DrawPanelAuditState();")
     body = index + "\n" + body.replace("DrawChartObjectNameIndex nameIndex;", "DrawChartObjectNameIndex nameIndex=new DrawChartObjectNameIndex();")
+    body = body.replace("const int &fromNewIndexes[]", "int[] fromNewIndexes")
+    body = body.replace("ArrayResize(newIndexes,", "ArrayResize(ref newIndexes,")
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = re.sub(r"\bconst\s+", "", body)
     body = re.sub(r"\b(?:ENUM_OBJECT|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\b", "int", body)
@@ -542,7 +545,7 @@ def registry_fixture(base="MqlApi"):
     body = body.replace("ENUM_DRAW_CHECK_DETAIL", "int")
     workload = (ROOT / "Include/Mstng/Common/DrawWorkload.mqh").read_text(encoding="utf-8-sig")
     counters = (ROOT / "Include/Mstng/Common/DrawWorkloadCounters.mqh").read_text(encoding="utf-8-sig")
-    details = re.findall(r"^    (audit\w+),", counters, re.M)
+    details = re.findall(r"^    ((?:audit|nameIndex)\w+),", counters, re.M)
     body += "".join(f"public const int {name}={i};" for i, name in enumerate(details))
     body += """
     public class AuditTotals {
@@ -551,6 +554,9 @@ def registry_fixture(base="MqlApi"):
     }
     public static bool active=true;
     public static AuditTotals totals=new AuditTotals();
+    static void recordIndexWork(ulong fromRebuilds,ulong fromMoves){
+    """ + method(workload, "recordIndexWork") + """
+    }
     static void recordAuditDeferred(int fromPart,bool fromFirst,ulong fromWaitMs){
     """ + method(workload, "recordAuditDeferred") + """
     }

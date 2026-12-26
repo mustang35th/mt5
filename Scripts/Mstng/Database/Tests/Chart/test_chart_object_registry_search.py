@@ -161,8 +161,8 @@ public class Fixture : MqlApi {
  }
  public static string Run(){
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
-  Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(300000);
-  ObjectDelete(0,"Stable");ExpectInterval(300000,true);
+  Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(600000);
+  ObjectDelete(0,"Stable");ExpectInterval(600000,true);
   Paint();ExpectInterval(90000);ExpectInterval(180000);
 
   DrawChartObjectRegistry.registryTick+=3000;registry.refreshPrioritizedObjects(0);
@@ -179,7 +179,15 @@ public class Fixture : MqlApi {
   DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
   Check(DrawChartObjectRegistry.markerRecentChecks==2,"stable priority skips third check at 30 seconds");
   DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
-  Check(DrawChartObjectRegistry.markerRecentChecks==3,"stable priority checks by 60 seconds");
+  Check(DrawChartObjectRegistry.markerRecentChecks==2,"stable recent marker skips 60 seconds");
+  DrawChartObjectRegistry.registryTick+=60000;registry.refreshPrioritizedObjects(0);
+  Check(DrawChartObjectRegistry.markerRecentChecks==3,"stable recent marker checks by 120 seconds");
+  registry.begin(0,false,true);registry.ensure("Stable",OBJ_LABEL);
+  registry.setAuditPriority(true,3600,true);registry.finish();
+  for(int step=0;step<4;step++){
+   DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
+   Check(DrawChartObjectRegistry.markerRecentChecks==new[]{4,5,5,6}[step],"selected interval "+step);
+  }
   Paint();ExpectInterval(90000);ExpectInterval(180000);
 
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
@@ -251,9 +259,9 @@ public class Fixture : MqlApi {
     DrawChartObjectRegistry.registryTick+=10000;
     registry.refreshPrioritizedObjects(0);
    }
-   // With notifications each recent marker is checked at 30, 60, 120 and 180 seconds.
-   Check(Finds.Count==(subscribed?10:42),"fallback sweep count "+Finds.Count);
-   Check(DrawChartObjectRegistry.markerRecentChecks==(subscribed?8:36)
+   // With notifications each recent marker is checked at 30, 60 and 180 seconds.
+   Check(Finds.Count==(subscribed?8:42),"fallback sweep count "+Finds.Count);
+   Check(DrawChartObjectRegistry.markerRecentChecks==(subscribed?6:36)
        && DrawChartObjectRegistry.markerHistoryChecks==(subscribed?2:6),"recent/history checks");
    Finds.Clear();ObjectDelete(0,"Event2");DrawChartObjectRegistry.registryTick+=90000;
    Check(registry.refreshPrioritizedObjects(0),"missed deletion event recovered");Finds.Clear();
@@ -317,6 +325,31 @@ public class Fixture : MqlApi {
    DrawChartObjectRegistry.registryTick=1;
    registry.refreshPrioritizedObjects(id);Check(Finds.Count==1,"rewind resumes");Finds.Clear();
   }
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+    def test_name_index_work_counts_existing_entries_moved(self):
+        registry = registry_fixture().replace('class DrawChartObjectNameIndex {', 'public class DrawChartObjectNameIndex {')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + API + registry + r'''
+public class Fixture : MqlApi {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var index=new DrawChartObjectRegistry.DrawChartObjectNameIndex();
+  string[] names={"C","B","A","D"};
+  var counts=DrawChartObjectRegistry.totals.checkDetails;
+  int rebuilds=DrawChartObjectRegistry.nameIndexRebuilds,moves=DrawChartObjectRegistry.nameIndexMoves;
+  for(int i=0;i<names.Length;i++)Check(index.insert(names,i),"insert");
+  Check(counts[rebuilds]==0 && counts[moves]==3,"only shifted entries count");
+  index.clear();
+  Check(index.find(names,"A")==2 && index.find(names,"B")==1,"rebuild then reuse");
+  Check(counts[rebuilds]==1 && counts[moves]==6,"one rebuild and three further shifts");
+  DrawChartObjectRegistry.active=false;
+  index.clear();
+  Check(index.find(names,"D")==3 && counts[rebuilds]==1 && counts[moves]==6,"diagnostics disabled");
   return "OK";
  }
 }
@@ -461,15 +494,24 @@ public class Fixture : MqlApi {
   registry.finish();registry.begin(0);
   var retained=new List<string>();
   for(int i=0;i<names.Length;i+=3){registry.ensure(names[i],OBJ_LABEL);retained.Add(names[i]);}
-  FailDeleteName=names[1];Check(!registry.finish(),"delete failure reported");
-  retained.Insert(1,names[1]);FailDeleteName="";
+  var counts=DrawChartObjectRegistry.totals.checkDetails;
+  int rebuilds=DrawChartObjectRegistry.nameIndexRebuilds,moves=DrawChartObjectRegistry.nameIndexMoves;
+  counts[moves]=0;Comparisons=0;
+  FailDeleteName=names[5];Check(!registry.finish(),"delete failure reported");
+  retained.Insert(2,names[5]);FailDeleteName="";
+  Check(Comparisons==0 && counts[moves]==(ulong)retained.Count,"one pass over retained indices without sorting");
+  Check(registry.findName(names[5])==2 && Comparisons<=9,"failed deletion still has a bounded lookup");
+  Check(registry.findName(names[1])==-1 && counts[rebuilds]==0,"removed name absent without rebuilding");
   registry.begin(0);ResetCounts();
   for(int i=0;i<retained.Count;i++){
-   Check(registry.ensure(retained[i],OBJ_LABEL) && registry.findName(retained[i])==i,"rebuild after compaction");
+   Check(registry.ensure(retained[i],OBJ_LABEL) && registry.findName(retained[i])==i,"remapped creation position");
    Check(registry.setString(retained[i],OBJPROP_TEXT,"value"+Array.IndexOf(names,retained[i])),"compacted property");
   }
   Check(CreateCalls==0 && SetStringCalls==0,"compaction keeps properties with names");
-  registry.finish();registry.begin(0);registry.ensure(names[0],OBJ_LABEL);registry.finish();
+  FailArrayType=typeof(int);
+  Check(registry.finish() && FailArrayType==typeof(int),"no map allocation without deletions");
+  registry.begin(0);registry.ensure(names[0],OBJ_LABEL);
+  Check(registry.finish() && FailArrayType==null && registry.Aligned(1),"map allocation failure keeps primary arrays");
   FailArrayType=typeof(int);
   Check(registry.ensure(names[0],OBJ_LABEL) && FailArrayType==typeof(int),"sequential lookup skips rebuild");
   Check(registry.findName(names[0])==0 && FailArrayType==null,"index rebuild failure uses linear lookup");

@@ -42,14 +42,28 @@ public:
      */
     bool tryReuse(const ElliotAnalysisUpdate &fromUpdate, const bool fromProcessed, ElliotAll *fromPrevious,
             Logger &fromLogger) {
-        if (!fromProcessed || !fromUpdate.timerMode || fromUpdate.source != analysisTimer
-                || fromPrevious == NULL || !fromPrevious.isAnalysisSucceeded || fromPrevious.elliotCurrent == NULL
-                || fromPrevious.elliotCurrent.currentOhlcBarTime != fromUpdate.startBarTime
-                || fromPrevious.tradeTimeInfo.serverTime != TimeCurrent()
-                || !ElliotIdleStrengthMatcher::matches(fromPrevious.currencyStrengthExecutionInfo, fromUpdate.executionInfo)) {
-            this.reset();
+        if (!fromUpdate.timerMode || fromUpdate.source != analysisTimer) {
+            return this.reject(idleMissMode);
+        }
 
-            return false;
+        if (!fromProcessed) {
+            return this.reject(idleMissBar);
+        }
+
+        if (fromPrevious == NULL || !fromPrevious.isAnalysisSucceeded || fromPrevious.elliotCurrent == NULL) {
+            return this.reject(idleMissPrevious);
+        }
+
+        if (fromPrevious.elliotCurrent.currentOhlcBarTime != fromUpdate.startBarTime) {
+            return this.reject(idleMissBar);
+        }
+
+        if (fromPrevious.tradeTimeInfo.serverTime != TimeCurrent()) {
+            return this.reject(idleMissServer);
+        }
+
+        if (!ElliotIdleStrengthMatcher::matches(fromPrevious.currencyStrengthExecutionInfo, fromUpdate.executionInfo)) {
+            return this.reject(idleMissStrength);
         }
 
         ulong started = GetMicrosecondCount();
@@ -66,6 +80,16 @@ public:
 private:
     /** 前回の通常分析に対応する価格と履歴。 */
     ElliotIdlePriceCache priceCache;
+
+    /**
+     * 価格照合に進めなかった最初の理由だけを記録し、前回の履歴を失効させる。
+     */
+    bool reject(const ENUM_DRAW_CHECK_DETAIL fromReason) {
+        DrawWorkload::recordCheck(fromReason);
+        this.reset();
+
+        return false;
+    }
 
     /**
      * 日足と円換算用の他銘柄は独立して更新されるため、通常分析と同じ初期状態から読み直す。

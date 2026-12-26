@@ -212,7 +212,7 @@ public:
      * 未購読時は直近10秒、過去45〜60秒の確認を維持する。
      */
     bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority,
-            const int fromHistoryChecks = 0) {
+            const int fromHistoryChecks = 0, const bool fromKeepInterval = false) {
         if (!this.prioritized) {
             return !this.isFresh(fromIndex, fromNow, fromLast);
         }
@@ -224,6 +224,9 @@ public:
                 interval = drawAuditNotifiedRecentMs;
                 if (fromHistoryChecks >= drawAuditLongHistoryChecks) {
                     interval = drawAuditStableRecentMs;
+                    if (fromKeepInterval) {
+                        interval = drawAuditSelectedMs;
+                    }
                 }
             } else if (fromHistoryChecks >= drawAuditLongHistoryChecks) {
                 interval = drawAuditLongHistoryMs;

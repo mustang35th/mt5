@@ -67,8 +67,11 @@ const ulong drawAuditRecentMs = 10000;
 /** 削除通知が有効な場合の直近マーカー・状態表示の補完確認間隔（ミリ秒）。 */
 const ulong drawAuditNotifiedRecentMs = 30000;
 
+/** 選択中のマーカーと状態表示を連続して確認できた後の補完間隔（ミリ秒）。 */
+const ulong drawAuditSelectedMs = 60000;
+
 /** 削除通知が有効で直近マーカーを連続して確認できた後の補完間隔（ミリ秒）。 */
-const ulong drawAuditStableRecentMs = 60000;
+const ulong drawAuditStableRecentMs = 120000;
 
 /** 削除通知が有効な場合の過去マーカーの補完確認間隔（ミリ秒）。 */
 const ulong drawAuditNotifiedHistoryMs = 90000;
@@ -80,7 +83,7 @@ const ulong drawAuditStableHistoryMs = 180000;
 const int drawAuditLongHistoryChecks = 2;
 
 /** 欠落のない過去マーカーの最長の補完確認間隔（ミリ秒）。 */
-const ulong drawAuditLongHistoryMs = 300000;
+const ulong drawAuditLongHistoryMs = 600000;
 
 /** 過去マーカーの確認間隔（ミリ秒）。 */
 const ulong drawAuditHistoryMs = 60000;

@@ -9,10 +9,12 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_DELTA_HISTORY_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_DELTA_HISTORY_PROVIDER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 順位差表示に使うM5順位履歴を読み取り専用で保持する。
@@ -53,6 +55,7 @@ public:
         this.startIndex = 0;
         this.cacheStartM5Time = 0;
         this.targetM5Time = 0;
+        this.observationVersion = 0;
         this.ready = false;
         this.error = false;
         this.statusText = "未取得";
@@ -66,6 +69,37 @@ public:
     }
 
     /**
+     * 保存観測だけは同じ接続・検索範囲・更新番号なら順位の再照会を省く。
+     * 取得中の更新を次回検出するため、正常取得時に照会前の番号を記録する。
+     */
+    bool refreshForObservation(const datetime fromCacheStartM5Time, const datetime fromTargetM5Time,
+            const bool fromForce, datetime &fromChangedStartM5Time, bool &fromChanged) {
+        bool sameConnection = false;
+        long version = 0;
+        if (this.queryService != NULL && !Util::isStrategyTester()) {
+            version = this.queryService.getObservationDataVersion(fromCacheStartM5Time, fromTargetM5Time, sameConnection);
+        }
+
+        if (!fromForce && this.ready && !this.error && sameConnection && version > 0
+                && version == this.observationVersion && fromCacheStartM5Time == this.cacheStartM5Time
+                && fromTargetM5Time == this.targetM5Time) {
+            fromChangedStartM5Time = fromTargetM5Time;
+            fromChanged = false;
+            DrawWorkload::recordCheck(strengthQuerySkip);
+
+            return true;
+        }
+
+        if (!this.refresh(fromCacheStartM5Time, fromTargetM5Time, fromForce, fromChangedStartM5Time, fromChanged, true)) {
+            return false;
+        }
+
+        this.observationVersion = version;
+
+        return true;
+    }
+
+    /**
      * 初回・強制・期間拡張・時刻巻戻りでは全範囲、それ以外は末尾から取得する。
      * 呼出間隔は利用側で管理する。既定では管理情報だけの更新を表示変更として通知しない。
      *
@@ -74,7 +108,7 @@ public:
      * @param fromForce 全範囲を再取得する場合true。
      * @param fromChangedStartM5Time 表示変更がある範囲の開始時刻。
      * @param fromChanged 時刻・順位・取得元が変わった場合、または初回取得時はtrue。
-     * @param fromIncludeMetadataChanges Run番号・更新日時だけの変更も通知する場合true。
+     * @param fromIncludeMetadataChanges Run番号・更新日時も含めて実際の変更開始時刻を通知する場合true。
      * @param fromRecheckM5Time 末尾より前の欠損を再確認する開始M5時刻。0なら通常の末尾更新。
      * @return 取得とキャッシュ更新が成功した場合true。正常な0件も含む。
      */
@@ -83,6 +117,7 @@ public:
             const bool fromIncludeMetadataChanges = false, const datetime fromRecheckM5Time = 0) {
         fromChangedStartM5Time = fromTargetM5Time;
         fromChanged = false;
+        this.observationVersion = 0;
         this.error = false;
         if (this.queryService == NULL || this.baseCurrency == "" || this.quoteCurrency == ""
                 || fromCacheStartM5Time <= 0 || fromTargetM5Time < fromCacheStartM5Time
@@ -134,7 +169,8 @@ public:
         }
 
         bool rangeChanged = false;
-        if (!this.replaceRange(queryStartM5Time, queriedPoints, rangeChanged, fromIncludeMetadataChanges)) {
+        if (!this.replaceRange(queryStartM5Time, queriedPoints, rangeChanged, fromChangedStartM5Time,
+                fromIncludeMetadataChanges)) {
             return this.fail("履歴のメモリ確保失敗");
         }
 
@@ -142,7 +178,7 @@ public:
         // 表示期間から外れたバッファの消去は利用側で行い、前詰めだけでは再計算しない。
         this.prune(fromCacheStartM5Time);
         fromChanged = rangeChanged || initialLoad;
-        if (rangeChanged) {
+        if (rangeChanged && !fromIncludeMetadataChanges) {
             fromChangedStartM5Time = queryStartM5Time;
         }
 
@@ -237,6 +273,9 @@ private:
     /** 最後に正常取得した検索上限時刻。 */
     datetime targetM5Time;
 
+    /** 保存観測で正常取得した検索範囲の照会前のDB更新番号。比較できない場合は0。 */
+    long observationVersion;
+
     /** 正常な取得済みの場合true。0件も含む。 */
     bool ready;
 
@@ -300,33 +339,47 @@ private:
     /**
      * 末尾範囲の変更点だけをコピーし、管理情報と表示の変更を区別する。
      * 容量は288件単位の余裕を確保し、確保失敗時は元の配列を維持する。
+     * @param fromChangedStartM5Time 変更時は挿入・削除を含めた最初の変更時刻。
      */
     bool replaceRange(const datetime fromTime, CurrencyStrengthPairRankPoint &fromPoints[],
-            bool &fromChanged, const bool fromIncludeMetadataChanges = false) {
+            bool &fromChanged, datetime &fromChangedStartM5Time, const bool fromIncludeMetadataChanges = false) {
         int cachedSize = ArraySize(this.points);
         int replaceIndex = this.lowerBound(fromTime);
         int queryCount = ArraySize(fromPoints);
         int nextSize = replaceIndex + queryCount;
-        fromChanged = nextSize != cachedSize;
+
+        // 縮小後には参照できない旧末尾の削除開始時刻を退避する。
+        datetime removedTime = 0;
+        if (nextSize < cachedSize) {
+            removedTime = this.points[nextSize].m5BarTime;
+        }
+
         if (nextSize != cachedSize && ArrayResize(this.points, nextSize, 288) != nextSize) {
             return false;
         }
 
+        fromChanged = false;
         for (int i = 0; i < queryCount; i++) {
             int pointIndex = replaceIndex + i;
-            if (pointIndex < cachedSize) {
-                if (this.samePoint(this.points[pointIndex], fromPoints[i])) {
-                    continue;
-                }
+            if (pointIndex < cachedSize && this.samePoint(this.points[pointIndex], fromPoints[i])) {
+                continue;
+            }
 
-                if (fromIncludeMetadataChanges || !this.sameDisplay(this.points[pointIndex], fromPoints[i])) {
-                    fromChanged = true;
-                }
-            } else {
+            if (!fromChanged && (pointIndex >= cachedSize || fromIncludeMetadataChanges
+                    || !this.sameDisplay(this.points[pointIndex], fromPoints[i]))) {
                 fromChanged = true;
+                fromChangedStartM5Time = fromPoints[i].m5BarTime;
+                if (pointIndex < cachedSize && this.points[pointIndex].m5BarTime < fromChangedStartM5Time) {
+                    fromChangedStartM5Time = this.points[pointIndex].m5BarTime;
+                }
             }
 
             this.points[pointIndex] = fromPoints[i];
+        }
+
+        if (!fromChanged && removedTime > 0) {
+            fromChanged = true;
+            fromChangedStartM5Time = removedTime;
         }
 
         return true;

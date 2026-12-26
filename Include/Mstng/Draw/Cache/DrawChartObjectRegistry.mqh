@@ -73,14 +73,16 @@ public:
     /**
      * 最後に確保した要素の確認優先度を記録する。表示順が変わるたびに設定し直す。
      */
-    void setAuditPriority(const bool fromPriority, const long fromTime = 0) {
+    void setAuditPriority(const bool fromPriority, const long fromTime = 0, const bool fromKeepInterval = false) {
         if (this.cacheProperties && this.currentIndex >= 0) {
-            if (this.properties[this.currentIndex].priorityCheck != fromPriority) {
+            if (this.properties[this.currentIndex].priorityCheck != fromPriority
+                    || this.properties[this.currentIndex].keepPriorityInterval != fromKeepInterval) {
                 this.properties[this.currentIndex].historyChecks = 0;
                 this.audit.invalidateDeadline();
             }
 
             this.properties[this.currentIndex].priorityCheck = fromPriority;
+            this.properties[this.currentIndex].keepPriorityInterval = fromKeepInterval;
             this.properties[this.currentIndex].auditTime = fromTime;
         }
     }
@@ -271,7 +273,10 @@ public:
         bool success = true;
         int count = 0;
         int nextAuditIndex = this.audit.position();
-        for (int i = 0; i < ArraySize(this.names); i++) {
+        int originalCount = ArraySize(this.names);
+        int newIndexes[];
+        bool mapping = false;
+        for (int i = 0; i < originalCount; i++) {
             bool keep = this.used[i];
             if (!keep && !this.deleteIfPresent(i)) {
                 success = false;
@@ -281,16 +286,35 @@ public:
             if (keep) {
                 if (count != i) {
                     this.moveObjectSlot(i, count);
+                    if (mapping) {
+                        newIndexes[i] = count;
+                    }
                 }
 
                 count++;
-            } else if (i < this.audit.position()) {
-                nextAuditIndex--;
+            } else {
+                // 最初に削除できた時だけ変換表を確保し、それ以前の添字はそのまま残す。
+                if (count == i) {
+                    mapping = ArrayResize(newIndexes, originalCount) == originalCount;
+                    if (mapping) {
+                        for (int j = 0; j < i; j++) {
+                            newIndexes[j] = j;
+                        }
+                    }
+                }
+
+                if (mapping) {
+                    newIndexes[i] = -1;
+                }
+
+                if (i < this.audit.position()) {
+                    nextAuditIndex--;
+                }
             }
         }
 
-        this.panelAudit.finish(count != ArraySize(this.names));
-        this.finishCompaction(count, nextAuditIndex);
+        this.panelAudit.finish(count != originalCount);
+        this.finishCompaction(count, nextAuditIndex, newIndexes);
         this.currentIndex = -1;
         this.nextDrawIndex = 0;
 
@@ -503,15 +527,15 @@ private:
     }
 
     /**
-     * 詰め直した件数に合わせて巡回位置と管理配列を更新し、古い名前索引を破棄する。
+     * 詰め直した件数に合わせて巡回位置と管理配列を更新し、名前順を保って添字を置換する。
      */
-    void finishCompaction(const int fromCount, const int fromNextAuditIndex) {
+    void finishCompaction(const int fromCount, const int fromNextAuditIndex, const int &fromNewIndexes[]) {
         if (fromCount == ArraySize(this.names)) {
             return;
         }
 
         this.audit.resumeAt(fromNextAuditIndex);
-        this.nameIndex.clear();
+        this.nameIndex.compact(fromNewIndexes, fromCount);
         ArrayResize(this.names, fromCount);
         ArrayResize(this.used, fromCount);
         if (this.cacheProperties) {
@@ -753,7 +777,7 @@ private:
 
             if (!this.properties[index].existenceReady || !this.audit.isDue(index, now,
                     this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck,
-                    this.properties[index].historyChecks)) {
+                    this.properties[index].historyChecks, this.properties[index].keepPriorityInterval)) {
                 continue;
             }
 

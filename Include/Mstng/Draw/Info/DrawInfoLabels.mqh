@@ -205,7 +205,6 @@ public:
      * 銘柄・高安・値幅と時計の確認を別々に進める。補助表示を保留した回も順番を飛ばさない。
      */
     void beginLabelChecks(const bool fromClock) {
-        this.collectRateWrites = !fromClock && this.distributeChecks;
         this.shareCheckTick = this.distributeChecks;
         if (this.shareCheckTick) {
             this.groupTick = GetTickCount64();
@@ -219,10 +218,9 @@ public:
     }
 
     /**
-     * 当日情報の照合完了後に作成・属性設定を元の順で反映し、時刻の共有を終了する。
+     * 当日情報または時計の照合完了後に作成・差分設定を指定順に反映する。
      */
     void endLabelChecks() {
-        this.collectRateWrites = false;
         for (int i = 0; i < this.pendingCount; i++) {
             this.writeLabel(this.pending[i]);
         }
@@ -286,9 +284,17 @@ public:
 
         bool create = checkExistence && DrawAuditBudget::find(0, objectName, periodic) < 0;
         bool initialize = create || !this.labels[fromIndex].ready;
-        bool defer = this.collectRateWrites && (initialize || this.pendingCount > 0)
-            && this.pendingCount < infoLabelCount;
-        if (!initialize && !defer) {
+        if (this.shareCheckTick && this.pendingCount < infoLabelCount) {
+            if (initialize || this.labels[fromIndex].text != fromText || this.labels[fromIndex].tooltip != fromTooltip) {
+                this.pending[this.pendingCount].capture(fromIndex, objectName, create, fromColor, fromFontSize,
+                    fromText, fromX, fromY, fromTooltip, fromAnchor);
+                this.pendingCount++;
+            }
+
+            return;
+        }
+
+        if (!initialize) {
             this.writeLabelText(fromIndex, objectName, fromText, fromTooltip, false);
 
             return;
@@ -297,12 +303,6 @@ public:
         DrawInfoLabelWrite request;
         request.capture(fromIndex, objectName, create, fromColor, fromFontSize, fromText,
             fromX, fromY, fromTooltip, fromAnchor);
-        if (defer) {
-            this.pending[this.pendingCount++] = request;
-
-            return;
-        }
-
         this.writeLabel(request);
     }
 
@@ -362,10 +362,7 @@ private:
     /** 右上情報ラベルごとの反映状態と存在確認履歴。 */
     DrawInfoLabelState labels[infoLabelCount];
 
-    /** 通常チャートの当日情報を一括確認中の場合true。 */
-    bool collectRateWrites;
-
-    /** 初回・復旧対象があった時点からの反映待ちラベル。各ラベルは1回だけ指定される。 */
+    /** 当日情報または時計の新規・復旧・変更ラベル。各ラベルは1回だけ指定される。 */
     DrawInfoLabelWrite pending[infoLabelCount];
 
     /** 反映待ちの件数。 */
@@ -386,7 +383,7 @@ private:
     /** 銘柄と時間足、高安、値幅を順に巡回する。 */
     int rateGroup;
 
-    /** 銘柄・レートまたは時計の一括更新中に時刻を共有するか。 */
+    /** 通常チャートで一括確認中のみ時刻を共有し、書き込みを照合後まで保留する。 */
     bool shareCheckTick;
 
     /** 一括更新の開始時刻（ミリ秒）。 */
@@ -449,7 +446,6 @@ private:
      * 各ラベルの反映履歴と確認時刻を初期化する。
      */
     void reset() {
-        this.collectRateWrites = false;
         this.pendingCount = 0;
         this.shareCheckTick = false;
         this.groupTick = 0;

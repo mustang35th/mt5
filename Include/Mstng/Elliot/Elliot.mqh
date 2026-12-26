@@ -8,6 +8,7 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHighest.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherAll.mqh>
@@ -48,7 +49,7 @@ public:
     /** 分析済みWave一覧。インデックス0が最新。 */
     CArrayObj waveList;
     
-    /** waveListから再構築したZigZagポイント一覧。 */
+    /** 水平線の表示用点列。通常チャートではprepareHorizontalPointsの呼出し後に参照する。 */
     CArrayObj zigZagPointList;
     
     /** ストキャスティクス、GMMA、EMA200、ATRの分析結果。 */
@@ -108,6 +109,7 @@ public:
     void setMarketContext(MarketContext &fromMarketContext) {
         this.waveList.Clear();
         this.zigZagPointList.Clear();
+        this.horizontalPointsPending = false;
         this.observationPrices.clear();
         this.currentOhlcBarTime = 0;
         this.previousOhlcBarTime = 0;
@@ -483,6 +485,23 @@ public:
     }
     
     /**
+     * 通常チャートの分析前に、描画で使うまで水平線用の複製を保留する。
+     */
+    void deferHorizontalPointList() {
+        this.horizontalPointsPending = !this.logger.isDebugOutputEnabled();
+    }
+
+    /**
+     * 直上位足の水平線を描くときだけ点列を作り、同一分析の再描画で共有する。
+     */
+    void prepareHorizontalPoints() {
+        if (this.horizontalPointsPending) {
+            this.setZigZagPointList();
+            this.horizontalPointsPending = false;
+        }
+    }
+
+    /**
      * 分析対象と売買方向を文字列化する。
      *
      * @return 分析対象と売買方向を含むデバッグ文字列
@@ -501,6 +520,9 @@ public:
     }
     
 private:
+    /** 水平線用の表示点列をまだ複製していない場合true。 */
+    bool horizontalPointsPending;
+
     /** M5観測の元分析から方向補正まで保持し、再利用前に破棄する価格系列。 */
     ZigZagPriceData observationPrices;
 
@@ -555,8 +577,10 @@ private:
         this.setCCompleted();
         this.setFiboExpansionPriceInfo();
 
-        this.setZigZagPointList();
-        LogUtil::printZigZagPointList(this.logger, __FUNCTION__, zigZagPointList);
+        if (!this.horizontalPointsPending) {
+            this.setZigZagPointList();
+            LogUtil::printZigZagPointList(this.logger, __FUNCTION__, zigZagPointList);
+        }
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
@@ -681,14 +705,15 @@ private:
      * 各WaveのZigZagポイントをクローンして、Elliot単位の一覧へ追加する。
      */
     void setZigZagPointList() {
+        int before = this.zigZagPointList.Total();
         for (int i = 0; i < this.waveList.Total(); i++) {
             Wave *wave = this.waveList.At(i);
     
             if (wave != NULL) {
                 int total = wave.zigZagPointList.Total();
                 
-                for (int i = total - 1; i > 0; i--) {
-                    ZigZagPoint *zigZagPoint = wave.zigZagPointList.At(i);
+                for (int j = total - 1; j > 0; j--) {
+                    ZigZagPoint *zigZagPoint = wave.zigZagPointList.At(j);
         
                     if (zigZagPoint == NULL) {
                         continue;
@@ -700,10 +725,14 @@ private:
                         continue;
                     }
         
-                    this.zigZagPointList.Add(zigZagPointClone);
+                    if (!this.zigZagPointList.Add(zigZagPointClone)) {
+                        delete zigZagPointClone;
+                    }
                 }
             }
         }
+
+        DrawWorkload::recordHorizontalCopies(this.zigZagPointList.Total() - before);
     }
 };
 

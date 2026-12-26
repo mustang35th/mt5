@@ -38,10 +38,11 @@ class DrawDelayTest(unittest.TestCase):
 
     def test_find_retry_peaks_and_copy_totals(self):
         prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\tTIMING timerMs=1 Work("
-        counts = summarize([prefix + "findMaxUs=300 auditFindMaxUs=100 alertRetryMaxUs=70 pointCopyCount=200)",
-                            prefix + "findMaxUs=200 auditFindMaxUs=120 alertRetryMaxUs=45 pointCopyCount=50)"])
+        counts = summarize([prefix + "findMaxUs=300 auditFindMaxUs=100 alertRetryMaxUs=70 pointCopyCount=200 infoMaxUs=123 nameIndexMoves=5)",
+                            prefix + "findMaxUs=200 auditFindMaxUs=120 alertRetryMaxUs=45 pointCopyCount=50 infoMaxUs=100 nameIndexMoves=3)"])
         self.assertEqual([counts["work_" + name] for name in
                           ("findMaxUs", "auditFindMaxUs", "alertRetryMaxUs", "pointCopyCount")], [300, 120, 70, 250])
+        self.assertEqual((counts["work_infoMaxUs"], counts["work_nameIndexMoves"]), (123, 8))
 
     def test_resume_and_final_marker_application_are_separate_from_regular_timer_samples(self):
         prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\tTIMING timerMs=1 timerBuckets=5,0,0,0,0 Work("

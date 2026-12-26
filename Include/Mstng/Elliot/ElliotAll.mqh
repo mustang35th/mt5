@@ -74,6 +74,9 @@ public:
      */
     CArrayObj elliotList;
 
+    /** 通常チャートで水平線用の点列を描画時に初めて構築する場合true。 */
+    bool deferHorizontalPoints;
+
     /** 対象時間足すべてのElliott分析が成功した場合true。 */
     bool isAnalysisSucceeded;
     
@@ -168,6 +171,7 @@ public:
     void setMarketContext(MarketContext &fromMarketContext) {
         this.elliotList.Clear();
         this.reusableElliotList.Clear();
+        this.deferHorizontalPoints = false;
         this.elliotCurrent = NULL;
 
         if (this.h1W1ConfirmationElliot != NULL) {
@@ -218,6 +222,7 @@ public:
 
         this.timerSeconds = 0;
         this.isTimer = false;
+        this.deferHorizontalPoints = false;
         this.isSendMail = false;
         this.isMailValidationFileEnabled = false;
         this.isH1DisplayWaveEntryLimitEnabled = false;
@@ -953,6 +958,7 @@ private:
         this.execTime = 0;
         this.timerSeconds = 0;
         this.isTimer = false;
+        this.deferHorizontalPoints = false;
         this.isAnalysisSucceeded = false;
         this.isSendMail = false;
         this.isMailValidationFileEnabled = false;
@@ -1138,6 +1144,10 @@ private:
         }
         
         
+        if (this.deferHorizontalPoints && !fromKeepPrices) {
+            elliot.deferHorizontalPointList();
+        }
+
         if (!elliot.analyze(elliotUppaer, oscillatorHandlePool, fromKeepPrices)) {
             this.logger.error(__FUNCTION__, StringFormat("elliot.analyze false timeFrame = %s", TimeUtil::convertTimeFrameToString(fromTimeFrame)));
 

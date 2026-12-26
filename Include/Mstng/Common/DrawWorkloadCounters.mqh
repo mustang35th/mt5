@@ -111,6 +111,21 @@ enum ENUM_DRAW_CHECK_DETAIL {
     alertRetryUs,
     alertRetryMaxUs,
     alertRetryFailed,
+    idleMissMode,
+    idleMissBar,
+    idleMissPrevious,
+    idleMissServer,
+    idleMissStrength,
+    idleMissTick,
+    idleMissCapture,
+    idleMissExpired,
+    idleMissLimit,
+    idleMissHistory,
+    idleMissChanged,
+    horizontalPointCopies,
+    strengthQuerySkip,
+    nameIndexRebuilds,
+    nameIndexMoves,
     drawCheckDetailCount
 };
 
@@ -228,6 +243,9 @@ struct DrawWorkloadCounters {
 
     /** 部品別の存在確認累積時間。 */
     ulong waitUs[workloadGroupCount];
+
+    /** 描画対象ごとの存在確認1回の最大待ち時間（マイクロ秒）。 */
+    ulong findPeakUs[workloadGroupCount];
 };
 
 #endif // MSTNG_DRAW_WORKLOAD_COUNTERS_MQH
