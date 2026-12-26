@@ -1316,6 +1316,7 @@ public class LayoutFixture : MqlApi {
         source += (scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch")
                    + PANEL_SETUP + r'''
     class Presenter : MqlApi {
+        static readonly bool showM5ObservationMarkers=false;
         public DrawElliotPanel panel;
         public Presenter savedPanelCache { get { return this; } }
         public ElliotPanelData data;
@@ -1486,8 +1487,10 @@ public class LayoutFixture : MqlApi {
         body = syntax(method(controller, "onChartEvent")).replace("ZigZagElliotChartEventController.", "this.")
         body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
         handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
+        handlers += "bool consumeCloseClick(int fromX,int fromY){" + syntax(method(controller, "consumeCloseClick")) + "}"
         handlers += saved_display_fixture(
             "bool hasObservations()", "void onMouseMove(int fromMouseX,int fromMouseY)",
+            "bool handleBarClick(int fromX,int fromY,EventDependency fromChart)",
             "bool handlePanelClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromChart)")
         handlers += chart_event_fixture("EventFixture", "EventDependency", "EventDependency",
                                         "DrawElliotPanel", "EventDependency", clicks=True)
@@ -1524,6 +1527,8 @@ public class EventDependency : MqlApi {
     public DrawElliotPanel panel;public ElliotPanelData saved;
     public int panelActions;
     public void redrawAfterPanelAction() { panelActions++; }
+    public void syncSelectionLine() {}
+    public bool onBarClick(int x,int y) { if(x!=120 || y!=80)return false;panel.showSaved(saved);redraw();return true; }
     public void redraw() { panel.draw();panel.draw();DrawChartRedrawBatch.request(); }
     public void onMouseMove(int x,int y) { DrawChartRedrawBatch.request(); }
     public void draw(bool pending) { DrawChartRedrawBatch.request(); }
@@ -1548,6 +1553,8 @@ public class EventFixture : MqlApi {
     class TimerTrace { public void markTimer(int phase){} }
     TimerTrace eventTiming=new TimerTrace();
     public static ulong now;
+    int closeClickX,closeClickY;ulong closeClickDeadline;
+    EventDependency getObservations(){return m5ObservationDisplayController;}
     public int savedInteractionCalls;
     void recordSavedPanelInteraction() { savedInteractionCalls++; }
     public static ulong GetTickCount64() { return now; }
@@ -1559,7 +1566,7 @@ public class EventFixture : MqlApi {
         }
     }
     public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_OBJECT_CLICK=2,CHARTEVENT_CHART_CHANGE=3,
-        CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5,CHARTEVENT_OBJECT_DELETE=6;
+        CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5,CHARTEVENT_OBJECT_DELETE=6,CHARTEVENT_CLICK=7;
     const string stageChartEvent="event";
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
@@ -1588,6 +1595,8 @@ public class EventFixture : MqlApi {
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");panel.updateLive(Data("USDJPY"));
         EventFixture controller=new EventFixture(panel,Data("SAVED",true));
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,81);
+        Check(controller.savedInteractionCalls==0 && RedrawCalls==0 && panel.isLiveMode(),"unmatched chart click leaves live panel untouched");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Row15-GmmaTrend");
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"panel click merges panel, history and sync redraw requests before early return");
         Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded(),"coalesced click preserves selected timeframe and expansion");
@@ -1632,6 +1641,27 @@ public class EventFixture : MqlApi {
         Check(DrawPasses==1 && RedrawCalls==1 && panel.getSavedTime()==savedTime-300 && controller.chartRedrawSchedule.isPending(),"click navigation stays immediate while scroll waits");
         EventFixture.now=300;ResetCounts();controller.flushChartChange();
         Check(DrawPasses==1 && RedrawCalls==1 && !controller.chartRedrawSchedule.isPending(),"last scroll request still completes after click");
+        int interactions=controller.savedInteractionCalls;
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(controller.savedInteractionCalls==interactions+1 && panel.isSavedObservationMode() && DrawPasses==1 && RedrawCalls==1,
+            "bar click updates the saved panel and resets the idle timer once");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Close",120,80);
+        Check(!panel.isVisible(),"close hides the saved panel");
+        interactions=controller.savedInteractionCalls;
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"Panel-Close");
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(!panel.isVisible() && controller.savedInteractionCalls==interactions && RedrawCalls==0,
+            "close click must not reopen the saved panel on the underlying candle");
+        controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(panel.isVisible() && panel.isSavedObservationMode(),"only one duplicate click is ignored");
+        panel.showLive();
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Close",110,80);
+        controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(panel.isVisible(),"another candle can be selected immediately after closing live mode");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Close",120,80);
+        EventFixture.now+=1000;
+        controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(panel.isVisible(),"an unmatched close cannot suppress a later click at the same position");
         var alertData=Data("ALERT",true);alertData.savedAlertId=123;
         var alerts=new EventDependency{panel=panel,saved=alertData};
         var observations=new EventDependency{panel=panel,saved=Data("OBS",true)};
@@ -2474,11 +2504,14 @@ public class SavedPanelFixture : MqlApi {
         Check(!panel.shown.frames[6].row.hasPointRate && !panel.shown.frames[5].row.hasData,"missing metrics and whole saved timeframe remain unknown");
         Check(!panel.shown.frames[6].row.hasGmmaCrossCount && ElliotTableFormatter.gmmaCellText(panel.shown.frames[6].row,1)=="?","saved adapter preserves missing GMMA even when its stored numeric field is zero");
         markerCount=0;updatePanelNavigation(records);
-        Check(!savedPanelCache.data.canPrevious && !savedPanelCache.data.canNext,"no drawn records disables both navigation directions without replacing snapshot");
+        Check(savedPanelCache.data.canPrevious && savedPanelCache.data.canNext,"loaded records keep both navigation directions without markers");
         panel.filter=-1;updatePanelNavigation(records);
         Check(savedPanelCache.data.hint.Contains("前後に該当する補正なし"),"empty correction filter result explains disabled navigation");
         panel.filter=0;updatePanelNavigation(records);
-        Check(savedPanelCache.data.hint.Contains("表示範囲内"),"unfiltered hint restored");
+        Check(savedPanelCache.data.hint.Contains("前まで 15分"),"unfiltered navigation restores gap even with no markers");
+        previous.barTime=record.barTime-300;updatePanelNavigation(records);
+        Check(savedPanelCache.data.hint.Contains("読込範囲内"),"adjacent observations show the loaded range hint");
+        previous.barTime=record.barTime-900;
         record.id=0;showRecord(records,1,3);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
         currentPeriod=PERIOD_H1;record.id=1;markerCount=1;markerIndexes=new int[]{2};

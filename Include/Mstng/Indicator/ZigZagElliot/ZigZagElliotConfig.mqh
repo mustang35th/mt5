@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.75"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.79"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -93,7 +93,7 @@ public:
     /** DB表示をENTRY成立だけに絞る場合true。 */
     bool databaseAlertDisplayEntryOnly;
 
-    /** M1・M5チャートへ保存済みM5観測を表示する場合true。 */
+    /** M1・M5・H1チャートへ保存済みM5観測を表示する場合true。 */
     bool m5ObservationDisplayEnabled;
 
     /** 表示用のM5観測DBファイル名。 */

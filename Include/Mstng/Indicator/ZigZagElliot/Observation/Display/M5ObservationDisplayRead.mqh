@@ -13,6 +13,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\ChartMouseMoveSubscription.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationSavedCorrection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRange.mqh>
@@ -181,9 +182,12 @@ protected:
             const bool fromForce) {
         this.readState.markChecked(fromRefresh.nowTick, fromChartBarTime);
         this.updateTiming.setPath(M5_OBSERVATION_PATH_RANGE);
-        this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
-        this.mouseMoveSubscription.acquire(ChartID());
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        if (showM5ObservationMarkers) {
+            this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
+            this.mouseMoveSubscription.acquire(ChartID());
+            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
         datetime startTime = 0;
         datetime endTime = 0;
         bool limited = false;

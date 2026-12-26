@@ -464,7 +464,7 @@ public struct M5ObservationHistoryRecord {
  public void clear(){clears++;id=barTime=runId=0;strength=0;isPreviousRun=false;}
 }
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
-public class Subscription {public void acquire(long id){}}
+public class Subscription {public int calls;public void acquire(long id){calls++;}}
 public class Drawer {
  public int invalidations,panelChanges;public long panelInvalidStart,panelInvalidEnd;
  public bool missing;public int checks;
@@ -510,7 +510,7 @@ public class Reader {
  public long getLastReadMaxId(){return maxId;}
  public int closes;public void close(){closes++;}
  public bool open(string file,bool common,ref string error){opens++;return true;}
- public long getDataVersion(){return version;}
+ public int versions;public long getDataVersion(){versions++;return version;}
  public int getSqlRows(){return 7;}
  public ulong getRunMicroseconds(){return 10;}
  public ulong getSqlMicroseconds(){return 20;}
@@ -547,8 +547,10 @@ public class Reader {
 }
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
+ static bool showM5ObservationMarkers=true;
+ bool statusDrawn;
  const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationDraw=12;
- class Panel {public bool selected,visible=true;public bool isSavedObservationMode(){return selected;}public bool isVisible(){return visible;}}
+ class Panel {public void setVisible(bool value){visible=value;}public void showLive(){selected=false;visible=true;}public bool selected,visible=true;public bool isSavedObservationMode(){return selected;}public bool isVisible(){return visible;}}
  Panel panel=new Panel();int syncs;
  void updateSavedCorrection(){syncs++;}
  static class DrawChartRedrawBatch {public static int requests; public static void request(int chart){requests++;}}
@@ -601,7 +603,7 @@ public class Fixture {
  long strengthApplyStart;
  void updateStrength(long start,long end,long knownTime,bool force,long changedStart,Drawer fromDrawer){strengths++;strengthApplyStart=changedStart;}
  void redraw(){
-  draws++;idReadsAtDraw=M5ObservationHistoryRecord.idReads;
+  statusDrawn=true;draws++;idReadsAtDraw=M5ObservationHistoryRecord.idReads;
   int matched=0,supplemented=0;
   foreach(var record in records){if(record.id>0){matched++;if(record.isPreviousRun)supplemented++;}}
   Check(recordCounts.getMatched()==matched && recordCounts.getSupplemented()==supplemented,"cached counts must match full recount on every draw");
@@ -670,7 +672,7 @@ public class Fixture {
         fixture += 'bool canSkipObservationCheck(M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,long fromCheckedBar){' + adapt('canSkipObservationCheck') + '}\n'
         fixture += 'long readObservationBar(M5ObservationRefresh fromRefresh){' + adapt('readObservationBar') + '}\n'
         fixture += 'bool prepareObservationCheck(bool fromViewChanged,bool fromSourceChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,ref long fromChartBarTime){' + adapt('prepareObservationCheck') + '}\n'
-        fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh,bool fromRestoreMarkers){' + adapt('prepareObservationRead') + '}\n'
+        fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh,bool fromRestoreMarkers,bool fromClick){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
         read_source = (DISPLAY.parents[1] / 'Read/M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
@@ -733,6 +735,9 @@ public class Fixture {
         fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('applyObservationRange') + '}\n'
         fixture += 'bool completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
+        fixture += 'bool loadObservations(bool fromViewChanged,bool fromRestoreMarkers,bool fromClick){' + adapt('loadObservations') + '}\n'
+        fixture += 'bool discardInvalidSelection(){' + adapt('discardInvalidSelection') + '}\n'
+        fixture += 'void maintainSelection(bool fromViewChanged,bool fromRestore){' + adapt('maintainSelection') + '}\n'
         fixture += 'void update(bool fromViewChanged=false,bool fromRestoreMarkers=false){' + adapt('update') + '}\n'
         fixture += 'bool clearReadResult(string fromStatus){' + adapt('clearReadResult') + '}\n'
         fixture += 'void finishRecovery(int fromReason){' + adapt('finishRecovery') + '}\n'
@@ -742,6 +747,37 @@ public class Fixture {
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  void Poll(){now+=15000;update();}
+ public string RunOnDemand(){
+  showM5ObservationMarkers=false;
+  Util.tester=false;
+  status=M5ObservationDisplayStatus.waiting();
+  int corrections=M5ObservationCorrectionMarkerReader.checks;
+  update();Poll();update(true);update(false,true);
+  Check(draws>0 && status.Contains("クリックで読込") && reader.opens==0 && reader.versions==0 && reader.reads==0
+      && strengths==0 && barReads==0 && M5ObservationCorrectionMarkerReader.checks==corrections,"idle and scroll skip all DB access");
+  Check(loadObservations(true,false,true) && reader.reads==1 && records.Length>0 && status.Contains("クリック時点"),"first valid click reads range");
+  Check(mouseMoveSubscription.calls==0,"hidden markers do not subscribe to mouse moves");
+  panel.selected=true;drawer.allowReuse=true;
+  int versions=reader.versions,applied=strengths;
+  corrections=M5ObservationCorrectionMarkerReader.checks;
+  rangeStart-=300;bar+=300;known+=300;reader.version++;
+  for(int i=0;i<10;i++){Poll();update(true);canKeepAfterAnalysis();}
+  Check(reader.versions==versions && reader.reads==1 && strengths==applied && syncs==0
+      && M5ObservationCorrectionMarkerReader.checks==corrections,"saved panel stays on click snapshot");
+  Check(loadObservations(true,false,true) && reader.reads==2 && readState.getLoadedStart()==rangeStart,"next click reads current range");
+  reader.fail=true;reader.version++;
+  Check(!loadObservations(true,false,true) && records.Length==0 && !connected,"failure clears stale observations");
+  reader.fail=false;int failedReads=reader.reads;update();update(true);
+  Check(reader.reads==failedReads && loadObservations(true,false,true) && reader.reads==failedReads+1,"retry only on explicit click without throttle");
+  int before=reader.reads;login++;update();
+  Check(records.Length==0 && !connected && !panel.selected && reader.reads==before,"account change clears without a query");
+  Check(loadObservations(true,false,true),"new account click");
+  panel.selected=true;panel.visible=false;before=reader.reads;known-=300;update();
+  Check(records.Length==0 && !panel.selected && !panel.visible && reader.reads==before,"time rewind clears without reopening a closed panel");
+  Util.tester=true;update();update(true);Check(reader.reads==before,"tester also waits for click");
+  showM5ObservationMarkers=true;Util.tester=false;
+  return "PASS on demand";
+ }
  public void CheckRecovery(){
   Util.tester=false;update();int before=draws;
   drawer.pendingProjection=true;int readsBefore=reader.reads;update();
@@ -1035,7 +1071,7 @@ public class Fixture {
   Check(M5ObservationDisplayStatus.waiting()=="M5観測：読込待ち" && M5ObservationDisplayStatus.loadingRange()=="M5観測：表示範囲を読込中","waiting states");
   Check(M5ObservationDisplayStatus.waitingChart()=="M5観測：チャート履歴の準備待ち" && M5ObservationDisplayStatus.waitingDisplay()=="M5観測：表示用チャート履歴の準備待ち","history states");
   Check(M5ObservationDisplayStatus.waitingIncremental()=="M5観測：差分表示の準備待ち" && M5ObservationDisplayStatus.readFailed("db")=="M5観測：読取失敗 db","incremental and error states");
-  Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし","status includes run and counts");
+  Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし","marker mode keeps legend");
   foreach(bool tester in new[]{true,false}){
    Util.tester=tester;
    Check(ZigZagElliotDisplaySource.resolveMode(false)==(tester?"TESTER":"LIVE"),"alert source follows runtime");
@@ -1261,7 +1297,8 @@ public class Fixture {
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()
         fixture = with_read_paths(resolve_update_intervals(fixture))
-        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunSymbolCheck(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
+        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunSymbolCheck(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures(); (New-Object Fixture).RunOnDemand()')
+        self.assertIn('PASS on demand', result)
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)

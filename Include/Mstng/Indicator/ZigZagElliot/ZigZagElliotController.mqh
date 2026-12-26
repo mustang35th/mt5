@@ -133,13 +133,33 @@ public:
                 ZigZagElliotChartEventController::processMouseMove(this.rankDeltaBand, this.savedDisplays,
                     fromMouseX, fromMouseY);
                 break;
-            case CHARTEVENT_OBJECT_CLICK:
+            case CHARTEVENT_CLICK:
+                if (!this.consumeCloseClick(fromMouseX, fromMouseY)
+                        && this.savedDisplays.handleBarClick(fromMouseX, fromMouseY, this.chartController)) {
+                    this.recordSavedPanelInteraction();
+                }
+                break;
+            case CHARTEVENT_OBJECT_CLICK: {
+                bool wasVisible = this.elliotPanel != NULL && this.elliotPanel.isVisible();
+                this.closeClickDeadline = 0;
                 if (ZigZagElliotChartEventController::processObjectClick(fromObjectName, this.savedDisplays,
                         this.savedObjectCleanup, this.elliotPanel, this.chartController, this.analysisController,
                         this.currencyStrengthController)) {
                     this.recordSavedPanelInteraction();
                 }
+
+                if (this.elliotPanel != NULL && wasVisible != this.elliotPanel.isVisible()) {
+                    if (wasVisible) {
+                        this.closeClickX = fromMouseX;
+                        this.closeClickY = fromMouseY;
+                        this.closeClickDeadline = GetTickCount64() + 300;
+                    }
+                    if (this.savedDisplays.hasObservations()) {
+                        this.savedDisplays.getObservations().syncSelectionLine();
+                    }
+                }
                 break;
+            }
             default:
                 this.cleanupSavedDisplaysIfPending();
                 break;
@@ -268,6 +288,7 @@ public:
      */
     void destroy() {
         this.panelIdleReturn.reset();
+        this.closeClickDeadline = 0;
         this.liveJpyConversion.clear();
         this.timerManager.stop(this.chartRedrawSchedule);
 
@@ -325,6 +346,29 @@ protected:
     }
 
 private:
+    /** パネルを閉じたクリックのX座標。 */
+    int closeClickX;
+
+    /** パネルを閉じたクリックのY座標。 */
+    int closeClickY;
+
+    /** 同じ操作に続くチャートクリックを除外する期限。0は待機なし。 */
+    ulong closeClickDeadline;
+
+    /**
+     * 閉じた後はパネルの当たり判定が消えるため、直後の同一座標の通知だけを一度除外する。
+     */
+    bool consumeCloseClick(const int fromX, const int fromY) {
+        if (this.closeClickDeadline == 0) {
+            return false;
+        }
+
+        ulong deadline = this.closeClickDeadline;
+        this.closeClickDeadline = 0;
+
+        return fromX == this.closeClickX && fromY == this.closeClickY && GetTickCount64() <= deadline;
+    }
+
     /**
      * 保存表示を実行モードに応じて更新し、チャート処理を開始できるか確認する。
      */

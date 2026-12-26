@@ -166,6 +166,7 @@ public class Fixture {
  class State {
   public void reset(int n=0){} public void clear(){} public void destroy(){} public int getIntervalSeconds(){return 30;}
  }
+ ulong closeClickDeadline;
  State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
  State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
  bool chartChangeBatchingEnabled;
@@ -208,8 +209,9 @@ public class Fixture {
    expected.AddRange(new[]{"cleanup","timer","cleanup"});
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
    int owned=mask%2;deleteEvents=markerEvents=waveEvents=true;restoreDeleteEvents=owned==1;restores=0;
-   batchMarkers=markerRestorePending=true;
+   batchMarkers=markerRestorePending=true;closeClickDeadline=300;
    destroy();
+   if(closeClickDeadline!=0)throw new Exception("close guard survives shutdown: "+mask);
    if(batchMarkers || markerRestorePending)throw new Exception("pending markers after shutdown: "+mask);
    if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
    destroy();
@@ -317,7 +319,7 @@ public class Fixture : Api {
 using System;
 using System.Collections.Generic;
 public class Api {
- public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4;
+ public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4,OBJ_VLINE=6;
  public static Dictionary<string,int> objects=new Dictionary<string,int>();
  public static List<string> indicators=new List<string>();
  public static int error,window,redraw,instanceReads,listReads,nameReads;
@@ -366,7 +368,7 @@ public class ZigZagElliotObjectCleanup:Api {
  static bool clearOrphanedObservations(bool fromActiveInstance,string fromKeepPrefix=""){
 ''' + adapted("clearOrphanedObservations") + r'''
  }
- const int OBJ_TREND=5,OBJ_VLINE=6;
+ const int OBJ_TREND=5;
  static string StringSubstr(string value,int start){return value.Substring(start);}
  static int countInstances(){''' + adapted("countInstances") + r'''}
  static bool matchesOrphanName(string fromName,string fromKeepPrefix,int fromTarget){''' + adapted("matchesOrphanName") + r'''}
@@ -451,6 +453,10 @@ public class ZigZagElliotObjectCleanup:Api {
   indicators.RemoveAt(1);
   objects[active+"Marker-1796945400"]=OBJ_LABEL;
   objects[active+"Status"]=OBJ_LABEL;
+  Check(M5ObservationObjectName.matches(old+"Selection",OBJ_VLINE)
+   && !M5ObservationObjectName.matches(old+"Selection",OBJ_LABEL)
+   && !M5ObservationObjectName.matches(old+"SelectionNote",OBJ_VLINE),"only owned selection line");
+  objects[old+"Selection"]=OBJ_VLINE;
   objects[old+"HoverBackground"]=OBJ_RECTANGLE_LABEL;
   objects[old+"HoverStrengthLongMediumCell3"]=OBJ_LABEL;
   objects[old+"HoverFrame0"]=OBJ_LABEL;

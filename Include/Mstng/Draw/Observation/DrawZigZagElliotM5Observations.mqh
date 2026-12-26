@@ -13,9 +13,11 @@
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\Observation\M5ObservationBarSelection.mqh>
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerLayout.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerRenderer.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelPresenter.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
@@ -24,7 +26,7 @@
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 
 /**
- * 保存済みM5観測を時刻別の目印と7時間足の詳細へ描画する。
+ * 保存済みM5観測の状態欄、波動パネル、任意の目印を描画する。
  * 波動を再分析せず、チャート価格は目印の画面上の配置にだけ使用する。
  */
 class DrawZigZagElliotM5Observations {
@@ -39,7 +41,7 @@ public:
         this.selectedTime = 0;
         this.drawnSelection = 0;
         this.drawnStatus = "";
-        this.presenter.initialize(fromChartId, this.markerHits, this.hourRepresentatives);
+        this.presenter.initialize(fromChartId, this.hourRepresentatives);
         this.hoverTime = 0;
         this.chartWidth = 0;
         this.chartHeight = 0;
@@ -183,7 +185,16 @@ public:
             return false;
         }
 
-        if (!this.layout.canKeepLayout()) {
+        // 目印がなければ、状態欄の配置に影響する画面寸法だけを照合する。
+        bool keepLayout;
+        if (showM5ObservationMarkers) {
+            keepLayout = this.layout.canKeepLayout();
+        } else {
+            keepLayout = this.chartWidth > 0 && this.chartHeight > 0
+                && this.chartWidth == (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0)
+                && this.chartHeight == (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        }
+        if (!keepLayout) {
             if (fromAnalysis) {
                 DrawWorkload::recordCheck(markerRetryLayout);
             }
@@ -223,14 +234,14 @@ public:
             return false;
         }
 
-        if (!this.layout.prepareMarkerPositions(fromRecords, period, fromTiming,
+        if (showM5ObservationMarkers && !this.layout.prepareMarkerPositions(fromRecords, period, fromTiming,
                 this.chartWidth, this.chartHeight, this.hourRepresentatives)) {
             this.clearMarkerDisplay();
 
             return false;
         }
 
-        if (this.hasPendingProjection()) {
+        if (showM5ObservationMarkers && this.hasPendingProjection()) {
             this.overlayChanged = this.hoverTime > 0;
             if (this.overlayChanged) {
                 this.clearHover();
@@ -241,16 +252,20 @@ public:
 
         this.markers.begin();
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
-        DrawWorkload::recordMarkerPass();
-        this.markers.drawPreparedMarkers(fromRecords, period, this.selectedTime,
-            this.layout.markerPositions, this.markerHits, fromTiming);
-        this.prepareMarkerSearch();
+        if (showM5ObservationMarkers) {
+            DrawWorkload::recordMarkerPass();
+            this.markers.drawPreparedMarkers(fromRecords, period, this.selectedTime,
+                this.layout.markerPositions, this.markerHits, fromTiming);
+            this.prepareMarkerSearch();
+        }
 
         ulong phaseStarted = GetMicrosecondCount();
         this.markers.drawStatus(fromStatus, this.chartWidth, this.chartHeight);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         this.drawingSucceeded = this.markers.finish();
-        DrawWorkload::finishMarkerApply(this.drawingSucceeded);
+        if (showM5ObservationMarkers) {
+            DrawWorkload::finishMarkerApply(this.drawingSucceeded);
+        }
         if (this.drawingSucceeded) {
             this.drawnSelection = this.selectedTime;
             this.drawnStatus = fromStatus;
@@ -261,11 +276,13 @@ public:
         this.overlayChanged = this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits,
             this.markers.hasCreatedObjects());
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPanel, phaseStarted);
-        if (this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true)) {
-            this.overlayChanged = true;
-        }
+        if (showM5ObservationMarkers) {
+            if (this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true)) {
+                this.overlayChanged = true;
+            }
 
-        M5ObservationDrawTiming::record(fromTiming, markerHover, phaseStarted);
+            M5ObservationDrawTiming::record(fromTiming, markerHover, phaseStarted);
+        }
 
         return this.drawingSucceeded;
     }
@@ -275,6 +292,25 @@ public:
      */
     bool needsRedraw() {
         return this.overlayChanged || (!this.hasPendingProjection() && this.markers.hasChanges());
+    }
+
+    /**
+     * ローソク足から特定した観測を目印クリックと同じパネルへ渡す。
+     */
+    bool selectBar(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+            const datetime fromBar, const int fromDigits) {
+        if (!this.presenter.hasPanel()) {
+            return false;
+        }
+
+        int index = M5ObservationBarSelection::findBar(fromRecords, fromPeriod, fromBar, this.hourRepresentatives);
+        if (index < 0) {
+            return false;
+        }
+
+        this.showRecord(fromRecords, index, fromDigits);
+
+        return true;
     }
 
     /**
@@ -466,7 +502,7 @@ private:
             return false;
         }
 
-        if (!this.prepareMarkerData(fromRecords, fromPeriod)) {
+        if (showM5ObservationMarkers && !this.prepareMarkerData(fromRecords, fromPeriod)) {
             M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
             this.clearMarkerDisplay();
 

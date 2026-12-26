@@ -17,6 +17,8 @@ from Common.test_m5_observation_history_reader import marker_name_fixture, marke
 
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
+        symbols = DRAWER.with_name("M5ObservationMarkerSymbol.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("const bool showM5ObservationMarkers = false;", symbols)
         source = marker_layout_source().replace("ENUM_TIMEFRAMES markerPeriod() const", "int markerPeriod()")
         source = source.replace("string markerSymbol() const", "string markerSymbol()")
         source = source.replace("ENUM_MARKER_POSITION_MODE", "int")
@@ -67,7 +69,11 @@ class MarkerDiffTests(unittest.TestCase):
         self.assertIn("ZigZagElliotChartEventController::processObjectDelete(fromObjectName, this.savedDisplays,", deletion)
         display = (indicator / "Observation/Display/M5ObservationDisplayController.mqh").read_text(encoding="utf-8-sig")
         saved = (indicator / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
-        methods += "class Display { public Fixture drawer;" + extracted_methods(display, ("noticeMarkerDeletion",)) + "}\n"
+        selection = (DRAWER.parent / "M5ObservationSelectionLine.mqh").read_text(encoding="utf-8-sig")
+        methods += "class Selection { public long drawnBar;" + extracted_methods(selection, ("noticeDeletion",)) + "}"
+        methods += """class Display { public Fixture drawer; public Selection selectionLine=new Selection();
+            string objectPrefix="Saved-"; public int selectionSyncs;
+            void syncSelectionLine(){selectionSyncs++;}""" + extracted_methods(display, ("noticeMarkerDeletion",)) + "}\n"
         methods += "class Saved { public Display m5ObservationDisplayController; public bool markerRestorePending;"
         methods += extracted_methods(saved.replace("hasObservations() const", "hasObservations()"),
                                      ("noticeMarkerDeletion", "hasObservations")) + "}\n"
@@ -149,6 +155,7 @@ public class Fixture : MqlApi {
   public static void recordMarkerFailures(int count){failures=count;}
   public static void recordCheck(int code){reason=code;checks[code]++;}
  }
+ bool showM5ObservationMarkers=true;
  bool drawingSucceeded=true,failRates,overlayChanged,hoverChanged,markerLayoutComplete;
  long viewRevision=1;
  ulong coordinateDelay;
@@ -157,7 +164,7 @@ public class Fixture : MqlApi {
  long seriesCount=1;
  double latestLow=1;
  long changedTime,changedLow;
- int fullReads;
+ int fullReads,priceReads,projections;
  ulong tick;
  long SeriesInfoInteger(string symbol,int frame,int property){
   if(latest==0)return 0;
@@ -174,7 +181,7 @@ public class Fixture : MqlApi {
  bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows,bool refresh=false){return hoverChanged;}
  static int waveColor(int frame){return frame;}
  int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
-  if(failRates)return -1;
+  priceReads++;if(failRates)return -1;
   var values=new List<MqlRates>();int step=frame==PERIOD_H1 ? 3600 : 300;
   for(long time=start;time<=end;time+=step)values.Add(new MqlRates{time=time,low=time==latest ? latestLow : 1});
    if(end>start)fullReads++;
@@ -188,11 +195,25 @@ public class Fixture : MqlApi {
   return CopyRates(symbol,frame,start,start,ref rates);
  }
  bool ChartTimePriceToXY(long chart,int pane,long time,double price,ref int x,ref int y){
-  Events.Add("position:"+time);
+  projections++;Events.Add("position:"+time);
   Api.clock+=coordinateDelay;
   x=30+(int)(time/300)+offset;y=(int)(80*price);return time!=failedPoint;
  }
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public string RunHidden(){
+  showM5ObservationMarkers=false;Objects.Clear();Width=1400;Height=900;ResetCounts();
+  int passes=DrawWorkload.passes;
+  var rows=new M5ObservationHistoryRecord[2000];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=3600+i*300};
+  hoverChanged=true;
+  Check(draw(rows,"ready",5) && Objects.Count==1 && Objects.ContainsKey("Saved-Status"),"only status remains");
+  Check(canKeepMarkers() && !hasMarkerSlice() && markerCount==0,"no marker schedule or hits");
+  ResetCounts();Check(draw(rows,"ready",5) && !needsRedraw(),"idle pass skips hover");
+  Height-=10;Check(!canKeepMarkers() && draw(rows,"ready",5) && needsRedraw(),"status follows chart resize");
+  showRecord(rows,2,5);Check(draw(rows,"ready",5) && panel.time==4200 && drawnSelection==4200,"panel survives");
+  Check(DrawWorkload.passes==passes && priceReads==0 && projections==0,"no price layout");
+  return "PASS hidden";
+ }
  public string Run(){
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
   chartId=5;
@@ -333,6 +354,9 @@ public class Fixture : MqlApi {
   saved.m5ObservationDisplayController=new Display();
   saved.noticeMarkerDeletion(name);
   saved.m5ObservationDisplayController.drawer=this;
+  saved.m5ObservationDisplayController.selectionLine.drawnBar=3600;
+  saved.noticeMarkerDeletion("Saved-Selection");
+  Check(saved.m5ObservationDisplayController.selectionSyncs==1 && !saved.markerRestorePending,"selection line recovery is independent of markers");
   saved.noticeMarkerDeletion("Other-Marker-3600");
   saved.noticeMarkerDeletion("Saved-HoverTitle");
   saved.noticeMarkerDeletion("Saved-Marker-9999");
@@ -852,7 +876,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture().replace("markerPositionCache.owner=this;", "markerPositionCache.owner=this;projection.owner=this;")+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture(with_layout=True)+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices(); (New-Object Fixture).RunViewRecovery(); (New-Object Fixture).RunVerifiedLayout()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices(); (New-Object Fixture).RunViewRecovery(); (New-Object Fixture).RunVerifiedLayout(); (New-Object Fixture).RunHidden()")
+        self.assertIn("PASS hidden", result)
         self.assertIn("PASS verified layout", result)
         self.assertIn("PASS view recovery", result)
         self.assertIn("PASS slices", result)

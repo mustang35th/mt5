@@ -69,6 +69,10 @@ public:
         }
 
         string key = StringSubstr(fromName, end + 1);
+        if (fromType == OBJ_VLINE) {
+            return key == "Selection";
+        }
+
         if (fromType == OBJ_RECTANGLE_LABEL) {
             return key == "HoverBackground";
         }

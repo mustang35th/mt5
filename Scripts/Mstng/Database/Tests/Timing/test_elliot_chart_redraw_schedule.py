@@ -160,6 +160,7 @@ public class Logger {public int errors;public void error(string method,string te
 public static class DrawSyncPolicy {public static int slot,period;public static void setDisplayShift(string path,long chart){} public static void setAnalysisSlot(int value,int seconds){slot=value;period=seconds;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
+ ulong closeClickDeadline;
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
  const int INIT_FAILED=1,MQL_VISUAL_MODE=1;const string __FUNCTION__="initializeTimer";
  class Config {public int savedPanelAutoReturnSeconds=60;}
@@ -184,7 +185,9 @@ public class Fixture {
  }
  public static string Run(){
   var test=new Fixture();Check(test.Start(true)==0 && test.timerManager.isBatchingEnabled() && fastCalls==1 && slowCalls==0,"live fast timer");
-  test.chartRedrawSchedule.request(now);test.Stop();Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
+  test.closeClickDeadline=now+300;test.chartRedrawSchedule.request(now);test.Stop();
+  Check(test.closeClickDeadline==0,"shutdown clears pending close click");
+  Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
   Check(DrawSyncPolicy.slot==test.analysisSchedule.getLiveSlot() && DrawSyncPolicy.slot>=0 && DrawSyncPolicy.period==5,"drawing follows live analysis slot");
   fastSuccess=false;Check(test.Start(true)==0 && !test.timerManager.isBatchingEnabled() && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
   slowSuccess=false;Check(test.Start(true)==INIT_FAILED && test.logger.errors==1,"both timers failing reports initialization failure");

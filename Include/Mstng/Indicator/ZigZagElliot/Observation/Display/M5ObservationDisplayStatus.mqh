@@ -33,7 +33,12 @@ public:
             const int fromSupplementedCount, const ENUM_TIMEFRAMES fromTimeFrame, const bool fromLimited) {
         string result = "M5保存 " + fromMode + " Run " + IntegerToString(fromRunId)
             + " / " + IntegerToString(fromMatchedCount) + "件（補完" + IntegerToString(fromSupplementedCount)
-            + "件） " + M5ObservationMarkerSymbol::legend();
+            + "件） ";
+        if (showM5ObservationMarkers) {
+            result += M5ObservationMarkerSymbol::legend();
+        } else {
+            result += "クリック時点 / 足を選択して更新";
+        }
         if (fromRunId <= 0) {
             result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
         }
@@ -71,6 +76,10 @@ public:
      * 読込待ちの表示を返す。
      */
     static string waiting() {
+        if (!showM5ObservationMarkers) {
+            return "M5保存：ローソク足クリックで読込";
+        }
+
         return "M5観測：読込待ち";
     }
 

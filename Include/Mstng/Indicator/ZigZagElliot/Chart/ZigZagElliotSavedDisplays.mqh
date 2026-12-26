@@ -11,6 +11,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
@@ -286,11 +287,33 @@ public:
     }
 
     /**
+     * 保存観測の選択に成功したときだけパネルとチャートの表示状態を同期する。
+     */
+    bool handleBarClick(const int fromX, const int fromY, ElliotChartController *fromChart) {
+        if (!this.hasObservations() || !this.m5ObservationDisplayController.onBarClick(fromX, fromY)) {
+            return false;
+        }
+
+        if (fromChart != NULL) {
+            fromChart.syncElliotPanelState();
+        }
+
+        DrawChartRedrawBatch::request(0);
+
+        return true;
+    }
+
+    /**
      * パネル、アラート、観測マーカーの順にクリックを照合する。
      */
     bool handlePanelClick(const string fromObjectName, DrawElliotPanel *fromPanel, ElliotChartController *fromChart) {
-        return ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, fromPanel,
+        bool handled = ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, fromPanel,
             this.databaseAlertDisplayController, this.m5ObservationDisplayController, fromChart);
+        if (handled && this.hasObservations() && fromPanel != NULL && fromPanel.isSavedAlertMode()) {
+            this.m5ObservationDisplayController.syncSelectionLine();
+        }
+
+        return handled;
     }
 
     /**

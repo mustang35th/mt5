@@ -10,13 +10,13 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\Observation\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelCache.mqh>
-#include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 
 /**
- * 保存観測のパネル表示を組み立て、描画済みの目印とH1代表記録から前後の移動先を決める。
+ * 保存観測のパネル表示を組み立て、読込済みの観測とH1代表記録から前後の移動先を決める。
  * パネルと検索用の一覧は所有せず、目印の選択とホバー解除は描画元で行う。
  */
 class M5ObservationPanelPresenter {
@@ -24,10 +24,8 @@ public:
     /**
      * 描画元が所有する検索情報を共有する。
      */
-    void initialize(const long fromChartId, MarkerHitIndex &fromHits,
-            H1ObservationRepresentativeCache &fromHours) {
+    void initialize(const long fromChartId, H1ObservationRepresentativeCache &fromHours) {
         this.chartId = fromChartId;
-        this.markerHits = GetPointer(fromHits);
         this.hourRepresentatives = GetPointer(fromHours);
         this.panel = NULL;
     }
@@ -132,7 +130,8 @@ public:
 
         if (this.panel.isSavedObservationMode()
                 && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
-            bool rebuilt = fromSelectedIndex >= 0
+            // 目印非表示時の詳細取得・失敗後の再試行は明示選択時だけ行う。
+            bool rebuilt = showM5ObservationMarkers && fromSelectedIndex >= 0
                 && this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
             bool navigationChanged = this.updatePanelNavigation(fromRecords, fromSelectedIndex < 0);
             if (rebuilt || navigationChanged) {
@@ -151,9 +150,6 @@ private:
     /** 表示先チャート。 */
     long chartId;
 
-    /** 描画済みの目印一覧。 */
-    MarkerHitIndex *markerHits;
-
     /** 描画元と共有するH1代表記録。 */
     H1ObservationRepresentativeCache *hourRepresentatives;
 
@@ -171,12 +167,12 @@ private:
     }
 
     /**
-     * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
+     * 保存値を保持したまま、読込範囲で前後移動できるか更新する。
      */
     bool updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[], const bool fromOutside = false) {
         M5ObservationNavigationResult navigation;
         M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
-            ChartPeriod(this.chartId), this.markerHits, this.hourRepresentatives,
+            ChartPeriod(this.chartId), this.hourRepresentatives,
             this.panel.getSavedCorrectionFilter(), navigation);
 
         return this.savedPanelCache.updateNavigation(navigation.canPrevious, navigation.canNext,
@@ -207,14 +203,14 @@ private:
 
     /**
      * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は描画済み目印、H1は代表一覧を使い、未記録と同じH1足を除外する。
+     * M1/M5は読込済みの観測、H1は代表一覧を使い、未記録と同じH1足を除外する。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
     void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
         M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
-            this.markerHits, this.hourRepresentatives, fromPreviousIndex, fromNextIndex,
+            this.hourRepresentatives, fromPreviousIndex, fromNextIndex,
             this.panel.getSavedCorrectionFilter());
     }
 };

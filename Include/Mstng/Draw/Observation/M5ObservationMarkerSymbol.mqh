@@ -7,6 +7,9 @@
 #ifndef MSTNG_DRAW_M5_OBSERVATION_MARKER_SYMBOL_MQH
 #define MSTNG_DRAW_M5_OBSERVATION_MARKER_SYMBOL_MQH
 
+/** 保存観測の目印とホバーを表示する。非表示でも足の選択・状態欄は有効。 */
+const bool showM5ObservationMarkers = false;
+
 /**
  * 保存観測の状態に対応するマーカー記号と凡例を管理する。
  */

@@ -76,6 +76,114 @@ public class RangeFixture {
 }'''
         self.assertIn("PASS range", run_csharp(fixture, "(New-Object RangeFixture).Run()"))
 
+    def test_bar_click_selection_and_line_follow_saved_time_without_markers(self):
+        from Common.test_m5_observation_history_reader import record_search_fixture
+
+        def production(name, methods):
+            text = DRAWER.with_name(name + ".mqh").read_text(encoding="utf-8-sig")
+            return extracted_methods(text, methods).replace("ENUM_TIMEFRAMES", "int")
+
+        click = production("M5ObservationBarSelection", ("clickedBar", "findBar"))
+        click = click.replace("DrawSyncTiming.inverse(0, fromX, fromY, window, clicked, price)",
+                              "inverse(0, fromX, fromY, out window, out clicked, out price)")
+        controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh"
+        actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "syncSelectionLine"))
+        actions = actions.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
+        drawer = extracted_methods(observation_drawer_source(), ("selectBar", "hasPanel"))
+        source = r'''
+using System;
+public class M5ObservationHistoryRecord {
+ public long barTime,captureTime,id;public int correctionTimeFrame;public string correctionState="";
+}
+public class Fixture {
+ const int PERIOD_H1=16385,PERIOD_M5=5,PERIOD_M1=1,_Symbol=1;
+ static int window,conversions;
+ static long clickedTime;
+ static bool gap,failed;
+ static bool inverse(long chart,int x,int y,out int sub,out long time,out double price){
+  conversions++;sub=window;time=clickedTime;price=0;return !failed;
+ }
+ static int PeriodSeconds(int frame){return frame==PERIOD_H1?3600:(frame==PERIOD_M1?60:300);}
+ static int iBarShift(int symbol,int period,long time,bool exact){return gap||!exact?-1:1;}
+ static int ArraySize<T>(T[] data){return data.Length;}
+ class M5ObservationBarSelection {''' + click + r'''}
+ class M5ObservationMarkerTarget {''' + production("M5ObservationMarkerTarget", ("targetTime",)) + r'''}
+ const int OBJ_VLINE=1,OBJPROP_COLOR=2,OBJPROP_STYLE=3,OBJPROP_WIDTH=4,OBJPROP_RAY=5,
+  OBJPROP_BACK=6,OBJPROP_SELECTABLE=7,OBJPROP_HIDDEN=8,OBJPROP_TOOLTIP=9,clrYellow=10,STYLE_DOT=11;
+ static long lineTime;static int creates,moves,deletes;
+ static bool ObjectCreate(int chart,string name,int type,int sub,long time,double price){
+  Check(name=="owned-Selection" && type==OBJ_VLINE && sub==0,"owned main line");
+  lineTime=time;creates++;return true;
+ }
+ static bool ObjectMove(int chart,string name,int point,long time,double price){lineTime=time;moves++;return true;}
+ static bool ObjectDelete(int chart,string name){lineTime=0;deletes++;return true;}
+ static bool ObjectSetInteger(int chart,string name,int prop,object value){return true;}
+ static bool ObjectSetString(int chart,string name,int prop,string value){return true;}
+ class Line {long drawnBar;
+''' + production("M5ObservationSelectionLine", ("sync", "createLine", "noticeDeletion")) + r'''}
+ Line selectionLine=new Line();
+ class Panel {
+  public long time;public bool visible=true;public bool isVisible(){return visible;}
+  public bool containsPoint(int x,int y){return x==10;}
+  public bool isSavedObservationMode(){return time>0;}
+  public long getSavedTime(){return time;}
+ }
+ Panel panel=new Panel();
+ class Context {public int timeFrame=5,digits=3;}
+ Context marketContext=new Context();
+ class Correction {public int invalidated;public void invalidate(){invalidated++;}}
+ Correction savedCorrection=new Correction();
+ class DrawChartRedrawBatch {public static void request(int chart){}}
+ string objectPrefix="owned-";
+ Fixture drawer;
+ M5ObservationHistoryRecord[] records;
+ void showRecord(M5ObservationHistoryRecord[] data,int index,int digits){panel.time=data[index].barTime;}
+ static readonly bool showM5ObservationMarkers=false;
+ int loads;
+ bool discardInvalidSelection(){return false;}
+ bool loadObservations(bool view,bool restore,bool click){loads++;return view && !restore && click;}
+ void redraw(){syncSelectionLine();}
+ void redrawSelection(){redraw();}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public string Run(){
+  drawer=this;
+  records=new[]{new M5ObservationHistoryRecord{barTime=3600,id=1,captureTime=7010},
+                new M5ObservationHistoryRecord{barTime=3900,id=2,captureTime=6990},
+                new M5ObservationHistoryRecord{barTime=7200,id=0}};
+  clickedTime=4199;
+  Check(!onBarClick(10,100) && conversions==0,"panel");
+  window=1;Check(!onBarClick(20,100),"subwindow");
+  window=0;gap=true;Check(!onBarClick(20,100),"no chart bar");
+  gap=false;failed=true;Check(!onBarClick(20,100),"conversion failed");
+  Check(loads==0,"no DB access for invalid clicks");
+  failed=false;Check(onBarClick(20,100) && loads==1 && panel.time==3900 && lineTime==3900,"M5 exact");
+  Check(onBarClick(20,400) && creates==1 && moves==0,"same bar at another height");
+  clickedTime=4200;Check(!onBarClick(20,100) && panel.time==3900 && moves==0,"no adjacent fallback");
+  clickedTime=7200;Check(onBarClick(20,100) && lineTime==7200 && moves==1,"missing row");
+  marketContext.timeFrame=PERIOD_H1;
+  clickedTime=6900;Check(onBarClick(20,100) && panel.time==3600 && lineTime==3600,"latest capture");
+  records[1].captureTime=7020;invalidateHourRepresentatives();
+  Check(onBarClick(20,100) && panel.time==3900 && lineTime==3600 && moves==2,"H1 anchor");
+  clickedTime=10800;Check(!onBarClick(20,100) && panel.time==3900,"unloaded hour");
+  marketContext.timeFrame=PERIOD_M1;
+  clickedTime=4199;Check(onBarClick(20,100) && panel.time==3900 && lineTime==3900,"M1 selects containing M5");
+  clickedTime=4200;Check(!onBarClick(20,100) && savedCorrection.invalidated==6,"M1 missing slot does not select previous");
+  marketContext.timeFrame=15;Check(!onBarClick(20,100),"unsupported period");
+  marketContext.timeFrame=PERIOD_H1;
+  Check(!selectionLine.noticeDeletion(objectPrefix,"other-Selection"),"foreign object");
+  Check(selectionLine.noticeDeletion(objectPrefix,"owned-Selection"),"repair");
+  syncSelectionLine();Check(creates==2,"single repair");
+  panel.visible=false;syncSelectionLine();syncSelectionLine();
+  Check(lineTime==0 && deletes==1,"close removes line even if saved mode is retained");
+  panel.visible=true;syncSelectionLine();Check(lineTime==3600 && creates==3,"reopen restores the line");
+  panel.time=0;syncSelectionLine();syncSelectionLine();
+  Check(lineTime==0 && deletes==2,"return to live");
+  return "PASS";
+ }
+''' + actions + drawer.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
+        source += record_search_fixture() + hour_cache_fixture() + "}"
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_navigation_uses_hour_representatives_and_skips_missing_hours(self):
         source = r'''
 using System;

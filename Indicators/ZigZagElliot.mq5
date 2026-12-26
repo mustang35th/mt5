@@ -392,7 +392,7 @@ input(name="ENTRY成立のみ表示") bool databaseAlertDisplayEntryOnly = false
 
 input group "08. M5観測の保存波動（M1／M5／H1）"
 
-/** M5観測の目印・ツールチップ・クリック詳細を表示する場合true。 */
+/** M5観測の状態欄とローソク足クリックによる保存波動の表示を有効にする場合true。 */
 input(name="M5観測の保存波動を表示") bool m5ObservationDisplayEnabled = true;
 
 /** 読み取り専用で参照するM5観測DB。 */

@@ -13,7 +13,10 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Observation\DrawZigZagElliotM5Observations.mqh>
+#include <Mstng\Draw\Observation\M5ObservationBarSelection.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
+#include <Mstng\Draw\Observation\M5ObservationSelectionLine.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationRedrawPolicy.mqh>
@@ -35,6 +38,7 @@ public:
     M5ObservationDisplayController() {
         this.drawer = NULL;
         this.panel = NULL;
+        this.statusDrawn = false;
         this.viewKept = false;
     }
 
@@ -65,10 +69,8 @@ public:
     }
 
     /**
-     * 表示変更時とチャートごとに分散した15秒周期で更新を確認する。
-     * 表示上限内で未変更なら再利用し、通常更新は末尾・追加IDの区間だけ取得する。
-     * 観測・通貨強弱とも60秒ごとに全範囲を再照合し、過去分の修正も反映する。
-     * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
+     * 目印非表示時は表示の維持だけを行い、タイマーや画面変更ではDBに接続しない。
+     * 目印を使う場合のみ、既存の表示範囲・更新周期に従って観測を取得する。
      * @param fromRestoreMarkers 通常の読込周期・差分範囲を維持したまま分析後のマーカーを復元する。
      */
     void update(const bool fromViewChanged = false, const bool fromRestoreMarkers = false) {
@@ -78,48 +80,13 @@ public:
             return;
         }
 
-        M5ObservationRefresh refresh;
-        bool restore = fromRestoreMarkers || this.drawer.hasPendingProjection();
-        if (!this.prepareObservationRead(fromViewChanged, refresh, restore)) {
-            return;
-        }
-
-        datetime barTimes[];
-        if (!M5ObservationDisplayUpdate::prepareReuseRange(this.marketContext, this.records, refresh, barTimes)) {
-            this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
+        if (!showM5ObservationMarkers) {
+            this.maintainSelection(fromViewChanged, fromRestoreMarkers);
 
             return;
         }
 
-        M5ObservationReadSource source;
-        this.prepareReadSource(source);
-
-        M5ObservationHistoryRecord saved[];
-        string error = "";
-        if (!this.readObservations(source, refresh, saved, error)) {
-            this.recoverDisplay(M5_OBSERVATION_WAIT_DATABASE, error);
-
-            return;
-        }
-
-        if (refresh.reused) {
-            bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false, this.drawer);
-            if (!restore && !correctionRedrawRequired && !fromViewChanged && !Util::isStrategyTester()
-                    && this.trySyncSelectedPanel(false)) {
-                return;
-            }
-
-            this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, restore,
-                correctionRedrawRequired, fromViewChanged));
-
-            return;
-        }
-
-        if (!this.applyObservations(source, refresh, saved, barTimes)) {
-            return;
-        }
-
-        this.redraw();
+        this.loadObservations(fromViewChanged, fromRestoreMarkers, false);
     }
 
     /**
@@ -147,18 +114,42 @@ public:
             return false;
         }
 
+        if (!showM5ObservationMarkers && this.discardInvalidSelection()) {
+            return false;
+        }
+
         bool changed = this.drawer.navigatePanel(this.records, fromDirection, this.marketContext.digits);
         if (changed) {
-            this.redraw();
+            this.redrawSelection();
         }
 
         return changed;
     }
 
     /**
+     * パネルを閉じたときや現在表示・保存アラートへ移ったときは選択線を消す。
+     */
+    void syncSelectionLine() {
+        datetime selected = 0;
+        if (this.panel != NULL && this.panel.isVisible() && this.panel.isSavedObservationMode()) {
+            selected = this.panel.getSavedTime();
+        }
+
+        if (this.selectionLine.sync(this.objectPrefix, this.marketContext.timeFrame, selected)) {
+            DrawChartRedrawBatch::request(0);
+        }
+    }
+
+    /**
      * 保存マーカーの削除通知を描画側へ渡し、復旧が必要か返す。
      */
     bool noticeMarkerDeletion(const string fromName) {
+        if (this.selectionLine.noticeDeletion(this.objectPrefix, fromName)) {
+            this.syncSelectionLine();
+
+            return false;
+        }
+
         return this.drawer != NULL && this.drawer.noticeMarkerDeletion(fromName);
     }
 
@@ -207,13 +198,15 @@ public:
     void redraw(const bool fromResume = false) {
         this.viewKept = false;
         if (this.drawer != NULL) {
-            if (!fromResume) {
+            this.syncSelectionLine();
+            if (showM5ObservationMarkers && !fromResume) {
                 this.updateSavedCorrection();
             }
 
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
             bool success = this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
             // 準備失敗で旧マーカーを消した場合や、一部だけ反映した場合も描画を要求する。
+            this.statusDrawn = success;
             if (!success || this.drawer.needsRedraw()) {
                 DrawChartRedrawBatch::request(0);
             }
@@ -227,16 +220,51 @@ public:
      * DBの追加取得やチャート時系列の参照は行わない。
      */
     void onMouseMove(const int fromX, const int fromY) {
-        if (this.drawer != NULL && this.drawer.onMouseMove(fromX, fromY, this.records)) {
+        if (showM5ObservationMarkers && this.drawer != NULL && this.drawer.onMouseMove(fromX, fromY, this.records)) {
             DrawChartRedrawBatch::request(0);
         }
+    }
+
+    /**
+     * パネルとサブウィンドウを除くチャートクリックで保存観測を開く。
+     */
+    bool onBarClick(const int fromX, const int fromY) {
+        if (this.drawer == NULL || this.panel == NULL || this.panel.containsPoint(fromX, fromY)) {
+            return false;
+        }
+
+        ENUM_TIMEFRAMES period = this.marketContext.timeFrame;
+        datetime bar = M5ObservationBarSelection::clickedBar(period, fromX, fromY);
+        if (bar <= 0) {
+            return false;
+        }
+
+        if (!showM5ObservationMarkers) {
+            this.discardInvalidSelection();
+            if (!this.loadObservations(true, false, true)) {
+                return false;
+            }
+        }
+
+        if (!this.drawer.selectBar(this.records, period, bar, this.marketContext.digits)) {
+            if (!showM5ObservationMarkers) {
+                this.redraw();
+            }
+
+            return false;
+        }
+
+        this.savedCorrection.invalidate();
+        this.redrawSelection();
+
+        return true;
     }
 
     /**
      * 自分の目印だけを選択し、次の描画でその一件の補正読込を許可する。
      */
     bool onObjectClick(const string fromObjectName) {
-        if (this.drawer == NULL) {
+        if (!showM5ObservationMarkers || this.drawer == NULL) {
             return false;
         }
 
@@ -259,6 +287,12 @@ public:
     string getObjectPrefix() const { return this.objectPrefix; }
 
 private:
+    /** 状態欄を一度以上正常に描画できた場合true。 */
+    bool statusDrawn;
+
+    /** マーカーの描画待ちに影響されない選択足の縦線。 */
+    M5ObservationSelectionLine selectionLine;
+
     /** 描画先に渡した現在の世代。 */
     string objectPrefix;
 
@@ -280,7 +314,10 @@ private:
             return false;
         }
 
-        this.updateSavedCorrection();
+        if (showM5ObservationMarkers) {
+            this.updateSavedCorrection();
+        }
+
         this.updateTiming.enter(observationDraw, GetMicrosecondCount());
         if (this.drawer.syncSelectedPanel(this.records, this.marketContext.digits)) {
             DrawChartRedrawBatch::request(0);
@@ -327,10 +364,124 @@ private:
         this.drawer = new DrawZigZagElliotM5Observations(0, this.objectPrefix);
         if (this.drawer != NULL) {
             this.drawer.setDetailSource(GetPointer(this.reader));
-            this.mouseMoveSubscription.acquire(ChartID());
+            if (showM5ObservationMarkers) {
+                this.mouseMoveSubscription.acquire(ChartID());
+            }
         }
 
         return this.drawer != NULL;
+    }
+
+    /**
+     * 選択した観測の補正だけを取得して表示を同期する。
+     */
+    void redrawSelection() {
+        if (!showM5ObservationMarkers) {
+            this.updateSavedCorrection();
+        }
+
+        this.redraw();
+    }
+
+    /**
+     * 表示中の記録は最後のクリック時点で固定し、状態欄の欠落や画面変更だけを反映する。
+     */
+    void maintainSelection(const bool fromViewChanged, const bool fromRestore) {
+        if (this.discardInvalidSelection()) {
+            return;
+        }
+
+        if (fromRestore || !this.statusDrawn || (fromViewChanged && !this.drawer.canKeepMarkers())
+                || (!fromViewChanged && this.drawer.checkMarkerObjects())) {
+            this.redraw();
+        } else {
+            this.viewKept = fromViewChanged;
+        }
+    }
+
+    /**
+     * 口座変更・時刻巻戻り後は、前の参照元の記録から移動させない。
+     */
+    bool discardInvalidSelection() {
+        if (ArraySize(this.records) == 0 && !this.readState.getConnected()
+                && (this.panel == NULL || !this.panel.isSavedObservationMode())) {
+            return false;
+        }
+
+        if (!this.hasObservationSourceChanged() && TimeCurrent() >= this.readState.getLastKnownTime()) {
+            return false;
+        }
+
+        if (this.panel != NULL && this.panel.isSavedObservationMode()) {
+            bool wasVisible = this.panel.isVisible();
+            this.panel.showLive();
+            if (!wasVisible) {
+                this.panel.setVisible(false);
+            }
+        }
+
+        this.resetSource();
+        this.readState.resetRange();
+        this.clearDisplay(M5ObservationDisplayStatus::waiting());
+
+        return true;
+    }
+
+    /**
+     * 目印の定期更新と明示選択で同じ読込・差分反映を使う。
+     * 選択時は対象足を決定してから一度だけ描画する。
+     */
+    bool loadObservations(const bool fromViewChanged, const bool fromRestoreMarkers, const bool fromClick) {
+        M5ObservationRefresh refresh;
+        bool restore = fromRestoreMarkers || this.drawer.hasPendingProjection();
+        if (!this.prepareObservationRead(fromViewChanged, refresh, restore, fromClick)) {
+            return false;
+        }
+
+        datetime barTimes[];
+        if (!M5ObservationDisplayUpdate::prepareReuseRange(this.marketContext, this.records, refresh, barTimes)) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
+
+            return false;
+        }
+
+        M5ObservationReadSource source;
+        this.prepareReadSource(source);
+
+        M5ObservationHistoryRecord saved[];
+        string error = "";
+        if (!this.readObservations(source, refresh, saved, error)) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DATABASE, error);
+
+            return false;
+        }
+
+        if (refresh.reused) {
+            bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false, this.drawer);
+            if (fromClick) {
+                return true;
+            }
+
+            if (!restore && !correctionRedrawRequired && !fromViewChanged && !Util::isStrategyTester()
+                    && this.trySyncSelectedPanel(false)) {
+                return true;
+            }
+
+            this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, restore,
+                correctionRedrawRequired, fromViewChanged));
+
+            return true;
+        }
+
+        if (!this.applyObservations(source, refresh, saved, barTimes)) {
+            return false;
+        }
+
+        if (!fromClick) {
+            this.redraw();
+        }
+
+        return true;
     }
 
     /**
@@ -339,7 +490,7 @@ private:
      * @return 今回DBの更新確認へ進む場合はtrue。
      */
     bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh,
-            const bool fromRestoreMarkers) {
+            const bool fromRestoreMarkers, const bool fromClick) {
         M5ObservationRefreshPlan plan;
         ENUM_M5_OBSERVATION_PLAN_STATUS planStatus = this.prepareObservationPlan(fromViewChanged, fromRefresh, plan);
         if (planStatus == M5_OBSERVATION_PLAN_WAIT_CHART) {
@@ -356,6 +507,10 @@ private:
             return false;
         }
 
+        // 明示的な選択では定期確認の待機時間を適用せず、口座変更・巻戻り時のリセットは維持する。
+        if (fromClick && plan.action != M5_OBSERVATION_READ_RESET) {
+            plan.action = M5_OBSERVATION_READ_FETCH;
+        }
         if (!this.applyObservationReadAction(plan.action, plan.rangeChanged, fromRestoreMarkers)) {
             return false;
         }

@@ -1107,7 +1107,10 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # Bind the actual controller call argument, so querying Run0 directly
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
-        self.assertIn("this.readObservations(", code_only(method(source, "update")))
+        self.assertIn("this.loadObservations(true, false, true)", code_only(method(source, "onBarClick")))
+        self.assertIn("this.loadObservations(fromViewChanged, fromRestoreMarkers, false)", code_only(method(source, "update")))
+        self.assertIn("this.readObservations(", code_only(method(source, "loadObservations")))
+        self.assertNotIn("this.loadObservations(", code_only(method(source, "maintainSelection")))
         loader = (DISPLAY.parents[1] / "Read/M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")
         display_read = DISPLAY.with_name("M5ObservationDisplayRead.mqh").read_text(encoding="utf-8-sig")
         request = method(display_read, "readObservations")
@@ -1122,7 +1125,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertLess(body.index("fromReader.getDataVersion()"), body.index("checkCacheReuse("))
         self.assertLess(body.index("checkCacheReuse("), body.index("prepareReadRequest("))
         read_source = (DISPLAY.parents[1] / "Read/M5ObservationReadSource.mqh").read_text(encoding="utf-8-sig")
-        for name in ("update", "updateSavedCorrection"):
+        for name in ("loadObservations", "updateSavedCorrection"):
             self.assertIn("this.prepareReadSource(source);", code_only(method(source, name)))
         self.assertIn("fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);",
                       code_only(method(display_read, "prepareReadSource")))
@@ -1825,7 +1828,7 @@ public class SearchFixture {
         source += record_search_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object SearchFixture).Run()"))
 
-    def test_navigation_skips_missing_and_offscreen_records_and_keeps_selected_frame(self):
+    def test_navigation_uses_loaded_records_without_markers_and_keeps_selected_frame(self):
         adapted = r'''
 using System;
 using System.Globalization;
@@ -1876,55 +1879,57 @@ public class NavigationFixture {
         markerIndexes=new int[]{5,1,-1,3,7,0,6,2,99};markerCount=markerIndexes.Length;
         int previousIndex=99,nextIndex=99;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
-        Check(previousIndex==1 && nextIndex==5,"one search returns both neighbors despite unordered and invalid marker indexes");
+        Check(previousIndex==4 && nextIndex==5,"one search includes a saved neighbor without a marker");
         findAdjacentRecordIndexes(records,0,ref previousIndex,ref nextIndex);
         Check(previousIndex==-1 && nextIndex==-1,"invalid time clears both previous outputs");
         findAdjacentRecordIndexes(records,Bar,ref previousIndex,ref nextIndex);
-        Check(previousIndex==-1 && nextIndex==3,"one search handles first record and missing neighbors");
-        Check(findAdjacentRecordIndex(records,Bar+900,-1)==1,"previous uses nearest visible saved time, independent of array order");
-        Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"next uses nearest visible saved time");
+        Check(previousIndex==-1 && nextIndex==4,"one search handles first record and missing neighbors");
+        Check(findAdjacentRecordIndex(records,Bar+900,-1)==4,"previous uses nearest loaded saved time, independent of array order");
+        Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"next uses nearest loaded saved time");
         records[0].correctionState="APPLIED";records[0].correctionTimeFrame=16385;
         records[1].correctionState="APPLIED";records[1].correctionTimeFrame=15;
         records[4].correctionState="APPLIED";records[4].correctionTimeFrame=16385;
         records[5].correctionState="ANALYSIS_FAILED";records[5].correctionTimeFrame=16385;
         panel.filter=-1;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
-        Check(previousIndex==1 && nextIndex==0,"only applied visible markers, skipping failed and offscreen");
+        Check(previousIndex==4 && nextIndex==0,"only applied observations, including one without a marker");
         panel.filter=16385;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
-        Check(previousIndex==-1 && nextIndex==0,"specific correction timeframe");
+        Check(previousIndex==4 && nextIndex==0,"specific correction timeframe");
         panel.filter=16408;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
         Check(previousIndex==-1 && nextIndex==-1,"no match does not fall back to unfiltered observations");
         panel.filter=0;
-        Check(findAdjacentRecordIndex(records,Bar,1)==3,"missing and offscreen records skipped");
+        Check(findAdjacentRecordIndex(records,Bar,1)==4,"only missing records skipped");
         Check(findAdjacentRecordIndex(records,Bar+1200,1)==0,"missing later slot skipped");
         Check(findAdjacentRecordIndex(records,Bar,-1)==-1,"oldest has no previous record");
         Check(findAdjacentRecordIndex(records,Bar+1800,1)==-1,"newest has no next record");
-        Check(findAdjacentRecordIndex(records,Bar+300,-1)==1 && findAdjacentRecordIndex(records,Bar+300,1)==3,"missing observation can navigate to either saved neighbor");
+        Check(findAdjacentRecordIndex(records,Bar+300,-1)==1 && findAdjacentRecordIndex(records,Bar+300,1)==4,"missing observation can navigate to either saved neighbor");
         Check(findAdjacentRecordIndex(records,0,1)==-1 && findAdjacentRecordIndex(records,Bar,0)==-1 && findAdjacentRecordIndex(records,Bar,2)==-1,"invalid selection and direction rejected");
         Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],Bar,1)==-1,"stale marker indexes do not access empty records");
         markerIndexes=new int[]{1,3,5,0};markerCount=2;
-        Check(findAdjacentRecordIndex(records,Bar+900,1)==-1,"stale markers after markerCount excluded");
+        Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"stale marker list cannot limit navigation");
         markerCount=0;
-        Check(findAdjacentRecordIndex(records,Bar,1)==-1,"no drawn markers disables navigation");
+        Check(findAdjacentRecordIndex(records,Bar,1)==4,"navigation works before marker placement");
         markerIndexes=new int[]{5,1,3,7,0,6,2};markerCount=markerIndexes.Length;
         panel.savedTime=Bar+900;
         panel.savedAlertId=99;
         Check(!navigatePanel(records,-1,3) && showCalls==0,"M1 alert at the same time cannot navigate M5 observations");
         panel.savedAlertId=0;
         Check(navigatePanel(records,-1,3),"previous navigation handled");
-        Check(panel.savedTime==Bar && panel.selectedTimeFrame==15,"previous skips gaps without changing selected timeframe");
+        Check(panel.savedTime==Bar+600 && panel.selectedTimeFrame==15,"previous selects an undrawn record without changing selected timeframe");
         Check(showCalls==1 && shownRecords==records && shownDigits==3,"neutral-panel conversion receives the cached record and symbol precision");
+        Check(navigatePanel(records,-1,3) && panel.savedTime==Bar,"skip missing");
         int previousCalls=showCalls;
         Check(!navigatePanel(records,-1,3) && panel.savedTime==Bar && showCalls==previousCalls,"oldest edge does not redraw or change selection");
+        Check(navigatePanel(records,1,3) && panel.savedTime==Bar+600,"next without marker");
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+900,"next returns to same observation");
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+1200,"next visits nearest newer observation");
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+1800,"next skips missing slot");
         previousCalls=showCalls;
         Check(!navigatePanel(records,1,3) && panel.savedTime==Bar+1800 && showCalls==previousCalls,"newest edge leaves existing panel untouched");
         panel.savedTime=Bar+300;
-        Check(navigatePanel(records,1,3) && panel.savedTime==Bar+900,"missing observation can navigate to saved neighbor");
+        Check(navigatePanel(records,1,3) && panel.savedTime==Bar+600,"missing observation can navigate to saved neighbor");
         panel.filter=16385;
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+1800,"button uses filtered destination");
         panel.filter=15;

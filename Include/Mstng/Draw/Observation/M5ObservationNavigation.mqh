@@ -10,7 +10,6 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
-#include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
 
 /**
@@ -35,7 +34,7 @@ struct M5ObservationNavigationResult {
 
 /**
  * 保存観測の前後移動先と移動間隔の説明を求める。
- * M5の描画済み目印とH1代表一覧を使い、ボタン表示と実際の移動で共用する。
+ * M5の読込済み観測とH1代表一覧を使い、ボタン表示と実際の移動で共用する。
  */
 class M5ObservationNavigation {
 public:
@@ -44,9 +43,9 @@ public:
      */
     static void preparePanel(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
-            MarkerHitIndex &fromMarkers, H1ObservationRepresentativeCache &fromHours,
+            H1ObservationRepresentativeCache &fromHours,
             const int fromFilter, M5ObservationNavigationResult &fromResult) {
-        findAdjacent(fromRecords, fromTime, fromPeriod, fromMarkers, fromHours,
+        findAdjacent(fromRecords, fromTime, fromPeriod, fromHours,
             fromResult.previousIndex, fromResult.nextIndex, fromFilter);
         fromResult.canPrevious = fromResult.previousIndex >= 0;
         fromResult.canNext = fromResult.nextIndex >= 0;
@@ -76,7 +75,7 @@ public:
             return;
         }
 
-        fromResult.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
+        fromResult.hint = "前・次：読込範囲内 / 行選択で詳細 / M1は未収録";
         string gap = gapText(comparisonTime, previousTime, nextTime);
         if (gap != "") {
             fromResult.hint = gap + " / M1は未収録";
@@ -85,14 +84,13 @@ public:
 
     /**
      * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は描画済み目印、H1は代表一覧を使い、未記録と同じH1足を除外する。
+     * M1/M5は読込済みの観測、H1は代表一覧を使い、未記録と同じH1足を除外する。
      * @param fromFilter 0は全件、-1は補正成功、正数はその時間足の補正成功。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
     static void findAdjacent(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
-            MarkerHitIndex &fromMarkers,
             H1ObservationRepresentativeCache &fromHours, int &fromPreviousIndex, int &fromNextIndex,
             const int fromFilter = 0) {
         fromPreviousIndex = -1;
@@ -101,7 +99,7 @@ public:
             return;
         }
 
-        int count = fromMarkers.getCount();
+        int count = ArraySize(fromRecords);
         bool hourly = fromPeriod == PERIOD_H1;
         datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
         if (hourly) {
@@ -118,8 +116,6 @@ public:
             int recordIndex = i;
             if (hourly) {
                 recordIndex = fromHours.getRecordIndex(i);
-            } else {
-                recordIndex = fromMarkers.getRecordIndex(i);
             }
             if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {
                 continue;
