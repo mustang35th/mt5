@@ -73,6 +73,12 @@ public:
         }
 
         this.fit.update(fromElliotAll, true);
+        if (this.fit.hasUnchangedView() && !Util::isStrategyTester()) {
+            // 分析時に照合済みの画面を、次の待機タイマーで重ねて確認しない。
+            this.idleRevision = DrawChartViewCache::getViewRevision();
+            this.idleTick = GetTickCount64();
+        }
+
         this.applyInitialVerticalFit(fromElliotAll, fromButtons, fromLogger);
     }
 
@@ -100,11 +106,11 @@ public:
             return false;
         }
 
-        // 通常チャートで変更通知のない待機時だけ、表示範囲の再確認を最大5秒に1回に絞る。
+        // 画面変更・履歴再取得を優先し、変更通知のない通常チャートだけ補完確認を間引く。
         if (!Util::isStrategyTester()) {
             long revision = DrawChartViewCache::getViewRevision();
             ulong now = GetTickCount64();
-            if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick)) {
+            if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick, this.fit.hasUnchangedView())) {
                 return false;
             }
 

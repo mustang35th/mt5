@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCheckSchedule.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
@@ -45,15 +46,16 @@ public:
      */
     bool needsReplacement(const long fromChartId, const string fromPrefix, const ElliotPanelData &fromData,
             const int fromRowCount, const bool fromShowTable, const bool fromFront, const bool fromStable,
-            const bool fromExpanded, ElliotPanelStatistics &fromStatistics) {
+            const bool fromExpanded, ElliotPanelStatistics &fromStatistics, const bool fromQuiet = false) {
         if (fromFront) {
             this.invalidate();
 
             return true;
         }
 
+        bool quiet = fromQuiet && DrawObjectAuditSchedule::hasDeleteEvents();
         if (!fromShowTable) {
-            bool periodic = this.schedule.begin(fromPrefix + "/message", fromStable);
+            bool periodic = this.schedule.begin(fromPrefix + "/message", fromStable, quiet);
 
             return this.schedule.fixedDue(periodic) && (!periodic || this.fixedBudget.allow(GetTickCount64()))
                 && DrawAuditBudget::find(fromChartId, fromPrefix + "Background", periodic) < 0;
@@ -68,7 +70,7 @@ public:
             rows += "/" + IntegerToString(fromData.frames[i].timeFrame);
         }
 
-        bool distribute = this.schedule.begin(rows, fromStable);
+        bool distribute = this.schedule.begin(rows, fromStable, quiet);
         if (this.schedule.fixedDue(distribute) && (!distribute || this.fixedBudget.allow(GetTickCount64()))) {
             if (this.fixedBackgroundMissing(fromChartId, fromPrefix, distribute)) {
                 this.invalidate();

@@ -85,7 +85,7 @@ public:
             const int fromRowCount, const bool fromShowTable, const bool fromFront, const bool fromStable,
             const bool fromExpanded, ElliotPanelStatistics &fromStatistics) {
         return this.backgroundCheck.needsReplacement(fromChartId, fromPrefix, fromData, fromRowCount,
-            fromShowTable, fromFront, fromStable, fromExpanded, fromStatistics);
+            fromShowTable, fromFront, fromStable, fromExpanded, fromStatistics, this.isQuiet());
     }
 
     /**

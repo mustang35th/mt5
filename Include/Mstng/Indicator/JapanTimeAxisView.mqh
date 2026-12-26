@@ -499,7 +499,7 @@ private:
     }
 
     /**
-     * 削除通知が有効なら10秒、安定後は20秒、30秒と巡回間隔を延ばす。画面変更・再試行時は待たせない。
+     * 削除通知が有効なら10秒、安定後は20秒、30秒、60秒と巡回間隔を延ばす。画面変更・再試行時は待たせない。
      */
     bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
         if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending || this.lastViewRevision != fromRevision) {
@@ -508,7 +508,9 @@ private:
 
         if (deleteEvents) {
             ulong interval = 10000;
-            if (this.stableAxisChecks >= 4) {
+            if (this.stableAxisChecks >= 6) {
+                interval = 60000;
+            } else if (this.stableAxisChecks >= 4) {
                 interval = 30000;
             } else if (this.stableAxisChecks >= 2) {
                 interval = 20000;
@@ -724,7 +726,7 @@ private:
 
             if (!deleteEvents) {
                 this.stableAxisChecks = 0;
-            } else if (checkedCount > 0 && checkedCount == checkCount && this.stableAxisChecks < 4) {
+            } else if (checkedCount > 0 && checkedCount == checkCount && this.stableAxisChecks < 6) {
                 this.stableAxisChecks++;
             }
 
@@ -1183,6 +1185,10 @@ private:
         }
 
         if (deleteEvents) {
+            if (this.stableAxisChecks >= 6 && this.timeAxisViewReady && !this.timeAxisUpdatePending) {
+                return fromNow - this.lastRemainingCheck >= 60000;
+            }
+
             return fromNow - this.lastRemainingCheck >= 30000;
         }
 

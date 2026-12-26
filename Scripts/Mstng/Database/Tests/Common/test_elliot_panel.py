@@ -843,6 +843,41 @@ class ElliotPanelViewTests(unittest.TestCase):
 }'''
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
+    def test_quiet_background_intervals_and_immediate_recovery(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        var live=Data("USDJPY");
+        panel.setDistributedChecks(true);panel.updateLive(live);panel.draw();
+        statisticsChecks=backgroundChecks=0;
+        for(int i=1;i<=14;i++){
+            DrawChartObjectRegistry.registryTick+=1000;
+            live.headerTime="time "+i;
+            Check(panel.updateLive(live) && Text("Panel-Time")==live.headerTime,"refresh data during quiet interval");
+        }
+        Check(backgroundChecks==0 && statisticsChecks==0,"no background audits in first fourteen seconds");
+        DrawChartObjectRegistry.registryTick+=1000;panel.draw();
+        Check(backgroundChecks==1,"fixed background at fifteen seconds");
+        DrawChartObjectRegistry.registryTick+=5000;panel.draw();
+        Check(backgroundChecks==3 && statisticsChecks==0,"two rows at twenty seconds");
+        DrawChartObjectRegistry.registryTick+=10000;panel.draw();
+        Check(backgroundChecks==4 && statisticsChecks>0,"next fixed and statistics at thirty seconds");
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
+        statisticsChecks=backgroundChecks=0;DrawChartObjectRegistry.registryTick+=2000;panel.draw();
+        Check(backgroundChecks==3 && statisticsChecks>0,"ordinary rotation without notifications");
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+        string prefix=panel.getObjectPrefix();
+        ObjectDelete(0,prefix+"HeaderBackground");panel.noticePanelDeletion(prefix+"HeaderBackground");
+        panel.draw();Check(panel.getObjectPrefix()!=prefix && Objects.ContainsKey(panel.getObjectPrefix()+"HeaderBackground"),
+            "restore immediately on notification");
+        return "PASS quiet backgrounds";
+    }
+}
+'''
+        self.assertIn("PASS quiet backgrounds", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
     def test_quiet_panel_uses_longer_checks_only_with_delete_events(self):
         source = self.panel_source().replace(
             "return Objects.ContainsKey(name) ? 0 : -1;",

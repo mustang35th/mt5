@@ -33,6 +33,7 @@ public:
      * 表示モード・配置の切替後は固定背景と行の全件確認から再開する。
      */
     void invalidate() {
+        this.quiet = false;
         this.auditRows = "";
         this.fixedTick = 0;
         this.rowTick = 0;
@@ -43,8 +44,9 @@ public:
     /**
      * 前回と同じ配置のときだけ巡回を許可する。
      */
-    bool begin(const string fromRows, const bool fromStable) {
+    bool begin(const string fromRows, const bool fromStable, const bool fromQuiet = false) {
         bool distribute = this.distributed && fromStable && fromRows == this.auditRows;
+        this.quiet = distribute && fromQuiet;
         this.auditRows = fromRows;
         this.now = GetTickCount64();
 
@@ -52,10 +54,10 @@ public:
     }
 
     /**
-     * 枠と見出しは500ミリ秒ごとに交互に確認する。
+     * 枠と見出しは交互に確認する。削除通知のある静止中は15秒間隔とする。
      */
     bool fixedDue(const bool fromDistributed) {
-        if (fromDistributed && !this.due(this.now, this.fixedTick, 500)) {
+        if (fromDistributed && !this.due(this.now, this.fixedTick, 500, 15000)) {
             return false;
         }
 
@@ -77,10 +79,10 @@ public:
     }
 
     /**
-     * 行は1秒ごとに2行ずつ、全件確認では先頭から調べる。
+     * 行は通常1秒、静止中20秒ごとに2行ずつ、全件確認では先頭から調べる。
      */
     int rowLimit(const int fromCount, const bool fromDistributed) {
-        if (fromDistributed && !this.due(this.now, this.rowTick, 1000)) {
+        if (fromDistributed && !this.due(this.now, this.rowTick, 1000, 20000)) {
             return 0;
         }
 
@@ -109,10 +111,10 @@ public:
     }
 
     /**
-     * 展開した統計表の確認は2秒間隔に抑える。
+     * 展開した統計表の確認は通常2秒、静止中30秒間隔に抑える。
      */
     bool statisticsDue(const bool fromDistributed) {
-        if (fromDistributed && !this.due(this.now, this.statisticsTick, 2000)) {
+        if (fromDistributed && !this.due(this.now, this.statisticsTick, 2000, 30000)) {
             return false;
         }
 
@@ -127,6 +129,9 @@ private:
 
     /** 巡回を許可する場合true。 */
     bool distributed;
+
+    /** 表示が安定し、削除通知による復旧を利用できる場合true。 */
+    bool quiet;
 
     /** 安定した次回描画で枠の代わりに見出しを確認する場合true。 */
     bool checkHeader;
@@ -149,8 +154,16 @@ private:
     /**
      * 描画が集中する間だけ照合を抑え、時刻が戻ったら直ちに確認する。
      */
-    bool due(const ulong fromNow, const ulong fromLast, const ulong fromInterval) {
-        return fromNow < fromLast || fromNow - fromLast >= fromInterval;
+    bool due(const ulong fromNow, const ulong fromLast, const ulong fromInterval, const ulong fromQuietInterval) {
+        if (fromNow < fromLast) {
+            return true;
+        }
+
+        if (this.quiet) {
+            return fromNow - fromLast >= fromQuietInterval;
+        }
+
+        return fromNow - fromLast >= fromInterval;
     }
 };
 

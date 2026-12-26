@@ -138,6 +138,9 @@ public class Axis:ChartViewApi {
   stableAxisChecks=4;
   if(due(false,30099,lastViewRevision)||!due(false,30100,lastViewRevision)||!due(false,99,lastViewRevision)
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("stable interval and overrides");
+  stableAxisChecks=6;
+  if(due(false,60099,lastViewRevision)||!due(false,60100,lastViewRevision)||!due(false,99,lastViewRevision)
+     ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("one minute backup and overrides");
   deleteEvents=false;
   if(!due(false,3100,lastViewRevision))throw new Exception("no subscription restores normal interval");
   deleteEvents=true;
@@ -258,14 +261,17 @@ public class Axis:MqlApi {
   FailSetName="";tick();if(finds!=5||!remainingLabelReady)throw new Exception("retry");
   timeAxisObjects=new[]{new Item{objectName="0"},new Item{objectName="1",isLine=true}};
   notice("0");deleteEvents=true;
-  for(int i=1;i<=5;i++){
-   if(!ready(true)||stableAxisChecks!=Math.Min(4,i))throw new Exception("successful axis checks capped at four");
+  for(int i=1;i<=7;i++){
+   if(!ready(true)||stableAxisChecks!=Math.Min(6,i))throw new Exception("successful axis checks capped at six");
   }
   notice("unknown");notice("1x");
-  if(stableAxisChecks!=4)throw new Exception("ignore unrelated deletion");
+  if(stableAxisChecks!=6)throw new Exception("ignore unrelated deletion");
   if(!timeAxisViewReady||timeAxisUpdatePending)throw new Exception("ignore unrelated deletes");
   finds=0;now=12000;tick();
   if(finds!=0||remainingLabelText!="12")throw new Exception("countdown without find");
+  now=32000;tick();if(finds!=0||remainingLabelText!="32")throw new Exception("stable clock text without lookup");
+  if(isRemainingCheckDue(61999)||!isRemainingCheckDue(62000))throw new Exception("stable clock deadline");
+  stableAxisChecks=4;
   DrawAuditBudget.available=false;
   now=32000;tick();if(finds!=0||remainingLabelText!="32"||!remainingTimeUpdateSucceeded||lastRemainingCheck==now)
     throw new Exception("countdown text survives exhausted budget");

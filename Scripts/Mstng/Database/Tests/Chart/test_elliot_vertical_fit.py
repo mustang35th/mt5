@@ -222,7 +222,7 @@ public class Fixture {
  ElliotFitViewState viewState=new ElliotFitViewState();
  int chartId=0,layout=2,sets;
  double high=110,low=100,wave=109;
- bool isEnabledValue=true,useLabelClamp=false,fail,previousFail;
+ bool isEnabledValue=true,useLabelClamp=false,fail,previousFail,unchangedView;
  class ElliotAll {public int marketContext=0;}
  class Metrics {public int fontPixelHeight=12,elliotFontSize=10,elliotPixelDistance=2;}
  Metrics drawProperties=new Metrics();
@@ -251,8 +251,9 @@ public class Fixture {
  public string Run(){
   var data=new ElliotAll();
   if(!update(data,true)||DrawChartViewCache.reads!=0||update(data,true)||sets!=1)throw new Exception("unchanged fit");
+  if(!unchangedView)throw new Exception("analysis verified the fixed view");
   DrawChartViewCache.values[0]++;
-  if(!update(data,false)||sets!=1||update(data,false))throw new Exception("horizontal only");
+  if(!update(data,false)||unchangedView||sets!=1||update(data,false)||!unchangedView)throw new Exception("horizontal only");
   DrawChartViewCache.values[0]++;DrawChartViewCache.priceMin+=0.02;
   if(!update(data,false)||sets!=2)throw new Exception("horizontal with manual scale");
   DrawChartViewCache.values[0]++;DrawChartViewCache.values[2]++;
@@ -265,7 +266,7 @@ public class Fixture {
   if(update(data,false)||update(data,true))throw new Exception("delayed rendering must not reapply the same fixed range");
   DrawChartViewCache.fixedMin+=0.01;if(!update(data,false))throw new Exception("manual view");
   DrawChartViewCache.values[3]=0;if(!update(data,true))throw new Exception("unlocked");
-  DrawChartViewCache.values[3]=1;low=90;fail=true;if(update(data,true))throw new Exception("failed");
+  DrawChartViewCache.values[3]=1;low=90;fail=true;if(update(data,true)||unchangedView)throw new Exception("failed");
   fail=false;if(!update(data,true)||update(data,true))throw new Exception("retry");
   return "PASS";
  }
@@ -363,7 +364,8 @@ public class DrawElliotButtons:Api {
 public class DrawElliotVerticalFit:Api {
  public static DrawElliotVerticalFit latest;
  public void invalidateRates(){}
- public bool enabled,clamp,failEnable,failRestore,changed;
+ public bool enabled,clamp,failEnable,failRestore,changed,stable;
+ public bool hasUnchangedView(){return enabled && stable;}
  public int count,forced,views,attempts,restores,releases;
  public DrawElliotVerticalFit(bool mode,int frames){latest=this;clamp=mode;count=frames;}
  public bool isEnabled(){return enabled;}
@@ -402,8 +404,13 @@ public class Chart:Api {
   Check(!updateIdle(data) && !syncVerticalFitButtonState(data) && redraws==1,"unchanged view and button");
   now=4999;Check(!updateIdle(data) && fit.views==2,"stable idle skips view reads");
   now=5000;Check(!updateIdle(data) && fit.views==3,"periodic recheck");
-  now=1;Check(!updateIdle(data) && fit.views==4,"clock rollback");
-  verticalFit.invalidateRates();Check(!updateIdle(data) && fit.views==5,"history change");
+  fit.stable=true;now=10000;Check(!updateIdle(data) && fit.views==3,"stable fit skips five seconds");
+  now=15000;Check(!updateIdle(data) && fit.views==4,"stable fit backup at ten seconds");
+  now=24000;verticalFit.updateAfterAnalysis(data,buttons,logger);
+  now=25000;Check(!updateIdle(data) && fit.views==4,"analysis already checked the same view");
+  now=1;Check(!updateIdle(data) && fit.views==5,"clock rollback");
+  verticalFit.invalidateRates();Check(!updateIdle(data) && fit.views==6,"history change");
+  fit.stable=false;
   DrawChartViewCache.revision++;
   fit.changed=true;
   Check(updateIdle(data) && redraws==2 && !verticalFit.isLabelClampEnabled(),"view change on live chart");
@@ -415,7 +422,7 @@ public class Chart:Api {
   fit.failRestore=false;button=false;
   Check(syncVerticalFitButtonState(data) && !button && redraws==3,"manual disable");
   verticalFit.updateAfterAnalysis(data,buttons,logger);
-  Check(!updateIdle(data) && fit.attempts==2 && fit.forced==3 && !button,"manual disable retained");
+  Check(!updateIdle(data) && fit.attempts==2 && fit.forced==4 && !button,"manual disable retained");
   fit.failEnable=true;button=true;
   Check(!syncVerticalFitButtonState(data) && !button && redraws==3,"failed enable resets button");
   fit.failEnable=false;button=true;

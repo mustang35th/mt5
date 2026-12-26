@@ -114,6 +114,7 @@ public:
      */
     bool update(ElliotAll *fromElliotAll, bool fromForce = false) {
         DrawSyncScope syncScope(syncFit);
+        this.unchangedView = false;
         if (!this.isEnabledValue || fromElliotAll == NULL) {
             return false;
         }
@@ -126,6 +127,8 @@ public:
         bool viewChanged = this.viewState.isChartViewChanged(result.firstVisibleBar, result.visibleBars,
             result.chartHeight, this.scale);
         if (!fromForce && !viewChanged) {
+            this.unchangedView = true;
+
             return false;
         }
 
@@ -133,6 +136,8 @@ public:
         bool allowDiff = this.viewState.hasAppliedView();
         this.calculateFixedRange(fromElliotAll, result, true, !viewChanged);
         if (result.status != elliotFitApply) {
+            this.unchangedView = result.status == elliotFitReused;
+
             return result.status == elliotFitMoved;
         }
 
@@ -173,15 +178,24 @@ public:
     }
 
     /**
+     * 前回の照合で表示が一致した場合だけ、待機中の補完確認を減らす。
+     */
+    bool hasUnchangedView() const { return this.unchangedView; }
+
+    /**
      * 価格履歴の再計算後は同じ最新足でも確定足の範囲を取得し直す。
      */
     void invalidateRates() {
+        this.unchangedView = false;
         this.rateCache.invalidateRates();
     }
 
 private:
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
+
+    /** 直前に表示範囲の一致を確認できた場合true。再計算の失敗とは区別する。 */
+    bool unchangedView;
 
     /** 確定足の表示範囲。 */
     ElliotFitRateCache rateCache;

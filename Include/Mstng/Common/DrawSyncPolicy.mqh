@@ -59,15 +59,20 @@ public:
     static ulong getDisplayShift() { return displayShift; }
 
     /**
-     * 上下FITの初回・表示変更を除き、端末ごとにずらした5秒の境界で再確認する。
+     * 上下FITを端末別にずらした5秒の境界で再確認する。表示範囲の一致を確認済みなら10秒に延ばす。
      */
-    static bool idleFitDue(const ulong fromNow, const ulong fromPrevious) {
-        if (fromNow < fromPrevious || fromNow - fromPrevious >= 5000) {
+    static bool idleFitDue(const ulong fromNow, const ulong fromPrevious, const bool fromUnchanged = false) {
+        ulong interval = 5000;
+        if (fromUnchanged) {
+            interval = 10000;
+        }
+
+        if (fromNow < fromPrevious || fromNow - fromPrevious >= interval) {
             return true;
         }
 
         return displayShift > 0 && fromNow - fromPrevious >= 1000
-            && (fromNow + displayShift) / 5000 != (fromPrevious + displayShift) / 5000;
+            && (fromNow + displayShift) / interval != (fromPrevious + displayShift) / interval;
     }
 
     /**
