@@ -10,7 +10,7 @@
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 
 /**
- * M5は全観測、H1は各時間の代表記録を対象とし、表示する足の開始時刻を求める。
+ * M5は全観測、上位足は各足の代表記録を対象とし、表示する足の開始時刻を求める。
  */
 class M5ObservationMarkerTarget {
 public:
@@ -19,7 +19,7 @@ public:
      */
     static int countTargets(const ENUM_TIMEFRAMES fromPeriod, const int fromCount,
             H1ObservationRepresentativeCache &fromHours) {
-        if (fromPeriod == PERIOD_H1) {
+        if (fromPeriod > PERIOD_M5) {
             return fromHours.getCount();
         }
 
@@ -31,7 +31,7 @@ public:
      */
     static int targetIndex(const ENUM_TIMEFRAMES fromPeriod, const int fromIndex,
             H1ObservationRepresentativeCache &fromHours) {
-        if (fromPeriod == PERIOD_H1) {
+        if (fromPeriod > PERIOD_M5) {
             return fromHours.getRecordIndex(fromIndex);
         }
 
@@ -39,11 +39,13 @@ public:
     }
 
     /**
-     * H1表示時だけ代表記録の時刻を時間足の先頭に丸める。
+     * 上位足表示時だけ代表記録の時刻を時間足の先頭に丸める。
      */
     static datetime targetTime(const ENUM_TIMEFRAMES fromPeriod, const datetime fromTime) {
-        if (fromPeriod == PERIOD_H1) {
-            return fromTime / 3600 * 3600;
+        if (fromPeriod > PERIOD_M5) {
+            int seconds = PeriodSeconds(fromPeriod);
+
+            return fromTime / seconds * seconds;
         }
 
         return fromTime;

@@ -104,7 +104,7 @@ public class SavedPair:MqlApi {
         db.execute(history.sql_variable(method(source, 'openWriter'), 'links'))
         for mode in ('LIVE', 'TESTER'):
             run = fixture.add_run(db, mode, mode=mode)
-            for bar, state in ((300, 'APPLIED'), (600, 'ANALYSIS_FAILED'), (900, 'NONE')):
+            for bar, state in ((300, 'APPLIED'), (600, 'ANALYSIS_FAILED'), (900, 'NONE'), (3600, 'APPLIED')):
                 identifier = fixture.add_record(db, run, bar=bar, state=state)
                 db.execute('INSERT INTO elliot_correction_observation_links VALUES (?,?,?,?,?,?,?,?,?)',
                            (identifier, 'obs.sqlite', 1, mode + '-original', 10, bar, 'hash', 25, 5))
@@ -122,17 +122,20 @@ public class HourSql {
  public static string Run(){
   var rows=new[]{new M5ObservationHistoryRecord{barTime=300,id=1,captureTime=700},
                  new M5ObservationHistoryRecord{barTime=600,id=2,captureTime=700},
-                 new M5ObservationHistoryRecord{barTime=3600,id=0}};
+                 new M5ObservationHistoryRecord{barTime=3600,id=3}};
   if(hourFilter(rows,false)!="")throw new Exception("M5 must retain all bars");
   string result=build(rows,true);
-  rows[0].id=rows[1].id=0;
+  rows[2].id=0;
   if(hourFilter(rows,true)!=" AND 0")throw new Exception("no observations");
   return result;
  }
 """ + methods + "}"
         hourly_sql = run_csharp(fixture_sql, "[HourSql]::Run()").strip()
-        self.assertEqual(hourly_sql, sql.replace(" ORDER BY", " AND o.bar_time IN (600) ORDER BY"))
-        self.assertEqual(db.execute(hourly_sql, args).fetchall(), db.execute(sql, args).fetchall()[1:])
+        self.assertEqual(hourly_sql, sql.replace(" ORDER BY", " AND o.bar_time IN (3600) ORDER BY"))
+        hourly_args = args.copy()
+        hourly_args[3] = 3600
+        self.assertEqual(db.execute(hourly_sql, hourly_args).fetchall(), [
+            (3600, 10, 'LIVE-original', 3600, 'hash', 'APPLIED', 16385)])
         for index, wrong in ((1, 'EURUSD'), (4, 'other.sqlite'), (5, 0)):
             mismatch = args.copy()
             mismatch[index] = wrong
@@ -252,17 +255,17 @@ public class Refresh {
   if((hourlySql!="")!=(hourlyOnly && version>0 && !fail && !prepareError))throw new Exception("stale SQL cache");
  }
  void checkHourlySql(){
-  const string first=" AND o.bar_time IN (300)",second=" AND o.bar_time IN (600)";
+  const string first=" AND o.bar_time IN (3600)",second=" AND 0";
   removed=true;
   checkSql(second,true,false);
   version++;checkSql(second,false);
-  rows[0].captureTime=750;checkSql(first,true,false);
+  rows[0].barTime=3600;rows[1].barTime=3900;checkSql(first,true,false);
   version++;checkSql(first,false);
   checkSql(first,true,end:1200);checkSql(first,true);
   checkSql(first,true,pair:"EURUSD");checkSql(first,true);
   rows[0].id=rows[1].id=0;checkSql(" AND 0",true,false);
   version++;checkSql(" AND 0",false);
-  rows[0].id=8;rows[0].captureTime=0;rows[1].id=9;checkSql(second,true,false);
+  rows[0].barTime=300;rows[1].barTime=600;rows[0].id=8;rows[1].id=9;checkSql(second,true,false);
   version++;fail=true;checkSql(second,false);fail=false;checkSql(second,true);
   version++;prepareError=true;checkSql(second,false);prepareError=false;checkSql(second,true);
   version=0;checkSql(second,true);checkSql(second,true);

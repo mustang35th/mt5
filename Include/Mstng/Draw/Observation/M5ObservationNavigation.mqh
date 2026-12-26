@@ -11,6 +11,7 @@
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
+#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 保存観測の移動先とパネルに表示する操作案内。
@@ -34,7 +35,7 @@ struct M5ObservationNavigationResult {
 
 /**
  * 保存観測の前後移動先と移動間隔の説明を求める。
- * M5の読込済み観測とH1代表一覧を使い、ボタン表示と実際の移動で共用する。
+ * M5の読込済み観測と表示足の代表一覧を使い、ボタン表示と実際の移動で共用する。
  */
 class M5ObservationNavigation {
 public:
@@ -65,11 +66,11 @@ public:
         }
 
         datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
-        if (fromPeriod == PERIOD_H1) {
-            fromResult.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
-            string hourlyGap = gapText(comparisonTime, previousTime, nextTime);
-            if (hourlyGap != "") {
-                fromResult.hint += " / " + hourlyGap;
+        if (fromPeriod > PERIOD_M5) {
+            fromResult.hint = "前・次：" + TimeUtil::convertTimeFrameToString(fromPeriod) + "足単位（読込範囲内） / 行選択で詳細";
+            string barGap = gapText(comparisonTime, previousTime, nextTime);
+            if (barGap != "") {
+                fromResult.hint += " / " + barGap;
             }
 
             return;
@@ -84,7 +85,7 @@ public:
 
     /**
      * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は読込済みの観測、H1は代表一覧を使い、未記録と同じH1足を除外する。
+     * M1/M5は読込済みの観測、上位足は代表一覧を使い、未記録と同じ表示足を除外する。
      * @param fromFilter 0は全件、-1は補正成功、正数はその時間足の補正成功。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
@@ -100,10 +101,10 @@ public:
         }
 
         int count = ArraySize(fromRecords);
-        bool hourly = fromPeriod == PERIOD_H1;
+        bool grouped = fromPeriod > PERIOD_M5;
         datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
-        if (hourly) {
-            if (!fromHours.prepare(fromRecords)) {
+        if (grouped) {
+            if (!fromHours.prepare(fromRecords, PeriodSeconds(fromPeriod))) {
                 return;
             }
 
@@ -114,7 +115,7 @@ public:
         datetime nextTime = 0;
         for (int i = 0; i < count; i++) {
             int recordIndex = i;
-            if (hourly) {
+            if (grouped) {
                 recordIndex = fromHours.getRecordIndex(i);
             }
             if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {

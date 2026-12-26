@@ -304,7 +304,8 @@ public class Fixture : Api {
         return drawMarker(row,index,markerPositions.getX(0),markerPositions.getY(0),period,
                           isSelectedMarker(row,period,selectedTime),markerHits);
     }
-    const int PERIOD_CURRENT=0,PERIOD_H1=16385,clrSilver=10,clrDimGray=11,clrGold=12,ANCHOR_CENTER=0;
+    static int PeriodSeconds(int period){return period==16385?3600:period*60;}
+    const int PERIOD_CURRENT=0,PERIOD_M5=5,PERIOD_H1=16385,clrSilver=10,clrDimGray=11,clrGold=12,ANCHOR_CENTER=0;
     int chartId=0,calls,lastPeriod,lastColor;
     long selectedTime,lastStart,lastEnd,convertedTime;
     double convertedLow;

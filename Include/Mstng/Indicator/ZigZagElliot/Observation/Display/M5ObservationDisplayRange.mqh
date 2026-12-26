@@ -14,20 +14,51 @@
 
 /**
  * 保存観測の可視範囲と表示用M5枠を計算する。
- * H1の時間境界・表示件数制限・既知時刻による未来枠除外を一か所で管理する。
+ * 表示足の時間境界・表示件数制限・既知時刻による未来枠除外を一か所で管理する。
  */
 class M5ObservationDisplayRange {
 public:
     /**
-     * 可視チャート足を上限内のM5枠へ対応付ける。H1は1時間を分断しない。
+     * 可視チャート足を上限内のM5枠へ対応付ける。上位足は表示足を分断しない。
+     * @param fromSelectedBar 上限超過時に読込範囲の中心にする足。0は直近側を優先する。
      * @param fromTiming 任意の更新計測。価格系列とチャート情報の取得時間を分離する。
      */
     static bool getVisibleRange(const MarketContext &fromMarketContext, datetime &fromStart, datetime &fromEnd, bool &fromLimited,
-            M5ObservationUpdateTiming *fromTiming = NULL) {
+            M5ObservationUpdateTiming *fromTiming = NULL, const datetime fromSelectedBar = 0) {
         int first = 0;
         int last = 0;
         if (!readVisibleBars(fromMarketContext, first, last, fromTiming)) {
             return false;
+        }
+
+        // 休場日を枠数に含めず、表示足を丸ごと読み込める本数に絞る。
+        int seconds = PeriodSeconds(fromMarketContext.timeFrame);
+        if (seconds <= 0) {
+            return false;
+        }
+
+        if (seconds > 300) {
+            int capacity = M5_OBSERVATION_MAX_SLOTS / (seconds / 300);
+            if (capacity <= 0) {
+                return false;
+            }
+
+            int center = last;
+            if (fromSelectedBar > 0) {
+                center = iBarShift(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromSelectedBar, true);
+                if (center < 0) {
+                    return false;
+                }
+
+                first = MathMax(first, center);
+                last = MathMin(last, center);
+            }
+
+            fromLimited = first - last + 1 > capacity;
+            if (fromLimited) {
+                last = MathMax(last, MathMin(center - capacity / 2, first - capacity + 1));
+                first = last + capacity - 1;
+            }
         }
 
         datetime oldest = 0;
@@ -36,38 +67,49 @@ public:
             return false;
         }
 
-        if (fromMarketContext.timeFrame == PERIOD_H1) {
-            return resolveH1Range(oldest, newest, fromStart, fromEnd, fromLimited);
+        // M1でも可視範囲の両端を含むM5枠を読み込む。
+        if (seconds <= 300) {
+            return resolveM5Range(oldest, newest, fromStart, fromEnd, fromLimited, fromSelectedBar);
         }
 
-        return resolveM5Range(oldest, newest, fromStart, fromEnd, fromLimited);
+        fromStart = oldest;
+        fromEnd = newest + seconds;
+
+        return fromSelectedBar == 0 || (fromSelectedBar >= fromStart && fromSelectedBar < fromEnd);
     }
 
     /**
-     * H1ではH1価格系列からM5枠を作る。始値テストでも下位足を参照しない。
+     * 上位足では表示足の価格系列からM5枠を作る。始値テストでも下位足を参照しない。
      * 記録なしの枠も保持するが、既知時刻より後の枠は作らない。
      */
     static int copyDisplayBarTimes(const MarketContext &fromMarketContext, const datetime fromStart, const datetime fromEnd,
             const datetime fromKnownTime, datetime &fromTimes[]) {
-        if (fromMarketContext.timeFrame != PERIOD_H1) {
-            return CopyTime(fromMarketContext.symbolName, PERIOD_M5, fromStart, fromEnd - 1, fromTimes);
+        if (fromMarketContext.timeFrame <= PERIOD_M5) {
+            if (fromKnownTime < fromStart) {
+                return -1;
+            }
+
+            datetime last = MathMin(fromEnd - 1, fromKnownTime);
+
+            return CopyTime(fromMarketContext.symbolName, PERIOD_M5, fromStart, last, fromTimes);
         }
 
-        datetime hours[];
-        int count = CopyTime(fromMarketContext.symbolName, PERIOD_H1, fromStart, fromEnd - 1, hours);
-        if (count <= 0 || count > M5_OBSERVATION_MAX_HOURS) {
+        int slots = PeriodSeconds(fromMarketContext.timeFrame) / 300;
+        datetime bars[];
+        int count = CopyTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromStart, fromEnd - 1, bars);
+        if (slots <= 0 || count <= 0 || count > M5_OBSERVATION_MAX_SLOTS / slots) {
             return -1;
         }
 
-        int slotCount = count * M5_OBSERVATION_SLOTS_PER_HOUR;
+        int slotCount = count * slots;
         if (ArrayResize(fromTimes, slotCount) != slotCount) {
             return -1;
         }
 
         int size = 0;
         for (int i = 0; i < count; i++) {
-            for (int j = 0; j < M5_OBSERVATION_SLOTS_PER_HOUR; j++) {
-                datetime barTime = hours[i] + j * 300;
+            for (int j = 0; j < slots; j++) {
+                datetime barTime = bars[i] + j * 300;
                 if (barTime < fromEnd && barTime <= fromKnownTime) {
                     fromTimes[size] = barTime;
                     size++;
@@ -134,30 +176,23 @@ private:
     }
 
     /**
-     * 表示足を含むM5枠の開始・終了時刻を求め、直近の最大枠数に制限する。
+     * 表示足を含むM5枠の開始・終了時刻を求め、クリックしたM5枠を含む範囲に制限する。
      */
     static bool resolveM5Range(const datetime fromOldest, const datetime fromNewest,
-            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
-        fromStart = (datetime)(((long)fromOldest / 300) * 300);
-        fromEnd = (datetime)(((long)fromNewest / 300) * 300 + 300);
-        fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_SLOTS * 300;
+            datetime &fromStart, datetime &fromEnd, bool &fromLimited, const datetime fromSelectedBar) {
+        fromStart = fromOldest / 300 * 300;
+        fromEnd = fromNewest / 300 * 300 + 300;
+        int span = M5_OBSERVATION_MAX_SLOTS * 300;
+        fromLimited = fromEnd - fromStart > span;
         if (fromLimited) {
-            fromStart = fromEnd - M5_OBSERVATION_MAX_SLOTS * 300;
-        }
+            datetime start = fromEnd - span;
+            if (fromSelectedBar > 0) {
+                datetime center = fromSelectedBar / 300 * 300;
+                start = MathMax(fromStart, MathMin(start, center - span / 2));
+            }
 
-        return fromEnd > fromStart;
-    }
-
-    /**
-     * H1の各足を分断せず、上限内に収まる時間数だけを残す。
-     */
-    static bool resolveH1Range(const datetime fromOldest, const datetime fromNewest,
-            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
-        fromStart = fromOldest;
-        fromEnd = fromNewest + 3600;
-        fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_HOURS * 3600;
-        if (fromLimited) {
-            fromStart = fromEnd - M5_OBSERVATION_MAX_HOURS * 3600;
+            fromStart = start;
+            fromEnd = start + span;
         }
 
         return fromEnd > fromStart;

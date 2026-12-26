@@ -405,8 +405,8 @@ public class Reader {
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
             body = body.replace('long barTimes[];', 'long[] barTimes=new long[0];')
-            body = body.replace('startTime, endTime, limited)',
-                                'ref startTime, ref endTime, ref limited)')
+            body = body.replace('startTime, endTime, limited, fromRefresh.selectedBar)',
+                                'ref startTime, ref endTime, ref limited, fromRefresh.selectedBar)')
             body = body.replace('M5ObservationRefresh refresh;', 'var refresh = new M5ObservationRefresh();')
             body = body.replace('fromRefresh, fromPlan, chartBarTime)', 'fromRefresh, fromPlan, ref chartBarTime)')
             body = body.replace('ENUM_M5_OBSERVATION_PLAN_STATUS', 'int')
@@ -585,7 +585,7 @@ public class Fixture {
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){barReads++;return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  static string IntegerToString(long value){return value.ToString();}
- bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
+ bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited,long selected){start=rangeStart;end=rangeEnd;return true;}
  int copyDisplayBarTimes(Context context,long start,long end,long time,ref long[] times){
   if(context!=marketContext)throw new Exception("display context");
   if(displayTimes!=null){times=displayTimes;return times.Length;}
@@ -647,7 +647,8 @@ public class Fixture {
         display_status = DISPLAY.with_name('M5ObservationDisplayStatus.mqh').read_text(encoding='utf-8-sig')
         names = ('build', 'waiting', 'loadingRange', 'waitingChart', 'waitingIncremental', 'waitingDisplay', 'readFailed', 'recoveryMessage')
         formatter = extracted_methods(display_status, names).replace('ENUM_TIMEFRAMES', 'int').replace('ENUM_M5_OBSERVATION_RECOVERY', 'int').replace('::', '.')
-        fixture += 'class M5ObservationDisplayStatus {' + formatter + '}'
+        from Common.test_m5_observation_history_reader import OBSERVATION_PERIOD_API
+        fixture += 'class M5ObservationDisplayStatus {' + OBSERVATION_PERIOD_API + formatter + '}'
         fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource', 'releaseSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         redraw = DISPLAY.with_name('M5ObservationRedrawPolicy.mqh').read_text(encoding='utf-8-sig')
@@ -735,7 +736,7 @@ public class Fixture {
         fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('applyObservationRange') + '}\n'
         fixture += 'bool completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
-        fixture += 'bool loadObservations(bool fromViewChanged,bool fromRestoreMarkers,bool fromClick){' + adapt('loadObservations') + '}\n'
+        fixture += 'bool loadObservations(bool fromViewChanged,bool fromRestoreMarkers,long fromSelectedBar){' + adapt('loadObservations') + '}\n'
         fixture += 'bool discardInvalidSelection(){' + adapt('discardInvalidSelection') + '}\n'
         fixture += 'void maintainSelection(bool fromViewChanged,bool fromRestore){' + adapt('maintainSelection') + '}\n'
         fixture += 'void update(bool fromViewChanged=false,bool fromRestoreMarkers=false){' + adapt('update') + '}\n'
@@ -755,7 +756,7 @@ public class Fixture {
   update();Poll();update(true);update(false,true);
   Check(draws>0 && status.Contains("クリックで読込") && reader.opens==0 && reader.versions==0 && reader.reads==0
       && strengths==0 && barReads==0 && M5ObservationCorrectionMarkerReader.checks==corrections,"idle and scroll skip all DB access");
-  Check(loadObservations(true,false,true) && reader.reads==1 && records.Length>0 && status.Contains("クリック時点"),"first valid click reads range");
+  Check(loadObservations(true,false,bar) && reader.reads==1 && records.Length>0 && status.Contains("クリック時点"),"first valid click reads range");
   Check(mouseMoveSubscription.calls==0,"hidden markers do not subscribe to mouse moves");
   panel.selected=true;drawer.allowReuse=true;
   int versions=reader.versions,applied=strengths;
@@ -764,14 +765,14 @@ public class Fixture {
   for(int i=0;i<10;i++){Poll();update(true);canKeepAfterAnalysis();}
   Check(reader.versions==versions && reader.reads==1 && strengths==applied && syncs==0
       && M5ObservationCorrectionMarkerReader.checks==corrections,"saved panel stays on click snapshot");
-  Check(loadObservations(true,false,true) && reader.reads==2 && readState.getLoadedStart()==rangeStart,"next click reads current range");
+  Check(loadObservations(true,false,bar) && reader.reads==2 && readState.getLoadedStart()==rangeStart,"next click reads current range");
   reader.fail=true;reader.version++;
-  Check(!loadObservations(true,false,true) && records.Length==0 && !connected,"failure clears stale observations");
+  Check(!loadObservations(true,false,bar) && records.Length==0 && !connected,"failure clears stale observations");
   reader.fail=false;int failedReads=reader.reads;update();update(true);
-  Check(reader.reads==failedReads && loadObservations(true,false,true) && reader.reads==failedReads+1,"retry only on explicit click without throttle");
+  Check(reader.reads==failedReads && loadObservations(true,false,bar) && reader.reads==failedReads+1,"retry only on explicit click without throttle");
   int before=reader.reads;login++;update();
   Check(records.Length==0 && !connected && !panel.selected && reader.reads==before,"account change clears without a query");
-  Check(loadObservations(true,false,true),"new account click");
+  Check(loadObservations(true,false,bar),"new account click");
   panel.selected=true;panel.visible=false;before=reader.reads;known-=300;update();
   Check(records.Length==0 && !panel.selected && !panel.visible && reader.reads==before,"time rewind clears without reopening a closed panel");
   Util.tester=true;update();update(true);Check(reader.reads==before,"tester also waits for click");
@@ -1087,9 +1088,9 @@ public class Fixture {
    }
   }
   marketContext.timeFrame=PERIOD_H1;
-  Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,true)==status+" / H1内の最後の保存観測を表示（表示範囲の新しいM5時刻2000枠まで）","H1 and limit guidance");
+  Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,true)==status+" / H1足の開始時刻で照合（選択付近の最大2000枠まで）","H1 and limit guidance");
   readState.setRunId(0);
-  Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
+  Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1足の開始時刻で照合","missing run guidance");
   readState.setRunId(1);marketContext.timeFrame=1;
   drawer.allowReuse=true;int priorDraws=draws;
   update(true,false);

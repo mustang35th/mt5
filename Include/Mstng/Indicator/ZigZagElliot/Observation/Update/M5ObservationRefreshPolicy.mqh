@@ -34,6 +34,9 @@ struct M5ObservationRefresh {
     /** 定期読込の周期内の担当時刻（ミリ秒）。 */
     ulong pollPhase;
 
+    /** クリックした表示足の開始時刻。定期更新は0。 */
+    datetime selectedBar;
+
     /** 表示可能な観測の上限となるサーバー時刻。 */
     datetime knownTime;
 

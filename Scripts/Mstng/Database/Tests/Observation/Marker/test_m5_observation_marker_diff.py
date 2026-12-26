@@ -125,9 +125,10 @@ public class ElliotPanelSavedAdapter {
   builds++;data.savedTime=row.barTime;data.id=row.id;data.frame=row.frames[4];data.symbol=symbol;data.digits=digits;
   data.strength=row.strength;data.strengthStatus=row.strengthStatus;
  }
- public static void keepH1(SavedData data){}
+ public static void setDisplayBar(SavedData data,int period){}
 }
 public class Fixture : MqlApi {
+ static int PeriodSeconds(int period){return period==PERIOD_H1?3600:period*60;}
  const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9,markerView=10,markerProjection=11;
  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
@@ -273,12 +274,12 @@ public class Fixture : MqlApi {
   Check(panel.frontRequests==3,"externally deleted marker recovery restores panel foreground");
   Check(draw(rows,"ready",5) && panel.frontRequests==3,"creation state resets after recovery");
   period=PERIOD_H1;rows[0].captureTime=4000;rows[1].captureTime=4100;
-  Check(draw(rows,"ready",5) && markerCount==1 && markerIndexes[0]==1,"hour representative");
+  Check(draw(rows,"ready",5) && markerCount==1 && markerIndexes[0]==0,"hour opening slot");
   Check(hourBuilds==1,"first H1 draw builds representatives once");
   Check(draw(rows,"ready",5) && hourBuilds==1,"repeated H1 draw reuses representatives");
-  rows[0].captureTime=4200;invalidateHourRepresentatives();Check(draw(rows,"ready",5),"hour representative changes");
+  rows[0].captureTime=4200;invalidateHourRepresentatives();Check(draw(rows,"ready",5),"capture changes keep the opening slot");
   Check(hourBuilds==2,"same-size record update rebuilds representatives");
-  Check(Objects.ContainsKey("Saved-Marker-3600") && !Objects.ContainsKey("Saved-Marker-3900") && markerIndexes[0]==0,"old representative removed");
+  Check(Objects.ContainsKey("Saved-Marker-3600") && !Objects.ContainsKey("Saved-Marker-3900") && markerIndexes[0]==0,"only the opening slot remains");
   FailSetName="Saved-Status";FailSetProperty=OBJPROP_TEXT;
   Check(!draw(new M5ObservationHistoryRecord[0],"empty",5) && !canKeepMarkers(),"status failure must trigger retry");
   Check(markerCount==0 && !Objects.ContainsKey("Saved-Marker-3600"),"status failure still removes obsolete markers");
@@ -571,9 +572,9 @@ public class Fixture : MqlApi {
   rows[1].barTime++;timing.reset();draw(rows,"ready",5,timing);reasons("overlap=390 noPrice=1");rows[1].barTime--;
   period=PERIOD_H1;rows=rows.Take(2).ToArray();rows[1].captureTime=4000;
   invalidateHourRepresentatives();draw(rows,"ready",5);ResetCounts();draw(rows,"ready",5);
-  Check(!Events.Any(e=>e.StartsWith("position:")) && markerCount==1 && markerIndexes[0]==1,"cached H1 representative");
+  Check(!Events.Any(e=>e.StartsWith("position:")) && markerCount==1 && markerIndexes[0]==0,"cached H1 opening slot");
   rows[0].captureTime=4100;invalidateHourRepresentatives();ResetCounts();draw(rows,"ready",5);
-  Check(!Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"new H1 representative reuses same hourly low");
+  Check(!Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"opening slot reuses the hourly low");
   return "PASS positions";
  }
  public string RunViewRecovery(){
@@ -672,11 +673,11 @@ public class Fixture : MqlApi {
   period=PERIOD_H1;latest=18000;changedLow=0;
   rows=Enumerable.Range(0,60).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
   invalidateHourRepresentatives();verify(false,5);verify(true,3);
-  Check(markerCount==5 && markerIndexes[0]==11 && markerIndexes[4]==59
+  Check(markerCount==5 && markerIndexes[0]==0 && markerIndexes[4]==48
     && Events.Where(e=>e.StartsWith("position:")).SequenceEqual(new[]{"position:3600","position:10800","position:18000"}),
     "verified hourly layout samples the actual representatives");
-  rows[0].captureTime=99999;invalidateHourRepresentatives();verify(true,5);
-  Check(markerIndexes[0]==0,"new hourly representative invalidates the old hit");
+  rows[11].captureTime=99999;invalidateHourRepresentatives();verify(true,3);
+  Check(markerIndexes[0]==0,"capture changes never shift the opening slot");
   MarkerProjectionSchedule.setTimer(false);
   return "PASS verified layout";
  }
@@ -728,7 +729,7 @@ public class Fixture : MqlApi {
   latest=10800;invalidateHourRepresentatives();timer();
   Check(draw(rows,"ready",5) && projection.cursor()==2 && markerCount==0,"H1 pauses by representative");
   latestLow=0.5;tick+=60000;ResetCounts();timer();
-  Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==11 && markerIndexes[2]==35
+  Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==0 && markerIndexes[2]==24
     && markerYs[2]==52 && Events.Count(e=>e.StartsWith("position:"))==1,
     "H1 resumes sparse targets with the refreshed hourly low at expiry");
   markerPositionCache.prices[2]++;timer();Check(draw(rows,"ready",5) && hasMarkerSlice(),"H1 restart");
@@ -781,7 +782,7 @@ public class Fixture : MqlApi {
   period=PERIOD_H1;latest=10800;changedLow=0;
   rows=Enumerable.Range(0,36).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i,captureTime=3600+300*i}).ToArray();
   invalidateHourRepresentatives();
-  Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==11 && markerIndexes[2]==35,"sparse hourly layout");
+  Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==0 && markerIndexes[2]==24,"sparse hourly layout");
   tick+=60000;ResetCounts();
   Check(canKeepMarkers() && Events.Where(e=>e.StartsWith("position:")).SequenceEqual(
     new[]{"position:3600","position:7200","position:10800"}),"idle refresh samples the displayed hourly representatives");

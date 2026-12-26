@@ -264,6 +264,17 @@ def marker_hit_fixture():
 ''' + methods + '}\n' + aliases
 
 
+OBSERVATION_PERIOD_API = r"""
+ const int PERIOD_M5=5;
+ static int PeriodSeconds(int frame){return frame>=16385 ? (frame-16384)*3600 : frame*60;}
+ class TimeUtil {
+  public static string convertTimeFrameToString(int frame){
+   return frame==16408 ? "D1" : frame>=16385 ? "H"+(frame-16384) : "M"+frame;
+  }
+ }
+"""
+
+
 def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
     target = DRAWER.with_name("M5ObservationMarkerTarget.mqh").read_text(encoding="utf-8-sig")
@@ -275,7 +286,7 @@ def navigation_fixture():
                               "ref fromResult.previousIndex, ref fromResult.nextIndex")
     return ('public class M5ObservationNavigationResult {public int previousIndex,nextIndex;'
             'public bool canPrevious,canNext; public string hint;}\n'
-            'public class M5ObservationNavigation {\n'
+            'public class M5ObservationNavigation {\n' + OBSERVATION_PERIOD_API +
             'class M5ObservationMarkerTarget {' + target_time + '}\n'
             'class ElliotPanelCorrectionFilter {' + extracted_methods(filters, ("matches",)) + '}\n'
             'const int PERIOD_H1=16385;\n'
@@ -305,7 +316,7 @@ def hour_cache_fixture(with_layout=False):
  public class H1ObservationRepresentativeCache {
  public H1ObservationRepresentativeCache(){clear();}
  public int[] hourRepresentativeIndexes=new int[0];
- public int hourRepresentativeCount,hourRecordCount,hourBuilds;
+ public int hourRepresentativeCount,hourRecordCount,hourBuilds,barSeconds;
  public bool hourRepresentativesReady,hourAllocationFails=false;
  int resizeHourIndexes(ref int[] values,int count){
   hourBuilds++;if(hourAllocationFails)return -1;
@@ -798,7 +809,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
             db.execute(f"DROP INDEX {index}")
         self.assertEqual(expected, [tuple(r) for r in db.execute(queries["symbolRows"], params)])
 
-    def test_hourly_projection_keeps_m5_parents_and_winning_frames(self):
+    def test_hourly_projection_keeps_m5_parents_and_opening_frames(self):
         self.allow_legacy_overlaps()
         start = BASE_TIME // 3600 * 3600
         for slot in range(48):
@@ -824,7 +835,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
             return {row[0]: tuple(row[:6])+tuple(row[19:24])+tuple(row[25:]) for row in rows}
         self.assertEqual(parents(original), parents(compact))
         self.assertEqual(len(parents(compact)), 44)
-        selected = {start+600, start+3600}
+        selected = {start, start+3600}
         def kept(row):
             return row[2] in selected or row[2] >= start+7200
         expected = sorted(tuple(row) for row in original if kept(row))
@@ -835,7 +846,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
     def test_hourly_stamp_and_parent_order_match_before_and_after_skipping_inner_sort(self):
         start = BASE_TIME // 3600 * 3600
         for slot in reversed(range(48)):
-            # A displaced slot preserves its entire hour; tied capture times use the observation ID.
+            # A displaced slot preserves its entire hour; tied captures cannot move the opening slot.
             bar = start + slot * 300 + int(slot == 13)
             add_observation(self.database, bar=bar, capture=start + 3500 if slot < 12 else None)
         params = (1, "EURUSD", "LIVE", "Fixture-Server", start, start + 14400, start + 14399)
@@ -1107,8 +1118,8 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # Bind the actual controller call argument, so querying Run0 directly
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
-        self.assertIn("this.loadObservations(true, false, true)", code_only(method(source, "onBarClick")))
-        self.assertIn("this.loadObservations(fromViewChanged, fromRestoreMarkers, false)", code_only(method(source, "update")))
+        self.assertIn("this.loadObservations(true, false, bar)", code_only(method(source, "onBarClick")))
+        self.assertIn("this.loadObservations(fromViewChanged, fromRestoreMarkers, 0)", code_only(method(source, "update")))
         self.assertIn("this.readObservations(", code_only(method(source, "loadObservations")))
         self.assertNotIn("this.loadObservations(", code_only(method(source, "maintainSelection")))
         loader = (DISPLAY.parents[1] / "Read/M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")

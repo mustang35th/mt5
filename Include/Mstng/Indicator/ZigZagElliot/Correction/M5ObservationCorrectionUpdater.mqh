@@ -81,7 +81,7 @@ private:
         fromPlan.retained = fromRefresh.reused;
         fromPlan.representativesOnly = fromRefresh.h1Display;
 
-        // H1は差分の結合後に、同じ時間内の過去の記録も含めて代表を決める。
+        // H1は差分の結合後に、各時間の開始枠だけを照合する。
         fromPlan.onDisplay = fromPlan.representativesOnly || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
         fromPlan.startTime = fromRefresh.readStartTime;
         fromPlan.endTime = fromRefresh.endTime;

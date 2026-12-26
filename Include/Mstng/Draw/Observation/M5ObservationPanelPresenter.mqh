@@ -16,7 +16,7 @@
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 
 /**
- * 保存観測のパネル表示を組み立て、読込済みの観測とH1代表記録から前後の移動先を決める。
+ * 保存観測のパネル表示を組み立て、読込済みの観測と表示足別の代表記録から前後の移動先を決める。
  * パネルと検索用の一覧は所有せず、目印の選択とホバー解除は描画元で行う。
  */
 class M5ObservationPanelPresenter {
@@ -150,7 +150,7 @@ private:
     /** 表示先チャート。 */
     long chartId;
 
-    /** 描画元と共有するH1代表記録。 */
+    /** 描画元と共有する表示足別の代表記録。 */
     H1ObservationRepresentativeCache *hourRepresentatives;
 
     /** 共通パネル。所有権は通常版のコントローラーが持つ。 */
@@ -203,7 +203,7 @@ private:
 
     /**
      * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は読込済みの観測、H1は代表一覧を使い、未記録と同じH1足を除外する。
+     * M1/M5は読込済みの観測、上位足は代表一覧を使い、未記録と同じ表示足を除外する。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */

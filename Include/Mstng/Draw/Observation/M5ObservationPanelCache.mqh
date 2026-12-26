@@ -75,8 +75,8 @@ public:
             ElliotPanelSavedAdapter::build(fromRecord, fromSymbol, fromDigits, this.data);
         }
 
-        if (fromPeriod == PERIOD_H1) {
-            ElliotPanelSavedAdapter::keepH1(this.data);
+        if (fromPeriod > PERIOD_M5) {
+            ElliotPanelSavedAdapter::setDisplayBar(this.data, fromPeriod);
         }
 
         this.savedPanelSymbol = fromSymbol;

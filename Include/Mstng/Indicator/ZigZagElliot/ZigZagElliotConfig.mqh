@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.79"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.82"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -93,7 +93,7 @@ public:
     /** DB表示をENTRY成立だけに絞る場合true。 */
     bool databaseAlertDisplayEntryOnly;
 
-    /** M1・M5・H1チャートへ保存済みM5観測を表示する場合true。 */
+    /** M1・M5・M15・H1・H4・D1チャートへ保存済みM5観測を表示する場合true。 */
     bool m5ObservationDisplayEnabled;
 
     /** 表示用のM5観測DBファイル名。 */
@@ -265,7 +265,8 @@ public:
      * 保存M5観測を表示できる時間足か判定する。
      */
     static bool supportsM5ObservationDisplay(const ENUM_TIMEFRAMES fromTimeFrame) {
-        return fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_H1;
+        return fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_M15
+            || fromTimeFrame == PERIOD_H1 || fromTimeFrame == PERIOD_H4 || fromTimeFrame == PERIOD_D1;
     }
 
     /**

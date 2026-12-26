@@ -10,47 +10,26 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
 /**
- * H1表示の補正照合・描画・前後移動で同じM5記録を選択する。
+ * 上位足表示の補正照合・描画・前後移動で同じM5記録を選択する。
  */
 class H1ObservationRepresentative {
 public:
     /**
-     * H1枠の先頭で、最後に取得した保存観測を選ぶ。
-     * 取得時刻が同じ場合はIDが大きい記録、全枠未記録なら先頭枠を選ぶ。
-     * 取得時刻が未記録の場合はM5足時刻を使う。
+     * 表示足の開始時刻と一致するM5枠だけを選ぶ。
+     * 開始枠が未記録でもそのまま残し、途中の観測では補完しない。
      */
-    static int hourRepresentativeIndex(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex) {
-        if (fromIndex < 0 || fromIndex >= ArraySize(fromRecords)) {
+    static int hourRepresentativeIndex(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
+            const int fromSeconds = 3600) {
+        if (fromSeconds <= 0 || fromIndex < 0 || fromIndex >= ArraySize(fromRecords)) {
             return -1;
         }
 
-        datetime hour = fromRecords[fromIndex].barTime / 3600 * 3600;
-        if (fromIndex > 0 && fromRecords[fromIndex - 1].barTime / 3600 * 3600 == hour) {
+        datetime bar = fromRecords[fromIndex].barTime;
+        if (bar <= 0 || bar % fromSeconds != 0) {
             return -1;
         }
 
-        int selected = fromIndex;
-        datetime selectedTime = 0;
-        for (int i = fromIndex; i < ArraySize(fromRecords); i++) {
-            if (fromRecords[i].barTime / 3600 * 3600 != hour) {
-                break;
-            }
-            if (fromRecords[i].id <= 0) {
-                continue;
-            }
-
-            datetime captureTime = fromRecords[i].captureTime;
-            if (captureTime <= 0) {
-                captureTime = fromRecords[i].barTime;
-            }
-            if (fromRecords[selected].id <= 0 || captureTime > selectedTime
-                    || (captureTime == selectedTime && fromRecords[i].id > fromRecords[selected].id)) {
-                selected = i;
-                selectedTime = captureTime;
-            }
-        }
-
-        return selected;
+        return fromIndex;
     }
 };
 

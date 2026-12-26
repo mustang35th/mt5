@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
+#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 保存観測の表示を解除し、再取得を待つ理由。
@@ -42,11 +43,11 @@ public:
         if (fromRunId <= 0) {
             result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
         }
-        if (fromTimeFrame == PERIOD_H1) {
-            result += " / H1内の最後の保存観測を表示";
+        if (fromTimeFrame > PERIOD_M5) {
+            result += " / " + TimeUtil::convertTimeFrameToString(fromTimeFrame) + "足の開始時刻で照合";
         }
         if (fromLimited) {
-            result += "（表示範囲の新しいM5時刻" + IntegerToString(M5_OBSERVATION_MAX_SLOTS) + "枠まで）";
+            result += "（選択付近の最大" + IntegerToString(M5_OBSERVATION_MAX_SLOTS) + "枠まで）";
         }
 
         return result;

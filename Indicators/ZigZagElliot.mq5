@@ -390,7 +390,7 @@ input(name="表示終了日（当日を含む、0=制限なし）") datetime dat
 /** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
 input(name="ENTRY成立のみ表示") bool databaseAlertDisplayEntryOnly = false;
 
-input group "08. M5観測の保存波動（M1／M5／H1）"
+input group "08. M5観測の保存波動（M1／M5／M15／H1／H4／D1）"
 
 /** M5観測の状態欄とローソク足クリックによる保存波動の表示を有効にする場合true。 */
 input(name="M5観測の保存波動を表示") bool m5ObservationDisplayEnabled = true;

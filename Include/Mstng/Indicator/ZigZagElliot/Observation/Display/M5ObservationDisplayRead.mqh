@@ -192,7 +192,7 @@ protected:
         datetime endTime = 0;
         bool limited = false;
         if (fromRefresh.knownTime <= 0 || !this.getVisibleRange(fromRefresh.nowTick, fromChartBarTime,
-                fromForce || Util::isStrategyTester(), startTime, endTime, limited)) {
+                fromForce || Util::isStrategyTester(), startTime, endTime, limited, fromRefresh.selectedBar)) {
             return false;
         }
 
@@ -317,11 +317,11 @@ private:
     }
 
     /**
-     * 可視チャート足を上限内のM5枠へ対応付ける。H1は1時間を分断しない。
+     * 可視チャート足を上限内のM5枠へ対応付ける。上位足は表示足を分断しない。
      * 通常更新は最大15秒再利用し、表示変更・新足・履歴変化では取り直す。
      */
     bool getVisibleRange(const ulong fromNowTick, const datetime fromBarTime, const bool fromForce,
-            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
+            datetime &fromStart, datetime &fromEnd, bool &fromLimited, const datetime fromSelectedBar = 0) {
         this.updateTiming.enter(observationSeries, GetMicrosecondCount());
         int barCount = DrawChartViewCache::barCount(this.marketContext.symbolName, this.marketContext.timeFrame);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
@@ -332,7 +332,7 @@ private:
 
         this.visibleRangeCache.invalidate();
         if (!M5ObservationDisplayRange::getVisibleRange(this.marketContext, fromStart, fromEnd, fromLimited,
-                GetPointer(this.updateTiming))) {
+                GetPointer(this.updateTiming), fromSelectedBar)) {
             return false;
         }
 

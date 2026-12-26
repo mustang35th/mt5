@@ -377,7 +377,7 @@ private:
     /** 通常版M1・M5・M15・H1の保存済みアラート表示。有効時だけ保持する。 */
     DatabaseAlertDisplayController *databaseAlertDisplayController;
 
-    /** 通常版M1・M5・H1の保存済みM5観測表示。有効時だけ保持する。 */
+    /** 通常版M1・M5・M15・H1・H4・D1の保存済みM5観測表示。有効時だけ保持する。 */
     M5ObservationDisplayController *m5ObservationDisplayController;
 
     /**

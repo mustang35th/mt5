@@ -45,7 +45,7 @@ public:
             + " / ID " + IntegerToString(fromRecord.id);
         fromData.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
         if (fromRecord.id <= 0) {
-            fromData.status = "このM5時刻の記録はありません。";
+            fromData.status = "この足の開始時刻にM5の記録はありません。";
         } else {
             fromData.rowCount = 7;
             for (int i = 0; i < 7; i++) {
@@ -59,6 +59,21 @@ public:
         }
 
         ElliotPanelJpyAdapter::apply(fromRecord.jpyConversion, fromData);
+    }
+
+    /**
+     * 保存した7行と観測時刻を維持し、代表記録を選んだ表示足の開始時刻を併記する。
+     */
+    static void setDisplayBar(ElliotPanelData &fromData, const ENUM_TIMEFRAMES fromPeriod) {
+        string period = TimeUtil::convertTimeFrameToString(fromPeriod);
+        int seconds = PeriodSeconds(fromPeriod);
+        fromData.metadata = period + "足 SRV " + timeText(fromData.savedTime / seconds * seconds)
+            + " / " + fromData.metadata;
+        if (fromData.rowCount == 0) {
+            fromData.status = "この" + period + "足の開始時刻にM5の記録はありません。";
+        } else if (fromPeriod == PERIOD_H1 && !fromData.frames[4].row.hasData) {
+            fromData.status = "このM5保存観測のH1情報は未記録です。";
+        }
     }
 
     /**

@@ -11,6 +11,7 @@
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
  * メインチャートのクリック位置を保存観測の添字に変換する。
@@ -22,7 +23,7 @@ public:
      * サーバー時刻を足の開始時刻に合わせる。休日の空白や未来側は選択しない。
      */
     static datetime clickedBar(const ENUM_TIMEFRAMES fromPeriod, const int fromX, const int fromY) {
-        if ((fromPeriod != PERIOD_M1 && fromPeriod != PERIOD_M5 && fromPeriod != PERIOD_H1) || fromX < 0 || fromY < 0) {
+        if (!ZigZagElliotConfig::supportsM5ObservationDisplay(fromPeriod) || fromX < 0 || fromY < 0) {
             return 0;
         }
 
@@ -43,7 +44,7 @@ public:
     }
 
     /**
-     * M1はその足を含むM5、M5は同時刻、H1は既存の時間別代表一覧を二分探索する。
+     * M1はその足を含むM5枠、M5以上は表示足の開始時刻に一致する枠を二分探索する。
      * 未記録を示す行も選択できるが、読込範囲外なら隣の足に移動しない。
      */
     static int findBar(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
@@ -57,11 +58,12 @@ public:
 
             return M5ObservationRecordSearch::findRecordIndex(fromRecords, fromBar / seconds * seconds);
         }
+
         if (fromPeriod == PERIOD_M5) {
             return M5ObservationRecordSearch::findRecordIndex(fromRecords, fromBar);
         }
 
-        if (fromPeriod != PERIOD_H1 || !fromHours.prepare(fromRecords)) {
+        if (fromPeriod <= PERIOD_M5 || !fromHours.prepare(fromRecords, PeriodSeconds(fromPeriod))) {
             return -1;
         }
 
@@ -74,12 +76,12 @@ public:
                 return -1;
             }
 
-            datetime hour = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
-            if (hour == fromBar) {
+            datetime target = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
+            if (target == fromBar) {
                 return index;
             }
 
-            if (hour < fromBar) {
+            if (target < fromBar) {
                 first = middle + 1;
             } else {
                 last = middle;

@@ -11,7 +11,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
 /**
- * 時刻昇順のM5観測からH1ごとの代表記録を選択し、添字一覧を保持する。
+ * 時刻昇順のM5観測から表示足ごとの代表記録を選択し、添字一覧を保持する。
  * 描画と前後移動で共用し、観測配列の更新前に無効化する。
  */
 class H1ObservationRepresentativeCache {
@@ -42,13 +42,13 @@ public:
     }
 
     /**
-     * 無効化または件数変更時だけ代表一覧を構築する。
+     * 無効化または件数・時間足変更時だけ代表一覧を構築する。
      * @param fromRecords 時刻昇順のM5観測。未記録枠も含む。
      * @return 一覧を使用できる場合true。領域確保失敗時はfalse。
      */
-    bool prepare(const M5ObservationHistoryRecord &fromRecords[]) {
+    bool prepare(const M5ObservationHistoryRecord &fromRecords[], const int fromSeconds = 3600) {
         int recordCount = ArraySize(fromRecords);
-        if (this.hourRepresentativesReady && this.hourRecordCount == recordCount) {
+        if (this.hourRepresentativesReady && this.hourRecordCount == recordCount && this.barSeconds == fromSeconds) {
             return true;
         }
 
@@ -59,7 +59,7 @@ public:
         }
 
         for (int i = 0; i < recordCount; i++) {
-            int recordIndex = H1ObservationRepresentative::hourRepresentativeIndex(fromRecords, i);
+            int recordIndex = H1ObservationRepresentative::hourRepresentativeIndex(fromRecords, i, fromSeconds);
             if (recordIndex >= 0) {
                 this.hourRepresentativeIndexes[this.hourRepresentativeCount] = recordIndex;
                 this.hourRepresentativeCount++;
@@ -67,6 +67,7 @@ public:
         }
 
         this.hourRecordCount = recordCount;
+        this.barSeconds = fromSeconds;
         this.hourRepresentativesReady = true;
 
         return true;
@@ -96,7 +97,7 @@ public:
     }
 
 private:
-    /** H1ごとの代表観測の添字。全枠未記録の時間帯も先頭枠を保持する。 */
+    /** 表示足ごとの代表観測の添字。開始枠が未記録でもその添字を保持する。 */
     int hourRepresentativeIndexes[];
 
     /** 有効な代表一覧の件数。 */
@@ -104,6 +105,9 @@ private:
 
     /** 一覧構築時の観測配列件数。 */
     int hourRecordCount;
+
+    /** 代表選択に使った表示足の秒数。 */
+    int barSeconds;
 
     /** 観測配列に対応する一覧が構築済みの場合true。 */
     bool hourRepresentativesReady;

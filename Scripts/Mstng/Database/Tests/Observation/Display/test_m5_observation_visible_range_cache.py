@@ -34,7 +34,7 @@ public class Context {public string symbolName="CHFJPY";public int timeFrame=163
 public class Timing {public void enter(int phase,ulong time){}}
 public class M5ObservationDisplayRange {
  public static int reads;public static bool fail;public static long start=3000,end=4200;public static bool limited=true;
- public static bool getVisibleRange(Context context,ref long first,ref long last,ref bool cap,Timing timing){
+ public static bool getVisibleRange(Context context,ref long first,ref long last,ref bool cap,Timing timing,long selected){
   reads++;if(fail)return false;first=start;last=end;cap=limited;return true;
  }
 }
@@ -45,7 +45,7 @@ public class Fixture {
  M5ObservationVisibleRangeCache visibleRangeCache=new M5ObservationVisibleRangeCache();
  int bars=1000;ulong now=1000;long bar=3600,start,end;bool limited;
  int Bars(string symbol,int period){return bars;}ulong GetMicrosecondCount(){return now*1000;}
- bool getVisibleRange(ulong fromNowTick,long fromBarTime,bool fromForce,ref long fromStart,ref long fromEnd,ref bool fromLimited){
+ bool getVisibleRange(ulong fromNowTick,long fromBarTime,bool fromForce,ref long fromStart,ref long fromEnd,ref bool fromLimited,long fromSelectedBar=0){
 ''' + body + r'''
  }
  bool Read(bool force=false){return getVisibleRange(now,bar,force,ref start,ref end,ref limited);}

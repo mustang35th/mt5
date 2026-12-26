@@ -126,7 +126,7 @@ public class Fixture {
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
 public class Fixture {
- const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,PERIOD_H4=16388,PERIOD_D1=16408;
  static bool alerts(int fromTimeFrame){
 ''' + method(config, 'supportsDatabaseAlertDisplay') + r'''
  }
@@ -139,12 +139,13 @@ public class Fixture {
  }
  public static string Run(){
   foreach(int frame in new[]{0,1,2,5,15,30,16385,16388,16408,32769,49153}){
-   bool common = frame==1 || frame==5 || frame==16385;
+   bool common = frame==1 || frame==5 || frame==15 || frame==16385;
+   bool saved = common || frame==16388 || frame==16408;
    foreach(string file in new[]{"","db"})foreach(long id in new long[]{-1,0,1}){
     var input=new Settings{m5ObservationDisplayFileName=file,m5ObservationDisplayRunId=id};
-    if(valid(frame,input)!=(common && file!="" && id>=0))throw new System.Exception("invalid observation gate");
+    if(valid(frame,input)!=(saved && file!="" && id>=0))throw new System.Exception("invalid observation gate");
    }
-   if(alerts(frame)!=(common || frame==15) || observations(frame)!=common)
+   if(alerts(frame)!=common || observations(frame)!=saved)
     throw new System.Exception("frame " + frame);
   }
   return "PASS";

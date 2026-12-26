@@ -2419,8 +2419,14 @@ public class LivePanelFixture : MqlApi {
 class ElliotPanelSavedTests(unittest.TestCase):
     def test_saved_record_adapter_keeps_seven_frames_capture_times_missing_data_and_navigation(self):
         from Panel.test_jpy_pip_conversion import conversion_fixture, panel_jpy_fixture
+        api = API.replace("public class MqlApi {", """public class MqlApi {
+            public static int PeriodSeconds(int frame){return frame>=16385 ? (frame-16384)*3600 : frame*60;}""")
+        api = api.replace("public class TimeUtil {", """public class TimeUtil {
+            public static string convertTimeFrameToString(int frame){
+                return frame==16408 ? "D1" : frame>=16385 ? "H"+(frame-16384) : "M"+frame;
+            }""")
         source = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                  + API + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture()
+                  + api + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture()
                   + conversion_fixture() + panel_jpy_fixture())
         source += r'''
 public class M5ObservationHistoryRecord {
@@ -2515,13 +2521,14 @@ public class SavedPanelFixture : MqlApi {
         record.id=0;showRecord(records,1,3);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
         currentPeriod=PERIOD_H1;record.id=1;markerCount=1;markerIndexes=new int[]{2};
+        record.barTime=record.barTime/3600*3600;previous.barTime=record.barTime-3600;next.barTime=record.barTime+300;
         record.frames[4].pointFibonacciPercent=61.8;record.frames[4].hasPointFibonacciPercent=true;
         record.frames[4].pointFibonacciExpansionPercent=138.2;record.frames[4].hasPointFibonacciExpansionPercent=true;
         record.frames[6].pointFibonacciPercent=22;record.frames[6].pointFibonacciExpansionPercent=33;
         showRecord(records,1,3);
-        Check(panel.shown.rowCount==5,"H1 chart shows five stored frames from MN1 through H1");
-        int[] expectedFrames={PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1};
-        for(int i=0;i<5;i++) {
+        Check(panel.shown.rowCount==7,"H1 chart shows seven stored frames from MN1 through M5");
+        int[] expectedFrames={PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5};
+        for(int i=0;i<7;i++) {
             Check(panel.shown.frames[i].timeFrame==expectedFrames[i],"saved higher frames retain descending order");
             Check(panel.shown.frames[i].pointTime==record.frames[i].pointTime,"each higher frame retains its own saved point time");
         }
@@ -2532,9 +2539,20 @@ public class SavedPanelFixture : MqlApi {
             && panel.shown.headerTime.StartsWith("観測 SRV "),"H1 bar and original observation timestamps are shown separately");
         Check(panel.shown.hint.Contains("H1足単位") && panel.shown.hint.Contains("前まで 60分"),"navigation hint compares H1 opening times");
         record.frames[4].hasData=false;showRecord(records,1,3);
-        Check(panel.shown.rowCount==5 && panel.shown.frames[0].row.hasData && !panel.shown.frames[4].row.hasData && panel.shown.status.Contains("H1情報は未記録"),"missing H1 keeps higher frames and never falls back to M5");
+        Check(panel.shown.rowCount==7 && panel.shown.frames[0].row.hasData && !panel.shown.frames[4].row.hasData && panel.shown.status.Contains("H1情報は未記録"),"missing H1 keeps higher frames and never falls back to M5");
         record.id=0;showRecord(records,1,3);
-        Check(panel.shown.rowCount==0 && panel.shown.status.Contains("H1時間内"),"empty hour has explicit missing status");
+        Check(panel.shown.rowCount==0 && panel.shown.status.Contains("H1足の開始時刻"),"empty hour has explicit missing status");
+        record.id=1;record.frames[4].hasData=true;
+        foreach(int period in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1,PERIOD_H4,PERIOD_D1}){
+            currentPeriod=period;showRecord(records,1,3);
+            Check(panel.shown.rowCount==7 && panel.shown.frames[6].timeFrame==PERIOD_M5,"all six chart periods keep MN1 through M5");
+            if(period>PERIOD_M5){
+                string name=TimeUtil.convertTimeFrameToString(period);
+                long step=PeriodSeconds(period);
+                Check(panel.shown.metadata.StartsWith(name+"足 SRV "+ElliotPanelSavedAdapter.timeText(record.barTime/step*step))
+                    && panel.shown.hint.Contains(name+"足単位"),"display bar and navigation period agree");
+            }
+        }
         return "PASS "+checks+" saved panel adapter assertions";
     }
 '''
@@ -2545,10 +2563,10 @@ public class SavedPanelFixture : MqlApi {
         source = source.replace('showRecord(records,1,3);', 'invalidateSavedPanel();showRecord(records,1,3);')
         source += methods + hour_cache_fixture() + saved_panel_cache_fixture() + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += saved_adapter_methods((
-            "build", "sourceText", "keepH1",
+            "build", "sourceText", "setDisplayBar",
             "fillPanelStrength", "fillPanelStrengthPeriod", "strengthTitle", "strengthStatusText",
             "fillTableRow", "frameName", "timeText",
-        )) + "}\n"
+        )).replace("ENUM_TIMEFRAMES", "int") + "}\n"
         self.assertRegex(run_csharp(source, "(New-Object SavedPanelFixture).Run()\n"),
                          r"PASS \d+ saved panel adapter assertions")
 

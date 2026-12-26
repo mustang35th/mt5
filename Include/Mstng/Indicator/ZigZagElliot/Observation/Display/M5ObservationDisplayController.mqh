@@ -86,7 +86,7 @@ public:
             return;
         }
 
-        this.loadObservations(fromViewChanged, fromRestoreMarkers, false);
+        this.loadObservations(fromViewChanged, fromRestoreMarkers, 0);
     }
 
     /**
@@ -241,7 +241,7 @@ public:
 
         if (!showM5ObservationMarkers) {
             this.discardInvalidSelection();
-            if (!this.loadObservations(true, false, true)) {
+            if (!this.loadObservations(true, false, bar)) {
                 return false;
             }
         }
@@ -431,8 +431,10 @@ private:
      * 目印の定期更新と明示選択で同じ読込・差分反映を使う。
      * 選択時は対象足を決定してから一度だけ描画する。
      */
-    bool loadObservations(const bool fromViewChanged, const bool fromRestoreMarkers, const bool fromClick) {
+    bool loadObservations(const bool fromViewChanged, const bool fromRestoreMarkers, const datetime fromSelectedBar) {
+        bool fromClick = fromSelectedBar > 0;
         M5ObservationRefresh refresh;
+        refresh.selectedBar = fromSelectedBar;
         bool restore = fromRestoreMarkers || this.drawer.hasPendingProjection();
         if (!this.prepareObservationRead(fromViewChanged, refresh, restore, fromClick)) {
             return false;

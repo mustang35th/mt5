@@ -32,7 +32,7 @@ public:
         }
 
         datetime bar = 0;
-        if (fromTime > 0 && (fromPeriod == PERIOD_M1 || fromPeriod == PERIOD_M5 || fromPeriod == PERIOD_H1)) {
+        if (fromTime > 0) {
             bar = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
         }
 

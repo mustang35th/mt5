@@ -72,7 +72,7 @@ public:
     }
 
     /**
-     * 観測配列を更新する前に呼び、H1代表の添字を次の参照時に再構築する。
+     * 観測配列を更新する前に呼び、表示足別の代表の添字を次の参照時に再構築する。
      * 通貨強弱だけの更新・描画・選択変更では無効化しない。
      */
     void invalidateHourRepresentatives() {
@@ -446,7 +446,7 @@ private:
     /** 価格取得と画面座標への変換を行う描画候補一覧。 */
     M5ObservationMarkerLayout layout;
 
-    /** 描画と前後移動で共用するH1代表観測一覧。 */
+    /** 描画と前後移動で共用する表示足別の代表観測一覧。 */
     H1ObservationRepresentativeCache hourRepresentatives;
 
     /** 保存観測のパネル表示と前後移動。 */
@@ -532,7 +532,7 @@ private:
     }
 
     /**
-     * 位置と操作判定の作業領域を確保し、H1表示に限り代表観測を準備する。
+     * 位置と操作判定の作業領域を確保し、上位足表示に限り代表観測を準備する。
      */
     bool prepareMarkerData(const M5ObservationHistoryRecord &fromRecords[], ENUM_TIMEFRAMES &fromPeriod) {
         int recordCount = ArraySize(fromRecords);
@@ -542,7 +542,7 @@ private:
 
         fromPeriod = this.layout.markerPeriod();
 
-        return fromPeriod != PERIOD_H1 || this.hourRepresentatives.prepare(fromRecords);
+        return fromPeriod <= PERIOD_M5 || this.hourRepresentatives.prepare(fromRecords, PeriodSeconds(fromPeriod));
     }
 
     /**
