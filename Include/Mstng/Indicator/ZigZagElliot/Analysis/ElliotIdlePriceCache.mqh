@@ -165,7 +165,7 @@ private:
     /** 照合元の時間足数。 */
     int frameCount;
 
-    /** 全時間足を連結した照合元。最大65,536本に制限し、分析結果やポインタは所有しない。 */
+    /** 全時間足を連結した照合元。最大73,728本に制限し、分析結果やポインタは所有しない。 */
     MqlRates saved[];
 
     /** 時間足の履歴を最大4,096本ずつ読み込む作業領域。 */
@@ -221,7 +221,8 @@ private:
         }
 
         DrawWorkload::recordIdleHistory(this.frames, this.lengths, count, requiredBars);
-        if (requiredBars > 65536) {
+        // 4,096本の18区間分まで許可し、上限を超えた履歴は切り捨てず通常分析する。
+        if (requiredBars > 73728) {
             return this.reject(idleMissLimit);
         }
 

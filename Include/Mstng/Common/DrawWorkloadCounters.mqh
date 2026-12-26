@@ -139,6 +139,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     waveRenderRepair,
     waveRenderSkipped,
     waveRenderZigZag,
+    waveRenderLabels,
     waveRetryTable,
     waveRetryPending,
     waveRetryIncomplete,

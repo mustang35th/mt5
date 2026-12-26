@@ -379,6 +379,9 @@ private:
     /** 前回の波動描画の反映状態と表示条件。 */
     WaveDrawReuseState waveReuse;
 
+    /** ラベルだけを再配置するとき、前回の反映値から水平線・FEの先頭を求める波動文字数。 */
+    int waveLabelCount;
+
     /** 波動文字・水平線・FEを描画順に保持する。 */
     DrawWaveObjectCache waveObjectCache;
 
@@ -461,21 +464,26 @@ private:
         }
 
         WaveObjectCheckMode check = waveCheckNormal;
-        if (reason == waveRenderRepair || reason == waveRenderZigZag) {
+        if (reason == waveRenderRepair || reason == waveRenderZigZag || reason == waveRenderLabels) {
             check = waveCheckDone;
         } else if (this.recovery.hasWaveCheck()) {
             check = waveCheckDeferred;
         }
 
         DrawObjectCheckSchedule::beginPair();
-        this.zigZagDraw.draw(this.elliotAll, check != waveCheckNormal);
-        WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
+        bool labelsOnly = reason == waveRenderLabels;
+        if (!labelsOnly) {
+            this.zigZagDraw.draw(this.elliotAll, check != waveCheckNormal);
+        }
 
+        WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
         bool applied = true;
+        bool labelsPending = false;
         if (reason != waveRenderZigZag) {
             this.waveObjectCache.begin();
             DrawElliot drawElliot(fromOptions.simpleInfo, fromOptions.higherTimeFrameCount);
-            applied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check);
+            applied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check,
+                labelsOnly, labelsPending);
         }
         DrawObjectCheckSchedule::endPair();
 
@@ -487,10 +495,11 @@ private:
             }
         }
 
-        // 端点だけが未確定なら、照合済みのラベル・水平線・FEは引き続き利用できる。
-        bool complete = applied && linesApplied && !this.temporaryCleanupPending && !this.recovery.isPending();
-        if (!complete || reason != waveRenderZigZag) {
-            this.waveReuse.finish(fromOptions, complete);
+        // 端点とラベルの両方が未完了なら、次回は両方を再描画する。
+        bool reusable = applied && linesApplied && !this.temporaryCleanupPending && !this.recovery.isPending()
+            && (!labelsPending || this.zigZagDraw.isDrawComplete());
+        if (!reusable || reason != waveRenderZigZag) {
+            this.waveReuse.finish(fromOptions, reusable, labelsPending);
         }
     }
 
@@ -501,7 +510,7 @@ private:
             const bool fromRetryPending) {
         ENUM_DRAW_CHECK_DETAIL reason = this.waveReuse.evaluate(fromSource, fromOptions,
             fromRetryPending || this.recovery.isPending(), this.waveObjectCache, this.labelCaches);
-        if (reason != waveRenderSkipped) {
+        if (reason != waveRenderSkipped && reason != waveRenderLabels) {
             return reason;
         }
 
@@ -513,7 +522,7 @@ private:
             return waveRenderZigZag;
         }
 
-        return waveRenderSkipped;
+        return reason;
     }
 
     /**
@@ -546,14 +555,18 @@ private:
     /**
      * 波動ラベル・水平線・FEを同じキャッシュに登録し、まとめて反映する。
      * 反映に失敗した場合は次回の描画でラベルも再構築する。
-     * @return 反映・ラベル配置・水平線の端点検索がすべて成功した場合true。
+     * @param fromLabelsOnly 照合済みの線を再利用し、波動文字だけを再配置する場合true。
+     * @param toLabelsPending 波動文字の再配置が必要な場合true。
+     * @return オブジェクトの反映と水平線の端点検索が成功した場合true。
      */
     bool drawWaveObjects(
         DrawElliot &fromDrawElliot,
         const ElliotDrawOptions &fromOptions,
         WaveDrawTiming *fromTiming,
         const string fromMethod,
-        const WaveObjectCheckMode fromCheck
+        const WaveObjectCheckMode fromCheck,
+        const bool fromLabelsOnly,
+        bool &toLabelsPending
     ) {
         DrawSyncScope syncScope(syncWave);
         this.prepareWaveLabels(fromDrawElliot, fromTiming);
@@ -569,12 +582,21 @@ private:
         );
         WaveDrawTiming::mark(fromTiming, waveDrawElliot);
 
-        DrawHorizontalLine drawHorizontalLine;
-        drawHorizontalLine.draw(this.elliotAll, GetPointer(this.waveObjectCache));
-        WaveDrawTiming::mark(fromTiming, waveDrawHorizontal);
+        int labelCount = this.waveObjectCache.requestCount();
+        bool reusedLines = fromLabelsOnly && this.waveObjectCache.reuseLines(this.waveLabelCount);
+        bool horizontalComplete = true;
+        if (!reusedLines) {
+            DrawHorizontalLine drawHorizontalLine;
+            drawHorizontalLine.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+            horizontalComplete = drawHorizontalLine.hasResolvedEndpoints();
+        }
 
-        DrawFiboExpansion drawFiboExpansion;
-        drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        WaveDrawTiming::mark(fromTiming, waveDrawHorizontal);
+        if (!reusedLines) {
+            DrawFiboExpansion drawFiboExpansion;
+            drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        }
+
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
         DrawObjectCheckSchedule::beginWaves();
@@ -585,16 +607,16 @@ private:
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }
 
-        bool labelsComplete = fromDrawElliot.areLabelsComplete();
-        bool horizontalComplete = drawHorizontalLine.hasResolvedEndpoints();
-        if (!labelsComplete) {
+        this.waveLabelCount = labelCount;
+        toLabelsPending = !fromDrawElliot.areLabelsComplete();
+        if (toLabelsPending) {
             DrawWorkload::recordCheck(waveIncompleteLabels);
         }
         if (!horizontalComplete) {
             DrawWorkload::recordCheck(waveIncompleteHorizontal);
         }
 
-        return applied && labelsComplete && horizontalComplete;
+        return applied && horizontalComplete;
     }
 
     /*void drawBgColor() {

@@ -47,6 +47,11 @@ public:
     }
 
     /**
+     * 前回の描画時と現在の価格系列が同じか照合する。
+     */
+    bool matchesDrawnSeries() { return this.labelPositions.matchesDrawnSeries(); }
+
+    /**
      * 前回描画時の系列、縦横の表示範囲、縮尺、余白を照合する。
      */
     bool matchesDrawnView() { return this.labelPositions.matchesDrawnView(); }

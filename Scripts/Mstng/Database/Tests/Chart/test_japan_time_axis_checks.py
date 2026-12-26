@@ -96,13 +96,23 @@ public class Axis {
     def test_view_reuse_requires_unchanged_bar_and_chart(self):
         from Common.test_chart_view_cache import chart_view_fixture
         body = method(AXIS, "canReuseAxisView").replace("::", ".")
+        update = method(AXIS, "drawTimeLabels")
+        preserve = update[update.index("if (!this.scheduledChecks || !deleteEvents || !unchangedRevision"):update.index("this.timeAxisUpdatePending = false;")]
         source = "using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n" + API + chart_view_fixture() + draw_sync_policy_fixture() + r'''
 public class Axis:ChartViewApi {
  class Market {public string symbolName=_Symbol;public int timeFrame=_Period;}
  Market marketContext=new Market();
  bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false,deleteEvents;
  long lastLatestBarTime=123,lastViewRevision;
- int stableAxisChecks;
+ int stableAxisChecks,lastFirstVisibleBar=200,lastVisibleBars=170,lastTotalBars=1100;
+ double lastDrawPrice=123.1;
+ bool matchesAxisView(int fromFirst,int fromVisible,int fromTotal,long fromLatest,double fromPrice){
+ ''' + method(AXIS, 'matchesAxisView') + r'''}
+ void forceUpdate(bool unchangedRevision,bool hasVisibleRange,long latest,double price){
+  bool sameView=matchesAxisView(200,170,1100,latest,price);
+  ''' + preserve + r'''
+  timeAxisViewReady=true;
+ }
  ulong lastViewCheck=100,lastAxisCheck=100;
  bool due(bool fromForce,ulong fromNow,long fromRevision){''' + method(AXIS, 'isAxisCheckDue').replace('::', '.') + r'''}
  bool reuse(bool fromForce,ulong fromNow,long fromRevision){''' + body + r'''}
@@ -117,6 +127,14 @@ public class Axis:ChartViewApi {
   stableAxisChecks=2;
   if(due(false,20099,lastViewRevision)||!due(false,20100,lastViewRevision)
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("quiet interval and overrides");
+  stableAxisChecks=4;forceUpdate(true,true,123,123.1);
+  if(stableAxisChecks!=4)throw new Exception("periodic refresh retains completed audits");
+  forceUpdate(false,true,123,123.1);
+  if(stableAxisChecks!=0)throw new Exception("revision invalidates");
+  stableAxisChecks=4;forceUpdate(true,true,124,123.1);
+  if(stableAxisChecks!=0)throw new Exception("new bar invalidates");
+  stableAxisChecks=4;forceUpdate(true,true,123,123.2);
+  if(stableAxisChecks!=0)throw new Exception("price change invalidates");
   stableAxisChecks=4;
   if(due(false,30099,lastViewRevision)||!due(false,30100,lastViewRevision)||!due(false,99,lastViewRevision)
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("stable interval and overrides");

@@ -237,14 +237,23 @@ class IdleAnalysisTests(unittest.TestCase):
   requested=new int[]{11130,25830,4310,871,300};available=new int[]{100030,50642,14420,2915,672};
   item.previous.elliotList.data=new Elliot[5];Array.Copy(frames,item.previous.elliotList.data,5);item.reset();
   check(!item.test(idleMissCapture) && item.test() && requestedBars==42944,"H1 workload");
+  // GBPJPY M5 on terminal 02. Include every frame, including the oldest H1 block.
+  requested=new int[]{10319,10968,28430,15222,2919,1002,404};
+  available=new int[]{100000,100000,100000,50000,14000,2900,404};
+  item.previous.elliotList.data=new Elliot[7];Array.Copy(frames,item.previous.elliotList.data,7);
+  item.reset();bufferBars=0;correctionFrame=3;changed=-1;
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==69264,"GBPJPY M5 reuse");
+  check(bufferBars==69264+4096,"GBPJPY exact buffer");
+  changed=28429;check(!item.test(idleMissChanged) && item.test(),"oldest H1 rate changed");
+  changed=-1;check(!item.test(idleMissChanged) && item.test(),"restored H1 rate");
   requested=savedRequested;available=savedAvailable;item.previous.elliotList.data=frames;item.reset();
-  requested[0]+=65537-57245;resizeCalls=0;copyCalls=0;
+  requested[0]+=73729-57245;resizeCalls=0;copyCalls=0;
   for(int i=0;i<4;i++){now+=15000;check(!item.test(idleMissLimit),"history limit");item.finishUpdate(updateNormal);}
-  check(requestedBars==65537 && resizeCalls==0 && copyCalls==0,"over-limit avoids allocation and rate copies");
+  check(requestedBars==73729 && resizeCalls==0 && copyCalls==0,"over-limit avoids allocation and rate copies");
   requested[0]--;failedResize=true;
   check(!item.test(idleMissHistory) && copyCalls==0,"allocation failure");
   failedResize=false;
-  check(!item.test(idleMissCapture) && item.test() && requestedBars==65536,"resume at exact limit");
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==73728,"resume at exact limit");
   freeCalls=0;resizeCalls=0;clock++;now+=59999;
   check(!item.test(idleMissServer) && freeCalls==0,"temporary interruption retains allocation");
   now++;check(!item.test(idleMissServer) && freeCalls==1,"release inactive large cache");

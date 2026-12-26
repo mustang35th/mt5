@@ -234,6 +234,9 @@ public:
                 interval = drawAuditLongHistoryMs;
             } else if (fromHistoryChecks > 0) {
                 interval = drawAuditStableHistoryMs;
+                if (this.count > drawAuditHistoryThreshold) {
+                    interval = drawAuditLargeStableHistoryMs;
+                }
             }
         } else if (fromPriority) {
             interval = drawAuditRecentMs;

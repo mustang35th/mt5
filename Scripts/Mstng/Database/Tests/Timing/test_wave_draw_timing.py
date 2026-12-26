@@ -317,7 +317,11 @@ public class Fixture {
         draw = re.sub(r'^\s*(?:LogUtil|WaveDrawTiming)::.*;', '', method(owner, 'drawAll'), flags=re.M)
         render = re.sub(r'^\s*WaveDrawTiming::.*;', '', method(owner, 'renderWaves'), flags=re.M)
         render = render.replace('DrawElliot drawElliot(', 'var drawElliot=new DrawElliot(').replace('::', '.')
-        render = render.replace('WaveObjectCheckMode ', 'int ')
+        render = render.replace('WaveObjectCheckMode ', 'int ').replace('labelsOnly, labelsPending);',
+                                                                          'labelsOnly, out labelsPending);')
+        series = method(projection, 'matchesDrawnSeries').replace(
+            'DrawChartViewCache::barTime(_Symbol, _Period, 0)', 'latestTime').replace(
+            'DrawChartViewCache::barCount(_Symbol, _Period)', 'bars')
         reuse = csharp_class(DRAW / 'Wave/WaveDrawReuseState.mqh', 'WaveDrawReuseState')
         reuse = reuse.replace('public class WaveDrawReuseState : Api', 'class WaveDrawReuseState')
         reuse = reuse.replace('ENUM_DRAW_CHECK_DETAIL evaluate', 'public int evaluate').replace('::', '.')
@@ -331,7 +335,7 @@ public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3;
  const int waveCheckNormal=1,waveCheckDeferred=2,waveCheckDone=3;
  const int waveRenderChart=1,waveRenderAnalysis=2,waveRenderView=3,waveRenderRetry=4,waveRenderRepair=5,waveRenderSkipped=6;
- const int waveRenderZigZag=7,waveRetryTable=8,waveRetryPending=9,waveRetryIncomplete=10,waveIncompleteZigZag=11,waveEndpointPending=12;
+ const int waveRenderLabels=13,waveRenderZigZag=7,waveRetryTable=8,waveRetryPending=9,waveRetryIncomplete=10,waveIncompleteZigZag=11,waveEndpointPending=12;
  const string __FUNCTION__="drawAll";
  struct ElliotDrawOptions {
   public bool infoVisible,clampVertical,simpleInfo,drawBackground,parentInfoVisible;
@@ -344,7 +348,7 @@ public class Fixture {
   public static int reason,records;
   public static int[] details=new int[13];
   public static void recordCheck(int value){
-   if(value<=waveRenderZigZag){records++;reason=value;}
+   if(value<=waveRenderZigZag || value==waveRenderLabels){records++;reason=value;}
    else details[value]++;
   }
  }
@@ -379,6 +383,7 @@ public class Fixture {
   public long latestBar=100,latestTime=100;public int barCount=40,bars=40,chartWidth=600,chartHeight=400;
   public bool pointsReady=true,readable=true;public Cache points=new Cache();
   bool readView(ref long time,ref int count){time=latestTime;count=bars;return readable;}
+  public bool matchesDrawnSeries(){''' + series + r'''}
   public bool matchesDrawnView(){''' + view + r'''}
  }
  ''' + reuse + r'''
@@ -390,9 +395,12 @@ public class Fixture {
  void prepareTemporaryObjects(bool visible){temporaryCleanupPending=visible;}
  void drawRoundLines(){rounds++;}void drawTodayRate(){today++;}void drawTime(){clock++;}
  void drawBidAsk(int context){quotes++;}void drawBgColor(){background++;}
- bool drawWaveObjects(DrawElliot draw,ElliotDrawOptions data,int timing,string caller,int mode){
-  int expected=DrawWorkload.reason==waveRenderRepair?waveCheckDone:recovery.pending?waveCheckDeferred:waveCheckNormal;
-  if(mode!=expected || zigZagDraw.deferred!=(mode!=waveCheckNormal))throw new Exception("wrong audit mode");
+ bool pendingLabels;
+ bool drawWaveObjects(DrawElliot draw,ElliotDrawOptions data,int timing,string caller,int mode,bool labelsOnly,out bool pending){
+  pending=pendingLabels;
+  if(labelsOnly!=(DrawWorkload.reason==waveRenderLabels))throw new Exception("label pass");
+  int expected=DrawWorkload.reason==waveRenderRepair||labelsOnly?waveCheckDone:recovery.pending?waveCheckDeferred:waveCheckNormal;
+  if(mode!=expected || (!labelsOnly && zigZagDraw.deferred!=(mode!=waveCheckNormal)))throw new Exception("wrong audit mode");
   if(caller!="drawAll" || DrawObjectCheckSchedule.depth!=1)throw new Exception("caller or budget");
   waveObjectCache.missing=false;return !waveObjectCache.failed;
  }
@@ -406,7 +414,7 @@ public class Fixture {
   int previous=clock;
   drawAll(new All(),options,0,source);
   if(recovery.pending)delayed++;
-  if(reason!=waveRenderSkipped)lineDraws++;
+  if(reason!=waveRenderSkipped && reason!=waveRenderLabels)lineDraws++;
   if(reason!=waveRenderSkipped && reason!=waveRenderZigZag)renders++;
   if(reason==waveRenderZigZag && !zigZagDraw.deferred)throw new Exception("duplicate line audit");
   if(DrawWorkload.reason!=reason || DrawWorkload.records!=clock || clock!=previous+1 ||
@@ -449,10 +457,89 @@ public class Fixture {
   zigZagDraw.unresolved=true;Check(waveRenderAnalysis,waveSourceAnalysis);
   zigZagDraw.failed=true;Check(waveRenderZigZag);
   zigZagDraw.failed=false;zigZagDraw.unresolved=false;Check(waveRenderRetry);Check(waveRenderSkipped);
+  pendingLabels=true;labelCaches.pointsReady=false;Check(waveRenderAnalysis,waveSourceAnalysis);
+  int before=zigZagDraw.checks;checks=waveObjectCache.checks;
+  Check(waveRenderLabels);Check(waveRenderLabels);
+  if(zigZagDraw.checks!=before+2 || waveObjectCache.checks!=checks+2)throw new Exception("label pass lost audits");
+  waveObjectCache.missing=true;Check(waveRenderRepair);
+  zigZagDraw.missing=true;Check(waveRenderRepair);
+  labelCaches.bars++;Check(waveRenderView);labelCaches.bars--;
+  labelCaches.latestTime++;Check(waveRenderView);labelCaches.latestTime--;
+  DrawChartViewCache.revision++;Check(waveRenderView);
+  options.parentInfoVisible=false;Check(waveRenderView);
+  waveObjectCache.stable=false;Check(waveRenderView);waveObjectCache.stable=true;
+  Check(waveRenderChart,waveSourceChart);Check(waveRenderLabels);
+  waveObjectCache.failed=true;Check(waveRenderLabels);waveObjectCache.failed=false;Check(waveRenderRetry);
+  zigZagDraw.unresolved=true;Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderRetry);
+  zigZagDraw.unresolved=false;Check(waveRenderRetry);Check(waveRenderLabels);
+  pendingLabels=false;labelCaches.pointsReady=true;Check(waveRenderLabels);Check(waveRenderSkipped);
   return "PASS";
  }
 }'''
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_label_retry_preserves_lines_and_rebuilds_unavailable_tail(self):
+        owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        body = method(owner, 'drawWaveObjects').replace('DrawSyncScope syncScope(syncWave);', '')
+        body = re.sub(r'^\s*WaveDrawTiming::.*;', '', body, flags=re.M).replace('::', '.')
+        body = body.replace('GetPointer(this.waveObjectCache)', 'this.waveObjectCache')
+        body = body.replace('DrawHorizontalLine drawHorizontalLine;', 'var drawHorizontalLine=new DrawHorizontalLine();')
+        body = body.replace('DrawFiboExpansion drawFiboExpansion;', 'var drawFiboExpansion=new DrawFiboExpansion();')
+        source = r'''
+using System;
+public class Fixture {
+ const int waveIncompleteObjects=1,waveIncompleteLabels=2,waveIncompleteHorizontal=4;
+ int waveLabelCount,elliotAll=1;
+ static int count,reuses,applied,lines,fe,passes;
+ static bool resolved=true,complete,missing,failed;
+ static class DrawWorkload {public static int flags;public static void recordCheck(int v){flags|=v;}}
+ static class DrawObjectCheckSchedule {public static void beginWaves(){}}
+ class Options {public bool infoVisible=false,clampVertical=true,parentInfoVisible=true;public int parentDisplayRange=1;}
+ class Cache {
+  public int requestCount(){return count;}
+  public bool reuseLines(int first){
+   if(first!=passes-1)throw new Exception("tail starts at previous label count");
+   reuses++;return !missing;
+  }
+  public bool apply(int check){applied++;return !failed;}
+  public void invalidateFrames(){}
+  public void error(string method,string text){}
+ }
+ class DrawElliot {
+  public void draw(int data,bool info,bool clamp,Cache cache,bool parent,int range,int timing){count=++passes;}
+  public bool areLabelsComplete(){return complete;}
+ }
+ class DrawHorizontalLine {
+  public void draw(int data,Cache cache){lines++;}
+  public bool hasResolvedEndpoints(){return resolved;}
+ }
+ class DrawFiboExpansion {public void draw(int data,Cache cache){fe++;}}
+ Cache waveObjectCache=new Cache(),labelCaches=new Cache(),logger=new Cache();
+ Options fromOptions=new Options();
+ DrawElliot fromDrawElliot=new DrawElliot();
+ int fromTiming=0,fromCheck=0;
+ string fromMethod="draw";
+ void prepareWaveLabels(DrawElliot draw,int timing){}
+ bool draw(bool fromLabelsOnly,out bool toLabelsPending){''' + body + r'''}
+ public string Run(){
+  bool pending;
+  if(!draw(false,out pending)||!pending||lines!=1||fe!=1||reuses!=0)throw new Exception("first draw");
+  for(int i=0;i<8;i++){
+   if(!draw(true,out pending)||!pending)throw new Exception("repeat");
+  }
+  if(lines!=1||fe!=1||reuses!=8||applied!=9||passes!=9)throw new Exception("only labels repeated");
+  complete=true;
+  if(!draw(true,out pending)||pending||lines!=1||fe!=1)throw new Exception("recovered");
+  missing=true;
+  if(!draw(true,out pending)||lines!=2||fe!=2)throw new Exception("tail fallback");
+  resolved=false;
+  if(draw(true,out pending))throw new Exception("missing horizontal endpoint");
+  resolved=true;failed=true;
+  if(draw(false,out pending)||DrawWorkload.flags!=7)throw new Exception("write failure");
+  return "OK";
+ }
+}'''
+        self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
 
     def test_delayed_draw_recovery_and_supersession(self):
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')

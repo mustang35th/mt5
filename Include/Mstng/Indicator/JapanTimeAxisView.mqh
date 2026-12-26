@@ -521,6 +521,17 @@ private:
     }
 
     /**
+     * 正常に反映した時間軸と今回の表示範囲・価格・系列が一致する場合だけtrueを返す。
+     */
+    bool matchesAxisView(const int fromFirst, const int fromVisible, const int fromTotal,
+            const datetime fromLatest, const double fromPrice) const {
+        return this.timeAxisViewReady && !this.timeAxisUpdatePending
+            && this.lastFirstVisibleBar == fromFirst && this.lastVisibleBars == fromVisible
+            && this.lastTotalBars == fromTotal && this.lastLatestBarTime == fromLatest
+            && this.lastDrawPrice == fromPrice;
+    }
+
+    /**
      * 画面状態が変わった場合、または取得・描画の再試行時に日本時間軸を更新する。
      *
      * @param fromForce 同じ画面状態でも再判定する場合true。
@@ -542,6 +553,7 @@ private:
             return;
         }
 
+        bool unchangedRevision = this.lastViewRevision == revision && now >= this.lastViewCheck;
         this.lastViewCheck = now;
         this.lastViewRevision = revision;
         int firstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
@@ -563,21 +575,20 @@ private:
             drawPrice = this.getBottomLabelPrice();
         }
 
-        if (!fromForce && this.timeAxisViewReady && !this.timeAxisUpdatePending
-                && this.lastFirstVisibleBar == firstVisibleBar
-                && this.lastVisibleBars == visibleBars
-                && this.lastTotalBars == totalBars
-                && this.lastLatestBarTime == latestBarTime
-                && this.lastDrawPrice == drawPrice
-                && (this.scheduledChecks || this.areTimeAxisObjectsReady(true))) {
+        bool sameView = this.matchesAxisView(firstVisibleBar, visibleBars, totalBars, latestBarTime, drawPrice);
+        if (!fromForce && sameView && (this.scheduledChecks || this.areTimeAxisObjectsReady(true))) {
             this.lastUpdateMode = "確認のみ";
 
             return;
         }
 
+        // 毎分の強制描画でも同じ表示が続く間は、削除通知を補完する巡回の進み具合を引き継ぐ。
+        if (!this.scheduledChecks || !deleteEvents || !unchangedRevision || !hasVisibleRange || !sameView) {
+            this.stableAxisChecks = 0;
+        }
+
         this.timeAxisViewReady = false;
         this.timeAxisUpdatePending = false;
-        this.stableAxisChecks = 0;
         int startIndex = 0;
         int copiedBarCount = 0;
         if (hasVisibleRange && !this.copyVisibleBarTimes(

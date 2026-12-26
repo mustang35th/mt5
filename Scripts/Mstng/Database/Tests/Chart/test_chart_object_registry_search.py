@@ -161,6 +161,16 @@ public class Fixture : MqlApi {
  }
  public static string Run(){
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+  foreach(int count in new[]{128,129}){
+   var schedule=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
+   schedule.reset();Check(schedule.begin(count,1000,true,true,0),"start audit");
+   Check(schedule.isDue(0,31000,1000,true,1),"priority unaffected by size");
+   Check(!schedule.isDue(0,91000,1000,false,0),"first pass defers history");
+   for(int i=0;i<=count;i++){Check(schedule.nextIndex()>=0,"second pass");}
+   Check(schedule.isDue(0,91000,1000,false,0),"first historical check");
+   Check(schedule.isDue(0,181000,1000,false,1)==(count==128),"second check by size");
+   Check(schedule.isDue(0,301000,1000,false,1),"large history second deadline");
+  }
   Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(600000);
   ExpectInterval(900000);
   ObjectDelete(0,"Stable");ExpectInterval(900000,true);

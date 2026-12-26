@@ -114,6 +114,15 @@ public:
     bool hasConversionFailure() const { return this.conversion.hasFailure(); }
 
     /**
+     * ラベルを再配置する場合に、画面座標に依存しない線の再利用に必要な価格系列だけを照合する。
+     */
+    bool matchesDrawnSeries() const {
+        return this.latestBar > 0 && this.barCount > 0
+            && this.latestBar == DrawChartViewCache::barTime(_Symbol, _Period, 0)
+            && this.barCount == DrawChartViewCache::barCount(_Symbol, _Period);
+    }
+
+    /**
      * 前回の描画時の系列と投影条件がそのまま使えるか、座標を作り直さずに確認する。
      */
     bool matchesDrawnView() {

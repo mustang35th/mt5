@@ -106,6 +106,7 @@ public class Fixture {
         body = adapt(method(cache, 'apply')).replace('ArrayResize(this.applied,', 'Resize(ref this.applied,')
         body = body.replace('ArrayRemove(this.applied,', 'Remove(ref this.applied,')
         body = body.replace('DrawWaveObjectDiff diff;', 'var diff=new DrawWaveObjectDiff();')
+        reuse = method(cache, 'reuseLines').replace('ArrayResize(this.requested, size, 128)', 'Resize(ref this.requested, size)')
         modes = re.search(r'enum WaveObjectCheckMode \{[^}]+\}', cache)[0]
         body = re.sub(r'\bwaveCheck\w+', r'WaveObjectCheckMode.\g<0>', body)
         fields = re.search(r'struct DrawWaveObjectDiff \{(.*?)\};', cache, re.S)[1]
@@ -118,6 +119,7 @@ public class Fixture {
  class DrawWaveObjectDiff {''' + fields + r'''}
  struct Item {public string name;public int type;public bool valid;}
  Item[] applied,requested;
+ bool reuseLines(int fromStart){''' + reuse + r'''}
  bool requestFailed=false;
  static string deleted,created,updated,fail;
  class Audit {
@@ -153,7 +155,15 @@ public class Fixture {
  }
  static void Check(bool ok,string label){if(!ok)throw new Exception(label+" "+deleted+"/"+created+"/"+updated);}
  public static string Run(){
-  var x=Case("ABCDE","ADE");
+  var x=Case("ABHLF","A");
+  Check(x.reuseLines(2) && x.apply() && deleted=="B" && created=="" && updated=="AHLF","label removed, tail retained");
+  x=Case("AHLF","ABC");
+  Check(x.reuseLines(1) && x.apply() && created=="BCHLF","labels added before tail");
+  x=Case("ABHLF","XY");x.applied[3].valid=false;
+  Check(!x.reuseLines(2) && x.requested.Length==2,"invalid tail does not append partially");
+  Check(!x.reuseLines(-1) && !x.reuseLines(6),"tail bounds");
+  x=Case("AB","A");Check(x.reuseLines(2) && x.apply() && deleted=="B","empty tail");
+  x=Case("ABCDE","ADE");
   Check(x.apply() && deleted=="CB" && created=="" && updated=="ADE","middle removal");
   x=Case("ABCDE","ADE");x.checks.limit=2;
   Check(x.apply() && deleted=="CBE" && created=="E","audit after removal");

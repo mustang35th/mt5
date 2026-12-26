@@ -122,6 +122,35 @@ public:
     }
 
     /**
+     * ラベル再試行時に前回の波動文字より後ろの水平線・価格文字・FEを元の順序で追加する。
+     * 途中まで登録しないように、全要素の有効性と必要な領域を先に確認する。
+     */
+    bool reuseLines(const int fromStart) {
+        int end = ArraySize(this.applied);
+        if (this.requestFailed || fromStart < 0 || fromStart > end) {
+            return false;
+        }
+
+        for (int i = fromStart; i < end; i++) {
+            if (!this.applied[i].valid) {
+                return false;
+            }
+        }
+
+        int offset = ArraySize(this.requested);
+        int size = offset + end - fromStart;
+        if (ArrayResize(this.requested, size, 128) != size) {
+            return false;
+        }
+
+        for (int i = fromStart; i < end; i++) {
+            this.requested[offset++] = this.applied[i];
+        }
+
+        return true;
+    }
+
+    /**
      * 波動または水平線の価格文字を描画順に登録する。
      */
     void addText(const string fromName, const string fromFont, const color fromColor,

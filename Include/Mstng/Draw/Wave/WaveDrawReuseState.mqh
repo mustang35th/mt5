@@ -30,18 +30,21 @@ public:
      */
     void invalidate() {
         this.ready = false;
+        this.labelsPending = false;
     }
 
     /**
-     * 失敗・保留を含む描画では、以前の成功結果も使わない。
+     * 線やオブジェクトの反映に失敗した場合は以前の結果を使わない。
+     * ラベル配置だけが未完了なら次回もラベルの再試行を必須にする。
      */
-    void finish(const ElliotDrawOptions &fromOptions, const bool fromComplete) {
+    void finish(const ElliotDrawOptions &fromOptions, const bool fromComplete, const bool fromLabelsPending = false) {
         if (!fromComplete) {
             this.invalidate();
 
             return;
         }
 
+        this.labelsPending = fromLabelsPending;
         this.options = fromOptions;
         this.viewRevision = DrawChartViewCache::getViewRevision();
         this.ready = true;
@@ -66,7 +69,19 @@ public:
         }
 
         if (this.viewRevision != DrawChartViewCache::getViewRevision() || !this.options.matchesWaves(fromOptions)
-                || !fromObjects.matchesDpi() || !fromLabels.matchesDrawnView()) {
+                || !fromObjects.matchesDpi()) {
+            return waveRenderView;
+        }
+
+        if (this.labelsPending) {
+            if (!fromLabels.matchesDrawnSeries()) {
+                return waveRenderView;
+            }
+
+            return waveRenderLabels;
+        }
+
+        if (!fromLabels.matchesDrawnView()) {
             return waveRenderView;
         }
 
@@ -76,6 +91,9 @@ public:
 private:
     /** 波動と線の反映が完了し、再利用を検討できる場合true。 */
     bool ready;
+
+    /** ラベルの配置だけが未完了で、反映済みの線を再利用できる場合true。 */
+    bool labelsPending;
 
     /** 最後に反映できた波動の画面変更番号。 */
     long viewRevision;

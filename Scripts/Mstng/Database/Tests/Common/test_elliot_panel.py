@@ -868,7 +868,9 @@ class ElliotPanelViewTests(unittest.TestCase):
         DrawChartObjectRegistry.registryTick+=26000;ResetCounts();panel.draw();
         Check(!Checked("Row15-ElliotMainWave"),"table not yet due");
         DrawChartObjectRegistry.registryTick+=4000;ResetCounts();panel.draw();
-        Check(Checked("Row15-ElliotMainWave"),"table due after base plus sixty seconds");
+        Check(!Checked("Row15-ElliotMainWave"),"quiet table skips previous deadline");
+        DrawChartObjectRegistry.registryTick+=30000;ResetCounts();panel.draw();
+        Check(Checked("Row15-ElliotMainWave"),"table due after base plus ninety seconds");
         DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
         DrawChartObjectRegistry.registryTick+=17000;ResetCounts();panel.draw();
         Check(Checked("Close") && Checked("Title"),"unsubscribed controls and title return to normal");

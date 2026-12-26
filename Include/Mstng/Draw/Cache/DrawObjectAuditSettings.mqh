@@ -56,7 +56,7 @@ const int drawAuditQuietPanelButtonMs = 15000;
 const int drawAuditQuietPanelHeaderMs = 30000;
 
 /** 削除通知のある静止時にパネルの文字確認へ加える時間（ミリ秒）。 */
-const int drawAuditQuietPanelLabelMs = 60000;
+const int drawAuditQuietPanelLabelMs = 90000;
 
 /** 波動とZigZag線の合計確認数。先行する線は半数まで使用する。 */
 const int drawAuditPairChecks = 24;
@@ -81,6 +81,9 @@ const ulong drawAuditNotifiedHistoryMs = 90000;
 
 /** 削除通知が有効で過去マーカーを一度確認できた後の補完間隔（ミリ秒）。 */
 const ulong drawAuditStableHistoryMs = 180000;
+
+/** 表示数が多く、削除通知と初回確認が有効な過去マーカーの2回目の確認間隔（ミリ秒）。 */
+const ulong drawAuditLargeStableHistoryMs = 300000;
 
 /** 削除通知が有効な過去マーカーを長い確認間隔に切り替える連続成功回数。 */
 const int drawAuditLongHistoryChecks = 2;
