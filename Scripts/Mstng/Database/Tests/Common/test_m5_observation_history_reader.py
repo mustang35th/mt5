@@ -1401,7 +1401,7 @@ public class AppendFixture {
         fixture = fixture.replace("QUERY_METHODS", query_methods)
         self.assertIn("PASS", run_csharp(fixture, "(New-Object AppendFixture).Run()"))
 
-    def test_detail_rejects_replaced_observation_and_keeps_marker_context(self):
+    def test_detail_rejects_replaced_observation_and_keeps_correction_context(self):
         source = READER.read_text(encoding="utf-8-sig")
         identity = READER.with_name("M5ObservationIdentity.mqh").read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("loadDetail",)).replace(
@@ -1415,7 +1415,7 @@ using System;
 public class M5ObservationSummary {
     public long id=9,runId=1,barTime=300,jstTime=25500,captureTime=302;
     public string runUid="original",snapshotHash="hash",correctionState="";
-    public int correctionTimeFrame,strength;
+    public int correctionTimeFrame;
    }
 public class M5ObservationHistoryRecord : M5ObservationSummary {
  public M5ObservationHistoryRecord copy(){return (M5ObservationHistoryRecord)MemberwiseClone();}
@@ -1439,18 +1439,18 @@ public class DetailFixture {
             && ctx.analysisVersion=="v" && ctx.analysisHash=="h";
     }
     public string Run(){
-        var marker=new M5ObservationHistoryRecord{strength=7,correctionState="ok",correctionTimeFrame=15};
+        var summary=new M5ObservationSummary{correctionState="ok",correctionTimeFrame=15};
         var result=new M5ObservationHistoryRecord();
-        if(!loadDetail(marker,ref result)||result.strength!=7||result.correctionState!="ok"||result.correctionTimeFrame!=15)
-            throw new Exception("previous Run or marker context");
+        if(!loadDetail(summary,ref result)||result.correctionState!="ok"||result.correctionTimeFrame!=15)
+            throw new Exception("previous Run or summary context");
         foreach(var field in new[]{"id","runId","runUid","snapshotHash","barTime","jstTime","captureTime"}){
             rows[0]=new M5ObservationHistoryRecord();
             var member=rows[0].GetType().GetField(field);
             member.SetValue(rows[0],member.FieldType==typeof(string)?(object)"changed":0L);
-            if(loadDetail(marker,ref result))throw new Exception("accepted changed "+field);
+            if(loadDetail(summary,ref result))throw new Exception("accepted changed "+field);
         }
         rows=new M5ObservationHistoryRecord[0];
-        if(loadDetail(marker,ref result))throw new Exception("deleted marker");
+        if(loadDetail(summary,ref result))throw new Exception("deleted observation");
         return "PASS";
     }
 """ + methods + "\n}"
@@ -1494,7 +1494,7 @@ public class QueryCache {
     bool hasRunIndex(){indexChecks++;return schema==2;}
     bool hasSymbolBarIndex(){return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
-    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool summaries,bool indexed=false){if(summaries && indexed!=(schema==2))throw new Exception("marker index");builds++;return summaries?"summary"+frame:frame;}
+    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool summaries,bool indexed=false){if(summaries && indexed!=(schema==2))throw new Exception("observation index");builds++;return summaries?"summary"+frame:frame;}
     string buildRecordRows(string runs,string parent,string frame,string metrics,bool summaries,bool indexed,int seconds=0){
    if(!summaries||indexed!=(schema==2))throw new Exception("not navigation");
    return "navigation"+seconds;
@@ -1524,7 +1524,7 @@ public class QueryCache {
         close();
         if(!prepareQueries("")||queryCache.summarySql!="navigation14400")throw new Exception("navigation after reopen");
         setNavigationSeconds(0);
-        if(!prepareQueries("")||queryCache.summarySql!="summaryframe2")throw new Exception("marker restored");
+        if(!prepareQueries("")||queryCache.summarySql!="summaryframe2")throw new Exception("summary restored");
         return "PASS";
     }
 ''' + methods + "\n}"
@@ -1807,7 +1807,7 @@ public class NavigationFixture {
         };
         int previousIndex=99,nextIndex=99;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
-        Check(previousIndex==3 && nextIndex==5,"one search includes a saved neighbor without a marker");
+        Check(previousIndex==3 && nextIndex==5,"one search finds the saved neighbor");
         findAdjacentRecordIndexes(records,0,ref previousIndex,ref nextIndex);
         Check(previousIndex==-1 && nextIndex==-1,"invalid time clears both previous outputs");
         findAdjacentRecordIndexes(records,Bar,ref previousIndex,ref nextIndex);
@@ -1820,7 +1820,7 @@ public class NavigationFixture {
         records[5].correctionState="ANALYSIS_FAILED";records[5].correctionTimeFrame=16385;
         panel.filter=-1;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
-        Check(previousIndex==3 && nextIndex==7,"only applied observations, including one without a marker");
+        Check(previousIndex==3 && nextIndex==7,"only applied observations");
         panel.filter=16385;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
         Check(previousIndex==3 && nextIndex==7,"specific correction timeframe");
@@ -1834,9 +1834,9 @@ public class NavigationFixture {
         Check(findAdjacentRecordIndex(records,Bar+1800,1)==-1,"newest has no next record");
         Check(findAdjacentRecordIndex(records,Bar+300,-1)==1 && findAdjacentRecordIndex(records,Bar+300,1)==3,"missing observation can navigate to either saved neighbor");
         Check(findAdjacentRecordIndex(records,0,1)==-1 && findAdjacentRecordIndex(records,Bar,0)==-1 && findAdjacentRecordIndex(records,Bar,2)==-1,"invalid selection and direction rejected");
-        Check(findAdjacentRecordIndex(new M5ObservationSummary[0],Bar,1)==-1,"stale marker indexes do not access empty records");
-        Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"stale marker list cannot limit navigation");
-        Check(findAdjacentRecordIndex(records,Bar,1)==3,"navigation works before marker placement");
+        Check(findAdjacentRecordIndex(new M5ObservationSummary[0],Bar,1)==-1,"empty observation list");
+        Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"navigation uses the current list");
+        Check(findAdjacentRecordIndex(records,Bar,1)==3,"skip an unrecorded slot");
         panel.savedTime=Bar+900;
         panel.savedAlertId=99;
         Check(!navigatePanel(records,-1,3) && showCalls==0,"M1 alert at the same time cannot navigate M5 observations");
@@ -1847,7 +1847,7 @@ public class NavigationFixture {
         Check(navigatePanel(records,-1,3) && panel.savedTime==Bar,"skip missing");
         int previousCalls=showCalls;
         Check(!navigatePanel(records,-1,3) && panel.savedTime==Bar && showCalls==previousCalls,"oldest edge does not redraw or change selection");
-        Check(navigatePanel(records,1,3) && panel.savedTime==Bar+600,"next without marker");
+        Check(navigatePanel(records,1,3) && panel.savedTime==Bar+600,"next saved observation");
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+900,"next returns to same observation");
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+1200,"next visits nearest newer observation");
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+1800,"next skips missing slot");
@@ -2066,7 +2066,7 @@ public class SharedAdapterFixture {
         Check(ElliotTableFormatter.gmmaCellColor(live,0,palette)==3 && ElliotTableFormatter.gmmaCellColor(saved,1,palette)==4,"GMMA colors follow each count independently of wave direction");
         frame.hasGmmaCrossCount=false;SavedAdapter.fillTableRow(frame,"M15",saved);
         Check(ElliotTableFormatter.gmmaCellText(saved,1)=="?" && ElliotTableFormatter.gmmaCellText(live,1)=="-1","missing saved GMMA never borrows the current value");
-        Check(ElliotTableFormatter.waveText(live,0)=="▼3.i" && ElliotTableFormatter.waveColor(saved,palette)==8,"hover uses downward wave, independent of BUY analysis");
+        Check(ElliotTableFormatter.waveText(live,0)=="▼3.i" && ElliotTableFormatter.waveText(saved,0)=="▼3.i","saved row uses downward wave, independent of BUY analysis");
         palette.upColor=101;palette.unconfirmedUpColor=102;wave.point.isAddedPoint=false;frame.isAdded=0;
         adapter.fillTableRow(elliot,wave,live);SavedAdapter.fillTableRow(frame,"M15",saved);
         Check(ElliotTableFormatter.cellColor(live,1,palette)==101 && ElliotTableFormatter.cellColor(saved,4,palette)==102,"custom chart colors shared with saved table");

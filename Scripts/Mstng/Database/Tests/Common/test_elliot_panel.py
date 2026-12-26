@@ -1392,7 +1392,7 @@ public class LayoutFixture : MqlApi {
         Check(panel.getSelectedTimeFrame()==PERIOD_M1,"current M1 row can be selected");
         Width=183;ElliotPanelData saved=Data("USDJPY",true);
         Check(!panel.showSaved(saved) && panel.getSelectedTimeFrame()==PERIOD_M1,"too narrow chart defers saved-row fallback");
-        Check(Objects.Count==0 && !panel.containsPoint(20,20),"too narrow chart clears its frame and hover bounds");
+        Check(Objects.Count==0 && !panel.containsPoint(20,20),"too narrow chart clears its frame and click bounds");
         Width=1400;Height=103;
         Check(!panel.draw() && panel.getSelectedTimeFrame()==PERIOD_M1,"too short chart also preserves selection");
         Height=800;Check(panel.draw(),"restoring chart dimensions renders saved data");
@@ -1440,7 +1440,7 @@ public class LayoutFixture : MqlApi {
         var presenter=new Presenter{panel=panel,data=Data("GBPUSD",true)};
         for(int i=0;i<572;i++){Notice(panel,retired[i%retired.Length]);}
         Check(panel.isDrawPending() && !presenter.requiresUpdate() && !presenter.sync(),
-              "pending probes alone allow marker reuse and do not report an overlay change");
+              "pending probes alone allow status reuse and do not report an overlay change");
         Check(DrawPasses==0 && Events.Count==0,"no synchronous work per delete event");
         DrawChartObjectRegistry.registryTick+=2000;Timer(panel);
         Check(!panel.isDrawPending() && DrawPasses==0 && RedrawCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,
@@ -1453,7 +1453,7 @@ public class LayoutFixture : MqlApi {
         Notice(panel,prefix+"Background");ResetCounts();Timer(panel);
         Check(!panel.isDrawPending() && CreatedCount==3 && DrawPasses==1 && Objects.Count==retired.Length
               && panel.getObjectPrefix()==prefix && RedrawCalls==1 && DrawPassesAtRedraw==1,
-              "timer repairs buttons and text and redraws once even when markers are reused");
+              "timer repairs buttons and text and redraws once even when the status is reused");
         ObjectDelete(0,prefix+"Close");Notice(panel,prefix+"Close");ResetCounts();
         using(var batch=new ZigZagElliotDrawBatch(panel)){live.headerTime="updated";panel.updateLive(live);}
         Timer(panel);
@@ -1665,8 +1665,8 @@ public class EventFixture : MqlApi {
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
     EventDependency databaseAlertDisplayController=null;
     EventFixture savedDisplays {get{return this;}}
-    public string markerDeletion;
-    void noticeObservationDeletion(string name) { markerDeletion=name; }
+    public string observationDeletion;
+    void noticeObservationDeletion(string name) { observationDeletion=name; }
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
@@ -1707,9 +1707,9 @@ public class EventFixture : MqlApi {
         Check(EventDependency.invalidatedName=="WaveFE" && DrawPasses==0 && RedrawCalls==0,"drag defers restoration to the next wave drawing");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CHANGE,"WaveText");
         Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
-        Check(controller.markerDeletion==null,"drag and change never signal marker deletion");
+        Check(controller.observationDeletion==null,"drag and change never signal observation deletion");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"WaveRemoved");
-        Check(controller.markerDeletion=="WaveRemoved","forward original deleted name to marker registry");
+        Check(controller.observationDeletion=="WaveRemoved","forward original deleted name to observation registry");
         Check(EventDependency.rankDeletion=="WaveRemoved","forward original deleted name to rank panel");
         Check(EventDependency.axisDeletion=="WaveRemoved" && EventDependency.timingDeletion=="WaveRemoved",
             "axis and timing labels receive the original name");
@@ -2287,7 +2287,7 @@ public class SplitFormatterFixture {
         Check(Text("Panel-Row1-ElliotDirection")=="▼" && Text("Panel-Row1-ElliotMainWave")=="5","live values updated while history was selected");
         panel.showSaved(saved);
         Check(panel.onObjectClick("Panel-Close")==DrawElliotPanel.ELLIOT_PANEL_ACTION_CLOSED && !panel.isVisible(),"close hides one shared panel");
-        Check(Objects.Count==0 && !panel.containsPoint(20,20),"closed panel removes its objects and no longer intercepts hover");
+        Check(Objects.Count==0 && !panel.containsPoint(20,20),"closed panel removes its objects and no longer intercepts chart clicks");
         panel.updateLive(Data("LIVE-C"));saved.canNext=true;panel.updateSaved(saved);
         Check(Objects.Count==0 && !panel.isVisible() && panel.isSavedMode(),"background cache updates cannot reopen a closed panel");
         panel.setVisible(true);
@@ -2318,7 +2318,7 @@ public class SplitFormatterFixture {
         Check(Objects.ContainsKey("Panel-ExtraTitle") && Text("Panel-ExtraValue0")=="+2","expanded current panel includes extra oscillators");
         long panelBottom=Number("Panel-Background",OBJPROP_YDISTANCE)+Number("Panel-Background",OBJPROP_YSIZE);
         Check(Number("Panel-Hint",OBJPROP_YDISTANCE)<panelBottom && Number("Panel-ExtraValue0",OBJPROP_YDISTANCE)<Number("Panel-Hint",OBJPROP_YDISTANCE),"details, strength, extras and hint occupy separate rows");
-        Check(panel.containsPoint(20,20) && !panel.containsPoint(0,0) && !panel.containsPoint(1300,790),"hover interception matches panel bounds");
+        Check(panel.containsPoint(20,20) && !panel.containsPoint(0,0) && !panel.containsPoint(1300,790),"click interception matches panel bounds");
         ElliotPanelData saved=Data("USDJPY",true);
         saved.frames[6].row.hasData=false;panel.showSaved(saved);
         Check(Text("Panel-DetailValue9")=="未記録" && Text("Panel-DetailValue10")=="未記録","missing saved row does not inherit live values");
@@ -2526,10 +2526,10 @@ public class M5ObservationSummary {
     public string correctionState="";public int correctionTimeFrame;
     public long id=1,runId=17,barTime=1795500000,jstTime=1795525200,captureTime=1795500012;
     public bool isPreviousRun;
-    public M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();
  public string snapshotHash="",runUid="";
 }
 public class M5ObservationHistoryRecord : M5ObservationSummary {
+    public M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();
  public JpyPipConversion jpyConversion=new JpyPipConversion();
  public M5ObservationHistoryFrame[] frames=new M5ObservationHistoryFrame[7];
  public void clear(){id=0;}
@@ -2550,6 +2550,7 @@ public class SavedPanelFixture : MqlApi {
     static int periodReads;
     static int ChartPeriod(long chart) { periodReads++;return currentPeriod; }
     long chartId=0,selectedTime;
+    bool navigationPrepared;int navigationFilter;
     int checks;
     SavedPanelStub panel=new SavedPanelStub();
     static string ChartSymbol(long chart) { return "USDJPY"; }
@@ -2578,11 +2579,13 @@ public class SavedPanelFixture : MqlApi {
         Check(converted.symbolName=="EURUSD" && converted.digits==5 && converted.savedTime==record.barTime,"adapter uses supplied symbol and digits without chart lookup");
         Check(converted.rowCount==7 && !converted.canPrevious && !converted.canNext && converted.frames[7].extraCount==0,"adapter clears prior state and leaves navigation to drawer");
         Check(CreateCalls==0 && DeleteCalls==0 && BulkDeleteCalls==0 && RedrawCalls==0,"saved conversion has no drawing side effects");
-        showRecord(records,1,3);
+        showRecord(records,1,3,record.strength);
         ElliotPanelData shown=panel.shown;
         int periodReadsBefore=periodReads;
         updatePanelNavigation(records);
-        Check(periodReads-periodReadsBefore==1,"navigation and hint share one period read");
+        Check(periodReads==periodReadsBefore,"first sync reuses the selection search");
+        updatePanelNavigation(records);
+        Check(periodReads-periodReadsBefore==1,"later sync rechecks the current records");
         Check(panel.shows==1 && shown.symbolName=="USDJPY" && shown.digits==3 && shown.savedTime==record.barTime,"selected saved record reaches the shared panel");
         Check(shown.rowCount==7 && shown.frames[6].timeFrame==PERIOD_M5 && shown.frames[6].row.timeFrameLabel=="M5","seven saved frames retain timeframe identity without a fabricated M1");
         Check(shown.headerTime.StartsWith("観測 JST ") && shown.metadata.StartsWith("Run 17 / 取得 SRV ") && shown.metadata.Contains("Run 17") && shown.metadata.Contains("ID 1"),"observation and capture timestamps are distinct and source metadata retained");
@@ -2594,20 +2597,21 @@ public class SavedPanelFixture : MqlApi {
         Check(shown.strength.longMedium.valid && shown.strength.longMedium.comparable && shown.strength.longMedium.gap==5 && shown.strength.longMedium.delta==-2,"saved ranks preserve independent gap and delta");
         Check(shown.canPrevious && shown.canNext && shown.hint.Contains("前まで 15分"),"visible navigation availability and gaps copied");
         Check(selectedTime==record.barTime,"opening panel updates the saved time");
-        record.isPreviousRun=true;record.runId=12;showRecord(records,1,3);
+        record.isPreviousRun=true;record.runId=12;showRecord(records,1,3,record.strength);
         Check(panel.shown.metadata.StartsWith("過去Run補完 / Run 12 / "),"supplemented record displays actual source Run before capture details");
         Check(panel.shown.rowCount==7 && panel.shown.canPrevious && panel.shown.canNext,"previous Run remains fully viewable and navigable");
         Check(ElliotPanelSavedAdapter.sourceText(record)=="過去Run補完 / Run 12","saved details use the previous Run label");
-        record.isPreviousRun=false;record.runId=17;showRecord(records,1,3);
+        record.isPreviousRun=false;record.runId=17;showRecord(records,1,3,record.strength);
         Check(!panel.shown.metadata.Contains("補完") && panel.shown.metadata.StartsWith("Run 17 / "),"replacement with target Run removes stale supplement label");
         record.frames[6].hasPointRate=false;record.frames[5].hasData=false;
         record.frames[6].hasGmmaCrossCount=false;
-        record.jstTime=0;record.captureTime=0;showRecord(records,1,3);
+        record.jstTime=0;record.captureTime=0;showRecord(records,1,3,record.strength);
         Check(panel.shown.headerTime.StartsWith("観測 SRV ") && panel.shown.metadata.Contains("取得 SRV 未記録"),"unknown saved JST/capture time uses explicit fallback rather than epoch");
         Check(!panel.shown.frames[6].row.hasPointRate && !panel.shown.frames[5].row.hasData,"missing metrics and whole saved timeframe remain unknown");
         Check(!panel.shown.frames[6].row.hasGmmaCrossCount && ElliotTableFormatter.gmmaCellText(panel.shown.frames[6].row,1)=="?","saved adapter preserves missing GMMA even when its stored numeric field is zero");
         updatePanelNavigation(records);
         Check(savedPanelCache.data.canPrevious && savedPanelCache.data.canNext,"loaded records keep both navigation directions without markers");
+        showRecord(records,1,3,record.strength);
         panel.filter=-1;updatePanelNavigation(records);
         Check(savedPanelCache.data.hint.Contains("前後に該当する補正なし"),"empty correction filter result explains disabled navigation");
         panel.filter=0;updatePanelNavigation(records);
@@ -2615,14 +2619,14 @@ public class SavedPanelFixture : MqlApi {
         previous.barTime=record.barTime-300;updatePanelNavigation(records);
         Check(savedPanelCache.data.hint.Contains("読込範囲内"),"adjacent observations show the loaded range hint");
         previous.barTime=record.barTime-900;
-        record.id=0;showRecord(records,1,3);
+        record.id=0;showRecord(records,1,3,record.strength);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
         currentPeriod=PERIOD_H1;record.id=1;
         record.barTime=record.barTime/3600*3600;previous.barTime=record.barTime-3600;next.barTime=record.barTime+300;
         record.frames[4].pointFibonacciPercent=61.8;record.frames[4].hasPointFibonacciPercent=true;
         record.frames[4].pointFibonacciExpansionPercent=138.2;record.frames[4].hasPointFibonacciExpansionPercent=true;
         record.frames[6].pointFibonacciPercent=22;record.frames[6].pointFibonacciExpansionPercent=33;
-        showRecord(records,1,3);
+        showRecord(records,1,3,record.strength);
         Check(panel.shown.rowCount==7,"H1 chart shows seven stored frames from MN1 through M5");
         int[] expectedFrames={PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5};
         for(int i=0;i<7;i++) {
@@ -2635,13 +2639,13 @@ public class SavedPanelFixture : MqlApi {
         Check(panel.shown.metadata.StartsWith("H1足 SRV "+ElliotPanelSavedAdapter.timeText(record.barTime/3600*3600))
             && panel.shown.headerTime.StartsWith("観測 SRV "),"H1 bar and original observation timestamps are shown separately");
         Check(panel.shown.hint.Contains("H1足単位") && panel.shown.hint.Contains("前まで 60分"),"navigation hint compares H1 opening times");
-        record.frames[4].hasData=false;showRecord(records,1,3);
+        record.frames[4].hasData=false;showRecord(records,1,3,record.strength);
         Check(panel.shown.rowCount==7 && panel.shown.frames[0].row.hasData && !panel.shown.frames[4].row.hasData && panel.shown.status.Contains("H1情報は未記録"),"missing H1 keeps higher frames and never falls back to M5");
-        record.id=0;showRecord(records,1,3);
+        record.id=0;showRecord(records,1,3,record.strength);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("H1足の開始時刻"),"empty hour has explicit missing status");
         record.id=1;record.frames[4].hasData=true;
         foreach(int period in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1,PERIOD_H4,PERIOD_D1}){
-            currentPeriod=period;showRecord(records,1,3);
+            currentPeriod=period;showRecord(records,1,3,record.strength);
             Check(panel.shown.rowCount==7 && panel.shown.frames[6].timeFrame==PERIOD_M5,"all six chart periods keep MN1 through M5");
             Check(panel.shown.observationPeriod==(period>PERIOD_M5 ? period : PERIOD_CURRENT),"only higher charts carry the row limit");
             if(period>PERIOD_M5){
@@ -2652,11 +2656,11 @@ public class SavedPanelFixture : MqlApi {
             }
         }
         details.fail=true;
-    savedPanelCache.prepare(record,"USDJPY",PERIOD_M5,3);
+    savedPanelCache.prepare(record,"USDJPY",PERIOD_M5,3,record.strength);
     Check(savedPanelCache.isDetailPending() && savedPanelCache.data.savedTime==record.barTime
-          && !savedPanelCache.data.frames[4].row.hasPointRate,"failed detail keeps selected time without stale price");
+          && savedPanelCache.data.strength.longMedium.gap==5 && !savedPanelCache.data.frames[4].row.hasPointRate,"failed detail keeps selected time without stale price");
     details.fail=false;
-    savedPanelCache.prepare(record,"USDJPY",PERIOD_M5,3);
+    savedPanelCache.prepare(record,"USDJPY",PERIOD_M5,3,record.strength);
     Check(!savedPanelCache.isDetailPending() && savedPanelCache.data.frames[4].row.hasPointRate,"same selection retries detail");
     return "PASS "+checks+" saved panel adapter assertions";
     }
@@ -2665,7 +2669,7 @@ public class SavedPanelFixture : MqlApi {
             "showRecord", "prepareSelection", "showSelection", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes",
         ))
         # Direct fixture mutations emulate the controller's observation replacement notifications.
-        source = source.replace('showRecord(records,1,3);', 'invalidateSavedPanel();showRecord(records,1,3);')
+        source = source.replace('showRecord(records,1,3,record.strength);', 'invalidateSavedPanel();showRecord(records,1,3,record.strength);')
         source += methods + navigation_fixture() + saved_panel_cache_fixture() + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += saved_adapter_methods((
             "build", "sourceText", "setDisplayBar",

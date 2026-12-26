@@ -296,7 +296,7 @@ struct M5ObservationHistoryStrength {
 
 /**
  * 一覧、補正照合、前後移動で使う保存観測の情報。
- * 7時間足とJPY換算情報は選択時に詳細へ復元する。
+ * 7時間足・JPY換算・通貨強弱は選択した詳細だけに保持する。
  */
 struct M5ObservationSummary {
     /** 保存観測ID。 */
@@ -329,9 +329,6 @@ struct M5ObservationSummary {
     /** 保存された分析取得サーバー時刻。未記録は0。 */
     datetime captureTime;
 
-    /** 別DBから取得した、同M5時刻の通貨強弱履歴。 */
-    M5ObservationHistoryStrength strength;
-
     /**
      * 一覧の観測を未取得状態へ戻す。
      */
@@ -346,7 +343,6 @@ struct M5ObservationSummary {
         this.barTime = 0;
         this.jstTime = 0;
         this.captureTime = 0;
-        this.strength.clear();
     }
 };
 
@@ -355,6 +351,9 @@ struct M5ObservationSummary {
  * M1波動や保存されていない日時は再計算で補完しない。
  */
 struct M5ObservationHistoryRecord : M5ObservationSummary {
+    /** 選択時に別DBから取得した同M5時刻の通貨強弱履歴。 */
+    M5ObservationHistoryStrength strength;
+
     /** 観測保存時のJPY換算情報。 */
     JpyPipConversion jpyConversion;
 
@@ -366,6 +365,7 @@ struct M5ObservationHistoryRecord : M5ObservationSummary {
      */
     void clear() {
         M5ObservationSummary::clear();
+        this.strength.clear();
         this.jpyConversion.clear();
 
         int timeFrames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
@@ -390,7 +390,6 @@ struct M5ObservationHistoryRecord : M5ObservationSummary {
         this.barTime = fromSummary.barTime;
         this.jstTime = fromSummary.jstTime;
         this.captureTime = fromSummary.captureTime;
-        this.strength = fromSummary.strength;
     }
 };
 

@@ -87,6 +87,19 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual((counts["markerPositionPeaks"], counts["markerPeak_direct"], counts["markerPeak_shape"]), (2, 23, 3))
         self.assertEqual((counts["timerSamples"], counts["timerAtLeast500Percent"]), (100, 3.0))
 
+    def test_legacy_observation_metrics_do_not_mix_with_click_strength(self):
+        header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
+        counts = summarize([
+            header + "M5_OBS_TIMING markerCheckMs=100.0 drawProjectionMs=105.2 drawMs=125.0",
+            header + "M5_OBS_TIMING strengthMs=101.0 drawMs=102.0",
+            header + "M5_OBS_CLICK strengthMs=100.0 drawMs=10.0",
+            header + "M5_OBS_CLICK strengthMs=99.9 drawMs=10.0",
+        ])
+        self.assertEqual(counts["markerCheckMsAtLeast100"], 1)
+        self.assertEqual(counts["drawProjectionMsAtLeast100"], 1)
+        self.assertEqual(counts["drawMsAtLeast100"], 2)
+        self.assertEqual(counts["click_strengthMsAtLeast100"], 1)
+
     def test_owner_find_times_and_fit(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
         row = "DRAW_SYNC FindWave(count=3 totalUs=50) ViewChange(unchangedViews=9 fitChanges=1)"

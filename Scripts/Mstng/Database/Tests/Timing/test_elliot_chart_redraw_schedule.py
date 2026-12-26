@@ -277,8 +277,8 @@ public class Fixture {
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
         budget = (DIRECTORY / "Schedule/ElliotTimerBudgetScope.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(budget, "ElliotTimerBudgetScope").replace(": MqlApi,", ": Api,")
-        markers = (DIRECTORY / "Schedule/ElliotStatusRestoreBatch.mqh").read_text(encoding="utf-8-sig")
-        batch += scoped_class_fixture(markers.replace("ZigZagElliotSavedDisplays *", "Controller "),
+        restore_source = (DIRECTORY / "Schedule/ElliotStatusRestoreBatch.mqh").read_text(encoding="utf-8-sig")
+        batch += scoped_class_fixture(restore_source.replace("ZigZagElliotSavedDisplays *", "Controller "),
                                       "ElliotStatusRestoreBatch").replace(": MqlApi,", ": Api,")
         plan = (DIRECTORY / "Schedule/ElliotTimerDisplayPlan.mqh").read_text(encoding="utf-8-sig")
         plan = resolve_update_intervals(plan[plan.index("struct ElliotTimerDisplayPlan"):plan.rindex("};") + 1])
@@ -742,7 +742,7 @@ public class Fixture : Api {
    if((i&2)==0)view.elliotPanel=null;
    if((i&4)==0)view.databaseAlertDisplayController=null;
    trace="";view.processChartChange();
-   Check(trace=="saved band position waves "+(i==0?"":"redraw "),"saved markers, band, strength, waves and fixed layers in order");
+   Check(trace=="saved band position waves "+(i==0?"":"redraw "),"observation status, band, strength, waves and fixed layers in order");
    Check(chart.strengthStarts==1 && chart.strengthEnds==1,"single strength batch per chart change");
    Check(chart.forceRedraws==(i==0?0:1) && view.redraws==chart.forceRedraws,"restore only changed or visible layers");
    view.completeRedraw();
@@ -758,14 +758,14 @@ public class Fixture : Api {
   var noStrength=new Controller();noStrength.currencyStrengthController=null;
   trace="";noStrength.processChartChange();
   Check(trace=="saved band waves redraw ","chart change without strength still restores fixed layers");
-  var markerOwner=new Controller();
-  using(var markers=new ElliotStatusRestoreBatch(markerOwner,true)){
-   Check(markerOwner.batchStatus,"priority hold starts");
-   markerOwner.statusRestorePending=true;
+  var statusOwner=new Controller();
+  using(var statusBatch=new ElliotStatusRestoreBatch(statusOwner,true)){
+   Check(statusOwner.batchStatus,"priority hold starts");
+   statusOwner.statusRestorePending=true;
   }
-  Check(!markerOwner.batchStatus && markerOwner.statusRestorePending,"scope exit releases hold and preserves request");
-  using(var markers=new ElliotStatusRestoreBatch(markerOwner,false)){
-   Check(!markerOwner.batchStatus,"no hold for separate updates");
+  Check(!statusOwner.batchStatus && statusOwner.statusRestorePending,"scope exit releases hold and preserves request");
+  using(var statusBatch=new ElliotStatusRestoreBatch(statusOwner,false)){
+   Check(!statusOwner.batchStatus,"no hold for separate updates");
   }
   var held=new Dependency();
   using(var scope=new ElliotDeferredWaveRedraw(held,false)){
@@ -807,7 +807,7 @@ public class Fixture : Api {
    now=3000;merged.onTimer();
    Check(!merged.pendingAlerts && merged.eventTiming.phases.Contains("update saved "),"idle timer handles saved alerts");
    Check(merged.m5ObservationDisplayController.m5Calls==reads+1 && !merged.statusRestorePending
-    && merged.m5ObservationDisplayController.restoreCalls==restores+1,"one observation pass including marker restore");
+    && merged.m5ObservationDisplayController.restoreCalls==restores+1,"one observation pass including status restore");
    Check(merged.executions==1 && chart.waveDraws==2 && analysis.holds==1,"not due draws directly");
    chart.redrawView=false;merged.chartRedrawSchedule.request(20800);now=21000;merged.onTimer();
    Check(merged.executions==2 && analysis.holds==1 && chart.waveDraws==(success?3:2),"stable viewport reuses analysis object");
@@ -962,7 +962,7 @@ public class Fixture : Api {
 
   var medium=new Controller();medium.currentBar=600;medium.executionUs=99999;now=10000;trace="";medium.onTimer();
   Check(trace=="attempt execute saved defer label finish done-analysis" && medium.statusRestorePending==false,
-   "at 99.999ms keep analysis and saved markers, defer auxiliary only");
+   "at 99.999ms keep analysis and observation status, defer auxiliary only");
   var priority=new Controller();priority.currentBar=600;priority.executionUs=49999;now=10000;trace="";priority.onTimer();
   Check(trace=="attempt execute saved aux band label finish done-analysis" && priority.updateTimingStats.auxiliary==0,
    "new bar executes before saved data and auxiliary work");
@@ -978,12 +978,12 @@ public class Fixture : Api {
   Check(priority.chartController.deferredLabels==1,"delay holds timing label checks");
   now=21999;priority.onTimer();
   Check(priority.m5ObservationDisplayController.m5Calls==4 && priority.chartController.deferredCalls==2,
-   "saved markers resume before the time axis");
+   "observation status resume before the time axis");
   now=22999;priority.onTimer();
   Check(priority.chartController.deferredCalls==2 && priority.auxHolds==2,"auxiliary resumes after one extra hold");
   var slow=new Controller();slow.currentBar=600;slow.executionUs=100000;now=10000;slow.onTimer();
   Check(slow.executions==1 && slow.m5ObservationDisplayController.m5Calls==0 && slow.chartController.deferredCalls==1
-   && slow.statusRestorePending && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"defer at 100ms without losing marker restore");
+   && slow.statusRestorePending && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"defer at 100ms without losing status restore");
   now=15000;slow.processed=600;slow.onTimer();
   Check(slow.m5ObservationDisplayController.restoreCalls==1 && !slow.statusRestorePending && slow.chartController.deferredCalls==1
    && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"resume on next regular timer even at 5s gap");
@@ -998,7 +998,7 @@ public class Fixture : Api {
   int savedBefore=lateDisplay.m5ObservationDisplayController.m5Calls;
   lateDisplay.pendingAlerts=true;lateDisplay.alertUs=100000;now=11000;lateDisplay.onTimer();
   Check(!lateDisplay.pendingAlerts && lateDisplay.statusRestorePending && lateDisplay.savedHolds==1
-   && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore,"heavy alert leaves marker restore queued");
+   && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore,"heavy alert leaves status restore queued");
   lateDisplay.pendingAlerts=true;now=12000;lateDisplay.onTimer();
   Check(!lateDisplay.statusRestorePending && lateDisplay.savedHolds==1
    && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore+1,"combined display cannot defer twice");

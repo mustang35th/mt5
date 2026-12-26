@@ -24,6 +24,7 @@ public:
     void initialize(const long fromChartId) {
         this.chartId = fromChartId;
         this.panel = NULL;
+        this.navigationPrepared = false;
     }
 
     /**
@@ -31,6 +32,7 @@ public:
      */
     void setPanel(DrawElliotPanel *fromPanel) {
         this.panel = fromPanel;
+        this.navigationPrepared = false;
     }
 
     /**
@@ -45,6 +47,7 @@ public:
      * 範囲省略時は常に無効化し、次の参照まで表示中の保存値は保持する。
      */
     void invalidateSavedPanel(const datetime fromStart = 0, const datetime fromEnd = 0) {
+        this.navigationPrepared = false;
         this.savedPanelCache.invalidate(fromStart, fromEnd);
     }
 
@@ -81,9 +84,11 @@ public:
      * ローソク足の選択と前後ボタンに対応するパネルデータを準備する。
      */
     void prepareSelection(const M5ObservationSummary &fromRecords[], const int fromIndex,
-            const int fromDigits) {
-        this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits);
+            const int fromDigits, const M5ObservationHistoryStrength &fromStrength) {
+        this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits, fromStrength);
+        this.navigationPrepared = false;
         this.updatePanelNavigation(fromRecords);
+        this.navigationPrepared = true;
     }
 
     /**
@@ -134,21 +139,37 @@ private:
     /** 保存パネルの表示データと再構築条件。範囲外でも選択値を保持する。 */
     M5ObservationPanelCache savedPanelCache;
 
+    /** 選択直後の描画同期で一度だけ前後検索を省略できる場合true。 */
+    bool navigationPrepared;
+
+    /** 前後検索に使用した補正フィルター。 */
+    int navigationFilter;
+
     /**
      * 選択・更新通知・表示条件が変わった場合だけ保存パネルのデータを組み立てる。
      */
-    bool prepareSavedPanelData(const M5ObservationSummary &fromRecord, const int fromDigits) {
-        return this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId), fromDigits);
+    bool prepareSavedPanelData(const M5ObservationSummary &fromRecord, const int fromDigits,
+            const M5ObservationHistoryStrength &fromStrength) {
+        return this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId),
+            fromDigits, fromStrength);
     }
 
     /**
      * 保存値を保持したまま、読込範囲で前後移動できるか更新する。
      */
     bool updatePanelNavigation(const M5ObservationSummary &fromRecords[], const bool fromOutside = false) {
+        int filter = this.panel.getSavedCorrectionFilter();
+        if (this.navigationPrepared) {
+            this.navigationPrepared = false;
+            if (!fromOutside && this.navigationFilter == filter) {
+                return false;
+            }
+        }
+
+        this.navigationFilter = filter;
         M5ObservationNavigationResult navigation;
         M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
-            ChartPeriod(this.chartId),
-            this.panel.getSavedCorrectionFilter(), navigation);
+            ChartPeriod(this.chartId), filter, navigation);
 
         return this.savedPanelCache.updateNavigation(navigation.canPrevious, navigation.canNext,
             navigation.hint, fromOutside);

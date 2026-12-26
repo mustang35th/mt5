@@ -245,15 +245,20 @@ private:
             return false;
         }
 
-        this.updateTiming.enter(observationStrength, GetMicrosecondCount());
-        if (this.strengthLoader.update(this.config, this.marketContext.symbolName,
-                this.records[fromIndex], this.readState.getLastKnownTime())) {
+        M5ObservationHistoryStrength strength;
+        if (this.records[fromIndex].id > 0) {
             datetime bar = this.records[fromIndex].barTime;
-            this.drawer.invalidateSavedPanel(bar, bar + 1);
+            this.updateTiming.enter(observationStrength, GetMicrosecondCount());
+            if (this.strengthLoader.update(this.config, this.marketContext.symbolName,
+                    bar, this.readState.getLastKnownTime(), strength)) {
+                this.drawer.invalidateSavedPanel(bar, bar + 1);
+            }
+        } else {
+            strength.clear();
         }
 
         this.updateTiming.enter(observationSelection, GetMicrosecondCount());
-        this.drawer.showRecord(this.records, fromIndex, this.marketContext.digits);
+        this.drawer.showRecord(this.records, fromIndex, this.marketContext.digits, strength);
 
         return true;
     }

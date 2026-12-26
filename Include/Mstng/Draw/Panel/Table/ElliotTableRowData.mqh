@@ -212,7 +212,7 @@ struct ElliotTableRowData {
 };
 
 /**
- * 表とホバーの表示色を保持する。
+ * 表の表示色と補正DBの互換色を保持する。
  * 分析方向と波動方向を独立して扱い、表示先から配色を指定できる。
  */
 struct ElliotTablePalette {
@@ -240,10 +240,10 @@ struct ElliotTablePalette {
     /** 活発な値動きの色。 */
     color movementActiveColor;
 
-    /** ホバーで示す上昇波動の色。 */
+    /** 補正DBの保存形式と互換性を保つ旧上昇波動色。 */
     color waveUpColor;
 
-    /** ホバーで示す下降波動の色。 */
+    /** 補正DBの保存形式と互換性を保つ旧下降波動色。 */
     color waveDownColor;
 
     /**

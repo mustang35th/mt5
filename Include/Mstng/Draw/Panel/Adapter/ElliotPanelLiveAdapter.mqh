@@ -61,7 +61,7 @@ public:
                 + TimeUtil::formatYyyymmddhhmiss(fromElliotAll.tradeTimeInfo.serverTime);
         }
 
-        fromData.hint = "現在の分析結果 / 行選択で詳細 / 保存マーカーで過去を表示";
+        fromData.hint = "現在の分析結果 / 行選択で詳細 / ローソク足クリックで過去を表示";
         for (int i = fromElliotAll.elliotList.Total() - 1; i >= 0 && fromData.rowCount < 8; i--) {
             Elliot *elliot = fromElliotAll.elliotList.At(i);
             if (elliot == NULL) {

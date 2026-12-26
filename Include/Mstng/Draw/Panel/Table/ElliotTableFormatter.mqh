@@ -260,13 +260,6 @@ public:
     }
 
     /**
-     * ホバー用の波動方向色を返す。表の分析方向色とは独立して扱う。
-     */
-    static color waveColor(const ElliotTableRowData &fromRow, const ElliotTablePalette &fromPalette) {
-        return ElliotWaveCellFormatter::waveColor(fromRow, fromPalette);
-    }
-
-    /**
      * 値動きの取得状態とレベルを表示名へ変換する。
      */
     static string movementLevelText(const ElliotTableRowData &fromRow) {

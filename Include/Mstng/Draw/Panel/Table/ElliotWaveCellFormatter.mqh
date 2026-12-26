@@ -202,21 +202,6 @@ public:
     }
 
     /**
-     * ホバー用の波動方向色を返す。表の分析方向色とは独立して扱う。
-     */
-    static color waveColor(const ElliotTableRowData &fromRow, const ElliotTablePalette &fromPalette) {
-        if (fromRow.hasData && fromRow.isUptrend == 1) {
-            return fromPalette.waveUpColor;
-        }
-
-        if (fromRow.hasData && fromRow.isUptrend == 0) {
-            return fromPalette.waveDownColor;
-        }
-
-        return fromPalette.unknownColor;
-    }
-
-    /**
      * 前推進波の副次波・確定状態・波動・F／FE・値幅・価格を同じ順序で整形する。
      */
     static string tableElliotText(const ElliotTableRowData &fromRow, const int fromDigits) {

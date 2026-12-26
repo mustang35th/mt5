@@ -163,7 +163,6 @@ public class M5ObservationSummary {
  public static int timeReads;
  long time=3600;
  public long barTime {get{timeReads++;return time;} set{time=value;}}
- public M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();
 }
 public static class DrawWorkload {
  public static int skips;
@@ -222,36 +221,37 @@ CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFull
         fixture = self.loader_fixture() + r'''
  public string Run(){
   var config=new ZigZagElliotConfig();
+var strength=new M5ObservationHistoryStrength();
   var rows=new[]{new M5ObservationSummary{barTime=3600},new M5ObservationSummary{barTime=3900}};
-  update(config,"USDJPY",rows[1],3900);
+  update(config,"USDJPY",rows[1].barTime,3900,strength);
   var provider=strengthProvider;
   provider.version=2;
-  now++;update(config,"USDJPY",rows[1],3900);
+  now++;update(config,"USDJPY",rows[1].barTime,3900,strength);
   Check(provider.refreshes==2,"new version");
-  now++;update(config,"USDJPY",rows[1],3900);
+  now++;update(config,"USDJPY",rows[1].barTime,3900,strength);
   Check(provider.refreshes==2 && DrawWorkload.skips==1,"skip range query");
-  rows[1]=new M5ObservationSummary{barTime=3900};
-  now++;update(config,"USDJPY",rows[1],3900);
-Check(provider.refreshes==2 && rows[1].strength.runId==7,"replaced selection reuses cached points");
-  now=61000;update(config,"USDJPY",rows[1],3900);
+strength=new M5ObservationHistoryStrength();
+  now++;update(config,"USDJPY",rows[1].barTime,3900,strength);
+Check(provider.refreshes==2 && strength.runId==7,"replaced selection reuses cached points");
+  now=61000;update(config,"USDJPY",rows[1].barTime,3900,strength);
   Check(provider.refreshes==3 && provider.forced,"periodic read never postponed");
-now++;update(config,"USDJPY",rows[0],4200);
+now++;update(config,"USDJPY",rows[0].barTime,4200,strength);
 Check(provider.refreshes==4 && provider.start==3300 && provider.end==3600,"move back");
-now++;update(config,"USDJPY",rows[1],4200);
+now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
 Check(provider.refreshes==5 && provider.start==3600 && provider.end==3900,"move forward");
-provider.version++;now++;update(config,"USDJPY",rows[1],4200);
-  provider.sameConnection=false;now++;update(config,"USDJPY",rows[1],4200);
+provider.version++;now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
+  provider.sameConnection=false;now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
   Check(provider.refreshes==7,"new handle with same version");
   provider.sameConnection=true;provider.version=0;
-  now++;update(config,"USDJPY",rows[1],4200);
-  now++;update(config,"USDJPY",rows[1],4200);
-  provider.version=2;now++;update(config,"USDJPY",rows[1],4200);
+  now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
+  now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
+  provider.version=2;now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
   Check(provider.refreshes==10,"unavailable version prevents reuse until next successful read");
   provider.version++;provider.updateDuringRead=true;
-  now++;update(config,"USDJPY",rows[1],4200);
-  now++;update(config,"USDJPY",rows[1],4200);
+  now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
+  now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
   Check(provider.refreshes==12,"concurrent commit detected next poll");
-  Util.tester=true;now++;update(config,"USDJPY",rows[1],4200);
+  Util.tester=true;now++;update(config,"USDJPY",rows[1].barTime,4200,strength);
   Check(provider.refreshes==13 && provider.forced && DrawWorkload.skips==2,"tester always refreshes");
   reset();return "PASS";
  }
@@ -262,41 +262,42 @@ provider.version++;now++;update(config,"USDJPY",rows[1],4200);
     def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
         fixture = self.loader_fixture() + r'''
  public string Run(){
+var strength=new M5ObservationHistoryStrength();
   var config=new ZigZagElliotConfig();var rows=new[]{new M5ObservationSummary()};
-  update(config,"USDJPY",rows[0],4199);
+  update(config,"USDJPY",rows[0].barTime,4199,strength);
   var provider=strengthProvider;
   Check(provider.start==3300 && provider.end==3600 && provider.forced,"include previous M5; cap to known time");
-  Check(rows[0].strength.runId==7 && rows[0].strength.weightLabel=="加重","loaded ranks and display settings");
+  Check(strength.runId==7 && strength.weightLabel=="加重","loaded ranks and display settings");
   Check(lastStrengthFullRefreshTick==1000,"initial full read clock");
-  now=60999;update(config,"USDJPY",rows[0],9000);
+  now=60999;update(config,"USDJPY",rows[0].barTime,9000,strength);
   Check(provider.end==3600 && !provider.forced && lastStrengthFullRefreshTick==1000,"selected point; tail read keeps full deadline");
-  now=61000;update(config,"USDJPY",rows[0],9000);
+  now=61000;update(config,"USDJPY",rows[0].barTime,9000,strength);
   Check(provider.forced && lastStrengthFullRefreshTick==61000,"60-second full refresh");
-  Util.tester=true;now++;update(config,"USDJPY",rows[0],9000);
+  Util.tester=true;now++;update(config,"USDJPY",rows[0].barTime,9000,strength);
   Check(provider.forced && Object.ReferenceEquals(provider,strengthProvider),"tester full refresh reuses provider");
   Util.tester=false;provider.fail=true;now++;
-  update(config,"USDJPY",rows[0],9000);
-  Check(rows[0].strength.status=="取得失敗" && rows[0].strength.runId==0 && !rows[0].strength.longMedium.valid,"failed read hides old values and removes retention suffix");
+  update(config,"USDJPY",rows[0].barTime,9000,strength);
+  Check(strength.status=="取得失敗" && strength.runId==0 && !strength.longMedium.valid,"failed read hides old values and removes retention suffix");
   Check(lastStrengthFullRefreshTick==0 && provider.reopens==1,"failure schedules full retry and reopens");
-  provider.fail=false;now++;update(config,"USDJPY",rows[0],9000);
-  Check(provider.forced && rows[0].strength.runId==7,"full recovery");
+  provider.fail=false;now++;update(config,"USDJPY",rows[0].barTime,9000,strength);
+  Check(provider.forced && strength.runId==7,"full recovery");
   int reads=provider.refreshes;
-  update(config,"USDJPY",rows[0],100);
-  Check(provider.refreshes==reads && rows[0].strength.runId==0,"empty known range does not expose cache");
+  update(config,"USDJPY",rows[0].barTime,100,strength);
+  Check(provider.refreshes==reads && strength.runId==0,"empty known range does not expose cache");
   config.currencyStrengthVoteWeightMode=0;
-  config.currencyStrengthEnabled=false;update(config,"USDJPY",rows[0],9000);
-  Check(rows[0].strength.status=="無効" && provider.refreshes==reads,"disabled avoids read");
-  Check(rows[0].strength.weightLabel=="均等","uniform label");
+  config.currencyStrengthEnabled=false;update(config,"USDJPY",rows[0].barTime,9000,strength);
+  Check(strength.status=="無効" && provider.refreshes==reads,"disabled avoids read");
+  Check(strength.weightLabel=="均等","uniform label");
   config.currencyStrengthVoteWeightMode=1;
-  config.currencyStrengthEnabled=true;quoteName="USD";update(config,"USDJPY",rows[0],9000);
-  Check(rows[0].strength.status=="対象外" && provider.refreshes==reads,"same currency rejected");
-  quoteName="";update(config,"USDJPY",rows[0],9000);
-  Check(rows[0].strength.status=="対象外","missing currency rejected");
-  quoteName="JPY";config.currencyStrengthVoteWeightMode=99;update(config,"USDJPY",rows[0],9000);
-  Check(rows[0].strength.status=="設定エラー" && provider.refreshes==reads,"invalid configuration avoids read");
+  config.currencyStrengthEnabled=true;quoteName="USD";update(config,"USDJPY",rows[0].barTime,9000,strength);
+  Check(strength.status=="対象外" && provider.refreshes==reads,"same currency rejected");
+  quoteName="";update(config,"USDJPY",rows[0].barTime,9000,strength);
+  Check(strength.status=="対象外","missing currency rejected");
+  quoteName="JPY";config.currencyStrengthVoteWeightMode=99;update(config,"USDJPY",rows[0].barTime,9000,strength);
+  Check(strength.status=="設定エラー" && provider.refreshes==reads,"invalid configuration avoids read");
   reset();reset();Check(strengthProvider==null && lastStrengthFullRefreshTick==0 && CurrencyStrengthRankDeltaHistoryProvider.disposes==1,"reset is idempotent");
   config.currencyStrengthVoteWeightMode=1;Util.tester=true;now++;
-rows[0].barTime=300;update(config,"USDJPY",rows[0],900);
+rows[0].barTime=300;update(config,"USDJPY",rows[0].barTime,900,strength);
   Check(CurrencyStrengthRankDeltaHistoryProvider.creates==2 && CurrencyStrengthRankDeltaHistoryProvider.constructedTester,"reset recreates provider using current tester context");
   Check(strengthProvider.start==300 && strengthProvider.end==300 && strengthProvider.forced,"lower bound and first full read after reset");
 reset();return "PASS";
@@ -305,19 +306,23 @@ reset();return "PASS";
 '''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
-    def test_selection_leaves_other_rows_untouched(self):
+    def test_summary_does_not_hold_strength_and_only_selected_time_is_read(self):
+        data = (ROOT / 'Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryData.mqh').read_text(encoding='utf-8-sig')
+        summary, detail = data.split('struct M5ObservationSummary {', 1)[1].split('struct M5ObservationHistoryRecord :', 1)
+        self.assertNotIn('M5ObservationHistoryStrength', summary)
+        self.assertIn('M5ObservationHistoryStrength strength;', detail)
         fixture = self.loader_fixture() + r'''
 public string Run(){
 var config=new ZigZagElliotConfig();
+var strength=new M5ObservationHistoryStrength();
 var rows=new M5ObservationSummary[2000];
 for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationSummary{barTime=300+i*300};
 M5ObservationSummary.timeReads=0;
-Check(update(config,"USDJPY",rows[999],600000),"initial refresh");
-Check(M5ObservationSummary.timeReads==1 && rows[999].strength.barTime==300000,"selected row only");
+Check(update(config,"USDJPY",rows[999].barTime,600000,strength),"initial refresh");
+Check(M5ObservationSummary.timeReads==1 && strength.barTime==300000,"selected row only");
 Check(strengthProvider.start==299700 && strengthProvider.end==300000,"two M5 points");
-Check(rows[998].strength.runId==0 && rows[1000].strength.runId==0,"adjacent rows untouched");
-config.currencyStrengthEnabled=false;update(config,"USDJPY",rows[999],600000);
-Check(rows[999].strength.runId==0 && !rows[999].strength.longMedium.valid,"disabled clears prior ranks");
+config.currencyStrengthEnabled=false;update(config,"USDJPY",rows[999].barTime,600000,strength);
+Check(strength.runId==0 && !strength.longMedium.valid,"disabled clears prior ranks");
 reset();return "PASS";
 }
 }

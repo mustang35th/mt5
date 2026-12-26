@@ -54,7 +54,7 @@ public:
      * @return 表示データを再構築した場合true。
      */
     bool prepare(const M5ObservationSummary &fromRecord, const string fromSymbol,
-            const ENUM_TIMEFRAMES fromPeriod, const int fromDigits) {
+            const ENUM_TIMEFRAMES fromPeriod, const int fromDigits, const M5ObservationHistoryStrength &fromStrength) {
         if (this.savedPanelReady && this.data.savedTime == fromRecord.barTime
                 && this.savedPanelSymbol == fromSymbol && this.savedPanelPeriod == fromPeriod
                 && this.savedPanelDigits == fromDigits) {
@@ -72,6 +72,7 @@ public:
             detail.restoreSummary(fromRecord);
         }
 
+        detail.strength = fromStrength;
         ElliotPanelSavedAdapter::build(detail, fromSymbol, fromDigits, this.data);
 
 

@@ -40,7 +40,7 @@ struct M5ObservationReadPlan {
      * Run・列・分析設定・ID上限が連続する時だけ差分を許可し、遅れて追加された時刻も含める。
      */
     void prepare(const M5ObservationReadRequest &fromRequest, const long fromRunId, const long fromMaxId,
-            const bool fromSameSignature, const datetime fromInsertedStart) {
+            const bool fromSameSignature, const datetime fromInsertedStart, const int fromNavigationSeconds = 0) {
         this.readStartTime = fromRequest.startTime;
         this.reusedRange = false;
         this.count = 0;
@@ -55,9 +55,10 @@ struct M5ObservationReadPlan {
             }
         }
 
-        // 先頭の時間内で代表が削除・交替しても、次候補の波動を必ず取得する。
-        if (fromRequest.allowLiveH1Read && this.readStartTime > fromRequest.startTime) {
-            this.readStartTime = (datetime)MathMax(fromRequest.startTime, this.readStartTime / 3600 * 3600);
+        // 上位足は開始時刻のM5だけが一覧に載るため、末尾や遅延追加が属する足の先頭も再照合する。
+        if (fromRequest.summaryOnly && fromNavigationSeconds > 300 && this.readStartTime > fromRequest.startTime) {
+            datetime opening = this.readStartTime / fromNavigationSeconds * fromNavigationSeconds;
+            this.readStartTime = (datetime)MathMax(fromRequest.startTime, opening);
         }
 
         this.addRange(this.readStartTime, fromRequest.endTime);

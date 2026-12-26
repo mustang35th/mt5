@@ -390,7 +390,7 @@ public:
     }
 
     /**
-     * パネルの背後にある目印のホバーを抑止する。
+     * パネル内のクリックを背後のローソク足に伝えないため、表示領域内かを返す。
      */
     bool containsPoint(const int fromX, const int fromY) {
         return this.controls.visible && this.panelWidth > 0 && this.panelHeight > 0

@@ -7,6 +7,18 @@ import re
 
 PEAK = re.compile(r"(\w+)\(count=\d+ maxMs=[\d.]+ ageMs=(\d+)\)")
 CLOCK = re.compile(r"(\d\d):(\d\d):(\d\d)\.(\d{3})")
+LEGACY_MARKER_MAX_KEYS = {"markerViewFailMax"}
+
+
+def summarize_legacy_markers(message, counts):
+    """旧版の保存マーカー計測を過去ログの集計キーにだけ反映する。"""
+    positions = re.search(r"\bMarkerPos\(([^)]*)\)", message)
+    if positions:
+        counts["markerPositionPeaks"] += 1
+        counts.update({"markerPeak_" + key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", positions[1])})
+    for key, value in re.findall(r"\b(markerCheckMs|drawProjectionMs)=([0-9]+(?:\.[0-9]+)?)", message):
+        if float(value) >= 100:
+            counts[key + "AtLeast100"] += 1
 
 
 def clock_value(value):
@@ -34,7 +46,7 @@ def summarize(lines, tolerance=50, start=None, end=None):
             work = re.search(r"\bWork\(([^)]*)\)", message)
             if work:
                 for key, value in re.findall(r"(\w+)=(\d+)", work[1]):
-                    if key.endswith(("MaxUs", "MaxMs")) or key == "markerViewFailMax" or (
+                    if key.endswith(("MaxUs", "MaxMs")) or key in LEGACY_MARKER_MAX_KEYS or (
                             key.startswith("idle") and key.endswith(("Bars", "MaxBytes"))):
                         counts["work_" + key] = max(counts["work_" + key], int(value))
                     else:
@@ -63,17 +75,15 @@ def summarize(lines, tolerance=50, start=None, end=None):
             continue
         if "M5_OBS_CLICK " in message:
             counts["observationClicks"] += 1
-            for key, value in re.findall(r"\b(totalMs|dbMs|selectMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
+            for key, value in re.findall(r"\b(totalMs|dbMs|strengthMs|selectMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
                 if float(value) >= 100:
                     counts["click_" + key + "AtLeast100"] += 1
             continue
         if "M5_OBS_TIMING " in message:
             counts["observationSamples"] += 1
-            positions = re.search(r"\bMarkerPos\(([^)]*)\)", message)
-            if positions:
-                counts["markerPositionPeaks"] += 1
-                counts.update({"markerPeak_" + key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", positions[1])})
-            for key, value in re.findall(r"\b(firstBarMs|markerCheckMs|dbMs|drawMs|drawProjectionMs)=([0-9]+(?:\.[0-9]+)?)", message):
+            if "MarkerPos(" in message or "markerCheckMs=" in message or "drawProjectionMs=" in message:
+                summarize_legacy_markers(message, counts)
+            for key, value in re.findall(r"\b(firstBarMs|dbMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
                 if float(value) >= 100:
                     counts[key + "AtLeast100"] += 1
             continue

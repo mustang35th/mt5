@@ -46,9 +46,6 @@ struct M5ObservationReadRequest {
     /** 一覧表示用の列だけを取得する場合true。 */
     bool summaryOnly;
 
-    /** LIVEのH1表示で、差分読込を正時から開始する場合true。 */
-    bool allowLiveH1Read;
-
     /** 表示範囲変更時の再利用候補。 */
     M5ObservationReuseRange reuseRange;
 

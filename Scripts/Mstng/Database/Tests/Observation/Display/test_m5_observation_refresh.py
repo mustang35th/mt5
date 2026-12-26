@@ -186,6 +186,7 @@ public class StateFixture {
         methods = methods.replace('public ', '')
         program = 'using System;using System.Collections.Generic;\n' + read_types_fixture() + r'''
 public class SnapshotReader {
+ int navigationSeconds=3600;
  class M5ObservationReadSnapshot {
   public M5ObservationDetailContext context;public long maxId;public string signature;
   public bool sameSignature;public M5ObservationReadPlan plan=new M5ObservationReadPlan();
@@ -293,16 +294,23 @@ public class Reader {
  plan.reuse(request);
  Check(plan.count==2 && plan.ranges[0].startTime==300 && plan.ranges[0].endTime==600
   && plan.ranges[1].startTime==1500 && plan.ranges[1].endTime==1800,"two disjoint ranges");
- request=new M5ObservationReadRequest {startTime=3600,endTime=36000,summaryOnly=true,allowLiveH1Read=true,
-    cachedRunId=2,previousMaxId=10,incrementalStart=35700};
- plan.prepare(request,2,12,true,0);
- Check(plan.readStartTime==32400,"hourly tail includes the earlier representative");
- plan.prepare(request,2,12,true,12000);
- Check(plan.readStartTime==10800,"backfill reads whole affected hour");
- request.incrementalStart=0;plan.prepare(request,2,12,true,0);
- Check(plan.readStartTime==3600,"full aligned live H1 range");
- request.allowLiveH1Read=false;request.incrementalStart=35700;plan.prepare(request,2,12,true,0);
- Check(plan.readStartTime==35700,"tester keeps ordinary start");
+foreach(int step in new[]{300,900,3600,14400,86400}){
+    request=new M5ObservationReadRequest {startTime=step,endTime=step*10,summaryOnly=true,
+        cachedRunId=2,previousMaxId=10,incrementalStart=step*10-300};
+    plan.prepare(request,2,12,true,0,step);
+    Check(plan.readStartTime==step*9,"tail starts at display opening "+step);
+    plan.prepare(request,2,12,true,step*4-300,step);
+    Check(plan.readStartTime==step*3,"backfill includes opening "+step);
+    plan.prepare(request,2,12,true,step*4,step);
+    Check(plan.readStartTime==step*4,"exact opening does not move back "+step);
+    request.summaryOnly=false;plan.prepare(request,2,12,true,0,step);
+    Check(plan.readStartTime==request.incrementalStart,"detail interval unchanged");
+    request.summaryOnly=true;request.incrementalStart=0;plan.prepare(request,2,12,true,0,step);
+    Check(plan.readStartTime==step,"full read unchanged");
+}
+request.startTime=3900;request.incrementalStart=4200;
+plan.prepare(request,2,12,true,0,3600);
+Check(plan.readStartTime==3900,"do not extend before requested range");
  return "PASS incremental boundaries";
  }}'''
         self.assertIn('PASS incremental boundaries', run_csharp(fixture, '(New-Object Reader).Run()'))
@@ -416,8 +424,8 @@ public class M5ObservationCorrectionSummaryReader {
 public struct M5ObservationSummary {
  public static int clears,idReads;long storedId;
  public long id {get{idReads++;return storedId;}set{storedId=value;}}
- public long barTime,runId;public int strength;public bool isPreviousRun;
- public void clear(){clears++;id=barTime=runId=0;strength=0;isPreviousRun=false;}
+ public long barTime,runId;public int jstTime;public bool isPreviousRun;
+ public void clear(){clears++;id=barTime=runId=0;jstTime=0;isPreviousRun=false;}
 }
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Drawer {
@@ -447,7 +455,7 @@ public class Reader {
     M5ObservationReadMode projection,ref M5ObservationSummary[] rows,string error,ulong restore){
   if(projection==M5ObservationReadMode.observationDetailRows)throw new Exception("unexpected detail query");
   query.close();queries++;
-  var part=Array.FindAll(data,row=>row.barTime>=interval.startTime && row.barTime<interval.endTime && row.barTime<=context.knownTime);
+  var part=Array.FindAll(data,row=>row.barTime>=interval.startTime && row.barTime<interval.endTime && row.barTime<=context.knownTime && (navigationSeconds<=300 || row.barTime%navigationSeconds==0));
   int at=rows.Length;Array.Resize(ref rows,at+part.Length);part.CopyTo(rows,at);fetched+=part.Length;
   return true;
  }
@@ -476,7 +484,7 @@ public class Reader {
    string signature=profileChanged?"changed":"same";
    rows=new M5ObservationSummary[0];
    bool sameSignature=signature==this.lastReadSignature;
-   plan.prepare(fromRequest, runId, maxId, sameSignature, insertedStart);
+   plan.prepare(fromRequest, runId, maxId, sameSignature, insertedStart, navigationSeconds);
    READER_RANGE_LOAD
    readStart=plan.readStartTime;reuse=plan.reusedRange;
   }else{
@@ -519,7 +527,7 @@ public class Fixture {
  int idReadsAtDraw;
  long[] displayTimes;
  int barReads;
- int PeriodSeconds(int frame){if(frame==PERIOD_H1){return 3600;}return frame*60;}
+ int PeriodSeconds(int frame){return frame>=PERIOD_H1?(frame-16384)*3600:frame*60;}
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){barReads++;return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  static string IntegerToString(long value){return value.ToString();}
@@ -722,7 +730,7 @@ public class Fixture {
   return "PASS apply retry";
  }
  public string RunAllocationFailures(){
-  Util.tester=false;reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1,isPreviousRun=true,strength=8}};
+  Util.tester=false;reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1,isPreviousRun=true,jstTime=8}};
   readRange();var original=records;int swapsBefore=swaps;
   Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"initial supplemental record");
   var times=new long[]{3000,3300};var saved=new M5ObservationSummary[0];
@@ -736,7 +744,7 @@ public class Fixture {
   Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"failed swap keeps counts");
   failSwapAt=0;
   Check(M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,recordCounts,new M5ObservationReuseRange())==M5_OBSERVATION_UPDATE_OK
-   && records.Length==2 && records[0].id==1 && records[0].strength==8 && records[1].id==0,"retry preserves old prefix and missing tail");
+   && records.Length==2 && records[0].id==1 && records[0].jstTime==8 && records[1].id==0,"retry preserves old prefix and missing tail");
   return "PASS allocation";
  }
  public string RunIncremental(){
@@ -745,7 +753,7 @@ public class Fixture {
    new M5ObservationSummary{id=2,barTime=3600,runId=1}};
   readRange();ulong full=lastObservationFullRefreshTick;
   Check(records.Length==4 && records[0].id==1 && records[1].id==0 && records[2].id==2,"initial holes");
-  records[0].strength=8;records[1].strength=7;
+  records[0].jstTime=8;records[1].jstTime=7;
   int oldClears=M5ObservationSummary.clears,oldResizes=resizes;var original=records;
   reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1},
    new M5ObservationSummary{id=3,barTime=3900,runId=1}};
@@ -753,7 +761,7 @@ public class Fixture {
   Check(updateTiming.path==M5_OBSERVATION_PATH_INCREMENTAL && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
   Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
   Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationSummary.clears-oldClears==1,"same grid clears only the missing tail slot without allocation");
-  Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
+  Check(records[0].jstTime==8 && records[1].jstTime==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental data and timestamps including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
   reader.data=new[]{reader.data[0],new M5ObservationSummary{id=4,barTime=3300,runId=1},reader.data[1]};
   int checksBeforeInsert=M5ObservationCorrectionSummaryReader.checks;
@@ -775,10 +783,10 @@ public class Fixture {
   Util.tester=false;
   reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1},
    new M5ObservationSummary{id=2,barTime=3300,runId=1},new M5ObservationSummary{id=3,barTime=3900,runId=1}};
-  readRange();records[0].strength=9;
+  readRange();records[0].jstTime=9;
   displayTimes=new long[]{3000,3600,3750,3900};reader.version++;int before=M5ObservationSummary.clears,resizeBefore=resizes;
   clickLater();Check(resizes-resizeBefore==1 && M5ObservationSummary.clears-before==2,"changed interior rebuilds and clears only the two missing slots");
-  Check(records[0].id==1 && records[0].strength==9 && records[1].id==0 && records[2].barTime==3750,"rebuild joins preserved prefix by time");
+  Check(records[0].id==1 && records[0].jstTime==9 && records[1].id==0 && records[2].barTime==3750,"rebuild joins preserved prefix by time");
   displayTimes=new long[]{3000,3600,3900};reader.version++;clickLater();
   Check(records.Length==3 && records[2].id==3,"removed chart bar rebuilds");
   displayTimes=new long[]{3000,3300,3600,3900};reader.version++;clickLater();
@@ -803,6 +811,27 @@ public class Fixture {
    Check(records[i].barTime==time && records[i].id==expected,reason+" differs from full read at "+time);
   }
  }
+public string RunUpperTail(int frame){
+ Util.tester=false;marketContext.timeFrame=frame;
+ int step=PeriodSeconds(frame);reader.navigationSeconds=step;
+ rangeStart=step;rangeEnd=step*5;bar=step*4;known=rangeEnd-300;
+ displayTimes=new long[]{step,step*2,step*3,step*4};
+ reader.data=new[]{new M5ObservationSummary{id=1,barTime=step,runId=1},
+                   new M5ObservationSummary{id=2,barTime=step*4,runId=1}};
+ readRange();
+ Check(records.Length==4 && records[3].id==2,"opening initially present");
+ reader.data=new[]{reader.data[0],new M5ObservationSummary{id=3,barTime=step*4+300,runId=1}};
+ reader.version++;reader.maxId++;reader.insertedStart=step*4+300;clickLater();
+ Check(reader.readStart==step*4 && records[3].id==0 && records[0].id==1,"deleted opening cannot use a later M5");
+ reader.data=new[]{reader.data[0],new M5ObservationSummary{id=4,barTime=step*2,runId=1},
+                   new M5ObservationSummary{id=5,barTime=step*4,runId=1}};
+ reader.version++;reader.maxId+=2;reader.insertedStart=step*2;clickLater();
+ Check(reader.readStart==step*2 && records[1].id==4 && records[3].id==5 && records[2].id==0,"late insert and restored opening");
+ var merged=records;now+=61000;readRange();
+ Check(reader.readStart==rangeStart,"full reconciliation");
+ for(int i=0;i<merged.Length;i++)Check(merged[i].id==records[i].id,"tail matches full read");
+ return "PASS upper tail "+frame;
+}
  public void RunH1VersionCheck(){
   Util.tester=false;marketContext.timeFrame=PERIOD_H1;known=18000;bar=known;rangeStart=3600;rangeEnd=14400;
   reader.data=new[]{new M5ObservationSummary{id=1,barTime=3600,runId=1}};
@@ -886,7 +915,7 @@ public class Fixture {
   var counts=new M5ObservationRecordCounts();
   for(int i=0;i<count;i++){
    times[i]=300L*(i+1);
-   saved[i]=new M5ObservationSummary{id=i+1,barTime=times[i],runId=1,isPreviousRun=true,strength=8};
+   saved[i]=new M5ObservationSummary{id=i+1,barTime=times[i],runId=1,isPreviousRun=true,jstTime=8};
   }
   int before=M5ObservationSummary.clears;
   Check(M5ObservationRecordUpdater.update(ref displayed,times,saved,300,300,2,false,counts,new M5ObservationReuseRange())
@@ -897,11 +926,11 @@ public class Fixture {
   Check(M5ObservationRecordUpdater.update(ref displayed,times,incoming,300,300,2,false,counts,overlap)
     ==M5_OBSERVATION_UPDATE_OK && counts.getMatched()==count-1 && counts.getSupplemented()==count-2,
     "saved row replaces previous row and remaining overlap is preserved");
-  Check(displayed[0].id==3001 && displayed[0].strength==0 && !displayed[0].isPreviousRun
-    && displayed[1].id==2 && displayed[1].strength==8,"saved row takes precedence without losing next previous row");
+  Check(displayed[0].id==3001 && displayed[0].jstTime==0 && !displayed[0].isPreviousRun
+    && displayed[1].id==2 && displayed[1].jstTime==8,"saved row takes precedence without losing next previous row");
   var missing=displayed[count-1];
   Check(M5ObservationSummary.clears-before==1 && missing.id==0 && missing.runId==2
-    && missing.barTime==times[count-1] && missing.strength==0 && !missing.isPreviousRun,
+    && missing.barTime==times[count-1] && missing.jstTime==0 && !missing.isPreviousRun,
     "outside reuse range missing slot clears all stale data");
  }
  public string RunLargeRange(){
@@ -1052,12 +1081,13 @@ public class Fixture {
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += read_state_class()
         fixture = with_read_paths(fixture)
-        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunH1VersionCheck(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures(); (New-Object Fixture).RunOnDemand()')
+        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunH1VersionCheck(); foreach($frame in @(15,16385,16388,16408)){(New-Object Fixture).RunUpperTail($frame)}; (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures(); (New-Object Fixture).RunOnDemand()')
         self.assertIn('PASS on demand', result)
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS incremental merge', result)
+        self.assertEqual(result.count('PASS upper tail '), 4)
         self.assertIn('PASS grid changes', result)
         self.assertIn('PASS large range', result)
         self.assertIn('PASS view ranges', result)

@@ -112,6 +112,7 @@ Check(getVisibleRange(context,ref start,ref end,ref limited,series[1200]) && lim
         controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh"
         actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "syncSelectionLine", "selectRecord", "navigatePanel"))
         actions = actions.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
+        actions = actions.replace("M5ObservationHistoryStrength strength;", "var strength=new M5ObservationHistoryStrength();")
         source = r'''
 using System;
 public class M5ObservationSummary {
@@ -172,13 +173,18 @@ Fixture drawer;
 const int observationStrength=3;object config=new object();
 class ReadState {public long getLastKnownTime(){return 1234567;}}
 ReadState readState=new ReadState();
-class Strength {public long last;public bool update(object cfg,string symbol,M5ObservationSummary row,long known){last=row.barTime;return true;}}
+class M5ObservationHistoryStrength {public long barTime;public void clear(){barTime=0;}}
+class Strength {public long last;public bool update(object cfg,string symbol,long bar,long known,M5ObservationHistoryStrength strength){last=strength.barTime=bar;return true;}}
 Strength strengthLoader=new Strength();
 long invalidated;
 void invalidateSavedPanel(long start,long end){Check(end==start+1,"selected only");invalidated=start;}
 int navigationTarget(M5ObservationSummary[] rows,int direction){return direction<0?0:-1;}
  M5ObservationSummary[] records;
- void showRecord(M5ObservationSummary[] data,int index,int digits){panel.time=data[index].barTime;Check(strengthLoader.last==panel.time && invalidated==panel.time,"selected strength");}
+ void showRecord(M5ObservationSummary[] data,int index,int digits,M5ObservationHistoryStrength strength){
+    panel.time=data[index].barTime;
+    if(data[index].id>0)Check(strength.barTime==panel.time && strengthLoader.last==panel.time && invalidated==panel.time,"selected strength");
+    else Check(strength.barTime==0,"no previous strength on missing observation");
+}
  int loads;
  bool discardInvalidSelection(){return false;}
  bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
@@ -199,7 +205,7 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
   failed=false;Check(onBarClick(20,100) && loads==1 && panel.time==3900 && lineTime==3900,"M5 exact");
   Check(onBarClick(20,400) && creates==1 && moves==0,"same bar at another height");
   clickedTime=4200;Check(!onBarClick(20,100) && panel.time==3900 && moves==0,"no adjacent fallback");
-  clickedTime=7200;Check(onBarClick(20,100) && lineTime==7200 && moves==1,"missing row");
+  clickedTime=7200;Check(onBarClick(20,100) && lineTime==7200 && moves==1 && strengthLoader.last==3900 && invalidated==3900,"missing row skips strength");
   marketContext.timeFrame=PERIOD_H1;
   clickedTime=6900;Check(onBarClick(20,100) && panel.time==3600 && lineTime==3600,"exact H1 opening");
   records[1].captureTime=7020;
@@ -236,8 +242,8 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
    marketContext.timeFrame=frame;
    records[0].id=1;
    Check(onBarClick(20,100) && panel.time==anchor && lineTime==anchor,"exact opening even with later observations");
-   records[0].id=0;
-   Check(onBarClick(20,100) && panel.time==anchor && lineTime==anchor,"empty opening never uses a later observation");
+   records[0].id=0;strengthLoader.last=0;
+   Check(onBarClick(20,100) && panel.time==anchor && lineTime==anchor && strengthLoader.last==0,"empty opening never uses a later observation");
   }
 marketContext.timeFrame=PERIOD_M5;records[0].id=1;panel.time=anchor+300;strengthLoader.last=0;
 Check(navigatePanel(-1) && strengthLoader.last==anchor,"previous refreshes selected row");

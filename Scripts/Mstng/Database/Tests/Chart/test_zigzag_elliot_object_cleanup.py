@@ -369,9 +369,6 @@ public class ZigZagElliotObjectCleanup:Api {
  ''' + adapted("collect").replace("this.pending", "pending") + r'''
  }
  static int resolveTarget(string fromName,ZigZagElliotCleanupScope fromScope){''' + adapted("resolveTarget") + r'''}
- static bool clearOrphanedObservations(bool fromActiveInstance,string fromKeepPrefix=""){
-''' + adapted("clearOrphanedObservations") + r'''
- }
  const int OBJ_TREND=5;
  static string StringSubstr(string value,int start){return value.Substring(start);}
  static int countInstances(){''' + adapted("countInstances") + r'''}
@@ -453,7 +450,7 @@ public class ZigZagElliotObjectCleanup:Api {
   objects[old+"Status"]=OBJ_LABEL;
   for(int i=0;i<294;i++)objects[old+"Marker-"+(1796945400+300*i)]=OBJ_LABEL;
   indicators.Add("ZigZagElliot(2)");
-  Check(clearOrphanedObservations(true,active) && objects.Count==295,"other observer protected");
+  Check(clearOrphans(true,cleanupAllDisplays,"","ZzePanel-22-",active) && objects.Count==295,"other observer protected");
   indicators.RemoveAt(1);
   objects[active+"Marker-1796945400"]=OBJ_LABEL;
   objects[active+"Status"]=OBJ_LABEL;
@@ -470,19 +467,19 @@ public class ZigZagElliotObjectCleanup:Api {
   objects[old+"HoverMyNote"]=OBJ_LABEL;
   objects[old+"Marker-"]=OBJ_LABEL;
   failure=old+"Status";
-  Check(!clearOrphanedObservations(true,active) && objects.Count==8 && redraw==7,"partial observation cleanup");
+  Check(!clearOrphans(true,cleanupAllDisplays,"","ZzePanel-22-",active) && objects.Count==8 && redraw==7,"partial observation cleanup");
   failure="";
-  Check(clearOrphanedObservations(true,active) && objects.Count==7 && redraw==8,"observation retry");
+  Check(clearOrphans(true,cleanupAllDisplays,"","ZzePanel-22-",active) && objects.Count==7 && redraw==8,"observation retry");
   Check(objects.ContainsKey(active+"Status") && objects.ContainsKey(active+"Marker-1796945400")
    && objects.ContainsKey(old+"Marker-777") && objects.ContainsKey(old+"Marker-1-extra")
    && objects.ContainsKey("ZzeM5Obs-bad-Status") && objects.ContainsKey(old+"HoverMyNote")
    && objects.ContainsKey(old+"Marker-"),"current owner, wrong type and manual names");
-  Check(clearOrphanedObservations(false) && objects.Count==7,"live instance during deinit");
-  Check(clearOrphanedObservations(true) && objects.Count==5,"display disabled");
+  Check(clearOrphans(false,cleanupAllDisplays,"","","") && objects.Count==7,"live instance during deinit");
+  Check(clearOrphans(true,cleanupAllDisplays,"","ZzePanel-22-","") && objects.Count==5,"display disabled");
   indicators.Clear();
   objects[old+"Status"]=OBJ_LABEL;
-  Check(clearOrphanedObservations(false) && objects.Count==5 && redraw==10,"last instance");
-  Check(clearOrphanedObservations(false) && redraw==10,"repeated cleanup");
+  Check(clearOrphans(false,cleanupAllDisplays,"","","") && objects.Count==5 && redraw==10,"last instance");
+  Check(clearOrphans(false,cleanupAllDisplays,"","","") && redraw==10,"repeated cleanup");
 
   objects.Clear();
   string panel="ZzePanel-22-",alert="ZzeDbAlert-22-";

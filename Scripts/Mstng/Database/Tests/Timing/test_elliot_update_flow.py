@@ -552,7 +552,7 @@ public class Layer : Strength {
  public void update(long bar,long now,string server,AlertDisplayTiming timing){events.Add("db");}
  public void redraw(long now){events.Add("labels");}
  public void redrawOnTop(){events.Add("strength");}
- public void redraw(){events.Add("markers");}
+ public void redraw(){events.Add("status");}
  public void requestBringToFront(){events.Add("front");}
  public bool isSavedMode(){return saved;}
  public void draw(){events.Add("saved");}
@@ -625,13 +625,13 @@ public class Layers : Api {
   Check(detached.startSlowOperation()==0,"no timer without chart");
   detached.completeSlowOperation(stageAlertDatabaseDisplay,0);
   var layers=new Layers();layers.elliotPanel.saved=true;layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
+  Check(string.Join(",",events)=="begin,db,strength,status,front,live,saved,flush","saved analysis");
   events.Clear();layers.timerMode=true;layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,queue,markers,front,live,saved,flush","panel recovery keeps rank while DB update is queued");
+  Check(string.Join(",",events)=="begin,queue,status,front,live,saved,flush","panel recovery keeps rank while DB update is queued");
   events.Clear();
   Check(layers.flushAlerts(3000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"due");
   Check(!layers.flushAlerts(4000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"consume once");
-  Check(string.Join(",",events)=="begin,db,strength,markers,front,flush","restore layers after scheduled read");
+  Check(string.Join(",",events)=="begin,db,strength,status,front,flush","restore layers after scheduled read");
   layers.databaseAlertDisplayController.created=false;
   layers.drawAnalysis();events.Clear();
   layers.flushAlerts(5000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel);
@@ -640,17 +640,17 @@ public class Layers : Api {
   events.Clear();layers.elliotPanel.stable=true;layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,live,saved,flush","stable layers retain live update");
   events.Clear();Check(DrawWaveObjectWriter.create(new DrawWaveObjectWriter()) && DrawLayerOrder.reason=="frontWave","wave creation");layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,db,strength,front,live,saved,flush","new wave restores fixed layers and keeps stable markers");
+  Check(string.Join(",",events)=="begin,db,strength,front,live,saved,flush","new wave restores fixed layers and keeps stable status");
   events.Clear();layers.batchStatusRestore(true);DrawWaveObjectWriter.create(new DrawWaveObjectWriter());layers.drawAnalysis();
-  Check(!layers.statusRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush","stable markers need no batch");
+  Check(!layers.statusRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush","stable status need no batch");
   layers.batchStatusRestore(false);
   events.Clear();layers.elliotPanel.stable=false;layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,db,front,live,saved,flush","panel-only repair keeps rank and markers");
+  Check(string.Join(",",events)=="begin,db,front,live,saved,flush","panel-only repair keeps rank and status");
   layers.elliotPanel.stable=true;
   events.Clear();layers.m5ObservationDisplayController.kept=false;layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,db,markers,live,saved,flush","marker-only fallback");
+  Check(string.Join(",",events)=="begin,db,status,live,saved,flush","status-only fallback");
   events.Clear();layers.batchStatusRestore(true);layers.drawAnalysis();
-  Check(layers.statusRestorePending && string.Join(",",events)=="begin,db,live,saved,flush","marker-only batch");
+  Check(layers.statusRestorePending && string.Join(",",events)=="begin,db,live,saved,flush","status-only batch");
   layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
   Check(layers.statusRestorePending,"stable analysis does not cancel a pending batch");
   layers.statusRestorePending=false;layers.m5ObservationDisplayController.kept=false;
@@ -658,14 +658,14 @@ public class Layers : Api {
   DrawWaveObjectWriter.create(new DrawWaveObjectWriter());
   events.Clear();layers.batchStatusRestore(true);layers.drawAnalysis();layers.batchStatusRestore(false);
   Check(layers.statusRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
-   "batch only observation markers, retain alerts and fixed layers");
+   "batch only observation status, retain alerts and fixed layers");
   events.Clear();layers.completeRedraw();
-  Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
-  events.Clear();var originalMarkers=layers.m5ObservationDisplayController;
+  Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw status");
+  events.Clear();var originalObservations=layers.m5ObservationDisplayController;
   layers.m5ObservationDisplayController=null;
   layers.restoreFixedLayers(false,layers.currencyStrengthController,layers.elliotPanel);
   Check(string.Join(",",events)=="labels","unchanged chart without observations avoids panel replacement");
-  layers.m5ObservationDisplayController=originalMarkers;
+  layers.m5ObservationDisplayController=originalObservations;
   events.Clear();layers.m5ObservationDisplayController.kept=true;
   layers.restoreFixedLayers(false,layers.currencyStrengthController,layers.elliotPanel);
   Check(string.Join(",",events)=="labels","same view still checks alerts without moving fixed layers");
@@ -677,11 +677,11 @@ public class Layers : Api {
   Check(string.Join(",",events)=="labels,strength,front","redrawn waves always restore fixed order");
   layers.m5ObservationDisplayController.kept=false;
   events.Clear();ZigZagElliotLayerController.restorePanelOrder(null,layers.m5ObservationDisplayController,null);
-  Check(string.Join(",",events)=="markers","independent observation layer");
+  Check(string.Join(",",events)=="status","independent observation layer");
   events.Clear();ZigZagElliotLayerController.redrawFixedLayers(layers.databaseAlertDisplayController,null,layers.elliotPanel);
   Check(string.Join(",",events)=="labels,front","panel remains above alerts without strength");
   events.Clear();layers.elliotPanel.saved=false;Util.tester=true;layers.drawAnalysis();
-  Check(string.Join(",",events)=="begin,db,strength,markers,front,live,end","tester live analysis");
+  Check(string.Join(",",events)=="begin,db,strength,status,front,live,end","tester live analysis");
   events.Clear();layers.databaseAlertDisplayController=layers.currencyStrengthController=layers.elliotPanel=null;
   layers.completeRedraw();Check(string.Join(",",events)=="fallback","disabled layers request chart redraw");
   events.Clear();

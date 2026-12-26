@@ -128,13 +128,6 @@ public:
         return clearOrphans(fromActiveInstance, cleanupDatabaseAlert, fromKeepPrefix, "", "");
     }
 
-    /**
-     * MT5のチャート復元で残った旧世代の保存観測を回収する。表示無効時は保護する世代がない。
-     */
-    static bool clearOrphanedObservations(const bool fromActiveInstance, const string fromKeepPrefix = "") {
-        return clearOrphans(fromActiveInstance, cleanupM5Observation, "", "", fromKeepPrefix);
-    }
-
 private:
     /** 稼働中の旧アラート・旧パネル・旧保存観測の回収待ち。 */
     bool pending;
@@ -210,8 +203,7 @@ private:
             return cleanupElliotPanel;
         }
 
-        if ((allDisplays || fromScope.target == cleanupM5Observation)
-                && matchesOrphanName(fromName, fromScope.observationPrefix, cleanupM5Observation)) {
+        if (allDisplays && matchesOrphanName(fromName, fromScope.observationPrefix, cleanupM5Observation)) {
             return cleanupM5Observation;
         }
 

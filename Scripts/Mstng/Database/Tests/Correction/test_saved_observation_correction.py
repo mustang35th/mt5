@@ -168,7 +168,7 @@ public class HourSql {
         code = r'''
 using System;
 public struct M5ObservationSummary {
- public long id,barTime,captureTime;public string correctionState;public int correctionTimeFrame,strength;
+ public long id,barTime,captureTime;public string correctionState;public int correctionTimeFrame,jstTime;
 }
 public class Refresh {
  const int M5_CORRECTION_SUMMARY_FAILED=0,M5_CORRECTION_SUMMARY_UNCHANGED=1,M5_CORRECTION_SUMMARY_RELOADED=2;
@@ -203,8 +203,8 @@ public class Refresh {
   return !fail;
  }
 ''' + methods + r'''
- M5ObservationSummary[] rows={new M5ObservationSummary{id=8,barTime=300,strength=9},
-                                    new M5ObservationSummary{id=9,barTime=600,strength=7}};
+ M5ObservationSummary[] rows={new M5ObservationSummary{id=8,barTime=300,jstTime=9},
+                                    new M5ObservationSummary{id=9,barTime=600,jstTime=7}};
  void check(int expectedQueries,int expectedOpens,bool applied,bool retained=true,long start=300,
             string file="correction",string source="obs",string pair="USDJPY",bool shared=true,string kind="LIVE"){
   bool unchanged=queries==expectedQueries;
@@ -212,7 +212,7 @@ public class Refresh {
   int expected=missing||openError||fail ? M5_CORRECTION_SUMMARY_FAILED : unchanged ? M5_CORRECTION_SUMMARY_UNCHANGED : M5_CORRECTION_SUMMARY_RELOADED;
   if(result!=expected)throw new Exception("incorrect correction refresh status");
   if(queries!=expectedQueries || opens!=expectedOpens || rows[0].correctionState!=(applied?"APPLIED":"")
-    || rows[0].correctionTimeFrame!=(applied?60:0) || rows[0].id!=8 || rows[0].strength!=9)
+    || rows[0].correctionTimeFrame!=(applied?60:0) || rows[0].id!=8 || rows[0].jstTime!=9)
     throw new Exception("stale correction or unexpected DB work: "+queries+"/"+opens+" expected "+expectedQueries+"/"+expectedOpens);
  }
  void checkMissing(bool shouldClear,bool retained=true,long start=300,long end=900,
@@ -227,15 +227,15 @@ public class Refresh {
     throw new Exception("disappearance or a changed target must clear corrections");
   }else if(result!=M5_CORRECTION_SUMMARY_UNCHANGED || clearCalls!=previousClears)
    throw new Exception("repeated absence must keep the same cleared display");
-  if(rows[0].correctionState!="" || rows[0].correctionTimeFrame!=0 || rows[0].strength!=9 || rows[0].id!=8)
-   throw new Exception("clearing markers must preserve the observation and strength");
+  if(rows[0].correctionState!="" || rows[0].correctionTimeFrame!=0 || rows[0].jstTime!=9 || rows[0].id!=8)
+   throw new Exception("clearing corrections must preserve the observation and time");
  }
  void checkUpdate(string state,int frame,int expected,bool hourlyOnly=false){
   secondState=state;secondFrame=frame;version++;
   int before=queries;
   int result=apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly?3600:300);
   if(result!=expected || queries!=before+1 || rows[1].correctionState!=state || rows[1].correctionTimeFrame!=frame
-    || rows[1].id!=9 || rows[1].strength!=7)throw new Exception("unexpected marker update: "+state+"/"+frame);
+    || rows[1].id!=9 || rows[1].jstTime!=7)throw new Exception("unexpected correction update: "+state+"/"+frame);
   if(apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly?3600:300)!=M5_CORRECTION_SUMMARY_UNCHANGED
     || queries!=before+1)throw new Exception("version was not retained after comparison");
  }

@@ -205,8 +205,8 @@ public:
      * 選択した保存値の表示データを受け取り、前後移動を更新して表示する。
      */
     void showRecord(const M5ObservationSummary &fromRecords[], const int fromIndex,
-            const int fromDigits) {
-        this.presenter.prepareSelection(fromRecords, fromIndex, fromDigits);
+            const int fromDigits, const M5ObservationHistoryStrength &fromStrength) {
+        this.presenter.prepareSelection(fromRecords, fromIndex, fromDigits, fromStrength);
         this.selectedTime = fromRecords[fromIndex].barTime;
         this.presenter.showSelection();
     }

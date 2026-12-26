@@ -55,32 +55,31 @@ public:
      * @return 同じ足を再選択した場合にもパネルを組み直す必要があればtrue。
      */
     bool update(const ZigZagElliotConfig &fromConfig, const string fromSymbolName,
-            M5ObservationSummary &fromRecord, const datetime fromKnownTime) {
-        if (!this.prepareStrength(fromConfig, fromSymbolName, fromRecord.strength)) {
+            const datetime fromBarTime, const datetime fromKnownTime, M5ObservationHistoryStrength &fromStrength) {
+        if (!this.prepareStrength(fromConfig, fromSymbolName, fromStrength)) {
             return true;
         }
 
-        datetime bar = fromRecord.barTime;
-        if (bar <= 0 || bar > fromKnownTime) {
-            fromRecord.strength.status = "未記録";
+        if (fromBarTime <= 0 || fromBarTime > fromKnownTime) {
+            fromStrength.status = "未記録";
 
             return true;
         }
 
-        this.ensureProvider(fromConfig, fromRecord.strength);
+        this.ensureProvider(fromConfig, fromStrength);
         if (this.strengthProvider == NULL) {
-            fromRecord.strength.status = "取得失敗";
+            fromStrength.status = "取得失敗";
 
             return true;
         }
 
         ulong nowTick = GetTickCount64();
         bool fullRefresh = this.needsFullRefresh(nowTick);
-        datetime start = (datetime)MathMax(M5BarTime::seconds(), M5BarTime::getPreviousBarTime(bar));
+        datetime start = (datetime)MathMax(M5BarTime::seconds(), M5BarTime::getPreviousBarTime(fromBarTime));
         datetime changedStart = start;
         bool changed = false;
-        if (!this.strengthProvider.refreshForObservation(start, bar, fullRefresh, changedStart, changed)) {
-            this.handleRefreshFailure(fromRecord.strength);
+        if (!this.strengthProvider.refreshForObservation(start, fromBarTime, fullRefresh, changedStart, changed)) {
+            this.handleRefreshFailure(fromStrength);
 
             return true;
         }
@@ -90,7 +89,7 @@ public:
         }
 
         M5ObservationStrengthMapper::applyStrengthPoint(this.strengthProvider.points,
-            this.strengthProvider.startIndex, bar, fromRecord.strength, -1);
+            this.strengthProvider.startIndex, fromBarTime, fromStrength, -1);
 
         return changed || fullRefresh;
     }

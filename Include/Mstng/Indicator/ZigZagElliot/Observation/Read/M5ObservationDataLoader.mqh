@@ -126,7 +126,6 @@ private:
         fromRequest.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
         fromRequest.previousMaxId = fromState.getObservationMaxId();
         fromRequest.summaryOnly = true;
-        fromRequest.allowLiveH1Read = fromRefresh.h1Display && fromSource.mode == "LIVE" && !Util::isStrategyTester();
         fromRequest.reuseRange = fromRefresh.reuseRange;
         fromRequest.reuseVersion = fromRefresh.dataVersion;
     }

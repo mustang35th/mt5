@@ -75,7 +75,7 @@ public:
     }
 
     /**
-     * 表示初期化時に一覧の用途を固定する。0なら従来の時間足付き一覧を取得する。
+     * 一覧SQLと差分読込で共有する表示足の秒数を設定する。0の場合は全M5枠を対象とする。
      */
     void setNavigationSeconds(const int fromSeconds) {
         if (this.navigationSeconds != fromSeconds) {
@@ -240,7 +240,6 @@ public:
         }
 
         fromDetail = records[0];
-        fromDetail.strength = fromSummary.strength;
         fromDetail.correctionState = fromSummary.correctionState;
         fromDetail.correctionTimeFrame = fromSummary.correctionTimeFrame;
 
@@ -352,7 +351,8 @@ private:
             return false;
         }
 
-        fromRead.plan.prepare(fromRequest, fromRead.context.runId, fromRead.maxId, fromRead.sameSignature, insertedStart);
+        fromRead.plan.prepare(fromRequest, fromRead.context.runId, fromRead.maxId, fromRead.sameSignature,
+            insertedStart, this.navigationSeconds);
 
         return true;
     }
