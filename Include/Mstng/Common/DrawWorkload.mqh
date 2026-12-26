@@ -21,6 +21,7 @@ public:
      */
     static void reset(const bool fromActive) {
         active = fromActive;
+        markerApplyStarted = 0;
         ZeroMemory(totals);
     }
 
@@ -84,7 +85,28 @@ public:
     }
 
     /**
-     * 分割した座標変換の完了回数と、待機も含む最長所要時間を記録する。
+     * 分割再開だけのタイマーを保留描画まで含めて集計する。保存表示・再描画は全体の内数。
+     */
+    static void recordMarkerResume(const ulong fromElapsed, const ulong fromSaved, const ulong fromRedraw) {
+        if (!active) {
+            return;
+        }
+
+        totals.checkDetails[markerResumeCalls]++;
+        totals.checkDetails[markerResumeUs] += fromElapsed;
+        totals.checkDetails[markerResumeSavedUs] += fromSaved;
+        totals.checkDetails[markerResumeRedrawUs] += fromRedraw;
+        if (fromElapsed > totals.checkDetails[markerResumeMaxUs]) {
+            totals.checkDetails[markerResumeMaxUs] = fromElapsed;
+        }
+
+        if (fromElapsed >= 100000) {
+            totals.checkDetails[markerResumeAtLeast100]++;
+        }
+    }
+
+    /**
+     * 分割した座標変換の完了回数と待機込みの最長時間を記録し、最終反映の計測を開始する。
      */
     static void recordMarkerCompletion(const ulong fromElapsedMs) {
         if (!active) {
@@ -94,6 +116,32 @@ public:
         totals.checkDetails[markerProjectCompleted]++;
         if (fromElapsedMs > totals.checkDetails[markerProjectMaxMs]) {
             totals.checkDetails[markerProjectMaxMs] = fromElapsedMs;
+        }
+
+        markerApplyStarted = GetMicrosecondCount();
+    }
+
+    /**
+     * 分割完了後にラベル反映と不要分の削除が成功した回だけを集計する。
+     * 通常更新や画面変更での完了も含む。後続のパネル同期とチャート再描画は含めない。
+     */
+    static void finishMarkerApply(const bool fromSucceeded) {
+        if (markerApplyStarted == 0) {
+            return;
+        }
+
+        ulong started = markerApplyStarted;
+        markerApplyStarted = 0;
+        ulong ended = GetMicrosecondCount();
+        if (!fromSucceeded || ended < started) {
+            return;
+        }
+
+        ulong elapsed = ended - started;
+        totals.checkDetails[markerApplyCalls]++;
+        totals.checkDetails[markerApplyUs] += elapsed;
+        if (elapsed > totals.checkDetails[markerApplyMaxUs]) {
+            totals.checkDetails[markerApplyMaxUs] = elapsed;
         }
     }
 
@@ -278,6 +326,7 @@ public:
      * タイマー外の操作描画を同じ回の重複に数えない。
      */
     static void setMarkerTimer(const bool fromEnabled) {
+        markerApplyStarted = 0;
         markerPasses = -1;
         if (fromEnabled) {
             markerPasses = 0;
@@ -416,12 +465,16 @@ private:
     /** タイマー内で完了した座標準備の回数。タイマー外は-1。 */
     static int markerPasses;
 
+    /** 分割した全座標の確定時刻。マーカーの最終反映を計測しないときは0。 */
+    static ulong markerApplyStarted;
+
     /** 現在の区間の内訳。 */
     static DrawWorkloadCounters totals;
 };
 
 bool DrawWorkload::active = false;
 int DrawWorkload::markerPasses = -1;
+ulong DrawWorkload::markerApplyStarted = 0;
 DrawWorkloadCounters DrawWorkload::totals;
 
 #endif // MSTNG_DRAW_WORKLOAD_MQH

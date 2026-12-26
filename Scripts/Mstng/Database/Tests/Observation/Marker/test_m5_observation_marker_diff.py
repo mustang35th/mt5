@@ -137,7 +137,10 @@ public class Fixture : MqlApi {
   public static int passes,failures,reason,deferred,remaining;
   public static int[] checks=new int[9];
   public static List<ulong> completions=new List<ulong>();
-  public static void recordMarkerCompletion(ulong elapsedMs){completions.Add(elapsedMs);}
+  public static int applied;
+  static bool applying;
+  public static void recordMarkerCompletion(ulong elapsedMs){completions.Add(elapsedMs);applying=true;}
+  public static void finishMarkerApply(bool success){if(applying && success)applied++;applying=false;}
   public static void recordMarkerDeferred(int count){deferred++;remaining+=count;}
   public static void recordMarkerPass(){passes++;}
   public static void recordMarkerFailures(int count){failures=count;}
@@ -555,11 +558,12 @@ public class Fixture : MqlApi {
     "same timer cannot spend a second slice");
   tick+=60000;Api.clock+=60000000;timer();Check(draw(rows,"ready",5) && projection.cursor()==4 && markerCount==0 && Objects.Count==0
     && fullReads==2,"resume after full price recheck at expiry");
-  Check(DrawWorkload.completions.Count==0,"deferred work is not complete");
+  Check(DrawWorkload.completions.Count==0 && DrawWorkload.applied==0,"deferred work is not complete");
   timer();Check(draw(rows,"ready",5) && !hasPendingProjection() && markerCount==5 && Objects.Count==6
     && markerXs[0]==42 && markerYs[4]==92 && Events.Count(e=>e.StartsWith("position:"))==5
     && DrawWorkload.deferred==2 && DrawWorkload.remaining==4,"one complete publication");
-  Check(DrawWorkload.completions.SequenceEqual(new ulong[]{60555}),"include 55ms projection and 60500ms waiting");
+  Check(DrawWorkload.completions.SequenceEqual(new ulong[]{60555}) && DrawWorkload.applied==1,
+    "include 55ms projection and 60500ms waiting, then publish once");
   markerPositionCache.prices[2]++;offset=3;ResetCounts();timer();
   Check(draw(rows,"ready",5) && projection.cursor()==2 && markerCount==0 && !needsRedraw()
     && !Events.Any(e=>e.StartsWith("write:")),"keep old objects without stale redraw request");
@@ -584,7 +588,7 @@ public class Fixture : MqlApi {
   markerPositionCache.failResize=true;timer();
   Check(draw(rows,"ready",5) && !hasPendingProjection() && markerCount==5 && markerXs[0]==52,"storage failure completes directly");
   Check(DrawWorkload.checks[markerCancelView]==5 && DrawWorkload.checks[markerCancelRecords]==1
-    && DrawWorkload.completions.Count==2,"anchor changes, record replacement and unsplit fallback");
+    && DrawWorkload.completions.Count==2 && DrawWorkload.applied==2,"anchor changes, record replacement and unsplit fallback");
   markerPositionCache.failResize=false;period=PERIOD_H1;
   rows=Enumerable.Range(0,36).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
   latest=10800;invalidateHourRepresentatives();timer();
@@ -608,7 +612,7 @@ public class Fixture : MqlApi {
    if(hasMarkerSlice())Check(markerCount==0 && Objects.Count==0,"no partial publication");
   }while(hasMarkerSlice());
   MarkerProjectionSchedule.setTimer(false);
-  Check(cycles==151 && markerCount==301 && Objects.Count==302 && markerXs[300]==342
+  Check(cycles==151 && DrawWorkload.applied==4 && markerCount==301 && Objects.Count==302 && markerXs[300]==342
     && Events.Count(e=>e.StartsWith("position:"))==301,"301 projections remain linear over idle slices");
   return "PASS slices";
  }

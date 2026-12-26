@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, struct_fixture
 
 
 class SelectedStrengthTests(unittest.TestCase):
@@ -108,13 +108,39 @@ public class Timings {
         self.assertIn("PASS", run_csharp(program, "(New-Object Timings).Run()"))
 
     def test_gap_history_timing_only_on_refresh_attempts(self):
-        path = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankGapDirectionProvider.mqh"
-        load = method(path.read_text(encoding="utf-8-sig"), "load")
-        load = load.replace("datetime", "long").replace("::", ".").replace("MathMax", "Math.Max")
-        load = load.replace("changedStart, historyChanged", "ref changedStart, ref historyChanged")
-        program = r"""
-using System;
+        directory = ROOT / "Include/Mstng/Strength/Rank"
+
+        def source(name):
+            return (directory / (name + ".mqh")).read_text(encoding="utf-8-sig")
+
+        provider = source("CurrencyStrengthRankGapDirectionProvider")
+        self.assertIn("const bool fromUseRecentHistoryFirst = false", provider)
+        provider = provider.replace("void load(", "void loadSingle(", 1).replace(") const {", ") {")
+        load = extracted_methods(provider, ("loadSingle", "load", "refreshHistory", "hasHistoryChange"))
+        load = load.replace("this.load(fromExecutionInfo, fromLongMediumResult)", "this.loadSingle(fromExecutionInfo, ref fromLongMediumResult)")
+        load = load.replace("CurrencyStrengthRankGapDirectionInfo from", "ref CurrencyStrengthRankGapDirectionInfo from")
+        load = load.replace("bool fromChanged", "ref bool fromChanged").replace("targetTime, historyChanged", "targetTime, ref historyChanged")
+        load = load.replace("changedStart, ", "ref changedStart, ref ")
+        load = re.sub(r"fromLongMedium, (previousGap|olderGap)\)", r"fromLongMedium, ref \1)", load)
+        delta = extracted_methods(source("CurrencyStrengthRankDeltaEvaluator"),
+                                  ("findIndex", "evaluateGap", "getGap", "evaluatePointGap"))
+        delta = re.sub(r"\bint (fromBaseRank|fromQuoteRank|fromGap|fromCurrentIndex)\b", r"ref int \1", delta)
+        delta = delta.replace("baseRank, quoteRank, fromGap)", "ref baseRank, ref quoteRank, ref fromGap)")
+        delta = delta.replace("fromBaseRank, fromQuoteRank, fromGap)", "ref fromBaseRank, ref fromQuoteRank, ref fromGap)")
+        direction = extracted_methods(source("CurrencyStrengthRankGapDirectionEvaluator"), ("evaluate", "updateDirection"))
+        direction = direction.replace("baseRank, quoteRank, previousGap, previousIndex", "ref baseRank, ref quoteRank, ref previousGap, ref previousIndex")
+        program = "using System;\n"
+        for name in ("CurrencyStrengthPairRankPoint", "CurrencyStrengthRankGapDirectionInfo"):
+            fields, reset = source(name).split("void reset()", 1)
+            program += struct_fixture(fields + "void reset()" + reset.split("}", 1)[0] + "}\n};", name, "reset")
+        program += r"""
 public class Gap {
+ static int ArraySize<T>(T[] values){return values.Length;}
+ static class CurrencyStrengthDatabaseFileResolver {
+  public static int getYear(long time){return new DateTime(1970,1,1).AddSeconds(time).Year;}
+ }
+ static class CurrencyStrengthRankDeltaEvaluator {""" + delta + r"""}
+ static class CurrencyStrengthRankGapDirectionEvaluator {""" + direction + r"""}
  const int workloadStrengthGap=1;
  static class DrawWorkload {
   public static int calls;
@@ -124,31 +150,90 @@ public class Gap {
    calls++;
   }
  }
- long targetM5BarTime=600,lastQueryTarget,runId=1;
+ const long Target=1795500000;
+ long targetM5BarTime=Target,lastQueryTarget,runId=1,recentHistoryStart;
  string baseCurrency="USD",quoteCurrency="JPY",calculationVersion="v";
- int currentGap,historyRevision,startIndex=0,points=0;
+ int historyRevision,startIndex=0,cachedMediumShortHistoryRevision,currentGap=2,mediumGap=2;
  ulong tick=1,lastQueryTicks,refreshMilliseconds=15000;
- bool enabled,waiting,currentAvailable,tester=false,querySucceeded,cachedResultReady,success=true;
- Gap pairRankInfo,history,cachedResult;
- void reset(){}
+ bool tester,querySucceeded,cachedResultReady,cachedMediumShortResultReady,useRecentHistoryFirst=true,splitByYear=true;
+ Gap pairRankInfo,history;
+ CurrencyStrengthPairRankPoint[] points;
+ CurrencyStrengthRankGapDirectionInfo cachedResult,cachedMediumShortResult,lm,ms;
+ string queries="",failure="",scenario="";
+ bool modified=true;
  bool isExactM5Bar(){return true;}
  bool prepareHistory(){return true;}
- int getLongMediumRankDifference(){return 1;}
+ int getLongMediumRankDifference(){return currentGap;}
+ int getMediumShortRankDifference(){return mediumGap;}
  ulong GetTickCount64(){return tick;}
- bool refresh(long first,long last,bool force,ref long start,ref bool changed){changed=success;return success;}
- static class CurrencyStrengthRankGapDirectionEvaluator {public static void evaluate(int rows,int start,Gap info,Gap result){}}
- void load(Gap fromExecutionInfo,Gap fromResult){""" + load + r"""}
- public string Run(){
+ bool refresh(long first,long last,bool force,ref long start,ref bool changed){
+  string range=first==Math.Min(Target,targetM5BarTime)-86400?"S":"F";
+  if(last!=targetM5BarTime-300 || force || (range=="F" && first!=targetM5BarTime-30*86400))
+   throw new Exception("history bounds");
+  queries+=range;
+  changed=false;
+  if(range==failure)return false;
+  changed=modified;
+  if(!modified)return true;
+  int count=(int)((last-first)/300+1);
+  if(scenario=="empty")count=0;
+  if(scenario=="one")count=1;
+  points=new CurrencyStrengthPairRankPoint[count];
+  for(int i=0;i<count;i++){
+   int age=count-i;
+   points[i]=new CurrencyStrengthPairRankPoint{runId=1,m5BarTime=targetM5BarTime-age*300,
+    baseLongMediumTermAverageRank=1,quoteLongMediumTermAverageRank=age==1?3:2,
+    baseMediumShortTermAverageRank=1,quoteMediumShortTermAverageRank=age>288?2:age==1 && scenario!="flat"?3:4};
+  }
+  if(scenario=="invalid")points[count-1].baseMediumShortTermAverageRank=9;
+  if(scenario=="missing")points[count-1].m5BarTime-=300;
+  return true;
+ }
+ """ + load + r"""
+ void Read(string expected,bool ok=true){
   history=pairRankInfo=this;
-  load(this,new Gap());load(this,new Gap());
-  if(DrawWorkload.calls!=1 || historyRevision!=1)throw new Exception("reused history");
-  tick+=15000;success=false;load(this,new Gap());
-  var result=new Gap();load(this,result);
-  if(DrawWorkload.calls!=2 || querySucceeded || !result.enabled || !result.waiting || !result.currentAvailable)
-   throw new Exception("history failure or premature retry");
+  lm=new CurrencyStrengthRankGapDirectionInfo();ms=new CurrencyStrengthRankGapDirectionInfo();
+  queries="";DrawWorkload.calls=0;
+  load(this,ref lm,ref ms);
+  if(queries!=expected || DrawWorkload.calls!=(expected==""?0:1) || querySucceeded!=ok)
+   throw new Exception("refresh "+scenario+" expected "+expected+" got "+queries);
+  if(!ok && (!lm.enabled || !lm.waiting || !lm.currentAvailable || !ms.waiting))throw new Exception("failure");
+ }
+ public string Run(){
+  new Gap{useRecentHistoryFirst=false}.Read("F");
+  const long January=1768003200;
+  new Gap{targetM5BarTime=January}.Read("F");
+  new Gap{targetM5BarTime=January,splitByYear=false}.Read("S");
+  Read("S");Read("");
+  if(historyRevision!=1 || lm.direction!=1 || ms.direction!=-1 || ms.directionChangedAt!=Target-300)
+   throw new Exception("short history or cached directions");
+  currentGap=1;Read("");if(lm.direction!=-1 || lm.directionChangedAt!=Target)throw new Exception("current revision");
+  tick+=15000;scenario="flat";Read("SF");
+  if(historyRevision!=2 || ms.previousGap!=3 || ms.direction!= -1)throw new Exception("corrected tail");
+  var flat=new Gap{scenario="flat",mediumGap=3};flat.Read("SF");
+  var normal=new Gap{scenario="flat",mediumGap=3,useRecentHistoryFirst=false};normal.Read("F");
+  if(flat.ms.direction!=1 || flat.ms.direction!=normal.ms.direction || flat.ms.directionChangedAt!=Target-86400
+    || flat.ms.directionChangedAt!=normal.ms.directionChangedAt || flat.ms.previousGap!=normal.ms.previousGap)
+   throw new Exception("full history parity");
+  var invalid=new Gap{scenario="invalid"};invalid.Read("SF");
+  if(invalid.lm.waiting || !invalid.ms.waiting)throw new Exception("independent periods");
+  foreach(string missing in new[]{"missing","empty"}){
+   var missingCase=new Gap{scenario=missing};missingCase.Read("SF");
+   if(!missingCase.lm.waiting || !missingCase.ms.waiting)throw new Exception("missing previous M5");
+  }
+  var one=new Gap{scenario="one"};one.Read("SF");
+  if(one.lm.waiting || !one.lm.hasPrevious || one.lm.direction!=0)throw new Exception("unknown direction");
+  var retry=new Gap();retry.Read("S");retry.tick+=15000;retry.failure="F";retry.scenario="flat";
+  retry.Read("SF",false);retry.Read("",false);retry.tick+=15000;retry.failure="";retry.modified=false;retry.Read("F");
+  if(retry.ms.previousGap!=3)throw new Exception("stale result after failed expansion");
+  var failed=new Gap{failure="S"};failed.Read("S",false);failed.Read("",false);
+  failed.tick+=15000;failed.failure="";failed.Read("S");
+  var testerCase=new Gap{tester=true};testerCase.Read("S");testerCase.tick+=15000;testerCase.Read("");
+  testerCase.targetM5BarTime+=300;testerCase.Read("S");testerCase.targetM5BarTime-=600;testerCase.Read("F");
   return "PASS";
  }
 }"""
+        program = program.replace("CurrencyStrengthExecutionInfo", "Gap").replace("MathMax", "Math.Max")
         self.assertIn("PASS", run_csharp(program, "(New-Object Gap).Run()"))
 
     def test_queries_only_selected_rank_source(self):

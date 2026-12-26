@@ -85,7 +85,7 @@ public:
 
     /**
      * コントローラーのスコープ終了後に呼び、保留描画の反映を含むイベント全体を記録する。
-     * @param fromNormalTimer 通常の1秒周期処理へ進んだTimer。画面変更だけのTimerはfalse。
+     * @param fromNormalTimer 通常の1秒周期処理へ進んだTimer。画面変更だけ、分割再開だけの場合はfalse。
      */
     void record(const ZigZagElliotEventType fromType, const ulong fromStart,
             const ulong fromEnd, const bool fromNormalTimer) {
@@ -112,6 +112,7 @@ public:
         }
 
         if (fromType == elliotTimerEvent) {
+            this.timer.recordMarkerResume(fromNormalTimer, elapsed);
             this.timer.deactivate();
         }
 

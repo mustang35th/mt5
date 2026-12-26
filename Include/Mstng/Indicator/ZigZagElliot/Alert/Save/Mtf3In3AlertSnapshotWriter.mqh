@@ -14,6 +14,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\JpyPipConversionCapture.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版アラートの保存期間判定とスナップショット保存・結果通知を担当する。
@@ -22,18 +24,48 @@
 class Mtf3In3AlertSnapshotWriter {
 public:
     /**
+     * 保留中のスナップショットがない状態で開始する。
+     */
+    Mtf3In3AlertSnapshotWriter() {
+        this.pendingCount = 0;
+        this.nextRetryTick = 0;
+    }
+
+    /**
+     * 接続解放前に終了しても保留分を解放する。
+     */
+    ~Mtf3In3AlertSnapshotWriter() {
+        this.reset();
+    }
+
+    /**
      * 設定された保存開始サーバー日時とログの市場情報を設定する。
      */
     void initialize(MarketContext &fromMarketContext, const datetime fromSaveStartTime) {
+        this.reset();
         this.savePeriod.initialize(fromSaveStartTime);
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(fromMarketContext);
     }
 
     /**
-     * DB解放・再接続時に到達と初回保存の記録状態を消去する。設定日時は維持する。
+     * DB解放時は未保存件数を記録し、前のRunの保留分を次の接続へ持ち越さない。
+     * 到達と初回保存の記録状態を消去し、設定日時は維持する。
      */
     void reset() {
+        if (this.pendingCount > 0) {
+            this.logger.error(__FUNCTION__, StringFormat(
+                "MTF_3in3 pending alert snapshots discarded. runId=%I64d pending=%d",
+                this.pendingSnapshots[0].alert.runId, this.pendingCount));
+        }
+
+        for (int i = 0; i < this.pendingCount; i++) {
+            delete this.pendingSnapshots[i];
+            this.pendingSnapshots[i] = NULL;
+        }
+
+        this.pendingCount = 0;
+        this.nextRetryTick = 0;
         this.savePeriod.reset();
     }
 
@@ -79,19 +111,72 @@ public:
             const H1RangeWarning &fromWarning,
             const ZigZagElliotAlertRunEntity &fromRun, ZigZagElliotAlertDatabaseContext *fromContext,
             ZigZagElliotTesterProgress *fromProgress) {
-        Mtf3In3AlertSnapshot snapshot;
+        Mtf3In3AlertSnapshot *snapshot = new Mtf3In3AlertSnapshot();
+        if (snapshot == NULL) {
+            this.logger.error(__FUNCTION__, "MTF_3in3 alert database snapshot allocation failed");
+            return;
+        }
+
         if (!this.buildSnapshot(fromElliotAll, fromJudgment, fromWarning, fromRun, snapshot)) {
+            delete snapshot;
             this.logger.error(__FUNCTION__, "MTF_3in3 alert database snapshot build failed");
             return;
         }
 
+        if (this.isPending(snapshot)) {
+            delete snapshot;
+            return;
+        }
+
         if (!this.persistSnapshot(fromContext, snapshot)) {
-            this.logger.error(__FUNCTION__, "MTF_3in3 alert database save failed");
+            this.retainFailedSnapshot(snapshot);
             return;
         }
 
         this.recordProgress(fromProgress, snapshot, __FUNCTION__);
         this.recordFirstSave(fromRun.id, snapshot.alert.currentBarTime, __FUNCTION__);
+        delete snapshot;
+    }
+
+    /**
+     * 通常タイマー1回で最大1件を再保存する。失敗時は末尾へ回し、後続を止め続けない。
+     * 保留がなければ時刻取得もDBアクセスも行わない。
+     */
+    void retryPendingSnapshotIfDue(const ZigZagElliotAlertRunEntity &fromRun,
+            ZigZagElliotAlertDatabaseContext *fromContext, ZigZagElliotTesterProgress *fromProgress) {
+        if (this.pendingCount == 0 || GetTickCount64() < this.nextRetryTick || fromContext == NULL) {
+            return;
+        }
+
+        Mtf3In3AlertSnapshot *snapshot = this.pendingSnapshots[0];
+        if (snapshot.alert.runId != fromRun.id
+                || snapshot.alert.eventUid != fromRun.runUid + "|" + snapshot.alert.marketSignalKey) {
+            this.reset();
+            return;
+        }
+
+        bool saved = this.persistSnapshot(fromContext, snapshot);
+        for (int i = 1; i < this.pendingCount; i++) {
+            this.pendingSnapshots[i - 1] = this.pendingSnapshots[i];
+        }
+
+        if (!saved) {
+            this.pendingSnapshots[this.pendingCount - 1] = snapshot;
+            this.nextRetryTick = GetTickCount64() + 30000;
+            this.logger.error(__FUNCTION__, StringFormat(
+                "MTF_3in3 alert database retry failed. eventUid=%s pending=%d",
+                snapshot.alert.eventUid, this.pendingCount));
+            return;
+        }
+
+        this.pendingCount--;
+        this.pendingSnapshots[this.pendingCount] = NULL;
+        this.nextRetryTick = 0;
+        this.recordProgress(fromProgress, snapshot, __FUNCTION__);
+        this.logger.info(__FUNCTION__, StringFormat(
+            "MTF_3in3 alert database retry succeeded. eventUid=%s alertId=%I64d pending=%d",
+            snapshot.alert.eventUid, snapshot.alert.id, this.pendingCount));
+        delete snapshot;
     }
 
     /**
@@ -118,11 +203,63 @@ public:
     }
 
 private:
+    /** 通常チャートで保存に失敗した生成済みスナップショットだけを所有する。 */
+    Mtf3In3AlertSnapshot *pendingSnapshots[16];
+
+    /** 先頭から連続して使用している保留件数。 */
+    int pendingCount;
+
+    /** DB失敗後に次の再試行を許可する時刻（ミリ秒）。 */
+    ulong nextRetryTick;
+
     /** 保存開始日時と接続ごとの初回記録。 */
     Mtf3In3AlertSavePeriod savePeriod;
 
     /** 保存処理のロガー。 */
     Logger logger;
+
+    /**
+     * 同じRunの同じイベントは、最初に固定した未保存分を優先する。
+     */
+    bool isPending(const Mtf3In3AlertSnapshot &fromSnapshot) {
+        for (int i = 0; i < this.pendingCount; i++) {
+            if (this.pendingSnapshots[i].alert.runId == fromSnapshot.alert.runId
+                    && this.pendingSnapshots[i].alert.eventUid == fromSnapshot.alert.eventUid) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 保存失敗後の所有権を引き取る。タイマーのないテスターと満杯時は今回分だけを解放する。
+     */
+    void retainFailedSnapshot(Mtf3In3AlertSnapshot *fromSnapshot) {
+        if (Util::isStrategyTester()) {
+            this.logger.error(__FUNCTION__, "MTF_3in3 alert database save failed");
+            delete fromSnapshot;
+            return;
+        }
+
+        if (this.pendingCount >= ArraySize(this.pendingSnapshots)) {
+            this.logger.error(__FUNCTION__, StringFormat(
+                "MTF_3in3 alert database save failed. retry queue full, discarded eventUid=%s pending=%d",
+                fromSnapshot.alert.eventUid, this.pendingCount));
+            delete fromSnapshot;
+            return;
+        }
+
+        if (this.pendingCount == 0) {
+            this.nextRetryTick = GetTickCount64() + 30000;
+        }
+
+        this.pendingSnapshots[this.pendingCount] = fromSnapshot;
+        this.pendingCount++;
+        this.logger.error(__FUNCTION__, StringFormat(
+            "MTF_3in3 alert database save failed. retry scheduled eventUid=%s pending=%d",
+            fromSnapshot.alert.eventUid, this.pendingCount));
+    }
 
     /**
      * 元分析と採用した補正分析を固定し、保存先Runと判定時点のH1値幅注意を付加する。
@@ -139,6 +276,10 @@ private:
 
         fromSnapshot.alert.runId = fromRun.id;
         fromSnapshot.alert.h1RangeWarning = fromWarning;
+        if (!fromWarning.enabled && !Util::isStrategyTester()) {
+            // 値幅注意OFFでも再試行時の気配に置き換えず、初回の取得失敗もそのまま保持する。
+            JpyPipConversionCapture::capture(fromSnapshot.alert.symbolName, fromSnapshot.alert.h1RangeWarning.conversion);
+        }
 
         return true;
     }
@@ -147,6 +288,8 @@ private:
      * 元分析と補正分析を一括保存し、採番されたIDを同じスナップショットに受け取る。
      */
     bool persistSnapshot(ZigZagElliotAlertDatabaseContext *fromContext, Mtf3In3AlertSnapshot &fromSnapshot) {
+        // 既存行の重複確認後にコミットできなかった場合も、前回の採番を引き継がない。
+        fromSnapshot.alert.id = 0;
         ZigZagElliotAlertPersistenceService *persistenceService = fromContext.getPersistenceService();
 
         return persistenceService != NULL

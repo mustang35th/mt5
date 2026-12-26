@@ -65,7 +65,7 @@ private:
     }
 
     /**
-     * 既存の保存用プログラム版と、判定条件に対応する戦略版を設定する。
+     * 通常版またはList版のプログラム版と、判定条件に対応する戦略版を設定する。
      */
     static void applyProgramInformation(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
             ZigZagElliotAlertRunEntity &fromRun) {
@@ -73,7 +73,7 @@ private:
         fromRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
         fromRun.programVersion = "1.62";
         if (fromRun.programName == "ZigZagElliot") {
-            fromRun.programVersion = "3.02";
+            fromRun.programVersion = ZIGZAG_ELLIOT_PROGRAM_VERSION;
         }
 
         fromRun.strategy = "MTF_3in3";

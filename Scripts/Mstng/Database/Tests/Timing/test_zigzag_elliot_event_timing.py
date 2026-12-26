@@ -30,6 +30,21 @@ def event_timing_fixture():
     update = re.sub(r"^    static (void|ulong) ", r"    public static \1 ", update, flags=re.M)
     source += update.replace("ElliotUpdatePart", "int")
     source = source.replace("ElliotUpdateDetail::", "ElliotUpdateDetail.")
+    source = source.replace("DrawWorkload::", "DrawWorkload.")
+    common = ROOT / "Include/Mstng/Common"
+    counters = (common / "DrawWorkloadCounters.mqh").read_text(encoding="utf-8-sig")
+    names = re.findall(r"^    (marker(?:Resume|Apply|Project)\w+),", counters, re.M)
+    constants = ",".join(f"{name}={index}" for index, name in enumerate(names))
+    workload = (common / "DrawWorkload.mqh").read_text(encoding="utf-8-sig")
+    source += "public class DrawWorkload : Api {public const int " + constants + ";"
+    source += """
+ public class Totals {public ulong[] checkDetails=new ulong[32];}
+ public static Totals totals=new Totals();
+ static bool active=true;
+ static ulong markerApplyStarted;
+ public static int markerPasses;
+""" + extracted_methods(workload, ("recordMarkerResume", "recordMarkerCompletion", "finishMarkerApply",
+                                   "setMarkerTimer", "reset")).replace("ZeroMemory(totals);", "totals=new Totals();") + "}"
     source = re.sub(r"ulong (\w+)\[detailPartCount\];", r"ulong[] \1=new ulong[detailPartCount];", source)
     source = source.replace('ZigZagElliotGapSnapshot peak;', 'ZigZagElliotGapSnapshot peak=new ZigZagElliotGapSnapshot();')
     source = source.replace('ZeroMemory(this.peak);', 'this.peak = new ZigZagElliotGapSnapshot();')
@@ -80,6 +95,50 @@ public class Api {
 
 
 class EventTimingTests(unittest.TestCase):
+    def test_only_marker_slices_count_the_full_event_and_completed_publication(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : DrawWorkload {
+ public string Run(){
+  var timing=new ZigZagElliotEventTiming();
+  timing.record(elliotTimerEvent,0,1000,false);
+  clock=1000;timing.beginTimer(true);timing.record(elliotTimerEvent,1000,2000,false);
+  clock=2000;timing.beginTimer(true);timing.record(elliotTimerEvent,2000,3000,true);
+  clock=3000;timing.beginTimer(false);timing.record(elliotTimerEvent,3000,4000,true);
+  Check(totals.checkDetails[markerResumeCalls]==0,"early, chart, combined and normal timers excluded");
+  clock=5000;timing.beginTimer(false);
+  clock+=60000;timing.markTimer(timerSavedDisplay);
+  clock+=5000;timing.markTimer(timerPanel);
+  clock+=30000;timing.markTimer(timerChartRedraw);
+  timing.record(elliotTimerEvent,4000,104000,false);
+  clock=105000;timing.beginTimer(false);
+  clock+=20000;timing.markTimer(timerSavedDisplay);
+  timing.record(elliotTimerEvent,105000,125000,false);
+  string log=timing.takeLog(125000);
+  Check(log.Contains("Timer(count=1 maxMs=100.0) TimerDetail(path=markerSlice ageMs=21.0 savedMs=60.0 chartMs=0.0")
+    && log.Contains("chartRedrawMs=30.0 redrawRequested=1"),log);
+  var values=totals.checkDetails;
+  Check(values[markerResumeCalls]==2 && values[markerResumeUs]==120000 && values[markerResumeMaxUs]==100000
+    && values[markerResumeSavedUs]==80000 && values[markerResumeRedrawUs]==30000 && values[markerResumeAtLeast100]==1,
+    "outer elapsed and inclusive phases counted once, including short resume");
+  setMarkerTimer(true);finishMarkerApply(true);
+  recordMarkerCompletion(550);clock+=800;finishMarkerApply(true);finishMarkerApply(true);
+  recordMarkerCompletion(300);clock+=200;finishMarkerApply(true);
+  recordMarkerCompletion(200);clock+=2000;finishMarkerApply(false);
+  recordMarkerCompletion(100);setMarkerTimer(false);clock+=3000;finishMarkerApply(true);
+  Check(values[markerProjectCompleted]==4 && values[markerProjectMaxMs]==550
+    && values[markerApplyCalls]==2 && values[markerApplyUs]==1000 && values[markerApplyMaxUs]==800,
+    "only successful final passes contribute, independent of projection wait");
+  recordMarkerCompletion(100);clock--;finishMarkerApply(true);
+  Check(values[markerApplyCalls]==2,"clock rollback ignored");
+  recordMarkerCompletion(100);reset(false);finishMarkerApply(true);
+  recordMarkerCompletion(150);recordMarkerResume(100000,500,500);finishMarkerApply(true);
+  Check(totals.checkDetails[markerApplyCalls]==0 && totals.checkDetails[markerResumeCalls]==0,"disabled diagnostics");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_detail_scope_closes_on_return_and_ignores_disabled_intervals(self):
         scope = csharp_class(DIRECTORY / "Timing/ElliotUpdateDetailScope.mqh", "ElliotUpdateDetailScope")
         scope = scope.replace(": Api", ": Api, IDisposable").replace("~ElliotUpdateDetailScope()", "public void Dispose()")

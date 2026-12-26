@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_TIMER_TIMING_MQH
 #define MSTNG_ZIGZAG_ELLIOT_TIMER_TIMING_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetail.mqh>
 
 /**
@@ -77,6 +78,16 @@ public:
     }
 
     /**
+     * 通常更新と画面変更のどちらもなく、区間計測を開始した回だけが分割マーカーの再開に当たる。
+     */
+    void recordMarkerResume(const bool fromNormalTimer, const ulong fromElapsed) {
+        if (this.timerActive && !fromNormalTimer && !this.timerHasChartChange) {
+            DrawWorkload::recordMarkerResume(fromElapsed, this.timerElapsed[timerSavedDisplay],
+                this.timerElapsed[timerChartRedraw]);
+        }
+    }
+
+    /**
      * 最大Timerと同じ回だけを保存する。早期終了した回には前回の値を使わない。
      */
     void keepTimer(const ulong fromEnd, const bool fromNormalTimer) {
@@ -94,8 +105,10 @@ public:
             this.peakTimerPath = "combined";
         } else if (fromNormalTimer) {
             this.peakTimerPath = "normal";
-        } else {
+        } else if (this.timerHasChartChange) {
             this.peakTimerPath = "chart";
+        } else {
+            this.peakTimerPath = "markerSlice";
         }
 
         for (int i = 0; i < timerPhaseCount; i++) {

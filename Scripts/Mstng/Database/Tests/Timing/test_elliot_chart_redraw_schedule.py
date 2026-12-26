@@ -431,6 +431,11 @@ public class Controller : Api {
  const string __FUNCTION__="updateM5ObservationDisplay";
  Dependency logger=new Dependency();
  public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
+ public class AlertController {
+  public int checks;
+  public void retryPendingSnapshotIfDue(){checks++;}
+ }
+ public AlertController alertController=new AlertController();
  const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
   timerUpdate="update",timerStatus="status",timerPanel="panel",timerViewCache="view",timerChartRedraw="flush",timerDiagnostics="diagnostics";
  static long TimeLocal(){return (long)now/1000;}
@@ -1039,9 +1044,11 @@ public class Fixture : Api {
   now=180;slices.chartRedrawSchedule.request(now);now=200;slices.onTimer();
   Check(observations.slices==1 && observations.m5Calls==0,"no slice on a pending view change");
   now=300;slices.onTimer();Check(observations.slices==1 && observations.m5Calls==1,"chart update has priority");
+  Check(slices.alertController.checks==0,"no DB retry on marker-only or viewport ticks");
   now=1000;slices.onTimer();Check(observations.slices==1 && observations.m5Calls==2,"normal update has priority");
+  Check(slices.alertController.checks==1,"regular timer checks the pending snapshot once");
   observations.partialMarkers=false;now=1100;slices.onTimer();Check(observations.slices==1,"no idle work after finishing");
-  var controller=new Controller();controller.chartRedrawSchedule.reset(0);
+  var controller=new Controller();controller.chartRedrawSchedule.reset(0);controller.alertController=null;
   now=10;position=1;controller.chartRedrawSchedule.request(now);
   now=50;position=2;controller.chartRedrawSchedule.request(now);
   controller.updateM5ObservationDisplay();controller.rankDeltaBand.draw(controller.chartRedrawSchedule.isPending());

@@ -16,6 +16,13 @@ class AlertRunBuilderTests(unittest.TestCase):
     def test_modes_version_priority_hash_and_reused_entity(self):
         base = ROOT / "Include/Mstng"
         builder = (base / "Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
+        config = (base / "Indicator/ZigZagElliot/ZigZagElliotConfig.mqh").read_text(encoding="utf-8-sig")
+        indicator = (ROOT / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
+        macro = "ZIGZAG_ELLIOT_PROGRAM_VERSION"
+        self.assertEqual(re.findall(r"^#property\s+version\s+(\S+)", indicator, re.M), [macro])
+        program_version, = re.findall(r'^#define\s+' + macro + r'\s+"(\d+\.\d+)"', config, re.M)
+        self.assertIn("fromRun.programVersion = " + macro + ";", builder)
+        builder = builder.replace(macro, '"' + program_version + '"')
         entity = (base / "Database/Entity/Alert/ZigZagElliotAlertRunEntity.mqh").read_text(encoding="utf-8-sig")
         fields = re.findall(r"^\s*(string|int|long|datetime)\s+(\w+);", entity, re.M)
         declaration = "public class Run {" + "".join(
@@ -85,7 +92,7 @@ public class Fixture:MqlApi {
   Check(string.Join(",",calls)=="local,market,input,tick","clock, input, UID order");
   Check(run.startedAtText=="T2000" && run.marketStartedAtText=="T1000" && run.createdAtText=="T2000","clock text");
   Check(run.id==0&&run.status==""&&run.savedAlertCount==0&&run.completedAt==0&&run.errorText=="","reused entity cleared");
-  Check(run.sourceMode=="LIVE"&&run.source=="ZIGZAG_ELLIOT"&&run.programVersion=="3.02"&&run.schemaVersion==10,"legacy saved versions retained");
+  Check(run.sourceMode=="LIVE"&&run.source=="ZIGZAG_ELLIOT"&&run.programVersion=="EXPECTED_VERSION"&&run.schemaVersion==10,"current program version and unchanged schema");
   Check(run.sourceServer=="SERVER"&&run.sourceLogin==321&&run.sourceChartId==123&&run.terminalBuild==6328,"environment captured");
   Check(run.analysisVersion=="ANALYSIS"&&run.analysisInputText=="PROFILE"&&run.analysisInputHash=="SHA","analysis identity");
   Check(run.inputText=="frame=5|start=0"&&run.inputHash==TextHashUtil.createFnv1a64(run.inputText),"exact input hashed");
@@ -123,6 +130,7 @@ public class Fixture:MqlApi {
  }
 }
 '''
+        fixture = fixture.replace("EXPECTED_VERSION", program_version)
         self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
 
 

@@ -26,6 +26,7 @@ enum ElliotAnalysisOutcome {
     analysisHistoryWaiting,
     analysisWaveFailed,
     analysisEndBarMissing,
+    analysisBarChanged,
     analysisWavesDrawn
 };
 

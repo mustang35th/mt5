@@ -78,6 +78,15 @@ enum ENUM_DRAW_CHECK_DETAIL {
     markerProjectRemaining,
     markerProjectCompleted,
     markerProjectMaxMs,
+    markerResumeCalls,
+    markerResumeUs,
+    markerResumeMaxUs,
+    markerResumeAtLeast100,
+    markerResumeSavedUs,
+    markerResumeRedrawUs,
+    markerApplyCalls,
+    markerApplyUs,
+    markerApplyMaxUs,
     markerCancelRecords,
     markerCancelView,
     markerCancelPrice,
@@ -95,7 +104,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
  * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
  */
 struct DrawWorkloadCounters {
-    /** 定期確認・復旧・線の描画の件数と最長待機時間（ミリ秒）。 */
+    /** 定期確認・復旧・描画の件数と処理時間。時間の単位は項目名の末尾で示す。 */
     ulong checkDetails[drawCheckDetailCount];
 
     /** 直近の表示条件取得エラーの対象。未発生時は参照しない。 */

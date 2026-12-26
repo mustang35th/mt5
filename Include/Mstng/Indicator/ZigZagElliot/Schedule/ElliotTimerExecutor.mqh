@@ -55,6 +55,12 @@ protected:
             this.chartRedrawSchedule, this.savedDisplays, this.analysisSchedule.isDue(fromMeasurement.entryTick));
 
         this.updateTimerContent(fromMeasurement, fromTasks, plan);
+
+        // 新規足の判定を優先し、保存待ちは通常更新の最後に最大1件だけ再試行する。
+        if (this.alertController != NULL) {
+            this.alertController.retryPendingSnapshotIfDue();
+        }
+
         this.finishTimerUpdate(fromMeasurement, plan, processingBatch, fromDrawBatch);
     }
 

@@ -340,8 +340,8 @@ public class Fixture {
   if(file!="ranks" || !split || common || profile!=3 || query!=42 || seconds!=15 || weight!=7)throw new Exception("rank settings");
   rankCalls++;if(failRanks)return null;return this;
  }
- Fixture Gap(string file,bool split,bool common,int profile,int weight,bool tester,string first,string second,int seconds){
-  if(file!="ranks" || !split || common || profile!=3 || weight!=7 || !tester || first!="EUR" || second!="JPY" || seconds!=15)throw new Exception("gap settings");
+ Fixture Gap(string file,bool split,bool common,int profile,int weight,bool tester,string first,string second,int seconds,bool recentFirst){
+  if(file!="ranks" || !split || common || profile!=3 || weight!=7 || !tester || first!="EUR" || second!="JPY" || seconds!=15 || !recentFirst)throw new Exception("gap settings");
   gapCalls++;if(failGap)return null;return this;
  }
 '''

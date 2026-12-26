@@ -291,16 +291,20 @@ private:
 
         if (reused) {
             this.liveJpyConversion.clear();
-            // 照合中に足が切り替わっても処理済み足の結果を新足判定に渡さない。
-            if (analysisEndBarTime != fromUpdate.startBarTime) {
-                fromUpdate.outcome = analysisEndBarMissing;
-
-                return;
-            }
         }
 
         if (analysisEndBarTime == 0) {
             fromUpdate.outcome = analysisEndBarMissing;
+
+            return;
+        }
+
+        // 分析中・再利用確認中に足が切り替わったら、新足の描画・判定は次の分析に任せる。
+        if (analysisEndBarTime != fromUpdate.startBarTime) {
+            fromUpdate.outcome = analysisBarChanged;
+            if (fromUpdate.liveM1 && !reused) {
+                this.analysisSchedule.requestM1Retry();
+            }
 
             return;
         }

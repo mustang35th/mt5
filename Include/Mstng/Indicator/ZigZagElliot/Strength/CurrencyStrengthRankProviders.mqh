@@ -127,7 +127,7 @@ private:
         this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
             fromSettings.databaseFileName, fromSettings.databaseSplitByYear, fromSettings.databaseUseCommonFolder,
             fromSettings.databaseProfile, fromSettings.voteWeightMode, Util::isStrategyTester(),
-            fromPair.baseCurrency, fromPair.quoteCurrency, fromSettings.refreshSeconds);
+            fromPair.baseCurrency, fromPair.quoteCurrency, fromSettings.refreshSeconds, true);
 
         return this.gapDirectionProvider != NULL;
     }

@@ -187,7 +187,6 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.66"
 #property indicator_chart_window
 
 #property indicator_buffers 7
@@ -202,6 +201,8 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
 #include <Mstng\Log\Logger.mqh>
+
+#property version   ZIGZAG_ELLIOT_PROGRAM_VERSION
 
 input group "01. Alert出力"
 

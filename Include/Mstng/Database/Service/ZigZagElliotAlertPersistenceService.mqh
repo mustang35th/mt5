@@ -402,7 +402,10 @@ private:
 
         if (isSaved) {
             JpyPipConversion conversion;
-            if (fromAlertEntity.h1RangeWarning.enabled) {
+            // 通常版LIVEは値幅注意OFFでも初回保存時に換算情報を固定している。
+            if (fromAlertEntity.h1RangeWarning.enabled
+                    || (fromAlertEntity.h1RangeWarning.conversion.status != ""
+                        && fromAlertEntity.h1RangeWarning.conversion.status != "UNRECORDED")) {
                 conversion = fromAlertEntity.h1RangeWarning.conversion;
             } else {
                 JpyPipConversionCapture::capture(fromAlertEntity.symbolName, conversion);

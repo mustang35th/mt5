@@ -8,9 +8,11 @@
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
@@ -29,7 +31,7 @@ public:
             const CurrencyStrengthRankDatabaseProfile fromProfile,
             const CurrencyStrengthVoteWeightMode fromWeightMode, const bool fromTester,
             const string fromBaseCurrency, const string fromQuoteCurrency,
-            const int fromRefreshSeconds) {
+            const int fromRefreshSeconds, const bool fromUseRecentHistoryFirst = false) {
         this.fileName = fromFileName;
         this.splitByYear = fromSplitByYear;
         this.useCommonFolder = fromUseCommonFolder;
@@ -39,6 +41,8 @@ public:
         this.baseCurrency = fromBaseCurrency;
         this.quoteCurrency = fromQuoteCurrency;
         this.refreshMilliseconds = (ulong)MathMax(1, fromRefreshSeconds) * 1000;
+        this.useRecentHistoryFirst = fromUseRecentHistoryFirst;
+        this.recentHistoryStart = 0;
         this.calculationVersion = CurrencyStrengthCalculationProfile::getCalculationVersion(
             fromTester, fromWeightMode);
         this.history = NULL;
@@ -94,15 +98,11 @@ public:
         bool historyChanged = false;
         if (this.lastQueryTarget != targetTime
                 || (!this.tester && nowTicks - this.lastQueryTicks >= this.refreshMilliseconds)) {
-            this.lastQueryTarget = targetTime;
             this.lastQueryTicks = nowTicks;
-            datetime firstTime = (datetime)MathMax(300, (long)targetTime - 30 * 86400);
-            datetime changedStart = 0;
-            // 現在枠は実行時情報だけを使う。履歴側の取得上限は必ず直前M5とする。
             ulong started = DrawWorkload::startStrengthPart();
-            this.querySucceeded = this.history.refresh(firstTime, targetTime - 300,
-                false, changedStart, historyChanged);
+            this.querySucceeded = this.refreshHistory(targetTime, historyChanged);
             DrawWorkload::recordStrengthPart(workloadStrengthGap, started);
+            this.lastQueryTarget = targetTime;
             if (this.querySucceeded && historyChanged) {
                 this.historyRevision++;
             }
@@ -200,7 +200,13 @@ private:
     /** 現在順位との整合確認に使う集計方式。 */
     string calculationVersion;
 
-    /** 過去30日を保持し、通常は末尾だけ再取得する履歴管理。 */
+    /** 初回は直近24時間の履歴で両期間の根拠がそろうか確認する場合true。 */
+    bool useRecentHistoryFirst;
+
+    /** 短縮取得時の保持開始時刻。通常の30日を参照する場合は0。 */
+    datetime recentHistoryStart;
+
+    /** 最大30日を保持し、通常は末尾だけ再取得する履歴管理。 */
     CurrencyStrengthRankDeltaHistoryProvider *history;
 
     /** 保持履歴を取得したサーバー名。 */
@@ -237,6 +243,73 @@ private:
     ulong cachedMediumShortHistoryRevision;
 
     /**
+     * 初回の保持開始時刻を固定して末尾更新を続け、根拠が不足した回は30日まで広げる。
+     * 現在枠は実行時情報だけを使い、履歴の上限はどちらも直前M5とする。
+     */
+    bool refreshHistory(const datetime fromTargetTime, bool &fromChanged) {
+        datetime firstTime = (datetime)MathMax(300, (long)fromTargetTime - 30 * 86400);
+        datetime previousTime = fromTargetTime - 300;
+        datetime changedStart = 0;
+
+        // 年をまたぐ初回は前年DBの有無と検索エラーも従来どおり確認する。
+        if (this.useRecentHistoryFirst && this.lastQueryTarget == 0
+                && (!this.splitByYear || CurrencyStrengthDatabaseFileResolver::getYear(firstTime)
+                    == CurrencyStrengthDatabaseFileResolver::getYear(previousTime))) {
+            this.recentHistoryStart = (datetime)MathMax(300, (long)fromTargetTime - 86400);
+        }
+
+        if (this.recentHistoryStart > firstTime && fromTargetTime >= this.lastQueryTarget) {
+            if (!this.history.refresh(this.recentHistoryStart, previousTime, false, changedStart, fromChanged)) {
+                return false;
+            }
+
+            if ((this.querySucceeded && !fromChanged && fromTargetTime == this.lastQueryTarget)
+                    || (this.hasHistoryChange(previousTime, true) && this.hasHistoryChange(previousTime, false))) {
+                return true;
+            }
+
+            // 短縮範囲の末尾訂正後に拡張が失敗しても、次回は訂正前の判定を使わない。
+            this.cachedResultReady = false;
+            this.cachedMediumShortResultReady = false;
+        }
+
+        this.recentHistoryStart = 0;
+        bool fullChanged = false;
+        bool succeeded = this.history.refresh(firstTime, previousTime, false, changedStart, fullChanged);
+        fromChanged = fromChanged || fullChanged;
+
+        return succeeded;
+    }
+
+    /**
+     * 現在順位が同一M5内で訂正されても、連続する履歴だけで横ばいの方向を復元できるか確認する。
+     */
+    bool hasHistoryChange(const datetime fromPreviousTime, const bool fromLongMedium) const {
+        int lastIndex = ArraySize(this.history.points) - 1;
+        int previousGap = 0;
+        if (lastIndex <= this.history.startIndex || !CurrencyStrengthRankDeltaEvaluator::getGap(
+                this.history.points[lastIndex], fromPreviousTime, fromLongMedium, previousGap)) {
+            return false;
+        }
+
+        datetime expectedTime = fromPreviousTime;
+        for (int i = lastIndex - 1; i >= this.history.startIndex; i--) {
+            expectedTime -= 300;
+            int olderGap = 0;
+            if (!CurrencyStrengthRankDeltaEvaluator::getGap(
+                    this.history.points[i], expectedTime, fromLongMedium, olderGap)) {
+                return false;
+            }
+
+            if (olderGap != previousGap) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * サーバー・口座が変わった場合に古い履歴を捨て、現在環境用に作り直す。
      */
     bool prepareHistory() {
@@ -267,6 +340,7 @@ private:
             this.history = NULL;
         }
 
+        this.recentHistoryStart = 0;
         this.lastQueryTarget = 0;
         this.lastQueryTicks = 0;
         this.querySucceeded = false;

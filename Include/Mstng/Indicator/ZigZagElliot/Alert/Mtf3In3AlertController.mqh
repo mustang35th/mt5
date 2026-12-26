@@ -105,6 +105,13 @@ public:
     void setTesterProgress(ZigZagElliotTesterProgress *fromProgress) { this.testerProgress = fromProgress; }
 
     /**
+     * 通常タイマーから、判定・表示・通知を繰り返さずに保存だけを再試行する。
+     */
+    void retryPendingSnapshotIfDue() {
+        this.databaseSession.retryPendingSnapshotIfDue(this.testerProgress);
+    }
+
+    /**
      * 同じ分析更新で取得した表示用レートを渡す。H1値幅注意OFFでもJPY列を保持する。
      */
     void setPanelJpyConversion(const JpyPipConversion &fromConversion) { this.comparisonState.setConversion(fromConversion); }

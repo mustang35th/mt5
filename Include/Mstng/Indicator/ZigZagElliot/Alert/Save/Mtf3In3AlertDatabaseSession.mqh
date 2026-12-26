@@ -130,6 +130,15 @@ public:
     }
 
     /**
+     * 接続とRunの登録が有効な間に、保存に失敗した通常版アラートを再試行する。
+     */
+    void retryPendingSnapshotIfDue(ZigZagElliotTesterProgress *fromProgress) {
+        if (this.isReady()) {
+            this.snapshotWriter.retryPendingSnapshotIfDue(this.databaseRun, this.databaseContext, fromProgress);
+        }
+    }
+
+    /**
      * 通常チャートのM5・H1で初回の起点・方向だけを照合する。
      * 未接続で照合が必要なときだけRunを開き直し、失敗したら今回の判定を延期する。
      * @return 対象外・照合済み・復元成功で判定を続行できる場合true。

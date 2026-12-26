@@ -746,12 +746,13 @@ public class Fixture : Api {
   if(test==4)Check(capturedOutcome==analysisHistoryWaiting,"history wait");
   if(test==5)Check(capturedOutcome==analysisWaveFailed,"wave failure");
   if(test==6)Check(capturedOutcome==analysisEndBarMissing,"missing end bar");
+  if(test==8)Check(capturedOutcome==analysisBarChanged && !events.Contains("draw"),"changed bar before drawing");
   if(drawn)Check(capturedOutcome==analysisWavesDrawn,"drawn before entry checks");
   Check(timingDiagnostics.calls==(timerMode?1:0) && timingDiagnostics.lastSource==(timerMode?source:-1),"attempt source including early return");
   Check(barDiagnostics.calls==(timerMode && drawn?1:0),"only analyzed live bars have decisions");
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
-  Check(elliotPanel.comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
+  Check(elliotPanel.comparisonInvalidations==((test==5||test==6||test==8)?1:0),"failed analysis or missing bar expires comparison");
   Check(events.FindAll(value=>value.StartsWith("status:")).Count==(test==2?0:1),"one status per attempted analysis");
   if(test==3||test==4||test==14)Check(!events.Contains("endFail") && !events.Contains("endOk")
     && events[events.Count-1]=="status:False:準備中","preparation skips end log");
@@ -759,7 +760,7 @@ public class Fixture : Api {
   int scopes=(test==1||test==2)?0:1;
   Check(chartController.redrawMeasurements==scopes,"exactly one redraw measurement per scope");
   Check(releases==(test==14?0:scopes) && events.FindAll(value=>value=="begin").Count==releases,"balanced strength batch");
-  bool completes=test==0||test==7||test>=8&&test<=13||test>=15;
+  bool completes=test==0||test==7||test>=9&&test<=13||test>=15;
   Check(events.Contains("completeDraw")==completes,"draw completion coverage");
   Check(drawn==completes,"deferred view follows actual drawing, not alert status");
   bool entry=test==0||test==12||test==13||test==16||test==17;
@@ -771,7 +772,7 @@ public class Fixture : Api {
   if(test==5)Check(string.Join(",",events).EndsWith("retryLog,endFail,release,status:False:再試行"),"failure logging before release");
   if(test==6)Check(!events.Contains("retryLog") && !events.Contains("endFail")
     && string.Join(",",events).EndsWith("release,status:False:再試行"),"missing time retries without analysis failure log");
-  if(test==8||test==9)Check(string.Join(",",events).EndsWith("completeDraw,release,status:False:順位更新待ち,endFail"),"deferred log after status");
+  if(test==9)Check(string.Join(",",events).EndsWith("completeDraw,release,status:False:順位更新待ち,endFail"),"deferred log after status");
   if(test==10||test==11)Check(events[events.Count-2]=="status:False:"+(test==10?"順位データ待ち":"順位待機期限終了"),"waiting outcome");
   if(entry||test==7||test==15)Check(string.Join(",",events).EndsWith("completeDraw,release,endOk,status:True:"+(test==7?"通常更新":"新しい足")),"success log before status");
   if(entry)Check(events.IndexOf("prepare")<events.IndexOf("analyze") && events.IndexOf("capture")<events.IndexOf("draw") && events.IndexOf("conversion")>=0 && events.IndexOf("conversion")<events.IndexOf("alert"),"analysis and alert ordering");
@@ -782,6 +783,24 @@ public class Fixture : Api {
  }
  void Attempt(long first,long last,long clock){
   events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(analysisTimer,true);
+ }
+ static void CheckBarSwitch(){
+  foreach(int frame in new[]{5,15,16385}){
+   foreach(bool live in new[]{true,false}){
+    var test=new Fixture();test.marketContext.timeFrame=frame;test.timerMode=live;
+    ready=analysisOk=true;gap=waiting=expired=false;
+    test.Attempt(3600,7200,7200);
+    Check(!events.Contains("draw") && !events.Contains("alert") && !events.Contains("csv")
+      && test.capturedOutcome==analysisBarChanged && test.barProcessingState.getLastProcessedTime()==0,
+      "bar switch without rank gap must not consume new bar");
+    Check(test.analysisSchedule.retries==0,"no M1 retry on higher timeframe");
+    test.Attempt(7200,7200,7201);
+    Check(test.barProcessingState.isProcessed(7200) && events.Contains("alert") && events.Contains("csv")!=live,
+      "analyze new bar on next attempt");
+    test.Attempt(7200,7200,7202);
+    Check(!events.Contains("alert") && !events.Contains("csv"),"new bar fires once");
+   }
+  }
  }
  static void CheckM1Retry(){
   foreach(ElliotUpdateResult result in Enum.GetValues(typeof(ElliotUpdateResult))){
@@ -856,6 +875,7 @@ public class Fixture : Api {
   Check(!events.Contains("alert") && test.analysisSchedule.retries==retries,"no repeat M5 alert");
  }
  public static string Run(){
+  CheckBarSwitch();
   CheckM1Retry();
   for(int i=0;i<=17;i++)new Fixture().RunCase(i);
   Check(tickReads==0,"disabled debug skips clock reads");

@@ -36,6 +36,20 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual((counts["work_markerDrawPass"], counts["work_markerDrawRepeat"], counts["work_markerViewFailMax"]),
                          (5, 2, 7))
 
+    def test_resume_and_final_marker_application_are_separate_from_regular_timer_samples(self):
+        prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\tTIMING timerMs=1 timerBuckets=5,0,0,0,0 Work("
+        counts = summarize([
+            prefix + "markerResumeCalls=2 markerResumeUs=130000 markerResumeMaxUs=110000 markerResumeAtLeast100=1 "
+                     "markerApplyCalls=1 markerApplyUs=1100 markerApplyMaxUs=1100)",
+            prefix + "markerResumeCalls=1 markerResumeUs=21000 markerResumeMaxUs=21000 "
+                     "markerApplyCalls=2 markerApplyUs=3100 markerApplyMaxUs=1800)",
+        ])
+        self.assertEqual((counts["timerSamples"], counts["timerAtLeast100"]), (10, 0))
+        self.assertEqual((counts["work_markerResumeCalls"], counts["work_markerResumeUs"],
+                          counts["work_markerResumeMaxUs"], counts["work_markerResumeAtLeast100"]), (3, 151000, 110000, 1))
+        self.assertEqual((counts["work_markerApplyCalls"], counts["work_markerApplyUs"],
+                          counts["work_markerApplyMaxUs"]), (3, 4200, 1800))
+
     def test_chart_change_and_marker_peaks_stay_separate_from_timer_totals(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H4)\t"
         counts = summarize([

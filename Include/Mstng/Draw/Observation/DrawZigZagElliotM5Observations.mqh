@@ -250,6 +250,7 @@ public:
         this.markers.drawStatus(fromStatus, this.chartWidth, this.chartHeight);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         this.drawingSucceeded = this.markers.finish();
+        DrawWorkload::finishMarkerApply(this.drawingSucceeded);
         if (this.drawingSucceeded) {
             this.drawnSelection = this.selectedTime;
             this.drawnStatus = fromStatus;
