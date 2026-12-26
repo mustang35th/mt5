@@ -136,6 +136,21 @@ struct DrawWorkloadCounters {
     /** 定期確認・復旧・描画の件数と処理時間。時間の単位は項目名の末尾で示す。 */
     ulong checkDetails[drawCheckDetailCount];
 
+    /** 分析再利用の照合に必要な全時間足の合計本数の区間最大値。 */
+    long idleMaxBars;
+
+    /** 合計本数が最大の試行の時間足数。 */
+    int idleFrameCount;
+
+    /** 合計本数が最大の試行の時間足。 */
+    ENUM_TIMEFRAMES idleFrames[8];
+
+    /** 合計本数が最大の試行の時間足別の照合本数。 */
+    int idleLengths[8];
+
+    /** 価格照合に使用した保存・作業配列の論理サイズの区間最大値。 */
+    long idleMaxBytes;
+
     /** 直近の表示条件取得エラーの対象。未発生時は参照しない。 */
     ENUM_DRAW_CHECK_DETAIL viewErrorDetail;
 

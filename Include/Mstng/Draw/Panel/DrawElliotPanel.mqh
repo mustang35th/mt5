@@ -14,6 +14,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDataState.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelDeletions.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDrawState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelGeneration.mqh>
@@ -246,7 +247,7 @@ public:
     }
 
     /**
-     * 現行世代の背景は表示順を含めて再確認し、文字とボタンは削除された名前だけを復旧する。
+     * 通常版は次の描画またはタイマーで現行世代の削除通知をまとめて照合する。
      */
     void noticePanelDeletion(const string fromName) {
         if (this.elements.objectPrefix == "" || StringFind(fromName, this.elements.objectPrefix) != 0
@@ -255,6 +256,10 @@ public:
         }
 
         DrawWorkload::recordPanelDeleted();
+        if (this.distributedChecks && this.deletions.add(fromName)) {
+            return;
+        }
+
         if (StringFind(fromName, "Background") >= 0) {
             this.drawState.invalidateLayout();
         } else {
@@ -331,16 +336,20 @@ public:
     }
 
     /**
-     * 保留中の描画要求または前回失敗した描画の再試行がある場合true。
+     * 保留中の描画要求、再試行または削除通知の照合がある場合true。
      */
-    bool isDrawPending() const { return this.drawState.isPending(); }
+    bool isDrawPending() const { return this.drawState.isPending() || this.deletions.isPending(); }
 
     /**
-     * 最外の更新区間を抜けた時だけ保留した描画を反映する。
+     * 最外の更新区間で描画を反映する。削除通知だけならタイマーまで待つ。
      */
-    bool endDrawBatch() {
+    bool endDrawBatch(const bool fromTimer = false) {
         if (this.drawState.endBatch()) {
             return this.draw();
+        }
+
+        if (fromTimer && this.deletions.isPending()) {
+            return this.draw(true);
         }
 
         return true;
@@ -386,6 +395,7 @@ public:
      * 描画オブジェクトだけを消す。キャッシュと操作状態は維持する。
      */
     void clear() {
+        this.deletions.clear();
         this.drawState.invalidateLayout();
         bool cleared = this.generation.clear(this.elements, this.chartId, this.prefix);
         this.hiddenCleanupComplete = !this.controls.visible && cleared;
@@ -396,8 +406,9 @@ public:
 
     /**
      * 枠・操作・一覧・項目別詳細・通貨強弱を同じレイアウトで描画する。
+     * @param fromDeletionOnly 削除通知の照合だけで呼ばれ、欠落がなければ描画しない場合true。
      */
-    bool draw() {
+    bool draw(const bool fromDeletionOnly = false) {
         if (!this.controls.visible && this.hiddenCleanupComplete) {
             return true;
         }
@@ -414,6 +425,12 @@ public:
         }
 
         DrawSyncScope syncScope(syncPanel);
+        if (this.deletions.isPending() && this.deletions.checkMissing(this.chartId, this.elements.objects, this.generation)) {
+            this.drawState.invalidateDraw(true);
+        } else if (fromDeletionOnly) {
+            return true;
+        }
+
         ulong buildStart = GetMicrosecondCount();
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
@@ -535,6 +552,9 @@ private:
 
     /** 旧表示を維持した描画世代の切替。 */
     ElliotPanelGeneration generation;
+
+    /** 通常版で次の描画またはタイマーまで保留する削除通知。 */
+    ElliotPanelDeletions deletions;
 
     /** 現在と保存の表示データおよび各補正情報。 */
     ElliotPanelDataState dataState;
@@ -718,6 +738,7 @@ private:
         }
 
         if (replacing) {
+            this.deletions.clear();
             DrawWorkload::recordPanelReplace();
         }
 

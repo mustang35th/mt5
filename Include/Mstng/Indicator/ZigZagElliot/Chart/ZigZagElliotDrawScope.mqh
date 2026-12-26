@@ -44,7 +44,7 @@ public:
      * @param fromTiming タイマーの明示終了時のみ区間を記録する。
      */
     void finish(ZigZagElliotEventTiming *fromTiming = NULL) {
-        this.finishPanel();
+        this.finishPanel(fromTiming != NULL);
         if (fromTiming != NULL) {
             fromTiming.markTimer(timerPanel);
         }
@@ -61,11 +61,11 @@ public:
     }
 
     /**
-     * 表示情報の共有を解除する前にパネルを反映する。
+     * 表示情報の共有を解除する前にパネルを反映する。タイマーでは保留中の削除通知も照合する。
      */
-    void finishPanel() {
+    void finishPanel(const bool fromTimer = false) {
         if (this.panel != NULL) {
-            this.panel.endDrawBatch();
+            this.panel.endDrawBatch(fromTimer);
             this.panel = NULL;
         }
     }

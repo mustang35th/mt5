@@ -25,6 +25,7 @@ public:
         this.snapshotHash = "";
         this.runUid = "";
         this.correctionState = "";
+        this.correctionTimeFrame = PERIOD_CURRENT;
         this.loadedTick = 0;
         this.symbolName = "";
         this.barTime = 0;
@@ -37,7 +38,7 @@ public:
         return M5ObservationIdentity::matches(fromRecord, this.runId, this.runUid,
                 this.observationId, this.snapshotHash)
             && this.barTime == fromRecord.barTime && this.correctionState == fromRecord.correctionState
-            && this.symbolName == fromSymbol;
+            && this.correctionTimeFrame == fromRecord.correctionTimeFrame && this.symbolName == fromSymbol;
     }
 
     /**
@@ -56,6 +57,7 @@ public:
         this.snapshotHash = fromRecord.snapshotHash;
         this.runUid = fromRecord.runUid;
         this.correctionState = fromRecord.correctionState;
+        this.correctionTimeFrame = fromRecord.correctionTimeFrame;
         this.loadedTick = fromNowTick;
         this.symbolName = fromSymbol;
         this.barTime = fromRecord.barTime;
@@ -82,6 +84,9 @@ private:
 
     /** 遅れて補正が保存された時に選択中の比較も更新する。 */
     string correctionState;
+
+    /** 補正状態が同じでも対象時間足が変われば再取得する。 */
+    int correctionTimeFrame;
 
     /** 同じ選択を確認した端末稼働時間。 */
     ulong loadedTick;

@@ -52,6 +52,14 @@ public:
             }
         }
 
+        if (fromTotals.idleMaxBars > 0) {
+            result += StringFormat(" idleMaxBars=%I64d idleMaxBytes=%I64d", fromTotals.idleMaxBars, fromTotals.idleMaxBytes);
+            for (int i = fromTotals.idleFrameCount - 1; i >= 0; i--) {
+                string frame = StringSubstr(EnumToString(fromTotals.idleFrames[i]), 7);
+                result += StringFormat(" idle%sBars=%d", frame, fromTotals.idleLengths[i]);
+            }
+        }
+
         result += formatFrontRequests(fromTotals) + ")";
         if (fromTotals.viewErrorDetail >= viewApiFirstBar && fromTotals.viewErrorDetail <= viewApiPriceMax) {
             result += StringFormat(" ViewError(field=%s code=%d)", EnumToString(fromTotals.viewErrorDetail), fromTotals.viewError);

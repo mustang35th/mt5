@@ -36,6 +36,13 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual((counts["work_markerDrawPass"], counts["work_markerDrawRepeat"], counts["work_markerViewFailMax"]),
                          (5, 2, 7))
 
+    def test_idle_peaks_are_not_summed_across_windows(self):
+        prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M1)\tTIMING timerMs=1 Work("
+        counts = summarize([prefix + "idleMaxBars=57245 idleH4Bars=25830 idleMaxBytes=3900000 idleMissCapture=1)",
+                            prefix + "idleMaxBars=70000 idleH4Bars=20300 idleMaxBytes=0 idleMissCapture=2)"])
+        self.assertEqual([counts["work_" + name] for name in
+                          ("idleMaxBars", "idleH4Bars", "idleMaxBytes", "idleMissCapture")], [70000, 25830, 3900000, 3])
+
     def test_find_retry_peaks_and_copy_totals(self):
         prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\tTIMING timerMs=1 Work("
         counts = summarize([prefix + "findMaxUs=300 auditFindMaxUs=100 alertRetryMaxUs=70 pointCopyCount=200 infoMaxUs=123 nameIndexMoves=5)",

@@ -327,6 +327,9 @@ public class MqlApi {
     public static int ArraySize<T>(T[] values) { return values.Length; }
     public static int ArrayResize<T>(ref T[] values,int length,int reserve=0) { Array.Resize(ref values,length);return length; }
     public static void ArrayFree<T>(ref T[] values) { values=new T[0]; }
+    public static void ArrayRemove<T>(ref T[] values,int start,int count) {
+        values=values.Take(start).Concat(values.Skip(start+count)).ToArray();
+    }
     public static int StringLen(string value) { return value==null ? 0 : value.Length; }
     public static int StringFind(string value,string needle) { return value.IndexOf(needle,StringComparison.Ordinal); }
     public static string StringSubstr(string value,int start,int count) { return value.Substring(start,count); }
@@ -466,11 +469,15 @@ def drawing_fixture(name):
     body = body.replace("public:", "").replace("private:", "")
     body = re.sub(r"^    (?=(?:bool|void|string|DrawChartObjectRegistry)\b)", "    public ", body, flags=re.M)
     body = re.sub(r"^    (?=(?:static (?:void|int)|int) \w+\()", "    public ", body, flags=re.M)
-    if name in ("ElliotPanelBackgroundCheck", "ElliotStatisticsBackgroundCheck"):
+    if name in ("ElliotPanelBackgroundCheck", "ElliotStatisticsBackgroundCheck", "ElliotPanelDeletions"):
         body = body.replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick")
         body = re.sub(r"DrawAuditBudget (\w+);", r"DrawAuditBudget \1=new DrawAuditBudget();", body)
         body = body.replace("DrawAuditBudget", "DrawChartObjectRegistry.DrawAuditBudget")
         body = body.replace("DrawObjectAuditSchedule.", "DrawChartObjectRegistry.DrawObjectAuditSchedule.")
+    if name == "ElliotPanelDeletions":
+        body = resolve_audit_settings(body).replace("GetMicrosecondCount()", "DrawChartObjectRegistry.registryMicros")
+        body = body.replace("string[] names;", "string[] names=new string[0];")
+        body = re.sub(r"Array(Resize|Free|Remove)\(this.names", r"Array\1(ref this.names", body)
     body = body.replace("string[] labels;", "string[] labels=null;")
     body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
     body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
@@ -517,6 +524,7 @@ def panel_fixture():
     body = body.replace("this.prepareDisplayData(data);", "this.prepareDisplayData(out data);")
     body = body.replace("this.dataState.getDisplayData(this.controls);", "Clone(this.dataState.getDisplayData(this.controls));")
     body += drawing_fixture("ElliotPanelRowSelection")
+    body += drawing_fixture("ElliotPanelDeletions")
     body += drawing_fixture("ElliotPanelDrawState").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick").replace("restoreSize(int fromWidth, int fromHeight)",
                                                             "restoreSize(ref int fromWidth, ref int fromHeight)")
     body = body.replace("updateOffset(int fromOffset,", "updateOffset(ref int fromOffset,")
@@ -1298,6 +1306,95 @@ public class LayoutFixture : MqlApi {
 }
 '''
         self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ tiny-chart selection assertions")
+
+    def test_delayed_deletions_from_reused_generation_and_actual_panel_damage(self):
+        source = self.panel_source().replace(
+            "return Objects.ContainsKey(name) ? 0 : -1;",
+            'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
+        source += (redraw_batch_fixture() + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch")
+                   + PANEL_SETUP + r'''
+    static void Notice(DrawElliotPanel panel,string name) {
+        using(var batch=new ZigZagElliotDrawBatch(panel)){panel.noticePanelDeletion(name);}
+    }
+    static void Timer(DrawElliotPanel panel) {
+        using(var batch=new ZigZagElliotDrawBatch(panel)){batch.finish(new ZigZagElliotDrawBatch.TimerTrace());}
+    }
+    public static string Run() {
+        Width=1400;Height=1100;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        var live=Data("GBPUSD");
+        panel.setDistributedChecks(true);panel.updateLive(live);panel.requestBringToFront();
+        string prefix=panel.getObjectPrefix();
+        string[] retired=Objects.Keys.ToArray();
+        panel.requestBringToFront();string previous=panel.getObjectPrefix();panel.requestBringToFront();
+        Check(panel.getObjectPrefix()==prefix && previous!=prefix,"reproduce generation name reuse");
+        ResetCounts();
+        Notice(panel,previous+"Close");Notice(panel,prefix+"NotOwned");Notice(panel,"Other-Title");
+        Check(!panel.isDrawPending(),"ignore retired and unowned names");
+        for(int i=0;i<572;i++){Notice(panel,retired[i%retired.Length]);}
+        Check(panel.isDrawPending() && DrawPasses==0 && Events.Count==0,"no synchronous work per delete event");
+        DrawChartObjectRegistry.registryTick+=2000;Timer(panel);
+        Check(!panel.isDrawPending() && DrawPasses==0 && SetIntegerCalls==0 && SetStringCalls==0,
+              "existing objects never trigger a repair even when the reuse interval has expired");
+        Check(Events.Count==Math.Min(572,retired.Length) && Events.Distinct().Count()==Events.Count,
+              "only one probe per notified name");
+        foreach(string key in new[]{"Close","Title","StatisticsMainHeader0"}){
+            ObjectDelete(0,prefix+key);Notice(panel,prefix+key);Notice(panel,prefix+key);
+        }
+        Notice(panel,prefix+"Background");ResetCounts();Timer(panel);Timer(panel);
+        Check(!panel.isDrawPending() && CreatedCount==3 && DrawPasses==1 && Objects.Count==retired.Length
+              && panel.getObjectPrefix()==prefix,"one differential repair for buttons and text");
+        ObjectDelete(0,prefix+"Close");Notice(panel,prefix+"Close");ResetCounts();
+        using(var batch=new ZigZagElliotDrawBatch(panel)){live.headerTime="updated";panel.updateLive(live);}
+        Timer(panel);
+        Check(DrawPasses==1 && CreatedCount==1 && Text("Panel-Time")=="updated","merge with already scheduled draw");
+        foreach(string key in new[]{"StatisticsMainHeader0","StatisticsMainRow0Cell0Background","HeaderBackground"}){
+            ObjectDelete(0,prefix+key);Notice(panel,prefix+key);
+        }
+        ResetCounts();Timer(panel);Timer(panel);
+        Check(panel.getObjectPrefix()!=prefix && Objects.Count==retired.Length && DrawPasses==1
+              && CoveredTextNames(panel.getObjectPrefix()).Length==0,"rebuild missing backgrounds in paint order");
+        return "PASS";
+    }
+}
+''')
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_panel_deletion_budget_failure_cleanup_and_legacy_batches(self):
+        source = self.panel_source().replace(
+            "return Objects.ContainsKey(name) ? 0 : -1;",
+            'Events.Add("find:"+name);DrawChartObjectRegistry.registryMicros+=5000;return Objects.ContainsKey(name) ? 0 : -1;')
+        source += PANEL_SETUP + r'''
+    static bool Timer(DrawElliotPanel panel) {
+        DrawChartObjectRegistry.DrawAuditBudget.setActive(true);panel.beginDrawBatch();
+        bool success=panel.endDrawBatch(true);DrawChartObjectRegistry.DrawAuditBudget.setActive(false);
+        return success;
+    }
+    public static string Run() {
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.setDistributedChecks(true);panel.updateLive(Data("USDJPY"));panel.draw();
+        ObjectDelete(0,"Panel-Close");ResetCounts();
+        foreach(string key in new[]{"Background","Title","Close"}){
+            panel.beginDrawBatch();panel.noticePanelDeletion(PanelName(key));panel.endDrawBatch();
+        }
+        for(int i=1;i<=2;i++){
+            Check(Timer(panel) && panel.isDrawPending() && DrawPasses==0 && Events.Count==i,"resume one slow probe per timer");
+        }
+        FailName="Panel-Close";
+        Check(!Timer(panel) && panel.isDrawPending(),"failed repair remains pending");
+        FailName="";
+        Check(Timer(panel) && !panel.isDrawPending() && Objects.ContainsKey("Panel-Close"),"retry restores button");
+        panel.noticePanelDeletion("Panel-Title");panel.setVisible(false);ResetCounts();
+        Check(Timer(panel) && !panel.isDrawPending() && Events.Count==0 && Objects.Count==0,"hide cancels queued work");
+        panel.setDistributedChecks(false);panel.setVisible(true);
+        ObjectDelete(0,"Panel-Close");ResetCounts();
+        panel.beginDrawBatch();panel.noticePanelDeletion("Panel-Close");
+        Check(panel.endDrawBatch() && CreatedCount==1 && !panel.isDrawPending(),"non-timer path repairs at batch end");
+        return "PASS";
+    }
+}
+'''
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def test_nested_batches_flush_latest_panel_once_before_one_chart_redraw(self):
         source = (self.panel_source() + redraw_batch_fixture()

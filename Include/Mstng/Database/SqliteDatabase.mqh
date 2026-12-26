@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -182,6 +183,25 @@ public:
      */
     int getHandle() const {
         return this.databaseHandle;
+    }
+
+    /**
+     * 他接続のコミットで変わる更新番号を同一接続内で比較する。取得失敗時は0を返す。
+     */
+    static long readDataVersion(const int fromHandle) {
+        int request = DatabasePrepare(fromHandle, "PRAGMA data_version");
+        if (request == INVALID_HANDLE) {
+            return 0;
+        }
+
+        long version = 0;
+        if (!DatabaseRead(request) || !DatabaseColumnLong(request, 0, version)) {
+            version = 0;
+        }
+
+        DatabaseFinalize(request);
+
+        return version;
     }
 
     /**

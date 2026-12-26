@@ -22,7 +22,7 @@
 class ElliotIdleAnalysis {
 public:
     /**
-     * 配列の確保領域だけを残し、以前の分析を再利用できない状態に戻す。
+     * 以前の分析を失効させ、使用していない大きな履歴配列を解放する。
      */
     void reset() {
         this.priceCache.reset();

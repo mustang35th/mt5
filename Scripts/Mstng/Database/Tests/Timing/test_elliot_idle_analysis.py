@@ -24,8 +24,9 @@ def idle_fixture():
     body = body.replace("const ", "").replace("&from", "from").replace(" *from", " from")
     body = body.replace("ElliotUpdateResult ", "int ").replace("ENUM_DRAW_CHECK_DETAIL ", "int ")
     body = body.replace("Elliot *", "Elliot ").replace("NULL", "null").replace("ENUM_TIMEFRAMES", "int")
-    body = re.sub(r'    (\w+) (\w+)\[(\d*)\];', lambda m: f'    {m[1]}[] {m[2]}=new {m[1]}[{m[3] or "16384"}];', body)
-    body = body.replace("saved=new MqlRates[16384]", "saved=new MqlRates[0]").replace("ArrayResize(this.saved,", "ArrayResize(ref this.saved,")
+    body = re.sub(r'    (\w+) (\w+)\[(\d*)\];', lambda m: f'    {m[1]}[] {m[2]}=new {m[1]}[{m[3] or "4096"}];', body)
+    body = body.replace("saved=new MqlRates[4096]", "saved=new MqlRates[0]").replace("ArrayResize(this.saved,", "ArrayResize(ref this.saved,")
+    body = body.replace("ArrayFree(this.saved);", "ArrayFree(ref this.saved);")
     body = body.replace("TodayRate today(", "var today=new TodayRate(").replace("LossCut loss(", "var loss=new LossCut(")
     body += "static class ElliotIdleStrengthMatcher {" + extracted_methods(matcher, ("matches", "sameGap")) + "}"
     body += "static class GmmaUtil {" + extracted_methods(gmma, ("getRequiredBars",)) + "}"
@@ -73,32 +74,47 @@ class IdleAnalysisTests(unittest.TestCase):
  public struct MqlTick {public long time_msc;public double bid,ask,last,volume_real;public int flags,volume;}
  public struct MqlRates {public int time,tick_volume,real_volume,spread;public double open,close,high,low;}
  static int quotes,losses;
- static int reason,misses,hits;
+ static int reason,misses,hits,bufferBars;
+ static long requestedBars;
+ static int[] measuredLengths,measuredFrames;
  static class DrawWorkload {
   public static void recordOperation(int kind,ulong elapsed){if(kind==workloadIdleReuse)hits++;}
   public static void recordCheck(int kind){reason=kind;misses++;}
+  public static void recordIdleHistory(int[] frames,int[] lengths,int count,long total){
+   requestedBars=total;measuredFrames=new int[count];measuredLengths=new int[count];
+   Array.Copy(frames,measuredFrames,count);Array.Copy(lengths,measuredLengths,count);
+  }
+  public static void recordIdleBuffers(int saved,int working){bufferBars=Math.Max(bufferBars,saved+working);}
  }
  static class ZigZagElliotAnalysisProfile {
   public static int getGmmaTrendLookback(){return 1000;}public static int getGmmaCrossLookback(){return 700;}
   public static int getGmmaShift(){return 0;}public static int getZigZagHighestMaxBars(){return 300;}
  }
  static int required=1100;
- static class ElliotWithHigherUtil {public static int getBars(Logger log,Elliot higher,MarketContext market){return required;}}
+ static int[] requested,available;
+ static int blockMax,failCall,correctionFrame=60,lostSyncCall;
+ static bool failedResize;
+ static class ElliotWithHigherUtil {public static int getBars(Logger log,Elliot higher,MarketContext market){return requested==null?required:requested[market.timeFrame-1];}}
  static int MathMax(int a,int b){return Math.Max(a,b);}static int MathMin(int a,int b){return Math.Min(a,b);}
- static int resizeCalls,copyCalls,missingFrame;
+ static int resizeCalls,copyCalls,missingFrame,freeCalls;
+ static void ArrayFree(ref MqlRates[] array){freeCalls++;array=new MqlRates[0];}
  static int ArraySize(Array array){return array.Length;}
- static int ArrayResize(ref MqlRates[] array,int count,int reserve){resizeCalls++;Array.Resize(ref array,count);return count;}
+ static int ArrayResize(ref MqlRates[] array,int count,int reserve){resizeCalls++;if(failedResize)return -1;Array.Resize(ref array,count);return count;}
  static int ArrayCopy(Array to,Array src,int offset,int start,int count){Array.Copy(src,start,to,offset,count);return count;}
  static ulong now=100;static long clock=1210;static int barCount=1250,changed=-1;static bool sync=true,missing,midChange;
  static ulong GetTickCount64(){return now;}static ulong GetMicrosecondCount(){return now*1000;}
- static long TimeCurrent(){return clock;}static int Bars(string symbol,int tf){return barCount;}
+ static long TimeCurrent(){return clock;}static int Bars(string symbol,int tf){return available==null?barCount:available[tf-1];}
  static bool SeriesInfoInteger(string symbol,int tf,int what){return sync;}
  static MqlTick quote=new MqlTick{time_msc=1210000,bid=100,ask=101};
  static bool SymbolInfoTick(string symbol,out MqlTick result){result=quote;return true;}
  static int CopyRates(string symbol,int frame,int start,int length,MqlRates[] output){
   copyCalls++;
-  for(int i=0;i<length;i++)output[i]=new MqlRates{time=i+10,high=frame+1};
-  if(frame==60 && changed>=0 && changed<length)output[length-1-changed].high++;
+  blockMax=Math.Max(blockMax,length);
+  check(length>0 && length<=4096 && start>=0 && start+length<=Bars(symbol,frame),"copy range");
+  if(copyCalls==lostSyncCall)sync=false;
+  if(copyCalls==failCall)return length-1;
+  for(int i=0;i<length;i++)output[i]=new MqlRates{time=Bars(symbol,frame)-start-length+i+10,high=frame+1};
+  if(frame==correctionFrame && changed>=start && changed<start+length)output[length-1-(changed-start)].high++;
   if(midChange)quote.time_msc++;
   if(missing || frame==missingFrame){return length-1;}return length;
  }
@@ -158,10 +174,39 @@ class IdleAnalysisTests(unittest.TestCase):
   for(int i=0;i<frames.Length;i++){frames[i]=new Elliot();frames[i].marketContext.timeFrame=i+1;}
   item.previous.elliotList.data=frames;
   required=2200;barCount=2500;resizeCalls=0;copyCalls=0;
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==16402,"reuse beyond old cap");
+  check(measuredFrames[7]==8 && measuredLengths[7]==1002 && measuredLengths[0]==2200,"frame diagnostics");
+  // USDJPY, 2026-12-04. Probe lengths in M1, M5, M15, H1, H4, D1, W1, MN1 order.
+  requested=new int[]{2186,4958,7157,11130,25830,4310,871,300};
+  available=new int[]{200000,100366,100122,100030,50642,14420,2915,672};
+  item.reset();copyCalls=0;blockMax=0;bufferBars=0;correctionFrame=5;
+  check(!item.test(idleMissCapture) && item.test() && copyCalls==38 && requestedBars==57245,
+      "oldest to newest, eight frames");
+  check(blockMax==4096 && bufferBars==57245+4096,"working buffer bound");
+  check(measuredLengths[7]==672 && measuredLengths[6]==1002 && measuredLengths[4]==25830,"history clamps");
+  foreach(int index in new int[]{25829,21734,21733,4096,4095,0}){
+   changed=index;check(!item.test(idleMissChanged) && item.test(),"corrected bar "+index);
+  }
+  copyCalls=0;failCall=7;check(!item.test(idleMissHistory),"short read inside H4");
+  failCall=0;check(!item.test(idleMissCapture) && item.test(),"discard partial snapshot");
+  copyCalls=0;lostSyncCall=6;check(!item.test(idleMissHistory),"lost sync during H4");
+  lostSyncCall=0;sync=true;check(!item.test(idleMissCapture) && item.test(),"sync restored");
+  int[] savedRequested=requested,savedAvailable=available;
+  requested=new int[]{11130,25830,4310,871,300};available=new int[]{100030,50642,14420,2915,672};
+  item.previous.elliotList.data=new Elliot[5];Array.Copy(frames,item.previous.elliotList.data,5);item.reset();
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==42944,"H1 workload");
+  requested=savedRequested;available=savedAvailable;item.previous.elliotList.data=frames;item.reset();
+  requested[0]+=65537-57245;resizeCalls=0;copyCalls=0;
   for(int i=0;i<4;i++){now+=15000;check(!item.test(idleMissLimit),"history limit");item.finishUpdate(updateNormal);}
-  check(resizeCalls==0 && copyCalls==0,"over-limit input avoids all allocation and rate copies");
-  required=2197;
-  check(!item.test(idleMissCapture) && item.test() && copyCalls==16 && resizeCalls==1,"resume within limit");
+  check(requestedBars==65537 && resizeCalls==0 && copyCalls==0,"over-limit avoids allocation and rate copies");
+  requested[0]--;failedResize=true;
+  check(!item.test(idleMissHistory) && copyCalls==0,"allocation failure");
+  failedResize=false;
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==65536,"resume at exact limit");
+  freeCalls=0;resizeCalls=0;clock++;now+=59999;
+  check(!item.test(idleMissServer) && freeCalls==0,"temporary interruption retains allocation");
+  now++;check(!item.test(idleMissServer) && freeCalls==1,"release inactive large cache");
+  clock--;check(!item.test(idleMissCapture) && item.test() && resizeCalls==1,"rebuild after inactivity");
   return "OK";
  }
 }"""

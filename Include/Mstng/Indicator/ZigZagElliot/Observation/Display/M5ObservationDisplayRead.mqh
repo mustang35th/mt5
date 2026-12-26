@@ -71,7 +71,7 @@ protected:
     /** 読取対象のLIVEまたはTESTER。 */
     string sourceMode;
 
-    /** 選択中の保存観測だけの補正読込状態。 */
+    /** 保存観測の補正詳細の読取接続と直近の比較結果。 */
     M5ObservationSavedCorrection savedCorrection;
 
     /** 表示範囲だけの通貨強弱履歴を読む専用キャッシュ。 */
@@ -205,8 +205,14 @@ protected:
      */
     bool readObservations(const M5ObservationReadSource &fromSource, M5ObservationRefresh &fromRefresh,
             M5ObservationHistoryRecord &fromSaved[], string &fromError) {
-        return M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
-            this.updateTiming, fromRefresh, fromSaved, fromError);
+        if (!M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
+                this.updateTiming, fromRefresh, fromSaved, fromError)) {
+            this.savedCorrection.close();
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -223,7 +229,7 @@ protected:
      * 終了時と参照元の切替時に、接続と参照元に依存するキャッシュを解放する。
      */
     void releaseSource() {
-        this.savedCorrection.invalidate();
+        this.savedCorrection.close();
         M5ObservationDataLoader::closeConnections(this.reader, this.correctionMarkers, this.readState);
         this.strengthLoader.reset();
     }

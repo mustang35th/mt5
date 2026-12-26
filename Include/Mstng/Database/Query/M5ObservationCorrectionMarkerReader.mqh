@@ -13,6 +13,7 @@
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Database\SqliteDatabase.mqh>
 
 /**
  * 保存観測の補正照合結果。読込失敗時は消去した補正表示を反映する。
@@ -113,7 +114,7 @@ public:
         }
 
         // 照合中に別接続がコミットした変更は次の定期確認で検出する。
-        long version = this.readDataVersion();
+        long version = SqliteDatabase::readDataVersion(this.handle);
         if (sameTarget && version > 0 && version == this.dataVersion) {
             return M5_MARKER_READ_UNCHANGED;
         }
@@ -241,25 +242,6 @@ private:
         this.common = fromCommon;
 
         return this.handle != INVALID_HANDLE;
-    }
-
-    /**
-     * 更新番号を取得できない場合は、今回も次回もSQLで照合する。
-     */
-    long readDataVersion() {
-        int request = DatabasePrepare(this.handle, "PRAGMA data_version");
-        if (request == INVALID_HANDLE) {
-            return 0;
-        }
-
-        long version = 0;
-        if (!DatabaseRead(request) || !DatabaseColumnLong(request, 0, version)) {
-            version = 0;
-        }
-
-        DatabaseFinalize(request);
-
-        return version;
     }
 
     /**

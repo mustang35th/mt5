@@ -446,7 +446,7 @@ public class Context {public string symbolName="CHFJPY";public int timeFrame=1,d
 public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionMarkerReader {
  public static int checks;
- public int rowCount,closes,invalidations;public long appliedStart,appliedEnd;public bool kept,hourlyRead;
+ public int rowCount,closes;public long appliedStart,appliedEnd;public bool kept,hourlyRead;
  public void close(){closes++;}
  public int result=1;
  public int apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
@@ -456,7 +456,6 @@ public class M5ObservationCorrectionMarkerReader {
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
   return result;
  }
- public void invalidate(){invalidations++;}
 }
 public struct M5ObservationHistoryRecord {
  public static int clears,idReads;long storedId;
@@ -1105,13 +1104,13 @@ public class Fixture {
   reader.version=10;Poll();Check(reader.reads==8,"version recovery");
   reader.version++;reader.fail=true;Poll();Check(updateTiming.path==M5_OBSERVATION_PATH_READ_FAILED && !connected && observationDataVersion==0,"failed read invalidates cache");
   Check(readState.getLoadedStart()==rangeStart && readState.getLoadedEnd()==rangeEnd,"read failure retains range");
-  Check(reader.closes==1 && correctionMarkers.closes==1 && strengthLoader.resets==0 && savedCorrection.invalidations==0,
-   "failed read closes both connections without resetting source caches");
+  Check(reader.closes==1 && correctionMarkers.closes==1 && strengthLoader.resets==0 && savedCorrection.closes==1,
+   "failed read closes observation and both correction readers without resetting strength");
   reader.fail=false;reader.version=1;Poll();Check(reader.reads==10 && connected,"reconnect with reused version still reads");
   reader.version++;reader.duringRead=()=>reader.version++;Poll();int reads=reader.reads;
   Poll();Check(reader.reads==reads+1,"commit during load must be seen next poll");
   login++;Poll();Check(reader.reads==reads+2,"source login change invalidates");Check(strengthLoader.resets==1,"login resets strength cache");
-  Check(reader.closes==2 && correctionMarkers.closes==2 && savedCorrection.invalidations==1,"login releases previous source");
+  Check(reader.closes==2 && correctionMarkers.closes==2 && savedCorrection.closes==2,"login releases previous source");
   known-=300;Poll();Check(reader.reads==reads+3,"clock rewind invalidates");Check(strengthLoader.resets==2,"rewind resets strength cache");
   Util.tester=true;Poll();Poll();Check(reader.reads==reads+5,"tester always reloads known-time snapshot");
   Util.tester=false;config.m5ObservationDisplayRunId=7;reader.version++;Poll();

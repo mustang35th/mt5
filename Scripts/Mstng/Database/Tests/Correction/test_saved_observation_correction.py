@@ -157,6 +157,7 @@ public class HourSql {
         builder = observation.READER.with_name('M5ObservationCorrectionSqlBuilder.mqh').read_text(encoding='utf-8-sig')
         methods = methods.replace('M5ObservationCorrectionSqlBuilder.build(', 'buildSql(')
         methods = methods.replace('M5ObservationCorrectionSqlBuilder.bind(', 'bind(')
+        methods = methods.replace('SqliteDatabase.readDataVersion(this.handle)', 'readDataVersion()')
         methods += marker_sql_fixture(builder)
         methods += observation.extracted_methods(builder, ('bind',))
         methods = methods.replace('(int)fromCommon', 'Convert.ToInt32(fromCommon)')
@@ -540,19 +541,32 @@ public class Lookup {
     def test_comparison_reader_caches_selection_and_retries_without_reanalysis(self):
         path = ROOT/'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationSavedCorrection.mqh'
         source = path.read_text(encoding='utf-8-sig')
-        update = panel.syntax(method(source, 'update'))
+        reads = observation.extracted_methods(source, ('update', 'invalidate', 'close', 'disconnect', 'clearRecent',
+                                                       'reloadComparison', 'load', 'restoreRecent'))
+        reads = reads.replace('DrawElliotPanel *', 'DrawElliotPanel ')
+        reads = reads.replace('ZigZagElliotCorrectionRecord record;', 'var record = new ZigZagElliotCorrectionRecord();')
+        reads = reads.replace('fromSource.symbol, verifiedUid,', 'fromSource.symbol, ref verifiedUid,')
+        # Preserve MQL value semantics for source settings and the two full panel snapshots.
+        reads = reads.replace('this.source = fromSource;', 'this.source = Clone(fromSource);')
+        reads = reads.replace('.data = this.comparison;', '.data = Clone(this.comparison);')
+        reads = reads.replace('this.comparison = this.recent[i].data;', 'this.comparison = Clone(this.recent[i].data);')
+        capacity = re.search(r'M5ObservationSavedPair recent\[(\d+)\]', source)[1]
         builder = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
         comparison = observation.extracted_methods(builder, ('prepare', 'databaseError', 'waitingVerification', 'applyReadResult'))
         comparison = comparison.replace('(ENUM_TIMEFRAMES)', '(int)')
         state = path.with_name('M5ObservationCorrectionCacheState.mqh').read_text(encoding='utf-8-sig')
         methods = observation.extracted_methods(state, ('invalidate', 'matches', 'isExpired', 'beginAttempt'))
-        invalidate = panel.syntax(method(source, 'invalidate'))
         fixture = panel.ElliotPanelViewTests().panel_source().replace(
             'this.savedComparison = Clone(fromData);', 'CachedReader.copies++; this.savedComparison = Clone(fromData);') + r'''
-public class M5ObservationHistoryRecord {public long id,runId,barTime;public string snapshotHash="",runUid="uid",correctionState="";}
-public class ZigZagElliotM5ObservationHistoryReader {}
+public class M5ObservationHistoryRecord {public long id,runId,barTime;public int correctionTimeFrame;public string snapshotHash="",runUid="uid",correctionState="";}
+public class ZigZagElliotM5ObservationHistoryReader {
+ public bool verified=true;public int checks;
+ public bool loadCorrectionRunUid(M5ObservationHistoryRecord row,string symbol,ref string uid,string mode){
+  checks++;uid=row.runUid;return verified;
+ }
+}
 public class M5ObservationReadSource {
- public string symbol="USDJPY",fileName="obs",mode="TESTER",correctionFile="correction";
+ public string symbol="USDJPY",fileName="obs",mode="TESTER",correctionFile="correction",server="server";public long runId;
  public bool useCommonFolder=true;
 }
 public class ZigZagElliotCorrectionRecord {
@@ -569,24 +583,74 @@ public class CachedReader:MqlApi {
  bool exists=true;int checks,lastFolder;
  bool FileIsExist(string file,int folder){checks++;lastFolder=folder;return exists;}
  public static int copies;
- class M5ObservationCorrectionCacheState {
-  long observationId,runId,barTime;string snapshotHash,runUid,correctionState,symbolName;ulong loadedTick;
+ struct M5ObservationCorrectionCacheState {
+  long observationId,runId,barTime;int correctionTimeFrame;string snapshotHash,runUid,correctionState,symbolName;ulong loadedTick;
 ''' + methods + r'''
  }
+ class M5ObservationSavedPair {public M5ObservationCorrectionCacheState state;public ElliotPanelComparisonData data;}
+ class Database {
+  public int opens,closes,reads,result;public long version=1;public string mode="";
+  public bool failOpen,opened,commit;
+  public bool openReader(string file,bool common){opens++;opened=!failOpen;return opened;}
+  public void close(){if(opened)closes++;opened=false;}
+  public long getDataVersion(){if(!opened)throw new Exception("closed reader");return version;}
+  public int loadObservation(string file,bool common,string uid,long run,long id,string hash,string symbol,long time,
+                             ZigZagElliotCorrectionRecord row,string sourceMode){
+   if(!opened || uid=="")throw new Exception("unverified correction");
+   reads++;mode=sourceMode;row.state="APPLIED";row.correctionTimeFrame=15;row.corrected.title=id+"/"+reads;
+   if(commit){version++;commit=false;}
+   return result;
+  }
+ }
+ Database database=new Database();bool connected;long dataVersion;int nextSlot;
+ M5ObservationReadSource source=new M5ObservationReadSource();
+ M5ObservationSavedPair[] recent=Enumerable.Range(0,''' + capacity + r''').Select(i=>new M5ObservationSavedPair()).ToArray();
  M5ObservationCorrectionCacheState cacheState=new M5ObservationCorrectionCacheState();
- string modeRead="";
+ string modeRead{get{return database.mode;}}
  public CachedReader(){invalidate();}
- public void invalidate(){
-''' + invalidate + r'''
- }
  public ElliotPanelComparisonData comparison=new ElliotPanelComparisonData();
- public static ulong now;public int reads;public static ulong GetTickCount64(){return now;}
- void load(M5ObservationHistoryRecord record,M5ObservationReadSource source,ZigZagElliotM5ObservationHistoryReader reader){reads++;modeRead=source.mode;comparison.reason="補正記録なし";}
- void reloadComparison(M5ObservationHistoryRecord fromRecord,M5ObservationReadSource fromSource,ZigZagElliotM5ObservationHistoryReader fromReader){
-''' + panel.syntax(method(source, 'reloadComparison')) + r'''
- }
- public void update(M5ObservationHistoryRecord fromRecord,M5ObservationReadSource fromSource,ZigZagElliotM5ObservationHistoryReader fromReader,DrawElliotPanel fromPanel){
-''' + update + r'''
+ public static ulong now;public int reads{get{return database.reads;}} public static ulong GetTickCount64(){return now;}
+''' + reads + r'''
+ static void CheckNavigation(){
+  var cache=new CachedReader();var db=cache.database;db.result=1;
+  var source=new M5ObservationReadSource();var reader=new ZigZagElliotM5ObservationHistoryReader();
+  var view=new DrawElliotPanel(0,"nav-");var saved=new ElliotPanelData{symbolName=source.symbol,allowLive=true};
+  var row=new M5ObservationHistoryRecord{runId=2,snapshotHash="hash",correctionState="APPLIED",correctionTimeFrame=15};
+  Action<long,int,bool> select=(id,reads,available)=>{
+   row.id=id;row.barTime=saved.savedTime=id*300;view.showSaved(saved);cache.update(row,source,reader,view);
+   if(db.reads!=reads || cache.comparison.available!=available || cache.comparison.barTime!=row.barTime
+     || (available && !cache.comparison.corrected.title.StartsWith(id+"/")))
+    throw new Exception("stale comparison or wrong query count: id="+id+" actual="+db.reads+" expected="+reads);
+  };
+  now=100;select(1,1,true);now=20100;select(2,2,true);now=60099;select(1,2,true);
+  if(cache.comparison.corrected.title!="1/1" || reader.checks!=3)throw new Exception("cached pair needs UID verification");
+  now=60100;select(1,3,true);
+  cache.invalidate();select(1,4,true);
+  if(db.opens!=1 || db.closes!=0)throw new Exception("navigation and reselection must retain the reader");
+  select(2,5,true);db.version++;select(1,6,true);select(2,7,true);
+  db.version=0;select(1,8,true);select(2,9,true);select(1,10,true);
+  db.version=2;db.commit=true;select(2,11,true);select(1,12,true);select(2,13,true);
+  db.result=0;select(3,14,false);select(2,14,true);select(3,15,false);
+  reader.verified=false;select(2,15,false);
+  if(db.opened || !cache.comparison.reason.Contains("照合待ち"))throw new Exception("failed UID verification");
+  reader.verified=true;db.result=1;cache.invalidate();select(2,16,true);
+  db.result=-1;select(3,17,false);
+  if(db.opened)throw new Exception("failed read kept connection");
+  db.result=1;select(2,18,true);
+  row.runUid="new";select(2,19,true);row.snapshotHash="updated";select(2,20,true);
+  row.correctionTimeFrame=16385;select(2,21,true);row.correctionState="";select(2,22,true);
+  source.mode="LIVE";select(2,23,true);source.fileName="other";select(2,24,true);
+  source.correctionFile="new";select(2,25,true);source.useCommonFolder=false;select(2,26,true);
+  if(db.opens!=7 || db.closes!=6 || db.mode!="LIVE")throw new Exception("source switch reused previous reader");
+  cache.exists=false;select(1,26,false);
+  if(db.opened)throw new Exception("missing file retained connection");
+  cache.exists=true;db.failOpen=true;select(2,26,false);
+  db.failOpen=false;cache.invalidate();select(2,27,true);
+  cache.close();select(2,28,true);
+  for(int i=1;i<=5;i++)select(10+i,28+i,true);
+  select(12,33,true);select(11,34,true);
+  cache.close();
+  if(db.opened)throw new Exception("reader leaked");
  }
  public static string Run(){
   var source=new M5ObservationReadSource();
@@ -675,6 +739,7 @@ public class CachedReader:MqlApi {
   if(cache.reads!=11)throw new Exception("created DB not detected");
   source.symbol="EURUSD";source.useCommonFolder=true;cache.update(record,source,reader,view);
   if(cache.reads!=12)throw new Exception("symbol change reused previous selection");
+  CheckNavigation();
   return "PASS";
  }
 }

@@ -273,6 +273,17 @@ public:
     }
 
     /**
+     * 同じ補正DB接続での再照合に使う更新番号。未接続または取得失敗時は0を返す。
+     */
+    long getDataVersion() {
+        if (this.database == NULL) {
+            return 0;
+        }
+
+        return SqliteDatabase::readDataVersion(this.database.getHandle());
+    }
+
+    /**
      * 実行を閉じて接続を解放する。CLOSEDはテスト全期間の完了を意味しない。
      */
     void close() {

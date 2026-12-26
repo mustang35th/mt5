@@ -20,10 +20,16 @@
 class ElliotIdlePriceCache {
 public:
     /**
-     * 配列の確保領域だけを残し、以前の分析を再利用できない状態に戻す。
+     * 以前の分析を失効させる。配信再開後など、照合が60秒以上途絶えたら拡張分を解放する。
      */
     void reset() {
         this.capturedAt = 0;
+        if (ArraySize(this.saved) > 16384) {
+            ulong now = GetTickCount64();
+            if (now < this.lastReadAt || now - this.lastReadAt >= 60000) {
+                ArrayFree(this.saved);
+            }
+        }
     }
 
     /**
@@ -54,28 +60,44 @@ public:
             return false;
         }
 
+        this.lastReadAt = now;
+        const int blockSize = 4096;
         int offset = 0;
         for (int i = this.frameCount - 1; i >= 0; i--) {
             int length = this.lengths[i];
-            if (!SeriesInfoInteger(symbol, this.frames[i], SERIES_SYNCHRONIZED)
-                    || CopyRates(symbol, this.frames[i], 0, length, this.current) != length) {
+            if (!SeriesInfoInteger(symbol, this.frames[i], SERIES_SYNCHRONIZED)) {
+                return this.reject(idleMissHistory);
+            }
+
+            // CopyRatesの開始位置は最新から数え、配列には古い足から隙間なく格納する。
+            int remaining = length;
+            while (remaining > 0) {
+                int block = MathMin(remaining, blockSize);
+                remaining -= block;
+                if (CopyRates(symbol, this.frames[i], remaining, block, this.current) != block) {
+                    return this.reject(idleMissHistory);
+                }
+
+                // 一致済みの範囲を残し、修正を検知した区間以降を保存し直す。
+                if (compare && !this.matchesBlock(offset, block)) {
+                    compare = false;
+                }
+
+                if (!compare && ArrayCopy(this.saved, this.current, offset, 0, block) != block) {
+                    return this.reject(idleMissHistory);
+                }
+
+                offset += block;
+            }
+
+            DrawWorkload::recordIdleBuffers(ArraySize(this.saved), MathMin(length, blockSize));
+            if (length > blockSize && !SeriesInfoInteger(symbol, this.frames[i], SERIES_SYNCHRONIZED)) {
                 return this.reject(idleMissHistory);
             }
 
             if (Bars(symbol, this.frames[i]) != this.totals[i]) {
                 return this.reject(idleMissChanged);
             }
-
-            // 一致済みの上位足はそのまま残し、修正を検知した時間足以降を保存し直す。
-            if (compare && !this.matchesFrame(offset, length)) {
-                compare = false;
-            }
-
-            if (!compare && ArrayCopy(this.saved, this.current, offset, 0, length) != length) {
-                return this.reject(idleMissHistory);
-            }
-
-            offset += length;
         }
 
         if (fromPrevious.tradeTimeInfo.serverTime != TimeCurrent()) {
@@ -102,6 +124,9 @@ private:
     /** 再利用元の分析を開始した単調時刻。 */
     ulong capturedAt;
 
+    /** 保存配列を最後に使用した単調時刻。再利用の有効期限は延長しない。 */
+    ulong lastReadAt;
+
     /** 価格・出来高を含む照合元の気配。 */
     MqlTick previousTick;
 
@@ -117,10 +142,10 @@ private:
     /** 照合元の時間足数。 */
     int frameCount;
 
-    /** 全時間足を連結した照合元。最大16,384本に制限し、分析結果やポインタは所有しない。 */
+    /** 全時間足を連結した照合元。最大65,536本に制限し、分析結果やポインタは所有しない。 */
     MqlRates saved[];
 
-    /** 一つの時間足だけを読み込む作業領域。 */
+    /** 時間足の履歴を最大4,096本ずつ読み込む作業領域。 */
     MqlRates current[];
 
     /**
@@ -147,7 +172,7 @@ private:
         }
 
         this.frameCount = count;
-        int offset = 0;
+        long requiredBars = 0;
         Elliot *higher = NULL;
         for (int i = count - 1; i >= 0; i--) {
             Elliot *frame = fromPrevious.elliotList.At(i);
@@ -164,15 +189,21 @@ private:
                 return this.reject(idleMissHistory);
             }
 
-            if (!this.prepareFrame(i, frame.marketContext, required, offset, fromCompare)) {
+            if (!this.prepareFrame(i, frame.marketContext, required, fromCompare)) {
                 return false;
             }
 
-            offset += this.lengths[i];
+            requiredBars += this.lengths[i];
             higher = frame;
         }
 
-        if (!fromCompare && ArraySize(this.saved) < offset && ArrayResize(this.saved, offset, 512) != offset) {
+        DrawWorkload::recordIdleHistory(this.frames, this.lengths, count, requiredBars);
+        if (requiredBars > 65536) {
+            return this.reject(idleMissLimit);
+        }
+
+        int size = (int)requiredBars;
+        if (!fromCompare && ArraySize(this.saved) < size && ArrayResize(this.saved, size, 512) != size) {
             return this.reject(idleMissHistory);
         }
 
@@ -184,17 +215,13 @@ private:
      * 取得不足や再同期、足数の変化は全て再分析する。
      */
     bool prepareFrame(const int fromIndex, const MarketContext &fromMarket, const int fromRequired,
-            const int fromOffset, const bool fromCompare) {
+            const bool fromCompare) {
         string symbol = fromMarket.symbolName;
         ENUM_TIMEFRAMES frame = fromMarket.timeFrame;
         int total = Bars(symbol, frame);
         int gmmaBars = GmmaUtil::getRequiredBars(ZigZagElliotAnalysisProfile::getGmmaTrendLookback(),
             ZigZagElliotAnalysisProfile::getGmmaCrossLookback(), MathMax(1, ZigZagElliotAnalysisProfile::getGmmaShift()));
         int length = MathMin(total, MathMax(gmmaBars, fromRequired));
-        if (length > 16384 - fromOffset) {
-            return this.reject(idleMissLimit);
-        }
-
         if (length < 2) {
             return this.reject(idleMissHistory);
         }
@@ -216,7 +243,7 @@ private:
     /**
      * 今回読み込んだ時間足と保存済みの同じ範囲を全項目で照合する。
      */
-    bool matchesFrame(const int fromOffset, const int fromLength) const {
+    bool matchesBlock(const int fromOffset, const int fromLength) const {
         for (int i = 0; i < fromLength; i++) {
             if (!this.sameRate(this.saved[fromOffset + i], this.current[i])) {
                 return false;

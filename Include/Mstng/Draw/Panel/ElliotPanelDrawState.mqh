@@ -34,8 +34,11 @@ public:
     /**
      * 入力変更・操作・復旧時は同じ寸法でも次の描画を省略しない。
      */
-    void invalidateDraw() {
+    void invalidateDraw(const bool fromRecovery = false) {
         this.reusable = false;
+        if (fromRecovery) {
+            this.quietRevision = -1;
+        }
     }
 
     /**
@@ -62,8 +65,7 @@ public:
      * 再試行を予約し、直前の成功状態を再利用しない。
      */
     void requestRetry() {
-        this.invalidateDraw();
-        this.quietRevision = -1;
+        this.invalidateDraw(true);
         this.setPending(true);
     }
 

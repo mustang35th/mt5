@@ -76,6 +76,37 @@ public:
     static bool isActive() { return active; }
 
     /**
+     * 必要本数が最大の試行について同じ時点の内訳を保持する。上限超過時も対象とする。
+     */
+    static void recordIdleHistory(const ENUM_TIMEFRAMES &fromFrames[], const int &fromLengths[],
+            const int fromCount, const long fromBars) {
+        if (!active || fromBars <= totals.idleMaxBars || fromCount > ArraySize(totals.idleFrames)) {
+            return;
+        }
+
+        totals.idleMaxBars = fromBars;
+        totals.idleFrameCount = fromCount;
+        for (int i = 0; i < fromCount; i++) {
+            totals.idleFrames[i] = fromFrames[i];
+            totals.idleLengths[i] = fromLengths[i];
+        }
+    }
+
+    /**
+     * 読込に使用した配列の要素サイズを記録する。予約領域や管理情報は含めない。
+     */
+    static void recordIdleBuffers(const int fromSaved, const int fromWorking) {
+        if (!active) {
+            return;
+        }
+
+        long bytes = (long)(fromSaved + fromWorking) * sizeof(MqlRates);
+        if (bytes > totals.idleMaxBytes) {
+            totals.idleMaxBytes = bytes;
+        }
+    }
+
+    /**
      * 診断を有効にしている場合だけ通貨強弱の開始時刻を取得する。
      */
     static ulong startStrengthPart() {

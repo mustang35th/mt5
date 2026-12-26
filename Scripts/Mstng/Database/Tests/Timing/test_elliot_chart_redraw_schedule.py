@@ -338,7 +338,7 @@ public class Util {public static bool isStrategyTester(){return false;}}
 public class AuxiliaryUpdateSchedule {public static bool isDue(ulong now,ulong last,int interval,long chart,int slot,bool tester){return now-last>=(ulong)interval;}}
 public class ZigZagElliotDrawBatch : Api, IDisposable {
  public ZigZagElliotDrawBatch(object panel){}
- public void finishPanel(){trace+="finish ";elapsed+=17;}
+ public void finishPanel(bool fromTimer){Check(fromTimer,"timer flush checks panel deletions");trace+="finish ";elapsed+=17;}
  public void finishViewCache(){}
  public bool finishRedraw(){return true;}
  const string timerPanel="panel",timerViewCache="view",timerChartRedraw="flush";
