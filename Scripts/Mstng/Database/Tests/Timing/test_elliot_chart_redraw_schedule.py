@@ -157,7 +157,7 @@ public class Chart {
         shutdown = method(controller, "destroy").split("this.releaseControllers();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
-public static class DrawSyncPolicy {public static int slot,period;public static void setAnalysisSlot(int value,int seconds){slot=value;period=seconds;}}
+public static class DrawSyncPolicy {public static int slot,period;public static void setDisplayShift(string path,long chart){} public static void setAnalysisSlot(int value,int seconds){slot=value;period=seconds;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
@@ -297,7 +297,10 @@ using System;
 public static class DrawChartViewCache {
  public static void observeSeries(long bar,int count,int previous){}
 }
-public static class DrawWorkload { public static void setMarkerTimer(bool enabled){} }
+public static class DrawWorkload {
+ public static void setMarkerTimer(bool enabled){}
+ public static void recordStatus(int part,int peak,ulong elapsed){}
+}
 public static class MarkerProjectionSchedule {public static void setTimer(bool enabled){}}
 public static class DrawAuditBudget {
  public static bool active;
@@ -436,6 +439,7 @@ public class Controller : Api {
   public void retryPendingSnapshotIfDue(){checks++;}
  }
  public AlertController alertController=new AlertController();
+ const int statusLabelUs=1,statusLabelMaxUs=2,statusCompleteUs=3,statusCompleteMaxUs=4;
  const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
   timerUpdate="update",timerStatus="status",timerPanel="panel",timerViewCache="view",timerChartRedraw="flush",timerDiagnostics="diagnostics";
  static long TimeLocal(){return (long)now/1000;}

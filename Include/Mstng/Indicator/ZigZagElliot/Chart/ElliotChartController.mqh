@@ -397,12 +397,16 @@ public:
      * @return 全体を再描画した場合true
      */
     bool updateIdle(ElliotAll *fromElliotAll) {
-        if (!this.verticalFit.updateIdle(fromElliotAll, this.buttons, this.logger)
-                && !this.draw.resumeDrawing(fromElliotAll)) {
+        ulong started = GetMicrosecondCount();
+        bool changed = this.verticalFit.updateIdle(fromElliotAll, this.buttons, this.logger);
+        DrawWorkload::recordStatus(statusFitUs, statusFitMaxUs, GetMicrosecondCount() - started);
+        if (!changed && !this.draw.resumeDrawing(fromElliotAll)) {
             return false;
         }
 
+        started = GetMicrosecondCount();
         this.redraw(fromElliotAll);
+        DrawWorkload::recordStatus(statusRedrawUs, statusRedrawMaxUs, GetMicrosecondCount() - started);
 
         return true;
     }

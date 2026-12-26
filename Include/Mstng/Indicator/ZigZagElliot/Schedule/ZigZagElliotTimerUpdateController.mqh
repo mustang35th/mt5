@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_TIMER_UPDATE_CONTROLLER_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_TIMER_UPDATE_CONTROLLER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
@@ -75,9 +76,12 @@ public:
             fromStats, fromSchedule.getIntervalSeconds(), GetTickCount64());
         ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
 
+        DrawWorkload::recordStatus(statusLabelUs, statusLabelMaxUs, labelMicroseconds);
         if (!fromSkipIdle && fromAnalysis != NULL
                 && fromChart.updateIdle(fromAnalysis.getElliotAll())) {
+            ulong started = GetMicrosecondCount();
             ZigZagElliotChartEventController::completeRedraw(fromChart, fromStrength, fromSaved, fromPanel);
+            DrawWorkload::recordStatus(statusCompleteUs, statusCompleteMaxUs, GetMicrosecondCount() - started);
         }
 
         return labelMicroseconds;

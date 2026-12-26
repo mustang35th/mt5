@@ -8,7 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Shared.test_mtf3in3_factory_config import ROOT, class_fixture, method, run_csharp, syntax
-from Common.test_m5_observation_history_reader import layer_order_fixture
+from Common.test_m5_observation_history_reader import draw_sync_policy_fixture, layer_order_fixture
 
 DRAW = ROOT / "Include/Mstng/Draw"
 
@@ -28,6 +28,7 @@ def with_check_schedule(source):
     shared = shared.replace("ENUM_DRAW_CHECK_DETAIL", "int").replace("auditPanelDeferred", "0")
     shared = shared.replace("long fromChart,", "int fromChart,").replace(", workloadAuditFind)", ")")
     shared = shared.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
+    shared = shared.replace("DrawWorkload::recordCheck(auditReducedTimers);", "")
     shared = re.sub(r"DrawWorkload::recordAudit\w+\([^;]+\);", "", shared)
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
     notices = (DRAW / "Cache/DrawObjectDeletionNotice.mqh").read_text(encoding="utf-8-sig")
@@ -50,7 +51,7 @@ def with_check_schedule(source):
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
     view = "public static class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}\n"
-    return source + view + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
+    return source + view + draw_sync_policy_fixture() + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
 
 
 def methods(source, signatures):
@@ -481,13 +482,13 @@ class WaveObjectCacheTests(unittest.TestCase):
  public static string Run(){
   var lines=new Cache();var waves=new DrawObjectCheckSchedule();
   now=0;Check(Draw(lines),"initial");
-  now=90000;StartTimer(4000);findCost=1000;
+  now=90000;StartTimer(1000);findCost=1000;
   DrawObjectCheckSchedule.beginPair();
   Check(Draw(lines,1) && moves==7,"updates continue after audit limit");
   DrawObjectCheckSchedule.beginWaves();
   Check(!waves.needsRepair(lines.applied),"waves intact");
   DrawObjectCheckSchedule.endPair();
-  Check(probes.SequenceEqual(new[]{Name("Wave")}) && !new DrawAuditBudget().allow(now),"shared 5ms");
+  Check(probes.SequenceEqual(new[]{Name("Wave")}) && !new DrawAuditBudget().allow(now),"shared reduced 2ms after 1ms lookup");
   now+=2999;StartTimer(5000);
   DrawObjectCheckSchedule.noticeDeletion(Name("FE"),true);
   ProbePair(lines,waves);

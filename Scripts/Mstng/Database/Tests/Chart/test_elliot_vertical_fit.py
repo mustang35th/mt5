@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, draw_sync_policy_fixture, extracted_methods, method, run_csharp
 
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
@@ -372,8 +372,11 @@ public class DrawElliotVerticalFit:Api {
  public void release(){releases++;}
  public bool update(ElliotAll data,bool force){if(force){forced++;}else{views++;}return enabled && changed;}
 }
-''' + fit_fixture() + r'''
+''' + draw_sync_policy_fixture() + fit_fixture() + r'''
 public class Chart:Api {
+ const int statusFitUs=1,statusFitMaxUs=2,statusRedrawUs=3,statusRedrawMaxUs=4;
+ ulong GetMicrosecondCount(){return 1;}
+ static class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){}}
  class Drawing {public bool resumeDrawing(ElliotAll data){return false;}}
  Drawing draw=new Drawing();
  ElliotVerticalFitController verticalFit=new ElliotVerticalFitController();
@@ -381,7 +384,7 @@ public class Chart:Api {
  int redraws;void redraw(ElliotAll data){redraws++;}
 '''
         for name in ('updateIdle', 'syncVerticalFitButtonState'):
-            fixture += 'bool ' + name + '(ElliotAll fromElliotAll){' + method(chart, name) + '}\n'
+            fixture += 'bool ' + name + '(ElliotAll fromElliotAll){' + method(chart, name).replace('DrawWorkload::','DrawWorkload.') + '}\n'
         fixture += r'''
  public string Run(){
   var data=new ElliotAll();

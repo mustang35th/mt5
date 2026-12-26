@@ -92,6 +92,35 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn("OK",run_csharp(source,"[Fixture]::Run()"))
 
+    def test_periodic_budget_shrinks_then_recovers_without_limiting_repairs(self):
+        api = API.replace('public class MqlApi {', 'public class MqlApi { public static ulong cost;')
+        api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;',
+                          'DrawChartObjectRegistry.registryMicros+=cost;return Objects.ContainsKey(name) ? 0 : -1;')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + 'using Budget=DrawChartObjectRegistry.DrawAuditBudget;\n' + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ public static string Run(){
+  var budget=new Budget();
+  Budget.setActive(true);
+  cost=3000;Budget.find(0,"repair",false);
+  if(!budget.allow(1))throw new Exception("repair charged");
+  cost=1000;Budget.find(0,"A",true);
+  if(!budget.allow(2))throw new Exception("early");
+  Budget.find(0,"B",true);
+  if(budget.allow(3))throw new Exception("limit");
+  Budget.setActive(false);Budget.setActive(true);
+  if(!budget.allow(4))throw new Exception("first lookup");
+  cost=500;for(int i=0;i<4;i++)Budget.find(0,"B",true);
+  if(budget.allow(5))throw new Exception("cooldown");
+  DrawChartObjectRegistry.registryMicros+=5000000;
+  Budget.setActive(false);Budget.setActive(true);
+  for(int i=0;i<4;i++)Budget.find(0,"B",true);
+  if(!budget.allow(6))throw new Exception("recovery");
+  return "OK";
+ }
+}''')
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_timer_budget_shared_between_registries_and_bounded_recovery(self):
         api = API.replace('public class MqlApi {', 'public class MqlApi { public static int finds;')
         api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;',

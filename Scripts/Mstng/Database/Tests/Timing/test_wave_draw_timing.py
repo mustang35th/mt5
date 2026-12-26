@@ -335,7 +335,7 @@ public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3;
  const int waveCheckNormal=1,waveCheckDeferred=2,waveCheckDone=3;
  const int waveRenderChart=1,waveRenderAnalysis=2,waveRenderView=3,waveRenderRetry=4,waveRenderRepair=5,waveRenderSkipped=6;
- const int waveRenderLabels=13,waveRenderZigZag=7,waveRetryTable=8,waveRetryPending=9,waveRetryIncomplete=10,waveIncompleteZigZag=11,waveEndpointPending=12;
+ const int waveLabelWait=14,waveRenderLabels=13,waveRenderZigZag=7,waveRetryTable=8,waveRetryPending=9,waveRetryIncomplete=10,waveIncompleteZigZag=11,waveEndpointPending=12;
  const string __FUNCTION__="drawAll";
  struct ElliotDrawOptions {
   public bool infoVisible,clampVertical,simpleInfo,drawBackground,parentInfoVisible;
@@ -348,7 +348,7 @@ public class Fixture {
   public static int reason,records;
   public static int[] details=new int[13];
   public static void recordCheck(int value){
-   if(value<=waveRenderZigZag || value==waveRenderLabels){records++;reason=value;}
+   if(value<=waveRenderZigZag || value==waveRenderLabels || value==waveLabelWait){records++;reason=value;}
    else details[value]++;
   }
  }
@@ -380,6 +380,7 @@ public class Fixture {
   public bool matchesView(int chart,int width,int height){return stable;}
  }
  class Labels {
+  public bool waiting;public bool waitForRange(){return waiting;}
   public long latestBar=100,latestTime=100;public int barCount=40,bars=40,chartWidth=600,chartHeight=400;
   public bool pointsReady=true,readable=true;public Cache points=new Cache();
   bool readView(ref long time,ref int count){time=latestTime;count=bars;return readable;}
@@ -414,8 +415,8 @@ public class Fixture {
   int previous=clock;
   drawAll(new All(),options,0,source);
   if(recovery.pending)delayed++;
-  if(reason!=waveRenderSkipped && reason!=waveRenderLabels)lineDraws++;
-  if(reason!=waveRenderSkipped && reason!=waveRenderZigZag)renders++;
+  if(reason!=waveRenderSkipped && reason!=waveLabelWait && reason!=waveRenderLabels)lineDraws++;
+  if(reason!=waveRenderSkipped && reason!=waveLabelWait && reason!=waveRenderZigZag)renders++;
   if(reason==waveRenderZigZag && !zigZagDraw.deferred)throw new Exception("duplicate line audit");
   if(DrawWorkload.reason!=reason || DrawWorkload.records!=clock || clock!=previous+1 ||
     renders!=waveObjectCache.draws || lineDraws!=zigZagDraw.draws || DrawObjectCheckSchedule.depth!=0 ||
@@ -461,7 +462,9 @@ public class Fixture {
   int before=zigZagDraw.checks;checks=waveObjectCache.checks;
   Check(waveRenderLabels);Check(waveRenderLabels);
   if(zigZagDraw.checks!=before+2 || waveObjectCache.checks!=checks+2)throw new Exception("label pass lost audits");
+  labelCaches.waiting=true;Check(waveLabelWait);
   waveObjectCache.missing=true;Check(waveRenderRepair);
+  labelCaches.waiting=false;
   zigZagDraw.missing=true;Check(waveRenderRepair);
   labelCaches.bars++;Check(waveRenderView);labelCaches.bars--;
   labelCaches.latestTime++;Check(waveRenderView);labelCaches.latestTime--;
@@ -546,12 +549,16 @@ public class Fixture {
         state = csharp_class(DRAW / 'Wave/WaveDrawRecoveryState.mqh', 'WaveDrawRecoveryState')
         state = state.replace(' : Api', '').replace('WaveRecoveryPhase phase', 'int phase')
         state = state.replace('public class WaveDrawRecoveryState {', 'public class WaveDrawRecoveryState { const int waveReady=0,waveCheckPending=1,waveRatePending=2;')
-        resume = method(owner, 'resumeDrawing').replace("return this.needsWaveRepair();", method(owner, "needsWaveRepair")).replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
+        resume = method(owner, 'resumeDrawing').replace('DrawWorkload::', 'DrawWorkload.').replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
         resume = re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', resume)
         source = r'''
 using System;
 public class Fixture {
  class ElliotAll { public bool isAnalysisSucceeded=true; }
+ const int statusWaveUs=1,statusWaveMaxUs=2,statusRoundUs=3,statusRoundMaxUs=4,statusTodayUs=5,statusTodayMaxUs=6;
+ ulong GetMicrosecondCount(){return 1;}
+ static class DrawWorkload { public static void recordStatus(int part,int peak,ulong elapsed){} }
+ bool needsWaveRepair(){''' + re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '')) + r'''}
  class Cache { public int checks; public bool missing; public bool needsRepair(){checks++;return missing;} }
  Cache waveObjectCache=new Cache(),zigZagDraw=new Cache();
  bool temporaryCleanupPending;

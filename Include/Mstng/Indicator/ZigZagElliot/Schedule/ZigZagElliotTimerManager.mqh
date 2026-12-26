@@ -41,6 +41,7 @@ public:
             long chartId = ChartID();
             fromAnalysis.setLiveSlot(terminalPath, chartId);
             DrawSyncPolicy::setAnalysisSlot(fromAnalysis.getLiveSlot(), ZZE_SLOT_SECONDS);
+            DrawSyncPolicy::setDisplayShift(terminalPath, chartId);
             fromRedraw.reset(GetTickCount64());
             this.batchingEnabled = EventSetMillisecondTimer(ZZE_CHART_CHANGE_MS);
             if (!this.batchingEnabled && !EventSetTimer(fromAnalysis.getIntervalSeconds())) {

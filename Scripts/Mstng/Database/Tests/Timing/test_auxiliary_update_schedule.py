@@ -7,15 +7,16 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, draw_sync_policy_fixture, method, run_csharp
 
 
 def schedule_class():
     path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Schedule/AuxiliaryUpdateSchedule.mqh'
     source = path.read_text(encoding='utf-8-sig')
     body = re.sub(r'\bconst\s+', '', method(source, 'isDue'))
+    body = body.replace('DrawSyncPolicy::', 'DrawSyncPolicy.')
     phase = method(source, 'isPhaseDue')
-    return ('public class AuxiliaryUpdateSchedule { public static bool isDue('
+    return (draw_sync_policy_fixture() + 'public class AuxiliaryUpdateSchedule { public static bool isDue('
             'ulong fromNowTick,ulong fromLastTick,ulong fromInterval,long fromChartId,'
             'int fromTaskIndex,bool fromTester){' + body + '} '
             'public static bool isPhaseDue(ulong fromNowTick,ulong fromLastTick,ulong fromInterval,'
@@ -52,6 +53,21 @@ public class Fixture {
   Check(AuxiliaryUpdateSchedule.isDue(1000,0,15000,1,1,false),"first display immediate");
   Check(AuxiliaryUpdateSchedule.isDue(999,1000,15000,1,1,false),"clock reset recovers");
   Check(!AuxiliaryUpdateSchedule.isDue(1000,0,0,1,1,false),"invalid interval rejected");
+  var phases=new HashSet<ulong>();
+  DrawSyncPolicy.setAnalysisSlot(2,5);
+  for(int i=0;i<12;i++){
+   DrawSyncPolicy.setDisplayShift("terminal-"+i,42);
+   ulong shift=DrawSyncPolicy.getDisplayShift();
+   phases.Add(shift/1000);
+   DrawSyncPolicy.setDisplayShift("terminal-"+i,42);
+   Check(shift==DrawSyncPolicy.getDisplayShift() && shift<30000,"stable phase");
+   Check(DrawSyncPolicy.isLiveAnalysisSlot(2000) && !DrawSyncPolicy.isLiveAnalysisSlot(3000),"analysis slot");
+   Check(DrawSyncPolicy.idleFitDue(7000,2000) && !DrawSyncPolicy.idleFitDue(2200,2000),"fit bounds");
+   Check(!AuxiliaryUpdateSchedule.isDue(10999,1000,10000,42,1,true),"tester unchanged");
+  }
+  Check(phases.Count>=6,"terminal distribution");
+  DrawSyncPolicy.setAnalysisSlot(-1,5);
+  Check(DrawSyncPolicy.getDisplayShift()==0,"tester reset");
   return "PASS auxiliary schedule";
  }
 }

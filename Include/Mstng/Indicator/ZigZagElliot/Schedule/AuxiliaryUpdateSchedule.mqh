@@ -7,6 +7,8 @@
 #ifndef MSTNG_AUXILIARY_UPDATE_SCHEDULE_MQH
 #define MSTNG_AUXILIARY_UPDATE_SCHEDULE_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
+
 /**
  * 補助表示だけの定期更新を、チャートと処理種別に応じた固定時刻へ分散する。
  * 分析・アラートのタイマーには使用しない。
@@ -28,7 +30,7 @@ public:
         if (!fromTester && fromInterval > 0) {
             ulong mixed = (((ulong)fromChartId % 1000003) * 7919
                 + (ulong)fromTaskIndex * 104729) % 1000003;
-            phase = mixed % fromInterval;
+            phase = (mixed + DrawSyncPolicy::getDisplayShift()) % fromInterval;
         }
 
         return isPhaseDue(fromNowTick, fromLastTick, fromInterval, phase, fromTester);

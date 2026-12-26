@@ -183,6 +183,19 @@ public:
     }
 
     /**
+     * 待機中も上下限を再読込し、回復・表示変更・API失敗は即時描画へ戻す。
+     */
+    bool stillInvalid(const int fromWidth, const int fromHeight, const string fromKey) {
+        return fromKey != "" && this.view.getViewKey(0, fromWidth, fromHeight) == ""
+            && this.invalidPriceRange() == fromKey;
+    }
+
+    /**
+     * 直近の表示範囲取得で上下限が不正だった場合の条件を返す。
+     */
+    string invalidPriceRange() const { return this.view.getInvalidRangeKey(); }
+
+    /**
      * 基準点の照合に使った表示条件を返す。取得失敗時は空文字列。
      */
     string getProjectionKey() const { return this.viewKey; }

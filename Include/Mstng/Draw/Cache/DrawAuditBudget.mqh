@@ -30,6 +30,16 @@ public:
         active = fromActive;
         spentUs = 0;
         deferredInTimer = false;
+        limitUs = drawAuditBudgetUs;
+        if (active && costlyAt > 0) {
+            ulong now = GetMicrosecondCount();
+            if (now >= costlyAt && now - costlyAt < drawAuditCooldownUs) {
+                limitUs = drawAuditReducedUs;
+                DrawWorkload::recordCheck(auditReducedTimers);
+            } else {
+                costlyAt = 0;
+            }
+        }
     }
 
     /**
@@ -63,7 +73,15 @@ public:
         int result = DrawSyncTiming::findObject(fromChart, fromName, workloadAuditFind);
         ulong ended = GetMicrosecondCount();
         if (ended >= started) {
-            spentUs += ended - started;
+            ulong elapsed = ended - started;
+            spentUs += elapsed;
+            if (elapsed >= drawAuditCostlyUs) {
+                costlyAt = ended;
+                if (limitUs == drawAuditBudgetUs) {
+                    limitUs = drawAuditReducedUs;
+                    DrawWorkload::recordCheck(auditReducedTimers);
+                }
+            }
         }
 
         return result;
@@ -72,6 +90,12 @@ public:
 private:
     /** 共有制限の有効状態。 */
     static bool active;
+
+    /** このタイマーの定期確認に使用できる時間。 */
+    static ulong limitUs;
+
+    /** 直近で時間のかかった定期照会の終了時刻。 */
+    static ulong costlyAt;
 
     /** 対象の存在確認に費やした合計マイクロ秒。 */
     static ulong spentUs;
@@ -86,7 +110,7 @@ private:
      * 共有上限に達した後は、担当ごとの再試行期限または時計の巻き戻りで確認を許可する。
      */
     bool canCheck(const ulong fromNowMs) const {
-        return !active || spentUs < drawAuditBudgetUs || (this.deferredAt > 0
+        return !active || spentUs < limitUs || (this.deferredAt > 0
             && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs));
     }
 
@@ -117,6 +141,8 @@ private:
 
 bool DrawAuditBudget::active = false;
 ulong DrawAuditBudget::spentUs = 0;
+ulong DrawAuditBudget::limitUs = drawAuditBudgetUs;
+ulong DrawAuditBudget::costlyAt = 0;
 bool DrawAuditBudget::deferredInTimer = false;
 
 #endif // MSTNG_DRAW_AUDIT_BUDGET_MQH

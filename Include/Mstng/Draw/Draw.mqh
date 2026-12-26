@@ -8,6 +8,7 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
@@ -345,14 +346,22 @@ public:
             return false;
         }
 
+        ulong started = GetMicrosecondCount();
         if (this.recovery.takeWaveCheck()) {
-            return this.needsWaveRepair();
+            bool repair = this.needsWaveRepair();
+            DrawWorkload::recordStatus(statusWaveUs, statusWaveMaxUs, GetMicrosecondCount() - started);
+
+            return repair;
         }
 
         this.recovery.complete();
         this.elliotAll = fromElliotAll;
         this.drawRoundLines();
+        DrawWorkload::recordStatus(statusRoundUs, statusRoundMaxUs, GetMicrosecondCount() - started);
+
+        started = GetMicrosecondCount();
         this.drawTodayRate();
+        DrawWorkload::recordStatus(statusTodayUs, statusTodayMaxUs, GetMicrosecondCount() - started);
 
         return false;
     }
@@ -448,7 +457,7 @@ private:
             const bool fromRetryPending, WaveDrawTiming *fromTiming, const string fromMethod) {
         ENUM_DRAW_CHECK_DETAIL reason = this.resolveWaveRender(fromOptions, fromSource, fromRetryPending);
         DrawWorkload::recordCheck(reason);
-        if (reason == waveRenderSkipped) {
+        if (reason == waveRenderSkipped || reason == waveLabelWait) {
             return;
         }
 
@@ -520,6 +529,10 @@ private:
 
         if (!this.zigZagDraw.isDrawComplete()) {
             return waveRenderZigZag;
+        }
+
+        if (reason == waveRenderLabels && this.labelCaches.waitForRange()) {
+            return waveLabelWait;
         }
 
         return reason;

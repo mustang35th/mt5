@@ -30,7 +30,7 @@ def position_cache_fixture(markers=False):
     view = DRAWER.with_name("MarkerViewKeyCache.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("this.view.", "this.") + "\n" + view.replace(") const {", ") {")
     methods = extracted_methods(source, ("invalidateView", "getShape",
-                                        "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "readPrices", "getPriceRange", "matchesView"))
+                                        "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "readPrices", "getPriceRange", "matchesView", "stillInvalid"))
     if markers:
         unchanged = extracted_methods(source, ("matchesUnshiftedPoints",))
         unchanged = unchanged.replace("MarkerProjection samples[3];", "MarkerProjection[] samples=new MarkerProjection[3];")
@@ -77,6 +77,7 @@ def position_cache_fixture(markers=False):
     methods = methods.replace("DrawWorkload.recordMarkerCopySkip();", "skips++;")
     methods = direct_view_reads(methods).replace("DrawChartViewCache.getProjectionRevision(fromChartId)", "revisionId")
     methods = methods.replace("DrawWorkload.recordMarkerViewReuse();", "viewHits++;")
+    methods = methods.replace("DrawWorkload.recordInvalidRange", "recordInvalidRange")
     methods = methods.replace("DrawWorkload.isActive()", "diagnostics")
     methods = methods.replace("DrawChartViewCache.beginPriceRetry(fromChartId)", "beginPriceRetry()")
     methods = methods.replace("this.readPrices(fromChartId, minimum, maximum)", "this.readPrices(fromChartId, ref minimum, ref maximum)")
@@ -97,7 +98,11 @@ def position_cache_fixture(markers=False):
  MarkerPositionCache markerPositionCache=new MarkerPositionCache();
  public class MarkerPositionCache {
   public struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
-  public string readShape="",readKey="";
+  public string readShape="",readKey="",invalidRangeKey="";
+  bool invalidRange;
+  public string invalidPriceRange(){return invalidRangeKey;}
+  public int ranges;
+  void recordInvalidRange(params object[] args){ranges++;}
   public long revisionId,readRevision,readChart;
   public int viewHits,readWidth,readHeight,skips;
   public bool direct,refreshed;
@@ -159,10 +164,10 @@ class ProjectionRevisionTests(unittest.TestCase):
    var cache=new MarkerPositionCache();
    cache.prices[2]=high;cache.prepare(0,500,300,391,false);
    if(cache.viewReads!=11 || cache.retries!=1 || cache.getProjectionKey()!="" ||
-      cache.lastField!="viewRangeRetry")throw new Exception("bounded retry");
+      cache.lastField!="viewRangeRetry" || cache.ranges!=1 || cache.invalidRangeKey=="")throw new Exception("bounded retry");
    cache.fixRange=true;cache.prices[1]=4;cache.prices[2]=3;
    cache.prepare(0,500,300,391,false);
-   if(cache.viewReads!=22 || cache.retries!=2 || cache.getProjectionKey()=="" || cache.lastField!="viewRangeRecovered"
+   if(cache.viewReads!=22 || cache.retries!=2 || cache.getProjectionKey()=="" || cache.lastField!="viewRangeRecovered" || cache.ranges!=1 || cache.invalidRangeKey!=""
       || cache.minimumPrice()!=1 || cache.maximumPrice()!=2)throw new Exception("both limits refreshed");
   }
  }

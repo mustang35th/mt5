@@ -25,12 +25,49 @@ public:
      */
     static void setAnalysisSlot(const int fromSlot, const int fromSlotSeconds) {
         analysisSlot = -1;
+        displayShift = 0;
         if (fromSlot < 0 || fromSlot >= fromSlotSeconds) {
             return;
         }
 
         analysisSlot = fromSlot;
         slotSeconds = (ulong)fromSlotSeconds;
+    }
+
+    /**
+     * 通常起動時に一度だけ端末とチャートから補助表示のずれを求める。
+     * 分析枠・エントリーの期限には使用しない。
+     */
+    static void setDisplayShift(const string fromPath, const long fromChart) {
+        displayShift = 0;
+        if (analysisSlot < 0 || fromPath == "") {
+            return;
+        }
+
+        ulong mixed = (ulong)fromChart % 1000003;
+        int length = StringLen(fromPath);
+        for (int i = 0; i < length; i++) {
+            mixed = (mixed * 131 + (ulong)StringGetCharacter(fromPath, i)) % 1000003;
+        }
+
+        displayShift = (mixed * 7919) % 30000;
+    }
+
+    /**
+     * 定期描画の周期内でのみ使用する時刻のずれを返す。
+     */
+    static ulong getDisplayShift() { return displayShift; }
+
+    /**
+     * 上下FITの初回・表示変更を除き、端末ごとにずらした5秒の境界で再確認する。
+     */
+    static bool idleFitDue(const ulong fromNow, const ulong fromPrevious) {
+        if (fromNow < fromPrevious || fromNow - fromPrevious >= 5000) {
+            return true;
+        }
+
+        return displayShift > 0 && fromNow - fromPrevious >= 1000
+            && (fromNow + displayShift) / 5000 != (fromPrevious + displayShift) / 5000;
     }
 
     /**
@@ -84,6 +121,9 @@ public:
     }
 
 private:
+    /** 補助描画用の位相。通常版の実時間タイマー以外は0。 */
+    static ulong displayShift;
+
     /** 通常版の分析枠。未指定は-1。 */
     static int analysisSlot;
 
@@ -99,6 +139,7 @@ private:
 };
 
 int DrawSyncPolicy::analysisSlot = -1;
+ulong DrawSyncPolicy::displayShift = 0;
 ulong DrawSyncPolicy::slotSeconds = 0;
 
 #endif // MSTNG_DRAW_SYNC_POLICY_MQH

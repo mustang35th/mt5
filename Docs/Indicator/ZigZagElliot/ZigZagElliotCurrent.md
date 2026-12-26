@@ -1,6 +1,6 @@
 # ZigZagElliot 現行仕様
 
-確認日：2026-12-04（JST）。対象は通常版 [ZigZagElliot.mq5](../../../Indicators/ZigZagElliot.mq5) と、その時点の依存コードです。M15の条件は2026-12-16（JST）に通常版3.48に合わせて更新しました。2026-12-26（JST）に通常版3.74の新規足判定、通知回数の復元、保存と表示の復旧条件、分析再利用と計測項目を照合しました。以下のON/OFF・数値はソースの初期設定であり、既存チャートやテンプレートに保存された入力値とは異なる場合があります。
+確認日：2026-12-04（JST）。対象は通常版 [ZigZagElliot.mq5](../../../Indicators/ZigZagElliot.mq5) と、その時点の依存コードです。M15の条件は2026-12-16（JST）に通常版3.48に合わせて更新しました。2026-12-26（JST）に通常版3.75の新規足判定、通知回数の復元、保存と表示の復旧条件、分析再利用と計測項目を照合しました。以下のON/OFF・数値はソースの初期設定であり、既存チャートやテンプレートに保存された入力値とは異なる場合があります。
 
 [変更履歴](ZigZagElliot.md) / [検証記録](ZigZagElliotVerification.md)
 
@@ -317,6 +317,8 @@ X座標がチャート幅の外にあり、表示範囲を正しく取得でき�
 
 波動パネルの削除通知だけが保留中の場合、保存マーカーの更新要求には含めません。タイマー終了時または描画時に欠落を確認し、復旧が完了した回のチャート再描画にまとめます。保存観測を選択中の詳細同期と、描画失敗時の再試行は続けます。波動パネルも削除通知が有効で表示が安定すると、補完確認の追加間隔をボタン5秒から15秒、見出し10秒から30秒、文字25秒から90秒へ延ばします。削除通知を受けた要素は定期確認を待たず描画時に復旧します。
 
+通常版のタイマー内で共有する定期確認の予算は通常5msです。`ObjectFind()` が1回で1ms以上かかると、その回から最後の該当照会後5秒間は2msに縮小します。`auditReducedTimers` で縮小した回数を確認できます。削除通知の確認と延期後3秒での再開は優先します。通常チャートでは端末のデータパスとチャートIDから初期化時に時刻のずれを決め、波動の定期確認、補助表示、待機中の上下FIT確認を分散します。分析の担当秒と売買判定期限は従来どおりです。
+
 定期確認は組み合わせ描画で波動とZigZag線を合わせて最大24件・5ms、単独描画で各5msを目安にし、未確認の位置を組ごとに保持して次の描画で再開します。`ObjectFind()` の実行中は中断できないため、1件の処理で5msを超えたり、すべての確認に60秒以上かかったりする場合があります。描画内容の更新や消失を検出した後の再作成はこの時間制限の対象外です。波動ラベル・水平線・FEは手動移動・設定変更の通知を受けた場合、定期確認を待たず次の描画で復元します。
 
 ZigZag線は要求配列の領域を再利用し、過去の転換点も含めて全線を比較します。通常描画では、前回と同じ位置の要求で、名前の接頭辞・波と線の番号・変換前の両端の時刻と価格・色・幅が一致すると、オブジェクト名の生成を省きます。上位足の線は、両端の価格に対応する時刻をチャートの確定足で特定でき、チャートの最新バー時刻と本数が前回と同じ場合に限り、端点の時刻も再利用します。形成中の足に該当する場合、履歴不足や価格不一致で時刻を特定できない場合、履歴を再計算した場合は再検索します。
@@ -414,7 +416,7 @@ MQL5直下から `python Scripts/Mstng/Performance/SummarizeDrawDelay.py Logs/20
 
 - `path` は通常更新が `normal`、保存マーカーの分割再開のみが `markerSlice`、画面変更のみが `chart`、両方が `combined`、区間計測前の終了が `early` です。
 - v3.70の `Work` では、存在確認の対象ごとに1回の最大時間をマイクロ秒で記録します。`infoMaxUs` は情報欄、`markerFindMaxUs` は保存マーカーです。合計値に加算しません。`horizontalPointCopies` は水平線用の複製登録点数、`strengthQuerySkip` は保存観測用の順位再検索を省略した更新回数です。`nameIndexRebuilds` は名前索引の再構築試行数、`nameIndexMoves` は挿入時にずらした添字と削除後に転記した添字の件数です。
-- v3.74の `TIMING` の `Work(...)` には、波動描画の判定ごとに以下のいずれか1件を加算します。処理済み足の再利用時の描画省略率は `waveRenderSkipped` を表の後半6項目の合計で割ります。分析の再利用に成功しても、足交代などで描画に進まない場合があります。
+- v3.75の `TIMING` の `Work(...)` には、波動描画の判定ごとに以下のいずれか1件を加算します。処理済み足の再利用時の描画省略率は `waveRenderSkipped` を表の後半7項目の合計で割ります。分析の再利用に成功しても、足交代などで描画に進まない場合があります。
 
 | 項目 | 判定 |
 | --- | --- |
@@ -425,8 +427,12 @@ MQL5直下から `python Scripts/Mstng/Performance/SummarizeDrawDelay.py Logs/20
 | `waveRenderRepair` | 再利用時の消失確認で欠落を検出し、同じ回で描画を試行 |
 | `waveRenderZigZag` | 再利用時に端点の未確定が残り、ZigZag線だけを再描画 |
 | `waveRenderLabels` | 再利用時に波動ラベルの配置だけを再試行。水平線・FEの要求を引き継げないときは同じ回で再生成 |
+| `waveLabelWait` | 不正な価格範囲が同じためラベル再試行を待機。正常な描画省略とは分けて計数 |
 | `waveRenderSkipped` | 再利用時に確認を続けつつ波動の描画要求生成・反映を省略 |
 
+- 同じ表示条件で価格の上下限が不正な場合、同一描画内の時刻・価格が一致する変換成功点を最大32件共有し、右端の変換も描画内で共有します。次回の描画には持ち越しません。ラベルだけの再試行は初回を実行し、以後10秒、20秒、最大30秒間隔にします。これは最短間隔で、分析再利用時の描画機会に確認します。待機中も範囲を読み、回復・API失敗・条件変更・欠落検出時は待機を解除します。チャート操作と通常分析による描画は対象外です。
+- 価格取得APIが成功しても上下限が不正な場合、再取得後も続いた最初の例を計測区間ごとに `InvalidRange` に記録します。`reason` は `equal`、`reversed`、`nonFinite` のいずれかです。`fixed` はMT5の固定スケール状態で、取得失敗時は-1です。API失敗は `ViewError` で確認します。
+- 状態更新の内訳は `statusLabel`（処理時間表示）、`statusFit`（待機中の上下FIT）、`statusWave`（波動の確認再開）、`statusRound`（節目線）、`statusToday`（当日高安線）、`statusRedraw`（再描画）、`statusComplete`（再描画後の処理）です。末尾 `Us` は区間合計、`MaxUs` は各処理1回の最大値です。最大値は別のタイマーで発生する場合があるため合算できません。
 - `waveRenderRetry` の内訳は、一時表の表示 `waveRetryTable`、復旧待ち `waveRetryPending`、前回未完了 `waveRetryIncomplete` のいずれかです。描画後の未完了箇所は `waveIncompleteZigZag`、`waveIncompleteObjects`、`waveIncompleteLabels`、`waveIncompleteHorizontal` に重複して記録することがあります。`waveEndpointPending` はZigZag線の反映に成功して端点の未確定が残った回数です。
 - `labelViewUnavailable` はラベル用の画面寸法、`labelKeyUnavailable` は表示条件のキーを取得できなかった回数です。`markerViewVerified` は3点の実測で保存マーカーを再利用した回数、`idleExtended` は `idleReuseCalls` のうち保存後60秒以上経過していた回数です。
 - 補正詳細の接続再利用率は `correctionDetailReuses / (correctionDetailOpens + correctionDetailReuses)`、直近4件のヒット率は `correctionDetailHits / (correctionDetailHits + correctionDetailReads)` です。各項目を対象期間で合計し、分母が0なら対象なしとします。`correctionDetailOpens` は新規接続成功数、`correctionDetailReads` はDB読込の試行数です。更新番号を取得できずDBを読んだ回数は `correctionDetailUnversioned` にも含めます。`correctionDetailErrors` は接続または読込の失敗数です。選択中の同じ比較結果をそのまま表示するだけの回は対象外です。

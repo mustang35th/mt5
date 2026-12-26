@@ -527,6 +527,47 @@ public:
     }
 
     /**
+     * 価格範囲が不正なままのとき、固定スケールの照会は集計区間で一度に限る。
+     */
+    static void recordInvalidRange(const long fromChart, const int fromWidth, const int fromHeight,
+            const long fromFirst, const long fromVisible, const long fromScale, const double fromMin,
+            const double fromMax) {
+        if (!active || totals.invalidRange != "") {
+            return;
+        }
+
+        long fixedScale = 0;
+        if (!ChartGetInteger(fromChart, CHART_SCALEFIX, 0, fixedScale)) {
+            fixedScale = -1;
+        }
+
+        string reason = "equal";
+        if (!MathIsValidNumber(fromMin) || !MathIsValidNumber(fromMax)) {
+            reason = "nonFinite";
+        } else if (fromMin > fromMax) {
+            reason = "reversed";
+        }
+
+        totals.invalidRange = StringFormat(" InvalidRange(reason=%s min=%.17g max=%.17g width=%d height=%d first=%I64d visible=%I64d scale=%I64d fixed=%I64d)",
+            reason, fromMin, fromMax, fromWidth, fromHeight, fromFirst, fromVisible, fromScale, fixedScale);
+    }
+
+    /**
+     * 状態更新の各処理について累積時間と1回の最大時間を記録する。
+     */
+    static void recordStatus(const ENUM_DRAW_CHECK_DETAIL fromTotal, const ENUM_DRAW_CHECK_DETAIL fromPeak,
+            const ulong fromElapsed) {
+        if (!active) {
+            return;
+        }
+
+        totals.checkDetails[fromTotal] += fromElapsed;
+        if (fromElapsed > totals.checkDetails[fromPeak]) {
+            totals.checkDetails[fromPeak] = fromElapsed;
+        }
+    }
+
+    /**
      * 存在確認と表示条件の内訳を記録する。同期照会回数と待ち時間は加算しない。
      */
     static void recordCheck(const ENUM_DRAW_CHECK_DETAIL fromDetail) {

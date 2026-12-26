@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawElliotVerticalFit.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
@@ -103,7 +104,7 @@ public:
         if (!Util::isStrategyTester()) {
             long revision = DrawChartViewCache::getViewRevision();
             ulong now = GetTickCount64();
-            if (this.idleRevision == revision && now >= this.idleTick && now - this.idleTick < 5000) {
+            if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick)) {
                 return false;
             }
 

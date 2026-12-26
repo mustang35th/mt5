@@ -55,6 +55,7 @@ public:
             return this.readKey;
         }
 
+        this.invalidRangeKey = "";
         this.readRevision = 0;
         long first = 0;
         long visible = 0;
@@ -124,6 +125,12 @@ public:
         }
 
         if (!this.readPrices(fromChartId, minimum, maximum)) {
+            if (this.invalidRange) {
+                DrawWorkload::recordInvalidRange(fromChartId, fromWidth, fromHeight, first, visible, scale, minimum, maximum);
+                this.invalidRangeKey = StringFormat("%I64d/%d/%d/%I64d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d/%.17g/%.17g",
+                    fromChartId, fromWidth, fromHeight, first, visible, scale, shift, shiftSize, scaleFix, scalePoints, minimum, maximum);
+            }
+
             return "";
         }
 
@@ -144,13 +151,25 @@ public:
         return this.readKey;
     }
 
+    /**
+     * API失敗と正常な価格範囲は待機対象に含めない。
+     */
+    string getInvalidRangeKey() const { return this.invalidRangeKey; }
+
 private:
+    /** 直近の価格取得で上下限の値だけが不正だったか。 */
+    bool invalidRange;
+
+    /** ラベルの再試行を制限できる表示条件。 */
+    string invalidRangeKey;
+
     /**
      * 上下限のどちらかが取得不能なら直変換へ戻す。
      * 両方の取得に成功して値の組が無効な場合だけ、共有値を破棄して再試行する。
      */
     bool readPrices(const long fromChartId, double &fromMinimum, double &fromMaximum) {
         for (int i = 0; i < 2; i++) {
+            this.invalidRange = false;
             if (!DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MIN, 0, fromMinimum)) {
                 DrawWorkload::recordViewError(viewApiPriceMin, GetLastError());
 
@@ -171,6 +190,7 @@ private:
                 return true;
             }
 
+            this.invalidRange = true;
             if (i == 0) {
                 DrawWorkload::recordCheck(viewInvalidRange);
                 if (!DrawChartViewCache::beginPriceRetry(fromChartId)) {

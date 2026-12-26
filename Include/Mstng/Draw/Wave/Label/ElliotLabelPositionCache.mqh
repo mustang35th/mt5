@@ -38,6 +38,10 @@ public:
      */
     void clear() {
         this.pointsReady = false;
+        this.retryView = "";
+        this.failedView = "";
+        this.localCount = 0;
+        this.localRight.clear();
         this.conversion.reset(true);
         this.rightCache.clear();
         this.rightKey = "";
@@ -56,6 +60,9 @@ public:
      */
     void begin(WaveDrawTiming *fromTiming = NULL) {
         this.timing = fromTiming;
+        this.localCount = 0;
+        this.localRight.clear();
+        this.failedView = "";
         if (this.timing != NULL) {
             this.timing.labelCache.active = true;
         }
@@ -112,6 +119,38 @@ public:
      * 変換の失敗や別ウィンドウの価格を含む描画結果は次回再計算する。
      */
     bool hasConversionFailure() const { return this.conversion.hasFailure(); }
+
+    /**
+     * 同一の不正範囲でのラベル単独再試行だけを10、20、30秒の順に間引く。
+     * 待機中も系列と表示条件を確認し、全描画や欠損復旧には適用しない。
+     */
+    bool waitForRange(const ulong fromNow) {
+        if (this.failedView == "") {
+            return false;
+        }
+
+        if (this.retryView != this.failedView || fromNow < this.retryTick) {
+            this.retryView = this.failedView;
+            this.retryDelay = 10000;
+        } else if (fromNow - this.retryTick < this.retryDelay) {
+            datetime latest = 0;
+            int count = 0;
+            if (this.readView(latest, count) && latest == this.latestBar && count == this.barCount
+                    && this.points.stillInvalid(this.chartWidth, this.chartHeight, this.failedView)) {
+                return true;
+            }
+
+            this.retryView = "";
+
+            return false;
+        } else if (this.retryDelay < 30000) {
+            this.retryDelay += 10000;
+        }
+
+        this.retryTick = fromNow;
+
+        return false;
+    }
 
     /**
      * ラベルを再配置する場合に、画面座標に依存しない線の再利用に必要な価格系列だけを照合する。
@@ -206,7 +245,14 @@ public:
      */
     bool resolveRightPosition(const int fromX, const int fromY, const double fromPrice,
             datetime &toTime, int &toX) {
-        if (!this.rightCache.resolve(fromX, fromY, fromPrice, this.pointsReady, this.conversion, toTime, toX)) {
+        bool resolved = false;
+        if (this.failedView != "") {
+            resolved = this.localRight.resolve(fromX, fromY, fromPrice, true, this.conversion, toTime, toX);
+        } else {
+            resolved = this.rightCache.resolve(fromX, fromY, fromPrice, this.pointsReady, this.conversion, toTime, toX);
+        }
+
+        if (!resolved) {
             this.conversion.markFailure();
 
             return false;
@@ -263,6 +309,36 @@ public:
     }
 
 private:
+    /** 連続して取得できなかった価格範囲の条件。 */
+    string retryView;
+
+    /** 前回、同じ価格範囲でラベルのみを描画した時刻。 */
+    ulong retryTick;
+
+    /** 同一条件での再試行間隔。 */
+    ulong retryDelay;
+
+    /** 表示価格の上下限が不正だったときの画面条件。 */
+    string failedView;
+
+    /** 今回の描画内でのみ有効な右端の変換結果。 */
+    ElliotLabelRightPositionCache localRight;
+
+    /** 今回の描画で変換に成功した点数。 */
+    int localCount;
+
+    /** 変換元の時刻。 */
+    datetime localTimes[32];
+
+    /** 変換元の価格。 */
+    double localPrices[32];
+
+    /** 変換後の横座標。 */
+    int localX[32];
+
+    /** 変換後の縦座標。 */
+    int localY[32];
+
     /** 今回の表示条件が有効で、基準点の索引と移動後の価格を読み書きできる場合true。 */
     bool pointsReady;
 
@@ -336,6 +412,11 @@ private:
 
         bool sameSeries = this.latestBar == fromLatest && this.barCount == fromCount;
         this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries);
+        this.failedView = this.points.invalidPriceRange();
+        if (this.failedView != this.retryView || this.latestBar != fromLatest || this.barCount != fromCount) {
+            this.retryView = "";
+        }
+
         string key = this.points.getProjectionKey();
         bool suspended = key == "" && sameSeries && this.pointsReady;
         if (!suspended) {
@@ -515,6 +596,22 @@ private:
      * キャッシュ検索を含めず、基準点の座標変換だけを計測する。
      */
     bool projectPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
+        // 上下限が不正な間は同じ描画内で成功した点だけを参照する。
+        bool local = this.failedView != "" && fromTime > 0;
+        if (local) {
+            for (int i = 0; i < this.localCount; i++) {
+                if (this.localTimes[i] == fromTime && this.localPrices[i] == fromPrice) {
+                    fromX = this.localX[i];
+                    fromY = this.localY[i];
+                    if (this.timing != NULL) {
+                        this.timing.labelCache.pointHits++;
+                    }
+
+                    return true;
+                }
+            }
+        }
+
         ulong started = WaveDrawTiming::startConversion(this.timing);
         bool converted = DrawSyncTiming::project(0, 0, fromTime, fromPrice, fromX, fromY);
         WaveDrawTiming::finishConversion(this.timing, started, false);
@@ -524,6 +621,12 @@ private:
             }
 
             this.conversion.markFailure();
+        } else if (local && this.localCount < ArraySize(this.localTimes)) {
+            int index = this.localCount++;
+            this.localTimes[index] = fromTime;
+            this.localPrices[index] = fromPrice;
+            this.localX[index] = fromX;
+            this.localY[index] = fromY;
         }
 
         return converted;

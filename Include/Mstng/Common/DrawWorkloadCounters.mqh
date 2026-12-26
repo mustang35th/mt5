@@ -98,6 +98,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     markerRetryFailure,
     panelHiddenCleanup,
     findMaxUs,
+    auditReducedTimers,
     auditFindMaxUs,
     pointCopyCalls,
     pointCopyCount,
@@ -152,6 +153,21 @@ enum ENUM_DRAW_CHECK_DETAIL {
     labelKeyUnavailable,
     markerViewVerified,
     idleExtended,
+    waveLabelWait,
+    statusLabelUs,
+    statusLabelMaxUs,
+    statusFitUs,
+    statusFitMaxUs,
+    statusWaveUs,
+    statusWaveMaxUs,
+    statusRoundUs,
+    statusRoundMaxUs,
+    statusTodayUs,
+    statusTodayMaxUs,
+    statusRedrawUs,
+    statusRedrawMaxUs,
+    statusCompleteUs,
+    statusCompleteMaxUs,
     drawCheckDetailCount
 };
 
@@ -159,6 +175,9 @@ enum ENUM_DRAW_CHECK_DETAIL {
  * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
  */
 struct DrawWorkloadCounters {
+    /** 価格範囲を再取得できなかった最初の画面条件。 */
+    string invalidRange;
+
     /** 定期確認・復旧・描画の件数と処理時間。時間の単位は項目名の末尾で示す。 */
     ulong checkDetails[drawCheckDetailCount];
 

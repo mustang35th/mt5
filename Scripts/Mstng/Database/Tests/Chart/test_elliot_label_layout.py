@@ -125,7 +125,13 @@ public class LabelPositions : Chart {
  }
  Conversion conversion=new Conversion();
  public int skips;
- RightCache rightCache=new RightCache();
+ RightCache rightCache=new RightCache(),localRight=new RightCache();
+ string failedView="",retryView="";
+ ulong retryTick,retryDelay;
+ public bool waitForRange(ulong fromNow){''' + method(source, 'waitForRange').replace('datetime latest','long latest').replace('this.readView(latest, count)', 'this.readView(ref latest, ref count)') + r'''}
+ int localCount;
+ long[] localTimes=new long[32]; double[] localPrices=new double[32];
+ int[] localX=new int[32],localY=new int[32];
  public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
 ''' + wrapper + r'''}
  class RightCache:Chart {
@@ -418,6 +424,37 @@ public class Fixture : Chart {
   fail=false;DrawBatch(cache,1,1);
   cache.clear();subwindow=1;DrawBatch(cache,1,1);DrawBatch(cache,1,0,-1,1);
   subwindow=0;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
+''')
+
+    def test_invalid_range_draw_local_only_and_bounded_retries(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions();
+  cache.points.prices[2]=1;
+  cache.begin();
+  int x=0,y=0,index=-1;
+  long time=0;
+  for(int i=0;i<2;i++){
+   cache.beginFrame();
+   Check(cache.project(123,100,ref x,ref y,ref index) && index==-1,"temporary point");
+   Check(cache.resolveRightPosition(848,250,100,ref time,ref x),"temporary right");
+  }
+  Check(projections==2 && inverse==1 && cache.hasConversionFailure(),"shared only in draw");
+  Check(!cache.waitForRange(1000),"first retry");
+  cache.begin();
+  Check(cache.project(123,100,ref x,ref y,ref index) && projections==3,"fresh draw");
+  Check(cache.resolveRightPosition(848,250,100,ref time,ref x) && inverse==2,"fresh inverse");
+  Check(cache.waitForRange(10999) && !cache.waitForRange(11000),"10 seconds");
+  Check(cache.waitForRange(30999) && !cache.waitForRange(31000),"20 seconds");
+  Check(cache.waitForRange(60999) && !cache.waitForRange(61000) && !cache.waitForRange(91000),"30 seconds");
+  Check(!cache.waitForRange(500) && cache.waitForRange(501),"rollback");
+  cache.points.settings[0]++;
+  Check(!cache.waitForRange(510),"scroll");
+  cache.begin();
+  Check(!cache.waitForRange(520) && cache.waitForRange(530),"new range");
+  cache.points.prices[2]=2;
+  Check(!cache.waitForRange(540),"immediate recovery");
+  cache.begin();
+  Check(!cache.waitForRange(550) && !cache.hasConversionFailure(),"valid");
 ''')
 
     def test_shared_coordinates_and_frame_offsets(self):

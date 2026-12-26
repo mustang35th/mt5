@@ -475,8 +475,9 @@ def text_fit_cache_fixture(base="MqlApi"):
 def draw_sync_policy_fixture():
     """Use the production time thresholds and per-chart slots in every fixture."""
     policy = (ROOT / "Include/Mstng/Common/DrawSyncPolicy.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
-    return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds;\n" + methods + "}\n"
+    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "setDisplayShift", "getDisplayShift", "idleFitDue", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
+    methods = methods.replace("StringLen(fromPath)", "fromPath.Length").replace("StringGetCharacter(fromPath, i)", "fromPath[i]")
+    return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds,displayShift;\n" + methods + "}\n"
 
 
 def resolve_audit_settings(source):
@@ -554,6 +555,7 @@ def registry_fixture(base="MqlApi"):
     }
     public static bool active=true;
     public static AuditTotals totals=new AuditTotals();
+    static void recordCheck(int part){totals.checkDetails[part]++;}
     static void recordIndexWork(ulong fromRebuilds,ulong fromMoves){
     """ + method(workload, "recordIndexWork") + """
     }

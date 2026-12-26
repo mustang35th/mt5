@@ -60,7 +60,7 @@ public:
             }
         }
 
-        result += formatFrontRequests(fromTotals) + ")";
+        result += formatFrontRequests(fromTotals) + ")" + fromTotals.invalidRange;
         if (fromTotals.viewErrorDetail >= viewApiFirstBar && fromTotals.viewErrorDetail <= viewApiPriceMax) {
             result += StringFormat(" ViewError(field=%s code=%d)", EnumToString(fromTotals.viewErrorDetail), fromTotals.viewError);
         }

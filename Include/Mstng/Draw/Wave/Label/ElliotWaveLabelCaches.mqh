@@ -47,6 +47,11 @@ public:
     }
 
     /**
+     * 不正な表示価格範囲が続く場合だけラベル再描画を待機する。
+     */
+    bool waitForRange() { return this.labelPositions.waitForRange(GetTickCount64()); }
+
+    /**
      * 前回の描画時と現在の価格系列が同じか照合する。
      */
     bool matchesDrawnSeries() { return this.labelPositions.matchesDrawnSeries(); }

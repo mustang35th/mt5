@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
 #define MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -303,16 +304,18 @@ private:
      * 前回の予約直後の組から順に進める。間隔が切り替わっても時刻から組番号を引き直さない。
      */
     void advanceSlots(const ulong fromNow, const ulong fromInterval) {
-        if (fromNow < this.lastTick) {
-            this.slotTick = fromNow - fromNow % fromInterval;
-            this.firstGroup = (int)((fromNow / fromInterval) % (ulong)this.groupCount);
+        // 検査グループの周期だけをずらし、削除通知と経過時間は実時刻で扱う。
+        ulong shifted = fromNow + DrawSyncPolicy::getDisplayShift();
+        if (fromNow < this.lastTick || shifted < this.slotTick) {
+            this.slotTick = shifted - shifted % fromInterval;
+            this.firstGroup = (int)((shifted / fromInterval) % (ulong)this.groupCount);
             this.dueGroups = this.groupCount;
 
             return;
         }
 
         this.firstGroup = (this.firstGroup + this.dueGroups) % this.groupCount;
-        ulong slots = (fromNow - this.slotTick) / fromInterval;
+        ulong slots = (shifted - this.slotTick) / fromInterval;
         this.slotTick += slots * fromInterval;
         if (slots >= (ulong)this.groupCount) {
             this.dueGroups = this.groupCount;

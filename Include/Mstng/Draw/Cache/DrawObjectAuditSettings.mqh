@@ -10,6 +10,15 @@
 /** 波動・ZigZagの合計、または各巡回に使う時間の目安（マイクロ秒）。 */
 const ulong drawAuditBudgetUs = 5000;
 
+/** 単発の定期確認で予算を縮小する時間（マイクロ秒）。 */
+const ulong drawAuditCostlyUs = 1000;
+
+/** 同期照会が重い間の定期確認の合計予算（マイクロ秒）。 */
+const ulong drawAuditReducedUs = 2000;
+
+/** 最後の重い照会から通常予算へ戻すまでの時間（マイクロ秒）。 */
+const ulong drawAuditCooldownUs = 5000000;
+
 /** 共有上限で延期した担当が確認を再開するまでの時間（ミリ秒）。 */
 const ulong drawAuditDeferredRetryMs = 3000;
 
