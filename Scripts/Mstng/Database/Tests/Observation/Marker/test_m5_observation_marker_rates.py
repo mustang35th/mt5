@@ -35,7 +35,7 @@ def position_cache_fixture(markers=False):
         unchanged = extracted_methods(source, ("matchesUnshiftedPoints",))
         unchanged = unchanged.replace("MarkerProjection samples[3];", "MarkerProjection[] samples=new MarkerProjection[3];")
         methods += unchanged.replace("MarkerScrollVerifier verifier;", "var verifier=new MarkerScrollVerifier{owner=owner};")
-        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers", "prepareDirectMarkers"))
+        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers", "prepareDirectMarkers", "missingMarkerView", "matchesPartialView"))
         extra = extra.replace("int fromX, int fromY,", "ref int fromX, ref int fromY,")
         extra = extra.replace("MarkerPositionResult fromResult", "ref int fromResult")
         extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY, fromResult)",
@@ -285,6 +285,8 @@ public class M5ObservationHistoryRecord {
     public int[] frames={0,1,2,3,4,5,6};
 }
 public class Fixture : Api {
+    class Projection { public void capture(long time,double low,int x,int y){} }
+    Projection projection=new Projection();
     public bool markerLayoutComplete;
     MarkerHitIndex markerPositions=new MarkerHitIndex();
     bool renderMarker(M5ObservationHistoryRecord row,int index,int width,int height,int period) {

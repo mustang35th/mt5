@@ -15,6 +15,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerMeasurement.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常タイマー1回分の表示判断を保持する。次回への保留状態はElliotDisplayDeferralStateで管理する。
@@ -72,7 +73,7 @@ struct ElliotTimerDisplayPlan {
      */
     void prepare(ElliotTimerMeasurement &fromMeasurement, const bool fromChartChange,
             UpdateTimingStats &fromStats, ElliotChartRedrawSchedule &fromSchedule,
-            ZigZagElliotSavedDisplays &fromSaved) {
+            ZigZagElliotSavedDisplays &fromSaved, const bool fromRegularDue = false) {
         this.deferredWaves = false;
         this.chartChange = fromChartChange;
         this.delayed = fromStats.getElapsedSinceTimer(fromMeasurement.entryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
@@ -81,12 +82,14 @@ struct ElliotTimerDisplayPlan {
         this.deferSaved = fromSchedule.deferSavedDisplay(this.chartChange, this.delayed || slowRead || fromMeasurement.isSlow());
         fromMeasurement.deferIdle = this.delayed && this.deferSaved;
         this.resumeSaved = fromSchedule.resumeSavedFirst(this.delayed, this.chartChange) && fromSaved.hasObservations();
+        // 定期分析の復元要求も保存観測の更新に合流させる。分析の実行可否は従来の時刻で判定する。
         this.combineSaved = !this.deferSaved && !this.chartChange && !fromMeasurement.analysisAttempted
-            && !fromSchedule.isPending() && fromSaved.hasPendingAlerts() && fromSaved.hasObservations();
+            && !fromSchedule.isPending() && fromSaved.hasObservations()
+            && (fromSaved.hasPendingAlerts() || (fromRegularDue && !Util::isStrategyTester()));
     }
 
     /**
-     * アラートとまとめず、分析前に保存表示を更新する場合true。
+     * 定期分析やアラートとまとめず、分析前に保存表示を更新する場合true。
      */
     bool shouldDrawSavedFirst() {
         return !this.combineSaved && !this.deferSaved;

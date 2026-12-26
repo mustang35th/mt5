@@ -231,7 +231,10 @@ public:
         if (!ZigZagElliotTimerUpdateController::prepareTimerTasks(measurement.entryTick, tasks,
                 this.chartRedrawSchedule, this.timerManager.isBatchingEnabled(), this.normalTimerEvent,
                 this.eventTiming, this.analysisSchedule)) {
-            return;
+            // 画面変更を待っている間は旧範囲での座標変換を進めない。
+            if (this.chartRedrawSchedule.isPending() || !this.savedDisplays.hasMarkerSlice()) {
+                return;
+            }
         }
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
@@ -240,7 +243,13 @@ public:
         if (tasks.timerUpdateDue) {
             this.executeTimerUpdate(measurement, drawBatch, tasks);
         } else {
-            this.updateTimerDisplays(tasks);
+            if (tasks.chartChangeDue) {
+                this.updateTimerDisplays(tasks);
+            } else {
+                this.savedDisplays.resumeMarkerSlice();
+                this.eventTiming.markTimer(timerSavedDisplay);
+            }
+
             drawBatch.finish(GetPointer(this.eventTiming));
         }
     }

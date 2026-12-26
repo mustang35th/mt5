@@ -52,7 +52,7 @@ protected:
         ElliotTimerDisplayPlan plan;
         this.prioritizeBar(fromMeasurement, fromTasks.chartChangeDue, plan);
         plan.prepare(fromMeasurement, fromTasks.chartChangeDue, this.updateTimingStats,
-            this.chartRedrawSchedule, this.savedDisplays);
+            this.chartRedrawSchedule, this.savedDisplays, this.analysisSchedule.isDue(fromMeasurement.entryTick));
 
         this.updateTimerContent(fromMeasurement, fromTasks, plan);
         this.finishTimerUpdate(fromMeasurement, plan, processingBatch, fromDrawBatch);

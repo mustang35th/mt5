@@ -470,6 +470,7 @@ public class Drawer {
  public int invalidations,panelChanges;public long panelInvalidStart,panelInvalidEnd;
  public bool missing;public int checks;
  public bool checkMarkerObjects(){checks++;return missing;}
+ public bool pendingProjection;public bool hasPendingProjection(){return pendingProjection;}
  public bool allowReuse=false;public int reuseChecks;
  public bool canKeepMarkers(){reuseChecks++;return allowReuse && !missing;}
  public void invalidateHourRepresentatives(){invalidations++;}
@@ -735,6 +736,9 @@ public class Fixture {
  void Poll(){now+=15000;update();}
  public void CheckRecovery(){
   Util.tester=false;update();int before=draws;
+  drawer.pendingProjection=true;int readsBefore=reader.reads;update();
+  Check(draws==before+1 && reader.reads==readsBefore,"resume pending projection without forcing database access");
+  drawer.pendingProjection=false;before=draws;
   int checks=drawer.checks,reuseChecks=drawer.reuseChecks;
   applyObservationReadAction(M5_OBSERVATION_READ_SKIP,true,false);
   Check(draws==before && drawer.checks==checks,"changed range skips checks");

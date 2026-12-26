@@ -136,6 +136,56 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
+    def test_notified_history_extends_after_two_checks_and_resets_on_repair(self):
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + API + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ static DrawChartObjectRegistry registry=new DrawChartObjectRegistry(true);
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static void Paint(bool priority=false){
+  registry.begin(0,false,true);
+  Check(registry.ensure("Stable",OBJ_LABEL) && Objects.ContainsKey("Stable"),"immediate repair");
+  registry.setAuditPriority(priority);
+  registry.finish();
+ }
+ static void ExpectInterval(ulong interval,bool missing=false){
+  int before=DrawChartObjectRegistry.markerHistoryChecks;
+  DrawChartObjectRegistry.registryTick+=3000;
+  registry.refreshPrioritizedObjects(0);
+  DrawChartObjectRegistry.registryTick+=interval-3001;
+  registry.refreshPrioritizedObjects(0);
+  Check(DrawChartObjectRegistry.markerHistoryChecks==before,"early check before "+interval);
+  DrawChartObjectRegistry.registryTick++;
+  Check(registry.refreshPrioritizedObjects(0)==missing,"missing result at "+interval);
+  Check(DrawChartObjectRegistry.markerHistoryChecks==before+1,"expected one check at "+interval);
+ }
+ public static string Run(){
+  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+  Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(300000);
+  ObjectDelete(0,"Stable");ExpectInterval(300000,true);
+  Paint();ExpectInterval(90000);ExpectInterval(180000);
+
+  DrawChartObjectRegistry.registryTick+=3000;registry.refreshPrioritizedObjects(0);
+  ObjectDelete(0,"Stable");Check(registry.noticeMarkerDeletion("Stable"),"notice invalidates deadline");
+  Paint();Check(DrawChartObjectRegistry.markerRestored==1,"restored before the next audit");
+  ExpectInterval(90000);ExpectInterval(180000);
+
+  FailSetName="Stable";FailSetProperty=OBJPROP_TEXT;
+  Check(!registry.setString("Stable",OBJPROP_TEXT,"changed"),"write failure");
+  FailSetName="";Paint();ExpectInterval(90000);ExpectInterval(180000);
+  Paint(true);DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
+  Check(DrawChartObjectRegistry.markerRecentChecks==1,"priority still checks at 30 seconds");
+  Paint();ExpectInterval(90000);ExpectInterval(180000);
+
+  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
+  ObjectDelete(0,"Stable");DrawChartObjectRegistry.registryTick+=60000;
+  Check(registry.refreshPrioritizedObjects(0),"unsubscribed history returns to 60 seconds");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_distributed_audit_resumes_after_time_budget_and_compaction(self):
         api = API.replace('public class MqlApi {',
                           'public class MqlApi { public static ulong Cost; public static List<string> Finds=new List<string>();')
@@ -207,14 +257,14 @@ public class Fixture : MqlApi {
   sweep.reset();
   Check(sweep.begin(2,11000,true,true,0),"start full sweep");
   for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())
-    Check(!sweep.isDue(index,11000,1000,index==0,true),"fresh");
+    Check(!sweep.isDue(index,11000,1000,index==0,1),"fresh");
   Check(!sweep.begin(2,30999,true,true,0),"skip the entire scan until earliest deadline");
   Check(sweep.begin(2,31000,true,true,0),"resume at earliest deadline");
   Check(sweep.begin(2,100,true,true,0),"rewind");
-  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,100,100,false,true);
+  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,100,100,false,1);
   sweep.invalidateDeadline();
   Check(sweep.begin(2,31000,true,true,0,false),"priority change cancels wait");
-  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,31000,31000,false,true);
+  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,31000,31000,false,1);
   Check(sweep.begin(2,35000,true,true,0),"partial sweep must not cache a deadline");
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
 

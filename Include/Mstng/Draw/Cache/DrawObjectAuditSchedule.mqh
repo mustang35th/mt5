@@ -170,11 +170,26 @@ public:
     }
 
     /**
+     * 過去マーカーの定期確認に成功した場合だけ、最長の確認間隔に達するまで回数を進める。
+     */
+    int nextHistoryChecks(const int fromChecks) {
+        if (!deleteEvents) {
+            return 0;
+        }
+
+        if (fromChecks >= drawAuditLongHistoryChecks) {
+            return drawAuditLongHistoryChecks;
+        }
+
+        return fromChecks + 1;
+    }
+
+    /**
      * 保存マーカーは削除通知を優先し、通知の取りこぼしに備えて定期確認も残す。
      * 未購読時は直近10秒、過去45〜60秒の確認を維持する。
      */
     bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority,
-            const bool fromHistoryVerified = false) {
+            const int fromHistoryChecks = 0) {
         if (!this.prioritized) {
             return !this.isFresh(fromIndex, fromNow, fromLast);
         }
@@ -184,7 +199,9 @@ public:
             interval = drawAuditNotifiedHistoryMs;
             if (fromPriority) {
                 interval = drawAuditNotifiedRecentMs;
-            } else if (fromHistoryVerified) {
+            } else if (fromHistoryChecks >= drawAuditLongHistoryChecks) {
+                interval = drawAuditLongHistoryMs;
+            } else if (fromHistoryChecks > 0) {
                 interval = drawAuditStableHistoryMs;
             }
         } else if (fromPriority) {

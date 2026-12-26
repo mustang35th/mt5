@@ -21,6 +21,13 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual(counts["viewErrorWindows_viewApiShiftSize_4101"], 1)
         self.assertEqual(counts["markerPeak_view"], 301)
 
+    def test_marker_timer_passes_and_view_failure_streak(self):
+        prefix = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\tTIMING timerMs=1 Work("
+        counts = summarize([prefix + "markerDrawPass=2 markerDrawRepeat=1 markerViewFailMax=7)",
+                            prefix + "markerDrawPass=3 markerDrawRepeat=1 markerViewFailMax=3)"])
+        self.assertEqual((counts["work_markerDrawPass"], counts["work_markerDrawRepeat"], counts["work_markerViewFailMax"]),
+                         (5, 2, 7))
+
     def test_chart_change_and_marker_peaks_stay_separate_from_timer_totals(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H4)\t"
         counts = summarize([

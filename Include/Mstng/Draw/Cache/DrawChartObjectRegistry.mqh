@@ -76,7 +76,7 @@ public:
     void setAuditPriority(const bool fromPriority, const long fromTime = 0) {
         if (this.cacheProperties && this.currentIndex >= 0) {
             if (this.properties[this.currentIndex].priorityCheck != fromPriority) {
-                this.properties[this.currentIndex].historyVerified = false;
+                this.properties[this.currentIndex].historyChecks = 0;
                 this.audit.invalidateDeadline();
             }
 
@@ -701,6 +701,7 @@ private:
     void markObjectReady(const int fromIndex, const ulong fromTick) {
         if (this.cacheProperties) {
             if (!this.properties[fromIndex].existenceReady) {
+                this.properties[fromIndex].historyChecks = 0;
                 this.audit.invalidateDeadline();
             }
 
@@ -746,7 +747,7 @@ private:
 
             if (!this.properties[index].existenceReady || !this.audit.isDue(index, now,
                     this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck,
-                    this.properties[index].historyVerified)) {
+                    this.properties[index].historyChecks)) {
                 continue;
             }
 
@@ -766,7 +767,7 @@ private:
             if (DrawAuditBudget::find(this.chartId, this.names[index], fromDistributed) >= 0) {
                 this.properties[index].lastExistenceCheckTick = now;
                 if (fromPrioritized && !this.properties[index].priorityCheck) {
-                    this.properties[index].historyVerified = true;
+                    this.properties[index].historyChecks = this.audit.nextHistoryChecks(this.properties[index].historyChecks);
                 }
             } else {
                 if (fromPrioritized) {

@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_GENERATION_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_GENERATION_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 
 /**
@@ -111,20 +112,26 @@ public:
 
     /**
      * 描画中の両世代を回収し、次回は元の接頭辞から開始する。
+     * @return 所有する接頭辞の一括削除が成功した場合true。削除対象がない場合も含む。
      */
-    void clear(ElliotPanelElements &fromElements, const long fromChartId, const string fromPrefix) {
+    bool clear(ElliotPanelElements &fromElements, const long fromChartId, const string fromPrefix) {
         if (fromElements.objects != NULL) {
             fromElements.objects.clear();
         }
         this.releasePrevious();
-
-        // 個別削除の失敗や管理外になった旧世代も、自分の接頭辞に限って回収する。
-        if (StringLen(fromPrefix) > 0) {
-            ObjectsDeleteAll(fromChartId, fromPrefix, 0, -1);
-        }
-
         fromElements.objectPrefix = fromPrefix;
         this.frontPending = false;
+
+        // 個別削除の失敗や管理外になった旧世代も、自分の接頭辞に限って回収する。
+        if (StringLen(fromPrefix) == 0) {
+            return true;
+        }
+
+        DrawWorkload::recordCheck(panelHiddenCleanup);
+        ResetLastError();
+        int deleted = ObjectsDeleteAll(fromChartId, fromPrefix, 0, -1);
+
+        return deleted >= 0 && GetLastError() == 0;
     }
 
 private:

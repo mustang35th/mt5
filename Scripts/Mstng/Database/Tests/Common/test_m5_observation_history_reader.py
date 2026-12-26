@@ -285,7 +285,7 @@ def navigation_fixture():
             + methods + '}\n')
 
 
-def hour_cache_fixture():
+def hour_cache_fixture(with_layout=False):
     source = DRAWER.with_name("H1ObservationRepresentativeCache.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("H1ObservationRepresentative::", "")
     source += READER.with_name("H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig")
@@ -297,6 +297,7 @@ def hour_cache_fixture():
     methods = methods.replace('ArrayFree(this.hourRepresentativeIndexes)',
                               'Array.Resize(ref this.hourRepresentativeIndexes, 0)')
     forwarding = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), ("invalidateHourRepresentatives",))
+    forwarding = forwarding.replace("this.layout.cancelPartialLayout();", "this.cancelPartialLayout();" if with_layout else "")
     return r'''
  H1ObservationRepresentativeCache hourRepresentatives=new H1ObservationRepresentativeCache();
  int hourBuilds {get{return hourRepresentatives.hourBuilds;}}
@@ -1795,6 +1796,8 @@ public class NavigationFixture {
     const long Bar=1795500000;
     string prefix="Fixture-";
     int checks,showCalls,shownDigits;
+    bool projectionPending;
+    bool hasPendingProjection(){return projectionPending;}
     PanelNavigationStub panel=new PanelNavigationStub();
     M5ObservationHistoryRecord[] shownRecords;
     static int ArraySize<T>(T[] values) { return values.Length; }
@@ -1887,6 +1890,9 @@ public class NavigationFixture {
         Check(M5ObservationObjectName.parseMarkerTime("","Marker-"+Bar)==0,"empty owner rejected");
         Check(M5ObservationObjectName.parseMarkerTime("ZzeM5Obs-18-","ZzeM5Obs-181-Marker-"+Bar)==0,"old generation rejected");
         Check(!onObjectClick(prefix+"PanelNext",refreshed,"ready",3),"panel actions belong to the shared view, not the marker drawer");
+        projectionPending=true;
+        Check(!onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+900),refreshed,"ready",3),"ignore stale object during placement");
+        projectionPending=false;
         Check(onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+900),refreshed,"ready",3) && panel.savedTime==Bar+900,"marker selection routes its saved record to shared panel");
         Check(!onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+999),refreshed,"ready",3),"unknown marker cannot create an observation");
         previousCalls=showCalls;

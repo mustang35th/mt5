@@ -69,6 +69,17 @@ enum ENUM_DRAW_CHECK_DETAIL {
     viewRangeRetry,
     viewRangeRecovered,
     viewLabelResumed,
+    markerDrawPass,
+    markerDrawRepeat,
+    markerViewFailMax,
+    markerViewHold,
+    markerProjectDeferred,
+    markerProjectRemaining,
+    markerRetryLayout,
+    markerRetryPanel,
+    markerRetryMissing,
+    markerRetryFailure,
+    panelHiddenCleanup,
     drawCheckDetailCount
 };
 

@@ -148,6 +148,20 @@ public:
     string getProjectionKey() const { return this.viewKey; }
 
     /**
+     * 領域確保の失敗と画面情報の取得失敗を区別する。
+     */
+    bool missingMarkerView() { return this.lookupResult == markerMissView; }
+
+    /**
+     * 分割している間に表示条件が変わった場合や、取得不能から復旧した場合は先頭から配置する。
+     */
+    bool matchesPartialView(const long fromChartId, const int fromWidth, const int fromHeight) {
+        string current = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
+
+        return this.viewKey == current && (current != "" || this.missingMarkerView());
+    }
+
+    /**
      * 前回の描画以降、拡大率・価格軸・表示位置・画面サイズが同じか確認する。
      */
     bool matchesView(const long fromChartId, const int fromWidth, const int fromHeight) {

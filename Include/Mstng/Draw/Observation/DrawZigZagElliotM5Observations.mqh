@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -71,6 +72,7 @@ public:
      * 通貨強弱だけの更新・描画・選択変更では無効化しない。
      */
     void invalidateHourRepresentatives() {
+        this.layout.cancelPartialLayout();
         this.hourRepresentatives.invalidate();
     }
 
@@ -132,15 +134,52 @@ public:
     }
 
     /**
+     * 変換途中の目印は表示を切り替えず、次のタイマーで再度処理する。
+     */
+    bool hasPendingProjection() { return this.layout.hasPendingProjection(); }
+
+    /**
+     * 表示条件の再取得待ちを除き、未処理の座標があるか返す。
+     */
+    bool hasMarkerSlice() { return this.layout.hasMarkerSlice(); }
+
+    /**
      * 保存内容が同じ定期更新で、選択・ホバー・復旧と座標の再計算がすべて不要な場合だけ表示を保つ。
      */
-    bool canKeepMarkers() {
-        if (!this.drawingSucceeded || this.selectedTime > 0 || this.hoverTime > 0
-                || this.presenter.requiresUpdate()) {
+    bool canKeepMarkers(const bool fromAnalysis = false) {
+        if (!this.drawingSucceeded) {
+            if (fromAnalysis) {
+                DrawWorkload::recordCheck(markerRetryFailure);
+            }
+
             return false;
         }
 
-        return this.layout.canKeepLayout() && !this.checkMarkerObjects();
+        if (this.selectedTime > 0 || this.hoverTime > 0 || this.presenter.requiresUpdate()) {
+            if (fromAnalysis) {
+                DrawWorkload::recordCheck(markerRetryPanel);
+            }
+
+            return false;
+        }
+
+        if (!this.layout.canKeepLayout()) {
+            if (fromAnalysis) {
+                DrawWorkload::recordCheck(markerRetryLayout);
+            }
+
+            return false;
+        }
+
+        if (this.checkMarkerObjects()) {
+            if (fromAnalysis) {
+                DrawWorkload::recordCheck(markerRetryMissing);
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -164,9 +203,25 @@ public:
             return false;
         }
 
-        this.layout.prepareMarkerPositions(fromRecords, period, fromTiming,
-            this.chartWidth, this.chartHeight, this.hourRepresentatives);
+        if (!this.layout.prepareMarkerPositions(fromRecords, period, fromTiming,
+                this.chartWidth, this.chartHeight, this.hourRepresentatives)) {
+            this.clearMarkerDisplay();
+
+            return false;
+        }
+
+        if (this.hasPendingProjection()) {
+            this.overlayChanged = this.hoverTime > 0;
+            if (this.overlayChanged) {
+                this.clearHover();
+            }
+
+            return true;
+        }
+
+        this.markers.begin();
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
+        DrawWorkload::recordMarkerPass();
         this.markers.drawPreparedMarkers(fromRecords, period, this.selectedTime,
             this.layout.markerPositions, this.markerHits, fromTiming);
         this.prepareMarkerSearch();
@@ -193,7 +248,7 @@ public:
      * 正常に描画を終えた回のうち、画面に反映する変更があった場合true。
      */
     bool needsRedraw() {
-        return this.overlayChanged || this.markers.hasChanges();
+        return this.overlayChanged || (!this.hasPendingProjection() && this.markers.hasChanges());
     }
 
     /**
@@ -201,7 +256,7 @@ public:
      */
     bool onObjectClick(const string fromObjectName, const M5ObservationHistoryRecord &fromRecords[],
             const string fromStatus, const int fromDigits) {
-        if (!this.presenter.hasPanel()) {
+        if (this.hasPendingProjection() || !this.presenter.hasPanel()) {
             return false;
         }
 
@@ -371,7 +426,6 @@ private:
     bool prepareMarkerDraw(const M5ObservationHistoryRecord &fromRecords[],
             ENUM_TIMEFRAMES &fromPeriod, M5ObservationDrawTiming *fromTiming) {
         this.markerHits.reset();
-        this.layout.markerPositions.reset();
         this.drawingSucceeded = true;
         ulong phaseStarted = this.readMarkerDimensions(fromTiming);
         if (this.chartWidth <= 0 || this.chartHeight <= 0) {
@@ -387,7 +441,6 @@ private:
             return false;
         }
 
-        this.markers.begin();
         this.selectedTime = this.presenter.getSelectedObservationTime();
         M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
 
@@ -415,7 +468,7 @@ private:
      */
     bool prepareMarkerData(const M5ObservationHistoryRecord &fromRecords[], ENUM_TIMEFRAMES &fromPeriod) {
         int recordCount = ArraySize(fromRecords);
-        if (!this.markerHits.reserve(recordCount) || !this.layout.markerPositions.reserve(recordCount)) {
+        if (!this.markerHits.reserve(recordCount)) {
             return false;
         }
 

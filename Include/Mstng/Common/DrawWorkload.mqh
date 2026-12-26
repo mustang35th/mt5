@@ -238,6 +238,49 @@ public:
     }
 
     /**
+     * タイマー外の操作描画を同じ回の重複に数えない。
+     */
+    static void setMarkerTimer(const bool fromEnabled) {
+        markerPasses = -1;
+        if (fromEnabled) {
+            markerPasses = 0;
+        }
+    }
+
+    /**
+     * 同一タイマーで実際にラベルの反映に進んだ回数と、2回目以降の回数を記録する。
+     */
+    static void recordMarkerPass() {
+        if (active && markerPasses >= 0) {
+            totals.checkDetails[markerDrawPass]++;
+            if (markerPasses > 0) {
+                totals.checkDetails[markerDrawRepeat]++;
+            }
+
+            markerPasses++;
+        }
+    }
+
+    /**
+     * 表示条件が連続して取得できなかった最大回数を記録する。
+     */
+    static void recordMarkerFailures(const int fromFailures) {
+        if (active && fromFailures > 0 && (ulong)fromFailures > totals.checkDetails[markerViewFailMax]) {
+            totals.checkDetails[markerViewFailMax] = (ulong)fromFailures;
+        }
+    }
+
+    /**
+     * 時間制限で次回へ繰り越すたびに、その時点で残る対象件数を加算する。
+     */
+    static void recordMarkerDeferred(const int fromRemaining) {
+        if (active && fromRemaining > 0) {
+            totals.checkDetails[markerProjectDeferred]++;
+            totals.checkDetails[markerProjectRemaining] += (ulong)fromRemaining;
+        }
+    }
+
+    /**
      * 時間上限で延期した存在確認の回数を集計する。
      */
     static void recordAuditDeferred(const ENUM_DRAW_CHECK_DETAIL fromPart, const bool fromFirst,
@@ -333,11 +376,15 @@ private:
     /** 計測有効時のみ集計する。 */
     static bool active;
 
+    /** タイマー内で完了した座標準備の回数。タイマー外は-1。 */
+    static int markerPasses;
+
     /** 現在の区間の内訳。 */
     static DrawWorkloadCounters totals;
 };
 
 bool DrawWorkload::active = false;
+int DrawWorkload::markerPasses = -1;
 DrawWorkloadCounters DrawWorkload::totals;
 
 #endif // MSTNG_DRAW_WORKLOAD_MQH

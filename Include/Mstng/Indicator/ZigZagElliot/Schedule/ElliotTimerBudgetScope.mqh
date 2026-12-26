@@ -8,7 +8,10 @@
 #define MSTNG_ELLIOT_TIMER_BUDGET_SCOPE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Observation\MarkerProjectionSchedule.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * タイマー1回の存在確認と、通常更新時だけの同期遅延検出の有効期間を管理する。
@@ -21,6 +24,8 @@ public:
      */
     ElliotTimerBudgetScope(const bool fromUpdateDue) {
         this.updateDue = fromUpdateDue;
+        MarkerProjectionSchedule::setTimer(!Util::isStrategyTester());
+        DrawWorkload::setMarkerTimer(true);
         DrawAuditBudget::setActive(true);
         if (this.updateDue) {
             DrawSyncTiming::setTimerBudgetActive(true);
@@ -36,6 +41,8 @@ public:
         }
 
         DrawAuditBudget::setActive(false);
+        DrawWorkload::setMarkerTimer(false);
+        MarkerProjectionSchedule::setTimer(false);
     }
 
 private:

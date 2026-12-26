@@ -216,8 +216,10 @@ public class MqlApi {
     public const long OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=-1;
     public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
     public static int Width=1400,Height=800;
+    public const int panelHiddenCleanup=1;
     public class DrawWorkload {
-        public static int builds,skips,buttons;
+        public static int builds,skips,buttons,cleanups;
+        public static void recordCheck(int detail){if(detail==panelHiddenCleanup) cleanups++;}
         public static void recordPanelBuild(ulong started){builds++;}
         public static void recordPanelFront(){}
         public static void recordPanelReplace(){}
@@ -283,8 +285,14 @@ public class MqlApi {
         if(name==FailSetName && property==FailSetProperty) return false;
         if(!Objects.ContainsKey(name)) return false;Objects[name].texts[property]=value;return true;
     }
+    public static int BulkDeleteError,LastError;
+    public static bool FailBulkDelete;
+    public static void ResetLastError(){LastError=0;}
+    public static int GetLastError(){return LastError;}
     public static int ObjectsDeleteAll(long chart,string prefix,int subwindow=0,int type=-1) {
         BulkDeleteCalls++;
+        if(FailBulkDelete) return -1;
+        if(BulkDeleteError!=0){LastError=BulkDeleteError;return 0;}
         string[] names=Objects.Keys.Where(value=>value.StartsWith(prefix,StringComparison.Ordinal)).ToArray();
         foreach(string name in names) Objects.Remove(name);DeletedCount+=names.Length;return names.Length;
     }
@@ -487,10 +495,7 @@ def panel_fixture():
     source = (DRAW / "Panel/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
     body = source[opening + 1:block_end(code_only(source), opening)]
-    destructor = re.search(r"~DrawElliotPanel\s*\([^)]*\)\s*\{", body)
-    if destructor:
-        finish = block_end(code_only(body), destructor.end() - 1)
-        body = body[:destructor.start()] + body[finish + 1:]
+    body = body.replace("~DrawElliotPanel()", "void Dispose()")
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
@@ -985,6 +990,64 @@ class ElliotPanelViewTests(unittest.TestCase):
 }
 '''
         self.assertIn("PASS ownership cleanup", run_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_hidden_panel_skips_repeated_cleanup_until_reopened(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.setDistributedChecks(true);
+        LastError=1234;
+        panel.setVisible(false);
+        panel.draw();panel.requestBringToFront();
+        Check(BulkDeleteCalls==1 && panel.canKeepFront(),"first empty sweep succeeds despite a stale error");
+        panel.updateLive(Data("LIVE-A"));panel.setVisible(true);
+        panel.onObjectClick("Panel-Row15-ElliotMainWave");
+        panel.onObjectClick("Panel-Close");
+        Check(!panel.isVisible() && Objects.Count==0 && BulkDeleteCalls==2,"close clears the reopened view");
+        panel.beginDrawBatch();
+        panel.updateLive(Data("LIVE-B"));panel.requestBringToFront();panel.draw();
+        Check(!panel.isDrawPending() && panel.endDrawBatch() && BulkDeleteCalls==2,"hidden live refresh skips cleanup");
+        panel.setVisible(true);
+        Check(Text("Panel-Title").Contains("LIVE-B") && panel.getSelectedTimeFrame()==PERIOD_M15,"live selection survives close");
+
+        var saved=Data("SAVED-A",true);saved.savedAlertId=42;
+        panel.showSaved(saved);panel.onObjectClick("Panel-Row15-ElliotMainWave");
+        panel.setVisible(false);
+        saved.symbolName="SAVED-B";panel.updateSaved(saved);panel.updateLive(Data("LIVE-C"));
+        panel.requestBringToFront();panel.setVisible(false);panel.draw();
+        Check(BulkDeleteCalls==3 && DrawWorkload.cleanups==3 && Objects.Count==0,"hidden saved refresh skips cleanup");
+        panel.setVisible(true);
+        Check(panel.getSavedAlertId()==42 && panel.getSavedTime()==saved.savedTime && Text("Panel-Title").Contains("SAVED-B")
+            && panel.getSelectedTimeFrame()==PERIOD_M15,"saved data and selection survive close");
+        return "PASS hidden panel";
+    }
+}
+'''
+        self.assertIn("PASS hidden panel", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_hidden_panel_retries_failed_cleanup_and_always_clears_on_disposal(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.updateLive(Data("USDJPY"));
+        ObjectCreate(0,"Panel-L0-Stale",OBJ_LABEL,0,0,0);
+        FailBulkDelete=true;panel.setVisible(false);
+        Check(panel.isDrawPending() && !panel.canKeepFront() && Objects.Count==1,"failed delete leaves stale generation pending");
+        FailBulkDelete=false;BulkDeleteError=4001;panel.requestBringToFront();
+        Check(BulkDeleteCalls==2 && panel.isDrawPending() && !panel.canKeepFront(),"zero with an error still needs retry");
+        BulkDeleteError=0;panel.beginDrawBatch();panel.requestBringToFront();panel.requestBringToFront();
+        Check(BulkDeleteCalls==2 && panel.endDrawBatch() && Objects.Count==0,"one retry at the end of the batch");
+        panel.requestBringToFront();
+        Check(BulkDeleteCalls==3 && !panel.isDrawPending() && panel.canKeepFront(),"successful retry ends cleanup");
+        ObjectCreate(0,"Panel-L1-Stale",OBJ_LABEL,0,0,0);panel.clear();
+        Check(BulkDeleteCalls==4 && Objects.Count==0,"explicit clear always sweeps");
+        ObjectCreate(0,"Panel-L0-Stale",OBJ_LABEL,0,0,0);panel.Dispose();
+        Check(BulkDeleteCalls==5 && DrawWorkload.cleanups==5 && Objects.Count==0,"shutdown always sweeps");
+        return "PASS hidden retry";
+    }
+}
+'''
+        self.assertIn("PASS hidden retry", run_csharp(source, "[PanelFixture]::Run()"))
 
     def test_saved_details_can_use_space_beside_controls(self):
         source = self.panel_source() + PANEL_SETUP + r'''

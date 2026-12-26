@@ -122,6 +122,23 @@ public:
     }
 
     /**
+     * 画面操作や通常の保存表示更新がないタイマーで座標変換を進められるか返す。
+     */
+    bool hasMarkerSlice() {
+        return this.hasObservations() && this.m5ObservationDisplayController.hasMarkerSlice();
+    }
+
+    /**
+     * 通常更新の読込予定と復旧要求を変更せずに、保持中の観測を配置する。
+     */
+    void resumeMarkerSlice() {
+        if (this.hasMarkerSlice()) {
+            DrawSyncScope syncScope(syncMarkers);
+            this.m5ObservationDisplayController.redraw(true);
+        }
+    }
+
+    /**
      * 分析後の通常チャートでは読込だけを予約し、テスターと予約消化時は即時更新する。
      */
     void updateAlerts(const datetime fromBarTime, ElliotChartController *fromChart = NULL,

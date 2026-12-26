@@ -281,7 +281,7 @@ public class M5CorrectionRecordBuilder {
 public class CaptureTest:MqlApi {
  bool enabled=true;long saveStart=600,lastSavedBar;int savedCount,failedCount;Store database=new Store();Logger logger=new Logger();
  const string __FUNCTION__="capture";const int TIME_DATE=1,TIME_SECONDS=2;
- static string TimeToString(long value,int flags){return value.ToString();}static int GetLastError(){return 0;}
+ static string TimeToString(long value,int flags){return value.ToString();}
  static string StringFormat(string value,params object[] args){return value;}
  static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
  static string classify(bool fromHasPair,bool fromOriginalSelected,bool fromPending,string fromRejectReason,bool fromHasSelected){

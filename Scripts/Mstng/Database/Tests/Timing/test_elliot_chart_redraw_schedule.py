@@ -297,6 +297,8 @@ using System;
 public static class DrawChartViewCache {
  public static void observeSeries(long bar,int count,int previous){}
 }
+public static class DrawWorkload { public static void setMarkerTimer(bool enabled){} }
+public static class MarkerProjectionSchedule {public static void setTimer(bool enabled){}}
 public static class DrawAuditBudget {
  public static bool active;
  public static int starts;
@@ -401,6 +403,10 @@ public class Dependency : Api {
  public bool retained,createdMarkers;
  public bool keptChartView(){return retained;}
  public void redraw(long now){trace+="alerts ";}
+ public bool partialMarkers;
+ public int slices;
+ public bool hasMarkerSlice(){return partialMarkers;}
+ public void redraw(bool resume){if(!resume)throw new Exception("unexpected marker fetch");slices++;}
  public bool hasCreatedMarkers(){return createdMarkers;}
  public ulong savedUs;
  public int restoreCalls;
@@ -542,7 +548,8 @@ public class Controller : Api {
         source += chart_event_fixture("Controller", "Dependency", "Dependency", "object", "Band", recovery=True)
         source += saved_display_fixture(
             "public void batchMarkerRestore(bool fromEnabled)",
-            "bool hasObservations()", "string updateObservations(bool fromViewChanged)",
+            "bool hasObservations()", "bool hasMarkerSlice()", "void resumeMarkerSlice()",
+            "string updateObservations(bool fromViewChanged)",
             "void refreshObservations(bool fromViewChanged,ElliotChartRedrawSchedule fromSchedule,"
             "Dependency fromChart,Dependency fromLogger,string fromMethod)")
         for name, signature in (
@@ -939,8 +946,8 @@ public class Fixture : Api {
    "warmup closes batch without updating chart");
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
-  Check(timed.eventTiming.phases=="normal saved aux update status panel view flush diagnostics ","normal timer phases");
-  Check(trace=="saved aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
+  Check(timed.eventTiming.phases=="normal aux update saved status panel view flush diagnostics ","normal timer phases");
+  Check(trace=="aux band attempt execute saved label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
    "analysis timing includes due band, finishes drawing before measurement and skips idle");
   timed.chartController.redrawOnIdle=true;now=11000;trace="";timed.onTimer();
   Check(trace=="saved aux label idle redraw finish done-idle","waiting updates the label before idle redraw");
@@ -974,6 +981,13 @@ public class Fixture : Api {
   now=15000;slow.processed=600;slow.onTimer();
   Check(slow.m5ObservationDisplayController.restoreCalls==1 && !slow.markerRestorePending && slow.chartController.deferredCalls==1
    && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"resume on next regular timer even at 5s gap");
+  foreach(bool success in new[]{true,false}){
+   var combinedTimer=new Controller();combinedTimer.currentBar=combinedTimer.processed=600;combinedTimer.drawSuccess=success;
+   trace="";now=10000;combinedTimer.onTimer();
+   Check(combinedTimer.executions==1 && trace.IndexOf("execute ")<trace.IndexOf("saved ")
+    && combinedTimer.m5ObservationDisplayController.m5Calls==1 && !combinedTimer.markerRestorePending
+    && combinedTimer.m5ObservationDisplayController.restoreCalls==(success?1:0),"regular analysis precedes single saved pass");
+  }
   var lateDisplay=new Controller();now=10000;lateDisplay.onTimer();
   int savedBefore=lateDisplay.m5ObservationDisplayController.m5Calls;
   lateDisplay.pendingAlerts=true;lateDisplay.alertUs=100000;now=11000;lateDisplay.onTimer();
@@ -989,7 +1003,9 @@ public class Fixture : Api {
   Check(heavy.chartController.deferredLabels==1,"heavy idle cannot defer twice");
   var partial=new Controller();partial.currentBar=partial.processed=600;partial.m5ObservationDisplayController.savedUs=100000;
   now=10000;trace="";partial.onTimer();
-  Check(trace=="saved defer attempt execute label finish done-analysis","slow observation defers auxiliary only for processed bar");
+  Check(trace=="aux band attempt execute saved label finish done-analysis","due analysis precedes slow observation");
+  now=11000;trace="";partial.onTimer();
+  Check(trace.StartsWith("saved defer ") && partial.executions==1,"slow idle observation still defers auxiliary");
   foreach(bool success in new[]{true,false}){
    var combined=new Controller();combined.currentBar=600;combined.executionUs=100000;combined.drawSuccess=success;
    combined.chartRedrawSchedule.request(9800);now=10000;combined.onTimer();
@@ -1016,6 +1032,15 @@ public class Fixture : Api {
   Check(detached.m5ObservationDisplayController.m5Calls==1,"missing timing controller still updates saved data");
   detached.m5ObservationDisplayController=null;
   detached.updateM5ObservationDisplay(true);
+  var slices=new Controller();slices.chartRedrawSchedule.reset(0);now=100;
+  var observations=slices.m5ObservationDisplayController;observations.partialMarkers=true;
+  slices.onTimer();Check(observations.slices==1 && observations.m5Calls==0 && slices.chartController.timerCalls==0
+    && !slices.normalTimerEvent && slices.eventTiming.captures==0,"idle tick runs only the marker slice");
+  now=180;slices.chartRedrawSchedule.request(now);now=200;slices.onTimer();
+  Check(observations.slices==1 && observations.m5Calls==0,"no slice on a pending view change");
+  now=300;slices.onTimer();Check(observations.slices==1 && observations.m5Calls==1,"chart update has priority");
+  now=1000;slices.onTimer();Check(observations.slices==1 && observations.m5Calls==2,"normal update has priority");
+  observations.partialMarkers=false;now=1100;slices.onTimer();Check(observations.slices==1,"no idle work after finishing");
   var controller=new Controller();controller.chartRedrawSchedule.reset(0);
   now=10;position=1;controller.chartRedrawSchedule.request(now);
   now=50;position=2;controller.chartRedrawSchedule.request(now);

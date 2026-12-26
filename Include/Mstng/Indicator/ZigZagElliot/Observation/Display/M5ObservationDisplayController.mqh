@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
@@ -78,7 +79,8 @@ public:
         }
 
         M5ObservationRefresh refresh;
-        if (!this.prepareObservationRead(fromViewChanged, refresh, fromRestoreMarkers)) {
+        bool restore = fromRestoreMarkers || this.drawer.hasPendingProjection();
+        if (!this.prepareObservationRead(fromViewChanged, refresh, restore)) {
             return;
         }
 
@@ -102,7 +104,7 @@ public:
 
         if (refresh.reused) {
             bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false, this.drawer);
-            this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, fromRestoreMarkers,
+            this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, restore,
                 correctionRedrawRequired, fromViewChanged));
 
             return;
@@ -159,17 +161,33 @@ public:
      * 補正情報の再取得やマーカーの描き直しが不要な状態か確認する。
      */
     bool canKeepAfterAnalysis() {
-        return this.drawer != NULL && this.panel != NULL && !this.panel.isSavedObservationMode()
-            && this.drawer.canKeepMarkers();
+        if (this.drawer == NULL || this.panel == NULL || this.panel.isSavedObservationMode()) {
+            DrawWorkload::recordCheck(markerRetryPanel);
+
+            return false;
+        }
+
+        return this.drawer.canKeepMarkers(true);
+    }
+
+    /**
+     * DBを読み直さずに再開できる座標変換が残っているか返す。
+     */
+    bool hasMarkerSlice() {
+        return this.drawer != NULL && this.drawer.hasMarkerSlice();
     }
 
     /**
      * 取得済みの保存値だけを再描画する。
+     * @param fromResume 通常更新の合間に座標変換だけを続ける場合は補正詳細を再取得しない。
      */
-    void redraw() {
+    void redraw(const bool fromResume = false) {
         this.viewKept = false;
         if (this.drawer != NULL) {
-            this.updateSavedCorrection();
+            if (!fromResume) {
+                this.updateSavedCorrection();
+            }
+
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
             bool success = this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
             // 準備失敗で旧マーカーを消した場合や、一部だけ反映した場合も描画を要求する。

@@ -24,6 +24,17 @@ enum ENUM_M5_MARKER_READ_RESULT {
 };
 
 /**
+ * 保持中の観測を再照合する前に、マーカー表示に使う補正情報だけを退避する。
+ */
+struct M5ObservationCorrectionMarkerState {
+    /** 補正状態。 */
+    string state;
+
+    /** 補正対象の時間足。 */
+    int timeFrame;
+};
+
+/**
  * 観測の読込区間に対応する補正状態だけを読み、照合した目印へ反映する。
  * 前後パネルの復元は選択時に限定し、未作成・読込失敗時も通常観測を表示する。
  */
@@ -60,6 +71,7 @@ public:
 
     /**
      * 新規取得分は必ず照合し、既存の表示配列だけは同じ対象範囲・更新番号なら結果を保持する。
+     * 他銘柄の更新などで再照合しても、保持中の補正表示が変わらなければ再配置を要求しない。
      * 補正DBの不在が続く間も毎回存在を確認し、同じ配列の消去と再配置だけを省く。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
      * @param fromHourly H1表示では結合後の代表記録だけを照合する。
@@ -103,6 +115,16 @@ public:
             return M5_MARKER_READ_UNCHANGED;
         }
 
+        // 退避できない場合も照合を続け、従来どおり再描画を要求する。
+        M5ObservationCorrectionMarkerState previous[];
+        bool compare = fromRetained && ArrayResize(previous, count) == count;
+        if (compare) {
+            for (int i = 0; i < count; i++) {
+                previous[i].state = fromRecords[i].correctionState;
+                previous[i].timeFrame = fromRecords[i].correctionTimeFrame;
+            }
+        }
+
         clearStates(fromRecords);
 
         int request = DatabasePrepare(this.handle, M5ObservationCorrectionSqlBuilder::build(fromRecords, fromHourly));
@@ -125,6 +147,9 @@ public:
 
         this.dataVersion = version;
         this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
+        if (compare && matchesPrevious(fromRecords, previous)) {
+            return M5_MARKER_READ_UNCHANGED;
+        }
 
         return M5_MARKER_READ_RELOADED;
     }
@@ -214,6 +239,22 @@ private:
         DatabaseFinalize(request);
 
         return version;
+    }
+
+    /**
+     * 削除や同じ観測への複数の補正も含め、全行を反映した後の表示内容を比較する。
+     */
+    static bool matchesPrevious(const M5ObservationHistoryRecord &fromRecords[],
+            const M5ObservationCorrectionMarkerState &fromPrevious[]) {
+        int count = ArraySize(fromRecords);
+        for (int i = 0; i < count; i++) {
+            if (fromRecords[i].correctionState != fromPrevious[i].state
+                    || fromRecords[i].correctionTimeFrame != fromPrevious[i].timeFrame) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -48,6 +48,7 @@ public:
         this.dataState.initialize();
         this.savedAutoReturnSeconds = 0;
         this.distributedChecks = false;
+        this.hiddenCleanupComplete = false;
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
@@ -346,10 +347,14 @@ public:
     }
 
     /**
-     * 通常表示が完成し、前面への移動要求がない場合に限り順序を維持する。
+     * 非表示時の削除が完了した場合、または通常表示で前面への移動が不要な場合に順序を維持する。
      */
     bool canKeepFront() {
-        return this.distributedChecks && this.controls.visible && this.elements.drawingSucceeded
+        if (!this.controls.visible) {
+            return this.hiddenCleanupComplete;
+        }
+
+        return this.distributedChecks && this.elements.drawingSucceeded
             && this.elements.objects != NULL && !this.generation.needsFront();
     }
 
@@ -357,6 +362,10 @@ public:
      * 後から作成されたチャート要素より手前へ、完成した次世代を配置する。
      */
     bool requestBringToFront() {
+        if (!this.controls.visible) {
+            return this.draw();
+        }
+
         this.drawState.invalidateDraw();
         DrawWorkload::recordPanelFront();
         this.generation.requestFront();
@@ -378,8 +387,9 @@ public:
      */
     void clear() {
         this.drawState.invalidateLayout();
-        this.generation.clear(this.elements, this.chartId, this.prefix);
-        this.drawState.setPending(false);
+        bool cleared = this.generation.clear(this.elements, this.chartId, this.prefix);
+        this.hiddenCleanupComplete = !this.controls.visible && cleared;
+        this.drawState.setPending(!this.controls.visible && !cleared);
         this.panelWidth = 0;
         this.panelHeight = 0;
     }
@@ -388,6 +398,11 @@ public:
      * 枠・操作・一覧・項目別詳細・通貨強弱を同じレイアウトで描画する。
      */
     bool draw() {
+        if (!this.controls.visible && this.hiddenCleanupComplete) {
+            return true;
+        }
+
+        this.hiddenCleanupComplete = false;
         if (this.drawState.deferDraw()) {
             return true;
         }
@@ -469,6 +484,9 @@ private:
 
     /** 通常版の定期描画で確認を分散する。 */
     bool distributedChecks;
+
+    /** 非表示にしてから所有する描画世代の削除が完了した場合true。 */
+    bool hiddenCleanupComplete;
 
     /** 現在の描画世代で各欄が共有する描画先。 */
     ElliotPanelElements elements;
