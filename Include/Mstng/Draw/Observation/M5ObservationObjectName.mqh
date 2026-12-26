@@ -7,6 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_OBJECT_NAME_MQH
 #define MSTNG_M5_OBSERVATION_OBJECT_NAME_MQH
 
+#include <Mstng\Draw\Observation\M5ObservationLegacyObjectName.mqh>
+
 /**
  * 保存観測の描画名を判別し、チャートに保存された旧世代だけを回収できるようにする。
  */
@@ -49,33 +51,14 @@ public:
             return key == "Selection";
         }
 
-        if (fromType == OBJ_RECTANGLE_LABEL) {
-            return key == "HoverBackground";
+        if (fromType == OBJ_LABEL && key == "Status") {
+            return true;
         }
 
-        if (fromType != OBJ_LABEL) {
-            return false;
-        }
-
-        return indexed(key, MARKER_PREFIX) || key == "Status" || key == "HoverTitle"
-            || key == "HoverTime" || key == "HoverMessage"
-            || key == "HoverCapture" || key == "HoverHint" || key == "HoverStrengthTitle"
-            || key == "HoverStrengthStatus" || key == "HoverStrengthSmall"
-            || indexed(key, "HoverFrame") || indexed(key, "HoverStrengthHeader")
-            || indexed(key, "HoverStrengthLongMediumCell") || indexed(key, "HoverStrengthMediumShortCell");
+        return M5ObservationLegacyObjectName::matches(key, fromType);
     }
 
 private:
-    /** 保存時刻の前に付ける目印の識別子。 */
-    static const string MARKER_PREFIX;
-
-    /**
-     * 行・列番号を末尾に持つラベルを判別する。
-     */
-    static bool indexed(const string fromKey, const string fromPrefix) {
-        return StringFind(fromKey, fromPrefix) == 0 && digits(fromKey, StringLen(fromPrefix), StringLen(fromKey));
-    }
-
     /**
      * 指定範囲に1文字以上の数字だけがあることを確認する。
      */
@@ -92,6 +75,5 @@ private:
 };
 
 const string M5ObservationObjectName::PREFIX = "ZzeM5Obs-";
-const string M5ObservationObjectName::MARKER_PREFIX = "Marker-";
 
 #endif // MSTNG_M5_OBSERVATION_OBJECT_NAME_MQH

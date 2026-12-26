@@ -313,7 +313,7 @@ private:
     }
 
     /**
-     * 描画先を作成できた場合だけ詳細の取得先を接続し、マウス移動を購読する。
+     * 描画先を作成できた場合だけ詳細の取得先と一覧の取得間隔を設定する。
      */
     bool initializeDrawer() {
         this.objectPrefix = M5ObservationObjectName::createPrefix();
@@ -406,7 +406,7 @@ private:
         M5ObservationReadSource source;
         this.prepareReadSource(source);
 
-        M5ObservationHistoryRecord saved[];
+        M5ObservationSummary saved[];
         string error = "";
         if (!this.readObservations(source, refresh, saved, error)) {
             this.recoverDisplay(M5_OBSERVATION_WAIT_DATABASE, error);
@@ -428,7 +428,7 @@ private:
      * 表示足や配列の準備に失敗した場合は古い表示を消して次回の再取得に備える。
      */
     bool applyObservations(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
-            const M5ObservationHistoryRecord &fromSaved[], datetime &fromBarTimes[]) {
+            const M5ObservationSummary &fromSaved[], datetime &fromBarTimes[]) {
         this.drawer.invalidateHourRepresentatives();
         if (ArraySize(fromBarTimes) == 0
                 && !M5ObservationDisplayUpdate::prepareDisplayBarTimes(this.marketContext, fromRefresh, fromBarTimes)) {

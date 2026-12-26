@@ -46,7 +46,7 @@ public:
      * @param fromRecords 時刻昇順のM5観測。未記録枠も含む。
      * @return 一覧を使用できる場合true。領域確保失敗時はfalse。
      */
-    bool prepare(const M5ObservationHistoryRecord &fromRecords[], const int fromSeconds = 3600) {
+    bool prepare(const M5ObservationSummary &fromRecords[], const int fromSeconds = 3600) {
         int recordCount = ArraySize(fromRecords);
         if (this.hourRepresentativesReady && this.hourRecordCount == recordCount && this.barSeconds == fromSeconds) {
             return true;

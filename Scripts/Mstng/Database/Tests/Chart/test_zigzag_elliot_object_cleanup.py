@@ -310,7 +310,8 @@ public class Fixture : Api {
         names = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelObjectName.mqh").read_text(encoding="utf-8-sig")
         observations = (ROOT / "Include/Mstng/Draw/Observation/M5ObservationObjectName.mqh").read_text(encoding="utf-8-sig")
         self.assertIn('M5ObservationObjectName::PREFIX = "ZzeM5Obs-";', observations)
-        self.assertIn('M5ObservationObjectName::MARKER_PREFIX = "Marker-";', observations)
+        legacy = (ROOT / "Include/Mstng/Draw/Observation/M5ObservationLegacyObjectName.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn('M5ObservationLegacyObjectName::MARKER_PREFIX = "Marker-";', legacy)
         def adapted(name, cleanup=cleanup):
             cleanup = cleanup.replace("ZigZagElliotCleanupTarget resolveTarget(", "int resolveTarget(")
             body = method(cleanup, name).replace("::", ".")
@@ -346,12 +347,15 @@ public class ElliotPanelObjectName:Api {
  public static string createPrefix(long fromInstanceId){''' + adapted("createPrefix", names) + r'''}
  public static bool isPanelObjectName(string fromName){''' + adapted("isPanelObjectName", names) + r'''}
 }
+public class M5ObservationLegacyObjectName:Api {
+ const string MARKER_PREFIX="Marker-";
+ static bool indexed(string fromKey,string fromPrefix){''' + adapted("indexed", legacy) + r'''}
+ public static bool matches(string fromKey,int fromType){''' + adapted("matches", legacy) + r'''}
+}
 public class M5ObservationObjectName:Api {
  public const string PREFIX="ZzeM5Obs-";
- const string MARKER_PREFIX="Marker-";
  static string StringSubstr(string value,int start){return value.Substring(start);}
  static bool digits(string fromText,int fromStart,int fromEnd){''' + adapted("digits", observations) + r'''}
- static bool indexed(string fromKey,string fromPrefix){''' + adapted("indexed", observations) + r'''}
  public static bool isGenerationPrefix(string fromPrefix){''' + adapted("isGenerationPrefix", observations) + r'''}
  public static bool matches(string fromName,int fromType){''' + adapted("matches", observations) + r'''}
 }

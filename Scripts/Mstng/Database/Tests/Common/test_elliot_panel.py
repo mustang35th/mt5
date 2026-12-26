@@ -1413,10 +1413,10 @@ public class LayoutFixture : MqlApi {
         public DrawElliotPanel panel;
         public Presenter savedPanelCache { get { return this; } }
         public ElliotPanelData data;
-        public class M5ObservationHistoryRecord {}
-        bool prepareSavedPanelData(M5ObservationHistoryRecord row,int digits){return false;}
-        bool updatePanelNavigation(M5ObservationHistoryRecord[] records,bool outside){return false;}
-        public bool sync(){return syncSavedPanel(new[]{new M5ObservationHistoryRecord()},0,3,false);}
+        public class M5ObservationSummary {}
+        bool prepareSavedPanelData(M5ObservationSummary row,int digits){return false;}
+        bool updatePanelNavigation(M5ObservationSummary[] records,bool outside){return false;}
+        public bool sync(){return syncSavedPanel(new[]{new M5ObservationSummary()},0,3,false);}
 ''' + extracted_methods(observation_drawer_source(), ("requiresUpdate", "syncSavedPanel")) + r'''
     }
     static void Notice(DrawElliotPanel panel,string name) {
@@ -2522,17 +2522,22 @@ class ElliotPanelSavedTests(unittest.TestCase):
                   + api + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture()
                   + conversion_fixture() + panel_jpy_fixture())
         source += r'''
-public class M5ObservationHistoryRecord {
+public class M5ObservationSummary {
     public string correctionState="";public int correctionTimeFrame;
-    public JpyPipConversion jpyConversion=new JpyPipConversion();
     public long id=1,runId=17,barTime=1795500000,jstTime=1795525200,captureTime=1795500012;
     public bool isPreviousRun;
-    public M5ObservationHistoryFrame[] frames=new M5ObservationHistoryFrame[7];
     public M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();
-    public M5ObservationHistoryRecord() {
+ public string snapshotHash="",runUid="";
+}
+public class M5ObservationHistoryRecord : M5ObservationSummary {
+ public JpyPipConversion jpyConversion=new JpyPipConversion();
+ public M5ObservationHistoryFrame[] frames=new M5ObservationHistoryFrame[7];
+ public void clear(){id=0;}
+ public M5ObservationHistoryRecord() {
         int[] periods={49153,32769,16408,16388,16385,15,5};
         for(int i=0;i<7;i++) frames[i]=new M5ObservationHistoryFrame { timeFrame=periods[i] };
     }
+''' + extracted_methods((ROOT / "Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig"), ("restoreSummary",)) + r'''
 }
 public class SavedPanelStub : MqlApi {
     public int filter;
@@ -2550,7 +2555,9 @@ public class SavedPanelFixture : MqlApi {
     static string ChartSymbol(long chart) { return "USDJPY"; }
     void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
     public string Run() {
-        M5ObservationHistoryRecord record=new M5ObservationHistoryRecord();
+    var details=new M5ObservationDetailSource();
+    savedPanelCache.setDetailSource(details);
+    M5ObservationHistoryRecord record=new M5ObservationHistoryRecord();
         foreach(M5ObservationHistoryFrame frame in record.frames) {
             frame.hasData=true;frame.mainWave="3";frame.isUptrend=0;frame.isBuy=1;
             frame.isAdded=0;frame.isConfirmed=1;frame.hasPointRate=true;frame.pointRate=0;
@@ -2590,7 +2597,7 @@ public class SavedPanelFixture : MqlApi {
         record.isPreviousRun=true;record.runId=12;showRecord(records,1,3);
         Check(panel.shown.metadata.StartsWith("過去Run補完 / Run 12 / "),"supplemented record displays actual source Run before capture details");
         Check(panel.shown.rowCount==7 && panel.shown.canPrevious && panel.shown.canNext,"previous Run remains fully viewable and navigable");
-        Check(ElliotPanelSavedAdapter.sourceText(record)=="過去Run補完 / Run 12","hover and details share source label");
+        Check(ElliotPanelSavedAdapter.sourceText(record)=="過去Run補完 / Run 12","saved details use the previous Run label");
         record.isPreviousRun=false;record.runId=17;showRecord(records,1,3);
         Check(!panel.shown.metadata.Contains("補完") && panel.shown.metadata.StartsWith("Run 17 / "),"replacement with target Run removes stale supplement label");
         record.frames[6].hasPointRate=false;record.frames[5].hasData=false;
@@ -2644,7 +2651,14 @@ public class SavedPanelFixture : MqlApi {
                     && panel.shown.hint.Contains(name+"足単位"),"display bar and navigation period agree");
             }
         }
-        return "PASS "+checks+" saved panel adapter assertions";
+        details.fail=true;
+    savedPanelCache.prepare(record,"USDJPY",PERIOD_M5,3);
+    Check(savedPanelCache.isDetailPending() && savedPanelCache.data.savedTime==record.barTime
+          && !savedPanelCache.data.frames[4].row.hasPointRate,"failed detail keeps selected time without stale price");
+    details.fail=false;
+    savedPanelCache.prepare(record,"USDJPY",PERIOD_M5,3);
+    Check(!savedPanelCache.isDetailPending() && savedPanelCache.data.frames[4].row.hasPointRate,"same selection retries detail");
+    return "PASS "+checks+" saved panel adapter assertions";
     }
 '''
         methods = extracted_methods(observation_drawer_source(), (

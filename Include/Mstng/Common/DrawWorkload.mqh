@@ -198,8 +198,7 @@ public:
     /**
      * 保存観測読込時の取得行数とSQL時間を蓄積する。
      */
-    static void recordQuery(const int fromRows, const ulong fromSqlUs, const bool fromVersionChanged,
-            const bool fromSymbolHit) {
+    static void recordQuery(const int fromRows, const ulong fromSqlUs, const bool fromVersionChanged) {
         if (!active) {
             return;
         }
@@ -209,9 +208,6 @@ public:
         totals.sqlUs += fromSqlUs;
         if (fromVersionChanged) {
             totals.versionChanges++;
-        }
-        if (fromSymbolHit) {
-            totals.symbolHits++;
         }
     }
 

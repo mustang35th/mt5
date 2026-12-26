@@ -42,7 +42,7 @@ public:
     /**
      * 同じ時間足と補正条件で移動先とパネルの案内をまとめて求める。
      */
-    static void preparePanel(const M5ObservationHistoryRecord &fromRecords[],
+    static void preparePanel(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
             H1ObservationRepresentativeCache &fromHours,
             const int fromFilter, M5ObservationNavigationResult &fromResult) {
@@ -90,7 +90,7 @@ public:
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
-    static void findAdjacent(const M5ObservationHistoryRecord &fromRecords[],
+    static void findAdjacent(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
             H1ObservationRepresentativeCache &fromHours, int &fromPreviousIndex, int &fromNextIndex,
             const int fromFilter = 0) {

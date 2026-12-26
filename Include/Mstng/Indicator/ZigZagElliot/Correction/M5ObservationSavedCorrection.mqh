@@ -42,7 +42,7 @@ public:
     }
 
     /**
-     * マーカーの明示選択では接続を保ったまま補正の再取得を許可する。
+     * ローソク足の明示選択では接続を保ったまま補正の再取得を許可する。
      */
     void invalidate() {
         this.cacheState.invalidate();
@@ -59,9 +59,9 @@ public:
 
     /**
      * 元DBのRun UIDとキャッシュのハッシュを照合してから補正を読む。
-     * 未取得・失敗は60秒後またはマーカーの再選択で再試行する。
+     * 未取得・失敗は60秒後またはローソク足の再選択で再試行する。
      */
-    void update(const M5ObservationHistoryRecord &fromRecord, const M5ObservationReadSource &fromSource,
+    void update(const M5ObservationSummary &fromRecord, const M5ObservationReadSource &fromSource,
             ZigZagElliotM5ObservationHistoryReader &fromReader, DrawElliotPanel *fromPanel) {
         if (fromPanel == NULL) {
             return;
@@ -139,7 +139,7 @@ private:
     /**
      * 比較対象を準備し、補正DBがある場合だけ元観測の再照合と読込を行う。
      */
-    void reloadComparison(const M5ObservationHistoryRecord &fromRecord, const M5ObservationReadSource &fromSource,
+    void reloadComparison(const M5ObservationSummary &fromRecord, const M5ObservationReadSource &fromSource,
             ZigZagElliotM5ObservationHistoryReader &fromReader) {
         if (!M5ObservationComparisonBuilder::prepare(fromRecord, fromSource.symbol, this.comparison)) {
             return;
@@ -163,7 +163,7 @@ private:
     /**
      * 前後移動でも元観測を照合し、同じ補正DBの更新番号と観測が一致した時だけ復元を省く。
      */
-    void load(const M5ObservationHistoryRecord &fromRecord, const M5ObservationReadSource &fromSource,
+    void load(const M5ObservationSummary &fromRecord, const M5ObservationReadSource &fromSource,
             ZigZagElliotM5ObservationHistoryReader &fromReader) {
         string verifiedUid = "";
         if (!fromReader.loadCorrectionRunUid(fromRecord, fromSource.symbol, verifiedUid, fromSource.mode)) {
@@ -221,7 +221,7 @@ private:
     /**
      * 取得時点の期限を引き継ぎ、同じ観測を往復しても再照合までの時間を延ばさない。
      */
-    bool restoreRecent(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol) {
+    bool restoreRecent(const M5ObservationSummary &fromRecord, const string fromSymbol) {
         ulong nowTick = GetTickCount64();
         for (int i = 0; i < ArraySize(this.recent); i++) {
             if (this.recent[i].state.matches(fromRecord, fromSymbol) && !this.recent[i].state.isExpired(nowTick)) {

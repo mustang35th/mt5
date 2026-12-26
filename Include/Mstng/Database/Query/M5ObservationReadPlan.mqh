@@ -64,20 +64,11 @@ struct M5ObservationReadPlan {
     }
 
     /**
-     * 前後の時間境界がそろい、表示範囲全体を取得する時だけH1用の列選択を使う。
-     */
-    bool canUseHourlyProjection(const M5ObservationReadRequest &fromRequest) const {
-        return fromRequest.allowLiveH1Read && fromRequest.markersOnly && !this.reusedRange
-            && this.readStartTime == fromRequest.startTime && fromRequest.startTime % 3600 == 0
-            && fromRequest.endTime % 3600 == 0;
-    }
-
-    /**
      * 一覧の範囲再利用を検討できる場合だけ、呼出側でDB更新番号を照合する。
      */
     bool canReuseRange(const M5ObservationReadRequest &fromRequest, const long fromRunId,
             const long fromMaxId, const bool fromSameSignature) const {
-        return fromRequest.markersOnly && fromRequest.incrementalStart == 0
+        return fromRequest.summaryOnly && fromRequest.incrementalStart == 0
             && fromRequest.reuseRange.startTime >= fromRequest.startTime
             && fromRequest.reuseRange.startTime < fromRequest.reuseRange.endTime
             && fromRequest.reuseRange.endTime <= fromRequest.endTime

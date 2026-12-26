@@ -40,7 +40,7 @@ public:
     int getHandle() const { return this.request; }
 
     /**
-     * 銘柄照合・一覧・詳細の共通パラメーターを同じ順序で設定する。
+     * 一覧・詳細の共通パラメーターを同じ順序で設定する。
      */
     bool bindRange(const long fromRunId, const string fromSymbol, const string fromMode,
             const string fromServer, const datetime fromStart, const datetime fromEnd, const datetime fromKnown) {

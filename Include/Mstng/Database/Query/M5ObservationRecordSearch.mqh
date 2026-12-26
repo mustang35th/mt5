@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                    M5ObservationRecordSearch.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_RECORD_SEARCH_MQH
 #define MSTNG_M5_OBSERVATION_RECORD_SEARCH_MQH
 
@@ -16,7 +19,7 @@ public:
      *
      * @return 未選択または一致する足がない場合は-1。
      */
-    static int findRecordIndex(const M5ObservationHistoryRecord &fromRecords[], const datetime fromTime) {
+    static int findRecordIndex(const M5ObservationSummary &fromRecords[], const datetime fromTime) {
         if (fromTime <= 0) {
             return -1;
         }

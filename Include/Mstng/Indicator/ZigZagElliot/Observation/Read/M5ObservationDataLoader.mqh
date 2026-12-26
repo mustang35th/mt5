@@ -33,7 +33,7 @@ public:
     static bool read(const M5ObservationReadSource &fromSource, ZigZagElliotM5ObservationHistoryReader &fromReader,
             M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationReadState &fromState,
             M5ObservationUpdateTiming &fromTiming,
-            M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[], string &fromError) {
+            M5ObservationRefresh &fromRefresh, M5ObservationSummary &fromSaved[], string &fromError) {
         fromTiming.enter(observationDbOpen, GetMicrosecondCount());
         ensureConnection(fromSource, fromReader, fromState, fromError);
         fromRefresh.dataVersion = fromReader.getDataVersion();
@@ -59,14 +59,7 @@ public:
 
         bool versionChanged = fromRefresh.dataVersion > 0 && fromState.getObservationDataVersion() > 0
             && fromRefresh.dataVersion != fromState.getObservationDataVersion();
-        DrawWorkload::recordQuery(fromReader.getSqlRows(), fromReader.getSqlMicroseconds(), versionChanged, result.symbolUnchanged);
-        if (result.symbolUnchanged) {
-            fromState.acceptSymbolVersion(fromRefresh.dataVersion, result.maxId);
-            fromRefresh.reused = true;
-            fromTiming.setPath(M5_OBSERVATION_PATH_CACHE);
-
-            return true;
-        }
+        DrawWorkload::recordQuery(fromReader.getSqlRows(), fromReader.getSqlMicroseconds(), versionChanged);
 
 
         if (!result.reusedRange && result.readStartTime == fromRefresh.startTime) {
@@ -132,12 +125,8 @@ private:
         fromRequest.cachedRunId = fromState.getResolvedRunId();
         fromRequest.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
         fromRequest.previousMaxId = fromState.getObservationMaxId();
-        fromRequest.markersOnly = true;
+        fromRequest.summaryOnly = true;
         fromRequest.allowLiveH1Read = fromRefresh.h1Display && fromSource.mode == "LIVE" && !Util::isStrategyTester();
-        long previousVersion = fromState.getObservationDataVersion();
-        fromRequest.compareSymbol = fromRequest.allowLiveH1Read && fromRefresh.dataVersion > 0
-            && fromRefresh.dataVersion != previousVersion && !fromRefresh.rangeInvalidated && !fromRefresh.barChanged
-            && !fromRefresh.clockRewound && fromState.canReuseObservations(fromRefresh.nowTick, previousVersion, false, false);
         fromRequest.reuseRange = fromRefresh.reuseRange;
         fromRequest.reuseVersion = fromRefresh.dataVersion;
     }
@@ -147,7 +136,7 @@ private:
      */
     static bool readRecords(ZigZagElliotM5ObservationHistoryReader &fromReader, M5ObservationUpdateTiming &fromTiming,
             const M5ObservationReadRequest &fromRequest, M5ObservationReadResult &fromResult,
-            M5ObservationHistoryRecord &fromSaved[], string &fromError) {
+            M5ObservationSummary &fromSaved[], string &fromError) {
         bool success = fromReader.readRecords(fromRequest, fromResult, fromSaved, fromError);
         fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
             fromReader.getRestoreMicroseconds());
@@ -171,7 +160,7 @@ private:
      */
     static void applyReadResult(const M5ObservationReadResult &fromResult, const M5ObservationReadSource &fromSource,
             M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationUpdateTiming &fromTiming,
-            M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[]) {
+            M5ObservationRefresh &fromRefresh, M5ObservationSummary &fromSaved[]) {
         fromRefresh.selectedRunId = fromResult.resolvedRunId;
         fromRefresh.readStartTime = fromResult.readStartTime;
         fromRefresh.maxId = fromResult.maxId;

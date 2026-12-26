@@ -143,7 +143,7 @@ private:
     }
 
     /**
-     * 同一範囲の全体再利用にだけH1の延長を許可する。範囲変更・銘柄照合は対象外。
+     * 同一範囲の全体再利用にだけH1の延長を許可する。範囲変更は対象外。
      */
     ulong observationInterval(const bool fromH1) const {
         if (!this.sameSnapshotBar()) {

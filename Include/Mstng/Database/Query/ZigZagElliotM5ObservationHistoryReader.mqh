@@ -17,18 +17,17 @@
 #include <Mstng\Database\Query\M5ObservationRecordBuffer.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordReader.mqh>
 #include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
-#include <Mstng\Database\Query\M5ObservationSymbolSnapshot.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 読み込む列と、H1の代表記録を選択するかを指定する。
+ * 一覧と詳細の列構成を指定する。
  */
 enum M5ObservationReadMode {
     observationDetailRows,
-    observationMarkerRows,
-    observationHourlyRows
+    observationSummaryRows,
+    observationNavigationRows
 };
 
 /**
@@ -50,9 +49,6 @@ struct M5ObservationReadSnapshot {
 
     /** 読み込む範囲と再利用区間。 */
     M5ObservationReadPlan plan;
-
-    /** 対象銘柄の変更確認に使った行情報。 */
-    string currentRows;
 };
 
 /**
@@ -81,7 +77,7 @@ public:
     }
 
     /**
-     * 表示初期化時に一覧の用途を固定する。0なら従来のマーカー情報を取得する。
+     * 表示初期化時に一覧の用途を固定する。0なら従来の時間足付き一覧を取得する。
      */
     void setNavigationSeconds(const int fromSeconds) {
         if (this.navigationSeconds != fromSeconds) {
@@ -116,7 +112,7 @@ public:
     /**
      * 選択キャッシュと同じ観測のRun UIDを取得する。変更された観測へ補正を混在させない。
      */
-    bool loadCorrectionRunUid(const M5ObservationHistoryRecord &fromRecord,
+    bool loadCorrectionRunUid(const M5ObservationSummary &fromRecord,
             const string fromSymbol, string &fromRunUid, const string fromMode) {
         fromRunUid = "";
         if (this.database == NULL || fromRecord.id <= 0 || fromRecord.snapshotHash == "") {
@@ -208,7 +204,7 @@ public:
      * 指定Runを優先し、同じ分析設定の過去Runで欠損時刻を補った半開区間を取得する。
      * Run0は表示範囲によらず既知時刻までに記録がある最新Runを選ぶ。
      * 同一バーの重複、取得列の形式不整合、2000件超過は一部表示せずエラーにする。
-     * @param fromMarkersOnly 一覧とホバー用の列に限定し、詳細列の検証を選択時に行う。
+     * @param fromSummaryOnly 一覧用の列に限定し、詳細列の検証を選択時に行う。
      */
     bool selectRecords(
         const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
@@ -216,7 +212,7 @@ public:
         const datetime fromKnownTime, long &fromResolvedRunId,
         M5ObservationHistoryRecord &fromRecords[], string &fromError,
         const long fromCachedRunId = 0, const datetime fromIncrementalStart = 0,
-        const long fromPreviousMaxId = 0, const bool fromMarkersOnly = false,
+        const long fromPreviousMaxId = 0, const bool fromSummaryOnly = false,
         const datetime fromReuseStart = 0, const datetime fromReuseEnd = 0, const long fromReuseVersion = 0
     ) {
         M5ObservationReadRequest request;
@@ -230,9 +226,8 @@ public:
         request.cachedRunId = fromCachedRunId;
         request.incrementalStart = fromIncrementalStart;
         request.previousMaxId = fromPreviousMaxId;
-        request.markersOnly = fromMarkersOnly;
+        request.summaryOnly = fromSummaryOnly;
         request.allowLiveH1Read = false;
-        request.compareSymbol = false;
         request.reuseRange.startTime = fromReuseStart;
         request.reuseRange.endTime = fromReuseEnd;
         request.reuseVersion = fromReuseVersion;
@@ -248,8 +243,9 @@ public:
      * 設定Runの解決と通常観測の取得を同じ読取トランザクションで実行する。
      * 失敗時は今回の取得結果と観測配列を空にする。
      */
+    template<typename ObservationRow>
     bool readRecords(const M5ObservationReadRequest &fromRequest, M5ObservationReadResult &fromResult,
-            M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+            ObservationRow &fromRecords[], string &fromError) {
         this.lastResult.reusedRange = false;
         this.resetQueryTiming();
         ArrayFree(fromRecords);
@@ -264,7 +260,7 @@ public:
         bool success = this.resolveRun(fromRequest, state, fromError);
         if (success && state.context.runId > 0) {
             success = this.prepareReadPlan(fromRequest, state, fromError)
-                && this.loadPlannedRanges(fromRequest, state, fromResult, fromRecords, fromError);
+                && this.loadPlannedRanges(fromRequest, state, fromRecords, fromError);
         }
 
         if (!this.finishSnapshot(success, fromError)) {
@@ -282,8 +278,8 @@ public:
      * 一覧と同じRun・既知時刻・分析条件で選択したM5時刻だけを復元する。
      * 差分読込の位置・ID上限・計測値は変更しない。
      */
-    bool loadDetail(const M5ObservationHistoryRecord &fromMarker, M5ObservationHistoryRecord &fromDetail) {
-        if (this.database == NULL || this.detailContext.runId <= 0 || fromMarker.id <= 0 || fromMarker.barTime <= 0) {
+    bool loadDetail(const M5ObservationSummary &fromSummary, M5ObservationHistoryRecord &fromDetail) {
+        if (this.database == NULL || this.detailContext.runId <= 0 || fromSummary.id <= 0 || fromSummary.barTime <= 0) {
             return false;
         }
 
@@ -292,23 +288,23 @@ public:
         ulong elapsed = 0;
         M5ObservationQuery query;
         M5ObservationReadInterval interval;
-        interval.startTime = fromMarker.barTime;
-        interval.endTime = fromMarker.barTime + 1;
+        interval.startTime = fromSummary.barTime;
+        interval.endTime = fromSummary.barTime + 1;
         if (!this.loadRecords(query, this.detailContext, interval, observationDetailRows,
                 records, error, elapsed) || ArraySize(records) != 1) {
             return false;
         }
 
-        if (!M5ObservationIdentity::matches(records[0], fromMarker.runId, fromMarker.runUid,
-                fromMarker.id, fromMarker.snapshotHash) || records[0].barTime != fromMarker.barTime
-                || records[0].jstTime != fromMarker.jstTime || records[0].captureTime != fromMarker.captureTime) {
+        if (!M5ObservationIdentity::matches(records[0], fromSummary.runId, fromSummary.runUid,
+                fromSummary.id, fromSummary.snapshotHash) || records[0].barTime != fromSummary.barTime
+                || records[0].jstTime != fromSummary.jstTime || records[0].captureTime != fromSummary.captureTime) {
             return false;
         }
 
         fromDetail = records[0];
-        fromDetail.strength = fromMarker.strength;
-        fromDetail.correctionState = fromMarker.correctionState;
-        fromDetail.correctionTimeFrame = fromMarker.correctionTimeFrame;
+        fromDetail.strength = fromSummary.strength;
+        fromDetail.correctionState = fromSummary.correctionState;
+        fromDetail.correctionTimeFrame = fromSummary.correctionTimeFrame;
 
         return true;
     }
@@ -317,7 +313,7 @@ private:
     /** 一覧と同じ条件で詳細を復元するための情報。 */
     M5ObservationDetailContext detailContext;
 
-    /** マーカー非表示時の移動単位。DB再接続でも保持する。 */
+    /** 一覧の移動単位。DB再接続でも保持する。 */
     int navigationSeconds;
 
     /** 接続中の検証済み列と取得用途別のSQL。 */
@@ -328,9 +324,6 @@ private:
 
     /** 列構成・分析設定の変更を検知する署名。 */
     string lastReadSignature;
-
-    /** 接続単位のH1マーカー照合状態。 */
-    M5ObservationSymbolSnapshot snapshot;
 
     /** 読み取り専用接続。 */
     SqliteDatabase *database;
@@ -430,10 +423,11 @@ private:
     }
 
     /**
-     * 再利用・銘柄照合の結果に従って必要な区間を読み、確定前にクエリを閉じる。
+     * 範囲再利用の結果に従って必要な区間を読み、確定前にクエリを閉じる。
      */
+    template<typename ObservationRow>
     bool loadPlannedRanges(const M5ObservationReadRequest &fromRequest, M5ObservationReadSnapshot &fromRead,
-            M5ObservationReadResult &fromResult, M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+            ObservationRow &fromRecords[], string &fromError) {
         ulong loadStarted = GetMicrosecondCount();
 
         // 同じ読取トランザクション内で、再利用候補がある場合だけ更新番号を再確認する。
@@ -443,28 +437,20 @@ private:
         }
 
         M5ObservationReadMode projection = observationDetailRows;
-        if (this.navigationSeconds == 0 && fromRead.plan.canUseHourlyProjection(fromRequest)) {
-            projection = observationHourlyRows;
-        } else if (fromRequest.markersOnly) {
-            projection = observationMarkerRows;
+        if (fromRequest.summaryOnly && this.navigationSeconds > 0) {
+            projection = observationNavigationRows;
+        } else if (fromRequest.summaryOnly) {
+            projection = observationSummaryRows;
         }
 
         M5ObservationQuery query;
-        if (projection == observationHourlyRows && fromRequest.reuseVersion > 0) {
-            this.snapshot.openSymbolRows(query, this.database.getHandle(), this.queryCache.symbolSql,
-                fromRequest, fromRead.context.runId, fromRead.currentRows);
-            fromResult.symbolUnchanged = this.snapshot.matches(fromRequest, fromRead.context.runId, fromRead.maxId,
-                fromRead.sameSignature, fromRead.currentRows)
-                && this.getDataVersion() == fromRequest.reuseVersion;
-        }
 
         bool success = true;
-        for (int i = 0; success && !fromResult.symbolUnchanged && i < fromRead.plan.count; i++) {
+        for (int i = 0; success && i < fromRead.plan.count; i++) {
             success = this.loadRecords(query, fromRead.context, fromRead.plan.ranges[i], projection,
                 fromRecords, fromError, this.restoreMicroseconds);
         }
 
-        // 銘柄照合だけで終了した場合もCOMMITの前に解放する。
         query.close();
 
         this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
@@ -503,7 +489,6 @@ private:
         fromResult.maxId = fromRead.maxId;
         this.lastResult = fromResult;
         this.lastReadSignature = fromRead.signature;
-        this.snapshot.accept(fromRead.currentRows);
         this.detailContext = fromRead.context;
     }
 
@@ -536,7 +521,6 @@ private:
         this.queryCache.clear();
         ZeroMemory(this.detailContext);
         this.lastReadSignature = "";
-        this.snapshot.clear();
     }
 
     /**
@@ -719,16 +703,15 @@ private:
     /**
      * 対象Runと互換の過去Runから、時刻ごとの親観測と子7足を一つの要求で取得する。
      */
+    template<typename ObservationRow>
     bool loadRecords(M5ObservationQuery &fromQuery, const M5ObservationDetailContext &fromContext,
             const M5ObservationReadInterval &fromInterval, const M5ObservationReadMode fromProjection,
-            M5ObservationHistoryRecord &fromRecords[], string &fromError, ulong &fromRestoreMicroseconds) {
-        bool markersOnly = fromProjection != observationDetailRows;
+            ObservationRow &fromRecords[], string &fromError, ulong &fromRestoreMicroseconds) {
+        bool summaryOnly = fromProjection != observationDetailRows;
         int request = fromQuery.getHandle();
         if (request == INVALID_HANDLE) {
-            if (fromProjection == observationHourlyRows) {
-                request = this.prepare(this.queryCache.hourlySql, fromError);
-            } else if (markersOnly) {
-                request = this.prepare(this.queryCache.markerSql, fromError);
+            if (summaryOnly) {
+                request = this.prepare(this.queryCache.summarySql, fromError);
             } else {
                 request = this.prepare(this.queryCache.recordsSql, fromError);
             }
@@ -766,7 +749,8 @@ private:
             this.sqlRows++;
             ulong restoreStarted = GetMicrosecondCount();
             success = M5ObservationRecordReader::appendRow(request, fromContext.runId, fromContext.knownTime,
-                fromContext.analysisVersion, fromContext.analysisHash, fromRecords, buffer, fromError, markersOnly);
+                fromContext.analysisVersion, fromContext.analysisHash, fromRecords, buffer, fromError,
+                summaryOnly, fromProjection == observationNavigationRows);
             fromRestoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 

@@ -50,7 +50,7 @@ struct M5ObservationTimingTotals {
     /** 準備処理全体。 */
     ulong prepare;
 
-    /** 価格系列・表示範囲・マウス購読を除いた準備時間。 */
+    /** 価格系列・表示範囲を除いた準備時間。 */
     ulong prepareOther;
 
     /** 先頭足と可視本数の取得時間。 */
@@ -65,8 +65,8 @@ struct M5ObservationTimingTotals {
 
 /**
  * 保存観測更新1回の内訳を保持し、100ms以上の更新のうち最長の1回を60秒ごとに報告する。
- * prepareMsはseriesMs・chartRangeMs・mouseMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
- * 参照元と非描画時のマーカー確認はprepareOtherMs、先頭足と可視本数はchartRangeMsの内数。
+ * prepareMsはseriesMs・chartRangeMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
+ * 参照元の確認はprepareOtherMs、先頭足と可視本数はchartRangeMsの内数。
  * 描画は要求を送るまでの時間。呼出元で後から実行するパネル描画・再描画は含めない。
  */
 class M5ObservationUpdateTiming {

@@ -440,7 +440,7 @@ private:
     }
 
     /**
-     * パネルまたは保存マーカーで処理済みのクリックを通知する。
+     * パネルまたは保存アラートの印で処理済みのクリックを通知する。
      */
     void recordSavedPanelInteraction() {
         this.panelIdleReturn.recordInteraction(this.elliotPanel);

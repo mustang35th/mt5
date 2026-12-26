@@ -18,8 +18,8 @@ public:
      * 集計値を変更せずログを組み立てる。
      */
     static string format(const DrawWorkloadCounters &fromTotals) {
-        string result = StringFormat(" buildTime=%I64d Work(reads=%I64u sqlRows=%I64u sqlUs=%I64u versionChanges=%I64u symbolHits=%I64u",
-            (long)__DATETIME__, fromTotals.reads, fromTotals.sqlRows, fromTotals.sqlUs, fromTotals.versionChanges, fromTotals.symbolHits);
+        string result = StringFormat(" buildTime=%I64d Work(reads=%I64u sqlRows=%I64u sqlUs=%I64u versionChanges=%I64u",
+            (long)__DATETIME__, fromTotals.reads, fromTotals.sqlRows, fromTotals.sqlUs, fromTotals.versionChanges);
         result += StringFormat(" inverseApi=%I64u inverseWindow=%I64u outside=%I64u",
             fromTotals.apiFailures, fromTotals.otherWindows, fromTotals.outside);
         for (int i = 0; i < workloadGroupCount; i++) {

@@ -116,13 +116,13 @@ public class SavedPair:MqlApi {
         fixture_sql = r"""
 using System;
 public class HourSql {
- public struct M5ObservationHistoryRecord {public long barTime,id,captureTime;}
+ public struct M5ObservationSummary {public long barTime,id,captureTime;}
  static int ArraySize<T>(T[] rows){return rows.Length;}
  static string IntegerToString(long time){return time.ToString();}
  public static string Run(){
-  var rows=new[]{new M5ObservationHistoryRecord{barTime=300,id=1,captureTime=700},
-                 new M5ObservationHistoryRecord{barTime=600,id=2,captureTime=700},
-                 new M5ObservationHistoryRecord{barTime=3600,id=3}};
+  var rows=new[]{new M5ObservationSummary{barTime=300,id=1,captureTime=700},
+                 new M5ObservationSummary{barTime=600,id=2,captureTime=700},
+                 new M5ObservationSummary{barTime=3600,id=3}};
   if(hourFilter(rows,false)!="")throw new Exception("M5 must retain all bars");
   string result=build(rows,true);
   rows[2].id=0;
@@ -150,11 +150,8 @@ public class HourSql {
     def test_refresh_cached_markers_clears_removed_rows_without_touching_observations(self):
         reader = observation.READER.with_name('M5ObservationCorrectionSummaryReader.mqh').read_text(encoding='utf-8-sig')
         reader = reader.replace("ENUM_M5_CORRECTION_SUMMARY_RESULT apply(", "int apply(")
-        methods = observation.extracted_methods(reader, ('apply', 'matchesPrevious', 'clearStates',
+        methods = observation.extracted_methods(reader, ('apply', 'clearStates',
                                                          'rememberTarget', 'ensureConnected', 'close'))
-        methods = methods.replace('M5ObservationCorrectionSummaryState previous[];',
-                                  'M5ObservationCorrectionSummaryState[] previous=null;')
-        methods = methods.replace('ArrayResize(previous,', 'ArrayResize(ref previous,')
         # Exercise the actual connection and invalidation branches, substituting only the DB calls.
         methods = methods.replace('clearStates(fromRecords);', 'clearCalls++;clearStates(fromRecords);')
         builder = observation.READER.with_name('M5ObservationCorrectionSqlBuilder.mqh').read_text(encoding='utf-8-sig')
@@ -166,10 +163,9 @@ public class HourSql {
         methods = methods.replace('(int)fromCommon', 'Convert.ToInt32(fromCommon)')
         code = r'''
 using System;
-public struct M5ObservationHistoryRecord {
+public struct M5ObservationSummary {
  public long id,barTime,captureTime;public string correctionState;public int correctionTimeFrame,strength;
 }
-public struct M5ObservationCorrectionSummaryState {public string state;public int timeFrame;}
 public class Refresh {
  const int M5_CORRECTION_SUMMARY_FAILED=0,M5_CORRECTION_SUMMARY_UNCHANGED=1,M5_CORRECTION_SUMMARY_RELOADED=2;
  const int PERIOD_CURRENT=0,INVALID_HANDLE=-1,FILE_COMMON=1;
@@ -181,26 +177,21 @@ public class Refresh {
  bool prepareError;
  long dataVersion,startTime,endTime,version=1;
  bool common,hourly,missing,missingFileCleared,removed,fail,commitDuringRead,openError;
- bool duplicate,allocationFailed;
+ bool duplicate;
  string secondState="";
- int secondFrame,allocations;
+ int secondFrame;
  string fileName,observationFile,mode,symbol;
  static int ArraySize<T>(T[] rows){return rows.Length;}
- int ArrayResize<T>(ref T[] rows,int count){
-  allocations++;
-  if(allocationFailed)return -1;
-  Array.Resize(ref rows,count);return count;
- }
  bool FileIsExist(string file,int folder){existenceChecks++;return !missing;}
  int DatabaseOpen(string file,uint flags){if(openError)return INVALID_HANDLE;opens++;return opens;}
  long readDataVersion(){return version;}
  static string IntegerToString(long time){return time.ToString();}
- string buildSql(M5ObservationHistoryRecord[] records,bool byHour){builds++;return build(records,byHour);}
+ string buildSql(M5ObservationSummary[] records,bool byHour){builds++;return build(records,byHour);}
  int DatabasePrepare(int connection,string sql){queries++;prepared=sql;return prepareError?INVALID_HANDLE:1;}
  static bool DatabaseBind(int request,int index,object value){binds++;return true;}
  static void DatabaseFinalize(int request){finalized++;}
  void DatabaseClose(int target){closes++;}
- bool readStates(int request,M5ObservationHistoryRecord[] rows){
+ bool readStates(int request,M5ObservationSummary[] rows){
   if(!removed){rows[0].correctionState="APPLIED";rows[0].correctionTimeFrame=60;}
   if(duplicate){rows[1].correctionState="APPLIED";rows[1].correctionTimeFrame=15;}
   if(secondState!=""){rows[1].correctionState=secondState;rows[1].correctionTimeFrame=secondFrame;}
@@ -208,11 +199,11 @@ public class Refresh {
   return !fail;
  }
 ''' + methods + r'''
- M5ObservationHistoryRecord[] rows={new M5ObservationHistoryRecord{id=8,barTime=300,strength=9},
-                                    new M5ObservationHistoryRecord{id=9,barTime=600,strength=7}};
+ M5ObservationSummary[] rows={new M5ObservationSummary{id=8,barTime=300,strength=9},
+                                    new M5ObservationSummary{id=9,barTime=600,strength=7}};
  void check(int expectedQueries,int expectedOpens,bool applied,bool retained=true,long start=300,
             string file="correction",string source="obs",string pair="USDJPY",bool shared=true,string kind="LIVE"){
-  bool unchanged=retained && rows[0].correctionState==(applied?"APPLIED":"") && rows[0].correctionTimeFrame==(applied?60:0);
+  bool unchanged=queries==expectedQueries;
   int result=apply(rows,file,source,shared,kind,pair,start,900,retained);
   int expected=missing||openError||fail ? M5_CORRECTION_SUMMARY_FAILED : unchanged ? M5_CORRECTION_SUMMARY_UNCHANGED : M5_CORRECTION_SUMMARY_RELOADED;
   if(result!=expected)throw new Exception("incorrect correction refresh status");
@@ -276,7 +267,6 @@ public class Refresh {
  }
  public string Run(){
   check(1,1,true,false);check(1,1,true);
-  if(allocations!=0)throw new Exception("new or cached observations cannot require a snapshot");
   version++;removed=true;check(2,1,false);check(2,1,false);
   version++;removed=false;check(3,1,true);
   rows[0].correctionState="";check(4,1,true,false);
@@ -300,15 +290,14 @@ public class Refresh {
   missing=false;openError=true;check(18,5,false);check(18,5,false);
   openError=false;removed=false;fail=true;check(19,6,false);check(20,7,false);
   fail=false;check(21,8,true);
-  checkUpdate("",0,M5_CORRECTION_SUMMARY_UNCHANGED);
+  checkUpdate("",0,M5_CORRECTION_SUMMARY_RELOADED);
   checkUpdate("APPLIED",16385,M5_CORRECTION_SUMMARY_RELOADED);
-  duplicate=true;checkUpdate("APPLIED",16385,M5_CORRECTION_SUMMARY_UNCHANGED);
+  duplicate=true;checkUpdate("APPLIED",16385,M5_CORRECTION_SUMMARY_RELOADED);
   checkUpdate("APPLIED",16388,M5_CORRECTION_SUMMARY_RELOADED);
   duplicate=false;checkUpdate("ANALYSIS_FAILED",0,M5_CORRECTION_SUMMARY_RELOADED,true);
   checkUpdate("NOT_APPLICABLE",0,M5_CORRECTION_SUMMARY_RELOADED,true);
-  checkUpdate("NOT_APPLICABLE",0,M5_CORRECTION_SUMMARY_UNCHANGED,true);
+  checkUpdate("NOT_APPLICABLE",0,M5_CORRECTION_SUMMARY_RELOADED,true);
   checkUpdate("",0,M5_CORRECTION_SUMMARY_RELOADED,true);
-  allocationFailed=true;checkUpdate("",0,M5_CORRECTION_SUMMARY_RELOADED,true);
   close();close();if(opens!=closes)throw new Exception("connection leak");
   new Refresh().checkHourlySql();
   return "PASS";
@@ -321,13 +310,13 @@ public class Refresh {
         reader = observation.READER.with_name('M5ObservationCorrectionSummaryReader.mqh').read_text(encoding='utf-8-sig')
         code = r'''
 using System;
-public class M5ObservationHistoryRecord {public long barTime,id,runId;public string runUid,snapshotHash;}
+public class M5ObservationSummary {public long barTime,id,runId;public string runUid,snapshotHash;}
 public class Lookup {
  static int ArraySize<T>(T[] items){return items.Length;}
 ''' + identity_fixture() + observation.record_search_fixture() + observation.extracted_methods(reader, ('findObservation',)) + r'''
  public static string Run(){
-  var rows=new M5ObservationHistoryRecord[2000];
-  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{
+  var rows=new M5ObservationSummary[2000];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationSummary{
     barTime=300*(i+1),id=i+10,runId=i<1000?1:2,runUid=i<1000?"old":"new",snapshotHash="hash"};
   if(findObservation(rows,300,1,"old",10,"hash")!=0 ||
      findObservation(rows,600000,2,"new",2009,"hash")!=1999 ||
@@ -562,10 +551,10 @@ public class Lookup {
         methods = observation.extracted_methods(state, ('invalidate', 'matches', 'isExpired', 'beginAttempt'))
         fixture = panel.ElliotPanelViewTests().panel_source().replace(
             'this.savedComparison = Clone(fromData);', 'CachedReader.copies++; this.savedComparison = Clone(fromData);') + r'''
-public class M5ObservationHistoryRecord {public long id,runId,barTime;public int correctionTimeFrame;public string snapshotHash="",runUid="uid",correctionState="";}
+public class M5ObservationSummary {public long id,runId,barTime;public int correctionTimeFrame;public string snapshotHash="",runUid="uid",correctionState="";}
 public class ZigZagElliotM5ObservationHistoryReader {
  public bool verified=true;public int checks;
- public bool loadCorrectionRunUid(M5ObservationHistoryRecord row,string symbol,ref string uid,string mode){
+ public bool loadCorrectionRunUid(M5ObservationSummary row,string symbol,ref string uid,string mode){
   checks++;uid=row.runUid;return verified;
  }
 }
@@ -626,7 +615,7 @@ public class CachedReader:MqlApi {
   var cache=new CachedReader();var db=cache.database;db.result=1;
   var source=new M5ObservationReadSource();var reader=new ZigZagElliotM5ObservationHistoryReader();
   var view=new DrawElliotPanel(0,"nav-");var saved=new ElliotPanelData{symbolName=source.symbol,allowLive=true};
-  var row=new M5ObservationHistoryRecord{runId=2,snapshotHash="hash",correctionState="APPLIED",correctionTimeFrame=15};
+  var row=new M5ObservationSummary{runId=2,snapshotHash="hash",correctionState="APPLIED",correctionTimeFrame=15};
   Action<long,int,bool> select=(id,reads,available)=>{
    row.id=id;row.barTime=saved.savedTime=id*300;view.showSaved(saved);cache.update(row,source,reader,view);
    if(db.reads!=reads || cache.comparison.available!=available || cache.comparison.barTime!=row.barTime
@@ -673,7 +662,7 @@ public class CachedReader:MqlApi {
  public static string Run(){
   var source=new M5ObservationReadSource();
   var cache=new CachedReader();var reader=new ZigZagElliotM5ObservationHistoryReader();var view=new DrawElliotPanel(0,"cache-");
-  var record=new M5ObservationHistoryRecord{id=1,runId=2,barTime=300,snapshotHash="one"};now=100;
+  var record=new M5ObservationSummary{id=1,runId=2,barTime=300,snapshotHash="one"};now=100;
   var result=new ElliotPanelComparisonData();
   var correction=new ZigZagElliotCorrectionRecord{state="APPLIED",correctionTimeFrame=15,originalDirection=1,correctedDirection=0};
   if(!M5ObservationComparisonBuilder.prepare(record,source.symbol,result))throw new Exception("valid key");

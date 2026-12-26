@@ -76,7 +76,7 @@ public:
     /**
      * 前後操作を、描画済み観測のキャッシュへ適用する。
      */
-    bool navigatePanel(const M5ObservationHistoryRecord &fromRecords[], const int fromDirection,
+    bool navigatePanel(const M5ObservationSummary &fromRecords[], const int fromDirection,
             const int fromDigits) {
         int targetIndex = this.presenter.navigationTarget(fromRecords, fromDirection);
         if (targetIndex < 0) {
@@ -121,7 +121,7 @@ public:
     /**
      * 状態欄を維持し、保存パネルの内容・ナビゲーションと描画待ちだけを反映する。
      */
-    bool syncSelectedPanel(const M5ObservationHistoryRecord &fromRecords[], const int fromDigits) {
+    bool syncSelectedPanel(const M5ObservationSummary &fromRecords[], const int fromDigits) {
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.drawnSelection);
 
         return this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits, false);
@@ -184,7 +184,7 @@ public:
      * @param fromTiming 任意の描画計測。同じ保存観測更新のdrawMs内訳へ集計する。
      * @return 表示範囲内のオブジェクト作成に成功した場合true。
      */
-    bool draw(const M5ObservationHistoryRecord &fromRecords[], const string fromStatus,
+    bool draw(const M5ObservationSummary &fromRecords[], const string fromStatus,
             const int fromDigits, M5ObservationDrawTiming *fromTiming = NULL) {
         if (this.prefix == "") {
             return false;
@@ -227,7 +227,7 @@ public:
     /**
      * ローソク足から特定した観測を共通パネルへ渡す。
      */
-    bool selectBar(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+    bool selectBar(const M5ObservationSummary &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
             const datetime fromBar, const int fromDigits) {
         if (!this.presenter.hasPanel()) {
             return false;
@@ -277,7 +277,7 @@ private:
     /**
      * 選択した保存値の表示データを受け取り、前後移動を更新して表示する。
      */
-    void showRecord(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
+    void showRecord(const M5ObservationSummary &fromRecords[], const int fromIndex,
             const int fromDigits) {
         this.presenter.prepareSelection(fromRecords, fromIndex, fromDigits);
         this.selectedTime = fromRecords[fromIndex].barTime;

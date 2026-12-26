@@ -25,17 +25,6 @@ enum ENUM_M5_CORRECTION_SUMMARY_RESULT {
 };
 
 /**
- * 保持中の観測を再照合する前に、状態欄に使う補正情報だけを退避する。
- */
-struct M5ObservationCorrectionSummaryState {
-    /** 補正状態。 */
-    string state;
-
-    /** 補正対象の時間足。 */
-    int timeFrame;
-};
-
-/**
  * 観測の読込区間に対応する補正状態だけを読み、一致した観測へ反映する。
  * 前後パネルの復元は選択時に限定し、未作成・読込失敗時も通常観測を表示する。
  */
@@ -74,13 +63,12 @@ public:
 
     /**
      * 新規取得分は必ず照合し、既存の表示配列だけは同じ対象範囲・更新番号なら結果を保持する。
-     * 他銘柄の更新などで再照合しても、保持中の補正表示が変わらなければ再配置を要求しない。
-     * 補正DBの不在が続く間も毎回存在を確認し、同じ配列の消去と再配置だけを省く。
+     * 補正DBの不在が続く間も毎回存在を確認し、同じ配列の再消去だけを省く。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
      * @param fromRetained 観測の差し替えや差分統合がなく、代表記録も変わらない場合true。
      * @param fromHourly H1表示では結合後の代表記録だけを照合する。
      */
-    ENUM_M5_CORRECTION_SUMMARY_RESULT apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
+    ENUM_M5_CORRECTION_SUMMARY_RESULT apply(M5ObservationSummary &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
             const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained,
             const bool fromHourly = false) {
@@ -113,20 +101,10 @@ public:
             return M5_CORRECTION_SUMMARY_FAILED;
         }
 
-        // 照合中に別接続がコミットした変更は次の定期確認で検出する。
+        // 照合中に別接続がコミットした変更は次の照合で検出する。
         long version = SqliteDatabase::readDataVersion(this.handle);
         if (sameTarget && version > 0 && version == this.dataVersion) {
             return M5_CORRECTION_SUMMARY_UNCHANGED;
-        }
-
-        // 退避できない場合も照合を続け、従来どおり再描画を要求する。
-        M5ObservationCorrectionSummaryState previous[];
-        bool compare = fromRetained && ArrayResize(previous, count) == count;
-        if (compare) {
-            for (int i = 0; i < count; i++) {
-                previous[i].state = fromRecords[i].correctionState;
-                previous[i].timeFrame = fromRecords[i].correctionTimeFrame;
-            }
         }
 
         clearStates(fromRecords);
@@ -164,10 +142,6 @@ public:
             this.hourlySql = sql;
         } else {
             this.hourlySql = "";
-        }
-
-        if (compare && matchesPrevious(fromRecords, previous)) {
-            return M5_CORRECTION_SUMMARY_UNCHANGED;
         }
 
         return M5_CORRECTION_SUMMARY_RELOADED;
@@ -245,25 +219,9 @@ private:
     }
 
     /**
-     * 削除や同じ観測への複数の補正も含め、全行を反映した後の表示内容を比較する。
-     */
-    static bool matchesPrevious(const M5ObservationHistoryRecord &fromRecords[],
-            const M5ObservationCorrectionSummaryState &fromPrevious[]) {
-        int count = ArraySize(fromRecords);
-        for (int i = 0; i < count; i++) {
-            if (fromRecords[i].correctionState != fromPrevious[i].state
-                    || fromRecords[i].correctionTimeFrame != fromPrevious[i].timeFrame) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
      * 通常観測や通貨強弱には触れず、補正状態の情報だけを初期化する。
      */
-    static void clearStates(M5ObservationHistoryRecord &fromRecords[]) {
+    static void clearStates(M5ObservationSummary &fromRecords[]) {
         int count = ArraySize(fromRecords);
         for (int i = 0; i < count; i++) {
             fromRecords[i].correctionState = "";
@@ -274,7 +232,7 @@ private:
     /**
      * 一致する記録が複数ある場合は、詳細読込と同じく最大の補正IDを採用する。
      */
-    static bool readStates(const int fromRequest, M5ObservationHistoryRecord &fromRecords[]) {
+    static bool readStates(const int fromRequest, M5ObservationSummary &fromRecords[]) {
         bool measure = DrawWorkload::isActive();
         ulong started = 0;
         ulong applied = 0;
@@ -331,7 +289,7 @@ private:
     /**
      * 同じ時刻でも実行・観測・保存内容のいずれかが異なる場合は関連付けない。
      */
-    static int findObservation(const M5ObservationHistoryRecord &fromRecords[], const datetime fromTime,
+    static int findObservation(const M5ObservationSummary &fromRecords[], const datetime fromTime,
             const long fromRunId, const string fromUid, const long fromId, const string fromHash) {
         int first = M5ObservationRecordSearch::findRecordIndex(fromRecords, fromTime);
         if (first < 0 || !M5ObservationIdentity::hasCorrectionKey(fromRecords[first])

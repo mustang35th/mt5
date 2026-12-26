@@ -193,9 +193,6 @@ struct DrawWorkloadCounters {
     /** DB更新番号の変更検知数。 */
     ulong versionChanges;
 
-    /** 表示銘柄に変更がないと確認できた回数。 */
-    ulong symbolHits;
-
     /** 座標逆変換のAPI失敗数。 */
     ulong apiFailures;
 

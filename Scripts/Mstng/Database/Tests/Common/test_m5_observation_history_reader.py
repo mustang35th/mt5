@@ -208,10 +208,11 @@ def saved_panel_cache_fixture(data_type="ElliotPanelData"):
     methods = extracted_methods(source, ("prepare", "invalidate", "isDetailPending", "setDetailSource", "updateNavigation")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("M5ObservationDetailSource *", "M5ObservationDetailSource ").replace(
         "M5ObservationHistoryRecord detail;", "var detail = new M5ObservationHistoryRecord();")
+    methods = methods.replace("loadDetail(fromRecord, detail)", "loadDetail(fromRecord, ref detail)")
     return ('M5ObservationPanelCache savedPanelCache=new M5ObservationPanelCache();\n'
             'public class M5ObservationDetailSource { public int calls; public bool fail;\n'
-            'public bool loadDetail(M5ObservationHistoryRecord marker,M5ObservationHistoryRecord detail){\n'
-            ' calls++;detail.barTime=marker.barTime;detail.id=marker.id+10;return !fail;} }\n'
+            'public bool loadDetail(M5ObservationSummary summary,ref M5ObservationHistoryRecord detail){\n'
+            ' calls++;if(fail)return false; detail=(M5ObservationHistoryRecord)summary;return true;} }\n'
             'public class M5ObservationPanelCache {\n'
             'M5ObservationDetailSource detailSource;bool detailPending;\n'
             f'public {data_type} data=new {data_type}();\n'
@@ -630,7 +631,7 @@ def projection_fixture():
 
 
 def qualify_projection(source):
-    return re.sub(r"\b(observation(?:Detail|Marker|Hourly)Rows)\b", r"M5ObservationReadMode.\1", source)
+    return re.sub(r"\b(observation(?:Detail|Summary|Navigation)Rows)\b", r"M5ObservationReadMode.\1", source)
 
 
 def record_types_fixture():
@@ -689,11 +690,9 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     adapted += "public static string IntegerToString(int value){return value.ToString();}\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
-    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "indexedMarkerSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql", "buildSymbolSql"))
+    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "indexedObservationSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql"))
     adapted += "\n}" + projection_fixture()
-    for name, methods in (("M5ObservationProjection", ("selectColumns", "optionalColumn", "detailColumns")),
-                          ("M5ObservationHourlySql", ("ranked", "joinFrames")),
-                          ("M5ObservationSymbolSql", ("buildSymbolSql",))):
+    for name, methods in (("M5ObservationProjection", ("selectColumns", "optionalColumn", "detailColumns")),):
         unit = READER.with_name(name + ".mqh").read_text(encoding="utf-8-sig")
         adapted += "public class " + name + "{\n"
         adapted += extracted_methods(unit, methods).replace("StringFind(", "M5ObservationSqlBuilder.StringFind(")
@@ -701,19 +700,15 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
         "$navigation = @{}; foreach ($seconds in 300,900,3600,14400,86400) { "
-        "  $rows = [M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $false, $true, $seconds); "
+        "  $rows = [M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $seconds); "
         "  $navigation[$seconds.ToString()] = [M5ObservationSqlBuilder]::orderRecords($rows) }; "
         "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); "
         "indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); "
         "records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); "
-        "hourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); "
-        "symbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true)); "
         "markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true); "
-        "indexedMarkers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $false, $true); "
-        "indexedDetail = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false, $false, $true); "
-        "navigation = $navigation; "
-        "indexedHourly = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $true); "
-        "indexedSymbolRows = [M5ObservationSqlBuilder]::buildSymbolSql([M5ObservationSqlBuilder]::buildRecordRows(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true, $true)) } | ConvertTo-Json -Compress\n"
+        "indexedMarkers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true, $true); "
+        "indexedDetail = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false, $true); "
+        "navigation = $navigation } | ConvertTo-Json -Compress\n"
     )
     return json.loads(run_csharp(adapted, script, dict(observations=observation_columns, frames=frame_columns, metrics=metrics_columns)))
 
@@ -740,6 +735,44 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         sql = "".join(re.findall(r'"([^"]+)"', source))
         return self.database.execute(sql).fetchone() is not None
 
+    def test_navigation_restores_identity_using_production_column_numbers(self):
+        add_observation(self.database, capture=BASE_TIME + 10)
+        sql = self.queries()["navigation"]["300"]
+        params = (1, "EURUSD", "LIVE", "Fixture-Server", BASE_TIME, BASE_TIME + 300, BASE_TIME + 15)
+        row = self.database.execute(sql, params).fetchone()
+        cells = ",".join(json.dumps(value) for value in row)
+        records = READER.with_name("M5ObservationRecordReader.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(resolve_observation_columns(records), ("readParent",))
+        methods = methods.replace("DATABASE_FIELD_TYPE_null", "DATABASE_FIELD_TYPE_NULL")
+        methods = re.sub(r"M5ObservationColumnReader\.(\w+)\(fromRequest, (\w+), ([\w.]+)\)",
+                         r"\1(fromRequest, \2, ref \3)", methods)
+        fixture = r'''using System;
+public class M5ObservationSummary {
+    public long runId,barTime,jstTime,captureTime;
+    public string runUid,snapshotHash;
+    public bool isPreviousRun;
+}
+public class NavigationReaderFixture {
+    const int PERIOD_M5=5,DATABASE_FIELD_TYPE_NULL=0;
+    static object[] cells={''' + cells + r'''};
+    static int DatabaseColumnType(int req,int col){return cells[col]==null?0:1;}
+    static bool readLongValue(int req,int col,ref long value){value=Convert.ToInt64(cells[col]);return true;}
+    static bool readTimeValue(int req,int col,ref long value){return readLongValue(req,col,ref value);}
+    static bool readOptionalTime(int req,int col,ref long value){return readLongValue(req,col,ref value);}
+    static bool readTextValue(int req,int col,ref string value){value=(string)cells[col];return true;}
+    public string Run(){
+        var row=new M5ObservationSummary();
+        if(!readParent(0,2,1795500015,"ELLIOT_MN1_V6","hash-1",row,"",true,true)
+           || !row.isPreviousRun || row.runId!=1 || row.runUid!="history-1"
+           || row.snapshotHash!="snapshot-1-1795500000-EURUSD" || row.captureTime!=row.barTime+10)
+            throw new Exception("navigation identity");
+        if(readParent(0,2,1795500015,"ELLIOT_MN1_V6","other",row,"",true,true))
+            throw new Exception("mismatched analysis hash");
+        return "PASS";
+    }
+''' + methods + "}"
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object NavigationReaderFixture).Run()"))
+
     def test_navigation_keeps_openings_identity_and_single_detail(self):
         db = self.database
         db.execute(f"CREATE INDEX IF NOT EXISTS idx_zigzag_elliot_observations_mode_symbol_bar "
@@ -758,9 +791,9 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
             self.assertNotIn(FRAMES, sql)
             rows = [tuple(row) for row in db.execute(sql, params)]
             expected = [r for r in old[::7] if r[2] % seconds == 0]
-            self.assertEqual([r[:6] + r[19:24] + r[25:] for r in rows],
-                             [r[:6] + r[19:24] + r[25:] for r in expected])
-            self.assertTrue(all(len(r) == 27 and r[6:19] == (None,) * 13 and r[24] is None for r in rows))
+            self.assertEqual(rows, [r[:6] + r[19:24] + r[25:] for r in expected])
+            self.assertTrue(all(len(r) == 13 for r in rows))
+            self.assertNotIn("NULL,NULL", sql)
             self.assertEqual(rows[0][1], 1)
             self.assertNotIn(start + 14400, [r[2] for r in rows])
         selected = params[:4] + (start + 3600, start + 3601, params[-1])
@@ -786,8 +819,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
                 db.execute(f"UPDATE {OBS} SET anchor_time_frame=? WHERE id=?", (1 if slot == 2 else 15, identifier))
         params = (1, "EURUSD", "LIVE", "Fixture-Server", start, start + 10800, start + 9000)
         queries = self.queries()
-        for base, indexed in (("markers", "indexedMarkers"), ("hourly", "indexedHourly"),
-                              ("symbolRows", "indexedSymbolRows")):
+        for base, indexed in (("markers", "indexedMarkers"),):
             expected = [tuple(r) for r in db.execute(queries[base], params)]
             actual = [tuple(r) for r in db.execute(queries[indexed], params)]
             self.assertEqual(expected, actual)
@@ -801,89 +833,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
             db.execute(f"CREATE INDEX {index} ON {OBS}{layout}")
             self.assertIsNone(db.execute(check).fetchone())
             db.execute(f"DROP INDEX {index}")
-        self.assertEqual(expected, [tuple(r) for r in db.execute(queries["symbolRows"], params)])
-
-    def test_hourly_projection_keeps_m5_parents_and_opening_frames(self):
-        self.allow_legacy_overlaps()
-        start = BASE_TIME // 3600 * 3600
-        for slot in range(48):
-            if slot in (10, 22, 23):
-                continue
-            bar = start + slot * 300
-            capture = None
-            if slot in (1, 2):
-                capture = start + 3550
-            if slot == 3:
-                capture = start + 30000
-            add_observation(self.database, bar=bar, capture=capture)
-        add_run(self.database, 2, analysis_input_hash="hash-1")
-        add_observation(self.database, run=2, bar=start+12*300, capture=start+7100)
-        params = (2, "EURUSD", "LIVE", "Fixture-Server", start, start + 14400, start + 14399)
-        queries = self.queries()
-        original = list(self.database.execute(queries["markers"], params))
-        compact = list(self.database.execute(queries["hourly"], params))
-        combined = list(self.database.execute(queries["symbolRows"], params))
-        self.assertTrue(combined[0][-1])
-        self.assertEqual(sorted(tuple(row) for row in compact), sorted(tuple(row[:-1]) for row in combined[1:]))
-        def parents(rows):
-            return {row[0]: tuple(row[:6])+tuple(row[19:24])+tuple(row[25:]) for row in rows}
-        self.assertEqual(parents(original), parents(compact))
-        self.assertEqual(len(parents(compact)), 44)
-        selected = {start, start+3600}
-        def kept(row):
-            return row[2] in selected or row[2] >= start+7200
-        expected = sorted(tuple(row) for row in original if kept(row))
-        actual = sorted(tuple(row) for row in compact if row[6] is not None)
-        self.assertEqual(expected, actual)
-        self.assertLess(len(compact), len(original))
-
-    def test_hourly_stamp_and_parent_order_match_before_and_after_skipping_inner_sort(self):
-        start = BASE_TIME // 3600 * 3600
-        for slot in reversed(range(48)):
-            # A displaced slot preserves its entire hour; tied captures cannot move the opening slot.
-            bar = start + slot * 300 + int(slot == 13)
-            add_observation(self.database, bar=bar, capture=start + 3500 if slot < 12 else None)
-        params = (1, "EURUSD", "LIVE", "Fixture-Server", start, start + 14400, start + 14399)
-        queries = self.queries()
-        order = "ORDER BY s.anchor_bar_time,s.id"
-        self.assertTrue(queries["hourly"].endswith(order))
-        rows = queries["hourly"][:-len(order)]
-        self.assertIn(rows, queries["symbolRows"])
-        self.assertNotIn(order, queries["symbolRows"])
-        ordered = queries["symbolRows"].replace(rows, queries["hourly"])
-        before = self.database.execute(ordered, params).fetchall()
-        after = self.database.execute(queries["symbolRows"], params).fetchall()
-        self.assertTrue(after[0][-1])
-        self.assertEqual(before[0], after[0])
-        self.assertEqual(sorted(map(tuple, before[1:])), sorted(map(tuple, after[1:])))
-        keys = [(row[2], row[0]) for row in after[1:]]
-        self.assertEqual(keys, sorted(keys))
-        detailed = {row[2] for row in after[1:] if row[6] is not None}
-        bars = {start + slot * 300 + int(slot == 13) for slot in range(12, 48)}
-        self.assertEqual(detailed, bars | {start})
-
-    def test_symbol_comparison_includes_frames_metrics_and_deletes(self):
-        add_observation(self.database, capture=BASE_TIME+2)
-        statement = self.queries()["symbolRows"]
-        params = (1, "EURUSD", "LIVE", "Fixture-Server", BASE_TIME, BASE_TIME + 900, BASE_TIME + 900)
-        def stamp():
-            rows = self.database.execute(statement, params).fetchall()
-            self.assertIsNone(rows[0][2])
-            expected = self.database.execute(self.queries()["hourly"], params)
-            self.assertEqual(sorted(tuple(row) for row in expected), sorted(tuple(row[:-1]) for row in rows[1:]))
-            return rows[0][-1]
-        before = stamp()
-        self.assertTrue(before)
-        add_observation(self.database, symbol="USDJPY")
-        self.assertEqual(before, stamp())
-        self.database.execute(f"UPDATE {FRAMES} SET latest_point_rate=latest_point_rate+0.001 WHERE observation_id=1")
-        self.assertNotEqual(before, stamp())
-        changed = stamp()
-        self.database.execute(f"UPDATE {METRICS} SET capture_market_time=capture_market_time+1 WHERE observation_id=1")
-        self.assertNotEqual(changed, stamp())
-        changed = stamp()
-        self.database.execute(f"DELETE FROM {FRAMES} WHERE observation_id=1")
-        self.assertNotEqual(changed, stamp())
+        self.assertEqual(expected, [tuple(r) for r in db.execute(queries["markers"], params)])
 
     def test_run_index_plan_and_legacy_fallback(self):
         index = "idx_zigzag_elliot_observations_run_id"
@@ -912,7 +862,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
     def test_projection_columns_match_saved_identity_and_detail_offsets(self):
         columns = observation_columns()
         queries = self.queries()
-        for query, prefix, size in (("markers", "MARKER", 27), ("records", "DETAIL", 58)):
+        for query, prefix, size in (("markers", "SUMMARY", 27), ("records", "DETAIL", 58)):
             cursor = self.database.execute(queries[query], (1, "EURUSD", "LIVE", "Fixture-Server",
                                                             BASE_TIME, BASE_TIME + 300, BASE_TIME + 10000))
             self.assertEqual(len(cursor.description), size)
@@ -1312,13 +1262,17 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         buffer_source = READER.with_name("M5ObservationRecordBuffer.mqh").read_text(encoding="utf-8-sig")
         buffer_methods = extracted_methods(buffer_source, (
             "begin", "getCount", "reserveNext", "accept", "needsTrim", "trim", "resizeRecords"))
+        buffer_methods = buffer_methods.replace("ObservationRow", "M5ObservationHistoryRecord")
         buffer_methods = re.sub(r"\b(ArraySize|ArrayResize|MathMin|IntegerToString)\(", r"owner.\1(", buffer_methods)
         frames = READER.with_name("M5ObservationFrameReader.mqh").read_text(encoding="utf-8-sig")
         query = READER.with_name("M5ObservationQuery.mqh").read_text(encoding="utf-8-sig")
         query_methods = extracted_methods(query.replace("getHandle() const", "getHandle()"), ("attach", "bindRange", "close", "getHandle"))
         query_methods = query_methods.replace("DatabaseBind(", "owner.DatabaseBind(").replace("DatabaseFinalize(", "owner.DatabaseFinalize(")
         records = READER.with_name("M5ObservationRecordReader.mqh").read_text(encoding="utf-8-sig")
-        methods = extracted_methods(resolve_observation_columns(source + records + frames), ("loadRecords", "appendRow", "readFrame"))
+        records = records.replace("static bool restoreDetails(const int fromRequest, M5ObservationSummary", "static bool rejectSummary(const int fromRequest, M5ObservationSummary")
+        methods = extracted_methods(resolve_observation_columns(source + records + frames), ("loadRecords", "appendRow", "restoreDetails", "readFrame"))
+        methods = methods.replace("ObservationRow", "M5ObservationHistoryRecord").replace("static bool restoreDetails(", "bool restoreDetails(")
+        methods = re.sub(r"JpyPipConversionDao.read\([^;]+;", "conversionReads++;", methods)
         methods = qualify_projection(methods)
         methods = methods.replace("M5ObservationRecordReader.", "").replace("static bool appendRow(", "bool appendRow(")
         methods = methods.replace("M5ObservationFrameReader.", "").replace("static bool readFrame(", "bool readFrame(")
@@ -1337,6 +1291,7 @@ public class M5ObservationHistoryRecord {
 }
 ''' + record_types_fixture() + r'''
 public class AppendFixture {
+ int conversionReads;
     int sqlRows;
     public class M5ObservationQuery {
         public AppendFixture owner;
@@ -1357,7 +1312,7 @@ public class AppendFixture {
     int capacity,resizes,order=6;
     bool failAllocation,failTrim;
     const int INVALID_HANDLE=-1;
-    class Cache {public string markerSql="markers",hourlySql="hourly",recordsSql="records";}
+    class Cache {public string summarySql="markers",recordsSql="records";}
     Cache queryCache=new Cache();
     M5ObservationDetailContext context=new M5ObservationDetailContext{
         runId=1,symbol="USDJPY",mode="LIVE",server="server",knownTime=9999,analysisVersion="v",analysisHash="h"
@@ -1384,7 +1339,7 @@ public class AppendFixture {
         remaining=size;
         var query=new M5ObservationQuery{owner=this};
         int before=finalizations;
-        var projection=M5ObservationReadMode.observationMarkerRows;
+        var projection=M5ObservationReadMode.observationSummaryRows;
         if(!markers){projection=M5ObservationReadMode.observationDetailRows;}
         bool ok=loadRecords(query,context,interval,projection,rows,"",0);
         if(lastSql!=(markers?"markers":"records"))throw new Exception("projection");
@@ -1407,12 +1362,12 @@ public class AppendFixture {
         value=col==0?(id==0?currentId:id):col==7?10+order:col==8?order:col==24 && order!=6?0:1;
         return true;
     }
-    bool readParent(int id,long run,long known,string version,string hash,M5ObservationHistoryRecord row,string error,bool markersOnly){
+ bool readParent(int id,long run,long known,string version,string hash,M5ObservationHistoryRecord row,string error,bool summaryOnly,bool navigationOnly){
         if(id==0)id=currentId;
         if(row.id!=id)throw new Exception("verified ID not carried over");
         row.barTime=id==3001?1:id;return id!=3000;
     }
-    bool restoreFrame(int id,M5ObservationHistoryRecord.Frame frame,string error,bool markersOnly){frame.hasData=true;return true;}
+    bool restoreFrame(int id,M5ObservationHistoryRecord.Frame frame,string error,bool summaryOnly){frame.hasData=true;return true;}
     bool add(int id){return appendRow(id,1,9999,"v","h",rows,batch,"",true);}
     public string Run(){
         batch = new M5ObservationRecordBuffer(this);
@@ -1443,17 +1398,14 @@ public class AppendFixture {
             throw new Exception("append second range after trim");
         if(!load(0)||capacity!=1443)throw new Exception("empty second range");
         capacity=0;
-        if(!load(1,false)||capacity!=1||rows[0].id!=1444)throw new Exception("one detail");
+        if(!load(1,false)||capacity!=1||rows[0].id!=1444||conversionReads!=1)throw new Exception("one detail");
         failTrim=true;capacity=0;
         if(load(3))throw new Exception("trim failure");
-        var hourly=new M5ObservationQuery{owner=this};remaining=0;
-        if(!loadRecords(hourly,context,interval,M5ObservationReadMode.observationHourlyRows,rows,"",0) || lastSql!="hourly")
-            throw new Exception("hourly projection");
         failBind=true;
         if(load(0))throw new Exception("bind failure");
         var query=new M5ObservationQuery{owner=this};
         query.attach(0);int before=finalizations;capacity=0;
-        if(!loadRecords(query,context,interval,M5ObservationReadMode.observationHourlyRows,rows,"",0))
+        if(!loadRecords(query,context,interval,M5ObservationReadMode.observationSummaryRows,rows,"",0))
             throw new Exception("reuse already bound statement");
         query.close();
         if(finalizations!=before+1)throw new Exception("shared statement lifetime");
@@ -1474,11 +1426,13 @@ public class AppendFixture {
         methods = qualify_projection(methods.replace("M5ObservationQuery query;", "var query=new object();"))
         fixture = r"""
 using System;
-public class M5ObservationHistoryRecord {
+public class M5ObservationSummary {
     public long id=9,runId=1,barTime=300,jstTime=25500,captureTime=302;
     public string runUid="original",snapshotHash="hash",correctionState="";
     public int correctionTimeFrame,strength;
-    public M5ObservationHistoryRecord copy(){return (M5ObservationHistoryRecord)MemberwiseClone();}
+   }
+public class M5ObservationHistoryRecord : M5ObservationSummary {
+ public M5ObservationHistoryRecord copy(){return (M5ObservationHistoryRecord)MemberwiseClone();}
 }
 public class M5ObservationIdentity {
 """ + extracted_methods(identity, ("matches",)) + r"""
@@ -1537,22 +1491,16 @@ public class QueryCache {
     object database=new object();
 ''' + detail_context_fixture() + r'''
     M5ObservationDetailContext detailContext;
-    class Snapshot {
-        public string symbolRows="old";
-        public bool symbolCheckDisabled=true;
-        public void clear(){SNAPSHOT_CLEAR}
-    }
-    Snapshot snapshot=new Snapshot();
     string lastReadSignature;
     class Cache {
         public QueryCache owner;
         public long querySchemaVersion;
-        public string columnSignature,runSql,recordsSql,markerSql,hourlySql,symbolSql,insertedRangeSql;
+        public string columnSignature,runSql,recordsSql,summarySql,insertedRangeSql;
         CACHE_OPERATIONS
     }
     Cache queryCache;
     public QueryCache(){queryCache=new Cache{owner=this};}
-    int inspections,builds,symbolBuilds;
+    int inspections,builds;
     bool valid=true;
     long readVersion(string sql){return schema;}
     bool inspectColumns(ref string runColumns,ref string parent,ref string frame,ref string metrics,string error){
@@ -1563,48 +1511,41 @@ public class QueryCache {
     bool hasRunIndex(){indexChecks++;return schema==2;}
     bool hasSymbolBarIndex(){return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
-    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers,bool hourly=false,bool indexed=false){if(markers && indexed!=(schema==2))throw new Exception("marker index");builds++;return markers?"marker"+frame:frame;}
-    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool hourly,bool indexed,int seconds=0){
-        if(seconds>0 && markers && !hourly)return "navigation"+seconds;
-        if(!markers||!hourly||indexed!=(schema==2))throw new Exception("not hourly");
-        return frame;
+    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers,bool indexed=false){if(markers && indexed!=(schema==2))throw new Exception("marker index");builds++;return markers?"marker"+frame:frame;}
+    string buildRecordRows(string runs,string parent,string frame,string metrics,bool markers,bool indexed,int seconds=0){
+   if(!markers||indexed!=(schema==2))throw new Exception("not navigation");
+   return "navigation"+seconds;
     }
-    string orderRecords(string rows){return "hourly"+rows;}
-    string buildSymbolSql(string rows){symbolBuilds++;return "stamp"+rows;}
+    string orderRecords(string rows){return rows;}
     string buildInsertedRangeSql(){builds++;return "range";}
     public string Run(){
         if(!prepareQueries("")||!prepareQueries("")||inspections!=1||builds!=4||indexChecks!=1||queryCache.runSql!="metrics")throw new Exception("cache hit");
-        if(symbolBuilds!=1||queryCache.symbolSql!="stampframe1")throw new Exception("repeated symbol SQL");
         schema=2;
-        if(!prepareQueries("")||queryCache.recordsSql!="frame2"||queryCache.markerSql!="markerframe2"||queryCache.hourlySql!="hourlyframe2"||builds!=8||indexChecks!=2||queryCache.runSql!="indexed"||queryCache.columnSignature!="runs|parent|frame2|metrics")
+        if(!prepareQueries("")||queryCache.recordsSql!="frame2"||queryCache.summarySql!="markerframe2"||builds!=8||indexChecks!=2||queryCache.runSql!="indexed"||queryCache.columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
-        if(symbolBuilds!=2||queryCache.symbolSql!="stampframe2")throw new Exception("stale symbol SQL");
         detailContext.runId=17;detailContext.symbol="EURUSD";detailContext.server="test";detailContext.mode="LIVE";
         detailContext.knownTime=300;detailContext.analysisVersion="v";detailContext.analysisHash="hash";
         lastResult.reusedRange=true;close();
-        if(queryCache.symbolSql!="")throw new Exception("retained symbol SQL");
         if(detailContext.server!=null||detailContext.mode!=null||detailContext.knownTime!=0
             ||detailContext.analysisVersion!=null||detailContext.analysisHash!=null)throw new Exception("stale detail context");
-        if(snapshot.symbolRows!=""||snapshot.symbolCheckDisabled||lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
-        if(symbolBuilds!=3||queryCache.symbolSql!="stampframe2")throw new Exception("reopened symbol SQL");
+        if(lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
         schema=3;valid=false;
-        if(prepareQueries("")||queryCache.symbolSql!=""||queryCache.recordsSql!=""||queryCache.markerSql!=""||queryCache.runSql!=""||queryCache.insertedRangeSql!=""||lastReadSignature!="")
+        if(prepareQueries("")||queryCache.recordsSql!=""||queryCache.summarySql!=""||queryCache.runSql!=""||queryCache.insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");
         valid=true;
         if(!prepareQueries("")||builds!=16)throw new Exception("retry");
         schema=0;
         if(!prepareQueries("")||!prepareQueries("")||builds!=24)throw new Exception("unavailable schema");
         schema=2;setNavigationSeconds(14400);
-        if(!prepareQueries("")||queryCache.markerSql!="hourlynavigation14400"||queryCache.hourlySql!=""||queryCache.symbolSql!="")throw new Exception("navigation only");
+        if(!prepareQueries("")||queryCache.summarySql!="navigation14400")throw new Exception("navigation only");
         close();
-        if(!prepareQueries("")||queryCache.markerSql!="hourlynavigation14400")throw new Exception("navigation after reopen");
+        if(!prepareQueries("")||queryCache.summarySql!="navigation14400")throw new Exception("navigation after reopen");
         setNavigationSeconds(0);
-        if(!prepareQueries("")||queryCache.markerSql!="markerframe2")throw new Exception("marker restored");
+        if(!prepareQueries("")||queryCache.summarySql!="markerframe2")throw new Exception("marker restored");
         return "PASS";
     }
 ''' + methods + "\n}"
-        snapshot = READER.with_name("M5ObservationSymbolSnapshot.mqh").read_text(encoding="utf-8-sig")
-        fixture = fixture.replace("SNAPSHOT_CLEAR", method(snapshot, "clear")).replace("CACHE_OPERATIONS", operations)
+        fixture = fixture.replace("CACHE_OPERATIONS", operations)
         self.assertIn("PASS", run_csharp(fixture, "(New-Object QueryCache).Run()"))
 
     def test_reader_receives_extra_parent_for_explicit_limit_detection(self):
@@ -1811,7 +1752,7 @@ class M5ObservationNavigationTests(unittest.TestCase):
     def test_exact_time_lookup_limits_reads_and_preserves_missing_slots(self):
         source = r'''
 using System;
-public class M5ObservationHistoryRecord {
+public class M5ObservationSummary {
  public static int reads;long time;
  public long barTime {get{reads++;return time;}set{time=value;}}
  public long id;
@@ -1820,19 +1761,19 @@ public class SearchFixture {
  static int ArraySize<T>(T[] rows){return rows.Length;}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
-  var rows=new M5ObservationHistoryRecord[2000];
-  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=3600+i*300,id=i};
+  var rows=new M5ObservationSummary[2000];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationSummary{barTime=3600+i*300,id=i};
   foreach(int index in new[]{0,1,999,1998,1999}){
-   M5ObservationHistoryRecord.reads=0;
+   M5ObservationSummary.reads=0;
    Check(M5ObservationRecordSearch.findRecordIndex(rows,3600+index*300)==index,"exact time including ID-zero slot");
-   Check(M5ObservationHistoryRecord.reads<=11,"2000 records require at most 11 timestamp reads");
+   Check(M5ObservationSummary.reads<=11,"2000 records require at most 11 timestamp reads");
   }
   foreach(long time in new long[]{300,3601,603600}){
-   M5ObservationHistoryRecord.reads=0;
-   Check(M5ObservationRecordSearch.findRecordIndex(rows,time)==-1 && M5ObservationHistoryRecord.reads<=11,"missing time never chooses nearby record");
+   M5ObservationSummary.reads=0;
+   Check(M5ObservationRecordSearch.findRecordIndex(rows,time)==-1 && M5ObservationSummary.reads<=11,"missing time never chooses nearby record");
   }
   Check(M5ObservationRecordSearch.findRecordIndex(rows,0)==-1 && M5ObservationRecordSearch.findRecordIndex(rows,-1)==-1,"unselected and invalid time");
-  Check(M5ObservationRecordSearch.findRecordIndex(new M5ObservationHistoryRecord[0],3600)==-1,"empty range");
+  Check(M5ObservationRecordSearch.findRecordIndex(new M5ObservationSummary[0],3600)==-1,"empty range");
   var duplicate=new[]{rows[0],rows[1],rows[1],rows[1],rows[2]};
   Check(M5ObservationRecordSearch.findRecordIndex(duplicate,3900)==1,"first matching record");
   var shifted=new[]{rows[999],rows[1999]};
@@ -1847,7 +1788,7 @@ public class SearchFixture {
         adapted = r'''
 using System;
 using System.Globalization;
-public class M5ObservationHistoryRecord {
+public class M5ObservationSummary {
     public long id,barTime,captureTime;
     public string correctionState="";public int correctionTimeFrame;
 }
@@ -1865,19 +1806,19 @@ public class NavigationFixture {
     const long Bar=1795500000;
     int checks,showCalls,shownDigits;
     PanelNavigationStub panel=new PanelNavigationStub();
-    M5ObservationHistoryRecord[] shownRecords;
+    M5ObservationSummary[] shownRecords;
     static int ArraySize<T>(T[] values) { return values.Length; }
     static int MathMin(int first,int second) { return Math.Min(first,second); }
     static string IntegerToString(long value) { return value.ToString(CultureInfo.InvariantCulture); }
     void Check(bool condition,string message) { checks++;if(!condition) throw new Exception(message); }
-    void showRecord(M5ObservationHistoryRecord[] records,int index,int digits) {
+    void showRecord(M5ObservationSummary[] records,int index,int digits) {
         showCalls++;shownRecords=records;shownDigits=digits;panel.savedTime=records[index].barTime;
     }
-    M5ObservationHistoryRecord Record(long time,long id) {
-        return new M5ObservationHistoryRecord { barTime=time,id=id };
+    M5ObservationSummary Record(long time,long id) {
+        return new M5ObservationSummary { barTime=time,id=id };
     }
     public string Run() {
-        M5ObservationHistoryRecord[] records={
+        M5ObservationSummary[] records={
             Record(Bar+1800,6),Record(Bar,1),Record(Bar+300,0),Record(Bar+900,3),
             Record(Bar+600,2),Record(Bar+1200,4),Record(0,7),Record(Bar+1500,0)
         };
@@ -1910,7 +1851,7 @@ public class NavigationFixture {
         Check(findAdjacentRecordIndex(records,Bar+1800,1)==-1,"newest has no next record");
         Check(findAdjacentRecordIndex(records,Bar+300,-1)==1 && findAdjacentRecordIndex(records,Bar+300,1)==4,"missing observation can navigate to either saved neighbor");
         Check(findAdjacentRecordIndex(records,0,1)==-1 && findAdjacentRecordIndex(records,Bar,0)==-1 && findAdjacentRecordIndex(records,Bar,2)==-1,"invalid selection and direction rejected");
-        Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],Bar,1)==-1,"stale marker indexes do not access empty records");
+        Check(findAdjacentRecordIndex(new M5ObservationSummary[0],Bar,1)==-1,"stale marker indexes do not access empty records");
         Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"stale marker list cannot limit navigation");
         Check(findAdjacentRecordIndex(records,Bar,1)==4,"navigation works before marker placement");
         panel.savedTime=Bar+900;
@@ -1937,7 +1878,7 @@ public class NavigationFixture {
         Check(navigatePanel(records,-1,3) && panel.savedTime==Bar,"target filter changes previous destination");
         panel.filter=0;
         panel.savedTime=Bar+900;
-        M5ObservationHistoryRecord[] refreshed={records[3],records[0],records[1]};
+        M5ObservationSummary[] refreshed={records[3],records[0],records[1]};
         Check(navigatePanel(refreshed,-1,3) && panel.savedTime==Bar && shownRecords==refreshed,"refresh resolves observation by time despite different array indexes");
         panel.savedMode=false;
         Check(!navigatePanel(refreshed,1,3) && panel.savedTime==Bar,"current mode cannot be moved through saved observations");

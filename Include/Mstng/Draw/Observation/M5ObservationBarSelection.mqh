@@ -47,7 +47,7 @@ public:
      * M1はその足を含むM5枠、M5以上は表示足の開始時刻に一致する枠を二分探索する。
      * 未記録を示す行も選択できるが、読込範囲外なら隣の足に移動しない。
      */
-    static int findBar(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+    static int findBar(const M5ObservationSummary &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
             const datetime fromBar, H1ObservationRepresentativeCache &fromHours) {
         if (fromBar <= 0) {
             return -1;

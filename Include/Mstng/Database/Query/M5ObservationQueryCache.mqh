@@ -26,14 +26,8 @@ struct M5ObservationQueryCache {
     /** 列構成に対応する親観測と7足の取得SQL。 */
     string recordsSql;
 
-    /** マーカー・ホバー用、または非表示時の移動候補用SQL。 */
-    string markerSql;
-
-    /** 完全なH1単位で読み込む場合のマーカーSQL。 */
-    string hourlySql;
-
-    /** H1マーカーの銘柄照合と取得をまとめたSQL。 */
-    string symbolSql;
+    /** 時間足付き一覧または移動候補の取得SQL。 */
+    string summarySql;
 
     /** 新規観測の範囲とID上限の取得SQL。 */
     string insertedRangeSql;
@@ -46,9 +40,7 @@ struct M5ObservationQueryCache {
         this.columnSignature = "";
         this.runSql = "";
         this.recordsSql = "";
-        this.markerSql = "";
-        this.hourlySql = "";
-        this.symbolSql = "";
+        this.summarySql = "";
         this.insertedRangeSql = "";
     }
 
@@ -60,7 +52,7 @@ struct M5ObservationQueryCache {
     }
 
     /**
-     * 列検査の成功後にだけ生成し、H1代表行の定義を一覧と銘柄照合で共有する。
+     * 列検査の成功後にだけ生成し、表示足に合わせた一覧SQLを保持する。
      */
     void build(const long fromSchemaVersion, const string fromRunColumns, const string fromObservationColumns,
             const string fromFrameColumns, const string fromMetricsColumns, const bool fromHasRunIndex, const bool fromHasSymbolBarIndex,
@@ -68,26 +60,19 @@ struct M5ObservationQueryCache {
         this.columnSignature = fromRunColumns + "|" + fromObservationColumns + "|" + fromFrameColumns + "|" + fromMetricsColumns;
         this.runSql = M5ObservationSqlBuilder::buildRunSql(fromMetricsColumns, fromHasRunIndex);
         this.recordsSql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, false, false, fromNavigationSeconds > 0 && fromHasSymbolBarIndex);
+            fromFrameColumns, fromMetricsColumns, false, fromNavigationSeconds > 0 && fromHasSymbolBarIndex);
         this.insertedRangeSql = M5ObservationSqlBuilder::buildInsertedRangeSql();
         this.querySchemaVersion = fromSchemaVersion;
         if (fromNavigationSeconds > 0) {
             string rows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
-                fromFrameColumns, fromMetricsColumns, true, false, fromHasSymbolBarIndex, fromNavigationSeconds);
-            this.markerSql = M5ObservationSqlBuilder::orderRecords(rows);
-            this.hourlySql = "";
-            this.symbolSql = "";
+                fromFrameColumns, fromMetricsColumns, true, fromHasSymbolBarIndex, fromNavigationSeconds);
+            this.summarySql = M5ObservationSqlBuilder::orderRecords(rows);
 
             return;
         }
 
-        this.markerSql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, true, false, fromHasSymbolBarIndex);
-
-        string hourlyRows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, true, true, fromHasSymbolBarIndex);
-        this.hourlySql = M5ObservationSqlBuilder::orderRecords(hourlyRows);
-        this.symbolSql = M5ObservationSqlBuilder::buildSymbolSql(hourlyRows);
+        this.summarySql = M5ObservationSqlBuilder::buildRecordsSql(fromRunColumns, fromObservationColumns,
+            fromFrameColumns, fromMetricsColumns, true, fromHasSymbolBarIndex);
     }
 };
 

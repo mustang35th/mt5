@@ -18,7 +18,8 @@ public:
     /**
      * 直前の読込区間で確定した件数から追記を開始する。
      */
-    void begin(const M5ObservationHistoryRecord &fromRecords[]) {
+    template<typename ObservationRow>
+    void begin(const ObservationRow &fromRecords[]) {
         this.count = ArraySize(fromRecords);
     }
 
@@ -32,7 +33,8 @@ public:
     /**
      * 次の観測を格納する枠を確保する。
      */
-    bool reserveNext(M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+    template<typename ObservationRow>
+    bool reserveNext(ObservationRow &fromRecords[], string &fromError) {
         if (this.count >= M5_OBSERVATION_MAX_SLOTS) {
             fromError = "表示範囲のM5観測が" + IntegerToString(M5_OBSERVATION_MAX_SLOTS)
                 + "件を超えています。チャート表示範囲を狭めてください。";
@@ -65,14 +67,16 @@ public:
     /**
      * 復元先の末尾に未使用枠が残っているかを返す。
      */
-    bool needsTrim(const M5ObservationHistoryRecord &fromRecords[]) {
+    template<typename ObservationRow>
+    bool needsTrim(const ObservationRow &fromRecords[]) {
         return this.count < ArraySize(fromRecords);
     }
 
     /**
      * 次の区間に未使用枠を引き継がないよう実件数に揃える。
      */
-    bool trim(M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+    template<typename ObservationRow>
+    bool trim(ObservationRow &fromRecords[], string &fromError) {
         return this.resizeRecords(fromRecords, this.count, fromError);
     }
 
@@ -83,7 +87,8 @@ private:
     /**
      * 復元用の配列をまとめて拡張し、読込完了時は実件数に揃える。
      */
-    bool resizeRecords(M5ObservationHistoryRecord &fromRecords[], const int fromSize, string &fromError) {
+    template<typename ObservationRow>
+    bool resizeRecords(ObservationRow &fromRecords[], const int fromSize, string &fromError) {
         if (ArrayResize(fromRecords, fromSize) != fromSize) {
             fromError = "M5観測表示のメモリを確保できません。";
 

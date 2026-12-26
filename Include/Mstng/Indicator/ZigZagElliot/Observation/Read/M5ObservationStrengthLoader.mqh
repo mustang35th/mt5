@@ -62,7 +62,7 @@ public:
      * @param fromRecordsChangedStart 観測を置換した開始時刻。0は全件、fromEnd以降は置換なし。
      */
     void update(const ZigZagElliotConfig &fromConfig, const string fromSymbolName,
-            M5ObservationHistoryRecord &fromRecords[], const datetime fromStart, const datetime fromEnd,
+            M5ObservationSummary &fromRecords[], const datetime fromStart, const datetime fromEnd,
             const datetime fromKnownTime, const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         M5ObservationHistoryStrength strength;
         bool loaded = false;
@@ -111,7 +111,7 @@ private:
      * 観測の置換がなく、全件に反映済みの無効・対象外の表示値が変わっていないか確認する。
      * 前回一律に設定した値は、再利用する配列の先頭で照合する。
      */
-    bool canReuseInactive(const M5ObservationHistoryRecord &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
+    bool canReuseInactive(const M5ObservationSummary &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
             const bool fromForce, const datetime fromEnd, const datetime fromRecordsChangedStart) {
         if (this.inactiveCount == 0 || this.inactiveCount != ArraySize(fromRecords) || fromEnd <= 0
                 || fromRecordsChangedStart < fromEnd || fromForce || Util::isStrategyTester()) {
@@ -242,7 +242,7 @@ private:
      * 時刻昇順の観測を末尾からたどり、成功時は変更区間だけに反映する。
      * 未取得時は全観測の古い順位を消す。
      */
-    void applyHistory(M5ObservationHistoryRecord &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
+    void applyHistory(M5ObservationSummary &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
             const bool fromLoaded, const datetime fromApplyStart, const datetime fromEnd) {
         int hintIndex = -1;
         this.lastAppliedStartTime = fromEnd;

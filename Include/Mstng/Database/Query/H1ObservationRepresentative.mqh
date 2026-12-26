@@ -18,7 +18,7 @@ public:
      * 表示足の開始時刻と一致するM5枠だけを選ぶ。
      * 開始枠が未記録でもそのまま残し、途中の観測では補完しない。
      */
-    static int hourRepresentativeIndex(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
+    static int hourRepresentativeIndex(const M5ObservationSummary &fromRecords[], const int fromIndex,
             const int fromSeconds = 3600) {
         if (fromSeconds <= 0 || fromIndex < 0 || fromIndex >= ArraySize(fromRecords)) {
             return -1;

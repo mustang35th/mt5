@@ -169,7 +169,7 @@ public class ZigZagElliotConfig {
  public int currencyStrengthRefreshSeconds=15,currencyStrengthDatabaseProfile=2,currencyStrengthVoteWeightMode=1;
  public string currencyStrengthDatabaseFileName="yearly.sqlite";
 }
-public class M5ObservationHistoryRecord {
+public class M5ObservationSummary {
  public static int timeReads;
  long time=3600;
  public long barTime {get{timeReads++;return time;} set{time=value;}}
@@ -244,7 +244,7 @@ public class Fixture {
         fixture = self.loader_fixture() + r'''
  public string Run(){
   var config=new ZigZagElliotConfig();
-  var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+  var rows=new[]{new M5ObservationSummary{barTime=3600},new M5ObservationSummary{barTime=3900}};
   update(config,"USDJPY",rows,3600,4200,3900,false);
   var provider=strengthProvider;
   provider.version=2;
@@ -252,7 +252,7 @@ public class Fixture {
   Check(provider.refreshes==2,"new version");
   now++;update(config,"USDJPY",rows,3600,4200,3900,false,4200);
   Check(provider.refreshes==2 && applications==2 && DrawWorkload.skips==1,"skip range query and assignments");
-  rows[1]=new M5ObservationHistoryRecord{barTime=3900};
+  rows[1]=new M5ObservationSummary{barTime=3900};
   now++;update(config,"USDJPY",rows,3600,4200,3900,false,3900);
   Check(provider.refreshes==2 && applications==3 && rows[1].strength.runId==7 && getLastAppliedStartTime()==3900,
         "observation replacement reuses points but updates saved panel");
@@ -285,7 +285,7 @@ public class Fixture {
     def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
         fixture = self.loader_fixture() + r'''
  public string Run(){
-  var config=new ZigZagElliotConfig();var rows=new[]{new M5ObservationHistoryRecord()};
+  var config=new ZigZagElliotConfig();var rows=new[]{new M5ObservationSummary()};
   update(config,"USDJPY",rows,3600,4500,4199,false);
   var provider=strengthProvider;
   Check(provider.start==3300 && provider.end==3900 && provider.forced,"include previous M5; cap to known time");
@@ -325,20 +325,20 @@ public class Fixture {
   Check(CurrencyStrengthRankDeltaHistoryProvider.creates==2 && CurrencyStrengthRankDeltaHistoryProvider.constructedTester,"reset recreates provider using current tester context");
   Check(strengthProvider.start==300 && strengthProvider.end==600 && strengthProvider.forced,"lower bound and first full read after reset");
   reset();Util.tester=false;now=100000;
-  rows=new M5ObservationHistoryRecord[2000];
-  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=300+i*300};
+  rows=new M5ObservationSummary[2000];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationSummary{barTime=300+i*300};
   int before=applications;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications-before==2000,"first load applies all even when records report no replacement");
   provider=strengthProvider;
-  M5ObservationHistoryRecord.timeReads=0;
+  M5ObservationSummary.timeReads=0;
   before=applications;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
-  Check(M5ObservationHistoryRecord.timeReads==1,"unchanged history checks only the last observation");
+  Check(M5ObservationSummary.timeReads==1,"unchanged history checks only the last observation");
   Check(applications==before,"unchanged history and observations perform zero assignments");
   Check(lastAppliedStartTime==600300,"no assignment reports exclusive end");
   rows[1998].strength=null;rows[1999].strength=null;
-  M5ObservationHistoryRecord.timeReads=0;
+  M5ObservationSummary.timeReads=0;
   now++;update(config,"USDJPY",rows,300,600300,600000,false,599700);
-  Check(M5ObservationHistoryRecord.timeReads==3,"two new observations and one boundary check");
+  Check(M5ObservationSummary.timeReads==3,"two new observations and one boundary check");
   Check(rows[1998].strength.barTime==599700 && rows[1999].strength.barTime==600000,"strength uses each updated observation time");
   Check(applications-before==2 && rows[1998].strength.runId==7,"two replaced observations are restored even with unchanged strength");
   Check(lastAppliedStartTime==599700,"report replaced suffix for saved panel invalidation");
@@ -352,14 +352,14 @@ public class Fixture {
   provider.changedValue=false;before=applications;
   now+=60000;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications==before && provider.forced,"unchanged periodic refresh avoids assignment");
-  M5ObservationHistoryRecord.timeReads=0;
+  M5ObservationSummary.timeReads=0;
   provider.fail=true;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
-  Check(M5ObservationHistoryRecord.timeReads==rows.Length,"failure visits every observation once");
+  Check(M5ObservationSummary.timeReads==rows.Length,"failure visits every observation once");
   Check(applications-before==2000 && rows[0].strength.runId==0 && rows[1999].strength.runId==0,"failure clears all old values");
   Check(lastAppliedStartTime==300,"failure invalidates saved panels across the entire applied range");
-  M5ObservationHistoryRecord.timeReads=0;
+  M5ObservationSummary.timeReads=0;
   provider.fail=false;before=applications;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
-  Check(M5ObservationHistoryRecord.timeReads==rows.Length,"recovery visits every observation once");
+  Check(M5ObservationSummary.timeReads==rows.Length,"recovery visits every observation once");
   Check(applications-before==2000 && rows[0].strength.runId==7,"recovery restores all without requiring a change notification");
   before=applications;Util.tester=true;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications-before==2000,"tester retains full application");
@@ -374,20 +374,20 @@ public class Fixture {
     def test_unchanged_inactive_strength_keeps_the_saved_panel_and_avoids_row_writes(self):
         fixture = self.loader_fixture() + r'''
  ZigZagElliotConfig config=new ZigZagElliotConfig();
- M5ObservationHistoryRecord[] rows=new M5ObservationHistoryRecord[2000];
+ M5ObservationSummary[] rows=new M5ObservationSummary[2000];
  void Apply(string reason,bool reuse=false,bool force=false,long changed=600300,long known=600000){
-  applications=0;M5ObservationHistoryRecord.timeReads=0;
+  applications=0;M5ObservationSummary.timeReads=0;
   update(config,"USDJPY",rows,300,600300,known,force,changed);
   if(reuse){
-   Check(applications==0 && M5ObservationHistoryRecord.timeReads==0,reason+" no assignments or range scan");
+   Check(applications==0 && M5ObservationSummary.timeReads==0,reason+" no assignments or range scan");
    Check(getLastAppliedStartTime()==600300,reason+" empty panel invalidation range");
   }else{
-   Check(applications==rows.Length && M5ObservationHistoryRecord.timeReads==rows.Length,reason+" full application");
+   Check(applications==rows.Length && M5ObservationSummary.timeReads==rows.Length,reason+" full application");
    Check(getLastAppliedStartTime()==300,reason+" full panel invalidation range");
   }
  }
  public string Run(){
-  for(int i=0;i<rows.Length;i++){rows[i]=new M5ObservationHistoryRecord{barTime=300+i*300};}
+  for(int i=0;i<rows.Length;i++){rows[i]=new M5ObservationSummary{barTime=300+i*300};}
   config.currencyStrengthEnabled=false;
   Apply("first disabled");Apply("same disabled",true);
   config.currencyStrengthVoteWeightMode=0;Apply("changed weight");

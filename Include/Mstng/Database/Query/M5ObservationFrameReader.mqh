@@ -13,7 +13,7 @@
 
 /**
  * 保存M5観測の時間足行を検証し、該当する枠へ波動情報を復元する。
- * マーカーのみの読込では詳細列と親波列を参照しない。
+ * 一覧のみの読込では詳細列と親波列を参照しない。
  */
 class M5ObservationFrameReader {
 public:
@@ -21,7 +21,7 @@ public:
      * 保存された時間足と順序を検証し、欠損と重複を区別する。
      */
     static bool readFrame(const int fromRequest, M5ObservationHistoryRecord &fromRecord, string &fromError,
-            const bool fromMarkersOnly) {
+            const bool fromSummaryOnly) {
         long frameId = 0;
         long timeFrame = 0;
         long order = 0;
@@ -38,7 +38,7 @@ public:
             return false;
         }
 
-        return restoreFrame(fromRequest, fromRecord.frames[(int)order], fromError, fromMarkersOnly);
+        return restoreFrame(fromRequest, fromRecord.frames[(int)order], fromError, fromSummaryOnly);
     }
 
 private:
@@ -46,7 +46,7 @@ private:
      * 親観測で初期化した時間足へ直接復元し、取得対象の検証後に取得済みとする。
      */
     static bool restoreFrame(const int fromRequest, M5ObservationHistoryFrame &frame, string &fromError,
-            const bool fromMarkersOnly) {
+            const bool fromSummaryOnly) {
         long subIndex = 0;
         if (!M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_MAIN_WAVE, frame.mainWave) || frame.mainWave == ""
                 || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_SUB_INDEX, subIndex) || subIndex < 0
@@ -91,11 +91,11 @@ private:
             frame.hasPointRate = true;
         }
 
-        if (!fromMarkersOnly && !readFrameDetails(fromRequest, frame, fromError)) {
+        if (!fromSummaryOnly && !readFrameDetails(fromRequest, frame, fromError)) {
             return false;
         }
 
-        if (!fromMarkersOnly && !readParentWave(fromRequest, frame)) {
+        if (!fromSummaryOnly && !readParentWave(fromRequest, frame)) {
             fromError = "M5観測の親波区間・比率が不正です。";
 
             return false;

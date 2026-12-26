@@ -14,7 +14,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayController.mqh>
 
 /**
- * 通常版の共通パネル操作と保存マーカーのクリックを振り分ける。
+ * 通常版の共通パネル操作と保存アラートの印のクリックを振り分ける。
  * 操作対象を保持せず、呼出元の描画バッチ内で状態同期と再描画要求を行う。
  */
 class ZigZagElliotPanelInteraction {

@@ -78,7 +78,7 @@ public:
     /**
      * 保存観測の表示中だけ指定方向の移動先を求める。
      */
-    int navigationTarget(const M5ObservationHistoryRecord &fromRecords[], const int fromDirection) {
+    int navigationTarget(const M5ObservationSummary &fromRecords[], const int fromDirection) {
         if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
             return -1;
         }
@@ -89,7 +89,7 @@ public:
     /**
      * ローソク足の選択と前後ボタンに対応するパネルデータを準備する。
      */
-    void prepareSelection(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
+    void prepareSelection(const M5ObservationSummary &fromRecords[], const int fromIndex,
             const int fromDigits) {
         this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits);
         this.updatePanelNavigation(fromRecords);
@@ -105,7 +105,7 @@ public:
     /**
      * 差分描画の完了後にパネルの重なり順と保存観測の選択状態を反映する。
      */
-    bool syncSavedPanel(const M5ObservationHistoryRecord &fromRecords[],
+    bool syncSavedPanel(const M5ObservationSummary &fromRecords[],
             const int fromSelectedIndex, const int fromDigits, const bool fromCreated) {
         if (this.panel == NULL) {
             return false;
@@ -149,14 +149,14 @@ private:
     /**
      * 選択・更新通知・表示条件が変わった場合だけ保存パネルのデータを組み立てる。
      */
-    bool prepareSavedPanelData(const M5ObservationHistoryRecord &fromRecord, const int fromDigits) {
+    bool prepareSavedPanelData(const M5ObservationSummary &fromRecord, const int fromDigits) {
         return this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId), fromDigits);
     }
 
     /**
      * 保存値を保持したまま、読込範囲で前後移動できるか更新する。
      */
-    bool updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[], const bool fromOutside = false) {
+    bool updatePanelNavigation(const M5ObservationSummary &fromRecords[], const bool fromOutside = false) {
         M5ObservationNavigationResult navigation;
         M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
             ChartPeriod(this.chartId), this.hourRepresentatives,
@@ -172,7 +172,7 @@ private:
      * @param fromDirection 古い観測は-1、新しい観測は1。
      * @return 対象のキャッシュ添字。移動先がなければ-1。
      */
-    int findAdjacentRecordIndex(const M5ObservationHistoryRecord &fromRecords[],
+    int findAdjacentRecordIndex(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const int fromDirection) {
         if (fromTime <= 0 || (fromDirection != -1 && fromDirection != 1)) {
             return -1;
@@ -194,7 +194,7 @@ private:
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
-    void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
+    void findAdjacentRecordIndexes(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
         M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
             this.hourRepresentatives, fromPreviousIndex, fromNextIndex,

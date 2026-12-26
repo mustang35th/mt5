@@ -31,12 +31,12 @@ public:
      * @param fromUpdateInPlace 同一時刻配列の差分区間だけを更新する場合true。
      * @return 表示枠の確保・旧配列の退避の失敗、または更新完了。
      */
-    static ENUM_M5_OBSERVATION_UPDATE_RESULT update(M5ObservationHistoryRecord &fromRecords[],
-            const datetime &fromTimes[], const M5ObservationHistoryRecord &fromSaved[],
+    static ENUM_M5_OBSERVATION_UPDATE_RESULT update(M5ObservationSummary &fromRecords[],
+            const datetime &fromTimes[], const M5ObservationSummary &fromSaved[],
             const datetime fromReadStart, const datetime fromStart, const long fromRunId, const bool fromUpdateInPlace,
             M5ObservationRecordCounts &fromCounts, const M5ObservationReuseRange &fromRange) {
         int count = ArraySize(fromTimes);
-        M5ObservationHistoryRecord previous[];
+        M5ObservationSummary previous[];
         int updateStartIndex = 0;
         if (fromUpdateInPlace) {
             updateStartIndex = findRecordStartIndex(fromTimes, fromReadStart);
@@ -81,7 +81,7 @@ public:
     /**
      * 重複区間の表示足がすべて前回配列にあるか確認する。履歴補完で足が増えた場合は再取得する。
      */
-    static bool coversRange(const M5ObservationHistoryRecord &fromRecords[], const datetime &fromTimes[],
+    static bool coversRange(const M5ObservationSummary &fromRecords[], const datetime &fromTimes[],
             const M5ObservationReuseRange &fromRange) {
         int first = findRecordStartIndex(fromTimes, fromRange.startTime);
         int previous = 0;
@@ -98,7 +98,7 @@ public:
      * 表示時刻が全件一致する場合だけ、既存配列の同じ位置を更新できる。
      * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
      */
-    static bool hasSameRecordTimes(const M5ObservationHistoryRecord &fromRecords[], const datetime &fromTimes[]) {
+    static bool hasSameRecordTimes(const M5ObservationSummary &fromRecords[], const datetime &fromTimes[]) {
         int count = ArraySize(fromTimes);
         if (count != ArraySize(fromRecords)) {
             return false;
@@ -137,8 +137,8 @@ private:
      * 既存値を引き継ぐ場合は新しい表示枠を先に確保し、配列交換で旧表示を退避する。
      * 確保または交換が失敗した場合は、元の表示配列を維持する。
      */
-    static ENUM_M5_OBSERVATION_UPDATE_RESULT prepareRecords(M5ObservationHistoryRecord &fromRecords[],
-            M5ObservationHistoryRecord &fromPrevious[], const int fromCount, const bool fromRetainPrevious) {
+    static ENUM_M5_OBSERVATION_UPDATE_RESULT prepareRecords(M5ObservationSummary &fromRecords[],
+            M5ObservationSummary &fromPrevious[], const int fromCount, const bool fromRetainPrevious) {
         if (fromRetainPrevious) {
             if (ArrayResize(fromPrevious, fromCount) != fromCount) {
                 return M5_OBSERVATION_UPDATE_RECORDS_FAILED;
@@ -162,7 +162,7 @@ private:
      * 昇順の表示時刻に合わせて、照合位置を対象時刻以降の最初の観測まで進める。
      * @return 対象時刻と一致する観測がある場合true。
      */
-    static bool seekRecordAtTime(const M5ObservationHistoryRecord &fromSource[], int &fromIndex,
+    static bool seekRecordAtTime(const M5ObservationSummary &fromSource[], int &fromIndex,
             const datetime fromBarTime) {
         int count = ArraySize(fromSource);
         while (fromIndex < count && fromSource[fromIndex].barTime < fromBarTime) {

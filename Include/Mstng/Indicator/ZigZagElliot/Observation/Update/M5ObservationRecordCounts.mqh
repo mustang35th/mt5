@@ -25,14 +25,14 @@ public:
     /**
      * 表示枠に反映した観測を加算する。
      */
-    void add(const M5ObservationHistoryRecord &fromRecord) {
+    void add(const M5ObservationSummary &fromRecord) {
         this.adjust(fromRecord, 1);
     }
 
     /**
      * 差分更新で置き換える前の観測を減算する。
      */
-    void remove(const M5ObservationHistoryRecord &fromRecord) {
+    void remove(const M5ObservationSummary &fromRecord) {
         this.adjust(fromRecord, -1);
     }
 
@@ -60,7 +60,7 @@ private:
     /**
      * 未収録枠を除外し、保存元のRunに応じて件数を増減する。
      */
-    void adjust(const M5ObservationHistoryRecord &fromRecord, const int fromDelta) {
+    void adjust(const M5ObservationSummary &fromRecord, const int fromDelta) {
         if (fromRecord.id <= 0) {
             return;
         }

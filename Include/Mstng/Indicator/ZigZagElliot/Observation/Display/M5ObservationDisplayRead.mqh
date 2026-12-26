@@ -60,7 +60,7 @@ protected:
     M5ObservationStrengthLoader strengthLoader;
 
     /** 表示範囲のM5足。未収録足もid=0として保持する。 */
-    M5ObservationHistoryRecord records[];
+    M5ObservationSummary records[];
 
     /** 表示中の保存件数と過去Runからの補完件数。 */
     M5ObservationRecordCounts recordCounts;
@@ -157,7 +157,7 @@ protected:
      * 設定Runと差分読込状態を分けて渡し、観測の取得または再利用を行う。
      */
     bool readObservations(const M5ObservationReadSource &fromSource, M5ObservationRefresh &fromRefresh,
-            M5ObservationHistoryRecord &fromSaved[], string &fromError) {
+            M5ObservationSummary &fromSaved[], string &fromError) {
         if (!M5ObservationDataLoader::read(fromSource, this.reader, this.correctionSummaries, this.readState,
                 this.updateTiming, fromRefresh, fromSaved, fromError)) {
             this.savedCorrection.close();

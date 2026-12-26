@@ -24,7 +24,7 @@ public:
      * 履歴不足は更新を中断し、時刻の不一致は取得済みの表示足を使って読み直す。
      */
     static bool prepareReuseRange(const MarketContext &fromMarketContext,
-            const M5ObservationHistoryRecord &fromRecords[], M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
+            const M5ObservationSummary &fromRecords[], M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
         if (!fromRefresh.reuseRange.isAvailable()) {
             return true;
         }
@@ -59,7 +59,7 @@ public:
      */
     static ENUM_M5_OBSERVATION_UPDATE_RESULT applyRecords(const long fromResolvedRunId,
             const M5ObservationRefresh &fromRefresh, const datetime &fromBarTimes[],
-            const M5ObservationHistoryRecord &fromSaved[], M5ObservationHistoryRecord &fromRecords[],
+            const M5ObservationSummary &fromSaved[], M5ObservationSummary &fromRecords[],
             M5ObservationRecordCounts &fromCounts, bool &fromUpdateInPlace) {
         fromUpdateInPlace = canUpdateRecordsInPlace(fromResolvedRunId, fromRecords, fromRefresh, fromBarTimes);
 
@@ -73,7 +73,7 @@ public:
      * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
      */
     static bool canUpdateRecordsInPlace(const long fromResolvedRunId,
-            const M5ObservationHistoryRecord &fromRecords[], const M5ObservationRefresh &fromRefresh,
+            const M5ObservationSummary &fromRecords[], const M5ObservationRefresh &fromRefresh,
             const datetime &fromBarTimes[]) {
         return fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
             && fromResolvedRunId == fromRefresh.selectedRunId

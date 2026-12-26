@@ -34,7 +34,7 @@ public:
     /**
      * 元観測の識別情報と補正状態が前回の選択と一致するか確認する。
      */
-    bool matches(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol) {
+    bool matches(const M5ObservationSummary &fromRecord, const string fromSymbol) {
         return M5ObservationIdentity::matches(fromRecord, this.runId, this.runUid,
                 this.observationId, this.snapshotHash)
             && this.barTime == fromRecord.barTime && this.correctionState == fromRecord.correctionState
@@ -51,7 +51,7 @@ public:
     /**
      * 未収録・照合待ち・読込失敗でも連続照会を避けるため、試行開始時に記録する。
      */
-    void beginAttempt(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol, const ulong fromNowTick) {
+    void beginAttempt(const M5ObservationSummary &fromRecord, const string fromSymbol, const ulong fromNowTick) {
         this.observationId = fromRecord.id;
         this.runId = fromRecord.runId;
         this.snapshotHash = fromRecord.snapshotHash;

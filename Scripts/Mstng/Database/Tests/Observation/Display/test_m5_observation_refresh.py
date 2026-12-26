@@ -44,8 +44,8 @@ def record_updater_class():
     source = source.replace('class M5ObservationRecordUpdater', 'public class M5ObservationRecordUpdater')
     source = source.replace('public:', '').replace('private:', '').replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
     source = source.replace('    static ', '    public static ')
-    source = re.sub(r'(?<!const )M5ObservationHistoryRecord &from(Records|Previous)\[\]',
-                    r'ref M5ObservationHistoryRecord[] from\1', source)
+    source = re.sub(r'(?<!const )M5ObservationSummary &from(Records|Previous)\[\]',
+                    r'ref M5ObservationSummary[] from\1', source)
     source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
     source = source.replace('prepareRecords(fromRecords, previous,', 'prepareRecords(ref fromRecords, ref previous,')
     source = source.replace('int &fromIndex', 'ref int fromIndex')
@@ -57,7 +57,7 @@ def record_updater_class():
     counts = counts.replace('public:', '').replace('private:', '').replace('const ', '').replace(') const', ')')
     counts = re.sub(r'^    (void|int) (\w+)\(', r'    public \1 \2(', counts, flags=re.M)
     source = 'public ' + counts.replace('&fromRecord', 'fromRecord') + '\n' + source
-    source = source.replace('M5ObservationHistoryRecord previous[];', 'M5ObservationHistoryRecord[] previous=new M5ObservationHistoryRecord[0];')
+    source = source.replace('M5ObservationSummary previous[];', 'M5ObservationSummary[] previous=new M5ObservationSummary[0];')
     source = re.sub(r'ArrayResize\((fromPrevious|fromRecords),', r'ArrayResize(ref \1,', source)
     source = source.replace('ArraySwap(fromRecords, fromPrevious)', 'ArraySwap(ref fromRecords, ref fromPrevious)')
     return source.replace('M5ObservationReuseRange &fromRange', 'M5ObservationReuseRange fromRange')
@@ -215,18 +215,17 @@ public class Fixture {
         methods = methods.replace('fromRead.context.runId, fromRead.context.analysisVersion, fromRead.context.analysisHash, fromError',
                                   'out fromRead.context.runId, out fromRead.context.analysisVersion, out fromRead.context.analysisHash, fromError')
         methods = methods.replace('fromRead.maxId, insertedStart, fromError', 'out fromRead.maxId, out insertedStart, fromError')
-        methods = methods.replace('M5ObservationHistoryRecord[] fromRecords', 'List<int> fromRecords')
+        methods = methods.replace('ObservationRow[] fromRecords', 'List<int> fromRecords')
         methods = methods.replace('ArrayFree(fromRecords);', 'fromRecords.Clear();')
         methods = methods.replace('public ', '')
         program = 'using System;using System.Collections.Generic;\n' + read_types_fixture() + r'''
 public class SnapshotReader {
  class M5ObservationReadSnapshot {
-  public M5ObservationDetailContext context;public long maxId;public string signature,currentRows="";
+  public M5ObservationDetailContext context;public long maxId;public string signature;
   public bool sameSignature;public M5ObservationReadPlan plan=new M5ObservationReadPlan();
  }
  class Database {public bool isOpen(){return true;}public int getHandle(){return 1;}}
- class Snapshot {public int accepted;public void accept(string rows){accepted++;}}
- Database database=new Database();M5ObservationDetailContext detailContext;Snapshot snapshot=new Snapshot();
+ Database database=new Database();M5ObservationDetailContext detailContext;
  class Cache {public string columnSignature="v";}
  Cache queryCache=new Cache();
  M5ObservationReadResult lastResult;string lastReadSignature="",failure,trace;
@@ -244,18 +243,18 @@ public class SnapshotReader {
   maxId=12;inserted=0;return step("plan");
  }
  bool loadPlannedRanges(M5ObservationReadRequest req,M5ObservationReadSnapshot state,
-                        M5ObservationReadResult result,List<int> records,string error){
+                        List<int> records,string error){
   records.Add(1);return step("load");
  }
 ''' + methods + r'''
  void check(string fail,long run,string expected,bool ok){
-  failure=fail;trace="";int before=snapshot.accepted;
+  failure=fail;trace="";
   var req=new M5ObservationReadRequest{symbol="USDJPY",server="s",mode="LIVE",
       startTime=300,endTime=900,knownTime=900,requestedRunId=run};
   var result=new M5ObservationReadResult{resolvedRunId=99};
   var rows=new List<int>{99};
   if(readRecords(req,ref result,rows,"")!=ok || trace.Trim()!=expected
-     || snapshot.accepted!=before+(ok?1:0) || rows.Count!=(ok && run>0?1:0)
+     || rows.Count!=(ok && run>0?1:0)
      || result.resolvedRunId!=(ok?run:0) || (ok && (result.readStartTime!=300 || detailContext.runId!=run
          || detailContext.symbol!=req.symbol || detailContext.knownTime!=req.knownTime)))
    throw new Exception(fail+" "+trace);
@@ -318,7 +317,7 @@ public class Reader {
  Check(resolveReadStart(300,1800,0,2,2,10,12,"same",0)==300,"forced full");
  Check(resolveReadStart(300,1800,1200,2,2,0,12,"same",0)==300,"reconnect full");
  var plan=new M5ObservationReadPlan();
- var request=new M5ObservationReadRequest {startTime=300,endTime=1800,markersOnly=true,cachedRunId=2,
+ var request=new M5ObservationReadRequest {startTime=300,endTime=1800,summaryOnly=true,cachedRunId=2,
     previousMaxId=10,reuseVersion=5,reuseRange=new M5ObservationReuseRange {startTime=300,endTime=1800}};
  plan.prepare(request,2,10,true,0);
  Check(plan.canReuseRange(request,2,10,true) && !plan.canReuseRange(request,2,11,true),"stable ids only");
@@ -328,17 +327,16 @@ public class Reader {
  plan.reuse(request);
  Check(plan.count==2 && plan.ranges[0].startTime==300 && plan.ranges[0].endTime==600
   && plan.ranges[1].startTime==1500 && plan.ranges[1].endTime==1800,"two disjoint ranges");
- request=new M5ObservationReadRequest {startTime=3600,endTime=36000,markersOnly=true,allowLiveH1Read=true,
+ request=new M5ObservationReadRequest {startTime=3600,endTime=36000,summaryOnly=true,allowLiveH1Read=true,
     cachedRunId=2,previousMaxId=10,incrementalStart=35700};
  plan.prepare(request,2,12,true,0);
  Check(plan.readStartTime==32400,"hourly tail includes the earlier representative");
  plan.prepare(request,2,12,true,12000);
- Check(plan.readStartTime==10800 && !plan.canUseHourlyProjection(request),"backfill reads whole affected hour");
+ Check(plan.readStartTime==10800,"backfill reads whole affected hour");
  request.incrementalStart=0;plan.prepare(request,2,12,true,0);
- Check(plan.canUseHourlyProjection(request),"full aligned live H1 markers");
- request.endTime--;Check(!plan.canUseHourlyProjection(request),"unaligned range");
- request.endTime++;request.allowLiveH1Read=false;
- Check(!plan.canUseHourlyProjection(request),"tester uses ordinary projection");
+ Check(plan.readStartTime==3600,"full aligned live H1 range");
+ request.allowLiveH1Read=false;request.incrementalStart=35700;plan.prepare(request,2,12,true,0);
+ Check(plan.readStartTime==35700,"tester keeps ordinary start");
  return "PASS incremental boundaries";
  }}'''
         self.assertIn('PASS incremental boundaries', run_csharp(fixture, '(New-Object Reader).Run()'))
@@ -398,7 +396,7 @@ public class Reader {
             body = direct_view_reads(method(loader if name in loader_methods else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
-            body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
+            body = re.sub(r'M5ObservationSummary (saved|previous)\[\];', r'M5ObservationSummary[] \1=new M5ObservationSummary[0];', body)
             body = body.replace('long barTimes[];', 'long[] barTimes=new long[0];')
             body = body.replace('M5ObservationDisplayRange.getVisibleRange(this.marketContext,', 'getVisibleRange(')
             body = body.replace('startTime, endTime, limited, GetPointer(this.updateTiming), fromRefresh.selectedBar)',
@@ -441,7 +439,7 @@ public class M5ObservationCorrectionSummaryReader {
  public int rowCount,closes;public long appliedStart,appliedEnd;public bool kept,hourlyRead;
  public void close(){closes++;}
  public int result=1;
- public int apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
+ public int apply(M5ObservationSummary[] rows,string file,string source,bool common,string mode,string symbol,
                    long start,long end,bool retained,bool hourly){
   hourlyRead=hourly;
   checks++;rowCount=rows.Length;appliedStart=start;appliedEnd=end;kept=retained;
@@ -449,7 +447,7 @@ public class M5ObservationCorrectionSummaryReader {
   return result;
  }
 }
-public struct M5ObservationHistoryRecord {
+public struct M5ObservationSummary {
  public static int clears,idReads;long storedId;
  public long id {get{idReads++;return storedId;}set{storedId=value;}}
  public long barTime,runId;public int strength;public bool isPreviousRun;
@@ -462,20 +460,15 @@ public class Drawer {
  public bool isStatusMissing(){checks++;return missing;}
  public bool allowReuse=false;public int reuseChecks;
  public bool canKeepStatus(bool analysis=false,bool selected=false,string status=""){reuseChecks++;return allowReuse && !missing;}
- public bool syncSelectedPanel(M5ObservationHistoryRecord[] rows,int digits){return digits==5 && rows.Length>0;}
+ public bool syncSelectedPanel(M5ObservationSummary[] rows,int digits){return digits==5 && rows.Length>0;}
  public void invalidateHourRepresentatives(){invalidations++;}
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
 public class Reader {
  public int navigationSeconds;
  public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
- public M5ObservationHistoryRecord[] data;public long insertedStart;
+ public M5ObservationSummary[] data;public long insertedStart;
  public bool reuse;public long fetched;public int queries;public bool profileChanged;
- string symbolRows="";
- bool matches(M5ObservationReadRequest fromRequest,long fromRunId,long fromMaxId,bool fromSameSignature,string fromRows){
-  SNAPSHOT_MATCH
- }
- public string currentStamp="";
  const int INVALID_HANDLE=-1;
  public int finalized;
  class M5ObservationQuery {
@@ -484,14 +477,11 @@ public class Reader {
   QUERY_METHODS
   void DatabaseFinalize(int handle){owner.finalized++;}
  }
- void openSymbolRows(M5ObservationQuery query,M5ObservationReadRequest request,long id,out string rows){
-  rows=currentStamp;query.attach(1);
- }
  string lastReadSignature="same";ulong restoreMicroseconds=0;
  public bool hasReusedRange(){return reuse;}
  public long getLastReadStartTime(){return readStart;}
  bool loadRecords(M5ObservationQuery query,M5ObservationDetailContext context,M5ObservationReadInterval interval,
-    M5ObservationReadMode projection,ref M5ObservationHistoryRecord[] rows,string error,ulong restore){
+    M5ObservationReadMode projection,ref M5ObservationSummary[] rows,string error,ulong restore){
   if(projection==M5ObservationReadMode.observationDetailRows)throw new Exception("unexpected detail query");
   query.close();queries++;
   var part=Array.FindAll(data,row=>row.barTime>=interval.startTime && row.barTime<interval.endTime && row.barTime<=context.knownTime);
@@ -507,9 +497,9 @@ public class Reader {
  public ulong getSqlMicroseconds(){return 20;}
  public ulong getRestoreMicroseconds(){return 30;}
  public bool readRecords(M5ObservationReadRequest fromRequest,ref M5ObservationReadResult result,
-    ref M5ObservationHistoryRecord[] rows,ref string error){
+    ref M5ObservationSummary[] rows,ref string error){
   result=new M5ObservationReadResult();
-  if(!fromRequest.markersOnly)throw new Exception("display loader must request markers only");
+  if(!fromRequest.summaryOnly)throw new Exception("display loader must request markers only");
   reuse=false;queries=0;fetched=0;
   reads++;if(duringRead!=null){duringRead();duringRead=null;}
   if(fail)return false;
@@ -522,15 +512,13 @@ public class Reader {
    var context=new M5ObservationDetailContext{runId=runId,knownTime=fromRequest.knownTime};
    string fromError=error;
    string signature=profileChanged?"changed":"same";
-   rows=new M5ObservationHistoryRecord[0];
+   rows=new M5ObservationSummary[0];
    bool sameSignature=signature==this.lastReadSignature;
    plan.prepare(fromRequest, runId, maxId, sameSignature, insertedStart);
-   string currentRows="";
    READER_RANGE_LOAD
-   symbolRows=currentRows;
    readStart=plan.readStartTime;reuse=plan.reusedRange;
   }else{
-   rows=new[]{new M5ObservationHistoryRecord{id=1,barTime=readStart,runId=selected}};
+   rows=new[]{new M5ObservationSummary{id=1,barTime=readStart,runId=selected}};
   }
   result.resolvedRunId=selected;result.readStartTime=readStart;result.maxId=maxId;result.reusedRange=reuse;
   return success;
@@ -545,7 +533,7 @@ public class Fixture {
  void updateSavedCorrection(){syncs++;}
  static class DrawChartRedrawBatch {public static int requests; public static void request(int chart){requests++;}}
  const int statusPanelOnly=1,statusRetryPanel=2;
- static class DrawWorkload {public static void recordCheck(int reason){} public static void recordQuery(int rows,ulong us,bool changed,bool hit){Check(rows==7 && us==20,"query metrics");}}
+ static class DrawWorkload {public static void recordCheck(int reason){} public static void recordQuery(int rows,ulong us,bool changed){Check(rows==7 && us==20,"query metrics");}}
  class Timing {public string reason;public void setFullReason(string reason){this.reason=reason;}public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public ENUM_M5_OBSERVATION_READ_PATH path;public void setPath(ENUM_M5_OBSERVATION_READ_PATH path){this.path=path;}
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
@@ -564,7 +552,7 @@ public class Fixture {
  M5ObservationCorrectionSummaryReader savedCorrection=new M5ObservationCorrectionSummaryReader();
  M5ObservationCorrectionSummaryReader correctionSummaries=new M5ObservationCorrectionSummaryReader();
  Reader reader=new Reader();
- M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes,failResizeAt,swaps,failSwapAt;
+ M5ObservationSummary[] records=new M5ObservationSummary[0];int strengths,draws;static int resizes,failResizeAt,swaps,failSwapAt;
  M5ObservationRecordCounts recordCounts=new M5ObservationRecordCounts();
  int idReadsAtDraw;
  long[] displayTimes;
@@ -582,8 +570,8 @@ public class Fixture {
  }
  static int ArraySize<T>(T[] items){return items.Length;}
  static void ArrayFree<T>(ref T[] items){items=new T[0];}
- static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;if(resizes==failResizeAt)return -1;Array.Resize(ref items,count);return count;}
- static bool ArraySwap(ref M5ObservationHistoryRecord[] current,ref M5ObservationHistoryRecord[] previous){
+ static int ArrayResize(ref M5ObservationSummary[] items,int count){resizes++;if(resizes==failResizeAt)return -1;Array.Resize(ref items,count);return count;}
+ static bool ArraySwap(ref M5ObservationSummary[] current,ref M5ObservationSummary[] previous){
   swaps++;if(swaps==failSwapAt)return false;
   var old=current;current=previous;previous=old;return true;
  }
@@ -591,7 +579,7 @@ public class Fixture {
  long strengthApplyStart;
  void updateStrength(long start,long end,long knownTime,bool force,long changedStart,Drawer fromDrawer){strengths++;strengthApplyStart=changedStart;}
  void redraw(){
-  statusDrawn=true;draws++;idReadsAtDraw=M5ObservationHistoryRecord.idReads;
+  statusDrawn=true;draws++;idReadsAtDraw=M5ObservationSummary.idReads;
   int matched=0,supplemented=0;
   foreach(var record in records){if(record.id>0){matched++;if(record.isPreviousRun)supplemented++;}}
   Check(recordCounts.getMatched()==matched && recordCounts.getSupplemented()==supplemented,"cached counts must match full recount on every draw");
@@ -653,17 +641,17 @@ public class Fixture {
         def correction_body(name):
             return method(updater, name).replace('M5ObservationCorrectionPlan plan;', 'var plan=new M5ObservationCorrectionPlan();')
 
-        fixture += ('class M5ObservationCorrectionUpdater {const int M5_CORRECTION_SUMMARY_UNCHANGED=1;static ulong GetMicrosecondCount(){return 0;}'
+        fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
                     'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,M5ObservationCorrectionPlan fromPlan){'
                     + correction_body('resolveCorrectionPlan') + '}'
-                    'static bool applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
-                    'M5ObservationCorrectionSummaryReader fromSummaries,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
+                    'static void applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
+                    'M5ObservationCorrectionSummaryReader fromSummaries,M5ObservationSummary[] fromRecords,Timing fromTiming){'
                     + correction_body('applyPlan') + '}'
-                    'public static bool applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
+                    'public static void applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
                     'M5ObservationReadState fromState,M5ObservationCorrectionSummaryReader fromSummaries,'
-                    'M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){' + correction_body('applyToDisplayIfDue') + '}'
+                    'M5ObservationSummary[] fromRecords,Timing fromTiming){' + correction_body('applyToDisplayIfDue') + '}'
                     'public static void apply(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
-                    'M5ObservationCorrectionSummaryReader fromSummaries,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
+                    'M5ObservationCorrectionSummaryReader fromSummaries,M5ObservationSummary[] fromRecords,Timing fromTiming){'
                     + correction_body('apply') + '}}\n')
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void closeConnections(Reader fromReader,M5ObservationCorrectionSummaryReader fromSummaries,'
@@ -673,7 +661,7 @@ public class Fixture {
                     'static bool checkCacheReuse(M5ObservationReadState fromState,M5ObservationRefresh fromRefresh){'
                     + adapt('checkCacheReuse') + '}'
                     'static bool readRecords(Reader fromReader,Timing fromTiming,M5ObservationReadRequest fromRequest,'
-                    'ref M5ObservationReadResult fromResult,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
+                    'ref M5ObservationReadResult fromResult,ref M5ObservationSummary[] fromSaved,ref string fromError){'
                     + adapt('readRecords') + '}'
                     'static void handleReadFailure(Reader fromReader,M5ObservationCorrectionSummaryReader fromSummaries,'
                     'M5ObservationReadState fromState,Timing fromTiming){' + adapt('handleReadFailure') + '}'
@@ -681,17 +669,17 @@ public class Fixture {
                     'M5ObservationRefresh fromRefresh,ref M5ObservationReadRequest fromRequest){' + adapt('prepareReadRequest') + '}'
                     'static void applyReadResult(M5ObservationReadResult fromResult,M5ObservationReadSource fromSource,'
                     'M5ObservationCorrectionSummaryReader fromSummaries,Timing fromTiming,M5ObservationRefresh fromRefresh,'
-                    'M5ObservationHistoryRecord[] fromSaved){' + adapt('applyReadResult') + '}'
+                    'M5ObservationSummary[] fromSaved){' + adapt('applyReadResult') + '}'
                     'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionSummaryReader fromSummaries,M5ObservationReadState fromState,'
-                    'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
+                    'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationSummary[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
-        fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
-        fixture += 'bool prepareReuseRange(Context fromMarketContext,M5ObservationHistoryRecord[] fromRecords,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
+        fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationSummary[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
+        fixture += 'bool prepareReuseRange(Context fromMarketContext,M5ObservationSummary[] fromRecords,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(Context fromMarketContext,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += ('int applyRecords(long fromResolvedRunId,M5ObservationRefresh fromRefresh,long[] fromBarTimes,'
-                    'M5ObservationHistoryRecord[] fromSaved,ref M5ObservationHistoryRecord[] fromRecords,'
+                    'M5ObservationSummary[] fromSaved,ref M5ObservationSummary[] fromRecords,'
                     'M5ObservationRecordCounts fromCounts,ref bool fromUpdateInPlace){' + adapt('applyRecords') + '}\n')
-        fixture += 'bool canUpdateRecordsInPlace(long fromResolvedRunId,M5ObservationHistoryRecord[] fromRecords,M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
+        fixture += 'bool canUpdateRecordsInPlace(long fromResolvedRunId,M5ObservationSummary[] fromRecords,M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
         reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', display_status)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(reasons)) + ';\n'
         fixture += 'int recoveryReason(int fromResult){' + adapt('recoveryReason') + '}\n'
@@ -699,7 +687,7 @@ public class Fixture {
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
         fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('applyObservationRange') + '}\n'
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('completeObservationUpdate') + '}\n'
-        fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
+        fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationSummary[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'bool loadObservations(long fromSelectedBar){' + adapt('loadObservations') + '}\n'
         fixture += 'bool discardInvalidSelection(){' + adapt('discardInvalidSelection') + '}\n'
         fixture += 'void maintainSelection(bool fromViewChanged,bool fromRestore){' + adapt('maintainSelection') + '}\n'
@@ -778,10 +766,10 @@ public class Fixture {
   return "PASS apply retry";
  }
  public string RunAllocationFailures(){
-  Util.tester=false;reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1,isPreviousRun=true,strength=8}};
+  Util.tester=false;reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1,isPreviousRun=true,strength=8}};
   readRange();var original=records;int swapsBefore=swaps;
   Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"initial supplemental record");
-  var times=new long[]{3000,3300};var saved=new M5ObservationHistoryRecord[0];
+  var times=new long[]{3000,3300};var saved=new M5ObservationSummary[0];
   failResizeAt=resizes+1;
   int result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,recordCounts,new M5ObservationReuseRange());
   Check(result==M5_OBSERVATION_UPDATE_RECORDS_FAILED && Object.ReferenceEquals(original,records) && swaps==swapsBefore,"failed allocation never swaps");
@@ -797,22 +785,22 @@ public class Fixture {
  }
  public string RunIncremental(){
   Util.tester=false;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1,isPreviousRun=true},
-   new M5ObservationHistoryRecord{id=2,barTime=3600,runId=1}};
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1,isPreviousRun=true},
+   new M5ObservationSummary{id=2,barTime=3600,runId=1}};
   readRange();ulong full=lastObservationFullRefreshTick;
   Check(records.Length==4 && records[0].id==1 && records[1].id==0 && records[2].id==2,"initial holes");
   records[0].strength=8;records[1].strength=7;
-  int oldClears=M5ObservationHistoryRecord.clears,oldResizes=resizes;var original=records;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
-   new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
+  int oldClears=M5ObservationSummary.clears,oldResizes=resizes;var original=records;
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1},
+   new M5ObservationSummary{id=3,barTime=3900,runId=1}};
   reader.version++;clickLater();
   Check(updateTiming.path==M5_OBSERVATION_PATH_INCREMENTAL && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
   Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
   Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
-  Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==1,"same grid clears only the missing tail slot without allocation");
+  Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationSummary.clears-oldClears==1,"same grid clears only the missing tail slot without allocation");
   Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
-  reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
+  reader.data=new[]{reader.data[0],new M5ObservationSummary{id=4,barTime=3300,runId=1},reader.data[1]};
   int checksBeforeInsert=M5ObservationCorrectionSummaryReader.checks;
   reader.insertedStart=3300;reader.version++;clickLater();
   Check(reader.readStart==3300 && records[1].id==4,"late historical insert merges");
@@ -822,19 +810,19 @@ public class Fixture {
   reader.insertedStart=0;rangeStart=3300;rangeEnd=4500;known=4200;bar+=300;clickLater();
   Check(reader.readStart==3300 && records[0].id==4 && records.Length==4,"changed range after delta reloads on click");
   Check(strengthApplyStart==rangeStart,"range rebuild reapplies all strength");
-  reader.data=new[]{new M5ObservationHistoryRecord{id=5,barTime=4200,runId=1}};reader.version++;now+=60000;readRange();
+  reader.data=new[]{new M5ObservationSummary{id=5,barTime=4200,runId=1}};reader.version++;now+=60000;readRange();
   Check(reader.readStart==3300 && records[0].id==0 && records[3].id==5,"periodic full removes historical deletions");
-  reader.run=2;reader.data=new[]{new M5ObservationHistoryRecord{id=6,barTime=3900,runId=2}};reader.version++;clickLater();
+  reader.run=2;reader.data=new[]{new M5ObservationSummary{id=6,barTime=3900,runId=2}};reader.version++;clickLater();
   Check(reader.readStart==3300 && resolvedRunId==2 && records[2].id==6 && records[3].id==0,"run switch discards stale cache");
   return "PASS incremental merge";
  }
  public string RunGridChanges(){
   Util.tester=false;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
-   new M5ObservationHistoryRecord{id=2,barTime=3300,runId=1},new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1},
+   new M5ObservationSummary{id=2,barTime=3300,runId=1},new M5ObservationSummary{id=3,barTime=3900,runId=1}};
   readRange();records[0].strength=9;
-  displayTimes=new long[]{3000,3600,3750,3900};reader.version++;int before=M5ObservationHistoryRecord.clears,resizeBefore=resizes;
-  clickLater();Check(resizes-resizeBefore==1 && M5ObservationHistoryRecord.clears-before==2,"changed interior rebuilds and clears only the two missing slots");
+  displayTimes=new long[]{3000,3600,3750,3900};reader.version++;int before=M5ObservationSummary.clears,resizeBefore=resizes;
+  clickLater();Check(resizes-resizeBefore==1 && M5ObservationSummary.clears-before==2,"changed interior rebuilds and clears only the two missing slots");
   Check(records[0].id==1 && records[0].strength==9 && records[1].id==0 && records[2].barTime==3750,"rebuild joins preserved prefix by time");
   displayTimes=new long[]{3000,3600,3900};reader.version++;clickLater();
   Check(records.Length==3 && records[2].id==3,"removed chart bar rebuilds");
@@ -860,28 +848,24 @@ public class Fixture {
    Check(records[i].barTime==time && records[i].id==expected,reason+" differs from full read at "+time);
   }
  }
- public void RunSymbolCheck(){
+ public void RunH1VersionCheck(){
   Util.tester=false;marketContext.timeFrame=PERIOD_H1;known=18000;bar=known;rangeStart=3600;rangeEnd=14400;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3600,runId=1}};
-  reader.currentStamp="first";readRange();ulong full=lastObservationFullRefreshTick;
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=3600,runId=1}};
+  readRange();ulong full=lastObservationFullRefreshTick;
   Check(reader.fetched==1 && records[0].id==1,"first full snapshot");
   Check(correctionSummaries.hourlyRead && correctionSummaries.rowCount==records.Length,"H1 correction uses merged display");
   reader.maxId++;reader.version++;now=full+61000;readRange();
-  Check(reader.queries==0 && reader.finalized==2 && observationDataVersion==reader.version && lastObservationFullRefreshTick==full
-      && updateTiming.path==M5_OBSERVATION_PATH_CACHE && records[0].id==1,"other symbol updates retain snapshot");
-  now=full+300000;readRange();
-  Check(lastObservationFullRefreshTick==full && updateTiming.path==M5_OBSERVATION_PATH_CACHE,"unchanged H1 skips 5 minute read");
-  reader.version++;now=full+320000;readRange();
-  Check(reader.queries==1 && lastObservationFullRefreshTick==now,"unchanged symbol expires without sliding");
-  reader.version++;reader.currentStamp="replaced";reader.data[0].id=3;now+=61000;readRange();
+  Check(reader.queries==1 && observationDataVersion==reader.version && lastObservationFullRefreshTick==now
+      && updateTiming.path==M5_OBSERVATION_PATH_FULL && records[0].id==1,"H1 reloads changed version");
+  now+=100;readRange();
+  Check(updateTiming.path==M5_OBSERVATION_PATH_CACHE,"unchanged H1 reuses the read");
+  reader.version++;reader.data[0].id=3;now+=61000;readRange();
   Check(reader.queries==1 && records[0].id==3,"same max id edit forces read");
-  reader.version++;reader.currentStamp="";now+=61000;readRange();
-  Check(reader.queries==1,"no stamp forces read");
  }
  public string RunH1ViewRanges(){
   Util.tester=false;marketContext.timeFrame=PERIOD_H1;known=900000;bar=known;rangeStart=3000;rangeEnd=603000;
-  reader.data=new M5ObservationHistoryRecord[2020];
-  for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationHistoryRecord{id=i+1,barTime=300+i*300,runId=1};
+  reader.data=new M5ObservationSummary[2020];
+  for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationSummary{id=i+1,barTime=300+i*300,runId=1};
   reader.maxId=2020;readRange();ulong full=lastObservationFullRefreshTick;
   now=full+60000;Scroll(2700,602700,1,1,"H1 stable overlap past 60 seconds");
   Check(correctionSummaries.hourlyRead && correctionSummaries.rowCount==records.Length,"H1 scroll uses merged display");
@@ -896,8 +880,8 @@ public class Fixture {
  }
  public string RunViewRanges(){
   Util.tester=false;known=900000;bar=known;rangeStart=3000;rangeEnd=603000;
-  reader.data=new M5ObservationHistoryRecord[2020];
-  for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationHistoryRecord{id=i+1,barTime=300+i*300,runId=1};
+  reader.data=new M5ObservationSummary[2020];
+  for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationSummary{id=i+1,barTime=300+i*300,runId=1};
   reader.maxId=2020;readRange();Check(updateTiming.path==M5_OBSERVATION_PATH_FULL && reader.fetched==2000,"initial full view");
   Scroll(2700,602700,1,1,"backward one bar");
   Check(updateTiming.path==M5_OBSERVATION_PATH_RANGE_DELTA,"overlap recorded as range delta");
@@ -927,10 +911,10 @@ public class Fixture {
   range.prepare(1200,3000,3000,4200);
   Check(!range.isAvailable() && range.startTime==0 && range.endTime==0,"adjacent ranges reset both ends");
   Util.tester=false;reader.run=2;known=4200;rangeEnd=4500;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=2700,runId=2},
-    new M5ObservationHistoryRecord{id=2,barTime=3000,runId=1,isPreviousRun=true},
-    new M5ObservationHistoryRecord{id=3,barTime=3600,runId=2},
-    new M5ObservationHistoryRecord{id=4,barTime=3900,runId=2},new M5ObservationHistoryRecord{id=5,barTime=4200,runId=2}};
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=2700,runId=2},
+    new M5ObservationSummary{id=2,barTime=3000,runId=1,isPreviousRun=true},
+    new M5ObservationSummary{id=3,barTime=3600,runId=2},
+    new M5ObservationSummary{id=4,barTime=3900,runId=2},new M5ObservationSummary{id=5,barTime=4200,runId=2}};
   readRange();Scroll(2700,4500,3,2,"retain hole and previous run but refresh two newest bars");
   Check(records[1].isPreviousRun && records[2].id==0 && recordCounts.getSupplemented()==1,"supplement and missing status");
   displayTimes=new long[]{3000,3300,3900,4200};rangeStart=3000;now+=1000;readRange();
@@ -942,39 +926,39 @@ public class Fixture {
  void CheckSavedPriority(){
   const int count=2000;
   long[] times=new long[count];
-  var saved=new M5ObservationHistoryRecord[count];
-  var displayed=new M5ObservationHistoryRecord[0];
+  var saved=new M5ObservationSummary[count];
+  var displayed=new M5ObservationSummary[0];
   var counts=new M5ObservationRecordCounts();
   for(int i=0;i<count;i++){
    times[i]=300L*(i+1);
-   saved[i]=new M5ObservationHistoryRecord{id=i+1,barTime=times[i],runId=1,isPreviousRun=true,strength=8};
+   saved[i]=new M5ObservationSummary{id=i+1,barTime=times[i],runId=1,isPreviousRun=true,strength=8};
   }
-  int before=M5ObservationHistoryRecord.clears;
+  int before=M5ObservationSummary.clears;
   Check(M5ObservationRecordUpdater.update(ref displayed,times,saved,300,300,2,false,counts,new M5ObservationReuseRange())
-    ==M5_OBSERVATION_UPDATE_OK && counts.getMatched()==count && M5ObservationHistoryRecord.clears==before,
+    ==M5_OBSERVATION_UPDATE_OK && counts.getMatched()==count && M5ObservationSummary.clears==before,
     "complete 2000-row read never clears records before replacing them");
   var overlap=new M5ObservationReuseRange{startTime=300,endTime=times[count-1]};
-  var incoming=new[]{new M5ObservationHistoryRecord{id=3001,barTime=300,runId=2}};
+  var incoming=new[]{new M5ObservationSummary{id=3001,barTime=300,runId=2}};
   Check(M5ObservationRecordUpdater.update(ref displayed,times,incoming,300,300,2,false,counts,overlap)
     ==M5_OBSERVATION_UPDATE_OK && counts.getMatched()==count-1 && counts.getSupplemented()==count-2,
     "saved row replaces previous row and remaining overlap is preserved");
   Check(displayed[0].id==3001 && displayed[0].strength==0 && !displayed[0].isPreviousRun
     && displayed[1].id==2 && displayed[1].strength==8,"saved row takes precedence without losing next previous row");
   var missing=displayed[count-1];
-  Check(M5ObservationHistoryRecord.clears-before==1 && missing.id==0 && missing.runId==2
+  Check(M5ObservationSummary.clears-before==1 && missing.id==0 && missing.runId==2
     && missing.barTime==times[count-1] && missing.strength==0 && !missing.isPreviousRun,
     "outside reuse range missing slot clears all stale data");
  }
  public string RunLargeRange(){
   Util.tester=false;rangeStart=300;rangeEnd=600300;known=600000;bar=600000;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=300,runId=1},
-   new M5ObservationHistoryRecord{id=2,barTime=600000,runId=1}};
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=300,runId=1},
+   new M5ObservationSummary{id=2,barTime=600000,runId=1}};
   readRange();Check(records.Length==2000,"maximum visible record count");
-  var original=records;int oldClears=M5ObservationHistoryRecord.clears,oldResizes=resizes;
-  int oldIdReads=M5ObservationHistoryRecord.idReads;
+  var original=records;int oldClears=M5ObservationSummary.clears,oldResizes=resizes;
+  int oldIdReads=M5ObservationSummary.idReads;
   reader.version++;clickLater();
   Check(reader.readStart==599700 && Object.ReferenceEquals(original,records) && resizes==oldResizes
-   && M5ObservationHistoryRecord.clears-oldClears==1,"2000-row range clears only the missing tail slot without allocation");
+   && M5ObservationSummary.clears-oldClears==1,"2000-row range clears only the missing tail slot without allocation");
   Check(idReadsAtDraw-oldIdReads==4,"counting reads old/new IDs of only the two replaced records, not the unchanged prefix");
   reader.version++;now+=60000;readRange();
   ulong verified=lastObservationFullRefreshTick;
@@ -990,8 +974,8 @@ public class Fixture {
  }
  public string RunCountChanges(){
   Util.tester=false;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
-   new M5ObservationHistoryRecord{id=2,barTime=3600,runId=1,isPreviousRun=true}};
+  reader.data=new[]{new M5ObservationSummary{id=1,barTime=3000,runId=1},
+   new M5ObservationSummary{id=2,barTime=3600,runId=1,isPreviousRun=true}};
   readRange();Check(recordCounts.getMatched()==2 && recordCounts.getSupplemented()==1,"initial counts");
   reader.data[1].isPreviousRun=false;reader.version++;clickLater();
   Check(recordCounts.getMatched()==2 && recordCounts.getSupplemented()==0,"supplemented record becomes current run");
@@ -999,11 +983,11 @@ public class Fixture {
   Check(recordCounts.getMatched()==2 && recordCounts.getSupplemented()==1,"current record becomes supplemented");
   reader.data=new[]{reader.data[0]};reader.version++;clickLater();
   Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==0,"deleted supplemented record decrements both");
-  reader.data=new M5ObservationHistoryRecord[0];reader.version++;clickLater();
+  reader.data=new M5ObservationSummary[0];reader.version++;clickLater();
   Check(recordCounts.getMatched()==0 && recordCounts.getSupplemented()==0,"full read removes prefix records");
   reader.fail=true;reader.version++;clickLater();
   Check(records.Length==0 && recordCounts.getMatched()==0 && recordCounts.getSupplemented()==0,"failed read clears cached counts");
-  reader.fail=false;reader.data=new[]{new M5ObservationHistoryRecord{id=3,barTime=3300,runId=1,isPreviousRun=true}};reader.version++;clickLater();
+  reader.fail=false;reader.data=new[]{new M5ObservationSummary{id=3,barTime=3300,runId=1,isPreviousRun=true}};reader.version++;clickLater();
   Check(recordCounts.getMatched()==1 && recordCounts.getSupplemented()==1,"recovery starts fresh");
   long[] times={300,600,1200};
   Check(M5ObservationRecordUpdater.findRecordStartIndex(times,0)==0 && M5ObservationRecordUpdater.findRecordStartIndex(times,600)==1
@@ -1111,21 +1095,16 @@ public class Fixture {
         select = method(READER.read_text(encoding='utf-8-sig'), 'loadPlannedRanges').replace('fromRead.', '')
         split = select[select.index('if (plan.canReuseRange('):select.index('this.sqlMicroseconds =')]
         split = qualify_projection(split.replace("context.runId", "runId"))
-        split = split.replace("bool success = true;", "").replace("fromResult.symbolUnchanged", "result.symbolUnchanged")
-        snapshot = READER.with_name("M5ObservationSymbolSnapshot.mqh").read_text(encoding="utf-8-sig")
-        fixture = fixture.replace("SNAPSHOT_MATCH", method(snapshot, "matches"))
-        split = split.replace("this.snapshot.matches", "this.matches")
+        split = split.replace("bool success = true;", "")
         query = READER.with_name("M5ObservationQuery.mqh").read_text(encoding="utf-8-sig")
         fixture = fixture.replace("QUERY_METHODS", "public void attach(int fromRequest){" + method(query, "attach")
                                   + "} public void close(){" + method(query, "close") + "}")
         split = split.replace("M5ObservationQuery query;", "var query=new M5ObservationQuery{owner=this};")
-        split = split.replace("this.snapshot.openSymbolRows(query, this.database.getHandle(), this.queryCache.symbolSql,", "this.openSymbolRows(query,")
-        split = split.replace("fromRequest, runId, currentRows)", "fromRequest, runId, out currentRows)")
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += read_state_class()
         fixture = with_read_paths(fixture)
-        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunSymbolCheck(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures(); (New-Object Fixture).RunOnDemand()')
+        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunH1ViewRanges(); (New-Object Fixture).RunH1VersionCheck(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures(); (New-Object Fixture).RunOnDemand()')
         self.assertIn('PASS on demand', result)
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)

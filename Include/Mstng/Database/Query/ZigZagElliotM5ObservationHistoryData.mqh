@@ -301,13 +301,10 @@ struct M5ObservationHistoryStrength {
 };
 
 /**
- * 一つのM5観測と、MN1からM5までの固定7足を保持する。
- * M1波動や保存されていない日時は再計算で補完しない。
+ * 一覧、補正照合、前後移動で使う保存観測の情報。
+ * 7時間足とJPY換算情報は選択時に詳細へ復元する。
  */
-struct M5ObservationHistoryRecord {
-    /** 観測保存時のJPY換算情報。 */
-    JpyPipConversion jpyConversion;
-
+struct M5ObservationSummary {
     /** 保存観測ID。 */
     long id;
 
@@ -338,14 +335,11 @@ struct M5ObservationHistoryRecord {
     /** 保存された分析取得サーバー時刻。未記録は0。 */
     datetime captureTime;
 
-    /** MN1・W1・D1・H4・H1・M15・M5の固定順。 */
-    M5ObservationHistoryFrame frames[7];
-
     /** 別DBから取得した、同M5時刻の通貨強弱履歴。 */
     M5ObservationHistoryStrength strength;
 
     /**
-     * 観測を未取得状態へ戻し、7時間足の順序を固定する。
+     * 一覧の観測を未取得状態へ戻す。
      */
     void clear() {
         this.id = 0;
@@ -358,13 +352,51 @@ struct M5ObservationHistoryRecord {
         this.barTime = 0;
         this.jstTime = 0;
         this.captureTime = 0;
-        this.jpyConversion.clear();
         this.strength.clear();
+    }
+};
+
+/**
+ * 選択された観測の詳細とMN1からM5までの固定7足。
+ * M1波動や保存されていない日時は再計算で補完しない。
+ */
+struct M5ObservationHistoryRecord : M5ObservationSummary {
+    /** 観測保存時のJPY換算情報。 */
+    JpyPipConversion jpyConversion;
+
+    /** MN1・W1・D1・H4・H1・M15・M5の固定順。 */
+    M5ObservationHistoryFrame frames[7];
+
+    /**
+     * 観測を未取得状態へ戻し、7時間足の順序を固定する。
+     */
+    void clear() {
+        M5ObservationSummary::clear();
+        this.jpyConversion.clear();
+
         int timeFrames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
         for (int i = 0; i < 7; i++) {
             this.frames[i].clear();
             this.frames[i].timeFrame = timeFrames[i];
         }
+    }
+
+    /**
+     * 未記録・詳細取得待ちの場合に、選択した一覧の情報だけを表示に引き継ぐ。
+     */
+    void restoreSummary(const M5ObservationSummary &fromSummary) {
+        this.clear();
+        this.id = fromSummary.id;
+        this.runId = fromSummary.runId;
+        this.snapshotHash = fromSummary.snapshotHash;
+        this.runUid = fromSummary.runUid;
+        this.correctionState = fromSummary.correctionState;
+        this.correctionTimeFrame = fromSummary.correctionTimeFrame;
+        this.isPreviousRun = fromSummary.isPreviousRun;
+        this.barTime = fromSummary.barTime;
+        this.jstTime = fromSummary.jstTime;
+        this.captureTime = fromSummary.captureTime;
+        this.strength = fromSummary.strength;
     }
 };
 
@@ -375,7 +407,7 @@ interface M5ObservationDetailSource {
     /**
      * 一覧取得後に観測が変わっていた場合はfalseを返す。
      */
-    bool loadDetail(const M5ObservationHistoryRecord &fromMarker, M5ObservationHistoryRecord &fromDetail);
+    bool loadDetail(const M5ObservationSummary &fromSummary, M5ObservationHistoryRecord &fromDetail);
 };
 
 #endif // MSTNG_M5_OBSERVATION_HISTORY_DATA_MQH

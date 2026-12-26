@@ -110,7 +110,7 @@ public class RangeFixture {
         drawer = extracted_methods(observation_drawer_source(), ("selectBar", "hasPanel"))
         source = r'''
 using System;
-public class M5ObservationHistoryRecord {
+public class M5ObservationSummary {
  public long barTime,captureTime,id;public int correctionTimeFrame;public string correctionState="";
 }
 public class Fixture {
@@ -165,8 +165,8 @@ public class Fixture {
  class DrawChartRedrawBatch {public static void request(int chart){}}
  string objectPrefix="owned-";
  Fixture drawer;
- M5ObservationHistoryRecord[] records;
- void showRecord(M5ObservationHistoryRecord[] data,int index,int digits){panel.time=data[index].barTime;}
+ M5ObservationSummary[] records;
+ void showRecord(M5ObservationSummary[] data,int index,int digits){panel.time=data[index].barTime;}
  int loads;
  bool discardInvalidSelection(){return false;}
  bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
@@ -175,9 +175,9 @@ public class Fixture {
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  public string Run(){
   drawer=this;
-  records=new[]{new M5ObservationHistoryRecord{barTime=3600,id=1,captureTime=7010},
-                new M5ObservationHistoryRecord{barTime=3900,id=2,captureTime=6990},
-                new M5ObservationHistoryRecord{barTime=7200,id=0}};
+  records=new[]{new M5ObservationSummary{barTime=3600,id=1,captureTime=7010},
+                new M5ObservationSummary{barTime=3900,id=2,captureTime=6990},
+                new M5ObservationSummary{barTime=7200,id=0}};
   clickedTime=4199;
   Check(!onBarClick(10,100) && conversions==0,"panel");
   window=1;Check(!onBarClick(20,100),"subwindow");
@@ -214,11 +214,11 @@ public class Fixture {
   panel.time=0;syncSelectionLine();syncSelectionLine();
   Check(lineTime==0 && deletes==2,"return to live");
   const long anchor=864000;
-  records=new[]{new M5ObservationHistoryRecord{barTime=anchor,id=1},
-                new M5ObservationHistoryRecord{barTime=anchor+300,id=2},
-                new M5ObservationHistoryRecord{barTime=anchor+600,id=3},
-                new M5ObservationHistoryRecord{barTime=anchor+14100,id=4},
-                new M5ObservationHistoryRecord{barTime=anchor+86100,id=5}};
+  records=new[]{new M5ObservationSummary{barTime=anchor,id=1},
+                new M5ObservationSummary{barTime=anchor+300,id=2},
+                new M5ObservationSummary{barTime=anchor+600,id=3},
+                new M5ObservationSummary{barTime=anchor+14100,id=4},
+                new M5ObservationSummary{barTime=anchor+86100,id=5}};
   clickedTime=anchor+799;
   foreach(int frame in new[]{PERIOD_M15,PERIOD_H1,PERIOD_H4,PERIOD_D1}){
    marketContext.timeFrame=frame;
@@ -236,7 +236,7 @@ public class Fixture {
     def test_navigation_uses_hour_representatives_and_skips_missing_hours(self):
         source = r'''
 using System;
-public class M5ObservationHistoryRecord { public long id,barTime,captureTime;public string correctionState="";public int correctionTimeFrame; }
+public class M5ObservationSummary { public long id,barTime,captureTime;public string correctionState="";public int correctionTimeFrame; }
 public class Panel {
  public int filter;public int getSavedCorrectionFilter(){return filter;}
  public long savedTime;public bool isSavedMode(){return true;}
@@ -249,10 +249,10 @@ public class Fixture {
  static int ArraySize<T>(T[] values){return values.Length;}
  static int MathMin(int first,int second){return Math.Min(first,second);}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
- void showRecord(M5ObservationHistoryRecord[] rows,int index,int digits){panel.savedTime=rows[index].barTime;shows++;}
+ void showRecord(M5ObservationSummary[] rows,int index,int digits){panel.savedTime=rows[index].barTime;shows++;}
  public string Run(){
-  var rows=new M5ObservationHistoryRecord[61];
-  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=3600+i*300};
+  var rows=new M5ObservationSummary[61];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationSummary{barTime=3600+i*300};
   rows[0].id=2;rows[0].captureTime=7002;
   rows[11].id=11;rows[11].captureTime=7001;
   rows[12].id=13;rows[12].captureTime=8000;
@@ -283,7 +283,7 @@ public class Fixture {
   panel.savedTime=rows[24].barTime;
   Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==12 && findAdjacentRecordIndex(rows,panel.savedTime,1)==36,"missing hour can navigate both directions");
   Check(findAdjacentRecordIndex(rows,0,1)==-1 && findAdjacentRecordIndex(rows,3600,0)==-1,"invalid inputs rejected");
-  Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],3600,1)==-1,"empty range disables navigation");
+  Check(findAdjacentRecordIndex(new M5ObservationSummary[0],3600,1)==-1,"empty range disables navigation");
   Check(hourBuilds==2,"navigation and button lookups reuse one list until record count changes");
   Check(hourRepresentatives.prepare(rows) && hourRepresentatives.getCount()==6,"missing hours remain in marker list");
   int before=hourBuilds;
@@ -312,10 +312,10 @@ public class Fixture {
   foreach(int frame in new[]{15,16388,16408}){
    period=frame;int step=frame==15?900:frame==16388?14400:86400;
    long anchor=864000;
-   var sample=new[]{new M5ObservationHistoryRecord{barTime=anchor,id=1},
-                    new M5ObservationHistoryRecord{barTime=anchor+300,id=2},
-                    new M5ObservationHistoryRecord{barTime=anchor+step},
-                    new M5ObservationHistoryRecord{barTime=anchor+2*step,id=3}};
+   var sample=new[]{new M5ObservationSummary{barTime=anchor,id=1},
+                    new M5ObservationSummary{barTime=anchor+300,id=2},
+                    new M5ObservationSummary{barTime=anchor+step},
+                    new M5ObservationSummary{barTime=anchor+2*step,id=3}};
    invalidateHourRepresentatives();
    Check(findAdjacentRecordIndex(sample,anchor,1)==3 && findAdjacentRecordIndex(sample,anchor+2*step,-1)==0,"skip empty and select one per bar");
   }
@@ -330,13 +330,13 @@ public class Fixture {
     def test_representatives_keep_empty_openings_and_ignore_capture_order(self):
         source = r'''
 using System;
-public class M5ObservationHistoryRecord { public long id,barTime,captureTime; }
+public class M5ObservationSummary { public long id,barTime,captureTime; }
 public class Fixture {
     static int ArraySize<T>(T[] values) { return values.Length; }
     static void Check(bool ok) { if(!ok) throw new Exception("hour representative mismatch"); }
     public static string Run() {
-        var rows=new M5ObservationHistoryRecord[25];
-        for(int i=0;i<rows.Length;i++) rows[i]=new M5ObservationHistoryRecord {barTime=3600+i*300};
+        var rows=new M5ObservationSummary[25];
+        for(int i=0;i<rows.Length;i++) rows[i]=new M5ObservationSummary {barTime=3600+i*300};
         rows[2].id=20;rows[2].captureTime=7001;
         rows[10].id=10;rows[10].captureTime=7000;
         Check(hourRepresentativeIndex(rows,0)==0);

@@ -11,7 +11,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
 /**
- * 保存観測の補正マーカー検索に使うSQLとバインド順を管理する。
+ * 保存観測の補正状態検索に使うSQLとバインド順を管理する。
  * 読取接続・クエリの解放と結果の反映は読取側で行う。
  */
 class M5ObservationCorrectionSqlBuilder {
@@ -20,7 +20,7 @@ public:
      * Run別の既存索引で銘柄・時間足・時刻を絞り、リンクは主キーで参照する。
      * 同一観測への補正は後のIDを優先するため、IDの昇順で取得する。
      */
-    static string build(const M5ObservationHistoryRecord &fromRecords[], const bool fromHourly) {
+    static string build(const M5ObservationSummary &fromRecords[], const bool fromHourly) {
         return "SELECT o.bar_time,l.observation_run_id,l.observation_run_uid,l.observation_id,l.snapshot_hash,o.state,o.correction_time_frame "
             "FROM elliot_correction_runs r CROSS JOIN elliot_correction_observations o "
             "CROSS JOIN elliot_correction_observation_links l "
@@ -33,7 +33,7 @@ public:
     /**
      * 表示枠の両端を含め、通常観測DBと共通フォルダー区分まで一致させる。
      */
-    static bool bind(const int fromRequest, const M5ObservationHistoryRecord &fromRecords[],
+    static bool bind(const int fromRequest, const M5ObservationSummary &fromRecords[],
             const string fromMode, const string fromSymbol, const string fromObservationFile, const bool fromCommon) {
         int count = ArraySize(fromRecords);
         if (count == 0) {
@@ -51,7 +51,7 @@ private:
      * H1は結合済みの観測配列から各時間の代表だけを検索する。
      * 数値化した足時刻だけを追加し、銘柄やファイル名は従来通りバインドする。
      */
-    static string hourFilter(const M5ObservationHistoryRecord &fromRecords[], const bool fromHourly) {
+    static string hourFilter(const M5ObservationSummary &fromRecords[], const bool fromHourly) {
         if (!fromHourly) {
             return "";
         }

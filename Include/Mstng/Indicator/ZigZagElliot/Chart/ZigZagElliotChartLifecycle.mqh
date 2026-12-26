@@ -202,7 +202,7 @@ private:
     }
 
     /**
-     * ラベル・保存マーカー・波動の巡回処理へ同じ購読状態を渡す。
+     * ラベル・保存観測の状態欄・波動の巡回処理へ同じ購読状態を渡す。
      */
     void applyDeleteEvents(const bool fromEnabled) {
         DrawLabelCheckSchedule::setDeleteEvents(fromEnabled);

@@ -7,9 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 #define MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 
-#include <Mstng\Database\Query\M5ObservationHourlySql.mqh>
 #include <Mstng\Database\Query\M5ObservationProjection.mqh>
-#include <Mstng\Database\Query\M5ObservationSymbolSql.mqh>
 
 /**
  * 保存M5観測の列と索引の有無に合わせて読込SQLを生成する。
@@ -63,21 +61,21 @@ public:
      * 同じRun・時刻の重複は残して検査し、2001件目で表示上限超過を検出する。
      */
     static string buildRecordsSql(const string fromRunColumns, const string fromObservationColumns,
-            const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
-            const bool fromHourly = false, const bool fromUseSymbolBarIndex = false) {
+            const string fromFrameColumns, const string fromMetricsColumns, const bool fromSummaryOnly,
+            const bool fromUseSymbolBarIndex = false) {
         string rows = M5ObservationSqlBuilder::buildRecordRows(fromRunColumns, fromObservationColumns,
-            fromFrameColumns, fromMetricsColumns, fromMarkersOnly, fromHourly, fromUseSymbolBarIndex);
+            fromFrameColumns, fromMetricsColumns, fromSummaryOnly, fromUseSymbolBarIndex);
 
         return M5ObservationSqlBuilder::orderRecords(rows);
     }
 
     /**
-     * H1の通常読込と銘柄照合が共有する、出力順を確定する前の取得SQLを生成する。
+     * 観測一覧・詳細の取得SQLを生成する。
      * 時刻ごとのRun選択と件数制限に必要な並び順は維持する。
      */
     static string buildRecordRows(const string fromRunColumns, const string fromObservationColumns,
-            const string fromFrameColumns, const string fromMetricsColumns, const bool fromMarkersOnly,
-            const bool fromHourly, const bool fromUseSymbolBarIndex = false, const int fromNavigationSeconds = 0) {
+            const string fromFrameColumns, const string fromMetricsColumns, const bool fromSummaryOnly,
+            const bool fromUseSymbolBarIndex = false, const int fromNavigationSeconds = 0) {
         string capture = M5ObservationSqlBuilder::captureExpression(fromMetricsColumns);
         string sql = "WITH compatible_runs AS (SELECT r.id," + M5ObservationProjection::optionalColumn(fromRunColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
@@ -94,7 +92,7 @@ public:
         sql += capture + " AS recorded_capture_time,";
         sql += M5ObservationSqlBuilder::metricsCountExpression(fromMetricsColumns) + " AS recorded_metric_count ";
         if (fromUseSymbolBarIndex) {
-            sql += M5ObservationSqlBuilder::indexedMarkerSource();
+            sql += M5ObservationSqlBuilder::indexedObservationSource();
         } else {
             sql += "FROM zigzag_elliot_observations o ";
         }
@@ -103,7 +101,7 @@ public:
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
         sql += "AND o.anchor_bar_time>=?5 AND o.anchor_bar_time<?6 AND o.anchor_bar_time<=?7 ";
         // 移動候補は足の開始時刻だけを残す。M1もその足を含むM5枠を使う。
-        bool navigation = fromMarkersOnly && fromNavigationSeconds > 0;
+        bool navigation = fromSummaryOnly && fromNavigationSeconds > 0;
         if (navigation && fromNavigationSeconds > 300) {
             sql += "AND o.anchor_bar_time%" + IntegerToString(fromNavigationSeconds) + "=0 ";
         }
@@ -114,37 +112,20 @@ public:
         sql += "ORDER BY anchor_bar_time,id LIMIT 2001) ";
 
         // 件数を制限してから親観測の詳細と時間足を取得する。
-        bool hourly = fromMarkersOnly && fromHourly && !navigation;
-        if (hourly) {
-            sql += M5ObservationHourlySql::ranked();
-        }
-
-        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromMarkersOnly, navigation);
-        if (hourly) {
-            sql += M5ObservationHourlySql::joinFrames();
-        } else {
-            sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
-            if (!navigation) {
-                sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
-            }
+        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromSummaryOnly, navigation);
+        sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
+        if (!navigation) {
+            sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         }
 
         return sql;
     }
 
     /**
-     * 通常読込では親観測順に返す。銘柄照合は外側のSQLで順序を決めるため適用しない。
+     * 同じ親観測の時間足を連続して復元できる順に並べる。
      */
     static string orderRecords(const string fromRows) {
         return fromRows + "ORDER BY s.anchor_bar_time,s.id";
-    }
-
-    /**
-     * マーカーの全列を同じ順序で直列化する。欠損値と空文字、価格の微差を区別する。
-     * JSON関数のない環境では通常読込に戻す。
-     */
-    static string buildSymbolSql(const string fromMarkerSql) {
-        return M5ObservationSymbolSql::buildSymbolSql(fromMarkerSql);
     }
 
     /**
@@ -164,7 +145,7 @@ private:
      * 基準足を先に決めて銘柄別索引の時刻範囲を直接検索する。
      * 5だけに絞ると不正な基準足や同時刻の重複が検査から漏れるため、両側の値とNULLも残す。
      */
-    static string indexedMarkerSource() {
+    static string indexedObservationSource() {
         string indexName = "idx_zigzag_elliot_observations_mode_symbol_bar";
         string otherFrames = "SELECT DISTINCT anchor_time_frame FROM zigzag_elliot_observations INDEXED BY "
             + indexName + " WHERE source_mode=?3 AND symbol_name=?2 AND anchor_time_frame";

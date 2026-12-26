@@ -23,7 +23,7 @@ public:
     /**
      * 前回の補正前後を破棄し、照合可能な観測の場合だけtrueを返す。
      */
-    static bool prepare(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
+    static bool prepare(const M5ObservationSummary &fromRecord, const string fromSymbol,
             ElliotPanelComparisonData &fromComparison) {
         fromComparison.clear();
         fromComparison.symbolName = fromSymbol;

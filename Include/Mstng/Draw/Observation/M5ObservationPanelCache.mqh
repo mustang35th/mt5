@@ -53,7 +53,7 @@ public:
      * 同じ観測の内容変更は呼出側のinvalidateで通知する。
      * @return 表示データを再構築した場合true。
      */
-    bool prepare(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
+    bool prepare(const M5ObservationSummary &fromRecord, const string fromSymbol,
             const ENUM_TIMEFRAMES fromPeriod, const int fromDigits) {
         if (this.savedPanelReady && this.data.savedTime == fromRecord.barTime
                 && this.savedPanelSymbol == fromSymbol && this.savedPanelPeriod == fromPeriod
@@ -61,19 +61,19 @@ public:
             return false;
         }
 
+        M5ObservationHistoryRecord detail;
         this.detailPending = false;
         if (this.detailSource != NULL && fromRecord.id > 0) {
-            M5ObservationHistoryRecord detail;
-            if (this.detailSource.loadDetail(fromRecord, detail)) {
-                ElliotPanelSavedAdapter::build(detail, fromSymbol, fromDigits, this.data);
-            } else {
-                // 別の時刻や更新前の詳細を残さず、次の描画で再照合する。
+            if (!this.detailSource.loadDetail(fromRecord, detail)) {
                 this.detailPending = true;
-                ElliotPanelSavedAdapter::build(fromRecord, fromSymbol, fromDigits, this.data);
+                detail.restoreSummary(fromRecord);
             }
         } else {
-            ElliotPanelSavedAdapter::build(fromRecord, fromSymbol, fromDigits, this.data);
+            detail.restoreSummary(fromRecord);
         }
+
+        ElliotPanelSavedAdapter::build(detail, fromSymbol, fromDigits, this.data);
+
 
         if (fromPeriod > PERIOD_M5) {
             ElliotPanelSavedAdapter::setDisplayBar(this.data, fromPeriod);
