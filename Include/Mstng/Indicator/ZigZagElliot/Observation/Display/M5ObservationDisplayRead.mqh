@@ -117,6 +117,7 @@ protected:
         fromRefresh.clockRewound = this.readState.getLastKnownTime() > fromRefresh.knownTime;
         fromRefresh.barChanged = this.readState.getLastChartBarTime() != chartBarTime;
         fromRefresh.h1Display = this.marketContext.timeFrame == PERIOD_H1;
+        fromRefresh.displaySeconds = PeriodSeconds(this.marketContext.timeFrame);
         if (!this.prepareObservationRange(fromRefresh)) {
             return false;
         }

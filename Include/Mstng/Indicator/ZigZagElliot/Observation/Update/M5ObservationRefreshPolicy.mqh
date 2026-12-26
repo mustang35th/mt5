@@ -34,6 +34,9 @@ struct M5ObservationRefresh {
     /** 表示範囲の移動時にH1の重複区間を照合する場合true。 */
     bool h1Display;
 
+    /** 補正DBを照合する表示足の秒数。M1・M5は時刻を限定しない。 */
+    int displaySeconds;
+
     /** 表示枠を上限までに制限した場合true。 */
     bool limited;
 

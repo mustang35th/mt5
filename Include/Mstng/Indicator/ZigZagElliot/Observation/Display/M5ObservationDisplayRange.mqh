@@ -19,7 +19,7 @@
 class M5ObservationDisplayRange {
 public:
     /**
-     * 可視チャート足を上限内のM5枠へ対応付ける。上位足は表示足を分断しない。
+     * M1・M5はM5枠数、上位足は表示足の本数で読込上限を適用する。
      * @param fromSelectedBar 上限超過時に読込範囲の中心にする足。0は直近側を優先する。
      * @param fromTiming 任意の更新計測。価格系列とチャート情報の取得時間を分離する。
      */
@@ -38,11 +38,7 @@ public:
         }
 
         if (seconds > 300) {
-            int capacity = M5_OBSERVATION_MAX_SLOTS / (seconds / 300);
-            if (capacity <= 0) {
-                return false;
-            }
-
+            int capacity = M5_OBSERVATION_MAX_SLOTS;
             int center = last;
             if (fromSelectedBar > 0) {
                 center = iBarShift(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromSelectedBar, true);
@@ -79,52 +75,27 @@ public:
     }
 
     /**
-     * 上位足では表示足の価格系列からM5枠を作る。始値テストでも下位足を参照しない。
+     * M1はM5、それ以外は表示足の開始時刻だけを取得する。始値テストでも下位足を参照しない。
      * 記録なしの枠も保持するが、既知時刻より後の枠は作らない。
      */
     static int copyDisplayBarTimes(const MarketContext &fromMarketContext, const datetime fromStart, const datetime fromEnd,
-            const datetime fromKnownTime, datetime &fromTimes[], const bool fromOpeningsOnly = false) {
-        if (fromMarketContext.timeFrame <= PERIOD_M5) {
-            if (fromKnownTime < fromStart) {
-                return -1;
-            }
-
-            datetime last = MathMin(fromEnd - 1, fromKnownTime);
-
-            return CopyTime(fromMarketContext.symbolName, PERIOD_M5, fromStart, last, fromTimes);
-        }
-
-        int slots = PeriodSeconds(fromMarketContext.timeFrame) / 300;
-        datetime bars[];
-        int count = CopyTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromStart, fromEnd - 1, bars);
-        if (slots <= 0 || count <= 0 || count > M5_OBSERVATION_MAX_SLOTS / slots) {
+            const datetime fromKnownTime, datetime &fromTimes[]) {
+        if (fromKnownTime < fromStart || fromEnd <= fromStart) {
             return -1;
         }
 
-        // 非表示の移動候補は実在する表示足の開始枠だけを作る。未記録でも選択位置は残す。
-        if (fromOpeningsOnly) {
-            slots = 1;
+        ENUM_TIMEFRAMES period = fromMarketContext.timeFrame;
+        if (period < PERIOD_M5) {
+            period = PERIOD_M5;
         }
 
-        int slotCount = count * slots;
-        if (ArrayResize(fromTimes, slotCount) != slotCount) {
+        datetime last = MathMin(fromEnd - 1, fromKnownTime);
+        int count = CopyTime(fromMarketContext.symbolName, period, fromStart, last, fromTimes);
+        if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
             return -1;
         }
 
-        int size = 0;
-        for (int i = 0; i < count; i++) {
-            for (int j = 0; j < slots; j++) {
-                datetime barTime = bars[i] + j * 300;
-                if (barTime < fromEnd && barTime <= fromKnownTime) {
-                    fromTimes[size] = barTime;
-                    size++;
-                }
-            }
-        }
-
-        ArrayResize(fromTimes, size);
-
-        return size;
+        return count;
     }
 
 private:

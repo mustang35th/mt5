@@ -21,10 +21,10 @@ struct M5ObservationCorrectionPlan {
     /** 新規取得分ではなく、統合済みの表示配列を照合する場合true。 */
     bool onDisplay;
 
-    /** LIVE・TESTERともH1チャートでは代表時刻だけを検索する。 */
-    bool representativesOnly;
+    /** LIVE・TESTERとも上位足では指定した秒数の開始時刻だけを検索する。 */
+    int displaySeconds;
 
-    /** 未変更の表示配列を定期確認し、DB側も未変更なら既存結果を保持できる場合true。 */
+    /** 未変更の表示配列を再確認し、DB側も未変更なら既存結果を保持できる場合true。 */
     bool retained;
 
     /** 照合対象の開始時刻。 */
@@ -40,7 +40,7 @@ struct M5ObservationCorrectionPlan {
 class M5ObservationCorrectionUpdater {
 public:
     /**
-     * H1は統合後の表示配列から代表記録を選んで照合する。
+     * 上位足は統合後の表示配列から代表記録を選んで照合する。
      * 一覧を再利用した場合や範囲を統合した場合も、表示中の観測を対象にする。
      */
     static void applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
@@ -57,7 +57,7 @@ public:
     }
 
     /**
-     * M5の全件・末尾差分を取得したときに実行する。H1と範囲差分は表示配列への統合後に照合する。
+     * M5の全件・末尾差分を取得したときに実行する。上位足と範囲差分は表示配列への統合後に照合する。
      */
     static void apply(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationSummary &fromRecords[],
@@ -71,15 +71,15 @@ public:
 
 private:
     /**
-     * M5の全件・増分は取得分、H1・範囲統合・定期確認は表示範囲全体を対象にする。
-     * 定期確認の期限は表示配列の準備ができてから消費する。
+     * M5の全件・増分は取得分、上位足・範囲統合・再確認は表示範囲全体を対象にする。
+     * 再確認の期限は表示配列の準備ができてから消費する。
      */
     static void resolveCorrectionPlan(const M5ObservationRefresh &fromRefresh, M5ObservationCorrectionPlan &fromPlan) {
         fromPlan.retained = fromRefresh.reused;
-        fromPlan.representativesOnly = fromRefresh.h1Display;
+        fromPlan.displaySeconds = fromRefresh.displaySeconds;
 
-        // H1は差分の結合後に、各時間の開始枠だけを照合する。
-        fromPlan.onDisplay = fromPlan.representativesOnly || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
+        // 上位足は差分の結合後に、各表示足の開始枠だけを照合する。
+        fromPlan.onDisplay = fromPlan.displaySeconds > 300 || fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
         fromPlan.startTime = fromRefresh.readStartTime;
         fromPlan.endTime = fromRefresh.endTime;
         if (fromPlan.onDisplay) {
@@ -97,7 +97,7 @@ private:
 
         fromSummaries.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
             fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, fromPlan.startTime, fromPlan.endTime,
-            fromPlan.retained, fromPlan.representativesOnly);
+            fromPlan.retained, fromPlan.displaySeconds);
     }
 };
 

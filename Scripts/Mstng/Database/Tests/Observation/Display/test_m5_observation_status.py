@@ -15,7 +15,7 @@ class ObservationStatusTests(unittest.TestCase):
         source = DRAWER.with_name("M5ObservationStatusRenderer.mqh").read_text(encoding="utf-8-sig")
         methods = extracted_methods(source.replace("matchesSize() const", "matchesSize()")
                                     .replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming "),
-                                    ("matchesSize", "prepare", "draw", "noticeDeletion", "isMissing", "clear"))
+                                    ("matchesSize", "matchesStatus", "prepare", "hasChanges", "hasCreatedObjects", "draw", "noticeDeletion", "isMissing", "clear"))
         code = r"""
 using System;
 public class Fixture {
@@ -23,7 +23,7 @@ public class Fixture {
  const int observationDrawLayout=4,observationDrawHeight=5,observationDrawLabels=6,observationDrawCleanup=7;
  long chartId=0,auditChartId=91;
  string prefix="Test-";
- bool owned=true;
+ bool owned=true,ready,skipped;string drawnStatus;
  int width,height;
  Registry objects=new Registry();
  static int MathMax(int a,int b){return Math.Max(a,b);}
@@ -36,7 +36,7 @@ public class Fixture {
   public static int getInteger(long chart,int key,int window){return size[key];}
  }
  class Registry {
-  public int finishes;
+  public int finishes;public bool hasChanges(){return true;}public bool hasCreatedObjects(){return true;}
   public bool fail,missing;
   public string name,text,tip;
   public int y;
@@ -60,6 +60,11 @@ public class Fixture {
   if(f.matchesSize() || !f.prepare(null) || !f.matchesSize() || !f.draw(text,null)
     || r.name!="Test-Status" || r.text.Length!=10 || r.tip.Length!=159 || r.y!=358)
    throw new Exception("status dimensions");
+  if(!f.draw(text,null) || r.finishes!=1 || f.hasChanges() || f.hasCreatedObjects())
+   throw new Exception("unchanged status must not replay change flags");
+  r.missing=true;
+  if(!f.draw(text,null) || r.finishes!=2 || r.missing || !f.hasCreatedObjects())
+   throw new Exception("audit repairs missing status without a deletion event");
   if(f.noticeDeletion("Other-Status") || f.noticeDeletion("Test-12") || f.isMissing()
     || !f.noticeDeletion("Test-Status") || !f.isMissing() || !f.draw(text,null) || f.isMissing())
    throw new Exception("status deletion");
@@ -67,7 +72,9 @@ public class Fixture {
   if(f.matchesSize() || !f.prepare(null) || !f.draw(text,null) || r.text.Length!=8 || r.y!=20)
    throw new Exception("small window");
   r.fail=true;
-  if(f.draw(text,null) || r.finishes!=4)throw new Exception("label failure must finish registry");
+  if(f.draw("changed",null) || r.finishes!=5)throw new Exception("label failure must finish registry");
+  r.fail=false;
+  if(!f.draw(text,null) || r.finishes!=6)throw new Exception("retry after failure");
   DrawChartViewCache.size[1]=0;
   if(f.prepare(null) || f.matchesSize() || r.name!=null)throw new Exception("hidden chart");
  }

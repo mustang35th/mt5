@@ -10,7 +10,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
 /**
- * 上位足表示の補正照合・描画・前後移動で同じM5記録を選択する。
+ * 上位足表示の補正照合に使うM5記録を選択する。
  */
 class H1ObservationRepresentative {
 public:

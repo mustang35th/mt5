@@ -170,40 +170,6 @@ public class StateFixture {
 }'''
         self.assertIn('PASS state lifecycle', run_csharp(fixture, '(New-Object StateFixture).Run()'))
 
-    def test_strength_application_range_reaches_saved_panel(self):
-        completion = DISPLAY.with_name('M5ObservationUpdateCompletion.mqh').read_text(encoding='utf-8-sig')
-        body = method(completion, 'updateStrength').replace('NULL', 'null')
-        fixture = r'''
-using System;
-public class Context {public string symbolName="USDJPY";}
-public class Loader {
- public long appliedStart=3900;public int calls;
- public void update(object config,string symbol,int[] rows,long start,long end,long known,bool force,long replaced){calls++;}
- public long getLastAppliedStartTime(){return appliedStart;}
-}
-public class Drawer {public long start,end;public void invalidateSavedPanel(long first,long last){start=first;end=last;}}
-public class Timing {public void enter(int phase,ulong time){}}
-public class Fixture {
- const int observationStrength=3,observationPrepare=0;
- Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return 0;}
- object config=new object();Context marketContext=new Context();int[] records=new int[0];
- Loader strengthLoader=new Loader();Drawer drawer=new Drawer();
- void updateStrength(long fromStart,long fromEnd,long fromKnownTime,bool fromForce,long fromRecordsChangedStart,Drawer fromDrawer){
-''' + body + r'''}
- public string Run(){
-  updateStrength(3000,4200,3900,false,4200,drawer);
-  if(drawer.start!=3900 || drawer.end!=4200)throw new Exception("strength-only suffix invalidation");
-  strengthLoader.appliedStart=3000;updateStrength(3000,4200,3900,false,4200,drawer);
-  if(drawer.start!=3000)throw new Exception("failure/full recovery invalidation");
-  strengthLoader.appliedStart=4200;updateStrength(3000,4200,3900,false,4200,drawer);
-  if(drawer.start!=drawer.end)throw new Exception("unchanged strength has empty invalidation range");
-  drawer=null;updateStrength(3000,4200,3900,false,0,drawer);
-  if(strengthLoader.calls!=4)throw new Exception("unbound drawer is safe");
-  return "PASS";
- }
-}'''
-        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
-
     def test_read_snapshot_commits_only_complete_results(self):
         reader = READER.read_text(encoding='utf-8-sig')
         methods = extracted_methods(reader, ('readRecords', 'validateRequest', 'beginSnapshot',
@@ -228,7 +194,7 @@ public class SnapshotReader {
  Database database=new Database();M5ObservationDetailContext detailContext;
  class Cache {public string columnSignature="v";}
  Cache queryCache=new Cache();
- M5ObservationReadResult lastResult;string lastReadSignature="",failure,trace;
+ string lastReadSignature="",failure,trace;
  public ulong runMicroseconds;void resetQueryTiming(){}void ResetLastError(){}ulong GetMicrosecondCount(){return 0;}
  void databaseError(string phase,string error){}void clearQueryCache(){trace+="clear ";}
  bool step(string name){trace+=name+" ";return failure!=name;}
@@ -417,7 +383,7 @@ public class Reader {
             body = body.replace('fromRefresh, fromSaved, fromError)', 'fromRefresh, ref fromSaved, ref fromError)')
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
             body = body.replace('M5ObservationDisplayRange.copyDisplayBarTimes(', 'this.copyDisplayBarTimes(')
-            body = body.replace('fromRefresh.knownTime, fromBarTimes,', 'fromRefresh.knownTime, ref fromBarTimes,')
+            body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
             body = body.replace('M5ObservationDisplayUpdate.', '')
             body = body.replace('this.records, refresh, barTimes)', 'this.records, refresh, ref barTimes)')
             body = re.sub(r'prepareDisplayBarTimes\(([^,]+), fromRefresh, fromBarTimes\)',
@@ -440,8 +406,8 @@ public class M5ObservationCorrectionSummaryReader {
  public void close(){closes++;}
  public int result=1;
  public int apply(M5ObservationSummary[] rows,string file,string source,bool common,string mode,string symbol,
-                   long start,long end,bool retained,bool hourly){
-  hourlyRead=hourly;
+                   long start,long end,bool retained,int seconds){
+  hourlyRead=seconds==3600;
   checks++;rowCount=rows.Length;appliedStart=start;appliedEnd=end;kept=retained;
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
   return result;
@@ -455,13 +421,12 @@ public struct M5ObservationSummary {
 }
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Drawer {
- public int invalidations,panelChanges;public long panelInvalidStart,panelInvalidEnd;
+ public int panelChanges;public long panelInvalidStart,panelInvalidEnd;
  public bool missing;public int checks;
  public bool isStatusMissing(){checks++;return missing;}
  public bool allowReuse=false;public int reuseChecks;
  public bool canKeepStatus(bool analysis=false,bool selected=false,string status=""){reuseChecks++;return allowReuse && !missing;}
  public bool syncSelectedPanel(M5ObservationSummary[] rows,int digits){return digits==5 && rows.Length>0;}
- public void invalidateHourRepresentatives(){invalidations++;}
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
 public class Reader {
@@ -478,8 +443,6 @@ public class Reader {
   void DatabaseFinalize(int handle){owner.finalized++;}
  }
  string lastReadSignature="same";ulong restoreMicroseconds=0;
- public bool hasReusedRange(){return reuse;}
- public long getLastReadStartTime(){return readStart;}
  bool loadRecords(M5ObservationQuery query,M5ObservationDetailContext context,M5ObservationReadInterval interval,
     M5ObservationReadMode projection,ref M5ObservationSummary[] rows,string error,ulong restore){
   if(projection==M5ObservationReadMode.observationDetailRows)throw new Exception("unexpected detail query");
@@ -488,7 +451,6 @@ public class Reader {
   int at=rows.Length;Array.Resize(ref rows,at+part.Length);part.CopyTo(rows,at);fetched+=part.Length;
   return true;
  }
- public long getLastReadMaxId(){return maxId;}
  public int closes;public void close(){closes++;}
  public bool open(string file,bool common,ref string error){opens++;return true;}
  public int versions;public long getDataVersion(){versions++;return version;}
@@ -499,7 +461,7 @@ public class Reader {
  public bool readRecords(M5ObservationReadRequest fromRequest,ref M5ObservationReadResult result,
     ref M5ObservationSummary[] rows,ref string error){
   result=new M5ObservationReadResult();
-  if(!fromRequest.summaryOnly)throw new Exception("display loader must request markers only");
+  if(!fromRequest.summaryOnly)throw new Exception("display loader must request summaries only");
   reuse=false;queries=0;fetched=0;
   reads++;if(duringRead!=null){duringRead();duringRead=null;}
   if(fail)return false;
@@ -538,7 +500,7 @@ public class Fixture {
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
- ulong now=1000,lastStrengthFullRefreshTick;
+ ulong now=1000;
  long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200;
  long sourceLogin=1,login=1;
  M5ObservationReadState readState=new M5ObservationReadState();
@@ -552,7 +514,7 @@ public class Fixture {
  M5ObservationCorrectionSummaryReader savedCorrection=new M5ObservationCorrectionSummaryReader();
  M5ObservationCorrectionSummaryReader correctionSummaries=new M5ObservationCorrectionSummaryReader();
  Reader reader=new Reader();
- M5ObservationSummary[] records=new M5ObservationSummary[0];int strengths,draws;static int resizes,failResizeAt,swaps,failSwapAt;
+ M5ObservationSummary[] records=new M5ObservationSummary[0];int draws;static int resizes,failResizeAt,swaps,failSwapAt;
  M5ObservationRecordCounts recordCounts=new M5ObservationRecordCounts();
  int idReadsAtDraw;
  long[] displayTimes;
@@ -562,7 +524,7 @@ public class Fixture {
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  static string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ref long start,ref long end,ref bool limited,long selected){start=rangeStart;end=rangeEnd;return true;}
- int copyDisplayBarTimes(Context context,long start,long end,long time,ref long[] times,bool openingsOnly){
+ int copyDisplayBarTimes(Context context,long start,long end,long time,ref long[] times){
   if(context!=marketContext)throw new Exception("display context");
   if(displayTimes!=null){times=displayTimes;return times.Length;}
   if(reader.data!=null){int count=(int)((Math.Min(end,time+1)-start+299)/300);times=new long[count];for(int i=0;i<count;i++)times[i]=start+300*i;return count;}
@@ -576,8 +538,6 @@ public class Fixture {
   var old=current;current=previous;previous=old;return true;
  }
  StrengthLoader strengthLoader=new StrengthLoader();
- long strengthApplyStart;
- void updateStrength(long start,long end,long knownTime,bool force,long changedStart,Drawer fromDrawer){strengths++;strengthApplyStart=changedStart;}
  void redraw(){
   statusDrawn=true;draws++;idReadsAtDraw=M5ObservationSummary.idReads;
   int matched=0,supplemented=0;
@@ -588,7 +548,7 @@ public class Fixture {
         policy = (DISPLAY.parents[1] / 'Update/M5ObservationRefreshPolicy.mqh').read_text(encoding='utf-8-sig')
         refresh = policy[policy.index('struct M5ObservationRefresh'):policy.index('};', policy.index('struct M5ObservationRefresh'))]
         refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
-        fixture += re.sub(r'^    (?=(bool|long|ulong|M5ObservationReuseRange) )', '    public ', refresh, flags=re.M) + '}\n'
+        fixture += re.sub(r'^    (?=(bool|int|long|ulong|M5ObservationReuseRange) )', '    public ', refresh, flags=re.M) + '}\n'
         fixture = fixture.replace('public class Reader {', read_types_fixture() + 'public class Reader {')
         fixture += record_updater_class()
         rules = policy[policy.index('class M5ObservationRefreshPolicy'):policy.rindex('};') + 2]
@@ -636,7 +596,7 @@ public class Fixture {
         updater = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
         plan = updater.split('struct M5ObservationCorrectionPlan {', 1)[1].split('};', 1)[0]
         fixture += 'class M5ObservationCorrectionPlan {' + re.sub(
-            r'^    (bool|datetime) ', r'    public \1 ', plan, flags=re.M).replace('datetime ', 'long ') + '}'
+            r'^    (bool|int|datetime) ', r'    public \1 ', plan, flags=re.M).replace('datetime ', 'long ') + '}'
 
         def correction_body(name):
             return method(updater, name).replace('M5ObservationCorrectionPlan plan;', 'var plan=new M5ObservationCorrectionPlan();')
@@ -685,7 +645,6 @@ public class Fixture {
         fixture += 'int recoveryReason(int fromResult){' + adapt('recoveryReason') + '}\n'
         fixture += 'bool shouldResetRange(int fromReason){' + adapt('shouldResetRange') + '}\n'
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
-        fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('applyObservationRange') + '}\n'
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace,Drawer fromDrawer){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationSummary[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'bool loadObservations(long fromSelectedBar){' + adapt('loadObservations') + '}\n'
@@ -695,8 +654,6 @@ public class Fixture {
         fixture += 'bool clearReadResult(string fromStatus){' + adapt('clearReadResult') + '}\n'
         fixture += 'void finishRecovery(int fromReason){' + adapt('finishRecovery') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
-        loader = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig')
-        fixture += 'bool forceStrength(ulong fromNowTick,bool fromForce){' + method(loader, 'needsFullRefresh').replace('::', '.') + '}\n'
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  void readRange(){
@@ -709,15 +666,14 @@ public class Fixture {
   status=M5ObservationDisplayStatus.waiting();
   int corrections=M5ObservationCorrectionSummaryReader.checks;
   update();now+=15000;update();update(true);update(false,true);
-  Check(draws>0 && status.Contains("クリックで読込") && reader.opens==0 && reader.versions==0 && reader.reads==0
-      && strengths==0 && barReads==0 && M5ObservationCorrectionSummaryReader.checks==corrections,"idle and scroll skip all DB access");
+  Check(draws>0 && status.Contains("クリックで読込") && reader.opens==0 && reader.versions==0 && reader.reads==0 && barReads==0 && M5ObservationCorrectionSummaryReader.checks==corrections,"idle and scroll skip all DB access");
   Check(loadObservations(bar) && reader.reads==1 && records.Length>0 && status.Contains("クリック時点"),"first valid click reads range");
   panel.selected=true;drawer.allowReuse=true;
-  int versions=reader.versions,applied=strengths;
+  int versions=reader.versions;
   corrections=M5ObservationCorrectionSummaryReader.checks;
   rangeStart-=300;bar+=300;known+=300;reader.version++;
   for(int i=0;i<10;i++){now+=15000;update();update(true);canKeepAfterAnalysis();}
-  Check(reader.versions==versions && reader.reads==1 && strengths==applied && syncs==0
+  Check(reader.versions==versions && reader.reads==1 && syncs==0
       && M5ObservationCorrectionSummaryReader.checks==corrections,"saved panel stays on click snapshot");
   Check(loadObservations(bar) && reader.reads==2 && readState.getLoadedStart()==rangeStart,"next click reads current range");
   reader.fail=true;reader.version++;
@@ -750,19 +706,19 @@ public class Fixture {
    && readState.getLoadedEnd()==0,"display wait clears range");
  }
  public string RunApplyRetry(){
-  Util.tester=false;readRange();int priorStrengths=strengths;
+  Util.tester=false;readRange();
   displayTimes=new long[0];reader.version++;reader.run=3;clickLater();
   Check(connected && records.Length==0 && observationDataVersion==0 && readState.getObservationMaxId()==0
-   && resolvedRunId==1 && readState.getLoadedStart()==0 && strengths==priorStrengths,"missing chart bars must not accept DB snapshot");
+   && resolvedRunId==1 && readState.getLoadedStart()==0,"missing chart bars must not accept DB snapshot");
   displayTimes=null;readRange();
   Check(reader.reads==3 && records.Length==1 && observationDataVersion==reader.version
-   && resolvedRunId==3 && strengths==priorStrengths+1,"same DB version retried after chart history recovery");
+   && resolvedRunId==3,"same DB version retried after chart history recovery");
   reader.version++;reader.run=2;failResizeAt=resizes+1;clickLater();failResizeAt=0;
   Check(connected && records.Length==0 && observationDataVersion==0 && readState.getObservationMaxId()==0
-   && resolvedRunId==3 && strengths==priorStrengths+1,"failed replacement must not accept new run snapshot");
+   && resolvedRunId==3,"failed replacement must not accept new run snapshot");
   clickLater();
   Check(reader.reads==5 && records[0].runId==2 && observationDataVersion==reader.version
-   && resolvedRunId==2 && strengths==priorStrengths+2,"new run recovered after replacement failure");
+   && resolvedRunId==2,"new run recovered after replacement failure");
   return "PASS apply retry";
  }
  public string RunAllocationFailures(){
@@ -795,7 +751,6 @@ public class Fixture {
    new M5ObservationSummary{id=3,barTime=3900,runId=1}};
   reader.version++;clickLater();
   Check(updateTiming.path==M5_OBSERVATION_PATH_INCREMENTAL && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
-  Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
   Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
   Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationSummary.clears-oldClears==1,"same grid clears only the missing tail slot without allocation");
   Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
@@ -806,10 +761,10 @@ public class Fixture {
   Check(reader.readStart==3300 && records[1].id==4,"late historical insert merges");
   Check(!correctionSummaries.kept && correctionSummaries.appliedStart==3300 && correctionSummaries.appliedEnd==rangeEnd,"incremental corrections");
   Check(M5ObservationCorrectionSummaryReader.checks==checksBeforeInsert+1,"incremental corrections applied once");
-  Check(strengthApplyStart==3300,"late observation insertion invalidates strength from its time");
+  Check(drawer.panelInvalidStart==3300,"late observation insertion invalidates the saved panel from its time");
   reader.insertedStart=0;rangeStart=3300;rangeEnd=4500;known=4200;bar+=300;clickLater();
   Check(reader.readStart==3300 && records[0].id==4 && records.Length==4,"changed range after delta reloads on click");
-  Check(strengthApplyStart==rangeStart,"range rebuild reapplies all strength");
+  Check(drawer.panelInvalidStart==rangeStart,"range rebuild invalidates the entire panel range");
   reader.data=new[]{new M5ObservationSummary{id=5,barTime=4200,runId=1}};reader.version++;now+=60000;readRange();
   Check(reader.readStart==3300 && records[0].id==0 && records[3].id==5,"periodic full removes historical deletions");
   reader.run=2;reader.data=new[]{new M5ObservationSummary{id=6,barTime=3900,runId=2}};reader.version++;clickLater();
@@ -837,7 +792,7 @@ public class Fixture {
   Check(resizes-resizeBefore==1 && swaps-swapsBefore==Convert.ToInt32(reader.reuse),reason+" one resize, swap only on overlap reuse");
   Check(M5ObservationCorrectionSummaryReader.checks==checks+1,reason+" one correction lookup");
   Check(reader.fetched==fetched && reader.queries==queries,reason+" fetched="+reader.fetched+" queries="+reader.queries);
-  Check(records.Length==(end-start)/300 && strengthApplyStart==start && drawer.panelInvalidStart==start && drawer.panelInvalidEnd==end,reason+" display range");
+  Check(records.Length==(end-start)/300 && drawer.panelInvalidStart==start && drawer.panelInvalidEnd==end,reason+" display range");
   Check(!reader.reuse || (!correctionSummaries.kept && correctionSummaries.appliedStart==rangeStart && correctionSummaries.appliedEnd==rangeEnd),reason+" full merged range");
   Check(correctionSummaries.rowCount==records.Length || !reader.reuse,reason+" corrections on merged records");
   int next=0;
@@ -1029,10 +984,9 @@ public class Fixture {
   update(false,true);
   Check(draws==priorDraws+1 && reader.reads==1,"restore status once without polling the DB");
   priorDraws=draws;
-  clickLater();clickLater();clickLater();Check(updateTiming.path==M5_OBSERVATION_PATH_CACHE && reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
+  clickLater();clickLater();clickLater();Check(updateTiming.path==M5_OBSERVATION_PATH_CACHE && reader.reads==1,"reuse observations, strength remains independent");
   Check(draws==priorDraws+3,"each click presents its selection");priorDraws=draws;
-  Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
-  Check(strengthApplyStart==rangeEnd && drawer.panelChanges==1,"cached observations do not invalidate panel again");
+  Check(drawer.panelChanges==1,"cached observations do not invalidate panel again");
   panel.selected=true;
   Check(canKeepAfterAnalysis() && syncs==0,"analysis keeps the selected correction snapshot");
   drawer.missing=true;Check(!canKeepAfterAnalysis() && syncs==0,"missing status needs normal pass");drawer.missing=false;
@@ -1057,12 +1011,11 @@ public class Fixture {
   for(int i=0;i<4;i++)clickLater();
   Check(draws==priorDraws+8,"clicks with unavailable correction");drawer.allowReuse=false;
   Check(correctionSummaries.kept && correctionSummaries.appliedStart==rangeStart && correctionSummaries.appliedEnd==rangeEnd,"retained corrections");
-  Check(reader.reads==1 && drawer.invalidations==1 && M5ObservationCorrectionSummaryReader.checks==corrections+2,
+  Check(reader.reads==1 && M5ObservationCorrectionSummaryReader.checks==corrections+2,
         "corrections checked on clicks only");
   clickLater();Check(reader.reads==2,"five-minute full reconciliation");
   reader.version++;reader.run=2;clickLater();Check(reader.reads==3 && resolvedRunId==2,"new run follows external commit");
   reader.version++;clickLater();Check(reader.reads==4,"same-bar correction reloads");
-  Check(drawer.invalidations==4,"each successful observation read invalidates H1 representatives");
   rangeStart-=300;clickLater();Check(reader.reads==5,"scroll range reloads");
   bar+=60;clickLater();Check(reader.reads==6,"new bar reloads");
   reader.version=0;clickLater();Check(reader.reads==7,"unavailable version cannot suppress read");
@@ -1083,11 +1036,6 @@ public class Fixture {
   server="new server";clickLater();
   Check(sourceServer==server && sourceLogin==login && resolvedRunId==7 && strengthLoader.resets==3,
    "server switch resets source but preserves configured run");
-  lastStrengthFullRefreshTick=1000;
-  Check(!forceStrength(16000,false) && !forceStrength(60999,false),"strength normally reads tail");
-  Check(forceStrength(61000,false) && forceStrength(16000,true),"periodic and invalidated strength full reads");
-  lastStrengthFullRefreshTick=0;Check(forceStrength(16000,false),"first/failed strength read requires full retry");
-  lastStrengthFullRefreshTick=1000;Util.tester=true;Check(forceStrength(16000,false),"tester full strength read");
   return "PASS refresh lifecycle";
  }
 }

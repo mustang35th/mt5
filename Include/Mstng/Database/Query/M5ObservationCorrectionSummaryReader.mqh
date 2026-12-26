@@ -37,7 +37,7 @@ public:
         this.handle = INVALID_HANDLE;
         this.dataVersion = 0;
         this.missingFileCleared = false;
-        this.hourlySql = "";
+        this.openingSql = "";
     }
 
     /**
@@ -58,7 +58,7 @@ public:
 
         this.dataVersion = 0;
         this.missingFileCleared = false;
-        this.hourlySql = "";
+        this.openingSql = "";
     }
 
     /**
@@ -66,18 +66,18 @@ public:
      * 補正DBの不在が続く間も毎回存在を確認し、同じ配列の再消去だけを省く。
      * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
      * @param fromRetained 観測の差し替えや差分統合がなく、代表記録も変わらない場合true。
-     * @param fromHourly H1表示では結合後の代表記録だけを照合する。
+     * @param fromSeconds 表示足の秒数。上位足では結合後の開始時刻だけを照合する。
      */
     ENUM_M5_CORRECTION_SUMMARY_RESULT apply(M5ObservationSummary &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
             const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained,
-            const bool fromHourly = false) {
+            const int fromSeconds = 300) {
         int count = ArraySize(fromRecords);
         bool sameTarget = fromRetained && (this.missingFileCleared || this.dataVersion > 0)
             && fromFile == this.fileName && fromCommon == this.common
             && fromStart == this.startTime && fromEnd == this.endTime
             && fromObservationFile == this.observationFile && fromMode == this.mode
-            && fromSymbol == this.symbol && fromHourly == this.hourly;
+            && fromSymbol == this.symbol && fromSeconds == this.displaySeconds;
         int folder = 0;
         if (fromCommon) {
             folder = FILE_COMMON;
@@ -95,7 +95,7 @@ public:
                 this.missingFileCleared = true;
                 this.fileName = fromFile;
                 this.common = fromCommon;
-                this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
+                this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromSeconds);
             }
 
             return M5_CORRECTION_SUMMARY_FAILED;
@@ -109,13 +109,13 @@ public:
 
         clearStates(fromRecords);
 
-        // 保持中のH1は代表時刻を含むSQLだけを再利用し、補正DBは毎回照合する。
+        // 保持中の上位足は代表時刻を含むSQLだけを再利用し、補正DBは毎回照合する。
         string sql = "";
-        if (fromHourly && sameTarget && version > 0) {
-            sql = this.hourlySql;
+        if (fromSeconds > 300 && sameTarget && version > 0) {
+            sql = this.openingSql;
         }
         if (sql == "") {
-            sql = M5ObservationCorrectionSqlBuilder::build(fromRecords, fromHourly);
+            sql = M5ObservationCorrectionSqlBuilder::build(fromRecords, fromSeconds);
         }
 
         int request = DatabasePrepare(this.handle, sql);
@@ -137,11 +137,11 @@ public:
         }
 
         this.dataVersion = version;
-        this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
-        if (fromHourly && version > 0) {
-            this.hourlySql = sql;
+        this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromSeconds);
+        if (fromSeconds > 300 && version > 0) {
+            this.openingSql = sql;
         } else {
-            this.hourlySql = "";
+            this.openingSql = "";
         }
 
         return M5_CORRECTION_SUMMARY_RELOADED;
@@ -178,23 +178,23 @@ private:
     /** 照合した銘柄。 */
     string symbol;
 
-    /** 直近の照合をH1代表記録に限定した場合true。 */
-    bool hourly;
+    /** 直近の照合で使用した表示足の秒数。 */
+    int displaySeconds;
 
-    /** 最後に照合が成功したH1の代表時刻を含むSQL。 */
-    string hourlySql;
+    /** 最後に照合が成功した上位足の開始時刻を含むSQL。 */
+    string openingSql;
 
     /**
      * 照合成功時とファイル不在による消去時に、結果を保持できる対象を記録する。
      */
     void rememberTarget(const string fromObservationFile, const string fromMode, const string fromSymbol,
-            const datetime fromStart, const datetime fromEnd, const bool fromHourly) {
+            const datetime fromStart, const datetime fromEnd, const int fromSeconds) {
         this.startTime = fromStart;
         this.endTime = fromEnd;
         this.observationFile = fromObservationFile;
         this.mode = fromMode;
         this.symbol = fromSymbol;
-        this.hourly = fromHourly;
+        this.displaySeconds = fromSeconds;
     }
 
     /**

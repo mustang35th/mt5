@@ -33,6 +33,8 @@ public:
         this.owned = M5ObservationObjectName::isGenerationPrefix(fromPrefix);
         this.width = 0;
         this.height = 0;
+        this.ready = false;
+        this.skipped = false;
     }
 
     /**
@@ -48,6 +50,8 @@ public:
      * 表示領域がない場合は状態欄だけ消し、次の描画で取得し直す。
      */
     bool prepare(M5ObservationDrawTiming *fromTiming) {
+        int previousWidth = this.width;
+        int previousHeight = this.height;
         ulong started = GetMicrosecondCount();
         this.width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         started = M5ObservationDrawTiming::record(fromTiming, observationDrawLayout, started);
@@ -59,7 +63,18 @@ public:
             return false;
         }
 
+        if (this.width != previousWidth || this.height != previousHeight) {
+            this.ready = false;
+        }
+
         return true;
+    }
+
+    /**
+     * 最後に描画が成功した状態文と一致するかを返す。
+     */
+    bool matchesStatus(const string fromStatus) {
+        return this.ready && this.drawnStatus == fromStatus;
     }
 
     /**
@@ -67,6 +82,11 @@ public:
      * 設定に失敗した場合も登録処理を終了する。
      */
     bool draw(const string fromStatus, M5ObservationDrawTiming *fromTiming) {
+        this.skipped = this.matchesStatus(fromStatus) && !this.isMissing();
+        if (this.skipped) {
+            return true;
+        }
+
         this.objects.begin(this.chartId, false, this.owned);
         ulong started = GetMicrosecondCount();
         int statusY = MathMax(20, this.height - 142);
@@ -79,7 +99,12 @@ public:
         bool cleaned = this.objects.finish();
         M5ObservationDrawTiming::record(fromTiming, observationDrawCleanup, started);
 
-        return success && cleaned;
+        this.ready = success && cleaned;
+        if (this.ready) {
+            this.drawnStatus = fromStatus;
+        }
+
+        return this.ready;
     }
 
     /**
@@ -99,12 +124,12 @@ public:
     /**
      * 新規作成によりパネルを再度前面に出す必要があるかを返す。
      */
-    bool hasCreatedObjects() { return this.objects.hasCreatedObjects(); }
+    bool hasCreatedObjects() { return !this.skipped && this.objects.hasCreatedObjects(); }
 
     /**
      * 描画先への変更が発生したかを返す。
      */
-    bool hasChanges() { return this.objects.hasChanges(); }
+    bool hasChanges() { return !this.skipped && this.objects.hasChanges(); }
 
     /**
      * 状態欄を削除する。
@@ -112,6 +137,9 @@ public:
     void clear() {
         this.width = 0;
         this.height = 0;
+        this.ready = false;
+        this.drawnStatus = "";
+        this.skipped = false;
         this.objects.clear();
     }
 
@@ -136,6 +164,15 @@ private:
 
     /** 画面下部に配置するための高さ。 */
     int height;
+
+    /** 最後に描画した件数・Runなどの状態文。 */
+    string drawnStatus;
+
+    /** 現在の表示サイズで状態欄の描画が成功した場合true。 */
+    bool ready;
+
+    /** 前回の変更フラグを再通知しないための描画省略状態。 */
+    bool skipped;
 };
 
 #endif // MSTNG_M5_OBSERVATION_STATUS_RENDERER_MQH

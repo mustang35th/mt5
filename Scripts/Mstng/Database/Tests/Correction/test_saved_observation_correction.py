@@ -20,10 +20,10 @@ def identity_fixture():
     return 'public static class M5ObservationIdentity {\n' + methods + '}\n'
 
 
-def marker_sql_fixture(builder):
+def summary_sql_fixture(builder):
     selector = observation.READER.with_name("H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig")
     methods = observation.extracted_methods(selector, ("hourRepresentativeIndex",))
-    methods += observation.extracted_methods(builder.replace("H1ObservationRepresentative::", ""), ("hourFilter", "build"))
+    methods += observation.extracted_methods(builder.replace("H1ObservationRepresentative::", ""), ("openingFilter", "build"))
     return re.sub(r'"\s*\n\s*"', '" + "', methods)
 
 
@@ -112,7 +112,7 @@ public class SavedPair:MqlApi {
         self.assertEqual(db.execute(sql, args).fetchall(), [
             (300, 10, 'LIVE-original', 300, 'hash', 'APPLIED', 16385),
             (600, 10, 'LIVE-original', 600, 'hash', 'ANALYSIS_FAILED', 16385)])
-        methods = marker_sql_fixture(builder)
+        methods = summary_sql_fixture(builder)
         fixture_sql = r"""
 using System;
 public class HourSql {
@@ -123,10 +123,14 @@ public class HourSql {
   var rows=new[]{new M5ObservationSummary{barTime=300,id=1,captureTime=700},
                  new M5ObservationSummary{barTime=600,id=2,captureTime=700},
                  new M5ObservationSummary{barTime=3600,id=3}};
-  if(hourFilter(rows,false)!="")throw new Exception("M5 must retain all bars");
-  string result=build(rows,true);
+  if(openingFilter(rows,300)!="")throw new Exception("M5 must retain all bars");
+  string result=build(rows,3600);
   rows[2].id=0;
-  if(hourFilter(rows,true)!=" AND 0")throw new Exception("no observations");
+  if(openingFilter(rows,3600)!=" AND 0")throw new Exception("no observations");
+  foreach(int seconds in new[]{900,3600,14400,86400}){
+    rows[0].barTime=86400;rows[1].barTime=86700;rows[2].barTime=86400+seconds;
+    if(openingFilter(rows,seconds)!=" AND o.bar_time IN (86400)")throw new Exception("only recorded openings");
+  }
   return result;
  }
 """ + methods + "}"
@@ -158,7 +162,7 @@ public class HourSql {
         methods = methods.replace('M5ObservationCorrectionSqlBuilder.build(', 'buildSql(')
         methods = methods.replace('M5ObservationCorrectionSqlBuilder.bind(', 'bind(')
         methods = methods.replace('SqliteDatabase.readDataVersion(this.handle)', 'readDataVersion()')
-        methods += marker_sql_fixture(builder)
+        methods += summary_sql_fixture(builder)
         methods += observation.extracted_methods(builder, ('bind',))
         methods = methods.replace('(int)fromCommon', 'Convert.ToInt32(fromCommon)')
         code = r'''
@@ -173,10 +177,10 @@ public class Refresh {
  int handle=INVALID_HANDLE,opens,closes,queries,clearCalls,existenceChecks;
  int builds;
  static int binds,finalized;
- string hourlySql="",prepared="";
+ string openingSql="",prepared="";
  bool prepareError;
  long dataVersion,startTime,endTime,version=1;
- bool common,hourly,missing,missingFileCleared,removed,fail,commitDuringRead,openError;
+ int displaySeconds;bool common,missing,missingFileCleared,removed,fail,commitDuringRead,openError;
  bool duplicate;
  string secondState="";
  int secondFrame;
@@ -186,7 +190,7 @@ public class Refresh {
  int DatabaseOpen(string file,uint flags){if(openError)return INVALID_HANDLE;opens++;return opens;}
  long readDataVersion(){return version;}
  static string IntegerToString(long time){return time.ToString();}
- string buildSql(M5ObservationSummary[] records,bool byHour){builds++;return build(records,byHour);}
+ string buildSql(M5ObservationSummary[] records,int byHour){builds++;return build(records,byHour);}
  int DatabasePrepare(int connection,string sql){queries++;prepared=sql;return prepareError?INVALID_HANDLE:1;}
  static bool DatabaseBind(int request,int index,object value){binds++;return true;}
  static void DatabaseFinalize(int request){finalized++;}
@@ -215,7 +219,7 @@ public class Refresh {
                    string file="correction",string source="obs",string pair="USDJPY",bool shared=true,
                    string kind="LIVE",bool hourlyOnly=false){
   int previousClears=clearCalls,previousChecks=existenceChecks;
-  int result=apply(rows,file,source,shared,kind,pair,start,end,retained,hourlyOnly);
+  int result=apply(rows,file,source,shared,kind,pair,start,end,retained,hourlyOnly?3600:300);
   if(existenceChecks!=previousChecks+1 || handle!=INVALID_HANDLE)
    throw new Exception("missing correction file must be checked each time without an open connection");
   if(shouldClear){
@@ -229,21 +233,21 @@ public class Refresh {
  void checkUpdate(string state,int frame,int expected,bool hourlyOnly=false){
   secondState=state;secondFrame=frame;version++;
   int before=queries;
-  int result=apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly);
+  int result=apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly?3600:300);
   if(result!=expected || queries!=before+1 || rows[1].correctionState!=state || rows[1].correctionTimeFrame!=frame
     || rows[1].id!=9 || rows[1].strength!=7)throw new Exception("unexpected marker update: "+state+"/"+frame);
-  if(apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly)!=M5_CORRECTION_SUMMARY_UNCHANGED
+  if(apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly?3600:300)!=M5_CORRECTION_SUMMARY_UNCHANGED
     || queries!=before+1)throw new Exception("version was not retained after comparison");
  }
  void checkSql(string filter,bool rebuild,bool retained=true,long end=900,string pair="USDJPY",bool hourlyOnly=true){
   int before=queries,generated=builds,bound=binds,closed=finalized;
-  int result=apply(rows,"correction","obs",true,"LIVE",pair,300,end,retained,hourlyOnly);
+  int result=apply(rows,"correction","obs",true,"LIVE",pair,300,end,retained,hourlyOnly?3600:300);
   if(queries!=before+1 || builds!=generated+(rebuild?1:0) || !prepared.Contains("observation_common=?"+filter+" ORDER BY o.id"))
    throw new Exception("incorrect SQL reuse or representative: "+prepared);
   if(binds!=bound+(prepareError?0:6) || finalized!=closed+(prepareError?0:1))
    throw new Exception("SQL text reuse must still bind and finalize each request");
   if((result==M5_CORRECTION_SUMMARY_FAILED)!=(fail||prepareError))throw new Exception("unexpected SQL result");
-  if((hourlySql!="")!=(hourlyOnly && version>0 && !fail && !prepareError))throw new Exception("stale SQL cache");
+  if((openingSql!="")!=(hourlyOnly && version>0 && !fail && !prepareError))throw new Exception("stale SQL cache");
  }
  void checkHourlySql(){
   const string first=" AND o.bar_time IN (3600)",second=" AND 0";

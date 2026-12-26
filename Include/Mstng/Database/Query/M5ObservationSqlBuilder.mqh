@@ -101,8 +101,7 @@ public:
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
         sql += "AND o.anchor_bar_time>=?5 AND o.anchor_bar_time<?6 AND o.anchor_bar_time<=?7 ";
         // 移動候補は足の開始時刻だけを残す。M1もその足を含むM5枠を使う。
-        bool navigation = fromSummaryOnly && fromNavigationSeconds > 0;
-        if (navigation && fromNavigationSeconds > 300) {
+        if (fromSummaryOnly && fromNavigationSeconds > 300) {
             sql += "AND o.anchor_bar_time%" + IntegerToString(fromNavigationSeconds) + "=0 ";
         }
 
@@ -112,9 +111,9 @@ public:
         sql += "ORDER BY anchor_bar_time,id LIMIT 2001) ";
 
         // 件数を制限してから親観測の詳細と時間足を取得する。
-        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromSummaryOnly, navigation);
+        sql += M5ObservationProjection::selectColumns(fromObservationColumns, fromFrameColumns, fromSummaryOnly);
         sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
-        if (!navigation) {
+        if (!fromSummaryOnly) {
             sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         }
 

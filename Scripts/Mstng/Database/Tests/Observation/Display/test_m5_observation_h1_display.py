@@ -10,7 +10,7 @@ if TESTS_DIR not in sys.path:
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_m5_observation_history_reader import OBSERVATION_PERIOD_API
-from Common.test_m5_observation_history_reader import ROOT, DRAWER, observation_drawer_source, extracted_methods, run_csharp, hour_cache_fixture, observation_limit_fixture
+from Common.test_m5_observation_history_reader import ROOT, DRAWER, observation_drawer_source, extracted_methods, run_csharp, navigation_fixture, navigation_action_fixture, observation_limit_fixture
 
 
 class M5ObservationH1Tests(unittest.TestCase):
@@ -63,21 +63,26 @@ public class RangeFixture {
   first=1;visible=2;oldest=newest-300;
   Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"short range");
   Check(resolveM5Range(300,900000,ref start,ref end,ref limited,600) && limited && start==300 && end==600300,"early M5 in large range");
-  context.timeFrame=PERIOD_H1;oldest=306000;newest=900000;first=166;visible=167;
-  Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==166*3600 && end==903600,"H1 capped at whole hours");
-  first=165;oldest=newest-165*3600;
-  Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"exact H1 limit");
+context.timeFrame=PERIOD_H1;first=2000;visible=2001;series=new long[2001];
+for(int i=0;i<series.Length;i++)series[i]=9000000-i*3600;
+Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==2000*3600 && end==9003600,"H1 capped at 2000 openings");
+first=1999;
+Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==series[1999],"exact H1 limit");
+series=null;
   Check(resolveM5Range(301,899,ref start,ref end,ref limited) && start==300 && end==900 && !limited,"M5 bounds align to M5 slots");
   context.timeFrame=1;oldest=3660;newest=3840;first=3;visible=4;
   Check(getVisibleRange(context,ref start,ref end,ref limited) && start==3600 && end==3900,"M1 includes the M5 opening before the visible left edge");
   const long day=86400;
   context.timeFrame=16408;series=new long[]{20*day,19*day,18*day,17*day,16*day,13*day,12*day,11*day,10*day,9*day};
   first=9;visible=10;centerIndex=5;
-  Check(getVisibleRange(context,ref start,ref end,ref limited,13*day) && limited && start==11*day && end==19*day,"D1 six trading days across weekend");
+  Check(getVisibleRange(context,ref start,ref end,ref limited,13*day) && !limited && start==9*day && end==21*day,"D1 ten trading days across weekend");
   centerIndex=9;
-  Check(getVisibleRange(context,ref start,ref end,ref limited,9*day) && start==9*day && end==17*day,"oldest visible D1 always included");
+  Check(getVisibleRange(context,ref start,ref end,ref limited,9*day) && start==9*day && end==21*day,"oldest visible D1 always included");
   centerIndex=0;
-  Check(getVisibleRange(context,ref start,ref end,ref limited,20*day) && start==13*day && end==21*day,"newest D1");
+  Check(getVisibleRange(context,ref start,ref end,ref limited,20*day) && start==9*day && end==21*day,"newest D1");
+series=new long[2401];first=2400;visible=2401;centerIndex=1200;
+for(int i=0;i<series.Length;i++)series[i]=(3000-i)*day;
+Check(getVisibleRange(context,ref start,ref end,ref limited,series[1200]) && limited && start==series[2199] && end==series[200]+day,"centered D1 limit");
   series=null;first=1;visible=2;context.timeFrame=PERIOD_H1;
   total=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no history");total=3000;
   first=-1;Check(!getVisibleRange(context,ref start,ref end,ref limited),"invalid first bar");first=1;
@@ -105,9 +110,8 @@ public class RangeFixture {
         click = click.replace("DrawSyncTiming.inverse(0, fromX, fromY, window, clicked, price)",
                               "inverse(0, fromX, fromY, out window, out clicked, out price)")
         controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh"
-        actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "syncSelectionLine"))
+        actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "syncSelectionLine", "selectRecord", "navigatePanel"))
         actions = actions.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
-        drawer = extracted_methods(observation_drawer_source(), ("selectBar", "hasPanel"))
         source = r'''
 using System;
 public class M5ObservationSummary {
@@ -149,13 +153,13 @@ public class Fixture {
   public long getSavedTime(){return time;}
  }
  Panel panel=new Panel();
- class Context {public int timeFrame=5,digits=3;}
+ class Context {public string symbolName="USDJPY";public int timeFrame=5,digits=3;}
  Context marketContext=new Context();
  const int observationSelection=1,observationPrepare=0;
  class Timing {
   public bool active;
   public void begin(ulong tick,bool changed){Check(!active,"previous click closed");active=true;}
-  public void enter(int phase,ulong tick){Check(active,"inside click");}
+  public void enter(int phase,ulong tick){if(!active)return;}
  }
  Timing updateTiming=new Timing();
  ulong GetMicrosecondCount(){return 1;}
@@ -164,9 +168,17 @@ public class Fixture {
  Correction savedCorrection=new Correction();
  class DrawChartRedrawBatch {public static void request(int chart){}}
  string objectPrefix="owned-";
- Fixture drawer;
+Fixture drawer;
+const int observationStrength=3;object config=new object();
+class ReadState {public long getLastKnownTime(){return 1234567;}}
+ReadState readState=new ReadState();
+class Strength {public long last;public bool update(object cfg,string symbol,M5ObservationSummary row,long known){last=row.barTime;return true;}}
+Strength strengthLoader=new Strength();
+long invalidated;
+void invalidateSavedPanel(long start,long end){Check(end==start+1,"selected only");invalidated=start;}
+int navigationTarget(M5ObservationSummary[] rows,int direction){return direction<0?0:-1;}
  M5ObservationSummary[] records;
- void showRecord(M5ObservationSummary[] data,int index,int digits){panel.time=data[index].barTime;}
+ void showRecord(M5ObservationSummary[] data,int index,int digits){panel.time=data[index].barTime;Check(strengthLoader.last==panel.time && invalidated==panel.time,"selected strength");}
  int loads;
  bool discardInvalidSelection(){return false;}
  bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
@@ -183,14 +195,14 @@ public class Fixture {
   window=1;Check(!onBarClick(20,100),"subwindow");
   window=0;gap=true;Check(!onBarClick(20,100),"no chart bar");
   gap=false;failed=true;Check(!onBarClick(20,100),"conversion failed");
-  Check(loads==0,"no DB access for invalid clicks");
+  Check(loads==0 && strengthLoader.last==0,"no DB access for invalid clicks");
   failed=false;Check(onBarClick(20,100) && loads==1 && panel.time==3900 && lineTime==3900,"M5 exact");
   Check(onBarClick(20,400) && creates==1 && moves==0,"same bar at another height");
   clickedTime=4200;Check(!onBarClick(20,100) && panel.time==3900 && moves==0,"no adjacent fallback");
   clickedTime=7200;Check(onBarClick(20,100) && lineTime==7200 && moves==1,"missing row");
   marketContext.timeFrame=PERIOD_H1;
   clickedTime=6900;Check(onBarClick(20,100) && panel.time==3600 && lineTime==3600,"exact H1 opening");
-  records[1].captureTime=7020;invalidateHourRepresentatives();
+  records[1].captureTime=7020;
   Check(onBarClick(20,100) && panel.time==3600 && lineTime==3600 && moves==2,"later capture never replaces opening");
   clickedTime=10800;Check(!onBarClick(20,100) && panel.time==3600,"unloaded hour");
   marketContext.timeFrame=PERIOD_M1;
@@ -224,13 +236,16 @@ public class Fixture {
    marketContext.timeFrame=frame;
    records[0].id=1;
    Check(onBarClick(20,100) && panel.time==anchor && lineTime==anchor,"exact opening even with later observations");
-   records[0].id=0;invalidateHourRepresentatives();
+   records[0].id=0;
    Check(onBarClick(20,100) && panel.time==anchor && lineTime==anchor,"empty opening never uses a later observation");
   }
+marketContext.timeFrame=PERIOD_M5;records[0].id=1;panel.time=anchor+300;strengthLoader.last=0;
+Check(navigatePanel(-1) && strengthLoader.last==anchor,"previous refreshes selected row");
+strengthLoader.last=0;Check(!navigatePanel(1) && strengthLoader.last==0,"no next, no refresh");
   return "PASS";
  }
-''' + actions + drawer.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
-        source += record_search_fixture() + hour_cache_fixture() + "}"
+''' + actions
+        source += record_search_fixture() + navigation_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_navigation_uses_hour_representatives_and_skips_missing_hours(self):
@@ -274,7 +289,7 @@ public class Fixture {
   panel.filter=0;
   Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==0,"previous uses exact opening record");
   Check(findAdjacentRecordIndex(rows,panel.savedTime,1)==36,"next skips a missing opening even with later observations");
-  Check(navigatePanel(rows,-1,3) && panel.savedTime==rows[0].barTime,"previous selects marker representative");
+  Check(navigatePanel(rows,-1,3) && panel.savedTime==rows[0].barTime,"previous selects opening");
   Check(!navigatePanel(rows,-1,3) && shows==1,"first hour has no previous");
   Check(navigatePanel(rows,1,3) && panel.savedTime==rows[12].barTime,"later ID never displaces opening");
   Check(navigatePanel(rows,1,3) && panel.savedTime==rows[36].barTime,"next skips empty hour");
@@ -284,31 +299,12 @@ public class Fixture {
   Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==12 && findAdjacentRecordIndex(rows,panel.savedTime,1)==36,"missing hour can navigate both directions");
   Check(findAdjacentRecordIndex(rows,0,1)==-1 && findAdjacentRecordIndex(rows,3600,0)==-1,"invalid inputs rejected");
   Check(findAdjacentRecordIndex(new M5ObservationSummary[0],3600,1)==-1,"empty range disables navigation");
-  Check(hourBuilds==2,"navigation and button lookups reuse one list until record count changes");
-  Check(hourRepresentatives.prepare(rows) && hourRepresentatives.getCount()==6,"missing hours remain in marker list");
-  int before=hourBuilds;
-  rows[12].captureTime=9000;invalidateHourRepresentatives();
-  Check(findAdjacentRecordIndex(rows,rows[36].barTime,-1)==12 && hourBuilds==before+1,"capture time cannot change the opening slot");
-  rows[12].id=0;invalidateHourRepresentatives();
+  rows[12].captureTime=9000;
+  Check(findAdjacentRecordIndex(rows,rows[36].barTime,-1)==12,"capture time cannot change the opening slot");
+  rows[12].id=0;
   Check(findAdjacentRecordIndex(rows,rows[36].barTime,-1)==0,"deleted hour is skipped by navigation");
-  rows[24].id=99;rows[24].captureTime=11000;invalidateHourRepresentatives();
+  rows[24].id=99;rows[24].captureTime=11000;
   Check(findAdjacentRecordIndex(rows,rows[36].barTime,-1)==24,"late insert becomes navigable");
-  hourAllocationFails=true;invalidateHourRepresentatives();
-  Check(findAdjacentRecordIndex(rows,rows[36].barTime,-1)==-1 && !hourRepresentatives.hourRepresentativesReady,"allocation failure never reuses stale list");
-  Check(hourRepresentatives.getCount()==0 && hourRepresentatives.getRecordIndex(0)==-1,"failed cache exposes no stale indexes");
-  hourAllocationFails=false;
-  Check(findAdjacentRecordIndex(rows,rows[36].barTime,-1)==24 && hourRepresentatives.hourRepresentativesReady,"allocation retry rebuilds");
-  Check(hourRepresentatives.getRecordIndex(-1)==-1 && hourRepresentatives.getRecordIndex(6)==-1,"invalid list position rejected");
-  Check(hourRepresentatives.getRecordIndex(0)==0 && hourRepresentatives.getRecordIndex(2)==24,"cache returns observation indexes");
-  var separate=new H1ObservationRepresentativeCache();
-  Check(separate.getCount()==0 && separate.getRecordIndex(0)==-1,"new cache empty");
-  Check(separate.prepare(rows),"second cache prepared");
-  invalidateHourRepresentatives();
-  Check(hourRepresentatives.getCount()==0 && hourRepresentatives.getRecordIndex(0)==-1 && separate.getCount()==6,"invalidation isolated");
-  before=hourBuilds;Check(hourRepresentatives.prepare(rows) && hourBuilds==before+1,"invalidation rebuilds");
-  hourRepresentatives.clear();
-  Check(hourRepresentatives.getCount()==0 && hourRepresentatives.getRecordIndex(0)==-1 && hourRepresentatives.hourRepresentativeIndexes.Length==0,"clear frees cache");
-  Check(hourRepresentatives.prepare(rows) && hourBuilds==before+2,"clear rebuilds");
   foreach(int frame in new[]{15,16388,16408}){
    period=frame;int step=frame==15?900:frame==16388?14400:86400;
    long anchor=864000;
@@ -316,15 +312,14 @@ public class Fixture {
                     new M5ObservationSummary{barTime=anchor+300,id=2},
                     new M5ObservationSummary{barTime=anchor+step},
                     new M5ObservationSummary{barTime=anchor+2*step,id=3}};
-   invalidateHourRepresentatives();
    Check(findAdjacentRecordIndex(sample,anchor,1)==3 && findAdjacentRecordIndex(sample,anchor+2*step,-1)==0,"skip empty and select one per bar");
   }
   return "PASS";
  }
 '''
         source += extracted_methods(observation_drawer_source(), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationTarget", "navigatePanel",
-        )).replace("NULL", "null") + hour_cache_fixture() + "}"
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationTarget",
+        )).replace("NULL", "null") + navigation_action_fixture() + navigation_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_representatives_keep_empty_openings_and_ignore_capture_order(self):
@@ -365,10 +360,8 @@ public class Fixture {
         methods = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("copyDisplayBarTimes",))
         methods = methods.replace("public static int", "public int").replace("MarketContext fromMarketContext, ", "").replace("fromMarketContext", "this.marketContext")
         methods = methods.replace("long[] fromTimes", "ref long[] fromTimes")
-        methods = methods.replace("long bars[];", "long[] bars=new long[0];")
-        methods = re.sub(r"ArrayResize\((fromTimes),", r"ArrayResize(ref \1,", methods)
+        methods = methods.replace("ENUM_TIMEFRAMES", "int")
         methods = methods.replace("last, fromTimes)", "last, ref fromTimes)").replace("MathMin(", "Math.Min(")
-        methods = methods.replace("fromEnd - 1, bars)", "fromEnd - 1, ref bars)")
         source = r'''
 using System;
 public class Context {public string symbolName="USDJPY"; public int timeFrame=16385;}
@@ -379,27 +372,23 @@ public class Fixture {
     static long[] input={3600,7200};
     static int lastPeriod;
     static int CopyTime(string symbol,int period,long start,long end,ref long[] times) {
-        lastPeriod=period;times=(long[])input.Clone();return times.Length;
+        lastPeriod=period;times=Array.FindAll(input, bar=>bar>=start && bar<=end);return times.Length;
     }
-    static int ArrayResize(ref long[] values,int count) {Array.Resize(ref values,count);return count;}
     static void Check(bool ok) {if(!ok) throw new Exception("H1 slots mismatch");}
     public string Run() {
         long[] times=new long[0];
-        Check(copyDisplayBarTimes(3600,10800,7500,ref times)==14 && lastPeriod==PERIOD_H1);
-        Check(times[0]==3600 && times[11]==6900 && times[12]==7200 && times[13]==7500);
-        Check(copyDisplayBarTimes(3600,10800,7500,ref times,true)==2 && times[0]==3600 && times[1]==7200);
-        Check(copyDisplayBarTimes(3600,10800,7199,ref times,true)==1 && times[0]==3600);
-        Check(copyDisplayBarTimes(3600,10800,7499,ref times)==13 && times[12]==7200);
-        input=new long[166];for(int i=0;i<input.Length;i++) input[i]=3600+i*3600;
-        Check(copyDisplayBarTimes(3600,601200,601200,ref times)==1992);
-        input=new long[167];Check(copyDisplayBarTimes(3600,604800,604800,ref times)==-1);
+        Check(copyDisplayBarTimes(3600,10800,7500,ref times)==2 && times[0]==3600 && times[1]==7200);
+        Check(copyDisplayBarTimes(3600,10800,7199,ref times)==1 && times[0]==3600);
+        input=new long[2000];for(int i=0;i<input.Length;i++) input[i]=3600+i*3600;
+        Check(copyDisplayBarTimes(3600,7203600,7203600,ref times)==2000);
+        Array.Resize(ref input,2001);input[2000]=7203600;
+        Check(copyDisplayBarTimes(3600,7207200,7207200,ref times)==-1);
         input=new long[0];Check(copyDisplayBarTimes(3600,7200,7200,ref times)==-1);
         input=new long[]{86400};
         foreach(int frame in new[]{15,16388,16408}) {
             marketContext.timeFrame=frame;
-            Check(copyDisplayBarTimes(86400,172800,172799,ref times)==PeriodSeconds(frame)/300 && lastPeriod==frame);
-            Check(copyDisplayBarTimes(86400,172800,86700,ref times)==2 && times[1]==86700);
-            Check(copyDisplayBarTimes(86400,172800,172799,ref times,true)==1 && times[0]==86400);
+            Check(copyDisplayBarTimes(86400,172800,86700,ref times)==1 && lastPeriod==frame);
+            Check(copyDisplayBarTimes(86400,172800,172799,ref times)==1 && times[0]==86400);
         }
         marketContext.timeFrame=1;input=new long[]{3600};
         Check(copyDisplayBarTimes(3600,3900,3780,ref times)==1 && times[0]==3600 && lastPeriod==PERIOD_M5);

@@ -9,8 +9,6 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
-#include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
-#include <Mstng\Draw\Observation\M5ObservationBarTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
@@ -48,7 +46,7 @@ public:
      * 未記録を示す行も選択できるが、読込範囲外なら隣の足に移動しない。
      */
     static int findBar(const M5ObservationSummary &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
-            const datetime fromBar, H1ObservationRepresentativeCache &fromHours) {
+            const datetime fromBar) {
         if (fromBar <= 0) {
             return -1;
         }
@@ -59,36 +57,11 @@ public:
             return M5ObservationRecordSearch::findRecordIndex(fromRecords, fromBar / seconds * seconds);
         }
 
-        if (fromPeriod == PERIOD_M5) {
-            return M5ObservationRecordSearch::findRecordIndex(fromRecords, fromBar);
-        }
-
-        if (fromPeriod <= PERIOD_M5 || !fromHours.prepare(fromRecords, PeriodSeconds(fromPeriod))) {
+        if (fromPeriod < PERIOD_M5 || fromBar % PeriodSeconds(fromPeriod) != 0) {
             return -1;
         }
 
-        int first = 0;
-        int last = fromHours.getCount();
-        while (first < last) {
-            int middle = first + (last - first) / 2;
-            int index = fromHours.getRecordIndex(middle);
-            if (index < 0 || index >= ArraySize(fromRecords)) {
-                return -1;
-            }
-
-            datetime target = M5ObservationBarTarget::targetTime(fromPeriod, fromRecords[index].barTime);
-            if (target == fromBar) {
-                return index;
-            }
-
-            if (target < fromBar) {
-                first = middle + 1;
-            } else {
-                last = middle;
-            }
-        }
-
-        return -1;
+        return M5ObservationRecordSearch::findRecordIndex(fromRecords, fromBar);
     }
 };
 

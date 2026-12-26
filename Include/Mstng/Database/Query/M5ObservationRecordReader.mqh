@@ -26,7 +26,7 @@ public:
     static bool appendRow(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
             const string fromAnalysisVersion, const string fromAnalysisHash,
             ObservationRow &fromRecords[], M5ObservationRecordBuffer &fromBuffer,
-            string &fromError, const bool fromSummaryOnly, const bool fromNavigationOnly = false) {
+            string &fromError, const bool fromSummaryOnly) {
         long observationId = 0;
         if (!M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_ID, observationId) || observationId <= 0) {
             fromError = "M5観測IDが不正です。";
@@ -43,7 +43,7 @@ public:
             fromRecords[count].clear();
             fromRecords[count].id = observationId;
             if (!M5ObservationRecordReader::readParent(fromRequest, fromRunId, fromKnownTime,
-                    fromAnalysisVersion, fromAnalysisHash, fromRecords[count], fromError, fromSummaryOnly, fromNavigationOnly)) {
+                    fromAnalysisVersion, fromAnalysisHash, fromRecords[count], fromError, fromSummaryOnly)) {
                 return false;
             }
 
@@ -56,12 +56,12 @@ public:
             fromBuffer.accept();
         }
 
-        if (fromNavigationOnly) {
+        if (fromSummaryOnly) {
             return true;
         }
 
         return restoreDetails(fromRequest, fromRecords[fromBuffer.getCount() - 1], fromError,
-            fromSummaryOnly, count != fromBuffer.getCount());
+            count != fromBuffer.getCount());
     }
 
 private:
@@ -69,7 +69,7 @@ private:
      * 時間足を含むSQLと軽量一覧の組み合わせは読込設定の不整合として扱う。
      */
     static bool restoreDetails(const int fromRequest, M5ObservationSummary &fromRecord, string &fromError,
-            const bool fromSummaryOnly, const bool fromNewRecord) {
+            const bool fromNewRecord) {
         fromError = "M5観測の一覧に詳細列を読み込めません。";
 
         return false;
@@ -79,8 +79,8 @@ private:
      * 新しい親観測で換算情報を復元し、時間足ごとの行を読み込む。
      */
     static bool restoreDetails(const int fromRequest, M5ObservationHistoryRecord &fromRecord, string &fromError,
-            const bool fromSummaryOnly, const bool fromNewRecord) {
-        if (fromNewRecord && !fromSummaryOnly) {
+            const bool fromNewRecord) {
+        if (fromNewRecord) {
             JpyPipConversionDao::read(fromRequest, M5_OBS_COL_JPY_START, fromRecord.jpyConversion);
         }
 
@@ -88,7 +88,7 @@ private:
             return true;
         }
 
-        return M5ObservationFrameReader::readFrame(fromRequest, fromRecord, fromError, fromSummaryOnly);
+        return M5ObservationFrameReader::readFrame(fromRequest, fromRecord, fromError);
     }
 
     /**
@@ -96,8 +96,7 @@ private:
      */
     static bool readParent(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
             const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationSummary &fromRecord, string &fromError, const bool fromSummaryOnly,
-            const bool fromNavigationOnly) {
+            M5ObservationSummary &fromRecord, string &fromError, const bool fromSummaryOnly) {
         long anchorTimeFrame = 0;
         long timeFrameCount = 0;
         long metricsCount = 0;
@@ -110,7 +109,7 @@ private:
         int countColumn = M5_OBS_COL_FRAME_COUNT;
         int versionColumn = M5_OBS_COL_ANALYSIS_VERSION;
         int analysisHashColumn = M5_OBS_COL_ANALYSIS_HASH;
-        if (fromNavigationOnly) {
+        if (fromSummaryOnly) {
             anchorColumn = M5_OBS_COL_NAV_ANCHOR_TIME_FRAME;
             phaseColumn = M5_OBS_COL_NAV_CAPTURE_PHASE;
             countColumn = M5_OBS_COL_NAV_FRAME_COUNT;
@@ -151,12 +150,9 @@ private:
         // 末尾2列の照合キーは詳細31列を省いた一覧でも取得する。
         int hashColumn = M5_OBS_COL_DETAIL_HASH;
         int uidColumn = M5_OBS_COL_DETAIL_RUN_UID;
-        if (fromNavigationOnly) {
+        if (fromSummaryOnly) {
             hashColumn = M5_OBS_COL_NAV_HASH;
             uidColumn = M5_OBS_COL_NAV_RUN_UID;
-        } else if (fromSummaryOnly) {
-            hashColumn = M5_OBS_COL_SUMMARY_HASH;
-            uidColumn = M5_OBS_COL_SUMMARY_RUN_UID;
         }
 
         if (DatabaseColumnType(fromRequest, hashColumn) != DATABASE_FIELD_TYPE_NULL

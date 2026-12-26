@@ -47,7 +47,7 @@ public:
     static bool prepareDisplayBarTimes(const MarketContext &fromMarketContext,
             const M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
         int count = M5ObservationDisplayRange::copyDisplayBarTimes(fromMarketContext,
-            fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, fromBarTimes, fromRefresh.selectedBar > 0);
+            fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, fromBarTimes);
 
         return count > 0 && count <= M5_OBSERVATION_MAX_SLOTS;
     }

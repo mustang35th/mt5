@@ -70,6 +70,7 @@ public:
 
     /**
      * 保存観測だけは同じ接続・検索範囲・更新番号なら順位の再照会を省く。
+     * 再照会では比較元の直前M5も再取得する。
      * 取得中の更新を次回検出するため、正常取得時に照会前の番号を記録する。
      */
     bool refreshForObservation(const datetime fromCacheStartM5Time, const datetime fromTargetM5Time,
@@ -90,7 +91,7 @@ public:
             return true;
         }
 
-        if (!this.refresh(fromCacheStartM5Time, fromTargetM5Time, fromForce, fromChangedStartM5Time, fromChanged, true)) {
+        if (!this.refresh(fromCacheStartM5Time, fromTargetM5Time, fromForce, fromChangedStartM5Time, fromChanged, true, fromCacheStartM5Time)) {
             return false;
         }
 

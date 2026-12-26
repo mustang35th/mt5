@@ -8,7 +8,6 @@
 #define MSTNG_M5_OBSERVATION_NAVIGATION_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationBarTarget.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -35,7 +34,7 @@ struct M5ObservationNavigationResult {
 
 /**
  * 保存観測の前後移動先と移動間隔の説明を求める。
- * M5の読込済み観測と表示足の代表一覧を使い、ボタン表示と実際の移動で共用する。
+ * 時刻昇順の観測一覧を使い、ボタン表示と実際の移動で共用する。
  */
 class M5ObservationNavigation {
 public:
@@ -44,9 +43,8 @@ public:
      */
     static void preparePanel(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
-            H1ObservationRepresentativeCache &fromHours,
             const int fromFilter, M5ObservationNavigationResult &fromResult) {
-        findAdjacent(fromRecords, fromTime, fromPeriod, fromHours,
+        findAdjacent(fromRecords, fromTime, fromPeriod,
             fromResult.previousIndex, fromResult.nextIndex, fromFilter);
         fromResult.canPrevious = fromResult.previousIndex >= 0;
         fromResult.canNext = fromResult.nextIndex >= 0;
@@ -84,15 +82,15 @@ public:
     }
 
     /**
-     * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は読込済みの観測、上位足は代表一覧を使い、未記録と同じ表示足を除外する。
+     * 時刻昇順の一覧を二分探索し、両側で最初に一致する移動先を求める。移動先がなければ各出力を-1にする。
+     * 未記録と同じ表示足を除外する。
      * @param fromFilter 0は全件、-1は補正成功、正数はその時間足の補正成功。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
     static void findAdjacent(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
-            H1ObservationRepresentativeCache &fromHours, int &fromPreviousIndex, int &fromNextIndex,
+            int &fromPreviousIndex, int &fromNextIndex,
             const int fromFilter = 0) {
         fromPreviousIndex = -1;
         fromNextIndex = -1;
@@ -101,45 +99,34 @@ public:
         }
 
         int count = ArraySize(fromRecords);
-        bool grouped = fromPeriod > PERIOD_M5;
         datetime comparisonTime = M5ObservationBarTarget::targetTime(fromPeriod, fromTime);
-        if (grouped) {
-            if (!fromHours.prepare(fromRecords, PeriodSeconds(fromPeriod))) {
-                return;
+        int first = 0;
+        int last = count;
+        while (first < last) {
+            int middle = first + (last - first) / 2;
+            if (fromRecords[middle].barTime < comparisonTime) {
+                first = middle + 1;
+            } else {
+                last = middle;
             }
-
-            count = fromHours.getCount();
         }
 
-        datetime previousTime = 0;
-        datetime nextTime = 0;
-        for (int i = 0; i < count; i++) {
-            int recordIndex = i;
-            if (grouped) {
-                recordIndex = fromHours.getRecordIndex(i);
-            }
-            if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {
-                continue;
-            }
-            if (fromRecords[recordIndex].id <= 0 || fromRecords[recordIndex].barTime <= 0) {
-                continue;
-            }
-            if (!ElliotPanelCorrectionFilter::matches(fromFilter, fromRecords[recordIndex].correctionState,
-                    fromRecords[recordIndex].correctionTimeFrame)) {
-                continue;
-            }
+        int seconds = 0;
+        if (fromPeriod > PERIOD_M5) {
+            seconds = PeriodSeconds(fromPeriod);
+        }
 
-            datetime recordTime = M5ObservationBarTarget::targetTime(fromPeriod, fromRecords[recordIndex].barTime);
-            if (recordTime < comparisonTime) {
-                if (fromPreviousIndex < 0 || recordTime > previousTime) {
-                    fromPreviousIndex = recordIndex;
-                    previousTime = recordTime;
-                }
-            } else if (recordTime > comparisonTime) {
-                if (fromNextIndex < 0 || recordTime < nextTime) {
-                    fromNextIndex = recordIndex;
-                    nextTime = recordTime;
-                }
+        for (int i = first - 1; i >= 0; i--) {
+            if (matchesTarget(fromRecords[i], seconds, fromFilter)) {
+                fromPreviousIndex = i;
+                break;
+            }
+        }
+
+        for (int i = first; i < count; i++) {
+            if (fromRecords[i].barTime > comparisonTime && matchesTarget(fromRecords[i], seconds, fromFilter)) {
+                fromNextIndex = i;
+                break;
             }
         }
     }
@@ -162,6 +149,16 @@ public:
         }
 
         return result;
+    }
+
+private:
+    /**
+     * 未記録と上位足の途中の観測を除き、補正フィルターを適用する。
+     */
+    static bool matchesTarget(const M5ObservationSummary &fromRecord, const int fromSeconds, const int fromFilter) {
+        return fromRecord.id > 0 && fromRecord.barTime > 0
+            && (fromSeconds == 0 || fromRecord.barTime % fromSeconds == 0)
+            && ElliotPanelCorrectionFilter::matches(fromFilter, fromRecord.correctionState, fromRecord.correctionTimeFrame);
     }
 };
 

@@ -107,7 +107,8 @@ public:
             return false;
         }
 
-        bool changed = this.drawer.navigatePanel(this.records, fromDirection, this.marketContext.digits);
+        int index = this.drawer.navigationTarget(this.records, fromDirection);
+        bool changed = this.selectRecord(index);
         if (changed) {
             this.redrawSelection();
         }
@@ -212,7 +213,8 @@ public:
         }
 
         this.updateTiming.enter(observationSelection, GetMicrosecondCount());
-        bool selected = this.drawer.selectBar(this.records, period, bar, this.marketContext.digits);
+        int index = M5ObservationBarSelection::findBar(this.records, period, bar);
+        bool selected = this.selectRecord(index);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (selected) {
             this.savedCorrection.invalidate();
@@ -235,6 +237,27 @@ public:
     string getObjectPrefix() const { return this.objectPrefix; }
 
 private:
+    /**
+     * クリック・前後移動の対象だけに通貨強弱を反映して保存パネルを開く。
+     */
+    bool selectRecord(const int fromIndex) {
+        if (fromIndex < 0 || fromIndex >= ArraySize(this.records)) {
+            return false;
+        }
+
+        this.updateTiming.enter(observationStrength, GetMicrosecondCount());
+        if (this.strengthLoader.update(this.config, this.marketContext.symbolName,
+                this.records[fromIndex], this.readState.getLastKnownTime())) {
+            datetime bar = this.records[fromIndex].barTime;
+            this.drawer.invalidateSavedPanel(bar, bar + 1);
+        }
+
+        this.updateTiming.enter(observationSelection, GetMicrosecondCount());
+        this.drawer.showRecord(this.records, fromIndex, this.marketContext.digits);
+
+        return true;
+    }
+
     /** 状態欄を一度以上正常に描画できた場合true。 */
     bool statusDrawn;
 
@@ -429,7 +452,6 @@ private:
      */
     bool applyObservations(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const M5ObservationSummary &fromSaved[], datetime &fromBarTimes[]) {
-        this.drawer.invalidateHourRepresentatives();
         if (ArraySize(fromBarTimes) == 0
                 && !M5ObservationDisplayUpdate::prepareDisplayBarTimes(this.marketContext, fromRefresh, fromBarTimes)) {
             this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
@@ -473,7 +495,6 @@ private:
      */
     void clearDisplay(const string fromStatus) {
         if (this.drawer != NULL) {
-            this.drawer.invalidateHourRepresentatives();
             this.drawer.invalidateSavedPanel();
         }
 

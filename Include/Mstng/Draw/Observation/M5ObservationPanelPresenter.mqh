@@ -9,22 +9,20 @@
 
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 
 /**
- * 保存観測のパネル表示を組み立て、読込済みの観測と表示足別の代表記録から前後の移動先を決める。
+ * 保存観測のパネル表示を組み立て、読込済みの観測から前後の移動先を決める。
  */
 class M5ObservationPanelPresenter {
 public:
     /**
-     * 描画元が所有する検索情報を共有する。
+     * 表示先のチャートを設定する。
      */
-    void initialize(const long fromChartId, H1ObservationRepresentativeCache &fromHours) {
+    void initialize(const long fromChartId) {
         this.chartId = fromChartId;
-        this.hourRepresentatives = GetPointer(fromHours);
         this.panel = NULL;
     }
 
@@ -48,13 +46,6 @@ public:
      */
     void invalidateSavedPanel(const datetime fromStart = 0, const datetime fromEnd = 0) {
         this.savedPanelCache.invalidate(fromStart, fromEnd);
-    }
-
-    /**
-     * 保存観測の表示先が設定済みか返す。
-     */
-    bool hasPanel() const {
-        return this.panel != NULL;
     }
 
     /**
@@ -137,9 +128,6 @@ private:
     /** 表示先チャート。 */
     long chartId;
 
-    /** 描画元と共有する表示足別の代表記録。 */
-    H1ObservationRepresentativeCache *hourRepresentatives;
-
     /** 共通パネル。所有権は通常版のコントローラーが持つ。 */
     DrawElliotPanel *panel;
 
@@ -159,7 +147,7 @@ private:
     bool updatePanelNavigation(const M5ObservationSummary &fromRecords[], const bool fromOutside = false) {
         M5ObservationNavigationResult navigation;
         M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
-            ChartPeriod(this.chartId), this.hourRepresentatives,
+            ChartPeriod(this.chartId),
             this.panel.getSavedCorrectionFilter(), navigation);
 
         return this.savedPanelCache.updateNavigation(navigation.canPrevious, navigation.canNext,
@@ -189,15 +177,15 @@ private:
     }
 
     /**
-     * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は読込済みの観測、上位足は代表一覧を使い、未記録と同じ表示足を除外する。
+     * 時刻昇順の一覧を二分探索し、両側で最初に一致する移動先を求める。移動先がなければ各出力を-1にする。
+     * 未記録と同じ表示足を除外する。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
     void findAdjacentRecordIndexes(const M5ObservationSummary &fromRecords[],
             const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
         M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
-            this.hourRepresentatives, fromPreviousIndex, fromNextIndex,
+            fromPreviousIndex, fromNextIndex,
             this.panel.getSavedCorrectionFilter());
     }
 };

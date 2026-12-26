@@ -9,17 +9,11 @@
 
 #include <Mstng\Common\JpyPipConversion.mqh>
 
-/** DB読込とチャート表示で共有する保存観測の最大M5枠数。 */
+/** DB読込とチャート表示で共有する保存観測の最大枠数（上位足は開始時刻ごとに1枠）。 */
 const int M5_OBSERVATION_MAX_SLOTS = 2000;
 
-/** H1の1本に含まれるM5枠数。 */
-const int M5_OBSERVATION_SLOTS_PER_HOUR = 12;
-
-/** 上限内で分断せずに表示できるH1本数。 */
-const int M5_OBSERVATION_MAX_HOURS = M5_OBSERVATION_MAX_SLOTS / M5_OBSERVATION_SLOTS_PER_HOUR;
-
 /**
- * M5観測ツールチップへ渡す一時間足の保存波動。
+ * 保存波動パネルへ渡す一時間足の保存波動。
  * 不明なフラグは-1、未記録の文字列・日時は空文字・0で保持する。
  */
 struct M5ObservationHistoryFrame {

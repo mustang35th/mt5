@@ -26,7 +26,6 @@
  */
 enum M5ObservationReadMode {
     observationDetailRows,
-    observationSummaryRows,
     observationNavigationRows
 };
 
@@ -63,7 +62,6 @@ public:
     ZigZagElliotM5ObservationHistoryReader() {
         this.navigationSeconds = 0;
         this.database = NULL;
-        ZeroMemory(this.lastResult);
         this.clearQueryCache();
         this.resetQueryTiming();
         this.logger.setLevel(LOG_INFO);
@@ -141,31 +139,11 @@ public:
      * このReaderが所有する接続だけを閉じる。
      */
     void close() {
-        ZeroMemory(this.lastResult);
         this.clearQueryCache();
         if (this.database != NULL) {
             delete this.database;
             this.database = NULL;
         }
-    }
-
-    /**
-     * 最後に正常取得した半開区間の開始時刻を返す。
-     */
-    datetime getLastReadStartTime() const {
-        return this.lastResult.readStartTime;
-    }
-
-    /**
-     * 直前の表示範囲変更で重複区間を取得対象から除いた場合true。
-     */
-    bool hasReusedRange() const { return this.lastResult.reusedRange; }
-
-    /**
-     * 同じ読取Snapshot内で確認した観測IDの上限を返す。
-     */
-    long getLastReadMaxId() const {
-        return this.lastResult.maxId;
     }
 
     /**
@@ -201,52 +179,12 @@ public:
     }
 
     /**
-     * 指定Runを優先し、同じ分析設定の過去Runで欠損時刻を補った半開区間を取得する。
-     * Run0は表示範囲によらず既知時刻までに記録がある最新Runを選ぶ。
-     * 同一バーの重複、取得列の形式不整合、2000件超過は一部表示せずエラーにする。
-     * @param fromSummaryOnly 一覧用の列に限定し、詳細列の検証を選択時に行う。
-     */
-    bool selectRecords(
-        const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
-        const long fromRequestedRunId, const datetime fromStartTime, const datetime fromEndTime,
-        const datetime fromKnownTime, long &fromResolvedRunId,
-        M5ObservationHistoryRecord &fromRecords[], string &fromError,
-        const long fromCachedRunId = 0, const datetime fromIncrementalStart = 0,
-        const long fromPreviousMaxId = 0, const bool fromSummaryOnly = false,
-        const datetime fromReuseStart = 0, const datetime fromReuseEnd = 0, const long fromReuseVersion = 0
-    ) {
-        M5ObservationReadRequest request;
-        request.symbol = fromSymbol;
-        request.mode = fromSourceMode;
-        request.server = fromSourceServer;
-        request.requestedRunId = fromRequestedRunId;
-        request.startTime = fromStartTime;
-        request.endTime = fromEndTime;
-        request.knownTime = fromKnownTime;
-        request.cachedRunId = fromCachedRunId;
-        request.incrementalStart = fromIncrementalStart;
-        request.previousMaxId = fromPreviousMaxId;
-        request.summaryOnly = fromSummaryOnly;
-        request.allowLiveH1Read = false;
-        request.reuseRange.startTime = fromReuseStart;
-        request.reuseRange.endTime = fromReuseEnd;
-        request.reuseVersion = fromReuseVersion;
-
-        M5ObservationReadResult result;
-        bool success = this.readRecords(request, result, fromRecords, fromError);
-        fromResolvedRunId = result.resolvedRunId;
-
-        return success;
-    }
-
-    /**
      * 設定Runの解決と通常観測の取得を同じ読取トランザクションで実行する。
      * 失敗時は今回の取得結果と観測配列を空にする。
      */
     template<typename ObservationRow>
     bool readRecords(const M5ObservationReadRequest &fromRequest, M5ObservationReadResult &fromResult,
             ObservationRow &fromRecords[], string &fromError) {
-        this.lastResult.reusedRange = false;
         this.resetQueryTiming();
         ArrayFree(fromRecords);
         ZeroMemory(fromResult);
@@ -318,9 +256,6 @@ private:
 
     /** 接続中の検証済み列と取得用途別のSQL。 */
     M5ObservationQueryCache queryCache;
-
-    /** 既存の取得メソッドから参照する読込結果。 */
-    M5ObservationReadResult lastResult;
 
     /** 列構成・分析設定の変更を検知する署名。 */
     string lastReadSignature;
@@ -437,10 +372,8 @@ private:
         }
 
         M5ObservationReadMode projection = observationDetailRows;
-        if (fromRequest.summaryOnly && this.navigationSeconds > 0) {
+        if (fromRequest.summaryOnly) {
             projection = observationNavigationRows;
-        } else if (fromRequest.summaryOnly) {
-            projection = observationSummaryRows;
         }
 
         M5ObservationQuery query;
@@ -487,7 +420,6 @@ private:
         fromResult.reusedRange = fromRead.plan.reusedRange;
         fromResult.readStartTime = fromRead.plan.readStartTime;
         fromResult.maxId = fromRead.maxId;
-        this.lastResult = fromResult;
         this.lastReadSignature = fromRead.signature;
         this.detailContext = fromRead.context;
     }
@@ -750,7 +682,7 @@ private:
             ulong restoreStarted = GetMicrosecondCount();
             success = M5ObservationRecordReader::appendRow(request, fromContext.runId, fromContext.knownTime,
                 fromContext.analysisVersion, fromContext.analysisHash, fromRecords, buffer, fromError,
-                summaryOnly, fromProjection == observationNavigationRows);
+                summaryOnly);
             fromRestoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 
