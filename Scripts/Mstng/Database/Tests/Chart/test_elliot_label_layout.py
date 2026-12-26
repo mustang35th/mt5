@@ -35,10 +35,11 @@ def label_cache_fixture():
     right_cache = (DRAW / "Wave/Label/ElliotLabelRightPositionCache.mqh").read_text(encoding="utf-8-sig")
     right = method(right_cache, "resolve").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
     right = right.replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
-    wrapper = method(source, "resolveRightPosition").replace("fromPrice, toTime, toX)", "fromPrice, ref toTime, ref toX)")
+    wrapper = method(source, "resolveRightPosition").replace(", toTime, toX)", ", ref toTime, ref toX)")
     right = right.replace("window, toTime, ignoredPrice)", "out window, out toTime, out ignoredPrice)")
     right = right.replace("fromPrice, toX, ignoredY)", "fromPrice, out toX, out ignoredY)")
     prepare = method(source, "begin").replace("readView(latest, count)", "readView(ref latest, ref count)")
+    prepare = prepare.replace("DrawWorkload::recordCheck", "recordCheck")
     read_view = direct_view_reads(method(source, "readView"))
     projection = method(source, "prepareProjection").replace(
         "ElliotLabelViewDiagnostics diagnostics;", "var diagnostics=new ViewDiagnostics();")
@@ -86,6 +87,12 @@ public class LabelPositions : Chart {
 ''' + row_methods + r'''
  }
  bool pointsReady;
+ string rightKey="";
+ const int labelViewUnavailable=1,labelKeyUnavailable=2;
+ public int unavailable;
+ void recordCheck(int reason){unavailable=reason;}
+ string StringFormat(string format,params object[] values){return string.Join("/",values);}
+ public string getFrameView(){''' + method(source, "getFrameView") + r'''}
  long latestBar;int barCount,chartWidth,chartHeight;
  PositionIndex positionIndex=new PositionIndex();
  class PositionIndex {
@@ -126,7 +133,7 @@ public class LabelPositions : Chart {
  int rightCount;
  int[] rightTargets=new int[32],rightRows=new int[32],rightPositions=new int[32];
  long[] rightTimes=new long[32];
- public bool resolve(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
+ public bool resolve(int fromX,int fromY,double fromPrice,bool fromReady,Conversion fromConversion,ref long toTime,ref int toX){
 ''' + right + r'''}
  }
  PriceScale priceScale=new PriceScale();
@@ -321,7 +328,7 @@ public class Fixture : Chart {
   cache.latest+=300;timing.begin(true);cache.begin(timing);timing.keepPeak();
   Check(timing.takeLog().Contains("view=0 price=0 first=0 bar=1 bars=0"),"new bar at history limit");
   cache.points.failRead=true;timing.begin(true);cache.begin(timing);
-  Check(timing.labelCache.invalid==1,"missing view");
+  Check(timing.labelCache.invalid==1 && cache.unavailable==2,"missing projection key");
   cache.points.failRead=false;timing.begin(true);cache.begin(timing);
   Check(timing.labelCache.cold==1,"recovered after missing view");
   cache.clear();
@@ -360,6 +367,31 @@ public class Fixture : Chart {
   }
   cache.points.failRead=true;DrawBatch(cache,500,500);DrawBatch(cache,500,500);
   cache.points.failRead=false;DrawBatch(cache,500,500);DrawBatch(cache,500,0);
+''')
+
+    def test_missing_dimensions_suspend_only_one_draw_with_the_same_series(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions();
+  DrawBatch(cache,500,500);
+  string key=cache.getFrameView();
+  foreach(Action unavailable in new Action[]{()=>cache.width=0,()=>cache.height=1}){
+   unavailable();DrawBatch(cache,5,5,-2,5);
+   long height=0;double low=0,high=0;
+   Check(cache.unavailable==1 && cache.hasConversionFailure() && cache.getFrameView()==""
+      && !cache.getPriceRange(ref height,ref low,ref high),"no stale dimensions, frame or price range");
+   cache.width=1000;cache.height=501;DrawBatch(cache,500,0);
+   Check(key!="" && cache.getFrameView()==key && !cache.hasConversionFailure(),"matching dimensions restored");
+  }
+  foreach(Action change in new Action[]{()=>cache.points.prices[2]++,()=>cache.points.settings[0]++,
+      ()=>cache.latest+=300,()=>cache.count++,()=>cache.height++,()=>cache.clear()}){
+   cache.width=0;DrawBatch(cache,5,5,-1,5);
+   cache.width=1000;change();DrawBatch(cache,500,500);DrawBatch(cache,500,0);
+  }
+  cache.width=0;DrawBatch(cache,5,5,-1,5);DrawBatch(cache,5,5,-1,5);
+  cache.width=1000;DrawBatch(cache,500,500);
+  cache.width=0;cache.begin();cache.width=1000;cache.points.failRead=true;cache.begin();
+  cache.points.failRead=false;DrawBatch(cache,500,500);
+  int count=cache.count;cache.count=0;cache.begin();cache.count=count;DrawBatch(cache,500,500);
 ''')
 
     def test_conversion_failures_and_recovery(self):
@@ -681,14 +713,19 @@ public class Fixture : Chart {
   cache.begin();failInverse=true;
   Check(cache.resolveRightPosition(848,250,115,ref time,ref pos) && time==848 && pos==848
     && inverse==2 && projections==2,"same view reuses right edge across draws");
-  Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos),"a different row must be checked");
-  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"failed conversion clears previous targets");
+  for(int i=0;i<6;i++){
+   cache.beginFrame();
+   Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos) && cache.hasConversionFailure(),"retry failed row");
+  }
+  Check(cache.resolveRightPosition(848,250,100,ref time,ref pos) && inverse==4 && projections==2,
+    "two attempts per draw and no eviction of other verified targets");
+  cache.begin();
   failInverse=false;subwindow=1;
-  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"subwindow rejected");
+  Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos) && inverse==5,"subwindow rejected after reset");
   subwindow=0;fail=true;
-  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"reprojection failure not cached");
+  Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos),"reprojection failure not cached");
   fail=false;
-  Check(cache.resolveRightPosition(848,250,100,ref time,ref pos) && time==848 && pos==848,"retry");
+  Check(cache.resolveRightPosition(848,251,100,ref time,ref pos) && time==848 && pos==848,"retry");
   foreach(Action change in new Action[]{()=>cache.points.settings[0]++,()=>cache.points.prices[2]+=1,
      ()=>cache.width++,()=>cache.height++,()=>cache.count++,()=>cache.latest+=300,()=>cache.clear(),
      ()=>cache.points.failRead=true,()=>cache.points.failRead=true,()=>cache.points.failRead=false}){
@@ -713,6 +750,30 @@ public class Fixture : Chart {
   cache.width=1200;cache.begin();
   var visible=new Context{labelPositions=cache,labelTimeFrame=5};
   Check(DrawPrice(1100,200,-1,12,0,visible)==188 && inverse==1,"resize restores exact conversion");
+''')
+
+    def test_right_edge_rechecks_view_before_using_suspended_targets(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions();cache.begin();
+  int pos=0;long time=0;
+  snap=true;
+  Check(cache.resolveRightPosition(849,250,100,ref time,ref pos) && time==848 && pos==848,"verified snapped edge");
+  foreach(Action unavailable in new Action[]{()=>cache.width=0,()=>cache.height=1,()=>cache.points.failRead=true}){
+   unavailable();cache.begin();snap=false;
+   int before=inverse;
+   Check(cache.resolveRightPosition(849,250,100,ref time,ref pos) && time==849 && pos==849 && inverse==before+1,
+       "unverified view must use direct conversion");
+   cache.width=1000;cache.height=501;cache.points.failRead=false;cache.begin();snap=true;
+   Check(cache.resolveRightPosition(849,250,100,ref time,ref pos) && time==848 && pos==848 && inverse==before+1,
+       "unverified result cannot overwrite the suspended edge");
+  }
+  foreach(Action change in new Action[]{()=>cache.width++,()=>cache.height++,()=>cache.points.prices[2]++,
+      ()=>cache.points.settings[0]++,()=>cache.latest+=300,()=>cache.count++,()=>cache.clear(),()=>cache.begin()}){
+   cache.points.failRead=true;cache.begin();change();cache.points.failRead=false;cache.begin();
+   int before=inverse;
+   Check(cache.resolveRightPosition(849,250,100,ref time,ref pos) && inverse==before+1,
+       "changed view or consecutive failures invalidate suspended targets");
+  }
 ''')
 
     def test_anchor_projection_and_right_edge(self):

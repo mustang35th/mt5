@@ -13,7 +13,7 @@
 
 /**
  * 通常チャートのタイマー内だけ、保存マーカーの座標変換を分散する。
- * 表示条件が取得できない間も、初回と3秒経過時には直接変換を試みる。
+ * 表示条件が取得できない間は検証済みの配置だけを短時間維持し、3秒経過時に直接変換する。
  */
 class MarkerProjectionSchedule {
 public:
@@ -63,6 +63,16 @@ public:
      */
     bool alreadyDeferred() {
         return enabled && this.nextTarget > 0 && this.pausedTimer == timerId;
+    }
+
+    /**
+     * 3点の実測で変換回数が減り、直前の配置と同じ表示範囲・寸法の場合だけ再照合する。
+     */
+    bool canVerifyView(const int fromWidth, const int fromHeight, const int fromCount,
+            const long fromRevision, const ulong fromTick) {
+        return enabled && fromCount > 3 && this.count == fromCount && this.width == fromWidth
+            && this.height == fromHeight && this.viewRevision == fromRevision
+            && (this.failures == 0 || this.withinRetryInterval(fromTick));
     }
 
     /**
@@ -122,10 +132,7 @@ public:
         }
 
         this.nextTarget = fromNext;
-        this.count = fromCount;
-        this.width = fromWidth;
-        this.height = fromHeight;
-        this.viewRevision = fromRevision;
+        this.rememberRange(fromCount, fromWidth, fromHeight, fromRevision);
         this.pausedTimer = timerId;
         DrawWorkload::recordMarkerDeferred(fromCount - fromNext);
 
@@ -135,7 +142,7 @@ public:
     /**
      * 分割時のみ、最初の変換開始から最終点までの待ち時間を含む経過時間を記録する。
      */
-    void finishSlice() {
+    void finishSlice(const int fromCount, const int fromWidth, const int fromHeight, const long fromRevision) {
         if (this.nextTarget > 0) {
             ulong now = GetMicrosecondCount();
             if (now >= this.firstSliceStarted) {
@@ -143,14 +150,15 @@ public:
             }
         }
 
+        this.rememberRange(fromCount, fromWidth, fromHeight, fromRevision);
         this.clearSlice();
     }
 
     /**
      * 表示条件の再取得には成功した時点で即時復帰する。
-     * 連続失敗時は同一の短い区間で全点を何度も直接変換しない。
+     * 検証に失敗した配置は直ちに直接変換し、以降は同一の短い区間で全点を何度も変換しない。
      */
-    bool holdView(const bool fromValid, const ulong fromTick) {
+    bool holdView(const bool fromValid, const ulong fromTick, const bool fromVerified, const bool fromComplete) {
         this.waiting = false;
         if (fromValid || !enabled) {
             this.reset();
@@ -160,7 +168,17 @@ public:
 
         this.failures++;
         DrawWorkload::recordMarkerFailures(this.failures);
-        if (this.failures > 1 && fromTick >= this.attemptTick && fromTick - this.attemptTick < 3000) {
+        if (fromVerified) {
+            if (this.failures == 1) {
+                this.attemptTick = fromTick;
+            }
+
+            DrawWorkload::recordCheck(markerViewVerified);
+
+            return false;
+        }
+
+        if (!fromComplete && this.failures > 1 && this.withinRetryInterval(fromTick)) {
             this.waiting = true;
             DrawWorkload::recordCheck(markerViewHold);
 
@@ -188,13 +206,13 @@ private:
     /** 次に座標変換する表示対象の添字。 */
     int nextTarget;
 
-    /** 保留した表示対象の件数。 */
+    /** 分割中または直前に配置した表示対象の件数。 */
     int count;
 
-    /** 保留時の画面幅。 */
+    /** 配置時の画面幅。 */
     int width;
 
-    /** 保留時の画面高さ。 */
+    /** 配置時の画面高さ。 */
     int height;
 
     /** 画面変更・上下FITの通し番号。 */
@@ -209,11 +227,28 @@ private:
     /** 表示条件の連続取得失敗回数。 */
     int failures;
 
-    /** 最後に全点の直接変換を開始した時刻。 */
+    /** 最初の検証または最後の全点直接変換を開始した時刻。 */
     ulong attemptTick;
 
     /** 表示条件の再取得を待っている場合true。 */
     bool waiting;
+
+    /**
+     * 復元候補の検証と直接変換の保留で同じ期限を使う。
+     */
+    bool withinRetryInterval(const ulong fromTick) {
+        return fromTick >= this.attemptTick && fromTick - this.attemptTick < 3000;
+    }
+
+    /**
+     * 途中結果の再開と完了済み配置の検証に使う条件を保存する。
+     */
+    void rememberRange(const int fromCount, const int fromWidth, const int fromHeight, const long fromRevision) {
+        this.count = fromCount;
+        this.width = fromWidth;
+        this.height = fromHeight;
+        this.viewRevision = fromRevision;
+    }
 
     /**
      * 連続失敗の抑制時刻を残し、処理中の座標と計測開始時刻だけを解除する。

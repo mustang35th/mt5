@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_LABEL_POSITION_CACHE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelConversionState.mqh>
@@ -39,6 +40,7 @@ public:
         this.pointsReady = false;
         this.conversion.reset(true);
         this.rightCache.clear();
+        this.rightKey = "";
         this.points.clear();
         this.priceScale.disable();
         this.rows.clear();
@@ -61,11 +63,20 @@ public:
         datetime latest = 0;
         int count = 0;
         if (!this.readView(latest, count)) {
+            DrawWorkload::recordCheck(labelViewUnavailable);
             if (this.timing != NULL) {
                 this.timing.labelCache.invalid = 1;
             }
 
-            this.clear();
+            // 同じ系列で寸法だけが未取得なら、次の描画で照合するまで成功点に触れない。
+            if (this.pointsReady && latest == this.latestBar && count == this.barCount) {
+                this.pointsReady = false;
+                this.chartWidth = 0;
+                this.chartHeight = 0;
+                this.conversion.reset(true);
+            } else {
+                this.clear();
+            }
 
             return;
         }
@@ -78,6 +89,8 @@ public:
         this.pointsReady = this.points.getProjectionKey() != "";
         if (this.pointsReady) {
             this.positionIndex.rebuildIndex(this.points);
+        } else {
+            DrawWorkload::recordCheck(labelKeyUnavailable);
         }
 
         this.conversion.reset(!this.pointsReady);
@@ -88,7 +101,7 @@ public:
      */
     string getFrameView() {
         string key = this.points.getProjectionKey();
-        if (key == "" || this.latestBar <= 0 || this.barCount <= 0) {
+        if (!this.pointsReady || key == "" || this.latestBar <= 0 || this.barCount <= 0) {
             return "";
         }
 
@@ -180,13 +193,11 @@ public:
     }
 
     /**
-     * 同一描画内の右端補正で、同じ目標列から得た時刻と実測X座標を全時間足で使う。
-     * 価格は縦位置だけに影響する。失敗・別窓・無効時刻は保存しない。
+     * 右端補正に失敗した波動だけを再試行し、同じ表示条件で確認済みの位置を残す。
      */
     bool resolveRightPosition(const int fromX, const int fromY, const double fromPrice,
             datetime &toTime, int &toX) {
-        if (!this.rightCache.resolve(fromX, fromY, fromPrice, toTime, toX)) {
-            this.rightCache.clear();
+        if (!this.rightCache.resolve(fromX, fromY, fromPrice, this.pointsReady, this.conversion, toTime, toX)) {
             this.conversion.markFailure();
 
             return false;
@@ -248,6 +259,9 @@ private:
 
     /** 同じ価格系列・表示範囲で共有するラベル右端補正の実測結果。 */
     ElliotLabelRightPositionCache rightCache;
+
+    /** 右端補正の取得時の表示条件。表示条件を取得できなかった直後の再照合にも使用する。 */
+    string rightKey;
 
     /** 逆変換の再試行と時間足ごとの失敗状態。 */
     ElliotLabelConversionState conversion;
@@ -312,10 +326,20 @@ private:
         }
 
         bool sameSeries = this.latestBar == fromLatest && this.barCount == fromCount;
-        string previousKey = this.points.getProjectionKey();
         this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries);
-        if (!sameSeries || previousKey == "" || previousKey != this.points.getProjectionKey()) {
-            this.rightCache.clear();
+        string key = this.points.getProjectionKey();
+        bool suspended = key == "" && sameSeries && this.pointsReady;
+        if (!suspended) {
+            if (key == "") {
+                // 寸法と表示キーの取得失敗が連続した場合も、復元候補は1回で破棄する。
+                this.points.clear();
+            }
+
+            if (!sameSeries || key != this.rightKey) {
+                this.rightCache.clear();
+            }
+
+            this.rightKey = key;
         }
 
         if (this.timing != NULL) {

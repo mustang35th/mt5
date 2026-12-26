@@ -38,7 +38,7 @@ class IdleAnalysisTests(unittest.TestCase):
         source = "using System;\n" + idle_fixture() + r"""
  const int updateNormal=2,analysisTimer=0,workloadIdleReuse=1,SERIES_SYNCHRONIZED=2,CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED=0;
  const int idleMissMode=1,idleMissBar=2,idleMissPrevious=3,idleMissServer=4,idleMissStrength=5,idleMissTick=6,
-  idleMissCapture=7,idleMissExpired=8,idleMissLimit=9,idleMissHistory=10,idleMissChanged=11;
+  idleMissCapture=7,idleMissExpired=8,idleMissLimit=9,idleMissHistory=10,idleMissChanged=11,idleExtended=12;
  class Logger{}
  class MarketContext {public string symbolName="USDJPY";public int timeFrame=1;}
  class Elliot {public MarketContext marketContext=new MarketContext();public long currentOhlcBarTime=1200;}
@@ -74,12 +74,15 @@ class IdleAnalysisTests(unittest.TestCase):
  public struct MqlTick {public long time_msc;public double bid,ask,last,volume_real;public int flags,volume;}
  public struct MqlRates {public int time,tick_volume,real_volume,spread;public double open,close,high,low;}
  static int quotes,losses;
- static int reason,misses,hits,bufferBars;
+ static int reason,misses,hits,bufferBars,extendedHits;
  static long requestedBars;
  static int[] measuredLengths,measuredFrames;
  static class DrawWorkload {
   public static void recordOperation(int kind,ulong elapsed){if(kind==workloadIdleReuse)hits++;}
-  public static void recordCheck(int kind){reason=kind;misses++;}
+  public static void recordCheck(int kind){
+   if(kind==idleExtended){extendedHits++;return;}
+   reason=kind;misses++;
+  }
   public static void recordIdleHistory(int[] frames,int[] lengths,int count,long total){
    requestedBars=total;measuredFrames=new int[count];measuredLengths=new int[count];
    Array.Copy(frames,measuredFrames,count);Array.Copy(lengths,measuredLengths,count);
@@ -127,6 +130,18 @@ class IdleAnalysisTests(unittest.TestCase):
   if(expected!=0){check(!reused && reason==expected,"reason "+expected+" got "+reason);}
   return reused;
  }
+ void normalExpiry(){
+  int before=extendedHits;
+  now+=30000;check(test(),"ordinary hit");
+  now+=30000;check(!test(idleMissExpired) && extendedHits==before,"ordinary expiry still forces analysis");
+  finishUpdate(updateNormal);
+ }
+ void startExtended(){
+  reset();check(!test(idleMissCapture),"prime ordinary period");
+  normalExpiry();
+  now+=30000;check(test(),"post-expiry validation");
+  now+=30000;
+ }
  static void check(bool valid,string reason){if(!valid)throw new Exception(reason);}
  public static string Run(){
   var item=new ElliotIdleAnalysis();item.previous.elliotList.data[1].marketContext.timeFrame=60;
@@ -139,6 +154,33 @@ class IdleAnalysisTests(unittest.TestCase):
   }
   now+=59999;check(item.test(),"reuse before deadline");now++;
   check(!item.test(idleMissExpired) && item.test(),"fixed deadline");
+  item.finishUpdate(updateNormal);
+  now+=30000;check(item.test() && extendedHits==0,"ordinary part of extended period");
+  now+=30000;check(item.test() && extendedHits==1,"extended hit at sixty seconds");
+  now+=59999;check(item.test() && extendedHits==2,"reuse before extended deadline");
+  now++;check(!item.test(idleMissExpired) && extendedHits==2,"fixed extended deadline");
+  item.finishUpdate(1);check(!item.test(idleMissCapture),"failed reanalysis clears extension");
+  item.normalExpiry();
+
+  item.startExtended();quote.bid++;
+  check(!item.test(idleMissTick),"same millisecond tick invalidates extension");item.normalExpiry();
+  item.startExtended();changed=1001;
+  check(!item.test(idleMissChanged),"corrected history in extended period");item.normalExpiry();changed=-1;
+  item.startExtended();midChange=true;
+  check(!item.test(idleMissTick),"mid-read change in extended period");midChange=false;
+  check(!item.test(idleMissCapture),"discard interrupted extension");item.normalExpiry();
+  item.startExtended();item.update.executionInfo.pairRankInfo.runId++;
+  check(!item.test(idleMissStrength),"strength change during extension");item.update.executionInfo.pairRankInfo.runId--;
+  check(!item.test(idleMissCapture),"discard after strength change");item.normalExpiry();
+  item.startExtended();check(!item.test(idleMissBar,false),"new bar always analyzes");
+  check(!item.test(idleMissCapture),"discard after unprocessed bar");item.normalExpiry();
+  item.startExtended();clock++;
+  check(!item.test(idleMissServer),"server clock advances during extension");clock--;
+  check(!item.test(idleMissCapture),"discard after server time change");item.normalExpiry();
+  item.startExtended();now+=30000;
+  check(!item.test(idleMissExpired),"sixty-second validation gap cancels extension");item.normalExpiry();
+  now+=30000;check(item.test(),"before partial rewind");now--;
+  check(!item.test(idleMissExpired),"rewind within valid period");item.normalExpiry();
   now=80;check(!item.test(idleMissExpired) && item.test(),"clock rewind");
   copyCalls=0;changed=1001;check(!item.test(idleMissChanged),"upper frame GMMA history");
   item.finishUpdate(updateNormal);

@@ -35,7 +35,9 @@ def position_cache_fixture(markers=False):
         unchanged = extracted_methods(source, ("matchesUnshiftedPoints",))
         unchanged = unchanged.replace("MarkerProjection samples[3];", "MarkerProjection[] samples=new MarkerProjection[3];")
         methods += unchanged.replace("MarkerScrollVerifier verifier;", "var verifier=new MarkerScrollVerifier{owner=owner};")
-        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), ("getMarker", "prepareMarkers", "prepareDirectMarkers", "missingMarkerView", "matchesPartialView"))
+        extra = extracted_methods(source.replace("ENUM_MARKER_POSITION_MODE", "int"), (
+            "getMarker", "prepareMarkers", "prepareDirectMarkers", "missingMarkerView", "matchesPartialView",
+            "matchesPendingLow"))
         extra = extra.replace("int fromX, int fromY,", "ref int fromX, ref int fromY,")
         extra = extra.replace("MarkerPositionResult fromResult", "ref int fromResult")
         extra = extra.replace("this.scroll.find(fromTime, fromLow, fromX, fromY, fromResult)",

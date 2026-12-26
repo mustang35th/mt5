@@ -200,8 +200,8 @@ public:
             return 0;
         }
 
-        if (fromChecks >= drawAuditLongHistoryChecks) {
-            return drawAuditLongHistoryChecks;
+        if (fromChecks >= drawAuditMaxHistoryChecks) {
+            return drawAuditMaxHistoryChecks;
         }
 
         return fromChecks + 1;
@@ -228,6 +228,8 @@ public:
                         interval = drawAuditSelectedMs;
                     }
                 }
+            } else if (fromHistoryChecks >= drawAuditMaxHistoryChecks) {
+                interval = drawAuditMaxHistoryMs;
             } else if (fromHistoryChecks >= drawAuditLongHistoryChecks) {
                 interval = drawAuditLongHistoryMs;
             } else if (fromHistoryChecks > 0) {

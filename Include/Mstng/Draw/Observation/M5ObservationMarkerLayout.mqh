@@ -142,9 +142,9 @@ public:
         }
 
         // 再開確認で使った時間は、途中結果を破棄して先頭から変換する場合も今回の予算に含める。
-        bool resuming = this.projection.cursor() > 0;
+        bool includeCheckTime = this.projection.cursor() > 0;
         ulong sliceStarted = phaseStarted;
-        if (resuming) {
+        if (includeCheckTime) {
             ENUM_DRAW_CHECK_DETAIL reason = markerCancelView;
             if (this.canResumeProjection(symbol, fromPeriod, fromWidth, fromHeight, targetCount, reason)) {
                 M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
@@ -157,29 +157,46 @@ public:
             this.cancelPartialLayout(reason);
         }
 
-        if (!this.markerPositions.reserve(recordCount)) {
-            return false;
-        }
-
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, fromPeriod);
-        this.markerLayoutComplete = ratesReady;
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         if (ratesReady) {
-            this.preparePositionCache(fromRecords, fromPeriod, fromHours, targetCount, fromWidth, fromHeight);
-            if (this.projection.holdView(!this.markerPositionCache.missingMarkerView(), GetTickCount64())) {
-                this.markerLayoutComplete = false;
+            ulong tick = GetTickCount64();
+            bool canVerify = this.markerLayoutComplete && this.markerPriceCache.isSeriesReused()
+                && this.projection.canVerifyView(fromWidth, fromHeight, targetCount, DrawChartViewCache::getViewRevision(), tick);
+            bool verified = this.preparePositionCache(fromRecords, fromPeriod, fromHours, targetCount,
+                fromWidth, fromHeight, canVerify);
+            bool missing = this.markerPositionCache.missingMarkerView();
+            bool held = this.projection.holdView(!missing, tick, verified, this.markerLayoutComplete);
+            if (held || verified) {
+                // 検証済みの配置だけをそのまま描画に渡す。保留中は呼出側で描画と操作判定を見送る。
+                this.markerLayoutComplete = verified;
+                if (verified && fromTiming != NULL) {
+                    this.countVerifiedPositions(fromTiming, targetCount);
+                }
+
                 M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
 
                 return true;
             }
+
+            this.markerLayoutComplete = this.markerPositionCache.getProjectionKey() != "";
+            if (missing && canVerify) {
+                // 検証失敗後の再配置では基準点の実測時間も分割予算に含める。
+                includeCheckTime = true;
+            }
         } else {
+            this.markerLayoutComplete = false;
             this.projection.reset();
             this.markerPositionCache.clear();
         }
         M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
 
+        if (!this.markerPositions.reserve(recordCount)) {
+            return false;
+        }
+
         if (ratesReady) {
-            if (!resuming) {
+            if (!includeCheckTime) {
                 sliceStarted = GetMicrosecondCount();
             }
 
@@ -200,7 +217,7 @@ private:
     /** マーカー配置に使用する価格と再利用状態。 */
     MarkerPriceCache markerPriceCache;
 
-    /** 価格取得・座標変換が全件完了した場合true。 */
+    /** 全件の価格と座標が揃い、再照合できる配置が残っている場合true。 */
     bool markerLayoutComplete;
 
     /** 座標変換の保留と再開を管理する。 */
@@ -221,7 +238,8 @@ private:
      * 同じ観測添字で座標を参照できるか、対象足の時刻を照合する。
      */
     bool matchesMarkerRecords(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
-            H1ObservationRepresentativeCache &fromHours, const int fromCount, const bool fromOrdered = false) {
+            H1ObservationRepresentativeCache &fromHours, const int fromCount, const bool fromOrdered = false,
+            const bool fromCheckLows = false) {
         datetime previousTime = 0;
         for (int i = 0; i < fromCount; i++) {
             int index = M5ObservationMarkerTarget::targetIndex(fromPeriod, i, fromHours);
@@ -232,6 +250,13 @@ private:
 
             if (fromOrdered && (index != i || time <= previousTime)) {
                 return false;
+            }
+
+            if (fromCheckLows) {
+                double low = 0.0;
+                if (!this.markerPriceCache.getLow(time, low) || !this.markerPositionCache.matchesPendingLow(index, low)) {
+                    return false;
+                }
             }
 
             previousTime = time;
@@ -272,21 +297,41 @@ private:
 
     /**
      * H1代表一覧の件数にかかわらず元の記録添字で座標を保持する。
+     * @return 表示条件が不明でも直前の完了済み配置を検証できた場合true。
      */
-    void preparePositionCache(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
-            H1ObservationRepresentativeCache &fromHours, const int fromCount, const int fromWidth, const int fromHeight) {
+    bool preparePositionCache(const M5ObservationHistoryRecord &fromRecords[], const ENUM_TIMEFRAMES fromPeriod,
+            H1ObservationRepresentativeCache &fromHours, const int fromCount, const int fromWidth, const int fromHeight,
+            const bool fromVerify) {
         ENUM_MARKER_POSITION_MODE mode = this.positionMode(fromRecords, fromPeriod, fromHours, fromCount);
         // H1は観測添字が飛ぶため、復元時は実際の代表記録から3点を選ぶ。
-        if (mode == markerPositionDirect && this.markerPositionCache.missingMarkerView() && fromCount >= 3) {
+        if (mode == markerPositionDirect && fromCount >= 3 && (fromVerify || this.markerPositionCache.missingMarkerView())) {
+            int first = M5ObservationMarkerTarget::targetIndex(fromPeriod, 0, fromHours);
+            int middle = M5ObservationMarkerTarget::targetIndex(fromPeriod, fromCount / 2, fromHours);
+            int last = M5ObservationMarkerTarget::targetIndex(fromPeriod, fromCount - 1, fromHours);
             this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, ArraySize(fromRecords), mode,
-                M5ObservationMarkerTarget::targetIndex(fromPeriod, 0, fromHours),
-                M5ObservationMarkerTarget::targetIndex(fromPeriod, fromCount / 2, fromHours),
-                M5ObservationMarkerTarget::targetIndex(fromPeriod, fromCount - 1, fromHours));
+                first, middle, last, fromVerify);
 
-            return;
+            return fromVerify && this.markerPositionCache.missingMarkerView()
+                && this.matchesMarkerRecords(fromRecords, fromPeriod, fromHours, fromCount, false, true)
+                && this.markerPositionCache.matchesUnshiftedPoints(this.chartId, first, middle, last);
         }
 
         this.markerPositionCache.prepareMarkers(this.chartId, fromWidth, fromHeight, ArraySize(fromRecords), mode);
+
+        return false;
+    }
+
+    /**
+     * 配置を再利用した全件と、描画側で数えない画面外の件数を記録する。
+     */
+    void countVerifiedPositions(M5ObservationDrawTiming *fromTiming, const int fromCount) {
+        int visible = this.markerPositions.getCount();
+        for (int i = 0; i < fromCount; i++) {
+            fromTiming.countPosition(markerHitDirect);
+            if (i >= visible) {
+                fromTiming.countMarker(false);
+            }
+        }
     }
 
     /**
@@ -328,7 +373,7 @@ private:
             }
         }
 
-        this.projection.finishSlice();
+        this.projection.finishSlice(fromCount, fromWidth, fromHeight, revision);
     }
 
     /**

@@ -82,11 +82,17 @@ const ulong drawAuditNotifiedHistoryMs = 90000;
 /** 削除通知が有効で過去マーカーを一度確認できた後の補完間隔（ミリ秒）。 */
 const ulong drawAuditStableHistoryMs = 180000;
 
-/** 削除通知が有効な過去マーカーを最長の確認間隔に切り替える連続成功回数。 */
+/** 削除通知が有効な過去マーカーを長い確認間隔に切り替える連続成功回数。 */
 const int drawAuditLongHistoryChecks = 2;
 
-/** 欠落のない過去マーカーの最長の補完確認間隔（ミリ秒）。 */
+/** 欠落のない過去マーカーの補完確認間隔（ミリ秒）。 */
 const ulong drawAuditLongHistoryMs = 600000;
+
+/** 長い間隔でも欠落しなかった過去マーカーを最長間隔に切り替える連続成功回数。 */
+const int drawAuditMaxHistoryChecks = 3;
+
+/** 削除通知の取りこぼしに備えた過去マーカーの最長の補完確認間隔（ミリ秒）。 */
+const ulong drawAuditMaxHistoryMs = 900000;
 
 /** 過去マーカーの確認間隔（ミリ秒）。 */
 const ulong drawAuditHistoryMs = 60000;

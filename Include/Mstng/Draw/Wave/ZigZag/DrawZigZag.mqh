@@ -101,6 +101,11 @@ public:
     }
 
     /**
+     * 上位足の端点が未確定でも、今回要求した線をすべて反映できた場合true。
+     */
+    bool hasAppliedLines() const { return this.linesApplied; }
+
+    /**
      * 端点検索と線の反映が完了し、再試行が不要な場合true。
      */
     bool isDrawComplete() const { return this.linesApplied && this.hasResolvedEndpoints(); }

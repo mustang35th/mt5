@@ -138,6 +138,19 @@ enum ENUM_DRAW_CHECK_DETAIL {
     waveRenderView,
     waveRenderRepair,
     waveRenderSkipped,
+    waveRenderZigZag,
+    waveRetryTable,
+    waveRetryPending,
+    waveRetryIncomplete,
+    waveIncompleteZigZag,
+    waveEndpointPending,
+    waveIncompleteObjects,
+    waveIncompleteLabels,
+    waveIncompleteHorizontal,
+    labelViewUnavailable,
+    labelKeyUnavailable,
+    markerViewVerified,
+    idleExtended,
     drawCheckDetailCount
 };
 

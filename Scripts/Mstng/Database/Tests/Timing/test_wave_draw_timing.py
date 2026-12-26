@@ -331,6 +331,7 @@ public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3;
  const int waveCheckNormal=1,waveCheckDeferred=2,waveCheckDone=3;
  const int waveRenderChart=1,waveRenderAnalysis=2,waveRenderView=3,waveRenderRetry=4,waveRenderRepair=5,waveRenderSkipped=6;
+ const int waveRenderZigZag=7,waveRetryTable=8,waveRetryPending=9,waveRetryIncomplete=10,waveIncompleteZigZag=11,waveEndpointPending=12;
  const string __FUNCTION__="drawAll";
  struct ElliotDrawOptions {
   public bool infoVisible,clampVertical,simpleInfo,drawBackground,parentInfoVisible;
@@ -339,7 +340,14 @@ public class Fixture {
  }
  class DrawElliot { public DrawElliot(bool simple,int count){} }
  class All {public int marketContext=1;}
- class DrawWorkload {public static int reason,records;public static void recordCheck(int value){records++;reason=value;}}
+ class DrawWorkload {
+  public static int reason,records;
+  public static int[] details=new int[13];
+  public static void recordCheck(int value){
+   if(value<=waveRenderZigZag){records++;reason=value;}
+   else details[value]++;
+  }
+ }
  class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}
  class DrawObjectCheckSchedule {
   public static int depth;
@@ -355,8 +363,14 @@ public class Fixture {
   public bool missing,failed,deferred,stable=true;public int checks,draws;
   public bool needsRepair(){checks++;return missing;}
   public void begin(){draws++;}
-  public void draw(All data,bool defer){draws++;deferred=defer;if(missing && !defer)throw new Exception("second audit");missing=false;}
-  public bool isDrawComplete(){return !failed;}
+  public void draw(All data,bool defer){
+   draws++;deferred=defer;
+   if(missing && !defer)throw new Exception("second audit");
+   missing=false;applied=!failed;complete=applied && !unresolved;
+  }
+  public bool unresolved,applied,complete;
+  public bool hasAppliedLines(){return applied;}
+  public bool isDrawComplete(){return complete;}
   public bool matchesDpi(){return stable;}
   public void invalidate(string name){}
   public bool matchesView(int chart,int width,int height){return stable;}
@@ -372,7 +386,7 @@ public class Fixture {
  All elliotAll;bool temporaryCleanupPending=true;ElliotDrawOptions options;
  Recovery recovery=new Recovery();Cache zigZagDraw=new Cache(),waveObjectCache=new Cache();
  Labels labelCaches=new Labels();
- int rounds,today,clock,quotes,background,renders;
+ int rounds,today,clock,quotes,background,renders,lineDraws,delayed;
  void prepareTemporaryObjects(bool visible){temporaryCleanupPending=visible;}
  void drawRoundLines(){rounds++;}void drawTodayRate(){today++;}void drawTime(){clock++;}
  void drawBidAsk(int context){quotes++;}void drawBgColor(){background++;}
@@ -391,10 +405,13 @@ public class Fixture {
  void Check(int reason,int source=waveSourceReuse){
   int previous=clock;
   drawAll(new All(),options,0,source);
-  if(reason!=waveRenderSkipped)renders++;
+  if(recovery.pending)delayed++;
+  if(reason!=waveRenderSkipped)lineDraws++;
+  if(reason!=waveRenderSkipped && reason!=waveRenderZigZag)renders++;
+  if(reason==waveRenderZigZag && !zigZagDraw.deferred)throw new Exception("duplicate line audit");
   if(DrawWorkload.reason!=reason || DrawWorkload.records!=clock || clock!=previous+1 ||
-    renders!=waveObjectCache.draws || renders!=zigZagDraw.draws || DrawObjectCheckSchedule.depth!=0 ||
-    quotes!=clock || background!=clock || rounds!=today || (!recovery.pending && rounds!=clock))
+    renders!=waveObjectCache.draws || lineDraws!=zigZagDraw.draws || DrawObjectCheckSchedule.depth!=0 ||
+    quotes!=clock || background!=clock || rounds!=today || rounds+delayed!=clock)
    throw new Exception("call "+clock+" reason "+DrawWorkload.reason+" expected "+reason);
  }
  public string Run(){
@@ -416,6 +433,22 @@ public class Fixture {
   waveObjectCache.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);waveObjectCache.failed=false;Check(waveRenderRetry);
   zigZagDraw.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);zigZagDraw.failed=false;Check(waveRenderRetry);
   Check(waveRenderSkipped);recovery.pending=true;Check(waveRenderRetry);
+  if(DrawWorkload.details[waveRetryTable]!=1 || DrawWorkload.details[waveRetryPending]!=2 ||
+     DrawWorkload.details[waveRetryIncomplete]!=3 || DrawWorkload.details[waveIncompleteZigZag]!=1)
+   throw new Exception("retry reasons or incomplete draws");
+  recovery.pending=false;zigZagDraw.unresolved=true;
+  Check(waveRenderAnalysis,waveSourceAnalysis);
+  int checks=waveObjectCache.checks;
+  Check(waveRenderZigZag);Check(waveRenderZigZag);
+  if(waveObjectCache.checks!=checks+2 || DrawWorkload.details[waveEndpointPending]!=3)
+   throw new Exception("endpoint retries must audit both caches");
+  waveObjectCache.missing=true;Check(waveRenderRepair);
+  DrawChartViewCache.revision++;Check(waveRenderView);
+  Check(waveRenderChart,waveSourceChart);
+  zigZagDraw.unresolved=false;Check(waveRenderZigZag);Check(waveRenderSkipped);
+  zigZagDraw.unresolved=true;Check(waveRenderAnalysis,waveSourceAnalysis);
+  zigZagDraw.failed=true;Check(waveRenderZigZag);
+  zigZagDraw.failed=false;zigZagDraw.unresolved=false;Check(waveRenderRetry);Check(waveRenderSkipped);
   return "PASS";
  }
 }'''

@@ -169,6 +169,7 @@ public:
             if (this.timeAxisObjects[i].objectName == fromName && this.timeAxisObjects[i].isReady) {
                 this.timeAxisObjects[i].isReady = false;
                 this.timeAxisObjects[i].deletionPending = true;
+                this.stableAxisChecks = 0;
                 this.timeAxisUpdatePending = true;
                 this.timeAxisViewReady = false;
 
@@ -304,7 +305,7 @@ private:
     /** 通常版で時間軸の存在を確認した単調増加時刻。 */
     ulong lastAxisCheck;
 
-    /** 表示変更後に削除通知付きで所定件数の確認を完了した回数。2で間隔を延ばす。 */
+    /** 表示変更後に削除通知付きで所定件数の確認を完了した回数。2回・4回で間隔を延ばす。 */
     int stableAxisChecks;
 
     /** 残り時間ラベルの存在を確認した単調増加時刻。 */
@@ -498,7 +499,7 @@ private:
     }
 
     /**
-     * 削除通知が有効なら10秒、安定後は20秒ごとに巡回する。画面変更・再試行時は待たせない。
+     * 削除通知が有効なら10秒、安定後は20秒、30秒と巡回間隔を延ばす。画面変更・再試行時は待たせない。
      */
     bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
         if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending || this.lastViewRevision != fromRevision) {
@@ -507,7 +508,9 @@ private:
 
         if (deleteEvents) {
             ulong interval = 10000;
-            if (this.stableAxisChecks >= 2) {
+            if (this.stableAxisChecks >= 4) {
+                interval = 30000;
+            } else if (this.stableAxisChecks >= 2) {
                 interval = 20000;
             }
 
@@ -710,7 +713,7 @@ private:
 
             if (!deleteEvents) {
                 this.stableAxisChecks = 0;
-            } else if (checkedCount > 0 && checkedCount == checkCount && this.stableAxisChecks < 2) {
+            } else if (checkedCount > 0 && checkedCount == checkCount && this.stableAxisChecks < 4) {
                 this.stableAxisChecks++;
             }
 

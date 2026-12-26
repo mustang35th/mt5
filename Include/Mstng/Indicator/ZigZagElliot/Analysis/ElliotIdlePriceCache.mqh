@@ -24,6 +24,7 @@ public:
      */
     void reset() {
         this.capturedAt = 0;
+        this.extended = false;
         if (ArraySize(this.saved) > 16384) {
             ulong now = GetTickCount64();
             if (now < this.lastReadAt || now - this.lastReadAt >= 60000) {
@@ -34,7 +35,8 @@ public:
 
     /**
      * 初回・期限切れ・気配や履歴の変更時は照合元を更新し、必ず通常分析を実行させる。
-     * @return 保存から60秒未満で、照合中も価格が変化しなかった場合だけtrue。
+     * 満了時にも全入力が一致した場合だけ、次の通常分析の有効期間を60秒から120秒に延ばす。
+     * @return 固定期限内で、照合中も価格が変化しなかった場合だけtrue。
      */
     bool matchesOrCapture(ElliotAll *fromPrevious, Logger &fromLogger) {
         ulong now = GetTickCount64();
@@ -44,15 +46,23 @@ public:
             return this.reject(idleMissTick);
         }
 
+        const ulong normalMs = 60000;
+        ulong limitMs = normalMs;
+        if (this.extended) {
+            limitMs = 120000;
+        }
+
+        ulong elapsed = 0;
         bool compare = false;
         ENUM_DRAW_CHECK_DETAIL reason = idleMissChanged;
         if (this.capturedAt == 0) {
             reason = idleMissCapture;
-        } else if (now < this.capturedAt || now - this.capturedAt >= 60000) {
+        } else if (now < this.lastReadAt || now - this.lastReadAt >= normalMs) {
             reason = idleMissExpired;
         } else if (!this.sameTick(this.previousTick, tick)) {
             reason = idleMissTick;
         } else {
+            elapsed = now - this.capturedAt;
             compare = true;
         }
 
@@ -109,7 +119,13 @@ public:
             return this.reject(idleMissTick);
         }
 
-        if (!compare) {
+        if (!compare || elapsed >= limitMs) {
+            // 照合の中断・入力変更時は通常間隔に戻し、期限内の再利用では起点を動かさない。
+            this.extended = compare;
+            if (compare) {
+                reason = idleMissExpired;
+            }
+
             DrawWorkload::recordCheck(reason);
             this.capturedAt = now;
             this.previousTick = tick;
@@ -117,10 +133,17 @@ public:
             return false;
         }
 
+        if (elapsed >= normalMs) {
+            DrawWorkload::recordCheck(idleExtended);
+        }
+
         return true;
     }
 
 private:
+    /** 満了まで照合が途切れず、再分析後の固定期限を120秒に延ばす場合true。 */
+    bool extended;
+
     /** 再利用元の分析を開始した単調時刻。 */
     ulong capturedAt;
 

@@ -449,8 +449,19 @@ private:
             return;
         }
 
+        // 再利用できなかった直接の理由は一つ、描画後の未完了箇所はすべて記録する。
+        if (reason == waveRenderRetry) {
+            if (fromOptions.infoVisible) {
+                DrawWorkload::recordCheck(waveRetryTable);
+            } else if (fromRetryPending || this.recovery.isPending()) {
+                DrawWorkload::recordCheck(waveRetryPending);
+            } else {
+                DrawWorkload::recordCheck(waveRetryIncomplete);
+            }
+        }
+
         WaveObjectCheckMode check = waveCheckNormal;
-        if (reason == waveRenderRepair) {
+        if (reason == waveRenderRepair || reason == waveRenderZigZag) {
             check = waveCheckDone;
         } else if (this.recovery.hasWaveCheck()) {
             check = waveCheckDeferred;
@@ -460,13 +471,27 @@ private:
         this.zigZagDraw.draw(this.elliotAll, check != waveCheckNormal);
         WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
 
-        this.waveObjectCache.begin();
-        DrawElliot drawElliot(fromOptions.simpleInfo, fromOptions.higherTimeFrameCount);
-        bool applied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check);
+        bool applied = true;
+        if (reason != waveRenderZigZag) {
+            this.waveObjectCache.begin();
+            DrawElliot drawElliot(fromOptions.simpleInfo, fromOptions.higherTimeFrameCount);
+            applied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check);
+        }
         DrawObjectCheckSchedule::endPair();
 
-        this.waveReuse.finish(fromOptions, applied && this.zigZagDraw.isDrawComplete()
-            && !this.temporaryCleanupPending && !this.recovery.isPending());
+        bool linesApplied = this.zigZagDraw.hasAppliedLines();
+        if (!this.zigZagDraw.isDrawComplete()) {
+            DrawWorkload::recordCheck(waveIncompleteZigZag);
+            if (linesApplied) {
+                DrawWorkload::recordCheck(waveEndpointPending);
+            }
+        }
+
+        // 端点だけが未確定なら、照合済みのラベル・水平線・FEは引き続き利用できる。
+        bool complete = applied && linesApplied && !this.temporaryCleanupPending && !this.recovery.isPending();
+        if (!complete || reason != waveRenderZigZag) {
+            this.waveReuse.finish(fromOptions, complete);
+        }
     }
 
     /**
@@ -476,11 +501,19 @@ private:
             const bool fromRetryPending) {
         ENUM_DRAW_CHECK_DETAIL reason = this.waveReuse.evaluate(fromSource, fromOptions,
             fromRetryPending || this.recovery.isPending(), this.waveObjectCache, this.labelCaches);
-        if (reason == waveRenderSkipped && this.needsWaveRepair(true)) {
+        if (reason != waveRenderSkipped) {
+            return reason;
+        }
+
+        if (this.needsWaveRepair(true)) {
             return waveRenderRepair;
         }
 
-        return reason;
+        if (!this.zigZagDraw.isDrawComplete()) {
+            return waveRenderZigZag;
+        }
+
+        return waveRenderSkipped;
     }
 
     /**
@@ -547,11 +580,21 @@ private:
         DrawObjectCheckSchedule::beginWaves();
         bool applied = this.waveObjectCache.apply(fromCheck);
         if (!applied) {
+            DrawWorkload::recordCheck(waveIncompleteObjects);
             this.labelCaches.invalidateFrames();
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }
 
-        return applied && fromDrawElliot.areLabelsComplete() && drawHorizontalLine.hasResolvedEndpoints();
+        bool labelsComplete = fromDrawElliot.areLabelsComplete();
+        bool horizontalComplete = drawHorizontalLine.hasResolvedEndpoints();
+        if (!labelsComplete) {
+            DrawWorkload::recordCheck(waveIncompleteLabels);
+        }
+        if (!horizontalComplete) {
+            DrawWorkload::recordCheck(waveIncompleteHorizontal);
+        }
+
+        return applied && labelsComplete && horizontalComplete;
     }
 
     /*void drawBgColor() {

@@ -24,7 +24,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(source, (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
-            "matchesMarkerRecords", "positionMode", "preparePositionCache", "collectMarkerPositions",
+            "matchesMarkerRecords", "positionMode", "preparePositionCache", "countVerifiedPositions", "collectMarkerPositions",
             "noticeMarkerDeletion", "checkMarkerObjects", "canKeepMarkers", "syncSelectedPanel", "clear",
             "targetIndex", "targetTime", "countTargets", "resolveRateRange", "markerPeriod", "markerSymbol",
             "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
@@ -35,7 +35,8 @@ class MarkerDiffTests(unittest.TestCase):
         schedule = DRAWER.with_name("MarkerProjectionSchedule.mqh").read_text(encoding="utf-8-sig")
         schedule = schedule.replace("ENUM_DRAW_CHECK_DETAIL &fromReason", "ref int fromReason")
         schedule = extracted_methods(schedule, ("setTimer", "reset", "cancel", "clearSlice", "holdView", "hasPending", "cursor", "alreadyDeferred",
-                                                 "matchesRange", "capture", "matchesAnchors", "pauseIfDue", "finishSlice", "matchesPoint"))
+                                                 "matchesRange", "capture", "matchesAnchors", "pauseIfDue", "finishSlice", "matchesPoint",
+                                                 "canVerifyView", "rememberRange", "withinRetryInterval"))
         schedule = schedule.replace("MarkerProjection fromPoint", "MarkerPositionCache.MarkerProjection fromPoint")
         schedule = schedule.replace("GetMicrosecondCount()", "Api.GetMicrosecondCount()").replace("DrawSyncTiming.project(", "owner.ChartTimePriceToXY(")
         methods += """class MarkerProjectionSchedule {
@@ -81,6 +82,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = methods.replace("prepareMarkerData(fromRecords, fromPeriod)", "prepareMarkerData(fromRecords, ref fromPeriod)")
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
+        methods = methods.replace("getLow(time, low)", "getLow(time, ref low)")
         methods = position_syntax(methods).replace("drawAuditRecentCount", "AuditSettings.drawAuditRecentCount")
         api = API.replace('return Objects.ContainsKey(name) ? 0 : -1;',
                           'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
@@ -130,13 +132,13 @@ public class Fixture : MqlApi {
  HoverStub hover=new HoverStub();
  Panel panel=new Panel();
  public int chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
- const int markerViewHold=4;
+ const int markerViewHold=4,markerViewVerified=9;
  const int markerCancelRecords=5,markerCancelView=6,markerCancelPrice=7,markerCancelOther=8;
  MarkerProjectionSchedule projection=new MarkerProjectionSchedule();
  const int markerRetryFailure=0,markerRetryPanel=1,markerRetryLayout=2,markerRetryMissing=3;
  new class DrawWorkload {
   public static int passes,failures,reason,deferred,remaining;
-  public static int[] checks=new int[9];
+  public static int[] checks=new int[10];
   public static List<ulong> completions=new List<ulong>();
   public static int applied;
   static bool applying;
@@ -586,12 +588,73 @@ public class Fixture : MqlApi {
   invalidateHourRepresentatives();verify(false,5,2);verify(true,5,2);verify(false,3,3);
   Check(markerCount==5 && Events.Where(e=>e.StartsWith("position:")).SequenceEqual(
     new[]{"position:3600","position:10800","position:18000"}),"sparse hourly representatives choose the three probes");
-  MarkerProjectionSchedule.setTimer(true);coordinateDelay=11000;verify(true,2,3);
+  viewRevision++;MarkerProjectionSchedule.setTimer(true);coordinateDelay=11000;verify(true,2,3);
   Check(hasMarkerSlice() && markerCount==0,"no hits published while view is missing");
   MarkerProjectionSchedule.setTimer(true);coordinateDelay=0;verify(false,5,3);
   Check(!hasPendingProjection() && markerCount==5,"a cancelled slice discards the pending view");
   MarkerProjectionSchedule.setTimer(false);
   return "PASS view recovery";
+ }
+ public string RunVerifiedLayout(){
+  Objects.Clear();Width=1400;Height=900;
+  var rows=Enumerable.Range(0,391).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  latest=rows.Last().barTime;
+  var timing=new M5ObservationDrawTiming();
+  Action<bool,int> verify=(missing,expected)=>{
+   ResetCounts();timing.reset();MarkerProjectionSchedule.setTimer(true);markerPositionCache.failRead=missing;
+   Check(draw(rows,"ready",5,timing) && !hasPendingProjection(),"verified layout or immediate fallback");
+   int calls=Events.Count(e=>e.StartsWith("position:"));
+   Check(calls==expected,"expected "+expected+" projections, got "+calls+" at "+tick);
+  };
+  verify(false,391);tick=1000;verify(true,3);
+  Check(markerCount==391 && markerXs[390]==432 && markerPositionCache.getProjectionKey()==""
+    && !canKeepMarkers() && !needsRedraw(),"verified layout keeps hits without claiming a valid view");
+  ObjectDelete(0,"Saved-Marker-3600");noticeMarkerDeletion("Saved-Marker-3600");rows[1].correctionState="APPLIED";
+  tick+=1000;verify(true,3);
+  Check(Objects.ContainsKey("Saved-Marker-3600") && Objects["Saved-Marker-3900"].texts[OBJPROP_TEXT]=="◆"
+    && DrawWorkload.checks[markerViewVerified]==2,"reused layout still repairs deletions and updates marker content");
+  verify(false,3);
+  Check(markerPositionCache.resumed==1 && canKeepMarkers(),"valid key resumes after consecutive verified failures");
+  tick+=100;verify(true,3);tick+=2999;verify(true,3);tick++;verify(true,391);
+  Check(markerCount==391 && DrawWorkload.checks[markerViewVerified]==4,"verification deadline does not slide");
+  verify(false,391);verify(true,3);latestLow=0.75;verify(true,391);
+  Check(markerYs[390]==72,"latest low bypasses hold");
+  verify(false,4);verify(true,3);offset=7;verify(true,394);
+  Check(markerXs[0]==49,"uniform scroll bypasses hold");
+  verify(false,394);verify(true,3);failedPoint=rows[195].barTime;verify(true,393);
+  Check(markerCount==390,"failed probe cannot retain a missing hit");
+  failedPoint=0;verify(false,3);verify(true,3);viewRevision++;verify(true,391);
+  verify(false,391);verify(true,3);Width--;verify(true,391);
+  verify(false,391);verify(true,3);Height--;verify(true,391);
+  verify(false,391);verify(true,3);rows[20].barTime++;verify(true,390);
+  Check(markerCount==390 && !Objects.ContainsKey("Saved-Marker-9600"),"changed non-sample time invalidates layout");
+  rows[20].barTime--;verify(false,391);verify(true,3);rows=rows.Skip(1).ToArray();verify(true,390);
+  Check(markerCount==390 && markerIndexes[0]==0 && markerXs[0]==50,"trim rebuilds hit indexes");
+  verify(false,390);verify(true,3);seriesCount++;latest+=300;verify(true,390);
+  verify(false,390);verify(true,3);tick+=60000;changedLow=rows[20].barTime;verify(true,390);
+  Check(markerYs[20]==72,"expired history compares all lows");
+  Width=200;verify(false,390);verify(true,3);
+  Check(timing.format(1000000).Contains("positionsReused=390 ") &&
+    timing.format(1000000).Contains("markerAttempts=390 markersVisible=144 "),"count reused and offscreen markers");
+  MarkerProjectionSchedule.setTimer(false);ResetCounts();
+  Check(draw(rows,"ready",5) && !hasPendingProjection() && Events.Count(e=>e.StartsWith("position:"))==390,
+    "off-timer operations cannot inherit the temporary layout");
+  Width=1400;verify(false,390);verify(true,3);
+  coordinateDelay=11000;failedPoint=rows[0].barTime;ResetCounts();MarkerProjectionSchedule.setTimer(true);
+  Check(draw(rows,"ready",5) && projection.cursor()==1 && markerCount==0 &&
+    Events.Count(e=>e.StartsWith("position:"))==2,"failed sample and first direct point use the same 20ms budget");
+  failedPoint=0;coordinateDelay=0;verify(false,390);
+  Check(markerCount==390,"valid view restarts the failed sample slice");
+  period=PERIOD_H1;latest=18000;changedLow=0;
+  rows=Enumerable.Range(0,60).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  invalidateHourRepresentatives();verify(false,5);verify(true,3);
+  Check(markerCount==5 && markerIndexes[0]==11 && markerIndexes[4]==59
+    && Events.Where(e=>e.StartsWith("position:")).SequenceEqual(new[]{"position:3600","position:10800","position:18000"}),
+    "verified hourly layout samples the actual representatives");
+  rows[0].captureTime=99999;invalidateHourRepresentatives();verify(true,5);
+  Check(markerIndexes[0]==0,"new hourly representative invalidates the old hit");
+  MarkerProjectionSchedule.setTimer(false);
+  return "PASS verified layout";
  }
  public string RunSlices(){
   Width=1400;Height=900;Objects.Clear();ResetCounts();
@@ -624,7 +687,7 @@ public class Fixture : MqlApi {
   coordinateDelay=0;timer();Check(draw(rows,"ready",5) && markerXs[0]==49 && markerYs[1]==72 && markerYs[4]==72 && markerCount==5,"no old coordinates");
   Check(DrawWorkload.checks[markerCancelView]==3 && DrawWorkload.checks[markerCancelPrice]==1
     && DrawWorkload.completions.SequenceEqual(new ulong[]{60555,544}),"only the historical change resets elapsed time");
-  markerPositionCache.failRead=true;coordinateDelay=11000;timer();
+  viewRevision++;markerPositionCache.failRead=true;coordinateDelay=11000;timer();
   Check(draw(rows,"ready",5) && projection.cursor()==2,"failed view can pause");
   ResetCounts();timer();Check(draw(rows,"ready",5) && projection.cursor()==3
     && Events.SequenceEqual(new[]{"position:3600","position:3900","position:4200"}),
@@ -789,7 +852,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture().replace("markerPositionCache.owner=this;", "markerPositionCache.owner=this;projection.owner=this;")+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture(with_layout=True)+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices(); (New-Object Fixture).RunViewRecovery()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunSelection(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh(); (New-Object Fixture).RunSlices(); (New-Object Fixture).RunViewRecovery(); (New-Object Fixture).RunVerifiedLayout()")
+        self.assertIn("PASS verified layout", result)
         self.assertIn("PASS view recovery", result)
         self.assertIn("PASS slices", result)
         self.assertIn("PASS idle refresh", result)

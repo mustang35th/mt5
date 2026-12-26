@@ -136,7 +136,7 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
-    def test_notified_history_extends_after_two_checks_and_resets_on_repair(self):
+    def test_notified_history_extends_in_stages_and_resets_on_repair(self):
         source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
                   + API + registry_fixture() + r'''
 public class Fixture : MqlApi {
@@ -162,8 +162,9 @@ public class Fixture : MqlApi {
  public static string Run(){
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
   Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(600000);
-  ObjectDelete(0,"Stable");ExpectInterval(600000,true);
-  Paint();ExpectInterval(90000);ExpectInterval(180000);
+  ExpectInterval(900000);
+  ObjectDelete(0,"Stable");ExpectInterval(900000,true);
+  Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(600000);
 
   DrawChartObjectRegistry.registryTick+=3000;registry.refreshPrioritizedObjects(0);
   ObjectDelete(0,"Stable");Check(registry.noticeMarkerDeletion("Stable"),"notice invalidates deadline");

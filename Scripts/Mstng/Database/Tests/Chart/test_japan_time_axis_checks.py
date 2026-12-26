@@ -117,6 +117,12 @@ public class Axis:ChartViewApi {
   stableAxisChecks=2;
   if(due(false,20099,lastViewRevision)||!due(false,20100,lastViewRevision)
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("quiet interval and overrides");
+  stableAxisChecks=4;
+  if(due(false,30099,lastViewRevision)||!due(false,30100,lastViewRevision)||!due(false,99,lastViewRevision)
+     ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("stable interval and overrides");
+  deleteEvents=false;
+  if(!due(false,3100,lastViewRevision))throw new Exception("no subscription restores normal interval");
+  deleteEvents=true;
   timeAxisUpdatePending=true;
   if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");
   timeAxisUpdatePending=false;
@@ -233,7 +239,12 @@ public class Axis:MqlApi {
   if(remainingLabelReady || remainingTimeUpdateSucceeded)throw new Exception("failed text write");
   FailSetName="";tick();if(finds!=5||!remainingLabelReady)throw new Exception("retry");
   timeAxisObjects=new[]{new Item{objectName="0"},new Item{objectName="1",isLine=true}};
-  notice("0");deleteEvents=true;notice("unknown");notice("1x");
+  notice("0");deleteEvents=true;
+  for(int i=1;i<=5;i++){
+   if(!ready(true)||stableAxisChecks!=Math.Min(4,i))throw new Exception("successful axis checks capped at four");
+  }
+  notice("unknown");notice("1x");
+  if(stableAxisChecks!=4)throw new Exception("ignore unrelated deletion");
   if(!timeAxisViewReady||timeAxisUpdatePending)throw new Exception("ignore unrelated deletes");
   finds=0;now=12000;tick();
   if(finds!=0||remainingLabelText!="12")throw new Exception("countdown without find");
@@ -245,7 +256,7 @@ public class Axis:MqlApi {
   DrawAuditBudget.available=false;
   Objects.Remove("clock");Objects.Remove("0");Objects.Remove("1");
   notice("clock");notice("clock");notice("0");notice("1");
-  if(finds!=1||timeAxisViewReady||!timeAxisUpdatePending||remainingLabelReady)throw new Exception("event only invalidates");
+  if(finds!=1||timeAxisViewReady||!timeAxisUpdatePending||remainingLabelReady||stableAxisChecks!=0)throw new Exception("event only invalidates");
   tick();label(1,11,"JST");line(1,3,4,2);
   if(finds!=4||axisRestored!=3||!Objects.ContainsKey("0")||!Objects.ContainsKey("1")||!Objects.ContainsKey("clock"))
     throw new Exception("restore on next draw");
