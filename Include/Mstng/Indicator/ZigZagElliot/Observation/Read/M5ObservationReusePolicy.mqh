@@ -58,21 +58,6 @@ struct M5ObservationReusePolicy {
     }
 
     /**
-     * 未変更の全件キャッシュでM5が進んだときだけ、直前・形成中の足を除く再照合候補を返す。
-     * 読込前とDB内で更新番号が一致し、Run・最大ID・署名・表示足の連続性も一致した場合だけ採用する。
-     */
-    datetime getStablePrefixEnd(const ulong fromNowTick, const datetime fromKnownTime) const {
-        if (!this.rangeReusable || !this.hasSnapshotIds() || this.observationDataVersion <= 0
-                || !this.sameSnapshotBar() || M5BarTime::getSlot(fromKnownTime) <= this.fullSnapshotM5
-                || !this.isFresh(fromNowTick, M5_OBSERVATION_UNCHANGED_REFRESH_MS)
-                || this.isFresh(fromNowTick, M5_OBSERVATION_FULL_REFRESH_MS)) {
-            return 0;
-        }
-
-        return this.getPastEnd();
-    }
-
-    /**
      * 同じ範囲または重なる前進範囲で、末尾M5と直前M5を再取得する。
      * 無効化・未接続・範囲後退・60秒経過・テスターでは全体取得を示す0を返す。
      */

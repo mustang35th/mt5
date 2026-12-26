@@ -1,0 +1,184 @@
+﻿//+------------------------------------------------------------------+
+//|                                   ElliotLabelCoordinateCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_LABEL_COORDINATE_CACHE_MQH
+#define MSTNG_DRAW_ELLIOT_LABEL_COORDINATE_CACHE_MQH
+
+#include <Mstng\Draw\Wave\Label\ElliotLabelProjection.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelViewKeyCache.mqh>
+
+/**
+ * 波動ラベルの基準点を保持し、価格系列と表示条件が同じときに座標を再利用する。
+ */
+class ElliotLabelCoordinateCache {
+public:
+    /**
+     * キャッシュを解放し、次の準備まで直接変換に戻す。
+     */
+    void clear() {
+        this.view.invalidateView();
+        this.viewKey = "";
+        this.pendingLabelKey = "";
+        ArrayFree(this.points);
+    }
+
+    /**
+     * 同じ系列・表示条件なら追加した領域だけ初期化し、既存点は取得時に時刻と安値を照合する。
+     * 表示条件の取得や領域の確保に失敗しても、呼出元は通常の変換を続けられる。
+     */
+    void prepare(const long fromChartId, const int fromWidth, const int fromHeight,
+            const int fromCount, const bool fromSeriesReused) {
+        string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
+        // 波動ラベルの取得失敗中は点を読み書きせず、同じ系列の直前1回分だけ照合用に残す。
+        if (key == "" && this.viewKey != "" && fromSeriesReused && fromCount == ArraySize(this.points)) {
+            this.pendingLabelKey = this.viewKey;
+            this.viewKey = "";
+
+            return;
+        }
+
+        if (this.pendingLabelKey != "") {
+            if (key == this.pendingLabelKey && fromSeriesReused && fromCount == ArraySize(this.points)) {
+                this.viewKey = key;
+                DrawWorkload::recordCheck(viewLabelResumed);
+            }
+
+            this.pendingLabelKey = "";
+        }
+
+        this.preparePoints(key, fromCount, fromSeriesReused);
+    }
+
+    /**
+     * 待機中も上下限を再読込し、回復・表示変更・API失敗は即時描画へ戻す。
+     */
+    bool stillInvalid(const int fromWidth, const int fromHeight, const string fromKey) {
+        return fromKey != "" && this.view.getViewKey(0, fromWidth, fromHeight) == ""
+            && this.invalidPriceRange() == fromKey;
+    }
+
+    /**
+     * 直近の表示範囲取得で上下限が不正だった場合の条件を返す。
+     */
+    string invalidPriceRange() const { return this.view.getInvalidRangeKey(); }
+
+    /**
+     * 基準点の照合に使った表示条件を返す。取得失敗時は空文字列。
+     */
+    string getProjectionKey() const { return this.viewKey; }
+
+    /**
+     * 前回の描画以降、拡大率・価格軸・表示位置・画面サイズが同じか確認する。
+     */
+    bool matchesView(const long fromChartId, const int fromWidth, const int fromHeight) {
+        return this.viewKey != "" && this.viewKey == this.view.getViewKey(fromChartId, fromWidth, fromHeight);
+    }
+
+    /**
+     * 直近の表示条件キーに含まれる先頭足番号を返す。無効時は-1。
+     */
+    long getFirstVisibleBar() const {
+        if (this.viewKey == "") {
+            return -1;
+        }
+
+        return this.view.firstBar();
+    }
+
+    /**
+     * 今回の表示条件の照合に使用したメインチャートの価格範囲を返す。
+     */
+    bool getPriceRange(double &fromMinimum, double &fromMaximum) {
+        if (this.viewKey == "") {
+            return false;
+        }
+
+        fromMinimum = this.view.minimumPrice();
+        fromMaximum = this.view.maximumPrice();
+
+        return true;
+    }
+
+    /**
+     * 波動ラベルの照合用に、基準点の時刻を返す。未取得・無効化済みは0。
+     */
+    datetime getBarTime(const int fromIndex) const {
+        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
+            return 0;
+        }
+
+        return this.points[fromIndex].barTime;
+    }
+
+    /**
+     * 同じ添字・時刻・安値の座標だけを返す。
+     */
+    bool get(const int fromIndex, const datetime fromTime, const double fromLow,
+            int &fromX, int &fromY) {
+        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points) || fromTime <= 0
+                || this.points[fromIndex].barTime != fromTime || this.points[fromIndex].low != fromLow) {
+            return false;
+        }
+
+        fromX = this.points[fromIndex].positionX;
+        fromY = this.points[fromIndex].positionY;
+
+        return true;
+    }
+
+    /**
+     * 画面外も含め、成功した座標変換だけを保存する。
+     */
+    void store(const int fromIndex, const datetime fromTime, const double fromLow,
+            const int fromX, const int fromY) {
+        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
+            return;
+        }
+
+        this.points[fromIndex].barTime = fromTime;
+        this.points[fromIndex].low = fromLow;
+        this.points[fromIndex].positionX = fromX;
+        this.points[fromIndex].positionY = fromY;
+    }
+
+private:
+    /** 表示条件が一時的に取得できなかった波動ラベルの直前のキー。 */
+    string pendingLabelKey;
+
+    /** 表示範囲の取得結果。 */
+    ElliotLabelViewKeyCache view;
+
+    /** 前回の表示条件。 */
+    string viewKey;
+
+    /** 波動ラベルの添字に対応する変換結果。 */
+    ElliotLabelProjection points[];
+
+    /**
+     * 取得済みの表示条件で座標領域を準備する。
+     */
+    void preparePoints(const string fromKey, const int fromCount, const bool fromSeriesReused) {
+        int previousSize = ArraySize(this.points);
+        if (fromKey == "" || fromCount <= 0 || ArrayResize(this.points, fromCount) != fromCount) {
+            this.clear();
+
+            return;
+        }
+
+        int first = 0;
+        if (fromSeriesReused && this.viewKey == fromKey) {
+            first = previousSize;
+        }
+
+        for (int i = first; i < fromCount; i++) {
+            this.points[i].barTime = 0;
+        }
+
+        this.viewKey = fromKey;
+    }
+};
+
+#endif // MSTNG_DRAW_ELLIOT_LABEL_COORDINATE_CACHE_MQH

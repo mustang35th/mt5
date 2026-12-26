@@ -1,35 +1,35 @@
 ﻿//+------------------------------------------------------------------+
-//|                                     ElliotMarkerRestoreBatch.mqh |
+//|                                     ElliotStatusRestoreBatch.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_ELLIOT_MARKER_RESTORE_BATCH_MQH
-#define MSTNG_ELLIOT_MARKER_RESTORE_BATCH_MQH
+#ifndef MSTNG_ELLIOT_STATUS_RESTORE_BATCH_MQH
+#define MSTNG_ELLIOT_STATUS_RESTORE_BATCH_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 
 /**
- * 優先分析または保存アラートの処理中に発生するマーカーの復元をまとめる。
+ * 優先分析または保存アラートの処理中に発生する保存観測の状態欄の復元をまとめる。
  * 保留を解除しても復元要求は残し、次の保存観測更新で一度だけ反映する。
  */
-class ElliotMarkerRestoreBatch {
+class ElliotStatusRestoreBatch {
 public:
     /**
      * 今回の処理で復元をまとめる場合だけ保留を開始する。
      */
-    ElliotMarkerRestoreBatch(ZigZagElliotSavedDisplays *fromSaved, const bool fromEnabled) {
+    ElliotStatusRestoreBatch(ZigZagElliotSavedDisplays *fromSaved, const bool fromEnabled) {
         this.saved = NULL;
         if (fromEnabled && fromSaved != NULL) {
             this.saved = fromSaved;
-            this.saved.batchMarkerRestore(true);
+            this.saved.batchStatusRestore(true);
         }
     }
 
     /**
      * 途中終了時も保留を解除する。
      */
-    ~ElliotMarkerRestoreBatch() {
+    ~ElliotStatusRestoreBatch() {
         this.finish();
     }
 
@@ -38,7 +38,7 @@ public:
      */
     void finish() {
         if (this.saved != NULL) {
-            this.saved.batchMarkerRestore(false);
+            this.saved.batchStatusRestore(false);
             this.saved = NULL;
         }
     }
@@ -48,4 +48,4 @@ private:
     ZigZagElliotSavedDisplays *saved;
 };
 
-#endif // MSTNG_ELLIOT_MARKER_RESTORE_BATCH_MQH
+#endif // MSTNG_ELLIOT_STATUS_RESTORE_BATCH_MQH

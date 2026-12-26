@@ -10,8 +10,8 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelConversionState.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelCoordinateCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPositionIndex.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPriceScale.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelRightPositionCache.mqh>
@@ -21,7 +21,7 @@
 
 /**
  * 同じチャートの波動点は時刻・価格で座標を共有し、上下移動後の価格は時間足別に保持する。
- * 表示範囲と基準点の照合は保存マーカーと共有し、追加領域は512点までに制限する。
+ * 表示範囲と基準点の照合はElliotLabelCoordinateCacheに委ね、追加領域は512点までに制限する。
  */
 class ElliotLabelPositionCache {
 public:
@@ -355,7 +355,7 @@ private:
     WaveDrawTiming *timing;
 
     /** 表示条件と波動点ごとの時刻・価格・座標。 */
-    MarkerPositionCache points;
+    ElliotLabelCoordinateCache points;
 
     /** 時刻別の候補検索と空き領域の管理。 */
     ElliotLabelPositionIndex positionIndex;

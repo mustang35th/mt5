@@ -11,7 +11,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotMarkerRestoreBatch.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotStatusRestoreBatch.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerDisplayPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerMeasurement.mqh>
@@ -100,9 +100,9 @@ private:
             return;
         }
 
-        ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), true);
+        ElliotStatusRestoreBatch statusBatch(GetPointer(this.savedDisplays), true);
         ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(request);
-        markers.finish();
+        statusBatch.finish();
         fromPlan.resolvePriority(fromMeasurement, result, request.deferredWaves);
         this.eventTiming.markTimer(timerUpdate);
     }
@@ -113,13 +113,13 @@ private:
      */
     void updateTimerContent(ElliotTimerMeasurement &fromMeasurement, const ElliotTimerTasks &fromTasks,
             ElliotTimerDisplayPlan &fromPlan) {
-        ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), fromPlan.combineSaved);
+        ElliotStatusRestoreBatch statusBatch(GetPointer(this.savedDisplays), fromPlan.combineSaved);
         if (fromPlan.shouldDrawSavedFirst()) {
             fromPlan.deferredWaves = this.updateTimerDisplays(fromTasks, fromPlan.wavesHandled);
         }
 
         this.updateTimerAnalysisAndAlerts(fromMeasurement, fromPlan);
-        markers.finish();
+        statusBatch.finish();
         if (fromPlan.shouldDrawCombined(fromMeasurement, this.chartRedrawSchedule)) {
             this.updateSavedDisplays();
         }

@@ -535,7 +535,7 @@ public class Fixture {
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public static class DrawWorkload {
  public static void recordPanelFrontSkip(){}
- public static void recordMarkerRestoreSkip(){}
+ public static void recordStatusRestoreSkip(){}
 }
 public class Layer : Strength {
  public bool stable;
@@ -564,7 +564,7 @@ public class Layers : Api {
  Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
  Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
  Layers savedDisplays {get{return this;}}
- bool batchMarkers,markerRestorePending,timerMode;
+ bool batchStatus,statusRestorePending,timerMode;
  void drawAnalysis(){
   using(var batch=new ZigZagElliotStrengthBatch(currencyStrengthController,chartController)){
    completeAnalysisDraw(1200,batch);
@@ -595,18 +595,14 @@ public class Layers : Api {
         source += saved_display_fixture(
             "bool hasAlerts()", "void updateAlerts(long fromBarTime,Chart fromChart,bool fromDefer=false)",
             "bool flushAlerts(ulong fromNow,bool fromBusy,Chart fromChart,Layer fromStrength,Layer fromPanel)",
-            "bool hasObservations()", "void batchMarkerRestore(bool fromEnabled)",
+            "bool hasObservations()", "void batchStatusRestore(bool fromEnabled)",
             "void restoreAnalysisLayers(Layer fromStrength,Layer fromPanel)",
             "bool restoreFixedLayers(bool fromNeedsRedraw,Layer fromStrength,Layer fromPanel)").replace("AlertDisplayTiming *timing", "AlertDisplayTiming timing")
         source = source.replace("ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);",
                                 "var strengthBatch=new ZigZagElliotStrengthBatch(fromStrength, fromChart);")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
-        plan = re.search(r'struct ElliotLayerRestorePlan \{(.*?)\};', layers, re.S)[1]
-        source += 'struct ElliotLayerRestorePlan {' + plan.replace('    bool ', '    public bool ') + '}'
-        source += 'static ElliotLayerRestorePlan planAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchMarkers){' + syntax(method(layers.replace('ElliotLayerRestorePlan planAfterAnalysis(', 'void planAfterAnalysis('), 'planAfterAnalysis')) + '}'
-        source += 'static void applyRestorePlan(ElliotLayerRestorePlan fromPlan,Layer fromStrength,Layer fromObservations,Layer fromPanel){' + syntax(method(layers, 'applyRestorePlan')) + '}'
-        source += 'public static bool restoreAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchMarkers){' + syntax(method(layers, 'restoreAfterAnalysis')) + '}'
+        source += 'public static bool restoreAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchStatus){' + syntax(method(layers, 'restoreAfterAnalysis')) + '}'
         source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel,bool fromKeptView=false){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),
                            ('redrawFixedLayers', 'Layer fromAlerts,Layer fromStrength,Layer fromPanel')):
@@ -645,23 +641,23 @@ public class Layers : Api {
   Check(string.Join(",",events)=="begin,db,live,saved,flush","stable layers retain live update");
   events.Clear();Check(DrawWaveObjectWriter.create(new DrawWaveObjectWriter()) && DrawLayerOrder.reason=="frontWave","wave creation");layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,front,live,saved,flush","new wave restores fixed layers and keeps stable markers");
-  events.Clear();layers.batchMarkerRestore(true);DrawWaveObjectWriter.create(new DrawWaveObjectWriter());layers.drawAnalysis();
-  Check(!layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush","stable markers need no batch");
-  layers.batchMarkerRestore(false);
+  events.Clear();layers.batchStatusRestore(true);DrawWaveObjectWriter.create(new DrawWaveObjectWriter());layers.drawAnalysis();
+  Check(!layers.statusRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush","stable markers need no batch");
+  layers.batchStatusRestore(false);
   events.Clear();layers.elliotPanel.stable=false;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,front,live,saved,flush","panel-only repair keeps rank and markers");
   layers.elliotPanel.stable=true;
   events.Clear();layers.m5ObservationDisplayController.kept=false;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,markers,live,saved,flush","marker-only fallback");
-  events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();
-  Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,live,saved,flush","marker-only batch");
+  events.Clear();layers.batchStatusRestore(true);layers.drawAnalysis();
+  Check(layers.statusRestorePending && string.Join(",",events)=="begin,db,live,saved,flush","marker-only batch");
   layers.m5ObservationDisplayController.kept=true;layers.drawAnalysis();
-  Check(layers.markerRestorePending,"stable analysis does not cancel a pending batch");
-  layers.markerRestorePending=false;layers.m5ObservationDisplayController.kept=false;
+  Check(layers.statusRestorePending,"stable analysis does not cancel a pending batch");
+  layers.statusRestorePending=false;layers.m5ObservationDisplayController.kept=false;
   layers.elliotPanel.stable=false;
   DrawWaveObjectWriter.create(new DrawWaveObjectWriter());
-  events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
-  Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
+  events.Clear();layers.batchStatusRestore(true);layers.drawAnalysis();layers.batchStatusRestore(false);
+  Check(layers.statusRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
    "batch only observation markers, retain alerts and fixed layers");
   events.Clear();layers.completeRedraw();
   Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");

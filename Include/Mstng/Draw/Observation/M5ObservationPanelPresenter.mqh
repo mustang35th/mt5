@@ -10,14 +10,12 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
-#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\Observation\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 
 /**
  * 保存観測のパネル表示を組み立て、読込済みの観測と表示足別の代表記録から前後の移動先を決める。
- * パネルと検索用の一覧は所有せず、目印の選択とホバー解除は描画元で行う。
  */
 class M5ObservationPanelPresenter {
 public:
@@ -67,15 +65,7 @@ public:
     }
 
     /**
-     * パネル上や保存データの表示中はホバーの起動を抑止する。
-     */
-    bool blocksHover(const int fromX, const int fromY) {
-        return this.panel != NULL && (this.panel.containsPoint(fromX, fromY)
-            || (this.panel.isVisible() && this.panel.isSavedMode()));
-    }
-
-    /**
-     * 保存観測を選択しているときだけマーカーの強調対象時刻を返す。
+     * 保存観測を選択しているときだけ選択時刻を返す。
      */
     datetime getSelectedObservationTime() {
         if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
@@ -97,7 +87,7 @@ public:
     }
 
     /**
-     * 選択マーカーと前後ボタンに対応するパネルデータを準備する。
+     * ローソク足の選択と前後ボタンに対応するパネルデータを準備する。
      */
     void prepareSelection(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
             const int fromDigits) {
@@ -106,7 +96,7 @@ public:
     }
 
     /**
-     * ホバー解除後に準備済みの保存観測を表示する。
+     * 準備済みの保存観測を表示する。
      */
     void showSelection() {
         this.panel.showSaved(this.savedPanelCache.data);
@@ -124,17 +114,14 @@ public:
         this.panel.beginDrawBatch();
         // 新規・復元した要素がある時だけ、パネルを再作成して手前へ戻す。
         if (fromCreated) {
-            DrawWorkload::recordFront(frontMarker);
+            DrawWorkload::recordFront(frontObservationStatus);
             this.panel.requestBringToFront();
         }
 
         if (this.panel.isSavedObservationMode()
                 && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
-            // 目印非表示時の詳細取得・失敗後の再試行は明示選択時だけ行う。
-            bool rebuilt = showM5ObservationMarkers && fromSelectedIndex >= 0
-                && this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
-            bool navigationChanged = this.updatePanelNavigation(fromRecords, fromSelectedIndex < 0);
-            if (rebuilt || navigationChanged) {
+            // 詳細は明示選択時だけ読み込み、ここでは移動先の変化だけを反映する。
+            if (this.updatePanelNavigation(fromRecords, fromSelectedIndex < 0)) {
                 this.panel.updateSaved(this.savedPanelCache.data);
             }
         }

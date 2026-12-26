@@ -65,7 +65,7 @@ public class Api {
  }
 }
 public static class DrawWorkload {
- public const string suffix=" Work(panelDraw=1 panelSkip=2 panelBuildUs=3 buttonWrites=4 markerViewReuse=5 markerCopySkip=6 auditDeferred=7)";
+ public const string suffix=" Work(panelDraw=1 panelSkip=2 panelBuildUs=3 buttonWrites=4 labelViewReuse=5 markerCopySkip=6 auditDeferred=7)";
  public static int calls;
  public static string takeLog(){calls++;return suffix;}
 }

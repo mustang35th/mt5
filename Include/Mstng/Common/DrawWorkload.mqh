@@ -21,7 +21,6 @@ public:
      */
     static void reset(const bool fromActive) {
         active = fromActive;
-        markerApplyStarted = 0;
         ZeroMemory(totals);
     }
 
@@ -197,68 +196,7 @@ public:
     }
 
     /**
-     * 分割再開だけのタイマーを保留描画まで含めて集計する。保存表示・再描画は全体の内数。
-     */
-    static void recordMarkerResume(const ulong fromElapsed, const ulong fromSaved, const ulong fromRedraw) {
-        if (!active) {
-            return;
-        }
-
-        totals.checkDetails[markerResumeCalls]++;
-        totals.checkDetails[markerResumeUs] += fromElapsed;
-        totals.checkDetails[markerResumeSavedUs] += fromSaved;
-        totals.checkDetails[markerResumeRedrawUs] += fromRedraw;
-        if (fromElapsed > totals.checkDetails[markerResumeMaxUs]) {
-            totals.checkDetails[markerResumeMaxUs] = fromElapsed;
-        }
-
-        if (fromElapsed >= 100000) {
-            totals.checkDetails[markerResumeAtLeast100]++;
-        }
-    }
-
-    /**
-     * 分割した座標変換の完了回数と待機込みの最長時間を記録し、最終反映の計測を開始する。
-     */
-    static void recordMarkerCompletion(const ulong fromElapsedMs) {
-        if (!active) {
-            return;
-        }
-
-        totals.checkDetails[markerProjectCompleted]++;
-        if (fromElapsedMs > totals.checkDetails[markerProjectMaxMs]) {
-            totals.checkDetails[markerProjectMaxMs] = fromElapsedMs;
-        }
-
-        markerApplyStarted = GetMicrosecondCount();
-    }
-
-    /**
-     * 分割完了後にラベル反映と不要分の削除が成功した回だけを集計する。
-     * 通常更新や画面変更での完了も含む。後続のパネル同期とチャート再描画は含めない。
-     */
-    static void finishMarkerApply(const bool fromSucceeded) {
-        if (markerApplyStarted == 0) {
-            return;
-        }
-
-        ulong started = markerApplyStarted;
-        markerApplyStarted = 0;
-        ulong ended = GetMicrosecondCount();
-        if (!fromSucceeded || ended < started) {
-            return;
-        }
-
-        ulong elapsed = ended - started;
-        totals.checkDetails[markerApplyCalls]++;
-        totals.checkDetails[markerApplyUs] += elapsed;
-        if (elapsed > totals.checkDetails[markerApplyMaxUs]) {
-            totals.checkDetails[markerApplyMaxUs] = elapsed;
-        }
-    }
-
-    /**
-     * マーカー読込時の取得行数とSQL時間を蓄積する。
+     * 保存観測読込時の取得行数とSQL時間を蓄積する。
      */
     static void recordQuery(const int fromRows, const ulong fromSqlUs, const bool fromVersionChanged,
             const bool fromSymbolHit) {
@@ -376,106 +314,24 @@ public:
     }
 
     /**
-     * 前回マーカーの座標を利用できなかった理由を記録する。
+     * 同じ描画区間内での波動ラベル表示範囲の再利用回数を集計する。
      */
-    static void recordMarker(const bool fromSeries, const bool fromShape, const bool fromShift) {
-        if (!active) {
-            return;
-        }
-
-        if (!fromSeries) {
-            totals.markerSeries++;
-        } else if (!fromShape) {
-            totals.markerShape++;
-        } else if (!fromShift) {
-            totals.markerShift++;
-        }
+    static void recordLabelViewReuse() {
+        increment(totals.labelViewReuse);
     }
 
     /**
-     * 新規足で前回の座標を引き継いだことを記録する。
+     * 専用接頭辞の状態欄の新規登録で省略した存在確認数を記録する。
      */
-    static void recordAdvance() {
-        increment(totals.markerAdvance);
+    static void recordStatusFindSkip() {
+        increment(totals.statusFindSkip);
     }
 
     /**
-     * 同じ描画区間内でのマーカー表示範囲の再利用回数を集計する。
+     * 既存の配置を維持した分析後の状態欄の復元省略数を記録する。
      */
-    static void recordMarkerViewReuse() {
-        increment(totals.markerViewReuse);
-    }
-
-    /**
-     * 前回の座標配列のコピー省略回数を集計する。
-     */
-    static void recordMarkerCopySkip() {
-        increment(totals.markerCopySkip);
-    }
-
-    /**
-     * 専用接頭辞の保存マーカー新規登録で省略した存在確認数を記録する。
-     */
-    static void recordMarkerFindSkip() {
-        increment(totals.markerFindSkip);
-    }
-
-    /**
-     * 定期再取得の照合後に再利用したマーカー座標数を記録する。
-     */
-    static void recordMarkerProjectionSkip() {
-        increment(totals.markerProjectionSkip);
-    }
-
-    /**
-     * 既存の配置を維持した分析後のマーカー復元数を記録する。
-     */
-    static void recordMarkerRestoreSkip() {
-        increment(totals.markerRestoreSkip);
-    }
-
-    /**
-     * タイマー外の操作描画を同じ回の重複に数えない。
-     */
-    static void setMarkerTimer(const bool fromEnabled) {
-        markerApplyStarted = 0;
-        markerPasses = -1;
-        if (fromEnabled) {
-            markerPasses = 0;
-        }
-    }
-
-    /**
-     * 同一タイマーで実際にラベルの反映に進んだ回数と、2回目以降の回数を記録する。
-     */
-    static void recordMarkerPass() {
-        if (active && markerPasses >= 0) {
-            totals.checkDetails[markerDrawPass]++;
-            if (markerPasses > 0) {
-                totals.checkDetails[markerDrawRepeat]++;
-            }
-
-            markerPasses++;
-        }
-    }
-
-    /**
-     * 表示条件が連続して取得できなかった最大回数を記録する。
-     */
-    static void recordMarkerFailures(const int fromFailures) {
-        if (active && fromFailures > 0 && (ulong)fromFailures > totals.checkDetails[markerViewFailMax]) {
-            totals.checkDetails[markerViewFailMax] = (ulong)fromFailures;
-        }
-    }
-
-    /**
-     * 時間制限で次回へ繰り越すたびに、その時点で残る対象件数を加算する。
-     */
-    static void recordMarkerDeferred(const int fromRemaining) {
-        if (active && fromRemaining > 0) {
-            totals.checkDetails[markerProjectDeferred]++;
-            totals.checkDetails[markerProjectRemaining] += (ulong)fromRemaining;
-        }
+    static void recordStatusRestoreSkip() {
+        increment(totals.statusRestoreSkip);
     }
 
     /**
@@ -615,19 +471,11 @@ private:
     /** 計測有効時のみ集計する。 */
     static bool active;
 
-    /** タイマー内で完了した座標準備の回数。タイマー外は-1。 */
-    static int markerPasses;
-
-    /** 分割した全座標の確定時刻。マーカーの最終反映を計測しないときは0。 */
-    static ulong markerApplyStarted;
-
     /** 現在の区間の内訳。 */
     static DrawWorkloadCounters totals;
 };
 
 bool DrawWorkload::active = false;
-int DrawWorkload::markerPasses = -1;
-ulong DrawWorkload::markerApplyStarted = 0;
 DrawWorkloadCounters DrawWorkload::totals;
 
 #endif // MSTNG_DRAW_WORKLOAD_MQH

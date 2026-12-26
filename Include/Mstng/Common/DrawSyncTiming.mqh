@@ -204,8 +204,8 @@ public:
 
         if (enabled && owner == syncAxis) {
             statistics.axisFinds++;
-        } else if (enabled && owner == syncMarkers) {
-            statistics.markerFinds++;
+        } else if (enabled && owner == syncObservationStatus) {
+            statistics.statusFinds++;
         }
 
         return result;

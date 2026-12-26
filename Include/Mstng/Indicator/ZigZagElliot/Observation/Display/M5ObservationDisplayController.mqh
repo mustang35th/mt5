@@ -14,21 +14,18 @@
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Observation\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Draw\Observation\M5ObservationBarSelection.mqh>
-#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
 #include <Mstng\Draw\Observation\M5ObservationSelectionLine.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationRedrawPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationUpdateCompletion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
+ * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を詳細パネルへ渡す。
  * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
 class M5ObservationDisplayController : public M5ObservationUpdateCompletion {
@@ -47,7 +44,6 @@ public:
      * 表示用接続と自分のオブジェクトを解放する。
      */
     ~M5ObservationDisplayController() {
-        this.mouseMoveSubscription.release();
         this.releaseSource();
         if (this.drawer != NULL) {
             delete this.drawer;
@@ -64,30 +60,22 @@ public:
         }
 
         this.initializeReadSource(fromMarketContext, fromConfig);
-        this.initializeRefreshState();
 
         return this.initializeDrawer();
     }
 
     /**
-     * 目印非表示時は表示の維持だけを行い、タイマーや画面変更ではDBに接続しない。
-     * 目印を使う場合のみ、既存の表示範囲・更新周期に従って観測を取得する。
-     * @param fromRestoreMarkers 通常の読込周期・差分範囲を維持したまま分析後のマーカーを復元する。
+     * タイマーや画面変更ではDBに接続せず、選択と状態欄を維持する。
+     * @param fromRestoreStatus 分析後の状態欄を復元する場合true。
      */
-    void update(const bool fromViewChanged = false, const bool fromRestoreMarkers = false) {
+    void update(const bool fromViewChanged = false, const bool fromRestoreStatus = false) {
         this.viewKept = false;
         this.updateTiming.begin(GetMicrosecondCount(), fromViewChanged);
         if (this.drawer == NULL) {
             return;
         }
 
-        if (!showM5ObservationMarkers) {
-            this.maintainSelection(fromViewChanged, fromRestoreMarkers);
-
-            return;
-        }
-
-        this.loadObservations(fromViewChanged, fromRestoreMarkers, 0);
+        this.maintainSelection(fromViewChanged, fromRestoreStatus);
     }
 
     /**
@@ -115,7 +103,7 @@ public:
             return false;
         }
 
-        if (!showM5ObservationMarkers && this.discardInvalidSelection()) {
+        if (this.discardInvalidSelection()) {
             return false;
         }
 
@@ -142,24 +130,24 @@ public:
     }
 
     /**
-     * 保存マーカーの削除通知を描画側へ渡し、復旧が必要か返す。
+     * 保存観測の削除通知を描画側へ渡し、復旧が必要か返す。
      */
-    bool noticeMarkerDeletion(const string fromName) {
+    bool noticeObservationDeletion(const string fromName) {
         if (this.selectionLine.noticeDeletion(this.objectPrefix, fromName)) {
             this.syncSelectionLine();
 
             return false;
         }
 
-        return this.drawer != NULL && this.drawer.noticeMarkerDeletion(fromName);
+        return this.drawer != NULL && this.drawer.noticeObservationDeletion(fromName);
     }
 
     /**
-     * 分析後に選択中のパネルを同期し、マーカーの描き直しが必要か確認する。
+     * 分析後に選択中のパネルを同期し、状態欄の描き直しが必要か確認する。
      */
     bool canKeepAfterAnalysis() {
         if (this.drawer == NULL || this.panel == NULL) {
-            DrawWorkload::recordCheck(markerRetryPanel);
+            DrawWorkload::recordCheck(statusRetryPanel);
 
             return false;
         }
@@ -168,19 +156,11 @@ public:
             return this.trySyncSelectedPanel(true);
         }
 
-        return this.drawer.canKeepMarkers(true);
+        return this.drawer.canKeepStatus(true);
     }
 
     /**
-     * DBを読み直さずに再開できる座標変換が残っているか返す。
-     */
-    bool hasMarkerSlice() {
-        return this.drawer != NULL && this.drawer.hasMarkerSlice();
-    }
-
-    /**
-     * 保持できる選択のままパネルを操作した場合は、補正と前後移動の可否だけを同期する。
-     * 閉じた場合は背後のホバーを再判定し、現在表示へ戻した場合は選択色を解除する。
+     * 選択が変わらない操作では、状態欄を維持して前後移動の可否を同期する。
      */
     void redrawAfterPanelAction() {
         this.viewKept = false;
@@ -194,35 +174,20 @@ public:
 
     /**
      * 取得済みの保存値だけを再描画する。
-     * @param fromResume 通常更新の合間に座標変換だけを続ける場合は補正詳細を再取得しない。
      */
-    void redraw(const bool fromResume = false) {
+    void redraw() {
         this.viewKept = false;
         if (this.drawer != NULL) {
             this.syncSelectionLine();
-            if (showM5ObservationMarkers && !fromResume) {
-                this.updateSavedCorrection();
-            }
 
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
             bool success = this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
-            // 準備失敗で旧マーカーを消した場合や、一部だけ反映した場合も描画を要求する。
             this.statusDrawn = success;
             if (!success || this.drawer.needsRedraw()) {
                 DrawChartRedrawBatch::request(0);
             }
 
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        }
-    }
-
-    /**
-     * 描画済みの目印に重なった時だけ、保存値の色付き説明を更新する。
-     * DBの追加取得やチャート時系列の参照は行わない。
-     */
-    void onMouseMove(const int fromX, const int fromY) {
-        if (showM5ObservationMarkers && this.drawer != NULL && this.drawer.onMouseMove(fromX, fromY, this.records)) {
-            DrawChartRedrawBatch::request(0);
         }
     }
 
@@ -241,11 +206,9 @@ public:
         }
 
         this.updateTiming.begin(GetMicrosecondCount(), false);
-        if (!showM5ObservationMarkers) {
-            this.discardInvalidSelection();
-            if (!this.loadObservations(true, false, bar)) {
-                return this.finishBarClick(bar, false);
-            }
+        this.discardInvalidSelection();
+        if (!this.loadObservations(bar)) {
+            return this.finishBarClick(bar, false);
         }
 
         this.updateTiming.enter(observationSelection, GetMicrosecondCount());
@@ -254,7 +217,7 @@ public:
         if (selected) {
             this.savedCorrection.invalidate();
             this.redrawSelection();
-        } else if (!showM5ObservationMarkers) {
+        } else {
             this.redraw();
         }
 
@@ -262,23 +225,7 @@ public:
     }
 
     /**
-     * 自分の目印だけを選択し、次の描画でその一件の補正読込を許可する。
-     */
-    bool onObjectClick(const string fromObjectName) {
-        if (!showM5ObservationMarkers || this.drawer == NULL) {
-            return false;
-        }
-
-        bool selected = this.drawer.onObjectClick(fromObjectName, this.records, this.status, this.marketContext.digits);
-        if (selected) {
-            this.savedCorrection.invalidate();
-        }
-
-        return selected;
-    }
-
-    /**
-     * 今回の画面変更で価格・座標・選択状態を確認し、既存の配置を維持した場合だけtrue。
+     * 今回の画面変更で状態欄の寸法と選択状態を確認し、既存の配置を維持した場合だけtrue。
      */
     bool keptChartView() const { return this.viewKept; }
 
@@ -291,7 +238,7 @@ private:
     /** 状態欄を一度以上正常に描画できた場合true。 */
     bool statusDrawn;
 
-    /** マーカーの描画待ちに影響されない選択足の縦線。 */
+    /** 保存観測の選択足の縦線。 */
     M5ObservationSelectionLine selectionLine;
 
     /** 描画先に渡した現在の世代。 */
@@ -303,7 +250,7 @@ private:
     /** 通常表示と共用するパネルへの非所有参照。 */
     DrawElliotPanel *panel;
 
-    /** このインスタンスが所有する目印・パネル。 */
+    /** このインスタンスが所有する状態欄とパネル連携。 */
     DrawZigZagElliotM5Observations *drawer;
 
     /**
@@ -319,16 +266,12 @@ private:
     }
 
     /**
-     * 目印の選択と配置に変化がない場合も、選択中の補正とパネル更新は継続する。
+     * 表示を維持できる場合は選択中のパネルだけを同期する。
      */
     bool trySyncSelectedPanel(const bool fromAnalysis) {
         if (this.panel == NULL || !this.panel.isSavedObservationMode()
-                || !this.drawer.canKeepMarkers(fromAnalysis, true, this.status)) {
+                || !this.drawer.canKeepStatus(fromAnalysis, true, this.status)) {
             return false;
-        }
-
-        if (showM5ObservationMarkers) {
-            this.updateSavedCorrection();
         }
 
         this.updateTiming.enter(observationDraw, GetMicrosecondCount());
@@ -337,7 +280,7 @@ private:
         }
 
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        DrawWorkload::recordCheck(markerPanelOnly);
+        DrawWorkload::recordCheck(statusPanelOnly);
 
         return true;
     }
@@ -377,11 +320,7 @@ private:
         this.drawer = new DrawZigZagElliotM5Observations(0, this.objectPrefix);
         if (this.drawer != NULL) {
             this.drawer.setDetailSource(GetPointer(this.reader));
-            if (showM5ObservationMarkers) {
-                this.mouseMoveSubscription.acquire(ChartID());
-            } else {
-                this.reader.setNavigationSeconds(MathMax(300, PeriodSeconds(this.marketContext.timeFrame)));
-            }
+            this.reader.setNavigationSeconds(MathMax(300, PeriodSeconds(this.marketContext.timeFrame)));
         }
 
         return this.drawer != NULL;
@@ -391,10 +330,7 @@ private:
      * 選択した観測の補正だけを取得して表示を同期する。
      */
     void redrawSelection() {
-        if (!showM5ObservationMarkers) {
-            this.updateSavedCorrection();
-        }
-
+        this.updateSavedCorrection();
         this.redraw();
     }
 
@@ -406,8 +342,9 @@ private:
             return;
         }
 
-        if (fromRestore || !this.statusDrawn || (fromViewChanged && !this.drawer.canKeepMarkers())
-                || (!fromViewChanged && this.drawer.checkMarkerObjects())) {
+        if (fromRestore || !this.statusDrawn || (fromViewChanged && !this.drawer.canKeepStatus(false,
+                this.panel != NULL && this.panel.isSavedObservationMode(), this.status))
+                || (!fromViewChanged && this.drawer.isStatusMissing())) {
             this.redraw();
         } else {
             this.viewKept = fromViewChanged;
@@ -443,15 +380,19 @@ private:
     }
 
     /**
-     * 目印の定期更新と明示選択で同じ読込・差分反映を使う。
+     * 指定された足を中心に保存観測を取得し、表示配列へ反映する。
      * 選択時は対象足を決定してから一度だけ描画する。
      */
-    bool loadObservations(const bool fromViewChanged, const bool fromRestoreMarkers, const datetime fromSelectedBar) {
-        bool fromClick = fromSelectedBar > 0;
+    bool loadObservations(const datetime fromSelectedBar) {
+        if (fromSelectedBar <= 0) {
+            return false;
+        }
+
         M5ObservationRefresh refresh;
         refresh.selectedBar = fromSelectedBar;
-        bool restore = fromRestoreMarkers || this.drawer.hasPendingProjection();
-        if (!this.prepareObservationRead(fromViewChanged, refresh, restore, fromClick)) {
+        if (!this.prepareObservationRead(refresh)) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_CHART);
+
             return false;
         }
 
@@ -474,103 +415,12 @@ private:
         }
 
         if (refresh.reused) {
-            bool correctionRedrawRequired = this.completeObservationUpdate(source, refresh, false, this.drawer);
-            if (fromClick) {
-                return true;
-            }
-
-            if (!restore && !correctionRedrawRequired && !fromViewChanged && !Util::isStrategyTester()
-                    && this.trySyncSelectedPanel(false)) {
-                return true;
-            }
-
-            this.applyMarkerAction(M5ObservationRedrawPolicy::resolveReuse(this.drawer, restore,
-                correctionRedrawRequired, fromViewChanged));
+            this.completeObservationUpdate(source, refresh, false, this.drawer);
 
             return true;
         }
 
-        if (!this.applyObservations(source, refresh, saved, barTimes)) {
-            return false;
-        }
-
-        if (!fromClick) {
-            this.redraw();
-        }
-
-        return true;
-    }
-
-    /**
-     * 表示範囲と更新時刻を確認する。差分開始位置は前回の範囲を上書きする前に決める。
-     *
-     * @return 今回DBの更新確認へ進む場合はtrue。
-     */
-    bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh,
-            const bool fromRestoreMarkers, const bool fromClick) {
-        M5ObservationRefreshPlan plan;
-        ENUM_M5_OBSERVATION_PLAN_STATUS planStatus = this.prepareObservationPlan(fromViewChanged, fromRefresh, plan);
-        if (planStatus == M5_OBSERVATION_PLAN_WAIT_CHART) {
-            this.recoverDisplay(M5_OBSERVATION_WAIT_CHART);
-
-            return false;
-        }
-
-        if (planStatus == M5_OBSERVATION_PLAN_SKIP) {
-            if (fromRestoreMarkers) {
-                this.redraw();
-            }
-
-            return false;
-        }
-
-        // 明示的な選択では定期確認の待機時間を適用せず、口座変更・巻戻り時のリセットは維持する。
-        if (fromClick && plan.action != M5_OBSERVATION_READ_RESET) {
-            plan.action = M5_OBSERVATION_READ_FETCH;
-        }
-        if (!this.applyObservationReadAction(plan.action, plan.rangeChanged, fromRestoreMarkers)) {
-            return false;
-        }
-
-        fromRefresh.h1Display = this.marketContext.timeFrame == PERIOD_H1;
-        plan.beginAttempt(this.readState, fromRefresh, ArraySize(this.records));
-
-        return true;
-    }
-
-    /**
-     * 更新方針に従い、既存表示の再描画・読込延期・参照元の初期化を行う。
-     * @return 今回の読込試行を開始する場合だけtrue。
-     */
-    bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
-            const bool fromRestoreMarkers) {
-        if (fromAction == M5_OBSERVATION_READ_RESET) {
-            this.resetSource();
-
-            return true;
-        }
-
-        if (fromAction == M5_OBSERVATION_READ_FETCH) {
-            return true;
-        }
-
-        this.applyMarkerAction(M5ObservationRedrawPolicy::resolveWithoutRead(fromAction, this.drawer,
-            fromRestoreMarkers, fromRangeChanged, this.updateTiming));
-
-        return false;
-    }
-
-    /**
-     * 判定済みの表示処理を適用する。巡回確認だけのときは表示維持を通知しない。
-     */
-    void applyMarkerAction(const ENUM_M5_MARKER_ACTION fromAction) {
-        if (fromAction == M5_MARKER_ACTION_KEEP_VIEW) {
-            this.viewKept = true;
-        } else if (fromAction == M5_MARKER_ACTION_REDRAW) {
-            this.redraw();
-        } else if (fromAction == M5_MARKER_ACTION_WAIT_RANGE) {
-            this.recoverDisplay(M5_OBSERVATION_WAIT_RANGE);
-        }
+        return this.applyObservations(source, refresh, saved, barTimes);
     }
 
     /**

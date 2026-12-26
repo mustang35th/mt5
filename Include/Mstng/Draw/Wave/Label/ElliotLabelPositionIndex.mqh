@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_LABEL_POSITION_INDEX_MQH
 #define MSTNG_DRAW_ELLIOT_LABEL_POSITION_INDEX_MQH
 
-#include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelCoordinateCache.mqh>
 
 /** 基準点と時間足別の逆変換結果に共通の最大件数。 */
 #define ELLIOT_LABEL_POSITION_CAPACITY 512
@@ -101,7 +101,7 @@ public:
     /**
      * 前回使用した有効な点だけを索引へ戻す。未使用の位置は新しい波動点に割り当てる。
      */
-    void rebuildIndex(const MarkerPositionCache &fromPoints) {
+    void rebuildIndex(const ElliotLabelCoordinateCache &fromPoints) {
         ArrayInitialize(this.heads, -1);
         this.firstFree = -1;
         for (int i = this.nextIndex - 1; i >= 0; i--) {

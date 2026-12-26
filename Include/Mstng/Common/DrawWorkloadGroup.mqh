@@ -37,14 +37,14 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadStrengthUpdate,
     workloadObservationUpdate,
     workloadIdleReuse,
-    workloadMarkerFind,
+    workloadStatusFind,
     workloadWaveFind,
     workloadZigZagFind,
     workloadAxisFind,
     workloadAuditFind,
     workloadRepairFind,
     workloadAuditPanel,
-    workloadAuditMarker,
+    workloadAuditStatus,
     workloadAuditWave,
     workloadAuditZigZag,
     workloadAuditAxis,
@@ -74,8 +74,8 @@ public:
             return panelGroup(fromName);
         }
 
-        if (fromOwner == syncMarkers) {
-            return workloadMarkerFind;
+        if (fromOwner == syncObservationStatus) {
+            return workloadStatusFind;
         }
 
         if (fromOwner == syncAxis) {
@@ -111,7 +111,7 @@ public:
             case workloadPanelHeader:
             case workloadPanelLabel:
                 return workloadAuditPanel;
-            case workloadMarkerFind: return workloadAuditMarker;
+            case workloadStatusFind: return workloadAuditStatus;
             case workloadWaveFind: return workloadAuditWave;
             case workloadZigZagFind: return workloadAuditZigZag;
             case workloadAxisFind: return workloadAuditAxis;
@@ -134,7 +134,7 @@ public:
         switch (fromGroup) {
             // 同期検索の総数と目的別の内訳。目的別の値は対象別にも含まれる。
             case workloadAuditPanel: return "auditPanel";
-            case workloadAuditMarker: return "auditMarker";
+            case workloadAuditStatus: return "auditStatus";
             case workloadAuditWave: return "auditWave";
             case workloadAuditZigZag: return "auditZigZag";
             case workloadAuditAxis: return "auditAxis";
@@ -155,8 +155,8 @@ public:
             case workloadPanelButton: return "panelButton";
             case workloadPanelHeader: return "panelHeader";
             case workloadPanelLabel: return "panelLabel";
-            // 波動・マーカー・補助表示。
-            case workloadMarkerFind: return "markerFind";
+            // 波動・保存観測・補助表示。
+            case workloadStatusFind: return "statusFind";
             case workloadWaveFind: return "waveFind";
             case workloadZigZagFind: return "zigZagFind";
             case workloadAxisFind: return "axisFind";

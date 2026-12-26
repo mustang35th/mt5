@@ -1,11 +1,11 @@
 ﻿//+------------------------------------------------------------------+
-//|                          M5ObservationCorrectionMarkerReader.mqh |
+//|                         M5ObservationCorrectionSummaryReader.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
-#define MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
+#ifndef MSTNG_M5_OBSERVATION_CORRECTION_SUMMARY_READER_MQH
+#define MSTNG_M5_OBSERVATION_CORRECTION_SUMMARY_READER_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
@@ -18,16 +18,16 @@
 /**
  * 保存観測の補正照合結果。読込失敗時は消去した補正表示を反映する。
  */
-enum ENUM_M5_MARKER_READ_RESULT {
-    M5_MARKER_READ_FAILED,
-    M5_MARKER_READ_UNCHANGED,
-    M5_MARKER_READ_RELOADED
+enum ENUM_M5_CORRECTION_SUMMARY_RESULT {
+    M5_CORRECTION_SUMMARY_FAILED,
+    M5_CORRECTION_SUMMARY_UNCHANGED,
+    M5_CORRECTION_SUMMARY_RELOADED
 };
 
 /**
- * 保持中の観測を再照合する前に、マーカー表示に使う補正情報だけを退避する。
+ * 保持中の観測を再照合する前に、状態欄に使う補正情報だけを退避する。
  */
-struct M5ObservationCorrectionMarkerState {
+struct M5ObservationCorrectionSummaryState {
     /** 補正状態。 */
     string state;
 
@@ -36,15 +36,15 @@ struct M5ObservationCorrectionMarkerState {
 };
 
 /**
- * 観測の読込区間に対応する補正状態だけを読み、照合した目印へ反映する。
+ * 観測の読込区間に対応する補正状態だけを読み、一致した観測へ反映する。
  * 前後パネルの復元は選択時に限定し、未作成・読込失敗時も通常観測を表示する。
  */
-class M5ObservationCorrectionMarkerReader {
+class M5ObservationCorrectionSummaryReader {
 public:
     /**
      * 表示ごとに独立した読取接続を管理する。
      */
-    M5ObservationCorrectionMarkerReader() {
+    M5ObservationCorrectionSummaryReader() {
         this.handle = INVALID_HANDLE;
         this.dataVersion = 0;
         this.missingFileCleared = false;
@@ -54,7 +54,7 @@ public:
     /**
      * 表示終了時に補正DBの接続を解放する。
      */
-    ~M5ObservationCorrectionMarkerReader() {
+    ~M5ObservationCorrectionSummaryReader() {
         this.close();
     }
 
@@ -80,7 +80,7 @@ public:
      * @param fromRetained 観測の差し替えや差分統合がなく、代表記録も変わらない場合true。
      * @param fromHourly H1表示では結合後の代表記録だけを照合する。
      */
-    ENUM_M5_MARKER_READ_RESULT apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
+    ENUM_M5_CORRECTION_SUMMARY_RESULT apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
             const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained,
             const bool fromHourly = false) {
@@ -97,7 +97,7 @@ public:
 
         bool missing = count > 0 && (fromFile == "" || !FileIsExist(fromFile, folder));
         if (missing && this.missingFileCleared && sameTarget) {
-            return M5_MARKER_READ_UNCHANGED;
+            return M5_CORRECTION_SUMMARY_UNCHANGED;
         }
 
         if (count == 0 || missing || !this.ensureConnected(fromFile, fromCommon)) {
@@ -110,17 +110,17 @@ public:
                 this.rememberTarget(fromObservationFile, fromMode, fromSymbol, fromStart, fromEnd, fromHourly);
             }
 
-            return M5_MARKER_READ_FAILED;
+            return M5_CORRECTION_SUMMARY_FAILED;
         }
 
         // 照合中に別接続がコミットした変更は次の定期確認で検出する。
         long version = SqliteDatabase::readDataVersion(this.handle);
         if (sameTarget && version > 0 && version == this.dataVersion) {
-            return M5_MARKER_READ_UNCHANGED;
+            return M5_CORRECTION_SUMMARY_UNCHANGED;
         }
 
         // 退避できない場合も照合を続け、従来どおり再描画を要求する。
-        M5ObservationCorrectionMarkerState previous[];
+        M5ObservationCorrectionSummaryState previous[];
         bool compare = fromRetained && ArrayResize(previous, count) == count;
         if (compare) {
             for (int i = 0; i < count; i++) {
@@ -144,7 +144,7 @@ public:
         if (request == INVALID_HANDLE) {
             this.close();
 
-            return M5_MARKER_READ_FAILED;
+            return M5_CORRECTION_SUMMARY_FAILED;
         }
 
         bool success = M5ObservationCorrectionSqlBuilder::bind(request, fromRecords, fromMode,
@@ -155,7 +155,7 @@ public:
             clearStates(fromRecords);
             this.close();
 
-            return M5_MARKER_READ_FAILED;
+            return M5_CORRECTION_SUMMARY_FAILED;
         }
 
         this.dataVersion = version;
@@ -167,10 +167,10 @@ public:
         }
 
         if (compare && matchesPrevious(fromRecords, previous)) {
-            return M5_MARKER_READ_UNCHANGED;
+            return M5_CORRECTION_SUMMARY_UNCHANGED;
         }
 
-        return M5_MARKER_READ_RELOADED;
+        return M5_CORRECTION_SUMMARY_RELOADED;
     }
 
 private:
@@ -248,7 +248,7 @@ private:
      * 削除や同じ観測への複数の補正も含め、全行を反映した後の表示内容を比較する。
      */
     static bool matchesPrevious(const M5ObservationHistoryRecord &fromRecords[],
-            const M5ObservationCorrectionMarkerState &fromPrevious[]) {
+            const M5ObservationCorrectionSummaryState &fromPrevious[]) {
         int count = ArraySize(fromRecords);
         for (int i = 0; i < count; i++) {
             if (fromRecords[i].correctionState != fromPrevious[i].state
@@ -261,7 +261,7 @@ private:
     }
 
     /**
-     * 通常観測や通貨強弱には触れず、補正マーカーの情報だけを初期化する。
+     * 通常観測や通貨強弱には触れず、補正状態の情報だけを初期化する。
      */
     static void clearStates(M5ObservationHistoryRecord &fromRecords[]) {
         int count = ArraySize(fromRecords);
@@ -343,4 +343,4 @@ private:
     }
 };
 
-#endif // MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
+#endif // MSTNG_M5_OBSERVATION_CORRECTION_SUMMARY_READER_MQH

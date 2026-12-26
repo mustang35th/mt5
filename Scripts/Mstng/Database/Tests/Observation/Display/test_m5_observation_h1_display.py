@@ -127,7 +127,7 @@ public class Fixture {
  static int iBarShift(int symbol,int period,long time,bool exact){return gap||!exact?-1:1;}
  static int ArraySize<T>(T[] data){return data.Length;}
  class M5ObservationBarSelection {''' + click + r'''}
- class M5ObservationMarkerTarget {''' + production("M5ObservationMarkerTarget", ("targetTime",)) + r'''}
+ class M5ObservationBarTarget {''' + production("M5ObservationBarTarget", ("targetTime",)) + r'''}
  const int OBJ_VLINE=1,OBJPROP_COLOR=2,OBJPROP_STYLE=3,OBJPROP_WIDTH=4,OBJPROP_RAY=5,
   OBJPROP_BACK=6,OBJPROP_SELECTABLE=7,OBJPROP_HIDDEN=8,OBJPROP_TOOLTIP=9,clrYellow=10,STYLE_DOT=11;
  static long lineTime;static int creates,moves,deletes;
@@ -167,10 +167,9 @@ public class Fixture {
  Fixture drawer;
  M5ObservationHistoryRecord[] records;
  void showRecord(M5ObservationHistoryRecord[] data,int index,int digits){panel.time=data[index].barTime;}
- static readonly bool showM5ObservationMarkers=false;
  int loads;
  bool discardInvalidSelection(){return false;}
- bool loadObservations(bool view,bool restore,long bar){loads++;return view && !restore && bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
+ bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
  void redraw(){syncSelectionLine();}
  void redrawSelection(){redraw();}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}

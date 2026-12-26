@@ -21,11 +21,9 @@ enum M5ObservationTimingPhase {
     observationDraw,
     observationSeries,
     observationChartRange,
-    observationMouseSubscription,
     observationDbOpen,
     observationDbCorrection,
     observationSourceCheck,
-    observationMarkerCheck,
     observationVisibleBars,
     observationSelection,
     observationPhaseCount
@@ -158,12 +156,18 @@ public:
         M5ObservationTimingTotals totals;
         this.calculateTotals(fromMicroseconds, totals);
 
-        return StringFormat("M5_OBS_CLICK bar=%s selected=%d path=%s records=%d totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f selectMs=%.1f drawMs=%.1f",
+        string message = StringFormat("M5_OBS_CLICK bar=%s selected=%d path=%s records=%d totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f selectMs=%.1f drawMs=%.1f",
             fromBar, fromSelected, this.formatPath(), fromRecordCount, (double)totals.total / 1000.0,
             (double)totals.prepare / 1000.0, (double)totals.database / 1000.0,
             (double)this.elapsed[observationRecords] / 1000.0, (double)this.elapsed[observationStrength] / 1000.0,
             (double)this.elapsed[observationSelection] / 1000.0, (double)this.elapsed[observationDraw] / 1000.0)
-            + this.formatDatabase(totals);
+            + this.formatDatabase(totals) + this.formatPreparation()
+            + this.drawTiming.format(this.elapsed[observationDraw]);
+        if (this.path == M5_OBSERVATION_PATH_FULL && this.fullReason != "") {
+            message += " fullReason=" + this.fullReason;
+        }
+
+        return message;
     }
 
     /**
@@ -185,10 +189,6 @@ public:
 
         if (this.peak.shouldReplace(fromTick, duration)) {
             string detail = this.formatUpdate(fromMicroseconds, fromRecordCount);
-            if (this.path == M5_OBSERVATION_PATH_FULL && this.fullReason != "") {
-                detail += " fullReason=" + this.fullReason;
-            }
-
             this.peak.replacePeak(duration, detail);
         }
 
@@ -253,11 +253,10 @@ private:
      */
     void calculateTotals(const ulong fromMicroseconds, M5ObservationTimingTotals &fromTotals) {
         fromTotals.total = fromMicroseconds - this.started;
-        fromTotals.prepareOther = this.elapsed[observationPrepare] + this.elapsed[observationSourceCheck]
-            + this.elapsed[observationMarkerCheck];
+        fromTotals.prepareOther = this.elapsed[observationPrepare] + this.elapsed[observationSourceCheck];
         fromTotals.chartRange = this.elapsed[observationChartRange] + this.elapsed[observationVisibleBars];
         fromTotals.prepare = fromTotals.prepareOther + this.elapsed[observationSeries]
-            + fromTotals.chartRange + this.elapsed[observationMouseSubscription];
+            + fromTotals.chartRange;
 
         fromTotals.database = this.elapsed[observationDatabase] + this.elapsed[observationDbOpen]
             + this.elapsed[observationDbCorrection];
@@ -272,7 +271,7 @@ private:
      * 更新全体と主要区間を従来の項目順で出力する。
      */
     string formatSummary(const M5ObservationTimingTotals &fromTotals, const int fromRecordCount) {
-        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f mouseMs=%.1f prepareOtherMs=%.1f",
+        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f prepareOtherMs=%.1f",
             (double)fromTotals.total / 1000.0,
             (double)fromTotals.prepare / 1000.0,
             (double)fromTotals.database / 1000.0,
@@ -282,7 +281,6 @@ private:
             this.formatPath(), (int)this.viewChanged, fromRecordCount,
             (double)this.elapsed[observationSeries] / 1000.0,
             (double)fromTotals.chartRange / 1000.0,
-            (double)this.elapsed[observationMouseSubscription] / 1000.0,
             (double)fromTotals.prepareOther / 1000.0);
     }
 
@@ -290,9 +288,8 @@ private:
      * 準備区間の内訳をミリ秒で出力する。
      */
     string formatPreparation() {
-        return StringFormat(" sourceCheckMs=%.1f markerCheckMs=%.1f firstBarMs=%.1f visibleBarsMs=%.1f",
+        return StringFormat(" sourceCheckMs=%.1f firstBarMs=%.1f visibleBarsMs=%.1f",
             (double)this.elapsed[observationSourceCheck] / 1000.0,
-            (double)this.elapsed[observationMarkerCheck] / 1000.0,
             (double)this.elapsed[observationChartRange] / 1000.0,
             (double)this.elapsed[observationVisibleBars] / 1000.0);
     }

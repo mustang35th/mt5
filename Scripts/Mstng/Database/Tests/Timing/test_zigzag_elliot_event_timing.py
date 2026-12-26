@@ -33,7 +33,7 @@ def event_timing_fixture():
     source = source.replace("DrawWorkload::", "DrawWorkload.")
     common = ROOT / "Include/Mstng/Common"
     counters = (common / "DrawWorkloadCounters.mqh").read_text(encoding="utf-8-sig")
-    names = re.findall(r"^    ((?:marker(?:Resume|Apply|Project)|pointCopy|alertRetry)\w+),", counters, re.M)
+    names = re.findall(r"^    ((?:pointCopy|alertRetry)\w+),", counters, re.M)
     constants = ",".join(f"{name}={index}" for index, name in enumerate(names))
     workload = (common / "DrawWorkload.mqh").read_text(encoding="utf-8-sig")
     source += "public class DrawWorkload : Api {public const int " + constants + ";"
@@ -41,11 +41,8 @@ def event_timing_fixture():
  public class Totals {public ulong[] checkDetails=new ulong[32];}
  public static Totals totals=new Totals();
  static bool active=true;
- static ulong markerApplyStarted;
- public static int markerPasses;
 """ + extracted_methods(workload, ("startPointCopy", "recordPointCopy", "recordAlertRetry",
-                                   "recordMarkerResume", "recordMarkerCompletion", "finishMarkerApply",
-                                   "setMarkerTimer", "reset")).replace("ZeroMemory(totals);", "totals=new Totals();") + "}"
+                                   "reset")).replace("ZeroMemory(totals);", "totals=new Totals();") + "}"
     source = re.sub(r"ulong (\w+)\[detailPartCount\];", r"ulong[] \1=new ulong[detailPartCount];", source)
     source = source.replace('ZigZagElliotGapSnapshot peak;', 'ZigZagElliotGapSnapshot peak=new ZigZagElliotGapSnapshot();')
     source = source.replace('ZeroMemory(this.peak);', 'this.peak = new ZigZagElliotGapSnapshot();')
@@ -69,7 +66,7 @@ API = r'''
 using System;using System.Globalization;using System.Text.RegularExpressions;
 public class Api {
  public const int detailAnalysisPrepare=0,detailStrengthWait=1,detailAlertDecision=2,detailAlertSave=3,
-  detailAlertDisplay=4,detailPanelRestore=5,detailMarkerRestore=6,
+  detailAlertDisplay=4,detailPanelRestore=5,detailStatusRestore=6,
   detailChangePrepare=7,detailChangeView=8,detailChangeFit=9,detailChangeHorizontal=10,
   detailChangeWaves=11,detailChangeLayers=12,detailPartCount=13;
  public const int timerSavedDisplay=0,timerChartChange=1,timerAuxiliary=2,timerUpdate=3,timerAnalysis=4,
@@ -96,7 +93,7 @@ public class Api {
 
 
 class EventTimingTests(unittest.TestCase):
-    def test_only_marker_slices_count_the_full_event_and_completed_publication(self):
+    def test_timer_paths_and_independent_workload_counters(self):
         source = API + event_timing_fixture() + r'''
 public class Fixture : DrawWorkload {
  public string Run(){
@@ -105,43 +102,16 @@ public class Fixture : DrawWorkload {
   clock=1000;timing.beginTimer(true);timing.record(elliotTimerEvent,1000,2000,false);
   clock=2000;timing.beginTimer(true);timing.record(elliotTimerEvent,2000,3000,true);
   clock=3000;timing.beginTimer(false);timing.record(elliotTimerEvent,3000,4000,true);
-  Check(totals.checkDetails[markerResumeCalls]==0,"early, chart, combined and normal timers excluded");
-  clock=5000;timing.beginTimer(false);
-  clock+=60000;timing.markTimer(timerSavedDisplay);
-  clock+=5000;timing.markTimer(timerPanel);
-  clock+=30000;timing.markTimer(timerChartRedraw);
-  timing.record(elliotTimerEvent,4000,104000,false);
-  clock=105000;timing.beginTimer(false);
-  clock+=20000;timing.markTimer(timerSavedDisplay);
-  timing.record(elliotTimerEvent,105000,125000,false);
-  string log=timing.takeLog(125000);
-  Check(log.Contains("Timer(count=1 maxMs=100.0) TimerDetail(path=markerSlice ageMs=21.0 savedMs=60.0 chartMs=0.0")
-    && log.Contains("chartRedrawMs=30.0 redrawRequested=1"),log);
   var values=totals.checkDetails;
-  Check(values[markerResumeCalls]==2 && values[markerResumeUs]==120000 && values[markerResumeMaxUs]==100000
-    && values[markerResumeSavedUs]==80000 && values[markerResumeRedrawUs]==30000 && values[markerResumeAtLeast100]==1,
-    "outer elapsed and inclusive phases counted once, including short resume");
-  setMarkerTimer(true);finishMarkerApply(true);
-  recordMarkerCompletion(550);clock+=800;finishMarkerApply(true);finishMarkerApply(true);
-  recordMarkerCompletion(300);clock+=200;finishMarkerApply(true);
-  recordMarkerCompletion(200);clock+=2000;finishMarkerApply(false);
-  recordMarkerCompletion(100);setMarkerTimer(false);clock+=3000;finishMarkerApply(true);
-  Check(values[markerProjectCompleted]==4 && values[markerProjectMaxMs]==550
-    && values[markerApplyCalls]==2 && values[markerApplyUs]==1000 && values[markerApplyMaxUs]==800,
-    "only successful final passes contribute, independent of projection wait");
-  recordMarkerCompletion(100);clock--;finishMarkerApply(true);
-  Check(values[markerApplyCalls]==2,"clock rollback ignored");
   ulong launched=startPointCopy();clock+=35;recordPointCopy(launched,8);
   recordPointCopy(clock+1,4);
   Check(values[pointCopyCalls]==1 && values[pointCopyCount]==8 && values[pointCopyUs]==35,"point copies");
   recordAlertRetry(clock-80,false);recordAlertRetry(clock-30,true);recordAlertRetry(clock+1,false);
   Check(values[alertRetryCalls]==2 && values[alertRetryFailed]==1 && values[alertRetryUs]==110
     && values[alertRetryMaxUs]==80,"retry costs");
-  recordMarkerCompletion(100);reset(false);finishMarkerApply(true);
+  reset(false);
   recordPointCopy(launched,8);recordAlertRetry(launched,false);
   Check(startPointCopy()==0 && totals.checkDetails[pointCopyCalls]==0 && totals.checkDetails[alertRetryCalls]==0,"disabled");
-  recordMarkerCompletion(150);recordMarkerResume(100000,500,500);finishMarkerApply(true);
-  Check(totals.checkDetails[markerApplyCalls]==0 && totals.checkDetails[markerResumeCalls]==0,"disabled diagnostics");
   return "PASS";
  }
 }

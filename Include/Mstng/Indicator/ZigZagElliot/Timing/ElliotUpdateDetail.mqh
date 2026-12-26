@@ -17,7 +17,7 @@ enum ElliotUpdatePart {
     detailAlertSave,
     detailAlertDisplay,
     detailPanelRestore,
-    detailMarkerRestore,
+    detailStatusRestore,
     detailChangePrepare,
     detailChangeView,
     detailChangeFit,
@@ -30,7 +30,7 @@ enum ElliotUpdatePart {
 /**
  * タイマー中の更新処理を呼出階層をまたいで集計する。
  * タイマー開始時に初期化し、最長イベントだけをログ用に退避する。
- * アラート実行には保存と通知、マーカー復元には復元要求と同時に行う観測更新を含む。
+ * アラート実行には保存と通知、状態欄の復元には復元要求と同時に行う観測更新を含む。
  */
 class ElliotUpdateDetail {
 public:

@@ -8,7 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DATA_LOADER_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
-#include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
+#include <Mstng\Database\Query\M5ObservationCorrectionSummaryReader.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
@@ -31,7 +31,7 @@ public:
      * @return 既存配列を再利用できる場合と読込成功時はtrue。失敗時は接続を閉じる。
      */
     static bool read(const M5ObservationReadSource &fromSource, ZigZagElliotM5ObservationHistoryReader &fromReader,
-            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationReadState &fromState,
+            M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationReadState &fromState,
             M5ObservationUpdateTiming &fromTiming,
             M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[], string &fromError) {
         fromTiming.enter(observationDbOpen, GetMicrosecondCount());
@@ -52,7 +52,7 @@ public:
         fromTiming.enter(observationDatabase, GetMicrosecondCount());
         M5ObservationReadResult result = {};
         if (!fromState.getConnected() || !readRecords(fromReader, fromTiming, request, result, fromSaved, fromError)) {
-            handleReadFailure(fromReader, fromMarkers, fromState, fromTiming);
+            handleReadFailure(fromReader, fromSummaries, fromState, fromTiming);
 
             return false;
         }
@@ -74,7 +74,7 @@ public:
                 fromRefresh.reuseRange.isAvailable() || fromRefresh.incrementalStart > 0, fromRefresh.rangeInvalidated));
         }
 
-        applyReadResult(result, fromSource, fromMarkers, fromTiming, fromRefresh, fromSaved);
+        applyReadResult(result, fromSource, fromSummaries, fromTiming, fromRefresh, fromSaved);
 
         return true;
     }
@@ -84,10 +84,10 @@ public:
      * 一時的な読込失敗でも使うため、設定Runや通貨強弱は変更しない。
      */
     static void closeConnections(ZigZagElliotM5ObservationHistoryReader &fromReader,
-            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationReadState &fromState) {
+            M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationReadState &fromState) {
         fromReader.close();
         fromState.setConnected(false);
-        fromMarkers.close();
+        fromSummaries.close();
     }
 
 private:
@@ -116,7 +116,7 @@ private:
     }
 
     /**
-     * 表示用の目印だけを取得する読込条件を組み立てる。
+     * 一覧用の観測情報だけを取得する読込条件を組み立てる。
      * 最新Run追従を維持するため、設定Runと前回選択したRunを別々に渡す。
      */
     static void prepareReadRequest(const M5ObservationReadSource &fromSource, M5ObservationReadState &fromState,
@@ -159,10 +159,10 @@ private:
      * 失敗時はDB計測を終了してから観測と補正の接続を解放する。
      */
     static void handleReadFailure(ZigZagElliotM5ObservationHistoryReader &fromReader,
-            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationReadState &fromState,
+            M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationReadState &fromState,
             M5ObservationUpdateTiming &fromTiming) {
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
-        closeConnections(fromReader, fromMarkers, fromState);
+        closeConnections(fromReader, fromSummaries, fromState);
     }
 
     /**
@@ -170,7 +170,7 @@ private:
      * 範囲差分は統合後に全体を照合し、通常の全件・増分読込はここで取得分を照合する。
      */
     static void applyReadResult(const M5ObservationReadResult &fromResult, const M5ObservationReadSource &fromSource,
-            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationUpdateTiming &fromTiming,
+            M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationUpdateTiming &fromTiming,
             M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[]) {
         fromRefresh.selectedRunId = fromResult.resolvedRunId;
         fromRefresh.readStartTime = fromResult.readStartTime;
@@ -180,7 +180,7 @@ private:
             fromRefresh.reuseRange.clear();
         }
 
-        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
+        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromSummaries, fromSaved, fromTiming);
         if (fromResult.reusedRange) {
             fromTiming.setPath(M5_OBSERVATION_PATH_RANGE_DELTA);
             fromTiming.enter(observationRecords, GetMicrosecondCount());

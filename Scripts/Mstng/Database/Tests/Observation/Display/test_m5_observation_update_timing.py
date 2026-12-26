@@ -15,11 +15,11 @@ from Common.test_m5_observation_history_reader import run_csharp
 TIMING_API = r'''
 using System;using System.Globalization;using System.Text.RegularExpressions;
 public class Api {
- public const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9,markerView=10,markerProjection=11,markerPhaseCount=12;
+ public const int observationDrawLayout=0,observationDrawPrepare=1,observationDrawLabels=2,observationDrawCleanup=3,observationDrawPanel=4,observationDrawHeight=5,observationDrawPhaseCount=6;
  public static ulong clock;
  public static ulong GetMicrosecondCount(){return ++clock;}
  protected static M5ObservationDrawTiming GetPointer(M5ObservationDrawTiming value){return value;}
- public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationVisibleBars=12,observationSelection=13,observationPhaseCount=14;
+ public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationDbOpen=7,observationDbCorrection=8,observationSourceCheck=9,observationVisibleBars=10,observationSelection=11,observationPhaseCount=12;
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static void ArrayInitialize(int[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
@@ -29,17 +29,6 @@ public class Api {
  }
 }
 '''
-
-projection = (DIRECTORY.parents[1] / 'Draw/Observation/MarkerProjection.mqh').read_text(encoding='utf-8-sig')
-position_results = re.findall(r'\bmarker\w+', re.search(r'enum MarkerPositionResult\s*\{([^}]+)', projection)[1])
-TIMING_API = TIMING_API.replace('public class Api {', 'public class Api { public const int ' +
-                                ','.join(f'{name}={i}' for i, name in enumerate(position_results)) + ';')
-
-
-def position_result_syntax(source):
-    """Expose production position codes in the independent chart and timing stubs."""
-    return re.sub(r'\b(' + '|'.join(position_results) + r')\b', r'Api.\1', source.replace('MarkerPositionResult', 'int'))
-
 
 def with_read_paths(source):
     """Use the production enum and qualify its members for C#."""
@@ -52,12 +41,10 @@ def with_read_paths(source):
 def draw_timing_class():
     timing = csharp_class(DIRECTORY.parents[1] / 'Draw/Observation/M5ObservationDrawTiming.mqh', 'M5ObservationDrawTiming')
     timing = timing.replace('M5ObservationDrawPhase', 'int')
-    timing = timing.replace('ulong elapsed[markerPhaseCount];', 'ulong[] elapsed=new ulong[markerPhaseCount];')
+    timing = timing.replace('ulong elapsed[observationDrawPhaseCount];', 'ulong[] elapsed=new ulong[observationDrawPhaseCount];')
     timing = timing.replace('M5ObservationDrawTiming *', 'M5ObservationDrawTiming ').replace('NULL', 'null')
     timing = timing.replace('    static ulong record(', '    public static ulong record(')
-    timing = timing.replace('int positions[markerPositionResultCount];', 'int[] positions=new int[markerPositionResultCount];')
-    timing = timing.replace('string names[markerPositionResultCount]', 'string[] names')
-    return position_result_syntax(timing)
+    return timing
 
 
 class ObservationTimingTests(unittest.TestCase):
@@ -90,11 +77,15 @@ public class Fixture : Api {
   string click=timing.finishClick(1503000,4,"10:00",1);
   Check(click.StartsWith("M5_OBS_CLICK bar=10:00 selected=1 path=skip records=4 totalMs=2.0 prepareMs=1.0") && click.Contains("selectMs=1.0"),"click selection");
   Check(timing.finishClick(1504000,0,"10:00",0)=="","click closed");
+  timing.begin(1510000,false);timing.setPath(M5_OBSERVATION_PATH_FULL);timing.setFullReason("run");
+  timing.enter(observationDatabase,1511000);timing.setQueryTimes(1000,2000,3000);
+  click=timing.finishClick(1518000,7,"10:05",1);
+  Check(click.Contains("dbRunMs=1.0 dbSqlMs=2.0 dbRestoreMs=3.0") && click.EndsWith("fullReason=run"),"click query detail");
   timing.begin(1600000,false);Check(timing.finish(1800000,5000,3)=="","shorter update retained only if largest");
   timing.begin(1900000,false);string text=timing.finish(1900001,62000,1);
-  Check(text.Contains("fullReason=run"),"reason stays with the slowest update");
+  Check(!text.Contains("fullReason="),"timer updates do not report a click reason");
   Check(text.EndsWith("peakAgeMs=60000"),"fast completion emits previous peak");
-  Check(text.StartsWith("M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7 seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=100.0"),"one update has disjoint exhaustive phases");
+  Check(text.StartsWith("M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7 seriesMs=0.0 chartRangeMs=0.0 prepareOtherMs=100.0"),"one update has disjoint exhaustive phases");
   Check(text.Contains("dbOpenMs=10.0 dbRunMs=20.0 dbSqlMs=30.0 dbRestoreMs=40.0 dbCorrectionMs=50.0 dbOtherMs=50.0"),"database details sum to dbMs");
   Check(timing.finish(1601000,62000,7)=="","completion is idempotent");
   timing.begin(2000000,false);Check(timing.finish(2099999,62001,7)=="","fast update does not consume logging interval");
@@ -115,35 +106,31 @@ public class Fixture : Api {
   timing.begin(11000000,false);timing.setPath(M5_OBSERVATION_PATH_RANGE);
   timing.enter(observationSeries,11100000);timing.enter(observationChartRange,11300000);
   timing.enter(observationVisibleBars,11600000);
-  timing.enter(observationMouseSubscription,11800000);timing.enter(observationSourceCheck,11900000);
-  timing.enter(observationMarkerCheck,11930000);timing.enter(observationPrepare,11990000);
+  timing.enter(observationPrepare,11800000);timing.enter(observationSourceCheck,11900000);
+  timing.enter(observationPrepare,11930000);
   text=timing.finish(12000000,180001,2);
   Check(text.Contains("totalMs=1000.0 prepareMs=1000.0 dbMs=0.0"),"preparation total preserves existing semantics");
-  Check(text.Contains("seriesMs=200.0 chartRangeMs=500.0 mouseMs=100.0 prepareOtherMs=200.0"),"preparation details are disjoint and exhaustive");
-  Check(text.Contains("sourceCheckMs=30.0 markerCheckMs=60.0 firstBarMs=300.0 visibleBarsMs=200.0"),"preparation subtotals");
+  Check(text.Contains("seriesMs=200.0 chartRangeMs=500.0 prepareOtherMs=300.0"),"preparation details are disjoint and exhaustive");
+  Check(text.Contains("sourceCheckMs=30.0 firstBarMs=300.0 visibleBarsMs=200.0"),"preparation subtotals");
   timing.begin(13000000,false);text=timing.finish(14000000,240001,2);
-  Check(text.Contains("seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=1000.0"),"preparation details reset each update");
-  Check(text.Contains("sourceCheckMs=0.0 markerCheckMs=0.0 firstBarMs=0.0 visibleBarsMs=0.0"),"preparation subtotals reset");
+  Check(text.Contains("seriesMs=0.0 chartRangeMs=0.0 prepareOtherMs=1000.0"),"preparation details reset each update");
+  Check(text.Contains("sourceCheckMs=0.0 firstBarMs=0.0 visibleBarsMs=0.0"),"preparation subtotals reset");
   Check(timing.getDrawTiming()==null,"finished update exposes no timing sink");
   timing.begin(15000000,false);timing.enter(observationDraw,15000000);
   var draw=timing.getDrawTiming();Check(draw!=null,"active update exposes timing sink");
-  draw.add(markerLayout,0,40000);draw.add(markerHeight,40000,100000);draw.add(markerPrepare,100000,200000);
-  draw.add(markerRates,200000,300000);draw.add(markerView,300000,330000);draw.add(markerProjection,330000,380000);draw.add(markerPosition,380000,400000);
-  draw.add(markerCheck,400000,420000);draw.add(markerLabels,420000,500000);draw.add(markerLabels,500000,600000);
-  draw.add(markerCleanup,600000,700000);draw.add(markerPanel,700000,800000);
-  draw.add(markerHover,800000,900000);draw.add(markerHover,1000,999);
-  draw.countMarker(true);draw.countMarker(false);draw.countMarker(true);
-  draw.countPosition(markerHitDirect);draw.countPosition(markerNoPrice);draw.countPosition(markerMissLow);
+  draw.add(observationDrawLayout,0,40000);draw.add(observationDrawHeight,40000,100000);draw.add(observationDrawPrepare,100000,200000);
+  draw.add(observationDrawLabels,200000,400000);draw.add(observationDrawLabels,400000,600000);
+  draw.add(observationDrawCleanup,600000,700000);draw.add(observationDrawPanel,700000,800000);
+  draw.add(observationDrawPanel,1000,999);
   text=timing.finish(16000000,300001,3);
   Check(text.Contains("drawMs=1000.0"),"draw details remain inside draw total");
-  Check(text.Contains("MarkerPos(direct=1 low=1 noPrice=1)") && text.Length<920,"compact per-position reasons");
-  Check(text.Contains("drawLayoutMs=100.0 drawPrepareMs=100.0 drawRatesMs=100.0 drawPositionMs=100.0 drawLabelsMs=200.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawHoverMs=100.0 drawOtherMs=100.0 positionsReused=1 markerAttempts=3 markersVisible=2 drawWidthMs=40.0 drawHeightMs=60.0 drawCheckMs=20.0 drawViewMs=30.0 drawProjectionMs=50.0"),"accumulation, residual, failed attempts and rollback");
+  Check(!text.Contains("MarkerPos") && !text.Contains("drawHoverMs") && !text.Contains("drawRatesMs"),"retired marker fields");
+  Check(text.Contains("drawLayoutMs=100.0 drawPrepareMs=100.0 drawLabelsMs=400.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawOtherMs=200.0 drawWidthMs=40.0 drawHeightMs=60.0"),"accumulation and rollback");
   timing.begin(17000000,false);timing.enter(observationDraw,17000000);
-  draw=timing.getDrawTiming();draw.add(markerRates,0,99999);draw.countMarker(true);
+  draw=timing.getDrawTiming();draw.add(observationDrawPrepare,0,99999);
   Check(timing.finish(17099999,360000,1)=="","fast draw does not log");
   timing.begin(18000000,false);text=timing.finish(19000000,360001,0);
-  Check(!text.Contains("MarkerPos("),"position reasons belong only to the selected update");
-  Check(text.Contains("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0 drawWidthMs=0.0 drawHeightMs=0.0 drawCheckMs=0.0 drawViewMs=0.0 drawProjectionMs=0.0"),"no previous draw carried to early exit");
+  Check(text.Contains("drawLayoutMs=0.0 drawPrepareMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawOtherMs=0.0 drawWidthMs=0.0 drawHeightMs=0.0"),"no previous draw carried to early exit");
   timing.begin(20000000,false);timing.setQueryTimes(700000,400000,100000);
   timing.enter(observationDatabase,20000000);
   Check(timing.finish(21000000,1,0)=="","rewind");

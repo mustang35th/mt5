@@ -20,9 +20,8 @@ public:
     static string format(const DrawWorkloadCounters &fromTotals) {
         string result = StringFormat(" buildTime=%I64d Work(reads=%I64u sqlRows=%I64u sqlUs=%I64u versionChanges=%I64u symbolHits=%I64u",
             (long)__DATETIME__, fromTotals.reads, fromTotals.sqlRows, fromTotals.sqlUs, fromTotals.versionChanges, fromTotals.symbolHits);
-        result += StringFormat(" inverseApi=%I64u inverseWindow=%I64u outside=%I64u markerSeries=%I64u markerShape=%I64u markerShift=%I64u markerAdvance=%I64u",
-            fromTotals.apiFailures, fromTotals.otherWindows, fromTotals.outside, fromTotals.markerSeries, fromTotals.markerShape,
-            fromTotals.markerShift, fromTotals.markerAdvance);
+        result += StringFormat(" inverseApi=%I64u inverseWindow=%I64u outside=%I64u",
+            fromTotals.apiFailures, fromTotals.otherWindows, fromTotals.outside);
         for (int i = 0; i < workloadGroupCount; i++) {
             if (fromTotals.calls[i] > 0) {
                 string name = DrawWorkloadGroup::logName(i);
@@ -35,16 +34,16 @@ public:
 
         result += StringFormat(" panelDraw=%I64u panelSkip=%I64u panelBuildUs=%I64u buttonWrites=%I64u",
             fromTotals.panelDraw, fromTotals.panelSkip, fromTotals.panelBuildUs, fromTotals.buttonWrites);
-        result += StringFormat(" markerViewReuse=%I64u markerCopySkip=%I64u auditDeferred=%I64u",
-            fromTotals.markerViewReuse, fromTotals.markerCopySkip, fromTotals.auditDeferred);
+        result += StringFormat(" labelViewReuse=%I64u auditDeferred=%I64u",
+            fromTotals.labelViewReuse, fromTotals.auditDeferred);
 
         result += StringFormat(" panelFront=%I64u panelDeleted=%I64u panelFail=%I64u viewSame=%I64u viewMoved=%I64u",
             fromTotals.panelFront, fromTotals.panelDeleted, fromTotals.panelFail, fromTotals.viewSame, fromTotals.viewMoved);
 
-        result += StringFormat(" markerFindSkip=%I64u markerProjectionSkip=%I64u panelFrontSkip=%I64u panelReplace=%I64u",
-            fromTotals.markerFindSkip, fromTotals.markerProjectionSkip, fromTotals.panelFrontSkip, fromTotals.panelReplace);
-        result += StringFormat(" markerRestoreSkip=%I64u timerLabelSkip=%I64u waveTimeSkip=%I64u",
-            fromTotals.markerRestoreSkip, fromTotals.timerLabelSkip, fromTotals.waveTimeSkip);
+        result += StringFormat(" statusFindSkip=%I64u panelFrontSkip=%I64u panelReplace=%I64u",
+            fromTotals.statusFindSkip, fromTotals.panelFrontSkip, fromTotals.panelReplace);
+        result += StringFormat(" statusRestoreSkip=%I64u timerLabelSkip=%I64u waveTimeSkip=%I64u",
+            fromTotals.statusRestoreSkip, fromTotals.timerLabelSkip, fromTotals.waveTimeSkip);
 
         for (int i = 0; i < drawCheckDetailCount; i++) {
             if (fromTotals.checkDetails[i] > 0) {

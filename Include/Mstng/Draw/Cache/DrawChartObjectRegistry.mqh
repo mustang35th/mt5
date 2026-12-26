@@ -27,7 +27,7 @@ public:
     DrawChartObjectRegistry(const bool fromCacheProperties = false) {
         this.chartId = 0;
         this.hidden = false;
-        this.ownedMarkers = false;
+        this.ownedStatus = false;
         this.cacheProperties = fromCacheProperties;
         this.panelAudit.reset();
         this.stablePanel = false;
@@ -39,8 +39,8 @@ public:
     /**
      * 今回使用する名前の記録を開始する。
      */
-    void begin(const long fromChartId, const bool fromHidden = false, const bool fromOwnedMarkers = false) {
-        this.ownedMarkers = fromOwnedMarkers && this.cacheProperties && !fromHidden;
+    void begin(const long fromChartId, const bool fromHidden = false, const bool fromOwnedStatus = false) {
+        this.ownedStatus = fromOwnedStatus && this.cacheProperties && !fromHidden;
         this.auditPrepared = false;
         this.stablePanel = false;
         if (this.chartId != fromChartId) {
@@ -67,32 +67,38 @@ public:
      * @return 今回の確認で欠落を検出した場合true。
      */
     bool refreshExistingObjects(const bool fromDistributed = false) {
-        return this.auditObjects(fromDistributed, false, 0);
+        return this.auditObjects(fromDistributed);
     }
 
     /**
-     * 最後に確保した要素の確認優先度を記録する。表示順が変わるたびに設定し直す。
+     * 保存観測の状態欄は単一ラベルなので、全件巡回を行わずに確認する。
      */
-    void setAuditPriority(const bool fromPriority, const long fromTime = 0, const bool fromKeepInterval = false) {
-        if (this.cacheProperties && this.currentIndex >= 0) {
-            if (this.properties[this.currentIndex].priorityCheck != fromPriority
-                    || this.properties[this.currentIndex].keepPriorityInterval != fromKeepInterval) {
-                this.properties[this.currentIndex].historyChecks = 0;
-                this.audit.invalidateDeadline();
-            }
-
-            this.properties[this.currentIndex].priorityCheck = fromPriority;
-            this.properties[this.currentIndex].keepPriorityInterval = fromKeepInterval;
-            this.properties[this.currentIndex].auditTime = fromTime;
+    bool isStatusMissing(const long fromAuditChartId) {
+        if (!this.cacheProperties || ArraySize(this.names) != 1) {
+            return false;
         }
-    }
 
-    /**
-     * 保存観測用に直近と過去を分けて確認する。通常のアラートやパネルの巡回には適用しない。
-     * 既存要素の確認だけを最大8件・5msで区切り、新規・欠落・設定失敗はensureで即時処理する。
-     */
-    bool refreshPrioritizedObjects(const long fromAuditChartId, const long fromFirst = 0, const long fromLast = 0) {
-        return this.auditObjects(true, true, fromAuditChartId, fromFirst, fromLast);
+        if (!this.properties[0].existenceReady) {
+            return true;
+        }
+
+        ulong now = GetTickCount64();
+        if (!this.audit.statusDue(now, this.properties[0].lastExistenceCheckTick, fromAuditChartId)
+                || !this.auditBudget.allow(now, auditStatusDeferred)) {
+            return false;
+        }
+
+        DrawWorkload::recordCheck(observationStatusChecks);
+        bool found = DrawAuditBudget::find(this.chartId, this.names[0], true) >= 0;
+        this.audit.recordStatus(found);
+        if (found) {
+            this.properties[0].lastExistenceCheckTick = now;
+        } else {
+            this.properties[0].reset();
+            DrawWorkload::recordCheck(statusMissing);
+        }
+
+        return !found;
     }
 
     /**
@@ -168,7 +174,7 @@ public:
         }
 
         if (restoring) {
-            DrawWorkload::recordCheck(markerRestored);
+            DrawWorkload::recordCheck(statusRestored);
         }
 
         this.markObjectReady(index, currentTick);
@@ -183,27 +189,6 @@ public:
     bool needsButtonReset() const {
         return !this.stablePanel || !this.cacheProperties || this.currentIndex < 0
             || this.properties[this.currentIndex].integerCount == 0;
-    }
-
-    /**
-     * ensure直後、専用の保存マーカーで前回の設定が揃い、可変項目が一致する場合だけtrue。
-     * DrawCachedLabelの整数11件・文字列3件が揃わない新規作成・復旧・設定途中は通常設定に戻す。
-     */
-    bool matchesMarkerLabel(const string fromText, const int fromX, const int fromY, const int fromSize,
-            const long fromColor, const string fromFont, const string fromTooltip, const long fromZOrder, const long fromAnchor) {
-        int index = this.currentIndex;
-
-        return this.ownedMarkers && index >= 0 && this.properties[index].auditTime > 0
-            && this.properties[index].integerCount == 11 && this.properties[index].stringCount == 3
-            && this.properties[index].integerSlot(OBJPROP_XDISTANCE, fromX, 2) < 0
-            && this.properties[index].integerSlot(OBJPROP_YDISTANCE, fromY, 3) < 0
-            && this.properties[index].integerSlot(OBJPROP_COLOR, fromColor, 4) < 0
-            && this.properties[index].stringSlot(OBJPROP_TEXT, fromText) < 0
-            && this.properties[index].integerSlot(OBJPROP_ANCHOR, fromAnchor, 1) < 0
-            && this.properties[index].integerSlot(OBJPROP_FONTSIZE, fromSize, 5) < 0
-            && this.properties[index].integerSlot(OBJPROP_ZORDER, fromZOrder, 10) < 0
-            && this.properties[index].stringSlot(OBJPROP_FONT, fromFont) < 0
-            && this.properties[index].stringSlot(OBJPROP_TOOLTIP, fromTooltip) < 0;
     }
 
     /**
@@ -382,10 +367,10 @@ public:
     }
 
     /**
-     * 登録中の保存マーカーだけを再照合の対象にする。自分で回収した名前と重複通知は無視する。
+     * 登録中の状態欄だけを再照合の対象にする。自分で回収した名前と重複通知は無視する。
      * @return 次回の描画を予約する必要がある場合true。
      */
-    bool noticeMarkerDeletion(const string fromName) {
+    bool noticeObservationDeletion(const string fromName) {
         if (!this.cacheProperties) {
             return false;
         }
@@ -397,7 +382,7 @@ public:
 
         this.properties[index].reset();
         this.properties[index].deletionPending = true;
-        this.audit.invalidateDeadline();
+        this.audit.recordStatus(false);
 
         return true;
     }
@@ -434,7 +419,7 @@ private:
     bool hidden;
 
     /** 専用接頭辞を使う保存観測で未登録名と回収名の事前照会を省略する。 */
-    bool ownedMarkers;
+    bool ownedStatus;
 
     /** 作成順に保持する所有オブジェクト名。 */
     string names[];
@@ -498,16 +483,16 @@ private:
     }
 
     /**
-     * 保存マーカーは削除要求を先に送り、失敗時だけ既に消失したか確認する。
+     * 状態欄は削除要求を先に送り、失敗時だけ既に消失したか確認する。
      * 削除できず残っている要素は、次回の再試行のため登録を残す。
      */
     bool deleteIfPresent(const int fromIndex) {
-        if (!this.ownedMarkers && DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0) {
+        if (!this.ownedStatus && DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0) {
             return true;
         }
 
         if (!DrawSyncTiming::command(ObjectDelete(this.chartId, this.names[fromIndex]))) {
-            return this.ownedMarkers && DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0;
+            return this.ownedStatus && DrawSyncTiming::findObject(this.chartId, this.names[fromIndex]) < 0;
         }
 
         this.propertiesChanged = true;
@@ -588,9 +573,9 @@ private:
     bool appendObjectSlot(const int fromCount) {
         int nextCount = fromCount + 1;
 
-        // 前面化と保存マーカーの範囲切替では、管理配列の領域を64件単位で確保する。
+        // 非表示の次世代と状態欄では、管理配列の領域を64件単位で確保する。
         int reserve = 0;
-        if (this.hidden || this.ownedMarkers) {
+        if (this.hidden || this.ownedStatus) {
             reserve = 63;
         }
 
@@ -670,15 +655,15 @@ private:
     }
 
     /**
-     * 専用マーカーと非表示の次世代で未登録の名前だけ同期検索を省略する。
+     * 状態欄と非表示の次世代で未登録の名前だけ同期検索を省略する。
      */
     bool canSkipLookup(const bool fromNewName) {
         if (!fromNewName) {
             return false;
         }
 
-        if (this.ownedMarkers) {
-            DrawWorkload::recordMarkerFindSkip();
+        if (this.ownedStatus) {
+            DrawWorkload::recordStatusFindSkip();
 
             return true;
         }
@@ -687,7 +672,7 @@ private:
     }
 
     /**
-     * 非表示の新規名と専用接頭辞のマーカーの新規名は存在確認を省く。
+     * 非表示の新規名と状態欄の専用名は存在確認を省く。
      */
     bool checkExistingObject(const int fromIndex, const bool fromNewName, const bool fromPeriodic) {
         if (this.canSkipLookup(fromNewName)) {
@@ -730,11 +715,6 @@ private:
      */
     void markObjectReady(const int fromIndex, const ulong fromTick) {
         if (this.cacheProperties) {
-            if (!this.properties[fromIndex].existenceReady) {
-                this.properties[fromIndex].historyChecks = 0;
-                this.audit.invalidateDeadline();
-            }
-
             this.properties[fromIndex].deletionPending = false;
             this.properties[fromIndex].existenceReady = true;
             this.properties[fromIndex].lastExistenceCheckTick = fromTick;
@@ -744,10 +724,9 @@ private:
     }
 
     /**
-     * 通常と優先の両方で同じ欠落処理を行う。保留分は同じ描画のensureで再確認しない。
+     * 登録済みオブジェクトの欠落を調べる。保留分は同じ描画のensureで再確認しない。
      */
-    bool auditObjects(const bool fromDistributed, const bool fromPrioritized, const long fromChartId,
-            const long fromFirst = 0, const long fromLast = 0) {
+    bool auditObjects(const bool fromDistributed) {
         int count = ArraySize(this.names);
         if (!this.cacheProperties || count == 0) {
             return false;
@@ -758,52 +737,25 @@ private:
         }
 
         ulong now = GetTickCount64();
-        if (!this.audit.begin(count, now, fromDistributed, fromPrioritized, fromChartId, fromFirst == 0)) {
+        if (!this.audit.begin(count, now, fromDistributed)) {
             return false;
-        }
-
-        ENUM_DRAW_CHECK_DETAIL part = auditOtherDeferred;
-        if (fromPrioritized) {
-            part = auditMarkerDeferred;
         }
 
         bool missing = false;
         for (int index = this.audit.nextIndex(); index >= 0; index = this.audit.nextIndex()) {
-            // 新しい表示範囲に残らない目印は、finishの削除処理に任せる。
-            if (fromPrioritized && fromFirst > 0 && this.properties[index].auditTime > 0
-                    && (this.properties[index].auditTime < fromFirst || this.properties[index].auditTime > fromLast)) {
+            if (!this.properties[index].existenceReady || this.audit.isFresh(index, now,
+                    this.properties[index].lastExistenceCheckTick)) {
                 continue;
             }
 
-            if (!this.properties[index].existenceReady || !this.audit.isDue(index, now,
-                    this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck,
-                    this.properties[index].historyChecks, this.properties[index].keepPriorityInterval)) {
-                continue;
-            }
-
-            if (fromDistributed && !this.auditBudget.allow(now, part)) {
+            if (fromDistributed && !this.auditBudget.allow(now, auditOtherDeferred)) {
                 this.audit.retryCurrent();
                 break;
             }
 
-            if (fromPrioritized) {
-                if (this.properties[index].priorityCheck) {
-                    DrawWorkload::recordCheck(markerRecentChecks);
-                } else {
-                    DrawWorkload::recordCheck(markerHistoryChecks);
-                }
-            }
-
             if (DrawAuditBudget::find(this.chartId, this.names[index], fromDistributed) >= 0) {
                 this.properties[index].lastExistenceCheckTick = now;
-                if (fromPrioritized) {
-                    this.properties[index].historyChecks = this.audit.nextHistoryChecks(this.properties[index].historyChecks);
-                }
             } else {
-                if (fromPrioritized) {
-                    DrawWorkload::recordCheck(markerMissing);
-                }
-
                 this.properties[index].reset();
                 missing = true;
             }

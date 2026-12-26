@@ -22,16 +22,15 @@ class M5ObservationUpdateCompletion : public M5ObservationDisplayRead {
 protected:
     /**
      * 表示配列の補正を確認し、保存パネルと通貨強弱を更新する。既存配列の再利用時は読込位置を進めない。
-     * @return 補正の再取得または読込失敗によるマーカーの再描画が必要な場合true。
      */
-    bool completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
+    void completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const bool fromUpdateInPlace, DrawZigZagElliotM5Observations *fromDrawer) {
-        bool correctionRedrawRequired = M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
-            this.correctionMarkers, this.records, this.updateTiming);
+        M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
+            this.correctionSummaries, this.records, this.updateTiming);
         if (fromRefresh.reused) {
             this.applyObservationRange(fromRefresh, false, fromDrawer);
 
-            return correctionRedrawRequired;
+            return;
         }
 
         this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
@@ -41,8 +40,6 @@ protected:
         this.status = M5ObservationDisplayStatus::build(this.sourceMode, this.readState.getResolvedRunId(),
             this.recordCounts.getMatched(), this.recordCounts.getSupplemented(), this.marketContext.timeFrame,
             fromRefresh.limited);
-
-        return correctionRedrawRequired;
     }
 
 private:

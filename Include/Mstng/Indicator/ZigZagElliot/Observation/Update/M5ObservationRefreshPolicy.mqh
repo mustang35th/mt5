@@ -9,19 +9,7 @@
 
 #include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Schedule\AuxiliaryUpdateSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Util\Util.mqh>
-
-/** 可視範囲の確認後に表示側で実行する処理。 */
-enum ENUM_M5_OBSERVATION_READ_ACTION {
-    M5_OBSERVATION_READ_SKIP,
-    M5_OBSERVATION_READ_REDRAW,
-    M5_OBSERVATION_READ_DEFER,
-    M5_OBSERVATION_READ_FETCH,
-    M5_OBSERVATION_READ_RESET
-};
 
 /**
  * 1回の保存M5観測更新で、読込条件と表示反映前の取得結果を受け渡す。
@@ -31,10 +19,7 @@ struct M5ObservationRefresh {
     /** 更新開始時の端末稼働時間。 */
     ulong nowTick;
 
-    /** 定期読込の周期内の担当時刻（ミリ秒）。 */
-    ulong pollPhase;
-
-    /** クリックした表示足の開始時刻。定期更新は0。 */
+    /** クリックした表示足の開始時刻。 */
     datetime selectedBar;
 
     /** 表示可能な観測の上限となるサーバー時刻。 */
@@ -89,153 +74,20 @@ struct M5ObservationRefresh {
 class M5ObservationRefreshPolicy {
 public:
     /**
-     * 15秒周期のどの5秒枠を使うかをChartIDで分散し、分析担当秒から2秒ずらす。
-     * @return 周期の先頭から読込枠までのミリ秒数。
-     */
-    static ulong resolvePollPhase(const string fromTerminalPath, const long fromChartId) {
-        int analysisSlot = ElliotAnalysisSchedule::resolveLiveSlot(fromTerminalPath, fromChartId);
-        ulong windowMillis = (ulong)ZZE_SLOT_SECONDS * 1000;
-        ulong windowCount = M5_OBSERVATION_POLL_MS / windowMillis;
-        ulong windowIndex = (ulong)fromChartId % windowCount;
-        ulong offset = (ulong)(analysisSlot + 2) * 1000;
-
-        return (windowIndex * windowMillis + offset) % M5_OBSERVATION_POLL_MS;
-    }
-
-    /**
-     * 今回の時刻と前回試行を比較し、可視範囲の取得に進むか決める。
-     * 表示範囲の強制取得と参照元の再接続で同じ巻戻り判定を使う。
-     */
-    static bool prepareCheck(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
-            const datetime fromChartBarTime, const bool fromViewChanged) {
-        fromRefresh.clockRewound = fromState.getLastKnownTime() > fromRefresh.knownTime;
-        fromRefresh.barChanged = fromState.getLastChartBarTime() != fromChartBarTime;
-
-        bool tester = Util::isStrategyTester();
-        bool newBar = fromState.getLastCheckedBar() != fromChartBarTime || (tester && fromRefresh.barChanged);
-        if (shouldCheckVisibleRange(fromState, fromRefresh.nowTick, fromViewChanged,
-                newBar, fromRefresh.clockRewound)) {
-            return true;
-        }
-
-        // 静止中もDBの巡回位相を遅らせない。
-        return fromState.getLastAttemptTick() > 0 && AuxiliaryUpdateSchedule::isPhaseDue(
-            fromRefresh.nowTick, fromState.getLastAttemptTick(), M5_OBSERVATION_POLL_MS, fromRefresh.pollPhase, tester);
-    }
-
-    /**
-     * 静止中は3秒、テスターは1秒間隔とし、操作・新足・時刻巻戻りは即時確認する。
-     */
-    static bool shouldCheckVisibleRange(M5ObservationReadState &fromState, const ulong fromNowTick,
-            const bool fromViewChanged,
-            const bool fromBarChanged, const bool fromClockRewound) {
-        ulong last = fromState.getLastCheckTick();
-        if (fromViewChanged || fromBarChanged || fromClockRewound || last == 0 || fromNowTick < last) {
-            return true;
-        }
-
-        if (Util::isStrategyTester()) {
-            return fromNowTick - last >= M5_OBSERVATION_TESTER_CHECK_MS;
-        }
-
-        return fromNowTick - last >= M5_OBSERVATION_RANGE_CHECK_MS;
-    }
-
-    /**
-     * 表示操作・更新周期・参照元から今回の処理を決める。描画や接続の変更は呼出側が行う。
-     * 参照元の変更と時刻巻戻りはスクロール中でも再接続して読み直す。
-     */
-    static ENUM_M5_OBSERVATION_READ_ACTION resolveAction(M5ObservationReadState &fromState,
-            const M5ObservationRefresh &fromRefresh, const bool fromViewChanged, const bool fromRangeChanged,
-            const bool fromSourceChanged, const bool fromClockRewound) {
-        if (fromSourceChanged || fromClockRewound) {
-            return M5_OBSERVATION_READ_RESET;
-        }
-
-        if (!shouldRefreshObservations(fromState, fromRefresh.nowTick, fromViewChanged, fromRangeChanged,
-                fromSourceChanged, fromClockRewound, fromRefresh.barChanged, fromRefresh.pollPhase)) {
-            if (fromViewChanged) {
-                return M5_OBSERVATION_READ_REDRAW;
-            }
-
-            return M5_OBSERVATION_READ_SKIP;
-        }
-
-        if (shouldDeferObservationRead(fromState, fromRefresh.nowTick, fromRefresh.barChanged,
-                fromSourceChanged, fromClockRewound)) {
-            return M5_OBSERVATION_READ_DEFER;
-        }
-
-        return M5_OBSERVATION_READ_FETCH;
-    }
-
-    /**
-     * 初回・参照元変更・巻戻り・操作による範囲変更、または分散15秒周期で更新する。
-     * テスターは範囲または表示足が変わった場合にも更新する。
-     */
-    static bool shouldRefreshObservations(M5ObservationReadState &fromState, const ulong fromNowTick,
-            const bool fromViewChanged, const bool fromRangeChanged,
-            const bool fromSourceChanged, const bool fromClockRewound, const bool fromBarChanged,
-            const ulong fromPollPhase) {
-        bool tester = Util::isStrategyTester();
-
-        return (fromRangeChanged && (fromViewChanged || tester))
-            || fromSourceChanged || fromClockRewound || fromState.getLastAttemptTick() == 0
-            || AuxiliaryUpdateSchedule::isPhaseDue(fromNowTick, fromState.getLastAttemptTick(),
-                M5_OBSERVATION_POLL_MS, fromPollPhase, tester)
-            || (tester && fromBarChanged);
-    }
-
-    /**
-     * 足・参照元・時刻が変わらない連続スクロールでは、前回読込から250ms待つ。
-     */
-    static bool shouldDeferObservationRead(M5ObservationReadState &fromState, const ulong fromNowTick,
-            const bool fromBarChanged, const bool fromSourceChanged, const bool fromClockRewound) {
-        return !fromBarChanged && !fromSourceChanged && !fromClockRewound
-            && fromState.getLastAttemptTick() > 0
-            && fromNowTick - fromState.getLastAttemptTick() < M5_OBSERVATION_SCROLL_RETRY_MS;
-    }
-
-    /**
-     * 前回の表示範囲を上書きする前に、差分取得できる先頭の時刻を決める。
-     */
-    static datetime getIncrementalStart(M5ObservationReadState &fromState, const M5ObservationRefresh &fromRefresh,
-            const bool fromSourceInvalidated, const bool fromViewChanged, const int fromRecordCount) {
-        bool invalidated = fromSourceInvalidated || (fromViewChanged && fromRefresh.rangeInvalidated);
-
-        return fromState.getIncrementalStart(fromRefresh.nowTick, fromRefresh.startTime, fromRefresh.endTime,
-            invalidated, Util::isStrategyTester(), fromRecordCount);
-    }
-
-    /**
-     * 前回の読込範囲が残っている間に、差分の開始候補と再利用する区間を決める。
-     * 接続を初期化した回は表示範囲が同じでも全体を読み直す。
+     * 同じ範囲なら末尾差分を、範囲が変わった場合は重複する過去区間の再利用を検討する。
      */
     static void prepareReadRange(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
-            const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
-            const bool fromViewChanged, const int fromRecordCount) {
-        bool reset = fromAction == M5_OBSERVATION_READ_RESET;
-        fromRefresh.rangeInvalidated = fromRangeChanged || reset;
-        fromRefresh.incrementalStart = getIncrementalStart(fromState, fromRefresh, reset, fromViewChanged, fromRecordCount);
-        prepareReuseRange(fromState, fromRefresh, fromViewChanged, reset);
-    }
-
-    /**
-     * 手動で範囲が変わった場合と未変更のDBでM5が進んだ場合に、確定済みの共通区間を候補にする。
-     */
-    static void prepareReuseRange(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
-            const bool fromViewChanged, const bool fromReset) {
+            const bool fromReset, const int fromRecordCount) {
+        fromRefresh.rangeInvalidated = fromReset || fromRefresh.startTime != fromState.getLoadedStart()
+            || fromRefresh.endTime != fromState.getLoadedEnd();
+        fromRefresh.incrementalStart = fromState.getIncrementalStart(fromRefresh.nowTick, fromRefresh.startTime,
+            fromRefresh.endTime, fromRefresh.rangeInvalidated, Util::isStrategyTester(), fromRecordCount);
         fromRefresh.reuseRange.clear();
-        if (fromReset || fromRefresh.incrementalStart > 0 || Util::isStrategyTester()) {
+        if (fromReset || !fromRefresh.rangeInvalidated || Util::isStrategyTester()) {
             return;
         }
 
-        datetime reusableEnd = 0;
-        if (fromRefresh.rangeInvalidated && (fromViewChanged || fromRefresh.h1Display)) {
-            reusableEnd = fromState.getReusableEnd(fromRefresh.nowTick, fromRefresh.h1Display);
-        } else if (!fromViewChanged) {
-            reusableEnd = fromState.getStablePrefixEnd(fromRefresh.nowTick, fromRefresh.knownTime);
-        }
+        datetime reusableEnd = fromState.getReusableEnd(fromRefresh.nowTick, fromRefresh.h1Display);
 
         if (reusableEnd > 0) {
             fromRefresh.reuseRange.prepare(fromRefresh.startTime, fromRefresh.endTime,

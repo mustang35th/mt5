@@ -21,7 +21,7 @@ class AlertDisplayTimingTests(unittest.TestCase):
         program = r'''
 using System;
 public class Groups {
- const int syncPanel=1,syncStatistics=2,syncOther=3,syncWave=4,syncAxis=5,syncMarkers=6;
+ const int syncPanel=1,syncStatistics=2,syncOther=3,syncWave=4,syncAxis=5,syncObservationStatus=6;
  static int StringFind(string text,string part){return text.IndexOf(part,StringComparison.Ordinal);}
 ''' + ''.join('const int '+key+'='+str(i)+';' for i,key in enumerate(keys))
         for name in ('findGroup', 'panelGroup', 'auxiliaryGroup', 'alertGroup'):
@@ -41,17 +41,17 @@ public class Groups {
  static void recordOperation(int group,ulong elapsed){times[group]+=elapsed;}
  public static string Run(){
   recordFind(syncWave,"ZigZagLine-1",10,workloadAuditFind);
-  recordFind(syncMarkers,"Saved-1",20,workloadRepairFind);
-  recordFind(syncOther,"WaveObject-1",4,workloadMarkerFind);
-  active=false;recordFind(syncMarkers,"Saved-1",10,workloadAuditFind);
+  recordFind(syncObservationStatus,"Saved-1",20,workloadRepairFind);
+  recordFind(syncOther,"WaveObject-1",4,workloadStatusFind);
+  active=false;recordFind(syncObservationStatus,"Saved-1",10,workloadAuditFind);
   if(totals.checkDetails[findMaxUs]!=20 || totals.checkDetails[auditFindMaxUs]!=10)throw new Exception("single call peaks");
   if(times[workloadAllFind]!=34 || times[workloadAuditFind]!=10 || times[workloadRepairFind]!=20
-    || times[workloadAuditZigZag]!=10 || times[workloadAuditMarker]!=0 || times[workloadAuditOther]!=0
-    || times[workloadZigZagFind]!=10 || times[workloadMarkerFind]!=20 || times[workloadWaveFind]!=4)
+    || times[workloadAuditZigZag]!=10 || times[workloadAuditStatus]!=0 || times[workloadAuditOther]!=0
+    || times[workloadZigZagFind]!=10 || times[workloadStatusFind]!=20 || times[workloadWaveFind]!=4)
     throw new Exception("target and purpose are breakdowns of the same search");
-  recordFind(syncMarkers,"Saved-1",90,workloadAuditFind);
-  active=true;recordFind(syncMarkers,"Saved-1",3,workloadAuditFind);
-  if(totals.findPeakUs[workloadZigZagFind]!=10 || totals.findPeakUs[workloadMarkerFind]!=20
+  recordFind(syncObservationStatus,"Saved-1",90,workloadAuditFind);
+  active=true;recordFind(syncObservationStatus,"Saved-1",3,workloadAuditFind);
+  if(totals.findPeakUs[workloadZigZagFind]!=10 || totals.findPeakUs[workloadStatusFind]!=20
     || totals.findPeakUs[workloadWaveFind]!=4)throw new Exception("peaks by object group");
   if(logName(findGroup(syncPanel,"ZzePanel-1-Row0Background"))!="panelRow"
    || logName(findGroup(syncPanel,"ZzePanel-1-Close"))!="panelButton"
@@ -60,7 +60,7 @@ public class Groups {
    || logName(findGroup(syncOther,"ZzeDbAlert-Marker-1"))!="alertMarker"
    || logName(findGroup(syncWave,"WaveObject-1"))!="waveFind"
    || logName(findGroup(syncWave,"ZigZagLine-1"))!="zigZagFind"
-   || logName(findGroup(syncMarkers,"Saved-1"))!="markerFind"
+   || logName(findGroup(syncObservationStatus,"Saved-1"))!="statusFind"
    || logName(findGroup(syncAxis,"Time"))!="axisFind"
    || findGroup(99,"ZzePanel-1-Close")!=-1)throw new Exception("classification");
   return "PASS";
@@ -142,7 +142,7 @@ public class Fixture {
  static bool enabled;static ulong now=10;
  static DrawSyncBudget budget=new DrawSyncBudget();
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
- const int syncFindObject=0,syncOther=9,syncChangePrepare=17,syncMarkers=12,syncAxis=16,syncMetricCount=20;
+ const int syncFindObject=0,syncOther=9,syncChangePrepare=17,syncObservationStatus=12,syncAxis=16,syncMetricCount=20;
  static int owner=9;
  class DrawSyncStatistics {
   public int peakApi;
@@ -150,7 +150,7 @@ public class Fixture {
   public ulong unchangedViews,fitChanges;
   public ulong[] waveReuse=new ulong[5];
   void ArrayInitialize(ulong[] items,int value){Array.Clear(items,0,items.Length);}
-  public ulong cumulativeLimits,frameChecks,frameHits,offscreenSkips,axisFinds,markerFinds,rangeHits,syncDefers;
+  public ulong cumulativeLimits,frameChecks,frameHits,offscreenSkips,axisFinds,statusFinds,rangeHits,syncDefers;
   public ulong started,pendingWrites,peakSyncUs,peakWrites;
   public DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
   public void reset(){''' + method(stats,'reset') + r'''}
@@ -195,12 +195,12 @@ public class Fixture {
     }
     if(!DrawSyncPolicy.isAxisSlot(previous,42))throw new Exception("slot alignment after startup");
     bool axis=second==(slot+1)%5;
-    if(DrawSyncPolicy.isAxisSlot(tick,42)!=axis||DrawSyncPolicy.skipMarkerSlot(tick,42)!=(axis||second==slot))
+    if(DrawSyncPolicy.isAxisSlot(tick,42)!=axis||DrawSyncPolicy.skipStatusSlot(tick,42)!=(axis||second==slot))
      throw new Exception("terminal chart assignment");
    }
   }
   DrawSyncPolicy.setAnalysisSlot(6,7);
-  if(!DrawSyncPolicy.isAxisSlot(7000,42)||!DrawSyncPolicy.skipMarkerSlot(13000,42))
+  if(!DrawSyncPolicy.isAxisSlot(7000,42)||!DrawSyncPolicy.skipStatusSlot(13000,42))
    throw new Exception("analysis window wraps at configured period");
   DrawSyncPolicy.setAnalysisSlot(-1,5);
   if(!DrawSyncPolicy.isAxisSlot(9000,42)||DrawSyncPolicy.isAxisSlot(10000,42))
@@ -220,7 +220,7 @@ public class Fixture {
      || !log.Contains("Statistics 1 20 20") || !log.Contains("ChangePrepare 1 3 3") || !log.Contains("ObjectFind 20 1") || takeLog(now)!="")throw new Exception("counters");
   selectOwner(syncAxis);findObject(0,"fast");recordFrame(true);recordFrame(false);
   recordOffscreenSkip();recordRangeHit();recordSyncDeferral();
-  selectOwner(syncMarkers);findObject(0,"fast");
+  selectOwner(syncObservationStatus);findObject(0,"fast");
   string next=takeLog(now);
   if(!next.Contains("ObjectFind 2 2 1")||!next.EndsWith("2 1 1 1 1 1 1"))throw new Exception("reuse counts");
   selectOwner(9);findObject(0,"fast");

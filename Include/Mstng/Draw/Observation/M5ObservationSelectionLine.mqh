@@ -7,11 +7,11 @@
 #ifndef MSTNG_M5_OBSERVATION_SELECTION_LINE_MQH
 #define MSTNG_M5_OBSERVATION_SELECTION_LINE_MQH
 
-#include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
+#include <Mstng\Draw\Observation\M5ObservationBarTarget.mqh>
 
 /**
  * 保存波動パネルで選択したローソク足をメインチャートの縦線1本で示す。
- * 所有世代の接頭辞を使い、マーカーの差分更新とは独立して管理する。
+ * 所有世代の接頭辞を使い、状態欄とは独立して管理する。
  */
 class M5ObservationSelectionLine {
 public:
@@ -33,7 +33,7 @@ public:
 
         datetime bar = 0;
         if (fromTime > 0) {
-            bar = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
+            bar = M5ObservationBarTarget::targetTime(fromPeriod, fromTime);
         }
 
         if (bar == this.drawnBar) {

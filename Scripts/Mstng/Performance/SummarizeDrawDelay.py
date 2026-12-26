@@ -61,6 +61,12 @@ def summarize(lines, tolerance=50, start=None, end=None):
                 for key, value in re.findall(r"(\w+)Ms=(\d+(?:\.\d+)?)", chart_detail[1]):
                     counts["chartPeak_" + key + "Us"] += round(1000 * float(value))
             continue
+        if "M5_OBS_CLICK " in message:
+            counts["observationClicks"] += 1
+            for key, value in re.findall(r"\b(totalMs|dbMs|selectMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
+                if float(value) >= 100:
+                    counts["click_" + key + "AtLeast100"] += 1
+            continue
         if "M5_OBS_TIMING " in message:
             counts["observationSamples"] += 1
             positions = re.search(r"\bMarkerPos\(([^)]*)\)", message)

@@ -78,16 +78,6 @@ public:
     }
 
     /**
-     * 通常更新と画面変更のどちらもなく、区間計測を開始した回だけが分割マーカーの再開に当たる。
-     */
-    void recordMarkerResume(const bool fromNormalTimer, const ulong fromElapsed) {
-        if (this.timerActive && !fromNormalTimer && !this.timerHasChartChange) {
-            DrawWorkload::recordMarkerResume(fromElapsed, this.timerElapsed[timerSavedDisplay],
-                this.timerElapsed[timerChartRedraw]);
-        }
-    }
-
-    /**
      * 最大Timerと同じ回だけを保存する。早期終了した回には前回の値を使わない。
      */
     void keepTimer(const ulong fromEnd, const bool fromNormalTimer) {
@@ -107,8 +97,6 @@ public:
             this.peakTimerPath = "normal";
         } else if (this.timerHasChartChange) {
             this.peakTimerPath = "chart";
-        } else {
-            this.peakTimerPath = "markerSlice";
         }
 
         for (int i = 0; i < timerPhaseCount; i++) {
@@ -148,17 +136,17 @@ private:
     ulong peakDetail[detailPartCount];
 
     /**
-     * 保存はアラート実行、マーカーはパネル復元または保存表示と重なるため独立した内訳にする。
+     * 保存はアラート実行、状態欄はパネル復元または保存表示と重なるため独立した内訳にする。
      */
     string buildUpdateDetail() {
-        return StringFormat(" UpdateDetail(analysisPrepareMs=%.1f strengthWaitMs=%.1f alertDecisionMs=%.1f alertSaveMs=%.1f alertDisplayMs=%.1f panelRestoreMs=%.1f markerRestoreMs=%.1f)",
+        return StringFormat(" UpdateDetail(analysisPrepareMs=%.1f strengthWaitMs=%.1f alertDecisionMs=%.1f alertSaveMs=%.1f alertDisplayMs=%.1f panelRestoreMs=%.1f statusRestoreMs=%.1f)",
             (double)this.peakDetail[detailAnalysisPrepare] / 1000.0,
             (double)this.peakDetail[detailStrengthWait] / 1000.0,
             (double)this.peakDetail[detailAlertDecision] / 1000.0,
             (double)this.peakDetail[detailAlertSave] / 1000.0,
             (double)this.peakDetail[detailAlertDisplay] / 1000.0,
             (double)this.peakDetail[detailPanelRestore] / 1000.0,
-            (double)this.peakDetail[detailMarkerRestore] / 1000.0);
+            (double)this.peakDetail[detailStatusRestore] / 1000.0);
     }
 
     /**

@@ -130,8 +130,7 @@ public:
                 }
                 break;
             case CHARTEVENT_MOUSE_MOVE:
-                ZigZagElliotChartEventController::processMouseMove(this.rankDeltaBand, this.savedDisplays,
-                    fromMouseX, fromMouseY);
+                this.rankDeltaBand.onMouseMove(fromMouseX, fromMouseY);
                 break;
             case CHARTEVENT_CLICK:
                 if (!this.consumeCloseClick(fromMouseX, fromMouseY)
@@ -251,10 +250,7 @@ public:
         if (!ZigZagElliotTimerUpdateController::prepareTimerTasks(measurement.entryTick, tasks,
                 this.chartRedrawSchedule, this.timerManager.isBatchingEnabled(), this.normalTimerEvent,
                 this.eventTiming, this.analysisSchedule)) {
-            // 画面変更を待っている間は旧範囲での座標変換を進めない。
-            if (this.chartRedrawSchedule.isPending() || !this.savedDisplays.hasMarkerSlice()) {
-                return;
-            }
+            return;
         }
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
@@ -263,13 +259,7 @@ public:
         if (tasks.timerUpdateDue) {
             this.executeTimerUpdate(measurement, drawBatch, tasks);
         } else {
-            if (tasks.chartChangeDue) {
-                this.updateTimerDisplays(tasks);
-            } else {
-                this.savedDisplays.resumeMarkerSlice();
-                this.eventTiming.markTimer(timerSavedDisplay);
-            }
-
+            this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));
         }
     }

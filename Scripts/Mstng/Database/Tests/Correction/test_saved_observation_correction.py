@@ -148,12 +148,12 @@ public class HourSql {
         self.assertEqual(db.execute(sql, args).fetchall(), [])
 
     def test_refresh_cached_markers_clears_removed_rows_without_touching_observations(self):
-        reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
-        reader = reader.replace("ENUM_M5_MARKER_READ_RESULT apply(", "int apply(")
+        reader = observation.READER.with_name('M5ObservationCorrectionSummaryReader.mqh').read_text(encoding='utf-8-sig')
+        reader = reader.replace("ENUM_M5_CORRECTION_SUMMARY_RESULT apply(", "int apply(")
         methods = observation.extracted_methods(reader, ('apply', 'matchesPrevious', 'clearStates',
                                                          'rememberTarget', 'ensureConnected', 'close'))
-        methods = methods.replace('M5ObservationCorrectionMarkerState previous[];',
-                                  'M5ObservationCorrectionMarkerState[] previous=null;')
+        methods = methods.replace('M5ObservationCorrectionSummaryState previous[];',
+                                  'M5ObservationCorrectionSummaryState[] previous=null;')
         methods = methods.replace('ArrayResize(previous,', 'ArrayResize(ref previous,')
         # Exercise the actual connection and invalidation branches, substituting only the DB calls.
         methods = methods.replace('clearStates(fromRecords);', 'clearCalls++;clearStates(fromRecords);')
@@ -169,9 +169,9 @@ using System;
 public struct M5ObservationHistoryRecord {
  public long id,barTime,captureTime;public string correctionState;public int correctionTimeFrame,strength;
 }
-public struct M5ObservationCorrectionMarkerState {public string state;public int timeFrame;}
+public struct M5ObservationCorrectionSummaryState {public string state;public int timeFrame;}
 public class Refresh {
- const int M5_MARKER_READ_FAILED=0,M5_MARKER_READ_UNCHANGED=1,M5_MARKER_READ_RELOADED=2;
+ const int M5_CORRECTION_SUMMARY_FAILED=0,M5_CORRECTION_SUMMARY_UNCHANGED=1,M5_CORRECTION_SUMMARY_RELOADED=2;
  const int PERIOD_CURRENT=0,INVALID_HANDLE=-1,FILE_COMMON=1;
  const uint DATABASE_OPEN_COMMON=2,DATABASE_OPEN_READONLY=1;
  int handle=INVALID_HANDLE,opens,closes,queries,clearCalls,existenceChecks;
@@ -214,7 +214,7 @@ public class Refresh {
             string file="correction",string source="obs",string pair="USDJPY",bool shared=true,string kind="LIVE"){
   bool unchanged=retained && rows[0].correctionState==(applied?"APPLIED":"") && rows[0].correctionTimeFrame==(applied?60:0);
   int result=apply(rows,file,source,shared,kind,pair,start,900,retained);
-  int expected=missing||openError||fail ? M5_MARKER_READ_FAILED : unchanged ? M5_MARKER_READ_UNCHANGED : M5_MARKER_READ_RELOADED;
+  int expected=missing||openError||fail ? M5_CORRECTION_SUMMARY_FAILED : unchanged ? M5_CORRECTION_SUMMARY_UNCHANGED : M5_CORRECTION_SUMMARY_RELOADED;
   if(result!=expected)throw new Exception("incorrect correction refresh status");
   if(queries!=expectedQueries || opens!=expectedOpens || rows[0].correctionState!=(applied?"APPLIED":"")
     || rows[0].correctionTimeFrame!=(applied?60:0) || rows[0].id!=8 || rows[0].strength!=9)
@@ -228,9 +228,9 @@ public class Refresh {
   if(existenceChecks!=previousChecks+1 || handle!=INVALID_HANDLE)
    throw new Exception("missing correction file must be checked each time without an open connection");
   if(shouldClear){
-   if(result!=M5_MARKER_READ_FAILED || clearCalls!=previousClears+1)
+   if(result!=M5_CORRECTION_SUMMARY_FAILED || clearCalls!=previousClears+1)
     throw new Exception("disappearance or a changed target must clear corrections");
-  }else if(result!=M5_MARKER_READ_UNCHANGED || clearCalls!=previousClears)
+  }else if(result!=M5_CORRECTION_SUMMARY_UNCHANGED || clearCalls!=previousClears)
    throw new Exception("repeated absence must keep the same cleared display");
   if(rows[0].correctionState!="" || rows[0].correctionTimeFrame!=0 || rows[0].strength!=9 || rows[0].id!=8)
    throw new Exception("clearing markers must preserve the observation and strength");
@@ -241,7 +241,7 @@ public class Refresh {
   int result=apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly);
   if(result!=expected || queries!=before+1 || rows[1].correctionState!=state || rows[1].correctionTimeFrame!=frame
     || rows[1].id!=9 || rows[1].strength!=7)throw new Exception("unexpected marker update: "+state+"/"+frame);
-  if(apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly)!=M5_MARKER_READ_UNCHANGED
+  if(apply(rows,"correction","obs",true,"LIVE","USDJPY",300,900,true,hourlyOnly)!=M5_CORRECTION_SUMMARY_UNCHANGED
     || queries!=before+1)throw new Exception("version was not retained after comparison");
  }
  void checkSql(string filter,bool rebuild,bool retained=true,long end=900,string pair="USDJPY",bool hourlyOnly=true){
@@ -251,7 +251,7 @@ public class Refresh {
    throw new Exception("incorrect SQL reuse or representative: "+prepared);
   if(binds!=bound+(prepareError?0:6) || finalized!=closed+(prepareError?0:1))
    throw new Exception("SQL text reuse must still bind and finalize each request");
-  if((result==M5_MARKER_READ_FAILED)!=(fail||prepareError))throw new Exception("unexpected SQL result");
+  if((result==M5_CORRECTION_SUMMARY_FAILED)!=(fail||prepareError))throw new Exception("unexpected SQL result");
   if((hourlySql!="")!=(hourlyOnly && version>0 && !fail && !prepareError))throw new Exception("stale SQL cache");
  }
  void checkHourlySql(){
@@ -300,15 +300,15 @@ public class Refresh {
   missing=false;openError=true;check(18,5,false);check(18,5,false);
   openError=false;removed=false;fail=true;check(19,6,false);check(20,7,false);
   fail=false;check(21,8,true);
-  checkUpdate("",0,M5_MARKER_READ_UNCHANGED);
-  checkUpdate("APPLIED",16385,M5_MARKER_READ_RELOADED);
-  duplicate=true;checkUpdate("APPLIED",16385,M5_MARKER_READ_UNCHANGED);
-  checkUpdate("APPLIED",16388,M5_MARKER_READ_RELOADED);
-  duplicate=false;checkUpdate("ANALYSIS_FAILED",0,M5_MARKER_READ_RELOADED,true);
-  checkUpdate("NOT_APPLICABLE",0,M5_MARKER_READ_RELOADED,true);
-  checkUpdate("NOT_APPLICABLE",0,M5_MARKER_READ_UNCHANGED,true);
-  checkUpdate("",0,M5_MARKER_READ_RELOADED,true);
-  allocationFailed=true;checkUpdate("",0,M5_MARKER_READ_RELOADED,true);
+  checkUpdate("",0,M5_CORRECTION_SUMMARY_UNCHANGED);
+  checkUpdate("APPLIED",16385,M5_CORRECTION_SUMMARY_RELOADED);
+  duplicate=true;checkUpdate("APPLIED",16385,M5_CORRECTION_SUMMARY_UNCHANGED);
+  checkUpdate("APPLIED",16388,M5_CORRECTION_SUMMARY_RELOADED);
+  duplicate=false;checkUpdate("ANALYSIS_FAILED",0,M5_CORRECTION_SUMMARY_RELOADED,true);
+  checkUpdate("NOT_APPLICABLE",0,M5_CORRECTION_SUMMARY_RELOADED,true);
+  checkUpdate("NOT_APPLICABLE",0,M5_CORRECTION_SUMMARY_UNCHANGED,true);
+  checkUpdate("",0,M5_CORRECTION_SUMMARY_RELOADED,true);
+  allocationFailed=true;checkUpdate("",0,M5_CORRECTION_SUMMARY_RELOADED,true);
   close();close();if(opens!=closes)throw new Exception("connection leak");
   new Refresh().checkHourlySql();
   return "PASS";
@@ -318,7 +318,7 @@ public class Refresh {
         self.assertIn('PASS', run_csharp(code, '(New-Object Refresh).Run()'))
 
     def test_marker_lookup_requires_exact_previous_run_and_snapshot(self):
-        reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
+        reader = observation.READER.with_name('M5ObservationCorrectionSummaryReader.mqh').read_text(encoding='utf-8-sig')
         code = r'''
 using System;
 public class M5ObservationHistoryRecord {public long barTime,id,runId;public string runUid,snapshotHash;}

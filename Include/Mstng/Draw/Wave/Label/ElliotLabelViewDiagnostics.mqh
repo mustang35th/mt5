@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_LABEL_VIEW_DIAGNOSTICS_MQH
 #define MSTNG_DRAW_ELLIOT_LABEL_VIEW_DIAGNOSTICS_MQH
 
-#include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelCoordinateCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**
@@ -19,7 +19,7 @@ public:
     /**
      * キャッシュ更新前の表示条件と価格系列を退避する。
      */
-    void capture(MarkerPositionCache &fromPoints, const datetime fromLatest, const int fromCount) {
+    void capture(ElliotLabelCoordinateCache &fromPoints, const datetime fromLatest, const int fromCount) {
         this.previousKey = fromPoints.getProjectionKey();
         this.previousFirst = fromPoints.getFirstVisibleBar();
         this.previousMinimum = 0.0;
@@ -33,7 +33,7 @@ public:
     /**
      * 表示条件と価格系列で同時に発生した変化をすべて記録する。
      */
-    void recordViewChange(MarkerPositionCache &fromPoints, const datetime fromLatest, const int fromCount,
+    void recordViewChange(ElliotLabelCoordinateCache &fromPoints, const datetime fromLatest, const int fromCount,
             WaveDrawTiming &fromTiming) {
         double minimum = 0.0;
         double maximum = 0.0;

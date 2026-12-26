@@ -9,7 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
-#include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
+#include <Mstng\Draw\Observation\M5ObservationBarTarget.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -59,13 +59,13 @@ public:
         datetime previousTime = 0;
         datetime nextTime = 0;
         if (fromResult.canPrevious) {
-            previousTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[fromResult.previousIndex].barTime);
+            previousTime = M5ObservationBarTarget::targetTime(fromPeriod, fromRecords[fromResult.previousIndex].barTime);
         }
         if (fromResult.canNext) {
-            nextTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[fromResult.nextIndex].barTime);
+            nextTime = M5ObservationBarTarget::targetTime(fromPeriod, fromRecords[fromResult.nextIndex].barTime);
         }
 
-        datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
+        datetime comparisonTime = M5ObservationBarTarget::targetTime(fromPeriod, fromTime);
         if (fromPeriod > PERIOD_M5) {
             fromResult.hint = "前・次：" + TimeUtil::convertTimeFrameToString(fromPeriod) + "足単位（読込範囲内） / 行選択で詳細";
             string barGap = gapText(comparisonTime, previousTime, nextTime);
@@ -102,7 +102,7 @@ public:
 
         int count = ArraySize(fromRecords);
         bool grouped = fromPeriod > PERIOD_M5;
-        datetime comparisonTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromTime);
+        datetime comparisonTime = M5ObservationBarTarget::targetTime(fromPeriod, fromTime);
         if (grouped) {
             if (!fromHours.prepare(fromRecords, PeriodSeconds(fromPeriod))) {
                 return;
@@ -129,7 +129,7 @@ public:
                 continue;
             }
 
-            datetime recordTime = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[recordIndex].barTime);
+            datetime recordTime = M5ObservationBarTarget::targetTime(fromPeriod, fromRecords[recordIndex].barTime);
             if (recordTime < comparisonTime) {
                 if (fromPreviousIndex < 0 || recordTime > previousTime) {
                     fromPreviousIndex = recordIndex;

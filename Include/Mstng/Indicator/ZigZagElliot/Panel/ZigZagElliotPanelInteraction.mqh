@@ -20,7 +20,7 @@
 class ZigZagElliotPanelInteraction {
 public:
     /**
-     * パネル、保存アラート、M5観測の順にクリックを処理する。
+     * パネル、保存アラートの順にクリックを処理する。
      *
      * @param fromObjectName クリックされたオブジェクト名。
      * @param fromPanel 共有パネル。未初期化の場合はNULL。
@@ -42,13 +42,6 @@ public:
         }
 
         if (fromDatabaseAlerts != NULL && fromDatabaseAlerts.onObjectClick(fromObjectName)) {
-            syncAndRedraw(fromChart, NULL);
-
-            return true;
-        }
-
-        if (fromObservations != NULL && fromObservations.onObjectClick(fromObjectName)) {
-            fromObservations.redraw();
             syncAndRedraw(fromChart, NULL);
 
             return true;

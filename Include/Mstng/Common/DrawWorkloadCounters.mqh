@@ -22,7 +22,7 @@ enum ENUM_DRAW_FRONT_REASON {
     frontTiming,
     frontAlert,
     frontStrength,
-    frontMarker,
+    frontObservationStatus,
     frontRetry,
     frontChart,
     frontPanel,
@@ -33,10 +33,9 @@ enum ENUM_DRAW_FRONT_REASON {
  * 定期確認、欠損復旧、線の増減、表示条件の取得失敗を区別する診断項目。
  */
 enum ENUM_DRAW_CHECK_DETAIL {
-    markerRecentChecks,
-    markerHistoryChecks,
-    markerMissing,
-    markerRestored,
+    observationStatusChecks,
+    statusMissing,
+    statusRestored,
     axisTextChecks,
     axisLineChecks,
     axisRemainingChecks,
@@ -47,7 +46,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     zigZagRebuilds,
     auditPanelDeferred,
     auditPanelSkipped,
-    auditMarkerDeferred,
+    auditStatusDeferred,
     auditInfoDeferred,
     auditAxisDeferred,
     auditOtherDeferred,
@@ -70,32 +69,11 @@ enum ENUM_DRAW_CHECK_DETAIL {
     viewRangeRetry,
     viewRangeRecovered,
     viewLabelResumed,
-    markerDrawPass,
-    markerDrawRepeat,
-    markerViewFailMax,
-    markerViewHold,
-    markerProjectDeferred,
-    markerProjectRemaining,
-    markerProjectCompleted,
-    markerProjectMaxMs,
-    markerResumeCalls,
-    markerResumeUs,
-    markerResumeMaxUs,
-    markerResumeAtLeast100,
-    markerResumeSavedUs,
-    markerResumeRedrawUs,
-    markerApplyCalls,
-    markerApplyUs,
-    markerApplyMaxUs,
-    markerCancelRecords,
-    markerCancelView,
-    markerCancelPrice,
-    markerCancelOther,
-    markerRetryLayout,
-    markerRetryPanel,
-    markerPanelOnly,
-    markerRetryMissing,
-    markerRetryFailure,
+    statusRetryLayout,
+    statusRetryPanel,
+    statusPanelOnly,
+    statusRetryMissing,
+    statusRetryFailure,
     panelHiddenCleanup,
     findMaxUs,
     auditReducedTimers,
@@ -107,7 +85,6 @@ enum ENUM_DRAW_CHECK_DETAIL {
     strengthGapExtendedYear,
     strengthGapStoppedMissing,
     strengthGapStoppedBreak,
-    markerViewResumed,
     alertRetryCalls,
     alertRetryUs,
     alertRetryMaxUs,
@@ -151,7 +128,6 @@ enum ENUM_DRAW_CHECK_DETAIL {
     waveIncompleteHorizontal,
     labelViewUnavailable,
     labelKeyUnavailable,
-    markerViewVerified,
     idleExtended,
     waveLabelWait,
     statusLabelUs,
@@ -262,32 +238,14 @@ struct DrawWorkloadCounters {
     /** 波動パネルの押下状態の書込回数。 */
     ulong buttonWrites;
 
-    /** 系列または取得期間の不一致数。 */
-    ulong markerSeries;
+    /** 同じ描画区間内での波動ラベル表示範囲の再利用回数。 */
+    ulong labelViewReuse;
 
-    /** 表示条件の不一致数。 */
-    ulong markerShape;
+    /** 専用接頭辞の状態欄の新規登録で省略した存在確認数。 */
+    ulong statusFindSkip;
 
-    /** 横移動検証の失敗数。 */
-    ulong markerShift;
-
-    /** 新規足で座標を引き継いだ回数。 */
-    ulong markerAdvance;
-
-    /** 同じ描画区間内でのマーカー表示範囲の再利用回数。 */
-    ulong markerViewReuse;
-
-    /** 前回の座標配列のコピー省略回数。 */
-    ulong markerCopySkip;
-
-    /** 専用接頭辞の保存マーカー新規登録で省略した存在確認数。 */
-    ulong markerFindSkip;
-
-    /** 座標の検証後に計算で代替したマーカー変換数。 */
-    ulong markerProjectionSkip;
-
-    /** 既存の配置を維持した分析後のマーカー復元数。 */
-    ulong markerRestoreSkip;
+    /** 既存の配置を維持した分析後の状態欄の復元省略数。 */
+    ulong statusRestoreSkip;
 
     /** 時間上限で延期した存在確認の回数。 */
     ulong auditDeferred;

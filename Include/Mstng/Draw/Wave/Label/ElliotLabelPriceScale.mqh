@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_LABEL_PRICE_SCALE_MQH
 #define MSTNG_DRAW_ELLIOT_LABEL_PRICE_SCALE_MQH
 
-#include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelCoordinateCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**
@@ -33,7 +33,7 @@ public:
      *
      * @return 前回の照合が有効で、高さと価格の上下限も同じ場合true
      */
-    bool preparePriceScale(MarkerPositionCache &fromPoints, const int fromHeight) {
+    bool preparePriceScale(ElliotLabelCoordinateCache &fromPoints, const int fromHeight) {
         double minimum = 0.0;
         double maximum = 0.0;
         if (_Digits > 8 || _Point <= 0.0 || !fromPoints.getPriceRange(minimum, maximum)

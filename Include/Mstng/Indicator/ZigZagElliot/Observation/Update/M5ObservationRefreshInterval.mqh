@@ -7,21 +7,6 @@
 #ifndef MSTNG_M5_OBSERVATION_REFRESH_INTERVAL_MQH
 #define MSTNG_M5_OBSERVATION_REFRESH_INTERVAL_MQH
 
-/** 通常時に表示範囲を確認する最短間隔（ミリ秒）。 */
-const ulong M5_OBSERVATION_RANGE_CHECK_MS = 3000;
-
-/** テスターで同じ足を表示中に範囲を再確認する間隔（ミリ秒）。 */
-const ulong M5_OBSERVATION_TESTER_CHECK_MS = 1000;
-
-/** チャートごとに分散する保存観測の定期読込間隔（ミリ秒）。 */
-const ulong M5_OBSERVATION_POLL_MS = 15000;
-
-/** 連続スクロール中の読込試行の最短間隔（ミリ秒）。 */
-const ulong M5_OBSERVATION_SCROLL_RETRY_MS = 250;
-
-/** 可視範囲のキャッシュを再利用できる期間（ミリ秒）。 */
-const ulong M5_OBSERVATION_RANGE_CACHE_MS = 30000;
-
 /** 保存観測を差分読込から全件読込に切り替える間隔（ミリ秒）。 */
 const ulong M5_OBSERVATION_FULL_REFRESH_MS = 60000;
 

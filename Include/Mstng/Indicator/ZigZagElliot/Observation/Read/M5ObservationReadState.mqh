@@ -25,9 +25,6 @@ public:
         this.reuse.loadedEnd = 0;
         this.reuse.lastKnownTime = 0;
         this.lastChartBarTime = 0;
-        this.lastAttemptTick = 0;
-        this.lastCheckTick = 0;
-        this.lastCheckedBar = 0;
         this.reuse.observationDataVersion = 0;
         this.reuse.observationMaxId = 0;
         this.reuse.lastObservationFullRefreshTick = 0;
@@ -47,19 +44,6 @@ public:
     void setRunId(const long fromRunId) { this.reuse.resolvedRunId = fromRunId; }
 
     /**
-     * 可視範囲の確認時刻を記録する。
-     */
-    void markChecked(const ulong fromNowTick, const datetime fromBar = 0) {
-        this.lastCheckTick = fromNowTick;
-        this.lastCheckedBar = fromBar;
-    }
-
-    /**
-     * DBの読込試行とは別に、直前に表示範囲を確認した足を返す。
-     */
-    datetime getLastCheckedBar() { return this.lastCheckedBar; }
-
-    /**
      * 履歴準備待ちの範囲を解除し、次のイベントで範囲変更を検出できるようにする。
      */
     void resetRange() {
@@ -68,11 +52,10 @@ public:
     }
 
     /**
-     * 読込前に試行時刻・既知時刻・対象範囲を一緒に記録する。
+     * 読込前に現在足・既知時刻・対象範囲を一緒に記録する。
      */
-    void beginAttempt(const ulong fromNowTick, const datetime fromChartBarTime,
+    void beginAttempt(const datetime fromChartBarTime,
             const datetime fromKnownTime, const datetime fromStart, const datetime fromEnd) {
-        this.lastAttemptTick = fromNowTick;
         this.lastChartBarTime = fromChartBarTime;
         this.reuse.lastKnownTime = fromKnownTime;
         this.reuse.loadedStart = fromStart;
@@ -147,14 +130,6 @@ public:
     }
 
     /**
-     * 未変更の全件キャッシュでM5が進んだときだけ、直前・形成中の足を除く再照合候補を返す。
-     * 読込前とDB内で更新番号が一致し、Run・最大ID・署名・表示足の連続性も一致した場合だけ採用する。
-     */
-    datetime getStablePrefixEnd(const ulong fromNowTick, const datetime fromKnownTime) {
-        return this.reuse.getStablePrefixEnd(fromNowTick, fromKnownTime);
-    }
-
-    /**
      * 同じ範囲または重なる前進範囲で、末尾M5と直前M5を再取得する。
      * 無効化・未接続・範囲後退・60秒経過・テスターでは全体取得を示す0を返す。
      */
@@ -216,16 +191,6 @@ public:
     datetime getLastChartBarTime() { return this.lastChartBarTime; }
 
     /**
-     * DB読込を最後に試みた単調時計。
-     */
-    ulong getLastAttemptTick() { return this.lastAttemptTick; }
-
-    /**
-     * 可視範囲を最後に確認した単調時計。
-     */
-    ulong getLastCheckTick() { return this.lastCheckTick; }
-
-    /**
      * 同じ読取接続で正常取得した保存観測の更新番号。0は再利用不可。
      */
     long getObservationDataVersion() { return this.reuse.observationDataVersion; }
@@ -255,16 +220,7 @@ private:
     /** 最後に確認した表示時間足の現在バー。 */
     datetime lastChartBarTime;
 
-    /** DB読込を最後に試みた単調時計。 */
-    ulong lastAttemptTick;
-
-    /** 可視範囲を最後に確認した単調時計。 */
-    ulong lastCheckTick;
-
-    /** 直前の表示範囲確認で参照したチャート足。 */
-    datetime lastCheckedBar;
-
-    /** 補正マーカーを全範囲で確認した単調時計。 */
+    /** 補正情報を全範囲で確認した単調時計。 */
     ulong lastCorrectionCheckTick;
 };
 

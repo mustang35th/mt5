@@ -25,7 +25,7 @@ public:
 
         string names[syncMetricCount] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
             "ChartGetDouble", "CopyRates", "iBarShift", "ChartTimePriceToXY", "ChartXYToTimePrice",
-            "Other", "Panel", "Statistics", "Markers",
+            "Other", "Panel", "Statistics", "ObservationStatus",
             "Wave", "Fit", "Alerts", "Axis", "ChangePrepare", "ChangeWave", "ChangeLayers"};
         string message = StringFormat("DRAW_SYNC windowMs=%I64u", duration);
         for (int i = 0; i < ArraySize(names); i++) {
@@ -58,9 +58,9 @@ public:
 
         message += StringFormat(" ViewChange(unchangedViews=%I64u fitChanges=%I64u)",
             fromStats.unchangedViews, fromStats.fitChanges);
-        message += StringFormat(" DrawReuse(frameChecks=%I64u frameHits=%I64u offscreenSkips=%I64u axisFinds=%I64u rangeHits=%I64u syncDefers=%I64u markerFinds=%I64u)",
+        message += StringFormat(" DrawReuse(frameChecks=%I64u frameHits=%I64u offscreenSkips=%I64u axisFinds=%I64u rangeHits=%I64u syncDefers=%I64u statusFinds=%I64u)",
             fromStats.frameChecks, fromStats.frameHits, fromStats.offscreenSkips,
-            fromStats.axisFinds, fromStats.rangeHits, fromStats.syncDefers, fromStats.markerFinds);
+            fromStats.axisFinds, fromStats.rangeHits, fromStats.syncDefers, fromStats.statusFinds);
 
         return message;
     }

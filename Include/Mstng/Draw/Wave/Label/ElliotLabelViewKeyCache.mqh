@@ -1,11 +1,11 @@
 ﻿//+------------------------------------------------------------------+
-//|                                           MarkerViewKeyCache.mqh |
+//|                                      ElliotLabelViewKeyCache.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_MARKER_VIEW_KEY_CACHE_MQH
-#define MSTNG_MARKER_VIEW_KEY_CACHE_MQH
+#ifndef MSTNG_ELLIOT_LABEL_VIEW_KEY_CACHE_MQH
+#define MSTNG_ELLIOT_LABEL_VIEW_KEY_CACHE_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -14,7 +14,7 @@
  * 描画区間内で読み取ったチャートの表示範囲を保持する。
  * 照合に使う前回描画済みのキーは座標キャッシュ側で管理する。
  */
-class MarkerViewKeyCache {
+class ElliotLabelViewKeyCache {
 public:
     /**
      * 同じ描画区間でも次回の読込をやり直す。
@@ -50,7 +50,7 @@ public:
         long revision = DrawChartViewCache::getProjectionRevision(fromChartId);
         if (revision > 0 && this.readRevision == revision && this.readChart == fromChartId
                 && this.readWidth == fromWidth && this.readHeight == fromHeight) {
-            DrawWorkload::recordMarkerViewReuse();
+            DrawWorkload::recordLabelViewReuse();
 
             return this.readKey;
         }
@@ -232,4 +232,4 @@ private:
     double priceMaximum;
 };
 
-#endif // MSTNG_MARKER_VIEW_KEY_CACHE_MQH
+#endif // MSTNG_ELLIOT_LABEL_VIEW_KEY_CACHE_MQH

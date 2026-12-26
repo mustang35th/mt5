@@ -277,9 +277,9 @@ public class Fixture {
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
         budget = (DIRECTORY / "Schedule/ElliotTimerBudgetScope.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(budget, "ElliotTimerBudgetScope").replace(": MqlApi,", ": Api,")
-        markers = (DIRECTORY / "Schedule/ElliotMarkerRestoreBatch.mqh").read_text(encoding="utf-8-sig")
+        markers = (DIRECTORY / "Schedule/ElliotStatusRestoreBatch.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(markers.replace("ZigZagElliotSavedDisplays *", "Controller "),
-                                      "ElliotMarkerRestoreBatch").replace(": MqlApi,", ": Api,")
+                                      "ElliotStatusRestoreBatch").replace(": MqlApi,", ": Api,")
         plan = (DIRECTORY / "Schedule/ElliotTimerDisplayPlan.mqh").read_text(encoding="utf-8-sig")
         plan = resolve_update_intervals(plan[plan.index("struct ElliotTimerDisplayPlan"):plan.rindex("};") + 1])
         plan = plan.replace("struct ElliotTimerDisplayPlan", "public class ElliotTimerDisplayPlan").replace("::", ".")
@@ -301,10 +301,8 @@ public static class DrawChartViewCache {
  public static void observeSeries(long bar,int count,int previous){}
 }
 public static class DrawWorkload {
- public static void setMarkerTimer(bool enabled){}
  public static void recordStatus(int part,int peak,ulong elapsed){}
 }
-public static class MarkerProjectionSchedule {public static void setTimer(bool enabled){}}
 public static class DrawAuditBudget {
  public static bool active;
  public static int starts;
@@ -409,10 +407,6 @@ public class Dependency : Api {
  public bool retained,createdMarkers;
  public bool keptChartView(){return retained;}
  public void redraw(long now){trace+="alerts ";}
- public bool partialMarkers;
- public int slices;
- public bool hasMarkerSlice(){return partialMarkers;}
- public void redraw(bool resume){if(!resume)throw new Exception("unexpected marker fetch");slices++;}
  public bool hasCreatedMarkers(){return createdMarkers;}
  public ulong savedUs;
  public int restoreCalls;
@@ -493,11 +487,11 @@ public class Controller : Api {
   alertChecks++;alertBusy=busy;
   if(!pendingAlerts || busy)return false;
   pendingAlerts=false;elapsed+=alertUs;
-  if(batchMarkers)markerRestorePending=true;
+  if(batchStatus)statusRestorePending=true;
   return true;
  }
- public bool batchMarkers;
- public bool markerRestorePending;
+ public bool batchStatus;
+ public bool statusRestorePending;
  public long currentBar;
  long iTime(string symbol,int frame,int shift){return currentBar;}
  public int executions,completions,redraws;
@@ -529,7 +523,7 @@ public class Controller : Api {
  public ulong executionUs=31;
  bool execute(int source,bool ready=false){
   receivedReady=ready;lastSource=source;executions++;trace+="execute ";elapsed+=executionUs;
-  if(drawSuccess){chartController.waveDraws++;if(batchMarkers)markerRestorePending=true;}return drawSuccess;
+  if(drawSuccess){chartController.waveDraws++;if(batchStatus)statusRestorePending=true;}return drawSuccess;
  }
  void logTimingDiagnostics(ulong tick){
   Check(chartController.begins==chartController.ends,"label batch closed before diagnostics");
@@ -559,8 +553,8 @@ public class Controller : Api {
         source += chart_change_layers_fixture("Band", "Dependency", "object")
         source += chart_event_fixture("Controller", "Dependency", "Dependency", "object", "Band", recovery=True)
         source += saved_display_fixture(
-            "public void batchMarkerRestore(bool fromEnabled)",
-            "bool hasObservations()", "bool hasMarkerSlice()", "void resumeMarkerSlice()",
+            "public void batchStatusRestore(bool fromEnabled)",
+            "bool hasObservations()",
             "string updateObservations(bool fromViewChanged)",
             "void refreshObservations(bool fromViewChanged,ElliotChartRedrawSchedule fromSchedule,"
             "Dependency fromChart,Dependency fromLogger,string fromMethod)")
@@ -610,9 +604,9 @@ public class Controller : Api {
             else:
                 body = method(executor if name in ("startSlowOperation", "completeSlowOperation") else mapped, name)
             if name in ("prioritizeBar", "updateTimerContent"):
-                body = body.replace("ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), ",
-                                    "using(var markers=new ElliotMarkerRestoreBatch(this.savedDisplays, ")
-                body = re.sub(r"(using\(var markers=[^;]+);", r"\1) {", body) + "}"
+                body = body.replace("ElliotStatusRestoreBatch statusBatch(GetPointer(this.savedDisplays), ",
+                                    "using(var statusBatch=new ElliotStatusRestoreBatch(this.savedDisplays, ")
+                body = re.sub(r"(using\(var statusBatch=[^;]+);", r"\1) {", body) + "}"
             if name == "executeTimerUpdate":
                 body = body.replace("ElliotTimerDisplayPlan plan;", "var plan=new ElliotTimerDisplayPlan();")
             if name in ("finishTimerUpdate", "updateTimerAuxiliaryDisplays"):
@@ -765,13 +759,13 @@ public class Fixture : Api {
   trace="";noStrength.processChartChange();
   Check(trace=="saved band waves redraw ","chart change without strength still restores fixed layers");
   var markerOwner=new Controller();
-  using(var markers=new ElliotMarkerRestoreBatch(markerOwner,true)){
-   Check(markerOwner.batchMarkers,"priority hold starts");
-   markerOwner.markerRestorePending=true;
+  using(var markers=new ElliotStatusRestoreBatch(markerOwner,true)){
+   Check(markerOwner.batchStatus,"priority hold starts");
+   markerOwner.statusRestorePending=true;
   }
-  Check(!markerOwner.batchMarkers && markerOwner.markerRestorePending,"scope exit releases hold and preserves request");
-  using(var markers=new ElliotMarkerRestoreBatch(markerOwner,false)){
-   Check(!markerOwner.batchMarkers,"no hold for separate updates");
+  Check(!markerOwner.batchStatus && markerOwner.statusRestorePending,"scope exit releases hold and preserves request");
+  using(var markers=new ElliotStatusRestoreBatch(markerOwner,false)){
+   Check(!markerOwner.batchStatus,"no hold for separate updates");
   }
   var held=new Dependency();
   using(var scope=new ElliotDeferredWaveRedraw(held,false)){
@@ -812,7 +806,7 @@ public class Fixture : Api {
    int restores=merged.m5ObservationDisplayController.restoreCalls;
    now=3000;merged.onTimer();
    Check(!merged.pendingAlerts && merged.eventTiming.phases.Contains("update saved "),"idle timer handles saved alerts");
-   Check(merged.m5ObservationDisplayController.m5Calls==reads+1 && !merged.markerRestorePending
+   Check(merged.m5ObservationDisplayController.m5Calls==reads+1 && !merged.statusRestorePending
     && merged.m5ObservationDisplayController.restoreCalls==restores+1,"one observation pass including marker restore");
    Check(merged.executions==1 && chart.waveDraws==2 && analysis.holds==1,"not due draws directly");
    chart.redrawView=false;merged.chartRedrawSchedule.request(20800);now=21000;merged.onTimer();
@@ -967,13 +961,13 @@ public class Fixture : Api {
   Check(trace=="saved aux label finish done-idle","waiting without analysis controller still completes timing");
 
   var medium=new Controller();medium.currentBar=600;medium.executionUs=99999;now=10000;trace="";medium.onTimer();
-  Check(trace=="attempt execute saved defer label finish done-analysis" && medium.markerRestorePending==false,
+  Check(trace=="attempt execute saved defer label finish done-analysis" && medium.statusRestorePending==false,
    "at 99.999ms keep analysis and saved markers, defer auxiliary only");
   var priority=new Controller();priority.currentBar=600;priority.executionUs=49999;now=10000;trace="";priority.onTimer();
   Check(trace=="attempt execute saved aux band label finish done-analysis" && priority.updateTimingStats.auxiliary==0,
    "new bar executes before saved data and auxiliary work");
   Check(priority.m5ObservationDisplayController.restoreCalls==1 && priority.m5ObservationDisplayController.changedCalls==0
-   && !priority.markerRestorePending,"restore once without changing the observation read range");
+   && !priority.statusRestorePending,"restore once without changing the observation read range");
   now=11000;priority.currentBar=900;priority.onTimer();
   Check(priority.executions==1,"unprocessed bar still respects analysis schedule");
   now=15999;priority.onTimer();
@@ -989,24 +983,24 @@ public class Fixture : Api {
   Check(priority.chartController.deferredCalls==2 && priority.auxHolds==2,"auxiliary resumes after one extra hold");
   var slow=new Controller();slow.currentBar=600;slow.executionUs=100000;now=10000;slow.onTimer();
   Check(slow.executions==1 && slow.m5ObservationDisplayController.m5Calls==0 && slow.chartController.deferredCalls==1
-   && slow.markerRestorePending && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"defer at 100ms without losing marker restore");
+   && slow.statusRestorePending && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"defer at 100ms without losing marker restore");
   now=15000;slow.processed=600;slow.onTimer();
-  Check(slow.m5ObservationDisplayController.restoreCalls==1 && !slow.markerRestorePending && slow.chartController.deferredCalls==1
+  Check(slow.m5ObservationDisplayController.restoreCalls==1 && !slow.statusRestorePending && slow.chartController.deferredCalls==1
    && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"resume on next regular timer even at 5s gap");
   foreach(bool success in new[]{true,false}){
    var combinedTimer=new Controller();combinedTimer.currentBar=combinedTimer.processed=600;combinedTimer.drawSuccess=success;
    trace="";now=10000;combinedTimer.onTimer();
    Check(combinedTimer.executions==1 && trace.IndexOf("execute ")<trace.IndexOf("saved ")
-    && combinedTimer.m5ObservationDisplayController.m5Calls==1 && !combinedTimer.markerRestorePending
+    && combinedTimer.m5ObservationDisplayController.m5Calls==1 && !combinedTimer.statusRestorePending
     && combinedTimer.m5ObservationDisplayController.restoreCalls==(success?1:0),"regular analysis precedes single saved pass");
   }
   var lateDisplay=new Controller();now=10000;lateDisplay.onTimer();
   int savedBefore=lateDisplay.m5ObservationDisplayController.m5Calls;
   lateDisplay.pendingAlerts=true;lateDisplay.alertUs=100000;now=11000;lateDisplay.onTimer();
-  Check(!lateDisplay.pendingAlerts && lateDisplay.markerRestorePending && lateDisplay.savedHolds==1
+  Check(!lateDisplay.pendingAlerts && lateDisplay.statusRestorePending && lateDisplay.savedHolds==1
    && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore,"heavy alert leaves marker restore queued");
   lateDisplay.pendingAlerts=true;now=12000;lateDisplay.onTimer();
-  Check(!lateDisplay.markerRestorePending && lateDisplay.savedHolds==1
+  Check(!lateDisplay.statusRestorePending && lateDisplay.savedHolds==1
    && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore+1,"combined display cannot defer twice");
   var heavy=new Controller();heavy.currentBar=heavy.processed=600;
   heavy.m5ObservationDisplayController.savedUs=200000;now=10000;heavy.onTimer();
@@ -1045,16 +1039,16 @@ public class Fixture : Api {
   detached.m5ObservationDisplayController=null;
   detached.updateM5ObservationDisplay(true);
   var slices=new Controller();slices.chartRedrawSchedule.reset(0);now=100;
-  var observations=slices.m5ObservationDisplayController;observations.partialMarkers=true;
-  slices.onTimer();Check(observations.slices==1 && observations.m5Calls==0 && slices.chartController.timerCalls==0
-    && !slices.normalTimerEvent && slices.eventTiming.captures==0,"idle tick runs only the marker slice");
+  var observations=slices.m5ObservationDisplayController;
+  slices.onTimer();Check(observations.m5Calls==0 && slices.chartController.timerCalls==0
+    && !slices.normalTimerEvent && slices.eventTiming.captures==0,"idle tick skips drawing");
   now=180;slices.chartRedrawSchedule.request(now);now=200;slices.onTimer();
-  Check(observations.slices==1 && observations.m5Calls==0,"no slice on a pending view change");
-  now=300;slices.onTimer();Check(observations.slices==1 && observations.m5Calls==1,"chart update has priority");
-  Check(slices.alertController.checks==0,"no DB retry on marker-only or viewport ticks");
-  now=1000;slices.onTimer();Check(observations.slices==1 && observations.m5Calls==2,"normal update has priority");
+  Check(observations.m5Calls==0,"no update on a pending view change");
+  now=300;slices.onTimer();Check(observations.m5Calls==1,"chart update has priority");
+  Check(slices.alertController.checks==0,"no DB retry on idle or viewport ticks");
+  now=1000;slices.onTimer();Check(observations.m5Calls==2,"normal update has priority");
   Check(slices.alertController.checks==1,"regular timer checks the pending snapshot once");
-  observations.partialMarkers=false;now=1100;slices.onTimer();Check(observations.slices==1,"no idle work after finishing");
+  now=1100;slices.onTimer();Check(observations.m5Calls==2,"idle timer has no saved work");
   var controller=new Controller();controller.chartRedrawSchedule.reset(0);controller.alertController=null;
   now=10;position=1;controller.chartRedrawSchedule.request(now);
   now=50;position=2;controller.chartRedrawSchedule.request(now);

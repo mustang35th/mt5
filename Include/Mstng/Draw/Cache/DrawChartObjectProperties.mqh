@@ -14,20 +14,8 @@ struct DrawChartObjectProperties {
     /** 存在確認または作成要求が成功した場合true。 */
     bool existenceReady;
 
-    /** 保存マーカーの削除通知後、同名要素の有無を確認するまでtrue。 */
+    /** 状態欄の削除通知後、同名要素の有無を確認するまでtrue。 */
     bool deletionPending;
-
-    /** 優先巡回で短い確認周期を使う場合true。 */
-    bool priorityCheck;
-
-    /** 選択中のマーカー・状態表示の確認周期を維持する場合true。 */
-    bool keepPriorityInterval;
-
-    /** 削除通知が有効な間に同じ優先度のマーカーの定期確認に連続して成功した回数。 */
-    int historyChecks;
-
-    /** 保存マーカーの並び順を示す時刻。状態表示などは0。 */
-    long auditTime;
 
     /** 最後に存在を確認した単調増加ミリ秒。 */
     ulong lastExistenceCheckTick;
@@ -122,10 +110,6 @@ struct DrawChartObjectProperties {
     void reset() {
         this.existenceReady = false;
         this.deletionPending = false;
-        this.priorityCheck = false;
-        this.keepPriorityInterval = false;
-        this.historyChecks = 0;
-        this.auditTime = 0;
         this.lastExistenceCheckTick = 0;
         this.integerCount = 0;
         this.stringCount = 0;

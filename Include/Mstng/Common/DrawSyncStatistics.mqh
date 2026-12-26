@@ -36,7 +36,7 @@ enum DrawSyncOwner {
     syncOther = syncApiCount,
     syncPanel,
     syncStatistics,
-    syncMarkers,
+    syncObservationStatus,
     syncWave,
     syncFit,
     syncAlerts,
@@ -96,8 +96,8 @@ struct DrawSyncStatistics {
     /** 日本時間軸と残り時間の存在確認数。 */
     ulong axisFinds;
 
-    /** 保存マーカー描画中の存在確認回数。 */
-    ulong markerFinds;
+    /** 保存観測の表示中の存在確認回数。 */
+    ulong statusFinds;
 
     /** 可視範囲を再利用した描画イベント数。 */
     ulong rangeHits;
@@ -147,7 +147,7 @@ struct DrawSyncStatistics {
         ArrayInitialize(this.waveReuse, 0);
         this.offscreenSkips = 0;
         this.axisFinds = 0;
-        this.markerFinds = 0;
+        this.statusFinds = 0;
         this.rangeHits = 0;
         this.syncDefers = 0;
         this.cumulativeLimits = 0;

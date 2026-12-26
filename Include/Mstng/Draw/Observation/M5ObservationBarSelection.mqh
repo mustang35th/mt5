@@ -10,12 +10,12 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
-#include <Mstng\Draw\Observation\M5ObservationMarkerTarget.mqh>
+#include <Mstng\Draw\Observation\M5ObservationBarTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
  * メインチャートのクリック位置を保存観測の添字に変換する。
- * マーカーが未配置でも読込済みの足を選択できる。
+ * クリックした足の開始時刻から読込済みの観測を特定する。
  */
 class M5ObservationBarSelection {
 public:
@@ -76,7 +76,7 @@ public:
                 return -1;
             }
 
-            datetime target = M5ObservationMarkerTarget::targetTime(fromPeriod, fromRecords[index].barTime);
+            datetime target = M5ObservationBarTarget::targetTime(fromPeriod, fromRecords[index].barTime);
             if (target == fromBar) {
                 return index;
             }

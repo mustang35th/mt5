@@ -17,22 +17,16 @@ class DrawCachedLabel {
 public:
     /**
      * 指定レジストリで変更した設定だけを送信する。失敗した設定は次回再試行する。
-     * @param fromMarker 保存マーカーの送信済み設定をまとめて照合する場合true。
      */
     static bool draw(DrawChartObjectRegistry &fromObjects, const string fromName,
             const string fromText, const int fromX, const int fromY,
             const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
-            const ENUM_ANCHOR_POINT fromAnchor, const bool fromMarker = false) {
+            const ENUM_ANCHOR_POINT fromAnchor) {
         if (!fromObjects.ensure(fromName, OBJ_LABEL)) {
             return false;
         }
 
         const string font = "MS Gothic";
-        if (fromMarker && fromObjects.matchesMarkerLabel(fromText, fromX, fromY, fromSize, fromColor,
-                font, fromTooltip, fromZOrder, fromAnchor)) {
-            return true;
-        }
-
         return fromObjects.setInteger(fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
             && fromObjects.setInteger(fromName, OBJPROP_ANCHOR, fromAnchor)
             && fromObjects.setInteger(fromName, OBJPROP_XDISTANCE, fromX)

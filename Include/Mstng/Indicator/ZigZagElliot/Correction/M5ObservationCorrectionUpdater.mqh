@@ -7,7 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_UPDATER_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_UPDATER_MQH
 
-#include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
+#include <Mstng\Database\Query\M5ObservationCorrectionSummaryReader.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
@@ -42,10 +42,10 @@ public:
     /**
      * H1は統合後の表示配列から代表記録を選んで照合する。
      * M5は既存配列の定期確認とスクロールで前回範囲を統合した場合に表示配列を照合する。
-     * @return 補正状態の照合を実行し、マーカーの再描画が必要な場合true。
+     * @return 補正状態の照合を実行し、状態欄の再描画が必要な場合true。
      */
     static bool applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
-            M5ObservationReadState &fromState, M5ObservationCorrectionMarkerReader &fromMarkers,
+            M5ObservationReadState &fromState, M5ObservationCorrectionSummaryReader &fromSummaries,
             M5ObservationHistoryRecord &fromRecords[], M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
         resolveCorrectionPlan(fromRefresh, plan);
@@ -53,7 +53,7 @@ public:
             return false;
         }
 
-        bool redrawRequired = applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
+        bool redrawRequired = applyPlan(fromSource, plan, fromSummaries, fromRecords, fromTiming);
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
 
         return redrawRequired;
@@ -63,12 +63,12 @@ public:
      * M5の全件・末尾差分を取得したときに実行する。H1と範囲差分は表示配列への統合後に照合する。
      */
     static void apply(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
-            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
+            M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationHistoryRecord &fromRecords[],
             M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
         resolveCorrectionPlan(fromRefresh, plan);
         if (!plan.onDisplay) {
-            applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
+            applyPlan(fromSource, plan, fromSummaries, fromRecords, fromTiming);
         }
     }
 
@@ -94,13 +94,13 @@ private:
      * 選択した配列を計測対象に含めて一度だけ照合する。
      */
     static bool applyPlan(const M5ObservationReadSource &fromSource, const M5ObservationCorrectionPlan &fromPlan,
-            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
+            M5ObservationCorrectionSummaryReader &fromSummaries, M5ObservationHistoryRecord &fromRecords[],
             M5ObservationUpdateTiming &fromTiming) {
         fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
 
-        return fromMarkers.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
+        return fromSummaries.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
             fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, fromPlan.startTime, fromPlan.endTime,
-            fromPlan.retained, fromPlan.representativesOnly) != M5_MARKER_READ_UNCHANGED;
+            fromPlan.retained, fromPlan.representativesOnly) != M5_CORRECTION_SUMMARY_UNCHANGED;
     }
 };
 

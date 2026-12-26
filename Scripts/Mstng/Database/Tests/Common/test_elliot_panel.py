@@ -111,7 +111,7 @@ def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False, 
     if band:
         names.append("processChartChange")
     if clicks:
-        names.extend(("requestChartChange", "processMouseMove", "processObjectDelete", "processObjectClick"))
+        names.extend(("requestChartChange", "processObjectDelete", "processObjectClick"))
     result = ""
     for name in names:
         signature = re.search(r"static ((?:bool|void) " + name + r"\([^)]*\))", source)[1]
@@ -1410,7 +1410,6 @@ public class LayoutFixture : MqlApi {
         source += (scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch")
                    + PANEL_SETUP + r'''
     class Presenter : MqlApi {
-        static readonly bool showM5ObservationMarkers=false;
         public DrawElliotPanel panel;
         public Presenter savedPanelCache { get { return this; } }
         public ElliotPanelData data;
@@ -1583,7 +1582,7 @@ public class LayoutFixture : MqlApi {
         handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
         handlers += "bool consumeCloseClick(int fromX,int fromY){" + syntax(method(controller, "consumeCloseClick")) + "}"
         handlers += saved_display_fixture(
-            "bool hasObservations()", "void onMouseMove(int fromMouseX,int fromMouseY)",
+            "bool hasObservations()",
             "bool handleBarClick(int fromX,int fromY,EventDependency fromChart)",
             "bool handlePanelClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromChart)")
         handlers += chart_event_fixture("EventFixture", "EventDependency", "EventDependency",
@@ -1667,7 +1666,7 @@ public class EventFixture : MqlApi {
     EventDependency databaseAlertDisplayController=null;
     EventFixture savedDisplays {get{return this;}}
     public string markerDeletion;
-    void noticeMarkerDeletion(string name) { markerDeletion=name; }
+    void noticeObservationDeletion(string name) { markerDeletion=name; }
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
@@ -1694,16 +1693,16 @@ public class EventFixture : MqlApi {
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Row15-GmmaTrend");
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"panel click merges panel, history and sync redraw requests before early return");
         Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded(),"coalesced click preserves selected timeframe and expansion");
-        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Marker");
-        Check(DrawPasses==1 && RedrawCalls==1 && panel.isSavedObservationMode() && !panel.isSavedAlertMode() && !panel.isLiveMode(),"saved marker branch flushes once despite multiple lower-level requests");
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(DrawPasses==1 && RedrawCalls==1 && panel.isSavedObservationMode() && !panel.isSavedAlertMode() && !panel.isLiveMode(),"candle click flushes once despite multiple lower-level requests");
         long savedTime=panel.getSavedTime();
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Previous");
         Check(DrawPasses==1 && RedrawCalls==1 && panel.getSavedTime()==savedTime-300,"previous navigation updates saved snapshot in one drawing pass");
-        Check(controller.savedInteractionCalls==3,"handled panel and marker clicks record interaction");
+        Check(controller.savedInteractionCalls==3,"handled panel and candle clicks record interaction");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"chart resize coalesces history, strength and complete redraw into one final pass");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_MOUSE_MOVE,"",20,30);
-        Check(DrawPasses==0 && RedrawCalls==1,"two hover redraw requests merge without drawing the unchanged panel");
+        Check(DrawPasses==0 && RedrawCalls==1,"rank band hover redraws without drawing the unchanged panel");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DRAG,"WaveFE");
         Check(EventDependency.invalidatedName=="WaveFE" && DrawPasses==0 && RedrawCalls==0,"drag defers restoration to the next wave drawing");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CHANGE,"WaveText");
@@ -1719,7 +1718,7 @@ public class EventFixture : MqlApi {
         ResetCounts();controller.onChartEvent(99,"");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled event does not flush nonexistent work");
         Check(controller.savedInteractionCalls==3,"resize, hover and unrelated events do not extend idle time");
-        Check(EventDependency.buttonClicks==0,"panel and marker clicks never trigger ordinary buttons");
+        Check(EventDependency.buttonClicks==0,"panel and candle clicks never trigger ordinary buttons");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"ChartButton");
         Check(EventDependency.buttonClicks==1 && controller.savedInteractionCalls==3 && DrawPasses==1 && RedrawCalls==1,
             "ordinary button redraws once without extending saved timeout");
@@ -2545,15 +2544,12 @@ public class SavedPanelFixture : MqlApi {
     static int currentPeriod=PERIOD_M5;
     static int periodReads;
     static int ChartPeriod(long chart) { periodReads++;return currentPeriod; }
-    long chartId=0,selectedTime,hoverTime=1795499700;
-    string prefix="Markers-";
-    void clearHover() { ObjectsDeleteAll(chartId,prefix+"Hover");hoverTime=0; }
+    long chartId=0,selectedTime;
     int checks;
     SavedPanelStub panel=new SavedPanelStub();
     static string ChartSymbol(long chart) { return "USDJPY"; }
     void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
     public string Run() {
-        markerCount=3;markerIndexes=new int[]{0,1,2};
         M5ObservationHistoryRecord record=new M5ObservationHistoryRecord();
         foreach(M5ObservationHistoryFrame frame in record.frames) {
             frame.hasData=true;frame.mainWave="3";frame.isUptrend=0;frame.isBuy=1;
@@ -2590,7 +2586,7 @@ public class SavedPanelFixture : MqlApi {
         Check(shown.strength.title.Contains("同M5") && shown.strength.title.Contains("TESTER") && shown.strength.tooltip.Contains("保存時点の値とは限りません"),"same-M5 historical strength source is explicit");
         Check(shown.strength.longMedium.valid && shown.strength.longMedium.comparable && shown.strength.longMedium.gap==5 && shown.strength.longMedium.delta==-2,"saved ranks preserve independent gap and delta");
         Check(shown.canPrevious && shown.canNext && shown.hint.Contains("前まで 15分"),"visible navigation availability and gaps copied");
-        Check(selectedTime==record.barTime && hoverTime==0,"opening panel updates marker selection and dismisses compact hover");
+        Check(selectedTime==record.barTime,"opening panel updates the saved time");
         record.isPreviousRun=true;record.runId=12;showRecord(records,1,3);
         Check(panel.shown.metadata.StartsWith("過去Run補完 / Run 12 / "),"supplemented record displays actual source Run before capture details");
         Check(panel.shown.rowCount==7 && panel.shown.canPrevious && panel.shown.canNext,"previous Run remains fully viewable and navigable");
@@ -2603,7 +2599,7 @@ public class SavedPanelFixture : MqlApi {
         Check(panel.shown.headerTime.StartsWith("観測 SRV ") && panel.shown.metadata.Contains("取得 SRV 未記録"),"unknown saved JST/capture time uses explicit fallback rather than epoch");
         Check(!panel.shown.frames[6].row.hasPointRate && !panel.shown.frames[5].row.hasData,"missing metrics and whole saved timeframe remain unknown");
         Check(!panel.shown.frames[6].row.hasGmmaCrossCount && ElliotTableFormatter.gmmaCellText(panel.shown.frames[6].row,1)=="?","saved adapter preserves missing GMMA even when its stored numeric field is zero");
-        markerCount=0;updatePanelNavigation(records);
+        updatePanelNavigation(records);
         Check(savedPanelCache.data.canPrevious && savedPanelCache.data.canNext,"loaded records keep both navigation directions without markers");
         panel.filter=-1;updatePanelNavigation(records);
         Check(savedPanelCache.data.hint.Contains("前後に該当する補正なし"),"empty correction filter result explains disabled navigation");
@@ -2614,7 +2610,7 @@ public class SavedPanelFixture : MqlApi {
         previous.barTime=record.barTime-900;
         record.id=0;showRecord(records,1,3);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
-        currentPeriod=PERIOD_H1;record.id=1;markerCount=1;markerIndexes=new int[]{2};
+        currentPeriod=PERIOD_H1;record.id=1;
         record.barTime=record.barTime/3600*3600;previous.barTime=record.barTime-3600;next.barTime=record.barTime+300;
         record.frames[4].pointFibonacciPercent=61.8;record.frames[4].hasPointFibonacciPercent=true;
         record.frames[4].pointFibonacciExpansionPercent=138.2;record.frames[4].hasPointFibonacciExpansionPercent=true;

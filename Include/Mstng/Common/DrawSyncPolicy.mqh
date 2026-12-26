@@ -96,9 +96,9 @@ public:
     }
 
     /**
-     * 波動分析と時間軸確認の担当秒では、保存マーカーの定期確認を後に回す。
+     * 波動分析と時間軸確認の担当秒では、保存観測の状態欄の定期確認を後に回す。
      */
-    static bool skipMarkerSlot(const ulong fromNow, const long fromChartId) {
+    static bool skipStatusSlot(const ulong fromNow, const long fromChartId) {
         return isAnalysisOffset(fromNow, 0) || isAxisSlot(fromNow, fromChartId);
     }
 

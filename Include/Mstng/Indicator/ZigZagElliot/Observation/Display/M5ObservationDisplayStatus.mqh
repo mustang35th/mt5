@@ -8,14 +8,12 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_STATUS_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 保存観測の表示を解除し、再取得を待つ理由。
  */
 enum ENUM_M5_OBSERVATION_RECOVERY {
-    M5_OBSERVATION_WAIT_RANGE,
     M5_OBSERVATION_WAIT_CHART,
     M5_OBSERVATION_WAIT_PREVIOUS,
     M5_OBSERVATION_WAIT_DISPLAY,
@@ -35,11 +33,7 @@ public:
         string result = "M5保存 " + fromMode + " Run " + IntegerToString(fromRunId)
             + " / " + IntegerToString(fromMatchedCount) + "件（補完" + IntegerToString(fromSupplementedCount)
             + "件） ";
-        if (showM5ObservationMarkers) {
-            result += M5ObservationMarkerSymbol::legend();
-        } else {
-            result += "クリック時点 / 足を選択して更新";
-        }
+        result += "クリック時点 / 足を選択して更新";
         if (fromRunId <= 0) {
             result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
         }
@@ -58,8 +52,6 @@ public:
      */
     static string recoveryMessage(const ENUM_M5_OBSERVATION_RECOVERY fromReason, const string fromError) {
         switch (fromReason) {
-            case M5_OBSERVATION_WAIT_RANGE:
-                return loadingRange();
             case M5_OBSERVATION_WAIT_PREVIOUS:
                 return waitingIncremental();
             case M5_OBSERVATION_WAIT_DATABASE:
@@ -77,18 +69,7 @@ public:
      * 読込待ちの表示を返す。
      */
     static string waiting() {
-        if (!showM5ObservationMarkers) {
-            return "M5保存：ローソク足クリックで読込";
-        }
-
-        return "M5観測：読込待ち";
-    }
-
-    /**
-     * 表示範囲を読込中の表示を返す。
-     */
-    static string loadingRange() {
-        return "M5観測：表示範囲を読込中";
+        return "M5保存：ローソク足クリックで読込";
     }
 
     /**

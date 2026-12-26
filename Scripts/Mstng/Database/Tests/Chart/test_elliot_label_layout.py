@@ -10,7 +10,7 @@ if not __package__:
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 from Timing.test_wave_draw_timing import label_fixture
-from Observation.Marker.test_m5_observation_marker_rates import position_cache_fixture
+from Chart.test_elliot_label_coordinates import position_cache_fixture
 
 DRAW = ROOT / "Include/Mstng/Draw"
 
@@ -74,9 +74,9 @@ def label_cache_fixture():
     marker = position_cache_fixture()
     return r'''
 public class LabelPositions : Chart {
-''' + marker[marker.index(" public class MarkerPositionCache"):]+ r'''
+''' + marker[marker.index(" public class ElliotLabelCoordinateCache"):]+ r'''
  struct ElliotLabelOffset {public bool ready;public int distance,timeFrame;public double price;}
- public MarkerPositionCache points=new MarkerPositionCache();
+ public ElliotLabelCoordinateCache points=new ElliotLabelCoordinateCache();
  ElliotLabelOffset[] offsets=new ElliotLabelOffset[''' + capacity + r'''];
  RowCache rows=new RowCache();
  class RowCache {
@@ -154,7 +154,7 @@ public class LabelPositions : Chart {
 ''' + method(scale, "disable") + r'''}
  public bool hasVerifiedRows(){
 ''' + method(scale, "hasVerifiedRows") + r'''}
- public bool preparePriceScale(MarkerPositionCache fromPoints,int fromHeight){
+ public bool preparePriceScale(ElliotLabelCoordinateCache fromPoints,int fromHeight){
 ''' + prepare_scale + r'''}
  public void verifyRowPrice(int fromRow,double fromPrice,WaveDrawTiming fromTiming){
 ''' + method(scale, "verifyRowPrice") + r'''}

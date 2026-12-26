@@ -39,8 +39,8 @@ public:
     ZigZagElliotSavedDisplays() {
         this.databaseAlertDisplayController = NULL;
         this.m5ObservationDisplayController = NULL;
-        this.batchMarkers = false;
-        this.markerRestorePending = false;
+        this.batchStatus = false;
+        this.statusRestorePending = false;
     }
 
     /**
@@ -107,11 +107,11 @@ public:
     }
 
     /**
-     * 管理中の保存マーカーが削除された場合、次の観測更新でまとめて復旧する。
+     * 管理中の保存観測の状態欄が削除された場合、次の観測更新でまとめて復旧する。
      */
-    void noticeMarkerDeletion(const string fromName) {
-        if (this.hasObservations() && this.m5ObservationDisplayController.noticeMarkerDeletion(fromName)) {
-            this.markerRestorePending = true;
+    void noticeObservationDeletion(const string fromName) {
+        if (this.hasObservations() && this.m5ObservationDisplayController.noticeObservationDeletion(fromName)) {
+            this.statusRestorePending = true;
         }
     }
 
@@ -120,23 +120,6 @@ public:
      */
     bool hasObservations() const {
         return this.m5ObservationDisplayController != NULL;
-    }
-
-    /**
-     * 画面操作や通常の保存表示更新がないタイマーで座標変換を進められるか返す。
-     */
-    bool hasMarkerSlice() {
-        return this.hasObservations() && this.m5ObservationDisplayController.hasMarkerSlice();
-    }
-
-    /**
-     * 通常更新の読込予定と復旧要求を変更せずに、保持中の観測を配置する。
-     */
-    void resumeMarkerSlice() {
-        if (this.hasMarkerSlice()) {
-            DrawSyncScope syncScope(syncMarkers);
-            this.m5ObservationDisplayController.redraw(true);
-        }
     }
 
     /**
@@ -171,7 +154,7 @@ public:
     }
 
     /**
-     * 予約した足を現在の接続先・既知時刻で読み直し、保存マーカーとパネルの重なり順を戻す。
+     * 予約した足を現在の接続先・既知時刻で読み直し、保存観測の状態欄とパネルの重なり順を戻す。
      */
     bool flushAlerts(const ulong fromNow, const bool fromBusy, ElliotChartController *fromChart,
             CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
@@ -232,41 +215,41 @@ public:
      * 保存M5観測の更新と区間計測の終了を対にし、出力対象の診断文を返す。
      */
     string updateObservations(const bool fromViewChanged) {
-        DrawSyncScope syncScope(syncMarkers);
+        DrawSyncScope syncScope(syncObservationStatus);
         if (!this.hasObservations()) {
             return "";
         }
 
         {
-            ElliotUpdateDetailScope timing(detailMarkerRestore, this.markerRestorePending);
-            this.m5ObservationDisplayController.update(fromViewChanged, this.markerRestorePending);
+            ElliotUpdateDetailScope timing(detailStatusRestore, this.statusRestorePending);
+            this.m5ObservationDisplayController.update(fromViewChanged, this.statusRestorePending);
         }
 
-        this.markerRestorePending = false;
+        this.statusRestorePending = false;
 
         return this.m5ObservationDisplayController.completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());
     }
 
     /**
-     * 優先分析中のマーカー再描画を、後続の保存観測更新にまとめる。
+     * 優先分析中の状態欄の再描画を、後続の保存観測更新にまとめる。
      */
-    void batchMarkerRestore(const bool fromEnabled) {
-        this.batchMarkers = fromEnabled;
+    void batchStatusRestore(const bool fromEnabled) {
+        this.batchStatus = fromEnabled;
     }
 
     /**
-     * 分析後は通貨強弱、保存マーカー、パネルの順で表示を戻す。
+     * 分析後は通貨強弱、保存観測の状態欄、パネルの順で表示を戻す。
      */
     void restoreAnalysisLayers(CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
         // 既に予約済みの復元は、一括更新が完了するまで維持する。
         if (ZigZagElliotLayerController::restoreAfterAnalysis(fromStrength,
-                this.m5ObservationDisplayController, fromPanel, this.batchMarkers)) {
-            this.markerRestorePending = true;
+                this.m5ObservationDisplayController, fromPanel, this.batchStatus)) {
+            this.statusRestorePending = true;
         }
     }
 
     /**
-     * 画面操作後は更新済みの保存マーカーを再描画せず、DBアラートと固定表示を戻す。
+     * 画面操作後は更新済みの保存観測の状態欄を再描画せず、DBアラートと固定表示を戻す。
      */
     bool restoreFixedLayers(const bool fromNeedsRedraw, CurrencyStrengthPairRankController *fromStrength,
             DrawElliotPanel *fromPanel) {
@@ -275,15 +258,6 @@ public:
 
         return ZigZagElliotLayerController::restoreAfterChartChange(fromNeedsRedraw,
             this.databaseAlertDisplayController, fromStrength, fromPanel, keptView);
-    }
-
-    /**
-     * 保存観測のホバーだけを更新する。操作の待機期限には影響しない。
-     */
-    void onMouseMove(const int fromMouseX, const int fromMouseY) {
-        if (this.hasObservations()) {
-            this.m5ObservationDisplayController.onMouseMove(fromMouseX, fromMouseY);
-        }
     }
 
     /**
@@ -304,7 +278,7 @@ public:
     }
 
     /**
-     * パネル、アラート、観測マーカーの順にクリックを照合する。
+     * パネル、保存アラートの順にクリックを照合する。
      */
     bool handlePanelClick(const string fromObjectName, DrawElliotPanel *fromPanel, ElliotChartController *fromChart) {
         bool handled = ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, fromPanel,
@@ -354,8 +328,8 @@ public:
      * 共有パネルを参照する保存M5観測とDBアラートの表示を先に解放する。
      */
     void release() {
-        this.batchMarkers = false;
-        this.markerRestorePending = false;
+        this.batchStatus = false;
+        this.statusRestorePending = false;
         if (this.m5ObservationDisplayController != NULL) {
             delete this.m5ObservationDisplayController;
             this.m5ObservationDisplayController = NULL;
@@ -368,11 +342,11 @@ public:
     }
 
 private:
-    /** 優先分析中のマーカー再描画を保存観測更新にまとめる場合true。 */
-    bool batchMarkers;
+    /** 優先分析中の状態欄の再描画を保存観測更新にまとめる場合true。 */
+    bool batchStatus;
 
     /** 通常更新の保留やスクロールを経ても復元が必要な場合true。 */
-    bool markerRestorePending;
+    bool statusRestorePending;
 
     /** 通常版M1・M5・M15・H1の保存済みアラート表示。有効時だけ保持する。 */
     DatabaseAlertDisplayController *databaseAlertDisplayController;

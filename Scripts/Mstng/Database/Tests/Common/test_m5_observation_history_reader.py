@@ -186,22 +186,6 @@ def observation_limit_fixture():
     return "\n".join(re.findall(r"^const int M5_OBSERVATION_\w+ = [^;]+;", source, re.M)) + "\n"
 
 
-def marker_name_fixture(click=False):
-    source = DRAWER.with_name("M5ObservationObjectName.mqh").read_text(encoding="utf-8-sig")
-    prefix = re.search(r'const string M5ObservationObjectName::(MARKER_PREFIX = "[^"]+";)', source)
-    methods = ("markerKey", "parseMarkerTime") if click else ("markerKey",)
-    return ("public static class M5ObservationObjectName {const string " + prefix[1]
-            + extracted_methods(source, methods) + "}\n")
-
-
-def marker_symbol_fixture():
-    source = DRAWER.with_name("M5ObservationMarkerSymbol.mqh").read_text(encoding="utf-8-sig")
-    constants = re.findall(r'const string M5ObservationMarkerSymbol::(\w+ = "[^"]+";)', source)
-    return ("public static class M5ObservationMarkerSymbol {"
-            + "".join("const string " + item for item in constants)
-            + extracted_methods(source, ("resolve", "legend")) + "}")
-
-
 def record_search_fixture():
     source = READER.with_name("M5ObservationRecordSearch.mqh").read_text(encoding="utf-8-sig")
     return ("public static class M5ObservationRecordSearch {"
@@ -240,30 +224,6 @@ def cached_label_fixture():
     return 'public class DrawCachedLabel : MqlApi {\n' + extracted_methods(source, ("draw",)) + '}\n'
 
 
-def marker_hit_fixture():
-    source = DRAWER.with_name("MarkerHitIndex.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("reset", "clear", "reserve", "add", "getCount", "getRecordIndex",
-                                         "getX", "getY", "prepareMarkerSearch", "findNearestMarker"))
-    methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
-    methods = methods.replace("int distanceX =", "candidateChecks++;int distanceX =")
-    methods = methods.replace("int middleIndex =", "searchChecks++;int middleIndex =")
-    aliases = ''.join(f'int[] {name} {{get{{return markerHits.{name};}}set{{markerHits.{name}=value;}}}}\n'
-                      for name in ('markerXs', 'markerYs', 'markerIndexes'))
-    aliases += ''.join(f'{kind} {name} {{get{{return markerHits.{name};}}set{{markerHits.{name}=value;}}}}\n'
-                       for kind, name in (('int', 'markerCount'), ('bool', 'markerXsSorted'), ('int', 'candidateChecks'), ('int', 'searchChecks')))
-    return r'''
- MarkerHitIndex markerHits=new MarkerHitIndex();
- public class MarkerHitIndex {
-  public int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
-  public int markerCount,candidateChecks,searchChecks;public bool markerXsSorted,failAllocation;
-  static int ArraySize<T>(T[] values){return values.Length;}
-  static int MathMin(int first,int second){return Math.Min(first,second);}
-  static int MathAbs(int value){return Math.Abs(value);}
-  int ArrayResize(ref int[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
-  static void ArrayFree(ref int[] values){values=new int[0];}
-''' + methods + '}\n' + aliases
-
-
 OBSERVATION_PERIOD_API = r"""
  const int PERIOD_M5=5;
  static int PeriodSeconds(int frame){return frame>=16385 ? (frame-16384)*3600 : frame*60;}
@@ -277,7 +237,7 @@ OBSERVATION_PERIOD_API = r"""
 
 def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
-    target = DRAWER.with_name("M5ObservationMarkerTarget.mqh").read_text(encoding="utf-8-sig")
+    target = DRAWER.with_name("M5ObservationBarTarget.mqh").read_text(encoding="utf-8-sig")
     target_time = extracted_methods(target, ("targetTime",)).replace("ENUM_TIMEFRAMES", "int")
     methods = extracted_methods(source, ("findAdjacent", "gapText", "preparePanel")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("int fromPreviousIndex", "ref int fromPreviousIndex").replace("int fromNextIndex", "ref int fromNextIndex")
@@ -287,7 +247,7 @@ def navigation_fixture():
     return ('public class M5ObservationNavigationResult {public int previousIndex,nextIndex;'
             'public bool canPrevious,canNext; public string hint;}\n'
             'public class M5ObservationNavigation {\n' + OBSERVATION_PERIOD_API +
-            'class M5ObservationMarkerTarget {' + target_time + '}\n'
+            'class M5ObservationBarTarget {' + target_time + '}\n'
             'class ElliotPanelCorrectionFilter {' + extracted_methods(filters, ("matches",)) + '}\n'
             'const int PERIOD_H1=16385;\n'
             'static int ArraySize<T>(T[] values){return values.Length;}\n'
@@ -296,7 +256,7 @@ def navigation_fixture():
             + methods + '}\n')
 
 
-def hour_cache_fixture(with_layout=False):
+def hour_cache_fixture():
     source = DRAWER.with_name("H1ObservationRepresentativeCache.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("H1ObservationRepresentative::", "")
     source += READER.with_name("H1ObservationRepresentative.mqh").read_text(encoding="utf-8-sig")
@@ -308,7 +268,6 @@ def hour_cache_fixture(with_layout=False):
     methods = methods.replace('ArrayFree(this.hourRepresentativeIndexes)',
                               'Array.Resize(ref this.hourRepresentativeIndexes, 0)')
     forwarding = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), ("invalidateHourRepresentatives",))
-    forwarding = forwarding.replace("this.layout.cancelPartialLayout();", "this.cancelPartialLayout();" if with_layout else "")
     return r'''
  H1ObservationRepresentativeCache hourRepresentatives=new H1ObservationRepresentativeCache();
  int hourBuilds {get{return hourRepresentatives.hourBuilds;}}
@@ -322,7 +281,7 @@ def hour_cache_fixture(with_layout=False):
   hourBuilds++;if(hourAllocationFails)return -1;
   Array.Resize(ref values,count);return count;
  }
-''' + methods + "}\n" + forwarding + navigation_fixture() + marker_hit_fixture()
+''' + methods + "}\n" + forwarding + navigation_fixture()
 
 
 def resolve_result_codes(source):
@@ -486,7 +445,7 @@ def text_fit_cache_fixture(base="MqlApi"):
 def draw_sync_policy_fixture():
     """Use the production time thresholds and per-chart slots in every fixture."""
     policy = (ROOT / "Include/Mstng/Common/DrawSyncPolicy.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "setDisplayShift", "getDisplayShift", "idleFitDue", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipMarkerSlot", "isAxisDue"))
+    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "setDisplayShift", "getDisplayShift", "idleFitDue", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipStatusSlot", "isAxisDue"))
     methods = methods.replace("StringLen(fromPath)", "fromPath.Length").replace("StringGetCharacter(fromPath, i)", "fromPath[i]")
     return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds,displayShift;\n" + methods + "}\n"
 
@@ -514,8 +473,8 @@ def registry_fixture(base="MqlApi"):
     source = source.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
     source = source.replace(", workloadRepairFind)", ")")
     source = source.replace("DrawWorkload::recordCheck(auditPanelSkipped);", "totals.checkDetails[auditPanelSkipped]++;")
-    source = source.replace("DrawWorkload::recordMarkerFindSkip();", "")
-    source = re.sub(r'DrawWorkload::recordCheck\((marker\w+)\);', r'\1++;', source)
+    source = source.replace("DrawWorkload::recordStatusFindSkip();", "")
+    source = re.sub(r'DrawWorkload::recordCheck\((observationStatusChecks|statusMissing|statusRestored)\);', r'\1++;', source)
     source = source.replace("(ObjectDelete(this.chartId, this.names[i]));", "ObjectDelete(this.chartId, this.names[i]);")
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
     body = source[opening:block_end(code_only(source), opening - 1)]
@@ -597,7 +556,7 @@ def registry_fixture(base="MqlApi"):
     body = body.replace("this.properties[fromTarget] = this.properties[fromSource];",
                         "this.properties[fromTarget] = this.properties[fromSource].Copy();")
     helpers = """
-    public static int markerRecentChecks,markerHistoryChecks,markerMissing,markerRestored;
+    public static int observationStatusChecks,statusMissing,statusRestored;
     public static ulong registryTick=1000;
     public static ulong registryMicros;
     static ulong GetMicrosecondCount() { return registryMicros; }
@@ -1153,8 +1112,10 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # Bind the actual controller call argument, so querying Run0 directly
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
-        self.assertIn("this.loadObservations(true, false, bar)", code_only(method(source, "onBarClick")))
-        self.assertIn("this.loadObservations(fromViewChanged, fromRestoreMarkers, 0)", code_only(method(source, "update")))
+        self.assertIn("this.loadObservations(bar)", code_only(method(source, "onBarClick")))
+        update = code_only(method(source, "update"))
+        self.assertIn("this.maintainSelection(fromViewChanged, fromRestoreStatus)", update)
+        self.assertNotIn("this.loadObservations(", update)
         self.assertIn("this.readObservations(", code_only(method(source, "loadObservations")))
         self.assertNotIn("this.loadObservations(", code_only(method(source, "maintainSelection")))
         loader = (DISPLAY.parents[1] / "Read/M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")
@@ -1902,22 +1863,12 @@ public class NavigationFixture {
     long chartId=0;
     static int ChartPeriod(long chart) { return 5; }
     const long Bar=1795500000;
-    string prefix="Fixture-";
     int checks,showCalls,shownDigits;
-    bool projectionPending;
-    bool hasPendingProjection(){return projectionPending;}
     PanelNavigationStub panel=new PanelNavigationStub();
     M5ObservationHistoryRecord[] shownRecords;
     static int ArraySize<T>(T[] values) { return values.Length; }
     static int MathMin(int first,int second) { return Math.Min(first,second); }
-    static int StringFind(string text,string value) { return text.IndexOf(value,StringComparison.Ordinal); }
     static string IntegerToString(long value) { return value.ToString(CultureInfo.InvariantCulture); }
-    static int StringLen(string value) { return value.Length; }
-    static string StringSubstr(string value,int start) { return value.Substring(start); }
-    static long StringToInteger(string value) {
-        var match=System.Text.RegularExpressions.Regex.Match(value,@"^\s*[+-]?\d+");
-        long parsed;return long.TryParse(match.Value,out parsed)?parsed:0;
-    }
     void Check(bool condition,string message) { checks++;if(!condition) throw new Exception(message); }
     void showRecord(M5ObservationHistoryRecord[] records,int index,int digits) {
         showCalls++;shownRecords=records;shownDigits=digits;panel.savedTime=records[index].barTime;
@@ -1930,7 +1881,6 @@ public class NavigationFixture {
             Record(Bar+1800,6),Record(Bar,1),Record(Bar+300,0),Record(Bar+900,3),
             Record(Bar+600,2),Record(Bar+1200,4),Record(0,7),Record(Bar+1500,0)
         };
-        markerIndexes=new int[]{5,1,-1,3,7,0,6,2,99};markerCount=markerIndexes.Length;
         int previousIndex=99,nextIndex=99;
         findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
         Check(previousIndex==4 && nextIndex==5,"one search includes a saved neighbor without a marker");
@@ -1961,11 +1911,8 @@ public class NavigationFixture {
         Check(findAdjacentRecordIndex(records,Bar+300,-1)==1 && findAdjacentRecordIndex(records,Bar+300,1)==4,"missing observation can navigate to either saved neighbor");
         Check(findAdjacentRecordIndex(records,0,1)==-1 && findAdjacentRecordIndex(records,Bar,0)==-1 && findAdjacentRecordIndex(records,Bar,2)==-1,"invalid selection and direction rejected");
         Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],Bar,1)==-1,"stale marker indexes do not access empty records");
-        markerIndexes=new int[]{1,3,5,0};markerCount=2;
         Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"stale marker list cannot limit navigation");
-        markerCount=0;
         Check(findAdjacentRecordIndex(records,Bar,1)==4,"navigation works before marker placement");
-        markerIndexes=new int[]{5,1,3,7,0,6,2};markerCount=markerIndexes.Length;
         panel.savedTime=Bar+900;
         panel.savedAlertId=99;
         Check(!navigatePanel(records,-1,3) && showCalls==0,"M1 alert at the same time cannot navigate M5 observations");
@@ -1991,29 +1938,12 @@ public class NavigationFixture {
         panel.filter=0;
         panel.savedTime=Bar+900;
         M5ObservationHistoryRecord[] refreshed={records[3],records[0],records[1]};
-        markerIndexes=new int[]{0,1,2};markerCount=3;
         Check(navigatePanel(refreshed,-1,3) && panel.savedTime==Bar && shownRecords==refreshed,"refresh resolves observation by time despite different array indexes");
         panel.savedMode=false;
         Check(!navigatePanel(refreshed,1,3) && panel.savedTime==Bar,"current mode cannot be moved through saved observations");
         Array.Sort(refreshed,(left,right)=>left.barTime.CompareTo(right.barTime));
-        Check(!onObjectClick("Other-Marker-"+Bar,refreshed,"ready",3),"other indicator markers ignored");
-        Check(M5ObservationObjectName.parseMarkerTime("","Marker-"+Bar)==0,"empty owner rejected");
-        Check(M5ObservationObjectName.parseMarkerTime("ZzeM5Obs-18-","ZzeM5Obs-181-Marker-"+Bar)==0,"old generation rejected");
-        Check(!onObjectClick(prefix+"PanelNext",refreshed,"ready",3),"panel actions belong to the shared view, not the marker drawer");
-        projectionPending=true;
-        Check(!onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+900),refreshed,"ready",3),"ignore stale object during placement");
-        projectionPending=false;
-        Check(onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+900),refreshed,"ready",3) && panel.savedTime==Bar+900,"marker selection routes its saved record to shared panel");
-        Check(!onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar+999),refreshed,"ready",3),"unknown marker cannot create an observation");
-        previousCalls=showCalls;
-        foreach(string suffix in new[]{"","abc","0","-1","+"+Bar,"0"+Bar," "+Bar,Bar+"tail","999999999999999999999999"}) {
-            Check(!onObjectClick(prefix+"Marker-"+suffix,refreshed,"ready",3),"noncanonical marker name rejected");
-        }
-        Check(showCalls==previousCalls,"malformed names never change selection");
-        var missing=new[]{Record(Bar,0)};
-        Check(onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar),missing,"ready",3),"unrecorded marker can still open missing-data panel");
         panel=null;
-        Check(!navigatePanel(refreshed,1,3) && !onObjectClick(prefix+M5ObservationObjectName.markerKey(Bar),refreshed,"ready",3),"unbound panel is safe");
+        Check(!navigatePanel(refreshed,1,3),"unbound panel is safe");
         Check(M5ObservationNavigation.gapText(Bar,0,Bar+300)=="","normal five-minute interval has no gap warning");
         Check(M5ObservationNavigation.gapText(Bar+600,Bar,0)=="前まで 10分","previous gap remains visible");
         Check(M5ObservationNavigation.gapText(Bar,0,Bar+600)=="次まで 10分","next gap remains visible");
@@ -2023,9 +1953,9 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(observation_drawer_source(), (
-            "hasPanel", "navigationTarget", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick",
+            "hasPanel", "navigationTarget", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel",
         ))
-        adapted += record_search_fixture() + marker_name_fixture(click=True) + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
+        adapted += record_search_fixture() + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")
         self.assertRegex(output, r"PASS \d+ navigation assertions")
 
@@ -2243,7 +2173,7 @@ public class SharedAdapterFixture {
 
 
 class M5ObservationTooltipTests(unittest.TestCase):
-    def test_strength_text_preserves_source_missing_values_and_independent_delta(self):
+    def test_strength_text_preserves_source_and_missing_values(self):
         adapted = "using System;using System.Globalization;\n" + strength_fixture() + r'''
 public class StrengthTextFixture {
     const int clrSilver=1,clrWhite=2,clrAqua=3,clrHotPink=4;
@@ -2267,31 +2197,11 @@ public class StrengthTextFixture {
         Check(title.Contains("同M5") && title.Contains("履歴"),"history source distinct from saved wave snapshot");
         Check(title.Contains("加重") && title.Contains("TESTER"),"actual weight and data source visible");
         Check(strengthStatusText(strength)=="","successful status leaves room for rank rows");
-        M5ObservationHistoryStrengthPeriod period=strength.longMedium;
-        Check(strengthRankText(0,false)=="未記録" && strengthGapText(period)=="未記録","missing ranks and gap");
-        Check(strengthValueColor(0,false)==clrSilver,"missing zero is gray");
-        period.valid=true;period.baseRank=2;period.quoteRank=7;period.gap=5;
-        Check(strengthRankText(2,true)=="2位" && strengthGapText(period)=="+5","positive gap retains sign");
-        Check(strengthDeltaText(period)=="比較なし","missing previous M5 is not zero delta");
-        period.comparable=true;period.delta=-2;
-        Check(strengthDeltaText(period)=="↓ -2","positive gap can shrink");
-        Check(strengthValueColor(period.gap,true)==clrAqua && strengthValueColor(period.delta,true)==clrHotPink,"gap and delta have independent colors");
-        period.gap=-5;period.delta=1;
-        Check(strengthGapText(period)=="-5" && strengthDeltaText(period)=="↑ +1","negative gap can rise");
-        period.gap=0;period.delta=0;
-        Check(strengthGapText(period)=="0" && strengthDeltaText(period)=="→ 0","recorded flat values are explicit");
-        Check(strengthValueColor(0,true)==clrWhite,"recorded neutral is white");
-        period.clear();
-        Check(!period.valid && !period.comparable && period.baseRank==0 && period.quoteRank==0,"clearing restores unknown state");
         return "PASS "+checks+" strength text assertions";
     }
 '''
         adapted += saved_adapter_methods((
             "strengthTitle", "strengthStatusText",
-        ))
-        adapted += extracted_methods(DRAWER.with_name("DrawM5ObservationHover.mqh").read_text(encoding="utf-8-sig"), (
-            "strengthRankText", "strengthGapText",
-            "strengthDeltaText", "strengthValueColor",
         )) + "\n}"
         output = run_csharp(adapted, "[StrengthTextFixture]::Run()\n")
         self.assertRegex(output, r"PASS \d+ strength text assertions")
@@ -2403,66 +2313,6 @@ public class TableFixture {
         adapted += "\n}"
         output = run_csharp(adapted, "[TableFixture]::Run()\n")
         self.assertRegex(output, r"PASS \d+ table assertions")
-
-    def test_production_formatter_with_saved_missing_and_long_labels(self):
-        source = DRAWER.read_text(encoding="utf-8-sig")
-        adapted = "using System;using System.Globalization;\n" + frame_fixture() + table_fixture() + r'''
-public class M5ObservationHistoryRecord {
-    public long id,barTime,jstTime,captureTime;
-    public M5ObservationHistoryFrame[] frames=new M5ObservationHistoryFrame[7];
-    public M5ObservationHistoryRecord() { for(int i=0;i<7;i++) frames[i]=new M5ObservationHistoryFrame(); }
-}
-public class TooltipFixture {
-    static int StringLen(string value) { return value.Length; }
-    static string StringSubstr(string value,int start,int count) { return value.Substring(start,count); }
-    static int ArraySize(string[] value) { return value.Length; }
-    static class TimeUtil {
-        public static string formatYyyymmddhhmiss(long value) {
-            return new DateTime(1970,1,1).AddSeconds(value).ToString("yyyy/MM/dd HH:mm:ss",CultureInfo.InvariantCulture);
-        }
-    }
-    static int checks;
-    static void Check(bool condition,string message) { checks++; if(!condition) throw new Exception(message); }
-    static void AllFrames(string value) {
-        foreach(string frame in new string[]{"MN1","W1","D1","H4","H1","M15","M5"}) Check(value.Contains("\n"+frame+" "),"missing "+frame);
-    }
-    public static string Run() {
-        checks=0;
-        long stamp=(long)(new DateTime(2026,11,25,11,35,0)-new DateTime(1970,1,1)).TotalSeconds;
-        Check(ElliotPanelSavedAdapter.timeText(stamp)=="2026/11/25 11:35:00","chart date format includes seconds");
-        M5ObservationHistoryRecord record=new M5ObservationHistoryRecord { id=1,barTime=1795500000,jstTime=1795525200,captureTime=1795500012 };
-        foreach(M5ObservationHistoryFrame frame in record.frames) { frame.hasData=true;frame.mainWave="3";frame.subWave="i";frame.isUptrend=0;frame.isBuy=1; }
-        string text=formatTooltip(record);
-        Check(text.Length<=159,"tooltip size"); AllFrames(text);
-        Check(text.Contains("▼3.i"),"wave direction from saved wave");
-        Check(!text.Contains("▲"),"analysis BUY must not replace downward wave");
-        Check(text.Contains("JST "),"saved JST preferred");
-        Check(text.Contains("取得 SRV "),"capture time separated");
-        foreach(M5ObservationHistoryFrame frame in record.frames) { frame.mainWave=new string('3',100);frame.subWave=new string('i',100); }
-        text=formatTooltip(record); Check(text.Length<=159,"long label size"); AllFrames(text);
-        Check(text.Contains("…"),"long labels visibly shortened");
-        foreach(M5ObservationHistoryFrame frame in record.frames) frame.hasData=false;
-        record.jstTime=0;record.captureTime=0;text=formatTooltip(record);
-        Check(text.Length<=159,"missing fields size");AllFrames(text);
-        Check(text.Contains("未記録"),"missing values explicit");Check(!text.Contains("1970"),"unknown timestamp not epoch");
-        Check(text.Contains("SRV "),"server fallback labelled");
-        record.id=0;text=formatTooltip(record);
-        Check(text.Contains("記録なし"),"missing observation");Check(!text.Contains("MN1"),"missing observation not invented");
-        return "PASS "+checks+" tooltip assertions";
-    }
-'''
-        adapted += extracted_methods(source, ("formatTooltip",))
-        adapted += "\nstatic class M5ObservationWaveFormatter {\n"
-        formatter = DRAWER.with_name("M5ObservationWaveFormatter.mqh").read_text(encoding="utf-8-sig")
-        adapted += extracted_methods(formatter, ("waveText", "waveColor")).replace(
-            "ElliotTablePalette palette;", "ElliotTablePalette palette=new ElliotTablePalette();") + "\n}\n"
-        adapted += "\nstatic class ElliotPanelSavedAdapter {\n"
-        adapted += saved_adapter_methods((
-            "frameName", "fillTableRow", "timeText",
-        )) + "\n}\n}"
-        output = run_csharp(adapted, "[TooltipFixture]::Run()\n")
-        self.assertRegex(output, r"PASS \d+ tooltip assertions")
-
 
 if __name__ == "__main__":
     unittest.main()

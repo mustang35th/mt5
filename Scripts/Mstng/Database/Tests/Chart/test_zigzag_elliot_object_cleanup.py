@@ -54,7 +54,7 @@ public class Cleanup {
         self.assertIn("processObjectDelete(fromObjectName, this.savedDisplays,", method(controller, "onChartEvent"))
         deletion = method(events, "processObjectDelete")
         self.assertEqual(re.findall(r"\.(notice\w+Deletion)\(fromObjectName\)", deletion), [
-            "noticeMarkerDeletion", "noticePanelDeletion", "noticeAxisDeletion", "noticeTimingDeletion",
+            "noticeObservationDeletion", "noticePanelDeletion", "noticeAxisDeletion", "noticeTimingDeletion",
             "noticeWaveDeletion", "noticeRankDeletion"
         ])
         source = r'''
@@ -85,7 +85,7 @@ public class Fixture {
  class M5ObservationDisplayController:Display{public string getObjectPrefix(){return "obs";}}
  DatabaseAlertDisplayController databaseAlertDisplayController;
  M5ObservationDisplayController m5ObservationDisplayController;
- bool batchMarkers,markerRestorePending;
+ bool batchStatus,statusRestorePending;
 '''
         args = "Market fromMarketContext,ZigZagElliotConfig fromConfig"
         for name, signature in (("initialize", args + ",Logger fromLogger"),
@@ -111,10 +111,10 @@ public class Fixture {
   if(databaseAlertDisplayController.panel!=panel || m5ObservationDisplayController.panel!=panel)throw new Exception("shared panel");
   var cleanup=new Cleanup();cleanupIfPending(cleanup,new Panel());cleanupIfPending(cleanup,null);
   if(cleanup.kept!="alert/panel/obs")throw new Exception("active prefixes or repeated cleanup");
-  batchMarkers=markerRestorePending=true;
+  batchStatus=statusRestorePending=true;
   market.timeFrame=15;
   if(!initialize(market,config,log) || Display.live!=1 || m5ObservationDisplayController!=null)throw new Exception("M15");
-  if(batchMarkers || markerRestorePending)throw new Exception("pending markers after reinitialization");
+  if(batchStatus || statusRestorePending)throw new Exception("pending markers after reinitialization");
   config.databaseAlertDisplayEnabled=false;
   if(!initialize(market,config,log) || Display.live!=0)throw new Exception("disabled");
   cleanup.pending=true;cleanupIfPending(cleanup,null);
@@ -170,7 +170,7 @@ public class Fixture {
  State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
  State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
  bool chartChangeBatchingEnabled;
- bool batchMarkers,markerRestorePending;
+ bool batchStatus,statusRestorePending;
  class Cleanup {public bool pending;public void reset(){pending=true;}}
  Cleanup savedObjectCleanup=new Cleanup();
  bool restoreDeleteEvents,deleteEvents,markerEvents,waveEvents,axisEvents;
@@ -209,10 +209,10 @@ public class Fixture {
    expected.AddRange(new[]{"cleanup","timer","cleanup"});
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
    int owned=mask%2;deleteEvents=markerEvents=waveEvents=true;restoreDeleteEvents=owned==1;restores=0;
-   batchMarkers=markerRestorePending=true;closeClickDeadline=300;
+   batchStatus=statusRestorePending=true;closeClickDeadline=300;
    destroy();
    if(closeClickDeadline!=0)throw new Exception("close guard survives shutdown: "+mask);
-   if(batchMarkers || markerRestorePending)throw new Exception("pending markers after shutdown: "+mask);
+   if(batchStatus || statusRestorePending)throw new Exception("pending markers after shutdown: "+mask);
    if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
    destroy();
    if(deleteEvents || markerEvents || waveEvents || restoreDeleteEvents || restores!=owned)throw new Exception("restore owned subscription only once");

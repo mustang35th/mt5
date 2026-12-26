@@ -165,74 +165,36 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
-    def test_notified_history_extends_in_stages_and_resets_on_repair(self):
+    def test_status_audit_extends_after_two_checks_and_recovers(self):
         source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
                   + API + registry_fixture() + r'''
 public class Fixture : MqlApi {
  static DrawChartObjectRegistry registry=new DrawChartObjectRegistry(true);
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
- static void Paint(bool priority=false){
+ static void Paint(){
   registry.begin(0,false,true);
   Check(registry.ensure("Stable",OBJ_LABEL) && Objects.ContainsKey("Stable"),"immediate repair");
-  registry.setAuditPriority(priority);
   registry.finish();
- }
- static void ExpectInterval(ulong interval,bool missing=false){
-  int before=DrawChartObjectRegistry.markerHistoryChecks;
-  DrawChartObjectRegistry.registryTick+=3000;
-  registry.refreshPrioritizedObjects(0);
-  DrawChartObjectRegistry.registryTick+=interval-3001;
-  registry.refreshPrioritizedObjects(0);
-  Check(DrawChartObjectRegistry.markerHistoryChecks==before,"early check before "+interval);
-  DrawChartObjectRegistry.registryTick++;
-  Check(registry.refreshPrioritizedObjects(0)==missing,"missing result at "+interval);
-  Check(DrawChartObjectRegistry.markerHistoryChecks==before+1,"expected one check at "+interval);
  }
  public static string Run(){
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
-  foreach(int count in new[]{128,129}){
-   var schedule=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
-   schedule.reset();Check(schedule.begin(count,1000,true,true,0),"start audit");
-   Check(schedule.isDue(0,31000,1000,true,1),"priority unaffected by size");
-   Check(!schedule.isDue(0,91000,1000,false,0),"first pass defers history");
-   for(int i=0;i<=count;i++){Check(schedule.nextIndex()>=0,"second pass");}
-   Check(schedule.isDue(0,91000,1000,false,0),"first historical check");
-   Check(schedule.isDue(0,181000,1000,false,1)==(count==128),"second check by size");
-   Check(schedule.isDue(0,301000,1000,false,1),"large history second deadline");
-  }
-  Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(600000);
-  ExpectInterval(900000);
-  ObjectDelete(0,"Stable");ExpectInterval(900000,true);
-  Paint();ExpectInterval(90000);ExpectInterval(180000);ExpectInterval(600000);
-
-  DrawChartObjectRegistry.registryTick+=3000;registry.refreshPrioritizedObjects(0);
-  ObjectDelete(0,"Stable");Check(registry.noticeMarkerDeletion("Stable"),"notice invalidates deadline");
-  Paint();Check(DrawChartObjectRegistry.markerRestored==1,"restored before the next audit");
-  ExpectInterval(90000);ExpectInterval(180000);
-
-  FailSetName="Stable";FailSetProperty=OBJPROP_TEXT;
-  Check(!registry.setString("Stable",OBJPROP_TEXT,"changed"),"write failure");
-  FailSetName="";Paint();ExpectInterval(90000);ExpectInterval(180000);
-  Paint(true);DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
-  Check(DrawChartObjectRegistry.markerRecentChecks==1,"priority still checks at 30 seconds");
-  DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
-  DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
-  Check(DrawChartObjectRegistry.markerRecentChecks==2,"stable priority skips third check at 30 seconds");
-  DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
-  Check(DrawChartObjectRegistry.markerRecentChecks==2,"stable recent marker skips 60 seconds");
-  DrawChartObjectRegistry.registryTick+=60000;registry.refreshPrioritizedObjects(0);
-  Check(DrawChartObjectRegistry.markerRecentChecks==3,"stable recent marker checks by 120 seconds");
-  registry.begin(0,false,true);registry.ensure("Stable",OBJ_LABEL);
-  registry.setAuditPriority(true,3600,true);registry.finish();
+  Paint();
   for(int step=0;step<4;step++){
-   DrawChartObjectRegistry.registryTick+=30000;registry.refreshPrioritizedObjects(0);
-   Check(DrawChartObjectRegistry.markerRecentChecks==new[]{4,5,5,6}[step],"selected interval "+step);
+   DrawChartObjectRegistry.registryTick+=30000;
+   Check(!registry.isStatusMissing(0),"existing status");
+   Check(DrawChartObjectRegistry.observationStatusChecks==new[]{1,2,2,3}[step],"status interval "+step);
   }
-  Paint();ExpectInterval(90000);ExpectInterval(180000);
-
+  ObjectDelete(0,"Stable");
+  Check(!registry.noticeObservationDeletion("Other") && registry.noticeObservationDeletion("Stable"),"notification");
+  Check(registry.isStatusMissing(0),"no wait after notification");Paint();
+  ObjectDelete(0,"Stable");
+  DrawChartObjectRegistry.registryTick+=29999;
+  Check(!registry.isStatusMissing(0),"restart at 30 seconds");
+  DrawChartObjectRegistry.registryTick++;
+  Check(registry.isStatusMissing(0),"recover missed notification");Paint();
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
-  ObjectDelete(0,"Stable");DrawChartObjectRegistry.registryTick+=60000;
-  Check(registry.refreshPrioritizedObjects(0),"unsubscribed history returns to 60 seconds");
+  ObjectDelete(0,"Stable");DrawChartObjectRegistry.registryTick+=10000;
+  Check(registry.isStatusMissing(0),"unsubscribed status at 10 seconds");
   return "OK";
  }
 }
@@ -274,97 +236,6 @@ public class Fixture : MqlApi {
   DrawChartObjectRegistry.registryTick+=1000;Cost=0;
   registry.refreshExistingObjects(true);Expect("M3,M4,M5,M6");
 
-  registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
-  registry.ensure("recent",OBJ_LABEL);registry.setAuditPriority(true);
-  registry.ensure("old",OBJ_LABEL);registry.setAuditPriority(false);
-  registry.finish();Finds.Clear();Cost=100000;
-  DrawChartObjectRegistry.registryTick=31000;registry.refreshPrioritizedObjects(0);Expect("recent");
-  Cost=0;DrawChartObjectRegistry.registryTick=33000;registry.refreshPrioritizedObjects(0);Expect("");
-  DrawChartObjectRegistry.registryTick=34000;registry.refreshPrioritizedObjects(0);Expect("");
-  DrawChartObjectRegistry.registryTick=37000;registry.refreshPrioritizedObjects(0);Expect("");
-  DrawChartObjectRegistry.registryTick=41000;registry.refreshPrioritizedObjects(0);Expect("recent");
-  DrawChartObjectRegistry.registryTick=61000;Cost=20000;registry.refreshPrioritizedObjects(0);Expect("recent");
-  DrawChartObjectRegistry.registryTick=65999;Cost=0;registry.refreshPrioritizedObjects(0);Expect("");
-  DrawChartObjectRegistry.registryTick=66000;registry.refreshPrioritizedObjects(0);Expect("old");
-
-  // Stable markers keep a bounded fallback sweep when deletion events are available.
-  foreach(bool subscribed in new[]{false,true}){
-   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(subscribed);
-   registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
-   for(int i=0;i<4;i++){registry.ensure("Event"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
-   registry.finish();Finds.Clear();
-   DrawChartObjectRegistry.markerRecentChecks=DrawChartObjectRegistry.markerHistoryChecks=0;
-   DrawChartObjectRegistry.markerMissing=0;
-   for(int step=1;step<=18;step++){
-    DrawChartObjectRegistry.registryTick+=10000;
-    registry.refreshPrioritizedObjects(0);
-   }
-   // With notifications each recent marker is checked at 30, 60 and 180 seconds.
-   Check(Finds.Count==(subscribed?8:42),"fallback sweep count "+Finds.Count);
-   Check(DrawChartObjectRegistry.markerRecentChecks==(subscribed?6:36)
-       && DrawChartObjectRegistry.markerHistoryChecks==(subscribed?2:6),"recent/history checks");
-   Finds.Clear();ObjectDelete(0,"Event2");DrawChartObjectRegistry.registryTick+=90000;
-   Check(registry.refreshPrioritizedObjects(0),"missed deletion event recovered");Finds.Clear();
-   Check(DrawChartObjectRegistry.markerMissing==1,"one fallback recovery");
-  }
-  var sweep=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
-  sweep.reset();
-  Check(sweep.begin(2,11000,true,true,0),"start full sweep");
-  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())
-    Check(!sweep.isDue(index,11000,1000,index==0,1),"fresh");
-  Check(!sweep.begin(2,30999,true,true,0),"skip the entire scan until earliest deadline");
-  Check(sweep.begin(2,31000,true,true,0),"resume at earliest deadline");
-  Check(sweep.begin(2,100,true,true,0),"rewind");
-  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,100,100,false,1);
-  sweep.invalidateDeadline();
-  Check(sweep.begin(2,31000,true,true,0,false),"priority change cancels wait");
-  for(int index=sweep.nextIndex();index>=0;index=sweep.nextIndex())sweep.isDue(index,31000,31000,false,1);
-  Check(sweep.begin(2,35000,true,true,0),"partial sweep must not cache a deadline");
-  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
-
-  // Each chart skips a different second, without blocking a delayed or rewound timer.
-  registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
-  for(int i=0;i<4;i++){registry.ensure("T"+i,OBJ_LABEL);registry.setAuditPriority(i==3,100+i);}
-  registry.finish();Finds.Clear();
-  DrawChartObjectRegistry.registryTick=24000;registry.refreshPrioritizedObjects(1);Expect("T3");
-  DrawChartObjectRegistry.registryTick=61000;registry.refreshPrioritizedObjects(1,101,102);Expect("T1,T2");
-  foreach(ulong delay in new ulong[]{5000,20000}){
-   registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
-   for(int i=0;i<40;i++){registry.ensure("Delay"+i,OBJ_LABEL);registry.setAuditPriority(true);}
-   registry.finish();Finds.Clear();Cost=delay;DrawChartObjectRegistry.registryTick=31000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==1,"time budget stops queries");Finds.Clear();
-   Cost=0;DrawChartObjectRegistry.registryTick=36000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==(delay==20000?2:4),"bounded restart");Finds.Clear();
-   DrawChartObjectRegistry.registryTick=41000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==4,"half load");Finds.Clear();
-   DrawChartObjectRegistry.registryTick=51000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==8,"full recovery");Finds.Clear();
-  }
-  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
-  foreach(ulong delay in new ulong[]{5000,20000}){
-   registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
-   for(int i=0;i<40;i++){registry.ensure("Watch"+i,OBJ_LABEL);registry.setAuditPriority(true);}
-   registry.finish();Finds.Clear();Cost=delay;DrawChartObjectRegistry.registryTick=31000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==1,"notified budget");Finds.Clear();
-   Cost=0;DrawChartObjectRegistry.registryTick=36000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==(delay==20000?1:2),"notified recovery");Finds.Clear();
-   DrawChartObjectRegistry.registryTick=51000;
-   registry.refreshPrioritizedObjects(0);Check(Finds.Count==8,"full recovery");Finds.Clear();
-  }
-  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
-  for(long id=1;id<=3;id++){
-   registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
-   for(int i=0;i<4;i++){registry.ensure("P"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
-   registry.finish();Finds.Clear();Cost=6000;
-   DrawChartObjectRegistry.registryTick=63000;
-   registry.refreshPrioritizedObjects(id);Expect("P1");
-   DrawChartObjectRegistry.registryTick=64000;
-   registry.refreshPrioritizedObjects(id);Expect(id==1?"":"P2");
-   DrawChartObjectRegistry.registryTick=67000;
-   registry.refreshPrioritizedObjects(id);Expect(id==1?"P2":"P0");
-   DrawChartObjectRegistry.registryTick=1;
-   registry.refreshPrioritizedObjects(id);Check(Finds.Count==1,"rewind resumes");Finds.Clear();
-  }
   return "OK";
  }
 }

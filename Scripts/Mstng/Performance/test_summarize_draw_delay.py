@@ -110,6 +110,18 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual(result["axisFinds"], 8)
         self.assertEqual(summarize(rows, 48)["sharedPeaks"], 0)
 
+    def test_observation_clicks_are_separate_from_periodic_checks(self):
+        header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
+        result = summarize([header + "M5_OBS_CLICK bar=10:00 selected=1 totalMs=223.0 dbMs=100.0 selectMs=99.9 drawMs=10.0",
+                            header + "M5_OBS_TIMING totalMs=1100.0 drawMs=1010.0",
+                            header + "DRAW_SYNC DrawReuse(statusFinds=3)"])
+        self.assertEqual(result["observationClicks"], 1)
+        self.assertEqual(result["observationSamples"], 1)
+        self.assertEqual(result["click_dbMsAtLeast100"], 1)
+        self.assertEqual(result["click_selectMsAtLeast100"], 0)
+        self.assertEqual(result["dbMsAtLeast100"], 0)
+        self.assertEqual(result["statusFinds"], 3)
+
     def test_observation_thresholds_and_missing_reuse_data(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H1)\t"
         rows = [header + "M5_OBS_TIMING firstBarMs=100.0 markerCheckMs=99.9 drawMs=101.0 dbMs=0.0",
