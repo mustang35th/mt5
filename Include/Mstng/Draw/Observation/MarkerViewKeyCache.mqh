@@ -65,16 +65,65 @@ public:
         double shiftSize = 0.0;
         double minimum = 0.0;
         double maximum = 0.0;
-        if (!DrawChartViewCache::getInteger(fromChartId, CHART_FIRST_VISIBLE_BAR, 0, first)
-                || !DrawChartViewCache::getInteger(fromChartId, CHART_VISIBLE_BARS, 0, visible)
-                || !DrawChartViewCache::getInteger(fromChartId, CHART_SCALE, 0, scale)
-                || !DrawChartViewCache::getInteger(fromChartId, CHART_SHIFT, 0, shift)
-                || !DrawChartViewCache::getInteger(fromChartId, CHART_SCALEFIX_11, 0, scaleFix)
-                || !DrawChartViewCache::getInteger(fromChartId, CHART_SCALE_PT_PER_BAR, 0, scalePoints)
-                || (shift != 0 && !DrawChartViewCache::getDouble(fromChartId, CHART_SHIFT_SIZE, 0, shiftSize))
-                || !DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MIN, 0, minimum)
-                || !DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MAX, 0, maximum)
-                || first < 0 || visible <= 0 || maximum <= minimum) {
+        if (DrawWorkload::isActive()) {
+            ResetLastError();
+        }
+
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_FIRST_VISIBLE_BAR, 0, first)) {
+            DrawWorkload::recordViewError(viewApiFirstBar, GetLastError());
+
+            return "";
+        }
+
+        if (first < 0) {
+            DrawWorkload::recordCheck(viewInvalidFirst);
+
+            return "";
+        }
+
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_VISIBLE_BARS, 0, visible)) {
+            DrawWorkload::recordViewError(viewApiVisibleBars, GetLastError());
+
+            return "";
+        }
+
+        if (visible <= 0) {
+            DrawWorkload::recordCheck(viewInvalidVisible);
+
+            return "";
+        }
+
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_SCALE, 0, scale)) {
+            DrawWorkload::recordViewError(viewApiScale, GetLastError());
+
+            return "";
+        }
+
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_SHIFT, 0, shift)) {
+            DrawWorkload::recordViewError(viewApiShift, GetLastError());
+
+            return "";
+        }
+
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_SCALEFIX_11, 0, scaleFix)) {
+            DrawWorkload::recordViewError(viewApiScaleFix11, GetLastError());
+
+            return "";
+        }
+
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_SCALE_PT_PER_BAR, 0, scalePoints)) {
+            DrawWorkload::recordViewError(viewApiScalePoints, GetLastError());
+
+            return "";
+        }
+
+        if (shift != 0 && !DrawChartViewCache::getDouble(fromChartId, CHART_SHIFT_SIZE, 0, shiftSize)) {
+            DrawWorkload::recordViewError(viewApiShiftSize, GetLastError());
+
+            return "";
+        }
+
+        if (!this.readPrices(fromChartId, minimum, maximum)) {
             return "";
         }
 
@@ -96,6 +145,45 @@ public:
     }
 
 private:
+    /**
+     * 上下限のどちらかが取得不能なら直変換へ戻す。
+     * 両方の取得に成功して値の組が無効な場合だけ、共有値を破棄して再試行する。
+     */
+    bool readPrices(const long fromChartId, double &fromMinimum, double &fromMaximum) {
+        for (int i = 0; i < 2; i++) {
+            if (!DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MIN, 0, fromMinimum)) {
+                DrawWorkload::recordViewError(viewApiPriceMin, GetLastError());
+
+                return false;
+            }
+
+            if (!DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MAX, 0, fromMaximum)) {
+                DrawWorkload::recordViewError(viewApiPriceMax, GetLastError());
+
+                return false;
+            }
+
+            if (MathIsValidNumber(fromMinimum) && MathIsValidNumber(fromMaximum) && fromMaximum > fromMinimum) {
+                if (i > 0) {
+                    DrawWorkload::recordCheck(viewRangeRecovered);
+                }
+
+                return true;
+            }
+
+            if (i == 0) {
+                DrawWorkload::recordCheck(viewInvalidRange);
+                if (!DrawChartViewCache::beginPriceRetry(fromChartId)) {
+                    return false;
+                }
+
+                DrawWorkload::recordCheck(viewRangeRetry);
+            }
+        }
+
+        return false;
+    }
+
     /** 直近の取得条件から先頭バーだけを除いた比較用キー。 */
     string readShape;
 

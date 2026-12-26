@@ -10,6 +10,17 @@ class DrawDelayTest(unittest.TestCase):
         counts = summarize([line, line])
         self.assertEqual((counts["work_sqlRows"], counts["work_panelRowUs"], counts["buildWindows_123"]), (14, 12, 2))
 
+    def test_view_errors_are_window_samples_not_failed_points(self):
+        header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,M5)\t"
+        counts = summarize([
+            header + "TIMING timerMs=1 Work(viewApiShiftSize=3 viewInvalidRange=1) ViewError(field=viewApiShiftSize code=4101)",
+            header + "M5_OBS_TIMING MarkerPos(view=301)",
+        ])
+        self.assertEqual(counts["work_viewApiShiftSize"], 3)
+        self.assertEqual(counts["work_viewInvalidRange"], 1)
+        self.assertEqual(counts["viewErrorWindows_viewApiShiftSize_4101"], 1)
+        self.assertEqual(counts["markerPeak_view"], 301)
+
     def test_chart_change_and_marker_peaks_stay_separate_from_timer_totals(self):
         header = "A\t0\t09:00:10.000\tZigZagElliot (USDJPY,H4)\t"
         counts = summarize([

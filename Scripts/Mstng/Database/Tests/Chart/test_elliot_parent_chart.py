@@ -339,6 +339,9 @@ public class Fixture {
   parentInfoVisible=false;Draw("HL");drawProperties.elliotFontSize++;Draw("HL");Draw("");
   Draw("L",true);Draw("HL");Draw("");
   view="";Draw("HL");Draw("HL");view="normal";Draw("HL");Draw("");
+  // A failed view may have overwritten the previous requests with a different layout of the same size.
+  view="";clampVertical=!clampVertical;Draw("HL");
+  view="normal";clampVertical=!clampVertical;Draw("HL");Draw("");
   labelFrames.clear();clip=true;Draw("HL");Draw("");
   lower.waveList[0].zigZagPointList[1].rate++;Draw("L");Draw("");
   clip=false;view="revealed";Draw("HL");Draw("");

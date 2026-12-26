@@ -700,6 +700,24 @@ public class Fixture : Api {
   plan.resolveAuxiliary(measure,slots);
   Check(!plan.deferAuxiliary,"pending chart change has priority");
   DrawSyncTiming.slow=false;
+  slots.reset(0);
+  plan.prepare(measure,false,new Stats(),slots,new Controller());
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary && !plan.isAlertBusy(measure,slots),"light timer before auxiliary drawing");
+  elapsed=20000;DrawSyncTiming.slow=true;
+  Check(!measure.isSlow() && plan.isAlertBusy(measure,slots),"late sync wait defers alert read below 100ms");
+  Check(plan.resolveIdle(measure,slots) && measure.deferIdle,"late sync wait defers idle work below 200ms");
+  measure.start();
+  Check(!plan.resolveIdle(measure,slots) && !measure.deferIdle,"idle resumes after one busy timer");
+  measure.analysisAttempted=true;
+  Check(plan.resolveIdle(measure,slots) && !measure.deferIdle,"analysis keeps normal processing labels");
+  measure.analysisAttempted=false;
+  plan.prepare(measure,true,new Stats(),slots,new Controller());
+  Check(!plan.resolveIdle(measure,slots),"chart change keeps idle work");
+  slots.request(100);
+  plan.prepare(measure,false,new Stats(),slots,new Controller());
+  Check(!plan.resolveIdle(measure,slots),"pending view keeps idle work");
+  slots.reset(0);elapsed=0;DrawSyncTiming.slow=false;
   var test=new Dependency();
   using(var batch=new ZigZagElliotProcessingBatch(test)){}
   Check(test.begins==1 && test.ends==1,"scope exit closes outstanding batch");

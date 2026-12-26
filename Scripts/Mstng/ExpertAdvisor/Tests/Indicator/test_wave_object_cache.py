@@ -23,10 +23,18 @@ def with_check_schedule(source):
     schedule = schedule.replace(".name, fromPurpose)", ".name)")
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
+    schedule = schedule.replace("auditOtherDeferred", "1")
+    shared = (DRAW / "Cache/DrawAuditBudget.mqh").read_text(encoding="utf-8-sig")
+    shared = shared.replace("ENUM_DRAW_CHECK_DETAIL", "int").replace("auditPanelDeferred", "0")
+    shared = shared.replace("long fromChart,", "int fromChart,").replace(", workloadAuditFind)", ")")
+    shared = shared.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
+    shared = re.sub(r"DrawWorkload::recordAudit\w+\([^;]+\);", "", shared)
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
     notices = (DRAW / "Cache/DrawObjectDeletionNotice.mqh").read_text(encoding="utf-8-sig")
     body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(notices, "DrawObjectDeletionNotice")
+    body += class_fixture(shared, "DrawAuditBudget")
     body += class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
     body = body.replace("ArraySize(this.names)", "this.names.Length").replace(
         "string names[16];", 'string[] names=new string[]{' + ','.join(['""']*16) + '};')
     body = body.replace("string take(", "public string take(").replace("static DrawObjectDeletionNotice deletions;",
@@ -343,6 +351,45 @@ class WaveObjectCacheTests(unittest.TestCase):
   mixed.clear();now=0;Series(mixed);
   for(int i=0;i<24;i++){now+=5000;ResetCounts();Check(!mixed.needsRepair() && finds==3,"standalone frequency");}
   DrawObjectCheckSchedule.setDeleteEvents(false);
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_timer_budget_shares_periodic_checks_but_keeps_repair_and_resume(self):
+        source = fixture() + SETUP + r'''
+ static void StartTimer(ulong used){
+  DrawAuditBudget.setActive(true);findCost=used;
+  DrawAuditBudget.find(0,"panel",true);findCost=0;ResetCounts();
+ }
+ static void ProbePair(Cache lines,DrawObjectCheckSchedule waves){
+  DrawObjectCheckSchedule.beginPair();
+  Check(!lines.needsRepair(),"lines intact");
+  DrawObjectCheckSchedule.beginWaves();
+  Check(!waves.needsRepair(lines.applied),"waves intact");
+  DrawObjectCheckSchedule.endPair();
+ }
+ public static string Run(){
+  var lines=new Cache();var waves=new DrawObjectCheckSchedule();
+  now=0;Check(Draw(lines),"initial");
+  now=90000;StartTimer(4000);findCost=1000;
+  DrawObjectCheckSchedule.beginPair();
+  Check(Draw(lines,1) && moves==7,"updates continue after audit limit");
+  DrawObjectCheckSchedule.beginWaves();
+  Check(!waves.needsRepair(lines.applied),"waves intact");
+  DrawObjectCheckSchedule.endPair();
+  Check(probes.SequenceEqual(new[]{Name("Wave")}) && !new DrawAuditBudget().allow(now),"shared 5ms");
+  now+=2999;StartTimer(5000);
+  DrawObjectCheckSchedule.noticeDeletion(Name("FE"),true);
+  ProbePair(lines,waves);
+  Check(probes.SequenceEqual(new[]{Name("FE")}),"deletion notice bypasses full budget");
+  now++;StartTimer(5000);ProbePair(lines,waves);
+  Check(probes.SequenceEqual(new[]{Name("Line"),Name("Wave")}),"each owner resumes one check after 3s");
+  now++;StartTimer(0);ProbePair(lines,waves);
+  Check(probes.SequenceEqual(new[]{Name("Price"),Name("FE"),Name("Line"),Name("Price"),Name("FE")}),
+        "resume each cursor without skipping or restarting");
+  DrawAuditBudget.setActive(false);
   return "OK";
  }
 }

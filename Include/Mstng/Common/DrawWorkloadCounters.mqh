@@ -30,7 +30,7 @@ enum ENUM_DRAW_FRONT_REASON {
 };
 
 /**
- * 定期確認と欠損、削除通知からの再作成、線の増減を区別する診断項目。
+ * 定期確認、欠損復旧、線の増減、表示条件の取得失敗を区別する診断項目。
  */
 enum ENUM_DRAW_CHECK_DETAIL {
     markerRecentChecks,
@@ -54,6 +54,21 @@ enum ENUM_DRAW_CHECK_DETAIL {
     auditWaitMaxMs,
     auditResumed,
     auditResumeMaxMs,
+    viewApiFirstBar,
+    viewApiVisibleBars,
+    viewApiScale,
+    viewApiShift,
+    viewApiScaleFix11,
+    viewApiScalePoints,
+    viewApiShiftSize,
+    viewApiPriceMin,
+    viewApiPriceMax,
+    viewInvalidFirst,
+    viewInvalidVisible,
+    viewInvalidRange,
+    viewRangeRetry,
+    viewRangeRecovered,
+    viewLabelResumed,
     drawCheckDetailCount
 };
 
@@ -63,6 +78,12 @@ enum ENUM_DRAW_CHECK_DETAIL {
 struct DrawWorkloadCounters {
     /** 定期確認・復旧・線の描画の件数と最長待機時間（ミリ秒）。 */
     ulong checkDetails[drawCheckDetailCount];
+
+    /** 直近の表示条件取得エラーの対象。未発生時は参照しない。 */
+    ENUM_DRAW_CHECK_DETAIL viewErrorDetail;
+
+    /** 直近のチャートAPI失敗で取得したエラー番号。 */
+    int viewError;
 
     /** 原因別の前面復元要求数。 */
     ulong frontRequests[frontReasonCount];

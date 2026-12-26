@@ -34,6 +34,10 @@ def summarize(lines, tolerance=50, start=None, end=None):
                 build = re.search(r"\bbuildTime=(\d+)", message)
                 if build:
                     counts["buildWindows_" + build[1]] += 1
+            error = re.search(r"\bViewError\(field=(\w+) code=(-?\d+)\)", message)
+            if error:
+                # 失敗回数はWork側に保持する。ここでは区間ごとの最終エラーだけを数える。
+                counts[f"viewErrorWindows_{error[1]}_{error[2]}"] += 1
             if buckets:
                 samples = list(map(int, buckets.groups()))
                 counts["timerSamples"] += sum(samples)

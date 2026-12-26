@@ -99,6 +99,12 @@ public:
         MarkerSeriesState current;
         this.loadSeriesState(current, fromSymbol, fromPeriod, fromStartTime, fromEndTime);
         ENUM_MARKER_SERIES_CHANGE change = current.compare(this.series, this.markerRateCount);
+        if (fromCheckOnly && change == markerSeriesExpired && (fromPeriod == PERIOD_M5 || fromPeriod == PERIOD_H1)) {
+            this.markerRateExpiryTick = current.tick;
+
+            return false;
+        }
+
         if (change == markerSeriesSame) {
             if (current.lastBar < fromStartTime || current.lastBar > fromEndTime) {
                 this.markerRatesReused = true;
@@ -157,6 +163,41 @@ public:
     }
 
     /**
+     * 直前の確認で同一価格系列の再取得期限だけが到来した場合true。
+     */
+    bool canRefreshLows() {
+        return this.markerRateExpiryTick > 0;
+    }
+
+    /**
+     * 表示条件と座標の照合後に全件を再取得し、時刻と安値が一致した場合だけ期限を更新する。
+     * 不一致・取得失敗では前回描画した価格を維持し、通常描画の再取得へ戻す。
+     */
+    bool refreshUnchangedLows() {
+        if (!this.canRefreshLows()) {
+            return false;
+        }
+
+        ulong checkedTick = this.markerRateExpiryTick;
+        this.markerRateExpiryTick = 0;
+        MqlRates rates[];
+        int copied = CopyRates(this.series.symbol, this.series.period, this.series.startTime, this.series.endTime, rates);
+        if (copied != this.markerRateCount || copied > ArraySize(rates)) {
+            return false;
+        }
+
+        for (int i = 0; i < copied; i++) {
+            if (rates[i].time != this.markerRates[i].time || rates[i].low != this.markerRates[i].low) {
+                return false;
+            }
+        }
+
+        this.series.tick = checkedTick;
+
+        return true;
+    }
+
+    /**
      * 完全一致する時刻の安値を返す。履歴の隙間を近隣足で補わない。
      * @param fromLow 取得した安値。見つからない場合は0。
      * @return 対応する足を保持している場合true。
@@ -193,6 +234,9 @@ private:
     /** 定期再取得前後で全バーの時刻が一致した状態 */
     bool markerRateRefreshed;
 
+    /** 同じ価格系列の期限切れを確認した時刻。再取得候補がない場合は0。 */
+    ulong markerRateExpiryTick;
+
     /** 今回取得できたチャート足の本数。取得失敗時は0。 */
     int markerRateCount;
 
@@ -213,6 +257,7 @@ private:
         this.markerRateOverlap = false;
         this.markerRateAdvanced = false;
         this.markerRateRefreshed = false;
+        this.markerRateExpiryTick = 0;
         this.markerRateNextIndex = 0;
     }
 

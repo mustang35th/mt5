@@ -73,15 +73,28 @@ public:
             return false;
         }
 
-        if (!this.markerPriceCache.canKeepLows(this.markerSymbol(), this.markerPeriod(),
-                DrawChartViewCache::getProjectionRevision(this.chartId))) {
+        bool sameLows = this.markerPriceCache.canKeepLows(this.markerSymbol(), this.markerPeriod(),
+            DrawChartViewCache::getProjectionRevision(this.chartId));
+        if (!sameLows && !this.markerPriceCache.canRefreshLows()) {
             return false;
         }
 
         int width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int height = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        if (width <= 0 || height <= 0 || !this.markerPositionCache.matchesView(this.chartId, width, height)) {
+            return false;
+        }
 
-        return width > 0 && height > 0 && this.markerPositionCache.matchesView(this.chartId, width, height);
+        if (sameLows) {
+            return true;
+        }
+
+        // H1代表は観測配列内で飛び飛びになるため、実際に配置した点から3件を選ぶ。
+        int count = this.markerPositions.getCount();
+
+        return count >= 3 && this.markerPositionCache.matchesUnshiftedPoints(this.chartId,
+            this.markerPositions.getRecordIndex(0), this.markerPositions.getRecordIndex(count / 2),
+            this.markerPositions.getRecordIndex(count - 1)) && this.markerPriceCache.refreshUnchangedLows();
     }
 
     /**

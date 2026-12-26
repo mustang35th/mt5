@@ -85,6 +85,7 @@ public class LabelPositions : Chart {
  const int INT_MAX=int.MaxValue;
 ''' + row_methods + r'''
  }
+ bool pointsReady;
  long latestBar;int barCount,chartWidth,chartHeight;
  PositionIndex positionIndex=new PositionIndex();
  class PositionIndex {
@@ -341,6 +342,24 @@ public class Fixture : Chart {
   cache.begin();var changed=new Context{labelPositions=cache};
   Check(DrawPrice(1,240,-1,12,0,changed)==228 && projections==1 && inverse==1,"changed price");
   Check(DrawPrice(222,200,-1,12,0,changed)==188 && projections==2 && inverse==2,"changed time");
+''')
+
+    def test_one_missing_view_preserves_only_matching_coordinates(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions();
+  DrawBatch(cache,500,500);DrawBatch(cache,500,0);
+  cache.points.failRead=true;DrawBatch(cache,500,500,-2);
+  Check(cache.hasConversionFailure() && cache.points.getProjectionKey()=="" && cache.points.getBarTime(0)==0,
+        "suspended points cannot escape");
+  cache.points.failRead=false;DrawBatch(cache,500,0);
+  Check(cache.points.lastField=="viewLabelResumed","same key and series recovered");
+  foreach(Action change in new Action[]{()=>cache.points.prices[2]++,()=>cache.points.settings[0]++,
+      ()=>cache.latest+=300,()=>cache.count++,()=>cache.width++,()=>cache.clear()}){
+   cache.points.failRead=true;DrawBatch(cache,500,500);
+   cache.points.failRead=false;change();DrawBatch(cache,500,500);DrawBatch(cache,500,0);
+  }
+  cache.points.failRead=true;DrawBatch(cache,500,500);DrawBatch(cache,500,500);
+  cache.points.failRead=false;DrawBatch(cache,500,500);DrawBatch(cache,500,0);
 ''')
 
     def test_conversion_failures_and_recovery(self):

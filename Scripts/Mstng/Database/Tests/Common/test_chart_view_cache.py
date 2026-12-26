@@ -110,6 +110,31 @@ public class Fixture {
 ''' + direct_view_reads(methods) + '}'
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
+    def test_invalid_price_pair_refresh_once_per_projection(self):
+        from Common.test_elliot_panel import API
+        from Common.test_m5_observation_history_reader import run_csharp
+        program = "using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n" + API + chart_view_fixture() + r'''
+public class Fixture : ChartViewApi {
+ public static void Run(){
+  using(var outer=new DrawChartViewCache()){
+   double price;
+   minimum=10;
+   for(int i=9;i<=11;i++)DrawChartViewCache.getDouble(0,i,0,out price);
+   minimum=0.8;
+   if(!DrawChartViewCache.beginPriceRetry(0))throw new Exception("first retry");
+   using(var inner=new DrawChartViewCache()){
+    if(DrawChartViewCache.beginPriceRetry(42))throw new Exception("nested retry");
+    if(DrawChartViewCache.getDouble(0,9,0)!=0.8)throw new Exception("minimum");
+    for(int i=9;i<=11;i++)DrawChartViewCache.getDouble(42,i,0,out price);
+    if(doubleCalls!=5)throw new Exception("only price pair");
+   }
+   DrawChartViewCache.invalidatePriceRange();
+   if(!DrawChartViewCache.beginPriceRetry(0))throw new Exception("new projection");
+  }
+ }
+}'''
+        run_csharp(program, "[Fixture]::Run()")
+
     def test_lazy_nested_reads_invalidation_and_retries(self):
         from Common.test_elliot_panel import API
         from Common.test_m5_observation_history_reader import run_csharp

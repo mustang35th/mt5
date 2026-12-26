@@ -272,7 +272,21 @@ public:
     }
 
     /**
-     * 存在確認の内訳を記録する。同期照会回数と待ち時間は加算しない。
+     * 表示条件キーを取得できなかった項目と直近のAPIエラーを記録する。
+     * 点ごとの座標変換失敗とは区別し、取得処理1回につき最初の失敗だけを数える。
+     */
+    static void recordViewError(const ENUM_DRAW_CHECK_DETAIL fromDetail, const int fromError) {
+        if (!active) {
+            return;
+        }
+
+        totals.checkDetails[fromDetail]++;
+        totals.viewErrorDetail = fromDetail;
+        totals.viewError = fromError;
+    }
+
+    /**
+     * 存在確認と表示条件の内訳を記録する。同期照会回数と待ち時間は加算しない。
      */
     static void recordCheck(const ENUM_DRAW_CHECK_DETAIL fromDetail) {
         increment(totals.checkDetails[fromDetail]);

@@ -70,9 +70,12 @@ class MarkerDiffTests(unittest.TestCase):
         api = api.replace('SetStringCalls++;', 'SetStringCalls++;Events.Add("write:"+name);')
         api = api.replace('public class MqlApi {', 'public class MqlApi { public static string FailDeleteName="";')
         api = api.replace('DeleteCalls++;bool removed=', 'DeleteCalls++;if(name==FailDeleteName)return false;bool removed=')
+        labels = cached_label_fixture().replace('class DrawCachedLabel : MqlApi {',
+                                                'class DrawCachedLabel : MqlApi { public static int settingPasses;')
+        labels = labels.replace('return fromObjects.setInteger(', 'settingPasses++;return fromObjects.setInteger(')
         source = r'''
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;using System.Text.RegularExpressions;
-'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+marker_symbol_fixture()+api+registry_fixture()+cached_label_fixture()+r'''
+'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+marker_symbol_fixture()+api+registry_fixture()+labels+r'''
 public class MqlRates { public long time; public double low=1; }
 public class HoverStub {public void clear(){}}
 public class M5ObservationHistoryRecord {
@@ -114,6 +117,8 @@ public class Fixture : MqlApi {
  long latest,failedPoint;
  long seriesCount=1;
  double latestLow=1;
+ long changedTime,changedLow;
+ int fullReads;
  ulong tick;
  long SeriesInfoInteger(string symbol,int frame,int property){
   if(latest==0)return 0;
@@ -133,6 +138,11 @@ public class Fixture : MqlApi {
   if(failRates)return -1;
   var values=new List<MqlRates>();int step=frame==PERIOD_H1 ? 3600 : 300;
   for(long time=start;time<=end;time+=step)values.Add(new MqlRates{time=time,low=time==latest ? latestLow : 1});
+   if(end>start)fullReads++;
+   foreach(var rate in values){
+    if(rate.time==changedLow)rate.low=0.75;
+    if(rate.time==changedTime)rate.time++;
+   }
   rates=values.ToArray();return rates.Length;
  }
  int CopyRates(string symbol,int frame,long start,int count,ref MqlRates[] rates){
@@ -150,11 +160,13 @@ public class Fixture : MqlApi {
   Check(markerPeriod()==period && markerSymbol()==chartSymbol,"explicit chart uses its own market");
   chartId=0;
   Check(draw(rows,"ready",5) && needsRedraw(),"initial draw");
+  Check(DrawCachedLabel.settingPasses==3,"new markers and status require all attributes");
   Check(!Events.Any(e=>e.StartsWith("find:Saved-")),"unique first generation creates without synchronous lookup");
   Check(panel.frontRequests==1,"new markers bring the panel above them once");
   var first=Objects["Saved-Marker-3600"];var second=Objects["Saved-Marker-3900"];
   ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);
   ResetCounts();Check(draw(rows,"ready",5) && !needsRedraw(),"repeat draw");
+  Check(DrawCachedLabel.settingPasses==4 && markerCount==2,"only status rechecks attributes, both hits kept");
   panel.pending=true;Check(draw(rows,"ready",5) && needsRedraw(),"pending panel flush");panel.pending=false;
   hoverChanged=true;Check(draw(rows,"ready",5) && needsRedraw(),"hover refresh");hoverChanged=false;
   Check(draw(rows,"ready",5) && !needsRedraw(),"no stale redraw request");
@@ -165,7 +177,9 @@ public class Fixture : MqlApi {
   Check(SetIntegerCalls==2 && SetStringCalls==0 && CreateCalls==0,"only two x coordinates change");
   Check(panel.frontRequests==1,"moving existing markers preserves panel generation");
   Check(markerXs[0]==50 && markerIndexes[1]==1 && markerXsSorted,"hit coordinates refreshed");
+  DrawCachedLabel.settingPasses=0;
   panel.saved=true;panel.time=3900;ResetCounts();Check(draw(rows,"ready",5),"selection");
+  Check(DrawCachedLabel.settingPasses==2,"selection updates the changed marker and status");
   Check(SetIntegerCalls==1 && second.numbers[OBJPROP_COLOR]==clrGold,"selection changes only color");
   Check(panel.frontRequests==1,"selection does not rebuild the panel");
   DrawChartObjectRegistry.registryTick+=10000;offset+=3;ResetCounts();Check(draw(rows,"ready",5),"changed coordinates with all existence checks due");
@@ -244,7 +258,31 @@ public class Fixture : MqlApi {
    var label=Objects["Saved-Status"];
    Check(label.texts[OBJPROP_TEXT]==status && label.texts[OBJPROP_TOOLTIP]==status,"single status heading: "+status);
   }
+  CheckLabelAttributes();
   return "PASS";
+ }
+ void CheckLabelAttributes(){
+  var registry=new DrawChartObjectRegistry(true);
+  const string name="Saved-Style",font="MS Gothic";
+  registry.begin(0,false,true);
+  Check(DrawCachedLabel.draw(registry,name,"●",15,25,9,clrGold,"tip",10,ANCHOR_CENTER,true),"style setup");
+  registry.setAuditPriority(true,3600);
+  Check(registry.finish(),"style setup complete");
+  registry.begin(0,false,true);
+  Check(registry.ensure(name,OBJ_LABEL) && registry.matchesMarkerLabel("●",15,25,9,clrGold,font,"tip",10,ANCHOR_CENTER),
+    "all marker attributes match");
+  Check(!registry.matchesMarkerLabel("●",15,25,10,clrGold,font,"tip",10,ANCHOR_CENTER)
+    && !registry.matchesMarkerLabel("●",15,25,9,clrGold,"Arial","tip",10,ANCHOR_CENTER)
+    && !registry.matchesMarkerLabel("●",15,25,9,clrGold,font,"tip",10,ANCHOR_UPPER)
+    && !registry.matchesMarkerLabel("●",15,25,9,clrGold,font,"tip",11,ANCHOR_CENTER)
+    && !registry.matchesMarkerLabel("●",15,25,9,clrGold,font,"new",10,ANCHOR_CENTER),"style changes require normal pass");
+  Check(registry.setString(name,OBJPROP_FONT,"Arial") && registry.finish(),"different previous font");
+  registry.begin(0,false,true);ResetCounts();
+  Check(DrawCachedLabel.draw(registry,name,"●",15,25,9,clrGold,"tip",10,ANCHOR_CENTER,true) && registry.finish()
+    && SetStringCalls==1 && Objects[name].texts[OBJPROP_FONT]==font,"restore changed font");
+  registry.begin(0);
+  Check(registry.ensure(name,OBJ_LABEL) && !registry.matchesMarkerLabel("●",15,25,9,clrGold,font,"tip",10,ANCHOR_CENTER),
+    "ordinary label cannot use marker checks");
  }
  public string RunDeletion(){
   Objects.Clear();Width=1400;Height=900;
@@ -349,7 +387,9 @@ public class Fixture : MqlApi {
    Check(text.Contains("MarkerPos("+expected+")"),"expected position reasons "+expected+" got "+text);
   };
   verify(391);reasons("cold=391");
+  DrawCachedLabel.settingPasses=0;
   verify(0);reasons("direct=391");
+  Check(DrawCachedLabel.settingPasses==1 && markerCount==391,"391 unchanged markers bypass attribute setters");
   Check(markerPositionCache.skips>0,"unchanged records skip copy");
   Check(canKeepMarkers(),"stable series and layout skip");
   Width--;Check(!canKeepMarkers(),"resized view");Width++;
@@ -357,7 +397,7 @@ public class Fixture : MqlApi {
   latestLow=0.8;Check(!canKeepMarkers() && !canKeepMarkers(),"new low remains dirty until drawn");latestLow=1;
   hoverTime=3900;Check(!canKeepMarkers(),"hover active");hoverTime=0;
   panel.saved=true;Check(!canKeepMarkers(),"selection active");panel.saved=false;
-  tick=60000;Check(!canKeepMarkers(),"series refresh due");tick=0;
+  tick=60000;failRates=true;Check(!canKeepMarkers(),"failed refresh forces draw");failRates=false;tick=0;
   DrawChartObjectRegistry.registryTick+=15000;verify(0);
   var audited=new HashSet<string>(Events.Where(e=>e.StartsWith("find:")));
   Check(audited.Count==8 && Events.Count(e=>e.StartsWith("find:"))==8,"first slice bounds lookups including ensure");
@@ -470,6 +510,45 @@ public class Fixture : MqlApi {
   Check(!Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"new H1 representative reuses same hourly low");
   return "PASS positions";
  }
+ public string RunIdleRefresh(){
+  Objects.Clear();Width=1400;Height=900;
+  var rows=Enumerable.Range(0,391).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  latest=rows.Last().barTime;
+  Check(draw(rows,"ready",5) && fullReads==1,"initial full read");
+  tick=59999;ResetCounts();Check(canKeepMarkers() && fullReads==1 && Events.Count==0,"not due yet");
+  tick=60000;panel.pending=true;Check(!canKeepMarkers(),"pending panel");panel.pending=false;
+  hoverTime=3600;Check(!canKeepMarkers(),"hover at expiry");hoverTime=0;
+  panel.saved=true;Check(!canKeepMarkers(),"selection at expiry");panel.saved=false;
+  Width--;Check(!canKeepMarkers(),"different view at expiry");Width++;
+  Check(fullReads==1 && Events.Count==0,"invalid candidates keep the deadline");
+  offset++;Check(!canKeepMarkers(),"uniform shift needs placement");offset--;
+  failedPoint=rows[195].barTime;Check(!canKeepMarkers(),"failed projection invalidates placement");failedPoint=0;
+  Check(fullReads==1,"failed samples do not extend freshness");
+  changedTime=rows[20].barTime;Check(!canKeepMarkers(),"changed time outside the samples");changedTime=0;
+  changedLow=rows[25].barTime;Check(!canKeepMarkers(),"changed low outside the samples");changedLow=0;
+  ResetCounts();
+  Check(canKeepMarkers() && fullReads==4 && Events.Count(e=>e.StartsWith("position:"))==3,
+    "full comparison plus three fixed projections retains layout");
+  Check(markerCount==391 && markerXs[0]==42 && markerYs[25]==92 && Objects.Count==392,
+    "unchanged placement preserves hits, labels and status");
+  tick=119999;ResetCounts();Check(canKeepMarkers() && Events.Count==0 && fullReads==4,"confirmed deadline renewed");
+  tick=120000;changedLow=rows[25].barTime;
+  Check(!canKeepMarkers() && draw(rows,"ready",5) && markerYs[25]==72,"history correction reaches hit index");
+  tick=180000;DrawChartObjectRegistry.registryTick+=15000;
+  string last="Saved-Marker-"+latest;
+  ObjectDelete(0,last);ResetCounts();
+  Check(!canKeepMarkers() && draw(rows,"ready",5) && Objects.ContainsKey(last),"audit restores a missing marker at expiry");
+  period=PERIOD_H1;latest=10800;changedLow=0;
+  rows=Enumerable.Range(0,36).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i,captureTime=3600+300*i}).ToArray();
+  invalidateHourRepresentatives();
+  Check(draw(rows,"ready",5) && markerCount==3 && markerIndexes[0]==11 && markerIndexes[2]==35,"sparse hourly layout");
+  tick+=60000;ResetCounts();
+  Check(canKeepMarkers() && Events.Where(e=>e.StartsWith("position:")).SequenceEqual(
+    new[]{"position:3600","position:7200","position:10800"}),"idle refresh samples the displayed hourly representatives");
+  tick+=60000;changedLow=7200;
+  Check(!canKeepMarkers() && draw(rows,"ready",5) && markerYs[1]==72,"corrected hourly low reaches hit index");
+  return "PASS idle refresh";
+ }
  public string RunPanelCache(){
   Objects.Clear();Width=1400;Height=900;ElliotPanelSavedAdapter.builds=0;
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
@@ -527,7 +606,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture()+record_search_fixture()+marker_name_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions(); (New-Object Fixture).RunDeletion(); (New-Object Fixture).RunBulkSwitch(); (New-Object Fixture).RunIdleRefresh()")
+        self.assertIn("PASS idle refresh", result)
         self.assertIn("PASS bulk", result)
         self.assertIn("PASS deletion", result)
         self.assertIn("PASS positions", result)

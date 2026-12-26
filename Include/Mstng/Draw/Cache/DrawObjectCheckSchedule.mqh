@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
 #include <Mstng\Draw\Cache\DrawObjectDeletionNotice.mqh>
@@ -163,7 +164,7 @@ public:
     }
 
     /**
-     * 確認待ちの組を順に巡回し、1件目から確認時間の上限に達したら未確認の位置を残して止める。
+     * 組別またはタイマー共有の上限に達したら、未確認の位置を残して止める。
      * @return 今回確認する添字。確認完了または時間切れの場合は-1。
      */
     int nextIndex() {
@@ -174,7 +175,7 @@ public:
                 continue;
             }
 
-            if (!this.budget.canCheck()) {
+            if (!this.budget.canCheck() || !this.auditBudget.allow(this.lastTick, auditOtherDeferred)) {
                 return -1;
             }
 
@@ -223,6 +224,9 @@ private:
 
     /** この巡回に割り当てた確認時間。 */
     DrawObjectCheckBudget budget;
+
+    /** タイマー共有の上限で保留した定期確認の再開を、線と波動で個別に管理する。 */
+    DrawAuditBudget auditBudget;
 
     /** 同じ期限の要素をまとめて巡回する組。 */
     DrawObjectCheckGroup groups[12];
@@ -358,7 +362,15 @@ private:
      */
     template<typename DrawValue>
     bool checkApplied(DrawValue &fromApplied[], const int fromIndex, const ENUM_DRAW_WORKLOAD_GROUP fromPurpose) {
-        if (DrawSyncTiming::findObject(0, fromApplied[fromIndex].name, fromPurpose) >= 0) {
+        // 削除通知による復旧は定期確認の共有上限に含めない。
+        int found;
+        if (fromPurpose == workloadAuditFind) {
+            found = DrawAuditBudget::find(0, fromApplied[fromIndex].name, true);
+        } else {
+            found = DrawSyncTiming::findObject(0, fromApplied[fromIndex].name, fromPurpose);
+        }
+
+        if (found >= 0) {
             return true;
         }
 

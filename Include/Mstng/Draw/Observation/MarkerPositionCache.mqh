@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Observation\MarkerProjection.mqh>
 #include <Mstng\Draw\Observation\MarkerScrollCache.mqh>
+#include <Mstng\Draw\Observation\MarkerScrollVerifier.mqh>
 #include <Mstng\Draw\Observation\MarkerViewKeyCache.mqh>
 
 /**
@@ -37,6 +38,7 @@ public:
         this.refreshed = false;
         this.view.invalidateView();
         this.viewKey = "";
+        this.pendingLabelKey = "";
         this.scroll.clear();
         ArrayFree(this.points);
     }
@@ -48,6 +50,23 @@ public:
     void prepare(const long fromChartId, const int fromWidth, const int fromHeight,
             const int fromCount, const bool fromSeriesReused) {
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
+        // 波動ラベルの取得失敗中は点を読み書きせず、同じ系列の直前1回分だけ照合用に残す。
+        if (key == "" && this.viewKey != "" && fromSeriesReused && fromCount == ArraySize(this.points)) {
+            this.pendingLabelKey = this.viewKey;
+            this.viewKey = "";
+
+            return;
+        }
+
+        if (this.pendingLabelKey != "") {
+            if (key == this.pendingLabelKey && fromSeriesReused && fromCount == ArraySize(this.points)) {
+                this.viewKey = key;
+                DrawWorkload::recordCheck(viewLabelResumed);
+            }
+
+            this.pendingLabelKey = "";
+        }
+
         this.preparePoints(key, fromCount, fromSeriesReused);
     }
 
@@ -56,6 +75,7 @@ public:
      */
     void prepareMarkers(const long fromChartId, const int fromWidth, const int fromHeight,
             const int fromCount, const ENUM_MARKER_POSITION_MODE fromMode) {
+        this.pendingLabelKey = "";
         string oldKey = this.viewKey;
         string key = this.view.getViewKey(fromChartId, fromWidth, fromHeight);
 
@@ -135,6 +155,27 @@ public:
     }
 
     /**
+     * 再取得前の配置を維持できるよう、先頭・中央・末尾の座標が移動していないことを確認する。
+     */
+    bool matchesUnshiftedPoints(const long fromChartId, const int fromFirst, const int fromMiddle, const int fromLast) {
+        if (fromFirst < 0 || fromFirst >= fromMiddle || fromMiddle >= fromLast || fromLast >= ArraySize(this.points)) {
+            return false;
+        }
+
+        MarkerProjection samples[3];
+        samples[0] = this.points[fromFirst];
+        samples[1] = this.points[fromMiddle];
+        samples[2] = this.points[fromLast];
+        if (samples[0].barTime <= 0 || samples[0].barTime >= samples[1].barTime || samples[1].barTime >= samples[2].barTime) {
+            return false;
+        }
+
+        MarkerScrollVerifier verifier;
+
+        return verifier.verify(fromChartId, samples, 3) && verifier.getShiftX() == 0;
+    }
+
+    /**
      * 直近の表示条件キーに含まれる先頭足番号を返す。無効時は-1。
      */
     long getFirstVisibleBar() const {
@@ -163,7 +204,7 @@ public:
      * 表示条件の照合後も有効な基準点の時刻を返す。未取得・無効化済みは0。
      */
     datetime getBarTime(const int fromIndex) const {
-        if (fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
+        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
             return 0;
         }
 
@@ -175,7 +216,7 @@ public:
      */
     bool get(const int fromIndex, const datetime fromTime, const double fromLow,
             int &fromX, int &fromY) {
-        if (fromIndex < 0 || fromIndex >= ArraySize(this.points) || fromTime <= 0
+        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points) || fromTime <= 0
                 || this.points[fromIndex].barTime != fromTime || this.points[fromIndex].low != fromLow) {
             return false;
         }
@@ -191,7 +232,7 @@ public:
      */
     void store(const int fromIndex, const datetime fromTime, const double fromLow,
             const int fromX, const int fromY) {
-        if (fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
+        if (this.viewKey == "" || fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
             return;
         }
 
@@ -202,6 +243,9 @@ public:
     }
 
 private:
+    /** 表示条件が一時的に取得できなかった波動ラベルの直前のキー。保存マーカーでは使用しない。 */
+    string pendingLabelKey;
+
     /** 今回の座標照合経路。時刻・安値の不一致などは各点で上書きする。 */
     MarkerPositionResult lookupResult;
 

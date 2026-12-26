@@ -36,6 +36,7 @@ public:
      * 初期化・履歴再取得時に基準点と行価格の引き継ぎを無効にする。
      */
     void clear() {
+        this.pointsReady = false;
         this.conversion.reset(true);
         this.rightCache.clear();
         this.points.clear();
@@ -74,8 +75,12 @@ public:
 
         this.latestBar = latest;
         this.barCount = count;
-        this.positionIndex.rebuildIndex(this.points);
-        this.conversion.reset(false);
+        this.pointsReady = this.points.getProjectionKey() != "";
+        if (this.pointsReady) {
+            this.positionIndex.rebuildIndex(this.points);
+        }
+
+        this.conversion.reset(!this.pointsReady);
     }
 
     /**
@@ -99,14 +104,16 @@ public:
      * 画面自体が未取得なら全足を再試行し、個別の変換失敗は該当の時間足に限定する。
      */
     void beginFrame() {
-        this.conversion.beginFrame(this.chartWidth <= 0 || this.chartHeight <= 1);
+        this.conversion.beginFrame(!this.pointsReady || this.chartWidth <= 0 || this.chartHeight <= 1);
     }
 
     /**
      * 時間足単位でラベルを再利用した場合も、座標と上下移動後の価格を次回に残す。
      */
     void retainFrame(const ENUM_TIMEFRAMES fromTimeFrame) {
-        this.positionIndex.retainFrame(fromTimeFrame, this.offsets);
+        if (this.pointsReady) {
+            this.positionIndex.retainFrame(fromTimeFrame, this.offsets);
+        }
     }
 
     /**
@@ -116,7 +123,7 @@ public:
     bool project(const datetime fromTime, const double fromPrice, int &fromX, int &fromY, int &fromIndex,
             const ENUM_TIMEFRAMES fromTimeFrame = PERIOD_CURRENT) {
         fromIndex = -1;
-        if (fromTime <= 0) {
+        if (!this.pointsReady || fromTime <= 0) {
             return this.projectPoint(fromTime, fromPrice, fromX, fromY);
         }
 
@@ -196,7 +203,7 @@ public:
      */
     bool offsetPrice(const int fromIndex, const int fromX, const int fromY, const int fromDistance,
             double &fromPrice) {
-        bool tracked = fromIndex >= 0 && fromIndex < ArraySize(this.offsets);
+        bool tracked = this.pointsReady && fromIndex >= 0 && fromIndex < ArraySize(this.offsets);
         if (tracked && this.tryOffsetPrice(fromIndex, fromDistance, fromPrice)) {
             return true;
         }
@@ -224,6 +231,9 @@ public:
     }
 
 private:
+    /** 今回の表示条件が有効で、基準点の索引と移動後の価格を読み書きできる場合true。 */
+    bool pointsReady;
+
     /** 同じ価格系列・表示範囲で共有するラベル右端補正の実測結果。 */
     ElliotLabelRightPositionCache rightCache;
 

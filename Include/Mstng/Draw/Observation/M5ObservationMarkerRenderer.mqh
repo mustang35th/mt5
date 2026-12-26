@@ -213,8 +213,9 @@ private:
             const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
             const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
         string name = this.prefix + fromKey;
+        // 中央寄せの保存マーカーだけを一括照合し、状態表示は通常どおり更新する。
         bool success = DrawCachedLabel::draw(this.markerObjects, name, fromText, fromX, fromY,
-            fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
+            fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor, fromAnchor == ANCHOR_CENTER);
         this.labelsSucceeded = this.labelsSucceeded && success;
 
         return success;

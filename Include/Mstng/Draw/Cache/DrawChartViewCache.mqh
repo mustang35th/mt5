@@ -92,6 +92,25 @@ public:
     }
 
     /**
+     * 価格の上下限が無効な組だった場合、同じ投影条件で1回だけ両方を取り直す。
+     * 描画区間外や別チャートでは価格を共有していないため、呼出側の1回制限だけを使う。
+     */
+    static bool beginPriceRetry(const long fromChart) {
+        if (!isTarget(fromChart, 0)) {
+            return true;
+        }
+
+        if (priceRetryRevision == projectionRevision) {
+            return false;
+        }
+
+        priceRetryRevision = projectionRevision;
+        retainShiftSize();
+
+        return true;
+    }
+
+    /**
      * 同一描画区間の主チャートで表示条件を共有できる間だけ有効な番号を返す。
      * 上下FITによる価格範囲変更と系列・表示範囲の破棄でも更新する。
      */
@@ -249,6 +268,9 @@ private:
     /** 表示条件の読込結果を共有できる描画区間の番号。 */
     static long projectionRevision;
 
+    /** 無効な価格の上下限を再取得した投影条件の番号。 */
+    static long priceRetryRevision;
+
     /** 画面変更または上下FITによる無効化の通し番号。 */
     static long viewRevision;
 
@@ -359,6 +381,7 @@ private:
 
 int DrawChartViewCache::depth = 0;
 long DrawChartViewCache::projectionRevision = 0;
+long DrawChartViewCache::priceRetryRevision = 0;
 long DrawChartViewCache::viewRevision = 0;
 long DrawChartViewCache::rangeRevision = 0;
 bool DrawChartViewCache::reuseSize = false;

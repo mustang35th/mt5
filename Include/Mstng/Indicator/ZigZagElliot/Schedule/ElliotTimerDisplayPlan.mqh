@@ -108,18 +108,20 @@ struct ElliotTimerDisplayPlan {
     }
 
     /**
-     * 分析を試みなかった回だけ、保存アラートの読込負荷を確認する。
+     * 分析を試みなかった回だけ、補助表示までの同期遅延を含めて保存アラートの読込負荷を確認する。
      */
     bool isAlertBusy(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
-        return this.delayed || this.resumeSaved || this.chartChange || fromSchedule.isPending() || fromMeasurement.isSlow();
+        return this.delayed || this.resumeSaved || this.chartChange || fromSchedule.isPending()
+            || fromMeasurement.isSlow() || this.hasSlowRead(fromMeasurement, fromSchedule);
     }
 
     /**
      * 分析・保存表示の終了時に待機描画を判断し、ステータスの補助更新を省くか返す。
      */
     bool resolveIdle(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
+        bool slowIdle = !fromMeasurement.analysisAttempted && this.hasSlowRead(fromMeasurement, fromSchedule);
         fromMeasurement.deferIdle = fromSchedule.deferIdleDisplay(this.chartChange,
-            fromMeasurement.deferIdle || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
+            fromMeasurement.deferIdle || slowIdle || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
 
         return fromMeasurement.analysisAttempted || fromMeasurement.deferIdle;
     }
@@ -153,7 +155,7 @@ private:
     bool resumeSaved;
 
     /**
-     * 保存表示と補助表示の直前でそれぞれ評価し、途中で発生した遅延も検出する。
+     * 各表示の直前で評価し、同じタイマーの途中で発生した同期遅延も検出する。
      */
     bool hasSlowRead(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
         return !this.chartChange && !fromSchedule.isPending()

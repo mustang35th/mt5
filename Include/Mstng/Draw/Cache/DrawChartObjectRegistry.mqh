@@ -182,6 +182,27 @@ public:
     }
 
     /**
+     * ensure直後、専用の保存マーカーで前回の設定が揃い、可変項目が一致する場合だけtrue。
+     * DrawCachedLabelの整数11件・文字列3件が揃わない新規作成・復旧・設定途中は通常設定に戻す。
+     */
+    bool matchesMarkerLabel(const string fromText, const int fromX, const int fromY, const int fromSize,
+            const long fromColor, const string fromFont, const string fromTooltip, const long fromZOrder, const long fromAnchor) {
+        int index = this.currentIndex;
+
+        return this.ownedMarkers && index >= 0 && this.properties[index].auditTime > 0
+            && this.properties[index].integerCount == 11 && this.properties[index].stringCount == 3
+            && this.properties[index].integerSlot(OBJPROP_XDISTANCE, fromX, 2) < 0
+            && this.properties[index].integerSlot(OBJPROP_YDISTANCE, fromY, 3) < 0
+            && this.properties[index].integerSlot(OBJPROP_COLOR, fromColor, 4) < 0
+            && this.properties[index].stringSlot(OBJPROP_TEXT, fromText) < 0
+            && this.properties[index].integerSlot(OBJPROP_ANCHOR, fromAnchor, 1) < 0
+            && this.properties[index].integerSlot(OBJPROP_FONTSIZE, fromSize, 5) < 0
+            && this.properties[index].integerSlot(OBJPROP_ZORDER, fromZOrder, 10) < 0
+            && this.properties[index].stringSlot(OBJPROP_FONT, fromFont) < 0
+            && this.properties[index].stringSlot(OBJPROP_TOOLTIP, fromTooltip) < 0;
+    }
+
+    /**
      * 直前に確保した要素の整数設定を、値が変わった場合だけ送信する。
      * 操作で変わるボタン状態と世代の公開状態は毎回送信する。
      */
