@@ -218,6 +218,15 @@ class ChartInfoTests(unittest.TestCase):
   Check(positions[prefix+"TodayRateSymbol1"]==310 && positions[prefix+"High"]==188
     && positions[prefix+"SysdateJST"]==280,"layout refresh");
   chart.updateTimingStatus(new UpdateTimingStats(),20,2000);
+ string badge=prefix+"Correction";
+ chart.drawCorrection("補正 H4+H1 ▼→▲");
+ Check(labels[badge]=="補正 H4+H1 ▼→▲" && colors[badge]==clrOrange && positions[badge]==330,"paired badge");
+ writes=0;chart.drawCorrection("補正 H4+H1 ▼→▲");Check(writes==0,"unchanged badge");
+ labels.Remove(badge);chart.noticeDeletion(badge);chart.drawCorrection("元（補正 H4+H1 ▼→▲）");
+ Check(labels[badge].StartsWith("元"),"restore selected mode");
+ chart.drawCorrection("");Check(!labels.ContainsKey(badge),"expired");
+ finds=0;chart.drawCorrection("");Check(finds==0,"no repeated lookup");
+ chart.drawCorrection("補正 H1 ▲→▼");
   chart.clear();chart.clear();
   Check(labels.Count==1 && labels["other"]=="untouched","scoped repeat cleanup");
   render();
@@ -443,7 +452,7 @@ class ChartInfoTests(unittest.TestCase):
             "infoHigh", "infoLow", "infoDiff", "infoDiffJpy", "infoTimeFrame",
             "infoHighTitle", "infoLowTitle", "infoDiffTitle", "infoDiffJpyTitle",
             "infoJstTitle", "infoServerTitle", "infoServerOffset", "infoSymbolBase",
-            "infoSymbolQuote", "infoSymbolSuffix", "infoLabelCount",
+            "infoSymbolQuote", "infoSymbolSuffix", "infoCorrection", "infoLabelCount",
         ])
         self.assertIn("DrawInfoLabelState labels[infoLabelCount]", source)
         for name in ("DrawTodayRate", "DrawTradeTime", "DrawUpdateTiming", "DrawSymbolName"):

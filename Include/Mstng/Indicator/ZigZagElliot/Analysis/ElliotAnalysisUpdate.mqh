@@ -19,7 +19,7 @@ enum ElliotAnalysisSource {
 };
 
 /**
- * 波動描画までの実行結果。描画後の足・順位・補正判定はElliotUpdateResultで管理する。
+ * 波動描画の準備までの実行結果。足・順位・補正判定はElliotUpdateResultで管理する。
  */
 enum ElliotAnalysisOutcome {
     analysisDependenciesMissing,
@@ -32,13 +32,13 @@ enum ElliotAnalysisOutcome {
 
 /**
  * executeの1回分だけ保持する分析情報。
- * 分析開始時の足と順位を固定し、描画後の判定でも同じ組み合わせを使う。
+ * 分析開始時の足と順位を固定し、描画と判定で同じ組み合わせを使う。
  */
 struct ElliotAnalysisUpdate {
     /** 今回の分析を開始した処理。 */
     ElliotAnalysisSource source;
 
-    /** 準備待ち・分析失敗・終了足未取得・描画完了の区別。 */
+    /** 準備待ち・分析失敗・終了足未取得・描画準備完了の区別。 */
     ElliotAnalysisOutcome outcome;
 
     /** 分析開始時に通常チャートのタイマー更新を使用している場合true。 */
@@ -46,6 +46,9 @@ struct ElliotAnalysisUpdate {
 
     /** 通常チャートのM1で期限判定と待機時の再試行を行う場合true。 */
     bool liveM1;
+
+    /** 補正の判定結果を待ち、判定後に波動を一度だけ描画する場合true。 */
+    bool drawAfterDecision;
 
     /** 処理時間を計測する起点。マイクロ秒。 */
     ulong started;

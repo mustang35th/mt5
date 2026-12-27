@@ -36,6 +36,9 @@ struct ElliotTableLayout {
     /** 時間足見出しの短縮表示。空文字なら従来の見出しを使う。 */
     string timeFrameHeader;
 
+    /** 時間足の文字色。指定しない場合は通常の売買方向色を使う。 */
+    color timeFrameColor;
+
     /** 共通5列の文字の縦補正。 */
     int columnYOffsets[5];
 
@@ -131,6 +134,7 @@ struct ElliotTableLayout {
         this.originY = 0;
         this.fontFace = "MS Gothic";
         this.timeFrameHeader = "";
+        this.timeFrameColor = clrNONE;
         this.paddingX = 0;
         this.paddingY = 0;
         this.rowHeight = 26;

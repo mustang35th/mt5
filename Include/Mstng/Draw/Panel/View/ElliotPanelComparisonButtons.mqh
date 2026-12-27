@@ -27,12 +27,12 @@ public:
         string correctedLabel = "補正後";
         if (fromControls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
             originalLabel = "[元]";
-        } else if (fromControls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
+        } else if (fromLive.available) {
             correctedLabel = "[補正後]";
         }
 
-        string originalTooltip = "補正前の波動を表示します。\n「補正後」と同じ判定時点の情報です。";
-        string correctedTooltip = "売買方向を補正した波動を表示します。\n" + fromLive.reason
+        string originalTooltip = "補正前の波動をパネルとチャートに表示します。\n「補正後」と同じ判定時点の情報です。";
+        string correctedTooltip = "売買方向を補正した波動をパネルとチャートに表示します。\n" + fromLive.reason
             + "\n補正されても、エントリー条件が成立したとは限りません。";
         if (!fromLive.available) {
             originalTooltip = "「元」は現在使えません。\n" + fromLive.reason
@@ -41,9 +41,9 @@ public:
                 + "\n補正前後の情報が揃った判定で使えます。";
         }
 
-        string latestTooltip = "比較表示を終了し、最新の通常分析へ戻ります。";
+        string latestTooltip = "比較表示を終了し、現在の足の表示に戻ります。補正が成立した足は補正後を優先します。";
         if (fromControls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CURRENT) {
-            latestTooltip = "すでに最新の通常分析を表示しています。\n「元」「補正後」の表示中に戻るためのボタンです。";
+            latestTooltip = "すでに最新の足を表示しています。補正が成立した足は補正後を優先します。\n「元」「補正後」の表示中に戻るためのボタンです。";
         }
 
         fromElements.drawButton("ComparisonOriginal", originalLabel, originalTooltip,

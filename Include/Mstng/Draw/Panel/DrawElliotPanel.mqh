@@ -202,6 +202,14 @@ public:
     bool isLiveMode() { return !this.isSavedMode(); }
 
     /**
+     * 現在パネルで判定時の元波動を明示選択している場合だけチャートも切り替える。
+     */
+    bool isOriginalWaveSelected() {
+        return this.controls.visible && !this.controls.savedMode && this.dataState.liveComparison.available
+            && this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL;
+    }
+
+    /**
      * 保存表示または現在パネルの「元」「補正後」を選択中の場合true。
      */
     bool isAutoReturnTarget() {
@@ -679,8 +687,15 @@ private:
      * 波動一覧・統計・選択行の詳細と操作案内を順に描画する。
      */
     void drawTable(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout, const int fromSelectedIndex) {
-        this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
-            this.hasSavedComparison(), this.dataState.savedComparison);
+        if (this.controls.savedMode) {
+            this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
+                this.hasSavedComparison(), this.dataState.savedComparison, this.controls.savedCorrected);
+        } else {
+            this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
+                this.dataState.liveComparisonEnabled, this.dataState.liveComparison,
+                this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_ORIGINAL);
+        }
+
         this.statistics.draw(fromData, fromLayout, this.controls, this.elements);
         if (fromLayout.showDetails) {
             this.drawDetails(fromData, fromLayout, fromSelectedIndex);

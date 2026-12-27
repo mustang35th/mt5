@@ -136,6 +136,7 @@ public:
                 if (!this.consumeCloseClick(fromMouseX, fromMouseY)
                         && this.savedDisplays.handleBarClick(fromMouseX, fromMouseY, this.chartController)) {
                     this.recordSavedPanelInteraction();
+                    this.syncComparisonWaves();
                 }
                 break;
             case CHARTEVENT_OBJECT_CLICK: {
@@ -157,6 +158,8 @@ public:
                         this.savedDisplays.getObservations().syncSelectionLine();
                     }
                 }
+
+                this.syncComparisonWaves();
                 break;
             }
             default:
@@ -224,6 +227,11 @@ public:
 
         if (this.timerMode) {
             this.processLiveCalculate(fromCurrentBarTime, isAnalysisDataReady);
+            if (fromCurrentBarTime > 0 && this.expireChartCorrection(fromCurrentBarTime, true)) {
+                ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
+                this.completeRedraw();
+            }
+
             processingBatch.finish(true);
             this.chartController.completeSlowOperation(stageCalculate, calculateStartMicroseconds);
         } else {
@@ -452,6 +460,22 @@ private:
     void restoreLivePanelIfDue() {
         this.savedDisplays.restoreLiveIfDue(this.panelIdleReturn, this.elliotPanel,
             this.config.savedPanelAutoReturnSeconds, this.chartController);
+        this.syncComparisonWaves();
+    }
+
+    /**
+     * 元波動と補正波動の切替時だけチャートと前面レイヤーを更新する。
+     */
+    void syncComparisonWaves() {
+        if (this.chartController == NULL || this.chartController.correctionBarTime() == 0
+                || this.elliotPanel == NULL || this.analysisController == NULL) {
+            return;
+        }
+
+        if (this.chartController.selectOriginalWaves(this.elliotPanel.isOriginalWaveSelected(),
+                this.analysisController.getElliotAll())) {
+            this.completeRedraw();
+        }
     }
 
     /**

@@ -58,7 +58,7 @@ public class ElliotAll : Resource {
  public const int PERIOD_CURRENT=0;public static int created;
  public Context marketContext;public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Elliot elliotCurrent,h1W1ConfirmationElliot;
  public TimeFrameInfoAll timeFrameInfoAll=new TimeFrameInfoAll();public bool isAnalysisSucceeded,isTimer,deferHorizontalPoints,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled;
- public int execTime,timerSeconds,startTimeFrame,analysisStartTimeFrame;public string mailTitile="";
+ public int secondCorrectionTimeFrame,execTime,timerSeconds,startTimeFrame,analysisStartTimeFrame;public string mailTitile="";
  public Value tradeTimeInfo=new Value(),trendAlignDecision=new Value(),higherStochasticMainOrderDecision=new Value();
  public TodayRate todayRate=new TodayRate();public LossCut lossCut=new LossCut();
  public ExecutionInfo currencyStrengthExecutionInfo=new ExecutionInfo();public Pool oscillatorHandlePool;
@@ -94,11 +94,13 @@ public class ElliotAll : Resource {
         fixture += r'''
 }
 public class ElliotAnalysisResultStore {
- public ElliotAll elliotAll,heldChartResult;
+ public ElliotAll elliotAll,heldChartResult,judgmentOriginal;
 '''
         store = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisResultStore.mqh').read_text(encoding='utf-8-sig')
         fixture += wrap(store, 'prepareElliotAll', 'ElliotAll prepareElliotAll(Context fromMarketContext)')
         fixture += wrap(store, 'getElliotAll', 'ElliotAll getElliotAll()')
+        fixture += wrap(store, 'retainJudgmentOriginal', 'void retainJudgmentOriginal()')
+        fixture += wrap(store, 'releaseJudgmentOriginal', 'void releaseJudgmentOriginal()')
         fixture += wrap(store, 'canHoldChartResult', 'bool canHoldChartResult()')
         fixture += wrap(store, 'holdChartResult', 'void holdChartResult()')
         fixture += wrap(store, 'finishChartResult', 'void finishChartResult(bool fromDrawn)')
@@ -151,6 +153,18 @@ public class Fixture {
   Check(reused.csvOutput.closes==1,"CSV closed once");
   reused.marketContext=new Context("USDJPY");reused.oscillatorHandlePool=new Pool();
   Check(reused.analyze(info,15) && reused.getElliotAll()!=root && reused.getElliotAll().marketContext.symbolName=="USDJPY","reinitialization starts with new context");
+  var pinned=reused.getElliotAll();var point=pinned.elliotCurrent;
+  reused.results.retainJudgmentOriginal();reused.holdChartResult();
+  Check(!reused.canHoldChartResult() && reused.getElliotAll()==pinned,"no deferred alias while pinned");
+  Check(reused.analyze(info,15) && reused.getElliotAll()!=pinned && pinned.elliotCurrent==point,"original preserved");
+  var live=reused.getElliotAll();
+  for(int i=0;i<100;i++)Check(reused.analyze(info,15) && reused.getElliotAll()==live,"working storage reused");
+  reused.results.releaseJudgmentOriginal();
+  Check(pinned.disposed && !live.disposed,"only detached original released");
+  reused.results.retainJudgmentOriginal();ElliotAll.failNext=true;
+  Check(!reused.analyze(info,15),"failure during correction");
+  var bad=reused.getElliotAll();reused.results.releaseJudgmentOriginal();ElliotAll.failNext=false;
+  Check(reused.getElliotAll()==live && bad.disposed && !live.disposed,"fallback to original on failure");
   var original=reused.getElliotAll();
   reused.holdChartResult();reused.holdChartResult();
   Check(reused.getElliotAll()==null && !reused.canHoldChartResult(),"held result is not exposed or replaced");

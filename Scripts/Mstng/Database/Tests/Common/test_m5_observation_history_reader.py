@@ -583,7 +583,7 @@ def table_layout_fixture(source):
     opening = re.search(r"\bstruct ElliotTableLayout\s*\{", source).end() - 1
     body = source[opening + 1:block_end(code_only(source), opening)]
     fields = re.findall(r"^\s*(int|long|bool|string|color|DrawChartObjectRegistry)\s+\*?(\w+)(?:\[(\d+)\])?;", body, re.M)
-    result = "public class ElliotTableLayout { const int clrWhite=2;\n"
+    result = "public class ElliotTableLayout { const int clrNONE=-1,clrWhite=2;\n"
     for kind, name, count in fields:
         kind = "int" if kind == "color" else kind
         if count:
@@ -1930,7 +1930,7 @@ class SharedElliotTableTests(unittest.TestCase):
         adapted = "using System;using System.Globalization;using System.Collections.Generic;\n"
         adapted += table_fixture() + table_layout_fixture(renderer) + r'''
 public class DrawElliotTable {
-    public const int clrYellow=10,clrOrange=14;
+    public const int clrNONE=-1,clrYellow=10,clrOrange=14;
     public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }
     public const int TERMINAL_SCREEN_DPI=99;
     public static long TerminalInfoInteger(int property) { return 96; }

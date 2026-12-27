@@ -10,6 +10,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
@@ -20,6 +21,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotAlertExecutionResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ZigZagElliotLiveComparisonState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
@@ -119,6 +121,41 @@ public:
      * 同じ分析更新で取得した表示用レートを渡す。H1値幅注意OFFでもJPY列を保持する。
      */
     void setPanelJpyConversion(const JpyPipConversion &fromConversion) { this.comparisonState.setConversion(fromConversion); }
+
+    /**
+     * パネルと同じ判定で採用された補正波動を借用する。次の判定前に参照を解除する。
+     */
+    ElliotAll *getChartCorrection(ElliotAll *fromOriginal, string &toLabel) {
+        if (this.expertAdvisorMtf3In3 == NULL || !this.comparisonState.panelComparison.available
+                || !ElliotCorrectionValidator::matchesBar(fromOriginal, this.comparisonState.panelComparison)) {
+            return NULL;
+        }
+
+        ElliotAll *selected = this.expertAdvisorMtf3In3.getJudgmentElliotAll();
+        if (selected == fromOriginal || !ElliotCorrectionValidator::matchesEvaluation(
+                fromOriginal, selected, this.comparisonState.panelComparison)) {
+            this.clearPanelComparison();
+
+            return NULL;
+        }
+
+        ENUM_TIMEFRAMES first = (ENUM_TIMEFRAMES)this.comparisonState.panelComparison.correctionTimeFrame;
+        Elliot *frame = selected.getElliot(first);
+        if (frame == NULL) {
+            this.clearPanelComparison();
+
+            return NULL;
+        }
+
+        toLabel = AlertCorrectionTimeFrame::label(first, selected.secondCorrectionTimeFrame);
+        if (frame.isBuy) {
+            toLabel += " ▼→▲";
+        } else {
+            toLabel += " ▲→▼";
+        }
+
+        return selected;
+    }
 
     /**
      * 同じ銘柄・時間足・対象足の比較値だけを現在パネルへコピーする。

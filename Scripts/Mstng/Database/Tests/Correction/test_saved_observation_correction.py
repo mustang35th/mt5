@@ -419,18 +419,26 @@ public class Lookup {
   var view=new DrawElliotPanel(0,"Panel-");ActivePanel=view;
   var saved=Data("USDJPY",true);saved.metadata="Run 10 / ID 50";
   var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,
+  timeFrame=PERIOD_M5,
     correctionTimeFrame=PERIOD_H4,secondCorrectionTimeFrame=PERIOD_H1,reason="2足検証 H4・H1 SELL → BUY"};
   pair.original=Data("USDJPY",true);pair.corrected=Data("USDJPY",true);
   pair.corrected.frames[3].row.mainWave="1";pair.corrected.frames[4].row.mainWave="5";
+  pair.original.frames[3].row.isBuy=0;pair.original.frames[4].row.isBuy=-1;
   view.showSaved(saved);view.updateSavedComparison(pair);view.draw();
   Check(Text("Panel-SavedComparison")=="2足補正" && Text("Panel-Title").Contains("検証：元波動"),"trial label");
   Check(Text("Panel-Metadata").Contains("2足検証 H4・H1") && Text("Panel-Metadata").Contains("Run 10 / ID 50"),"pair and identity");
+  view.onObjectClick("Panel-Row5-TimeFrame");
+  long originalColor=Number("Panel-Row16388-Background",OBJPROP_BGCOLOR);
+  Check(originalColor==48+50*256+55*65536 && Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrOrange,"saved original accents");
   view.onObjectClick("Panel-SavedComparison");
   Check(Text("Panel-Title").Contains("検証：2足補正後"),"trial title");
   Check(Text("Panel-Row16388-ElliotMainWave")=="1" && Text("Panel-Row16385-ElliotMainWave")=="5","both corrected");
   foreach(string target in new[]{"16388","16385"}){
-   Check(Objects[PanelName("Row"+target+"-TimeFrame")].texts[OBJPROP_TOOLTIP].Contains("H4・H1"),"target tooltip");
-   Check(Number("Panel-Row"+target+"-Background",OBJPROP_BGCOLOR)!=Number("Panel-Row16408-Background",OBJPROP_BGCOLOR),"target color");
+   string tip=Objects[PanelName("Row"+target+"-TimeFrame")].texts[OBJPROP_TOOLTIP];
+   Check(tip.Contains("【2足補正】\n補正対象　H4・H1") && tip.Contains("基準方向　BUY"),"target tooltip");
+   Check(tip.Contains("補正前　　"+(target=="16388"?"SELL":"未記録")) && tip.Contains("補正後　　BUY"),"per-frame direction");
+   Check(Number("Panel-Row"+target+"-TimeFrame",OBJPROP_COLOR)==clrOrange,"saved target label");
+   Check(Number("Panel-Row"+target+"-Background",OBJPROP_BGCOLOR)!=originalColor,"target color");
   }
   view.onObjectClick("Panel-SavedOriginal");
   Check(Text("Panel-Row16388-ElliotMainWave")=="3" && Text("Panel-Row16385-ElliotMainWave")=="3","restore both");
@@ -440,6 +448,7 @@ public class Lookup {
   pair.available=false;pair.reason="2足検証 H4・M15 失敗 / M5境界";
   view.updateSavedComparison(pair,true);view.draw();view.onObjectClick("Panel-SavedComparison");
   Check(Text("Panel-Row16388-ElliotMainWave")=="3" && Objects[PanelName("SavedComparison")].texts[OBJPROP_TOOLTIP].Contains("M5境界"),"failure uses saved original");
+  Check(Number("Panel-Row16388-TimeFrame",OBJPROP_COLOR)!=clrOrange && !Objects[PanelName("Row16388-TimeFrame")].texts[OBJPROP_TOOLTIP].Contains("補正対象"),"failed pair clears accents");
   pair.clear();pair.barTime=saved.savedTime;pair.symbolName=saved.symbolName;
   view.updateSavedComparison(pair,true);view.draw();
   Check(Text("Panel-SavedComparison")=="補正後" && Text("Panel-Title").Contains("保存：元"),"no trial carried over");
@@ -472,11 +481,12 @@ public class Lookup {
   view.onObjectClick(view.getObjectPrefix()+"SavedComparison");
   Check(Text("Panel-Title").Contains("保存：補正後"),"toggle uses saved corrected");
   Check(Text("Panel-Row16385-ElliotMainWave")=="5","corrected wave is rendered");
-  Check(Number("Panel-Row16385-Background",OBJPROP_BGCOLOR)==accent,"corrected row remains highlighted");
+  Check(Number("Panel-Row16385-Background",OBJPROP_BGCOLOR)!=accent,"original and corrected row are distinct");
   view.onObjectClick(view.getObjectPrefix()+"SavedComparison");
   Check(Text("Panel-Row16385-ElliotMainWave")=="5","same button does not toggle");
   view.onObjectClick(view.getObjectPrefix()+"SavedOriginal");
   Check(Text("Panel-Row16385-ElliotMainWave")=="1","original button restores original");
+  Check(Number("Panel-Row16385-Background",OBJPROP_BGCOLOR)==accent,"original accent restored");
   view.onObjectClick(view.getObjectPrefix()+"SavedComparison");
   Check(Text("Panel-Metadata").Contains("Run 10 / ID 50"),"original observation identity retained");
   Check(view.getSavedTime()==300 && view.onObjectClick(view.getObjectPrefix()+"Next")==DrawElliotPanel.ELLIOT_PANEL_ACTION_NEXT,"navigation keeps original time and route");

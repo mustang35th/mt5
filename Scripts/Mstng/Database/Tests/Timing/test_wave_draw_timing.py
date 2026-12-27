@@ -247,7 +247,7 @@ public class Fixture {
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         redraw = method(chart, 'redraw')
         self.assertLess(redraw.index('this.displaySettings.buildDrawOptions(options, this.panelDisplay,'),
-                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing, fromSource);'))
+                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing, fromSource, waves, this.waveSelection.status(waves));'))
         init = method(chart, 'initialize')
         self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
@@ -286,11 +286,15 @@ public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4;
  int last,updates,marks,buttons=0,logger=0;
  Fixture chartTiming,verticalFit;
+ Fixture waveSelection {get{return this;}}
+ int barTime;
+ int getBarTime(){return barTime;}
  int beginWaveDrawTiming(bool analysis){return analysis?1:0;}
  void mark(int timing,int phase){if(timing==1 && phase==waveDrawFit)marks++;}
  void updateAfterAnalysis(int data,int control,int log){updates++;}
  void drawAll(int fromElliotAll,bool fromReused){''' + entry + r'''}
  void redraw(int fromElliotAll,int fromSource){
+  int waves=fromElliotAll;
   last=fromSource;
 ''' + fit + r'''
   if(timing!=(fromSource==waveSourceChart?0:1))throw new System.Exception("timing path");
@@ -303,6 +307,8 @@ public class Fixture {
   if(last!=waveSourceAnalysis || updates!=1 || marks!=1)throw new System.Exception("analysis");
   drawAll(1,true);
   if(last!=waveSourceReuse || updates!=2 || marks!=2)throw new System.Exception("reuse");
+  barTime=1200;drawAll(1,false);
+  if(last!=waveSourceReuse || updates!=3)throw new System.Exception("fixed judgment waves");
   return "PASS";
  }
 }'''
@@ -367,7 +373,9 @@ public class Fixture {
   public bool missing,failed,deferred,stable=true;public int checks,draws;
   public bool needsRepair(){checks++;return missing;}
   public void begin(){draws++;}
-  public void draw(All data,bool defer){
+  public All last;
+ public void draw(All data,bool defer){
+  last=data;
    draws++;deferred=defer;
    if(missing && !defer)throw new Exception("second audit");
    missing=false;applied=!failed;complete=applied && !unresolved;
@@ -410,7 +418,9 @@ public class Fixture {
  void invalidateWaveObject(string fromName){''' + method(owner, 'invalidateWaveObject') + r'''}
  bool needsWaveRepair(bool fromIdle){''' + audit + r'''}
  int resolveWaveRender(ElliotDrawOptions fromOptions,int fromSource,bool fromRetryPending){''' + decision + r'''}
- void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource){''' + draw + r'''}
+ Fixture chartInfo {get{return this;}}
+ void drawCorrection(string status){}
+ void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource,All fromWaves=null,string fromStatus=""){''' + draw.replace("NULL", "null") + r''' }
  void Check(int reason,int source=waveSourceReuse){
   int previous=clock;
   drawAll(new All(),options,0,source);
@@ -476,6 +486,12 @@ public class Fixture {
   zigZagDraw.unresolved=true;Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderRetry);
   zigZagDraw.unresolved=false;Check(waveRenderRetry);Check(waveRenderLabels);
   pendingLabels=false;labelCaches.pointsReady=true;Check(waveRenderLabels);Check(waveRenderSkipped);
+  var live=new All();var corrected=new All();
+  drawAll(live,options,0,waveSourceChart,corrected,"H4+H1");
+  int lines=zigZagDraw.draws,objects=waveObjectCache.draws,initial=clock;
+  for(int i=0;i<1000;i++)drawAll(live,options,0,waveSourceReuse,corrected,"H4+H1");
+  if(zigZagDraw.last!=corrected || elliotAll!=live || lines!=zigZagDraw.draws || objects!=waveObjectCache.draws ||
+     clock!=initial+1000)throw new Exception("corrected waves reused without freezing live info");
   return "PASS";
  }
 }'''

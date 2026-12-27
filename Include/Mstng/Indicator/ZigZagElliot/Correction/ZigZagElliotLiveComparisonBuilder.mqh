@@ -126,7 +126,7 @@ private:
         fromData.corrected.title = "補正後（判定時）";
         fromData.original.metadata = fromData.reason + " / " + fromData.original.metadata;
         fromData.corrected.metadata = fromData.reason + " / " + fromData.corrected.metadata;
-        string hint = "判定時の比較 / 同じ時点の元・補正後 / 最新へ：最新の通常分析 / 補正後表示はENTRY成立を意味しません";
+        string hint = "判定時の比較 / 同じ時点の元・補正後 / 最新へ：補正後優先（チャート連動） / 補正後表示はENTRY成立を意味しません";
         fromData.original.hint = hint;
         fromData.corrected.hint = hint;
     }

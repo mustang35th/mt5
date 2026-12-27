@@ -89,6 +89,8 @@ public class ElliotChartViewState {
 public class Chart {
  public string symbolName="USDJPY";public int timeFrame=5;
  public Chart marketContext,ema200Indicator,verticalFit;
+ Chart waveSelection {get{return this;}}
+ object resolve(object live){return live;}
  ElliotChartViewState lastHorizontalView=new ElliotChartViewState();
  int labels,draws;bool vertical;
  bool updateView(object data){return vertical;}
@@ -515,6 +517,8 @@ public class Controller : Api {
  void recordTimerWindow(double ms,bool saved,bool aux){if(saved)savedHolds++;if(aux)auxHolds++;}
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
+ bool expireChartCorrection(long bar,bool restore){return false;}
+ class ZigZagElliotLivePanelController {public static void invalidateComparison(object panel,object alerts){}}
  public Dependency historyReadiness=new Dependency();
  public bool historyAvailable,receivedReady;
  bool isAnalysisDataReady(){return historyAvailable;}

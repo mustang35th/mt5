@@ -376,6 +376,8 @@ public class DrawElliotVerticalFit:Api {
 }
 ''' + draw_sync_policy_fixture() + fit_fixture() + r'''
 public class Chart:Api {
+ Chart waveSelection {get{return this;}}
+ ElliotAll resolve(ElliotAll live){return live;}
  const int statusFitUs=1,statusFitMaxUs=2,statusRedrawUs=3,statusRedrawMaxUs=4;
  ulong GetMicrosecondCount(){return 1;}
  static class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){}}
@@ -454,7 +456,7 @@ public class Chart:Api {
         self.assertLess(redraw.index('this.verticalFit.isLabelClampEnabled()'), redraw.index('this.draw.drawAll('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('fromOptions.clampVertical = fromClampVertical;', method(settings, 'buildDrawOptions'))
-        self.assertIn('this.verticalFit.updateView(fromElliotAll)', method(source, 'onChartChange'))
+        self.assertIn('this.verticalFit.updateView(this.waveSelection.resolve(fromElliotAll))', method(source, 'onChartChange'))
         self.assertIn('this.syncVerticalFitButtonState(fromElliotAll)', method(source, 'onObjectClick'))
         destroy = method(source, 'destroy')
         self.assertLess(destroy.index('this.verticalFit.destroy()'), destroy.index('this.buttons.clear()'))

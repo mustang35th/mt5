@@ -94,15 +94,32 @@ public class Fixture {
         source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
  public static string Run(){
   Width=1400;Height=1200;var view=new DrawElliotPanel(0,"Panel-");ActivePanel=view;
+  view.enableWidthSwitch("correctionTest");
   var latest=Data("USDJPY");latest.headerTime="latest 120";view.updateLive(latest);
   var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",timeFrame=5,barTime=60,reason="H1 SELL → BUY 補正"};
   pair.original=Data("USDJPY");pair.original.headerTime="pair 100 original";
   pair.corrected=Data("USDJPY");pair.corrected.headerTime="pair 100 corrected";
   pair.original.h1RangeRemainingText="あと30.0p";pair.corrected.h1RangeRemainingText="超過10.0p";
   pair.original.frames[4].row.mainWave="1";pair.corrected.frames[4].row.mainWave="5";
+  pair.correctionTimeFrame=PERIOD_H1;pair.original.frames[4].row.isBuy=0;
+  pair.corrected.frames[4].movementTooltip="movement detail";
   view.updateLiveComparison(pair);view.updateLive(latest);
-  Check(Text("Panel-Time")=="latest 120","latest remains default");
-  Check(Objects["Panel-ComparisonOriginal"].texts[OBJPROP_TOOLTIP].Contains("補正前の波動"),"original explains its action");
+  Check(Text("Panel-Time")=="pair 100 corrected"&&!view.isOriginalWaveSelected(),"corrected is automatic");
+  Check(Text("Panel-ComparisonCorrected")=="[補正後]","automatic correction marked");
+  view.onObjectClick("Panel-Row5-TimeFrame");
+  long accent=Number("Panel-Row16385-Background",OBJPROP_BGCOLOR);
+  Check(accent==77+57*256+22*65536 && Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrOrange,"automatic corrected row");
+  Check(Number("Panel-Row16385-BuySell",OBJPROP_COLOR)==Number("Panel-Row15-BuySell",OBJPROP_COLOR),"buy sell unaffected");
+  string tip=Objects["Panel-Row16385-TimeFrame"].texts[OBJPROP_TOOLTIP];
+  Check(tip.StartsWith("H1【1足補正】\n補正対象　H1\n補正前　　SELL\n補正後　　BUY\n基準方向　BUY"),"per-frame directions");
+  Check(tip.Contains("movement detail") && tip.Contains(pair.reason),"movement and reason kept");
+  Check(!Objects["Panel-Row15-TimeFrame"].texts[OBJPROP_TOOLTIP].Contains("補正対象"),"other frame unchanged");
+  view.onObjectClick("Panel-Row16385-TimeFrame");
+  Check(Number("Panel-Row16385-Background",OBJPROP_BGCOLOR)==99+73*256+29*65536 && Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrWhite,"selected correction");
+  view.onObjectClick("Panel-Width");
+  Check(Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrWhite && Objects["Panel-Row16385-TimeFrame"].texts[OBJPROP_TOOLTIP]==tip,"both widths");
+  view.onObjectClick("Panel-Width");
+  Check(Objects["Panel-ComparisonOriginal"].texts[OBJPROP_TOOLTIP].Contains("補正前の波動をパネルとチャート"),"original explains its action");
   Check(Objects["Panel-ComparisonLatest"].texts[OBJPROP_TOOLTIP].Contains("すでに最新"),"disabled latest explains current state");
   Check(Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("SELL → BUY"),"correction provenance");
   view.onObjectClick("Panel-ComparisonCorrected");Check(Text("Panel-Time")=="pair 100 corrected","select corrected snapshot");
@@ -110,21 +127,28 @@ public class Fixture {
   Check(Objects["Panel-ComparisonLatest"].texts[OBJPROP_TOOLTIP].Contains("比較表示を終了"),"enabled latest explains its action");
   latest.headerTime="latest 140";view.updateLive(latest);pair.corrected.headerTime="mutated outside";
   Check(Text("Panel-Time")=="pair 100 corrected","live refresh and caller mutation cannot alter comparison");
-  view.onObjectClick("Panel-ComparisonOriginal");Check(Text("Panel-Time")=="pair 100 original","original is paired time, not latest 140");
+  view.onObjectClick("Panel-ComparisonOriginal");Check(Text("Panel-Time")=="pair 100 original" && view.isOriginalWaveSelected(),"original is paired time, not latest 140");
   Check(Text("Panel-StatisticsRemaining3")=="あと30.0p","original threshold restored");
-  view.onObjectClick("Panel-ComparisonLatest");Check(Text("Panel-Time")=="latest 140","latest button restores latest cache");
+  Check(Number("Panel-Row16385-Background",OBJPROP_BGCOLOR)==67+70*256+76*65536 && Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrOrange,"selected original gray");
+  view.onObjectClick("Panel-ComparisonLatest");Check(Text("Panel-Time")=="pair 100 corrected"&&!view.isOriginalWaveSelected(),"latest button restores auto");
+  Check(Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrWhite,"latest restores applied accent");
   view.onObjectClick("Panel-ComparisonCorrected");var saved=Data("USDJPY",true);saved.headerTime="saved";view.showSaved(saved);
   Check(!Objects.ContainsKey("Panel-ComparisonCorrected")&&Objects.ContainsKey("Panel-Live"),"saved navigation does not mix with comparison");
+  Check(!Objects["Panel-Row16385-TimeFrame"].texts[OBJPROP_TOOLTIP].Contains("補正対象"),"no live highlight in saved mode");
   latest.headerTime="latest 160";view.updateLive(latest);Check(Text("Panel-Time")=="saved","live refresh preserves saved selection");
-  view.onObjectClick("Panel-Live");Check(Text("Panel-Time")=="latest 160","return current always means latest");
+  view.onObjectClick("Panel-Live");Check(Text("Panel-Time")=="pair 100 corrected","return current restores auto");
   view.onObjectClick("Panel-ComparisonCorrected");pair.clear();pair.reason="補正対象外";
   view.updateLiveComparison(pair);view.updateLive(latest);view.onObjectClick("Panel-ComparisonCorrected");
   Check(Text("Panel-Time")=="latest 160"&&Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("対象外"),"unavailable expires old pair and disables switching");
   Check(Objects["Panel-ComparisonOriginal"].texts[OBJPROP_TOOLTIP].Contains("現在使えません"),"disabled original explains unavailable state");
   Check(Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("情報が揃った判定"),"disabled correction explains availability");
+  Check(!Objects["Panel-Row16385-TimeFrame"].texts[OBJPROP_TOOLTIP].Contains("補正対象"),"cleared comparison clears tooltip");
   pair.available=true;pair.original=Data("USDJPY");pair.corrected=Data("USDJPY");pair.corrected.headerTime="pair recovered";
   view.updateLiveComparison(pair);view.updateLive(latest);view.onObjectClick("Panel-ComparisonCorrected");
   Check(Text("Panel-Time")=="pair recovered","recovery uses new pair");
+  view.onObjectClick("Panel-ComparisonOriginal");pair.barTime=120;pair.corrected.headerTime="next corrected";
+  view.updateLiveComparison(pair);view.updateLive(latest);
+  Check(!view.isOriginalWaveSelected()&&Text("Panel-Time")=="next corrected","new bar resets manual mode");
   Width=700;view.draw();Check(Objects.ContainsKey("Panel-ComparisonCorrected"),"narrow layout retains comparison controls");
   view.showSaved(saved);Check(!Objects.ContainsKey("Panel-ComparisonCorrected"),"narrow saved layout never shows live comparison");
   view.clear();Check(!Objects.Keys.Any(x=>x.StartsWith("Panel-")),"owned controls removed");
@@ -153,6 +177,15 @@ public class Fixture {
         state = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonState.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.comparisonState.copyPanelComparison(fromCurrent, fromData)', method(controller, 'copyPanelComparison'))
         read = panel.syntax(method(state, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
+        selection = (BASE / 'Indicator/ZigZagElliot/Chart/ElliotChartWaveSelection.mqh').read_text(encoding='utf-8-sig')
+        selection = selection[selection.index('class ElliotChartWaveSelection'):selection.index('};')+1]
+        selection = selection.replace('public:', '').replace('private:', '').replace('ElliotAll *', 'ElliotAll ')
+        selection = re.sub(r'^    (\w+ (?:\w+)\()', r'    public \1', selection, flags=re.M)
+        selection = selection.replace('    ElliotChartWaveSelection()', '    public ElliotChartWaveSelection()')
+        selection = selection.replace('const ', '').replace(') const', ')').replace('datetime ', 'long ').replace('NULL', 'null')
+        access = method(controller.replace('ElliotAll *getChartCorrection', 'int getChartCorrection'), 'getChartCorrection')
+        access = panel.syntax(access).replace('ElliotAll *', 'ElliotAll ').replace('Elliot *', 'Elliot ')
+
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
                   + panel.API + panel.table_fixture() + panel.panel_data_fixture() + correction_validator_fixture() + r'''
 public class AlertCorrectionTimeFrame { public static string label(int first,int second) {return second==0?"H1":"H1+M15";} }
@@ -190,6 +223,16 @@ public class ZigZagElliotLivePanelBuilder {
  public static bool buildPair(ElliotAll fromOriginal,ElliotAll fromCorrected,Config fromConfig,object fromConversion,ElliotPanelComparisonData fromData){
 ''' + panel.syntax(method(live, 'buildPair')) + r'''}
 }
+''' + selection + r'''
+public class Alerts {
+ public Alerts expertAdvisorMtf3In3 {get{return this;}}
+ public Alerts comparisonState {get{return this;}}
+ public ElliotPanelComparisonData panelComparison;
+ public ElliotAll selected;
+ public ElliotAll getJudgmentElliotAll(){return selected;}
+ public void clearPanelComparison(){panelComparison=null;}
+ public ElliotAll getChartCorrection(ElliotAll fromOriginal,ref string toLabel){''' + access + r'''}
+}
 public class Fixture:MqlApi {
  static ElliotPanelComparisonData panelComparison=new ElliotPanelComparisonData();
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
@@ -207,6 +250,19 @@ public class Fixture:MqlApi {
   Check(data.reason.Contains("SELL → BUY")&&data.original.title.Contains("元")&&data.corrected.title.Contains("補正後"),"direction and source labels");
   corrected.secondCorrectionTimeFrame=15;build(original,strategy,config,data);
   Check(data.reason.Contains("H1+M15")&&data.secondCorrectionTimeFrame==15,"both targets on panel");
+  var alerts=new Alerts{panelComparison=data,selected=corrected};string label="";
+  var view=new ElliotChartWaveSelection();var liveWave=new ElliotAll();
+  Check(view.resolve(liveWave)==liveWave && !view.selectOriginal(true),"unavailable");
+  Check(alerts.getChartCorrection(original,ref label)==corrected && label=="H1+M15 ▼→▲","same correction as panel");
+  view.begin(original,corrected,label);
+  Check(view.resolve(liveWave)==corrected && view.status(corrected)=="補正 H1+M15 ▼→▲","default chart");
+  Check(view.selectOriginal(true)&&view.resolve(liveWave)==original&&view.status(original).StartsWith("元"),"paired original");
+  Check(!view.selectOriginal(true)&&view.selectOriginal(false)&&view.resolve(liveWave)==corrected,"switch only once");
+  liveWave.elliotCurrent.currentOhlcBarTime=900;
+  Check(view.resolve(liveWave)==liveWave && view.status(liveWave)=="","reject obsolete bar");
+  view.clear();Check(view.getBarTime()==0&&!view.selectOriginal(true),"release");
+  corrected.tradeTimeInfo.serverTime++;Check(alerts.getChartCorrection(original,ref label)==null,"reject different evaluation");
+  corrected.tradeTimeInfo.serverTime--;
   corrected.secondCorrectionTimeFrame=0;build(original,strategy,config,data);
   original.label="new latest";corrected.label="released";Check(data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","snapshot owns values");
   panelComparison=Clone(data);var output=new ElliotPanelComparisonData();original.tradeTimeInfo.serverTime=630;copy(original,ref output);
@@ -230,6 +286,8 @@ public class Fixture:MqlApi {
   Check(!data.available&&data.original.rowCount==0&&data.corrected.rowCount==0&&data.reason.Contains("補正した時間足"),"missing correction frame clears both");
   original.h1.isBuy=true;corrected.h1=new Elliot();build(original,strategy,config,data);
   Check(data.available&&data.reason=="H1 BUY → SELL 補正"&&data.original.hint==data.corrected.hint,"reverse direction and shared hint");
+  alerts.panelComparison=data;
+  Check(alerts.getChartCorrection(original,ref label)==corrected && label=="H1 ▲→▼","reverse one frame");
   build(null,strategy,config,data);Check(!data.available&&data.barTime==0,"missing source clears pair");
   return "PASS";
  }

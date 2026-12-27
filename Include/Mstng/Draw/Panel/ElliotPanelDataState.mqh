@@ -54,10 +54,12 @@ public:
      * 現在の比較結果を入れ替え、通常表示へ戻す必要があるかを返す。
      */
     bool updateLiveComparison(const ElliotPanelComparisonData &fromData, const ElliotPanelControls &fromControls) {
+        bool changed = this.liveComparison.barTime != fromData.barTime
+            || this.liveComparison.symbolName != fromData.symbolName || this.liveComparison.timeFrame != fromData.timeFrame;
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
 
-        return !fromData.available && fromControls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
+        return (changed || !fromData.available) && fromControls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
     }
 
     /**

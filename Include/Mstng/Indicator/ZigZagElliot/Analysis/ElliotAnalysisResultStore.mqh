@@ -11,7 +11,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**
- * 通常版の分析領域と、画面変更中に退避する直前の成功結果を所有する。
+ * 通常版の分析領域、判定時の元波動、画面変更中に退避する直前の成功結果を所有する。
  * オシレーターのハンドルは借用し、呼出元によるプール解放の前に結果を破棄する。
  */
 class ElliotAnalysisResultStore {
@@ -22,6 +22,7 @@ public:
     ElliotAnalysisResultStore() {
         this.elliotAll = NULL;
         this.heldChartResult = NULL;
+        this.judgmentOriginal = NULL;
     }
 
     /**
@@ -32,9 +33,13 @@ public:
     }
 
     /**
-     * 初回だけ分析領域を作成し、再利用時は前回の分析結果を消去する。
+     * 判定時の元波動はリセットせず、足内の更新には別の分析領域を使用する。
      */
     ElliotAll *prepareElliotAll(MarketContext &fromMarketContext) {
+        if (this.judgmentOriginal != NULL && this.elliotAll == this.judgmentOriginal) {
+            this.elliotAll = NULL;
+        }
+
         if (this.elliotAll == NULL) {
             this.elliotAll = new ElliotAll(fromMarketContext);
         } else {
@@ -52,10 +57,39 @@ public:
     }
 
     /**
+     * 比較可能な判定の元波動を次の分析による上書きから保護する。
+     */
+    void retainJudgmentOriginal() {
+        this.releaseJudgmentOriginal();
+        this.judgmentOriginal = this.elliotAll;
+    }
+
+    /**
+     * 描画側の参照解除後に、通常の分析領域から分離済みの元波動だけを破棄する。
+     */
+    void releaseJudgmentOriginal() {
+        if (this.judgmentOriginal != NULL && this.judgmentOriginal != this.elliotAll) {
+            if (this.elliotAll == NULL || !this.elliotAll.isAnalysisSucceeded) {
+                // 足替わりの通常分析に失敗した場合は直前の元波動を描画可能な状態に戻す。
+                if (this.elliotAll != NULL) {
+                    delete this.elliotAll;
+                }
+
+                this.elliotAll = this.judgmentOriginal;
+            } else {
+                delete this.judgmentOriginal;
+            }
+        }
+
+        this.judgmentOriginal = NULL;
+    }
+
+    /**
      * 分析に失敗しても表示範囲を更新できる直前の成功結果がある場合true。
      */
     bool canHoldChartResult() {
-        return this.heldChartResult == NULL && this.elliotAll != NULL && this.elliotAll.isAnalysisSucceeded;
+        return this.heldChartResult == NULL && this.elliotAll != NULL
+            && this.elliotAll != this.judgmentOriginal && this.elliotAll.isAnalysisSucceeded;
     }
 
     /**
@@ -93,6 +127,7 @@ public:
      * 退避中の結果と現在の結果を両方解放する。繰り返し呼出し可能。
      */
     void clear() {
+        this.releaseJudgmentOriginal();
         this.finishChartResult(true);
         if (this.elliotAll != NULL) {
             delete this.elliotAll;
@@ -106,6 +141,9 @@ private:
 
     /** 画面変更を保留した分析中だけ所有する直前の成功結果。 */
     ElliotAll *heldChartResult;
+
+    /** 判定時の元波動。次の分析までは通常の分析領域と同じインスタンス。 */
+    ElliotAll *judgmentOriginal;
 };
 
 #endif // MSTNG_ELLIOT_ANALYSIS_RESULT_STORE_MQH

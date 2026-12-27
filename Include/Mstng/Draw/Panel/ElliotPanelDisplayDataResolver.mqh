@@ -16,7 +16,7 @@
 class ElliotPanelDisplayDataResolver {
 public:
     /**
-     * 比較可能なときだけ判定時点の元または補正後を選択する。
+     * 比較可能な足は補正後を優先し、「元」の選択中だけ判定時の元波動を返す。
      */
     static ElliotPanelData resolveLive(const ElliotPanelData &fromLive,
             const ElliotPanelComparisonData &fromComparison, const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode) {
@@ -24,7 +24,7 @@ public:
             return fromComparison.original;
         }
 
-        if (fromComparison.available && fromMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
+        if (fromComparison.available) {
             return fromComparison.corrected;
         }
 

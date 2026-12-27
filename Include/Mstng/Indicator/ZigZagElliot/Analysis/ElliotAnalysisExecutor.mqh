@@ -103,6 +103,26 @@ protected:
     DrawElliotPanel *elliotPanel;
 
     /**
+     * 次の判定前に借用を解除する。分析が間に合わない足替わりでも前の補正は残さない。
+     */
+    bool expireChartCorrection(const datetime fromBarTime, const bool fromRestore) {
+        if (this.chartController == NULL || this.chartController.correctionBarTime() == 0
+                || this.chartController.correctionBarTime() == fromBarTime) {
+            return false;
+        }
+
+        this.chartController.clearCorrection();
+        if (this.analysisController != NULL) {
+            this.analysisController.releaseJudgmentOriginal();
+            if (fromRestore) {
+                this.chartController.drawAll(this.analysisController.getElliotAll());
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 通貨強弱更新、Elliott分析、描画および新規バー処理を実行する。
      *
      * テスターでは表示足の処理済みバーをスキップする。データ準備または
@@ -151,6 +171,11 @@ protected:
 
         debugTiming.finish(this.logger, update.methodName);
         ElliotUpdateResult result = this.processAnalyzedBar(update);
+
+        if (update.drawAfterDecision) {
+            this.drawDecisionWaves(update, result);
+        }
+
         this.finishAnalysisUpdate(update, result, strengthBatch);
 
         return true;
@@ -263,7 +288,7 @@ private:
     }
 
     /**
-     * 波動分析と足時刻の確認を行い、描画できた場合だけ終了足を確定する。
+     * 波動分析と足時刻の確認を行い、補正対象の未処理足は描画を判定後に回す。
      */
     void analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate) {
         if (fromUpdate.liveM1) {
@@ -310,10 +335,14 @@ private:
         }
 
         this.eventTiming.markTimer(timerUpdate);
-        this.drawAnalyzedWaves(elliotAll, reused);
-        this.eventTiming.markTimer(timerWaveDraw);
+        fromUpdate.drawAfterDecision = this.config.useIndicatorDirectionCorrection && this.chartController != NULL
+            && !this.analysisState.bars.isProcessed(analysisEndBarTime);
+        this.drawAnalyzedWaves(elliotAll, reused, fromUpdate.drawAfterDecision);
+        if (!fromUpdate.drawAfterDecision) {
+            this.eventTiming.markTimer(timerWaveDraw);
+        }
 
-        // 描画中に足が切り替わった場合、旧足のCSV・通知・保存を行わない。
+        // 判定前の描画・換算中に足が切り替わった場合、旧足のCSV・通知・保存を行わない。
         if (!this.analysisState.bars.isProcessed(analysisEndBarTime)
                 && iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0) != analysisEndBarTime) {
             fromUpdate.outcome = analysisBarChanged;
@@ -342,11 +371,35 @@ private:
     }
 
     /**
-     * 分析と足時刻の取得が成功したときだけ換算値を固定し、波動を描画する。
+     * 未処理足の判定完了後に一度だけ描画する。順位待ち・未採用時は通常波動を使う。
      */
-    void drawAnalyzedWaves(ElliotAll *fromElliotAll, const bool fromReused) {
+    void drawDecisionWaves(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
+        this.eventTiming.markTimer(timerUpdate);
+        ElliotAll *original = this.analysisController.getElliotAll();
+        if (fromResult == updateNewBar && this.alertController != NULL) {
+            string label = "";
+            ElliotAll *corrected = this.alertController.getChartCorrection(original, label);
+            if (corrected != NULL && iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)
+                    == fromUpdate.endBarTime) {
+                this.analysisController.retainJudgmentOriginal();
+                this.chartController.beginCorrection(original, corrected, label);
+            } else if (corrected != NULL) {
+                this.alertController.clearPanelComparison();
+            }
+        } else if (fromResult == updateRetry) {
+            ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
+        }
+
+        this.chartController.drawAll(original, false);
+        this.eventTiming.markTimer(timerWaveDraw);
+    }
+
+    /**
+     * 換算値を判定前に固定し、補正判定を待つ場合は波動描画だけを保留する。
+     */
+    void drawAnalyzedWaves(ElliotAll *fromElliotAll, const bool fromReused, const bool fromDrawAfterDecision) {
         ElliotAnalysisDrawController::drawAnalyzedWaves(fromElliotAll, this.marketContext.symbolName,
-            this.liveJpyConversion, this.chartController, fromReused);
+            this.liveJpyConversion, this.chartController, fromReused, fromDrawAfterDecision);
     }
 
     /**
@@ -354,11 +407,16 @@ private:
      */
     void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (fromUpdate.outcome == analysisDependenciesMissing || fromUpdate.outcome == analysisHistoryWaiting) {
+            if (this.expireChartCorrection(fromUpdate.startBarTime, true)) {
+                ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
+            }
+
             this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
 
             return;
         }
 
+        this.expireChartCorrection(0, true);
         ElliotAnalysisCompletion::handleAnalysisFailure(fromUpdate, fromUpdate.outcome == analysisWaveFailed,
             this.elliotPanel, this.alertController, this.logger);
         this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);
@@ -375,6 +433,10 @@ private:
         bool liveM1 = fromUpdate.liveM1;
         bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
         ElliotUpdateResult result = this.analysisState.resolveBar(fromUpdate, requireRanks);
+        if (fromUpdate.drawAfterDecision) {
+            this.expireChartCorrection(0, false);
+        }
+
         if (result == updateNewBar) {
             result = this.processNewBar(elliotAll, fromUpdate.methodName, liveM1);
         }

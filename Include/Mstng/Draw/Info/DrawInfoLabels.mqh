@@ -38,6 +38,7 @@ enum ElliotInfoLabelIndex {
     infoSymbolBase,
     infoSymbolQuote,
     infoSymbolSuffix,
+    infoCorrection,
     infoLabelCount
 };
 

@@ -36,6 +36,19 @@ public:
     }
 
     /**
+     * 通貨名の左に判定時の補正状態を表示する。通常時は初回と解除時だけ削除する。
+     */
+    void drawCorrection(const string fromStatus) {
+        if (fromStatus != "") {
+            this.correctionCleared = false;
+            this.infoLabels.update(infoCorrection, "Correction", clrOrange, 12, fromStatus,
+                -10, 10, "矢印は判定時の売買方向の変化です。補正の成立はエントリー成立を意味しません。", ANCHOR_RIGHT_UPPER);
+        } else if (!this.correctionCleared) {
+            this.correctionCleared = this.infoLabels.remove(infoCorrection, "Correction");
+        }
+    }
+
+    /**
      * 銘柄名と時間足、当日高安、値幅を順に描画する。
      */
     void drawTodayRate(const MarketContext &fromMarketContext, const TodayRate &fromRate) {
@@ -78,6 +91,9 @@ public:
     }
 
 private:
+    /** 補正状態の消去が完了しているか。 */
+    bool correctionCleared;
+
     /** 右上情報欄の差分描画。 */
     DrawInfoLabels infoLabels;
 
@@ -94,6 +110,7 @@ private:
      * 銘柄・当日レート・時計の表示履歴をまとめて破棄する。
      */
     void resetDisplayState() {
+        this.correctionCleared = false;
         this.symbolDraw.reset();
         this.todayDraw.reset();
         this.timeDraw.reset();

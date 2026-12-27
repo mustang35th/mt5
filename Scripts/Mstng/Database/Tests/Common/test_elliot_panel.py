@@ -201,7 +201,7 @@ public class MqlApi {
     public static void GlobalVariableSet(string key,double value){widths[key]=value;}
     public const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,
         PERIOD_H4=16388,PERIOD_D1=16408,PERIOD_W1=32769,PERIOD_MN1=49153;
-    public const int clrOrange=14,MQL_PROGRAM_NAME=1;
+    public const int clrNONE=-1,clrOrange=14,MQL_PROGRAM_NAME=1;
     public static string programName="ZigZagElliot";
     public static string MQLInfoString(int key){return programName;}
     public const int clrSilver=1,clrWhite=2,clrAqua=3,clrHotPink=4,clrDodgerBlue=5,clrMagenta=6,
@@ -376,6 +376,12 @@ public class TimeUtil {
     }
 }
 '''
+
+PANEL_API = API.replace("public class TimeUtil {", """public class TimeUtil {
+    public static string convertTimeFrameToString(int frame){
+        return frame==16408 ? "D1" : frame>=16385 ? "H"+(frame-16384) : "M"+frame;
+    }""")
+
 
 
 def statistics_fixture():
@@ -1285,7 +1291,7 @@ class ElliotPanelViewTests(unittest.TestCase):
 
     def panel_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                + API + registry_fixture() + table_fixture() + panel_data_fixture() + table_renderer_fixture()
+                + PANEL_API + registry_fixture() + table_fixture() + panel_data_fixture() + table_renderer_fixture()
                 + panel_layout_fixture() + panel_fixture() + redraw_batch_fixture())
 
     def test_layout_size_and_column_boundaries_without_chart_objects(self):
@@ -1629,6 +1635,13 @@ public class EventDependency : MqlApi {
     public void navigatePanel(int direction) { navigations++;if(!canNavigate)return;saved.savedTime+=direction*300;panel.showSaved(saved);redraw(); }
     public bool onObjectClick(string name) { clicks++;if(name!="Marker") return false;panel.showSaved(saved);redraw();return true; }
     public static int buttonClicks;
+    public static bool originalWaves;
+    public static int switches;
+    public long correctionBarTime(){return 600;}
+    public bool selectOriginalWaves(bool original,ElliotAll live){
+        if(original==originalWaves)return false;
+        originalWaves=original;switches++;return true;
+    }
     public bool onObjectClick(string name,ElliotAll data) { buttonClicks++;redraw();return true; }
     public bool onChartChange(ElliotAll data,bool defer) { if(!defer)redraw();return true; }
     public bool keptChartView(){return false;}
@@ -1650,6 +1663,8 @@ public class EventFixture : MqlApi {
     EventDependency getObservations(){return m5ObservationDisplayController;}
     public int savedInteractionCalls;
     void recordSavedPanelInteraction() { savedInteractionCalls++; }
+    void syncComparisonWaves() {''' + syntax(method(controller, "syncComparisonWaves")) + r'''}
+    void completeRedraw(){DrawChartRedrawBatch.request();}
     public static ulong GetTickCount64() { return now; }
     public bool chartChangeBatchingEnabled;
     public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
@@ -1793,6 +1808,17 @@ public class EventFixture : MqlApi {
         Check(!ZigZagElliotPanelInteraction.onObjectClick("Other",panel,alerts,observations,null),"unhandled click falls through");
         Check(!ZigZagElliotPanelInteraction.onObjectClick("Other",null,null,null,null),"missing dependencies are safe");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled clicks do not redraw");
+        var pair=new ElliotPanelComparisonData{available=true,barTime=600,original=Data("USDJPY"),corrected=Data("USDJPY")};
+        panel.updateLiveComparison(pair);panel.showLive();ResetCounts();
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");
+        Check(EventDependency.originalWaves && EventDependency.switches==1 && RedrawCalls==1,"original click synchronizes once");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");
+        Check(EventDependency.switches==1,"same choice preserves drawing");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonLatest");
+        Check(!EventDependency.originalWaves && EventDependency.switches==2,"latest restores corrected");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");
+        controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(panel.isSavedMode() && !EventDependency.originalWaves && EventDependency.switches==4,"saved view isolates current chart");
         return "PASS "+checks+" event batching assertions";
     }
 }
@@ -2512,12 +2538,8 @@ public class LivePanelFixture : MqlApi {
 class ElliotPanelSavedTests(unittest.TestCase):
     def test_saved_record_adapter_keeps_seven_frames_capture_times_missing_data_and_navigation(self):
         from Panel.test_jpy_pip_conversion import conversion_fixture, panel_jpy_fixture
-        api = API.replace("public class MqlApi {", """public class MqlApi {
+        api = PANEL_API.replace("public class MqlApi {", """public class MqlApi {
             public static int PeriodSeconds(int frame){return frame>=16385 ? (frame-16384)*3600 : frame*60;}""")
-        api = api.replace("public class TimeUtil {", """public class TimeUtil {
-            public static string convertTimeFrameToString(int frame){
-                return frame==16408 ? "D1" : frame>=16385 ? "H"+(frame-16384) : "M"+frame;
-            }""")
         source = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
                   + api + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture()
                   + conversion_fixture() + panel_jpy_fixture())

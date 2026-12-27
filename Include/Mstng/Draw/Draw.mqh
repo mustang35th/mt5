@@ -119,12 +119,16 @@ public:
      * @param fromOptions 波動と背景の表示設定
      * @param fromTiming 通常チャートの描画計測先。無効時はNULL
      * @param fromSource チャート操作、通常分析、分析再利用のいずれか
+     * @param fromWaves 判定時の比較用波動。時刻や価格には最新分析を使用する。
+     * @param fromStatus 通貨名の横に表示する補正状態。
      */
     void drawAll(
         ElliotAll *fromElliotAll,
         const ElliotDrawOptions &fromOptions,
         WaveDrawTiming *fromTiming = NULL,
-        const WaveDrawSource fromSource = waveSourceChart
+        const WaveDrawSource fromSource = waveSourceChart,
+        ElliotAll *fromWaves = NULL,
+        const string fromStatus = ""
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
@@ -140,7 +144,13 @@ public:
         }
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
 
+        if (fromWaves != NULL) {
+            this.elliotAll = fromWaves;
+        }
+
         this.renderWaves(fromOptions, fromSource, retryPending, fromTiming, __FUNCTION__);
+        this.elliotAll = fromElliotAll;
+        this.chartInfo.drawCorrection(fromStatus);
         WaveDrawTiming::mark(fromTiming, waveDrawApply);
 
         if (!this.recovery.isPending()) {

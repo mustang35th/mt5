@@ -26,13 +26,14 @@
 class ElliotAnalysisDrawController {
 public:
     /**
-     * 分析と足時刻の取得が成功したときだけ換算値を固定し、波動を描画する。
+     * 分析後の換算値を一度だけ固定し、補正判定を待たない場合はその場で描画する。
      */
     static void drawAnalyzedWaves(ElliotAll *fromElliotAll, const string fromSymbol,
-            JpyPipConversion &fromConversion, ElliotChartController *fromChart, const bool fromReused = false) {
+            JpyPipConversion &fromConversion, ElliotChartController *fromChart, const bool fromReused = false,
+            const bool fromDrawAfterDecision = false) {
         JpyPipConversionCapture::capture(fromSymbol, fromConversion);
 
-        if (fromChart != NULL) {
+        if (!fromDrawAfterDecision && fromChart != NULL) {
             fromChart.drawAll(fromElliotAll, fromReused);
         }
     }

@@ -28,6 +28,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAuxiliaryDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartDisplaySettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartViewState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartWaveSelection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotVerticalFitController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
@@ -279,6 +280,41 @@ public:
     }
 
     /**
+     * 判定時の波動を借用し、次の描画から補正結果を使う。
+     */
+    void beginCorrection(ElliotAll *fromOriginal, ElliotAll *fromCorrected, const string fromLabel) {
+        this.waveSelection.begin(fromOriginal, fromCorrected, fromLabel);
+        this.invalidateWaveSelection();
+    }
+
+    /**
+     * 補正表示の有効期限を判定するために対象足を返す。
+     */
+    datetime correctionBarTime() const { return this.waveSelection.getBarTime(); }
+
+    /**
+     * 次の判定前に表示参照を解除する。
+     */
+    void clearCorrection() {
+        this.waveSelection.clear();
+        this.invalidateWaveSelection();
+    }
+
+    /**
+     * 比較ボタンの操作と自動復帰を上下FITにも反映する。
+     */
+    bool selectOriginalWaves(const bool fromOriginal, ElliotAll *fromLive) {
+        if (fromLive == NULL || !this.waveSelection.selectOriginal(fromOriginal)) {
+            return false;
+        }
+
+        this.invalidateWaveSelection();
+        this.drawAll(fromLive);
+
+        return true;
+    }
+
+    /**
      * 分析結果に合わせて上下FITを更新し、チャート全体を描画する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -286,7 +322,7 @@ public:
      */
     void drawAll(ElliotAll *fromElliotAll, const bool fromReused = false) {
         WaveDrawSource source = waveSourceAnalysis;
-        if (fromReused) {
+        if (fromReused || this.waveSelection.getBarTime() != 0) {
             source = waveSourceReuse;
         }
 
@@ -319,7 +355,7 @@ public:
         bool verticalChanged;
         {
             ElliotUpdateDetailScope timing(detailChangeFit);
-            verticalChanged = this.verticalFit.updateView(fromElliotAll);
+            verticalChanged = this.verticalFit.updateView(this.waveSelection.resolve(fromElliotAll));
         }
 
         DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);
@@ -398,7 +434,7 @@ public:
      */
     bool updateIdle(ElliotAll *fromElliotAll) {
         ulong started = GetMicrosecondCount();
-        bool changed = this.verticalFit.updateIdle(fromElliotAll, this.buttons, this.logger);
+        bool changed = this.verticalFit.updateIdle(this.waveSelection.resolve(fromElliotAll), this.buttons, this.logger);
         DrawWorkload::recordStatus(statusFitUs, statusFitMaxUs, GetMicrosecondCount() - started);
         if (!changed && !this.draw.resumeDrawing(fromElliotAll)) {
             return false;
@@ -418,7 +454,7 @@ public:
      * @return 全体を再描画した場合true
      */
     bool syncVerticalFitButtonState(ElliotAll *fromElliotAll) {
-        if (!this.verticalFit.syncVerticalFitButtonState(fromElliotAll, this.buttons, this.logger)) {
+        if (!this.verticalFit.syncVerticalFitButtonState(this.waveSelection.resolve(fromElliotAll), this.buttons, this.logger)) {
             return false;
         }
 
@@ -431,6 +467,7 @@ public:
      * 表示オブジェクト、補助表示および上下FITを解放する。
      */
     void destroy() {
+        this.waveSelection.clear();
         this.buttons.reset();
         this.panelDisplay.reset();
         this.entryBackground.destroy();
@@ -477,6 +514,9 @@ public:
     }
 
 private:
+    /** 判定足だけ有効な補正波動と比較表示の選択。 */
+    ElliotChartWaveSelection waveSelection;
+
     /** 情報欄と波動描画の共通設定。 */
     ElliotChartDisplaySettings displaySettings;
 
@@ -540,6 +580,14 @@ private:
     }
 
     /**
+     * 表示元が変わった場合にだけラベル・線・上下FITの再利用を解除する。
+     */
+    void invalidateWaveSelection() {
+        this.draw.clearLabelPositions();
+        this.verticalFit.invalidateRates();
+    }
+
+    /**
      * 分析後の全体描画とチャート操作による再描画を同じ区間で計測する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -550,17 +598,18 @@ private:
             return;
         }
 
+        ElliotAll *waves = this.waveSelection.resolve(fromElliotAll);
         bool afterAnalysis = fromSource != waveSourceChart;
         WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(afterAnalysis);
         if (afterAnalysis) {
-            this.verticalFit.updateAfterAnalysis(fromElliotAll, this.buttons, this.logger);
+            this.verticalFit.updateAfterAnalysis(waves, this.buttons, this.logger);
             WaveDrawTiming::mark(timing, waveDrawFit);
         }
 
         ElliotDrawOptions options;
         this.displaySettings.buildDrawOptions(options, this.panelDisplay,
             this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());
-        this.draw.drawAll(fromElliotAll, options, timing, fromSource);
+        this.draw.drawAll(fromElliotAll, options, timing, fromSource, waves, this.waveSelection.status(waves));
 
         ElliotChartViewState view;
         if (view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame, this.lastHorizontalView)) {

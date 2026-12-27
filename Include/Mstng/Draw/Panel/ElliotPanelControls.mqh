@@ -246,6 +246,7 @@ private:
     ENUM_ELLIOT_PANEL_ACTION handleDisplayMode(const string fromKey,
             const ElliotPanelData &fromSavedData, bool &fromRedraw) {
         if (fromKey == "Close") {
+            this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
             this.visible = false;
 
             return ELLIOT_PANEL_ACTION_CLOSED;

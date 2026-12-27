@@ -118,6 +118,10 @@ private:
             if (!fromHeader) {
                 text = ElliotTableFormatter::cellText(fromRow, i, fromDigits);
                 textColor = ElliotTableFormatter::cellColor(fromRow, i, fromPalette);
+                if (i == 0 && fromLayout.timeFrameColor != clrNONE) {
+                    textColor = fromLayout.timeFrameColor;
+                }
+
                 tooltip = ElliotTableTooltipFormatter::columnTooltipText(fromRow, fromDigits, fromLayout, i, text, textColor);
             }
 

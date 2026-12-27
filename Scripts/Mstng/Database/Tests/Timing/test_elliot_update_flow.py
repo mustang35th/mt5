@@ -99,8 +99,10 @@ def update_methods():
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
         ('analyzeAndDrawUpdate', 'void analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
-        ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused)'),
+        ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused,bool fromDrawAfterDecision)'),
         ('isLiveM1', 'bool isLiveM1()'),
+        ('drawDecisionWaves', 'void drawDecisionWaves(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
+        ('expireChartCorrection', 'bool expireChartCorrection(long fromBarTime,bool fromRestore)'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
         ('executeNewBarAlert', 'ElliotUpdateResult executeNewBarAlert(ElliotAll fromElliotAll)'),
@@ -192,6 +194,8 @@ public class Current {
 public class ElliotAll {public Current elliotCurrent=new Current();public bool isCurrencyStrengthEntryFilterEnabled=true;}
 public class Analysis : Api {
  public ElliotAll data=new ElliotAll();
+ public void retainJudgmentOriginal(){events.Add("retain");}
+ public void releaseJudgmentOriginal(){events.Add("releaseOriginal");}
  public bool analyze(CurrencyStrengthExecutionInfo info,int seconds){events.Add("analyze");return analysisOk;}
  public ElliotAll getElliotAll(){return data;}
  public void writeCsv(){events.Add("csv");}
@@ -213,7 +217,13 @@ public class Chart : Api {
   if(stage==stageRedraw){redrawMeasurements++;}
  }
  public bool reused;
- public void drawAll(ElliotAll value,bool fromReused){reused=fromReused;events.Add("draw");}
+ public long correctionBar;
+ public long correctionBarTime(){return correctionBar;}
+ public void clearCorrection(){correctionBar=0;events.Add("clearChart");}
+ public void beginCorrection(ElliotAll original,ElliotAll corrected,string label){
+  Check(original!=corrected,"paired waves");correctionBar=startBar;events.Add("select");
+ }
+ public void drawAll(ElliotAll value,bool fromReused=false){reused=fromReused;events.Add("draw");}
  public bool backgroundEnabled=true;
  public bool isEntryBackgroundEnabled(){return backgroundEnabled;}
  public void updateEntryBackground(long bar,ElliotEntryBackgroundResult result){events.Add("background");}
@@ -229,6 +239,12 @@ public static class Mtf3In3AlertDatabaseSession {
 public class Alert : Api {
  public MarketContext marketContext=new MarketContext();
  public bool pending,restoreFailed,config;
+ public bool correct,roll;
+ public ElliotAll getChartCorrection(ElliotAll original,string label){
+  if(roll)afterDraw=endBar+300;
+  return correct?new ElliotAll():null;
+ }
+ public void clearPanelComparison(){events.Add("clearPanel");}
  public long duringRestore=-1;
  ZigZagElliotAlertExecutionResult lastExecution;
  bool canAnalyze(ElliotAll value){return value!=null;}
@@ -709,6 +725,8 @@ public class Fixture : Api {
  Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  Schedule analysisSchedule=new Schedule();
+ class Config {public bool useIndicatorDirectionCorrection;}
+ Config config=new Config();
  class Idle {
   public bool allow;public int resets;
   public void reset(){allow=false;resets++;}
@@ -847,6 +865,28 @@ public class Fixture : Api {
       "do not replay the previous bar");
   }
  }
+ static void CheckCorrection(){
+  ready=analysisOk=true;gap=waiting=expired=false;afterDraw=-1;
+  var test=new Fixture();test.config.useIndicatorDirectionCorrection=true;test.alertController.correct=true;
+  test.Attempt(1200,1200,1201);
+  Check(events.FindAll(x=>x=="capture").Count==1 && events.IndexOf("capture")<events.IndexOf("alert")
+    && events.IndexOf("alert")<events.IndexOf("select")
+    && events.IndexOf("select")<events.IndexOf("draw") && events.Contains("retain")
+    && events.FindAll(x=>x=="draw").Count==1 && events.FindAll(x=>x=="analyze").Count==1,"decision before one draw");
+  for(int i=0;i<100;i++){
+   test.Attempt(1200,1200,1205+i);
+   Check(test.chartController.correctionBar==1200 && !events.Contains("alert") && !events.Contains("retain")
+     && events.FindAll(x=>x=="draw").Count==1,"no repeated decision or additional draw in bar");
+  }
+  test.alertController.correct=false;test.Attempt(1500,1500,1501);
+  Check(test.chartController.correctionBar==0 && events.IndexOf("clearChart")<events.IndexOf("releaseOriginal")
+   && events.IndexOf("releaseOriginal")<events.IndexOf("alert") && events.Contains("draw"),"expire before next judgment");
+  test.alertController.correct=true;test.alertController.roll=true;test.Attempt(1800,1800,1801);
+  Check(events.Contains("clearPanel")&&!events.Contains("retain")&&!events.Contains("select"),"bar expired during decision");
+  afterDraw=-1;test.alertController.roll=false;test.Attempt(2100,2100,2101);
+  analysisOk=false;test.Attempt(2100,2100,2102);analysisOk=true;
+  Check(events.Contains("releaseOriginal")&&test.chartController.correctionBar==0&&test.elliotPanel.comparisonInvalidations==1,"failure releases display");
+ }
  static void CheckDrawSwitch(){
   ready=analysisOk=true;gap=waiting=expired=false;
   foreach(int frame in new[]{1,5,15,16385}){
@@ -958,6 +998,7 @@ public class Fixture : Api {
  }
  public static string Run(){
   CheckRestoreRetry();
+  CheckCorrection();
   CheckDrawSwitch();
   CheckBarSwitch();
   CheckM1Retry();

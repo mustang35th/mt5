@@ -99,6 +99,16 @@ public:
     }
 
     /**
+     * チャートの比較中は判定時の元波動を上書きしない。
+     */
+    void retainJudgmentOriginal() { this.results.retainJudgmentOriginal(); }
+
+    /**
+     * 比較が終了した足の元波動を解放する。
+     */
+    void releaseJudgmentOriginal() { this.results.releaseJudgmentOriginal(); }
+
+    /**
      * 分析に失敗しても表示範囲を更新できる直前の成功結果がある場合true。
      */
     bool canHoldChartResult() {
