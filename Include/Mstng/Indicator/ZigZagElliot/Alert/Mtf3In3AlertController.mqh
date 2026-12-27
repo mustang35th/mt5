@@ -92,10 +92,6 @@ public:
             return false;
         }
 
-        if (this.config.useIndicatorDirectionCorrection) {
-            this.expertAdvisorMtf3In3.enableIndicatorDirectionCorrection();
-        }
-
         this.expertAdvisorMtf3In3.setH1RangeWarningPreparationEnabled(true);
         this.databaseSession.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
         this.initializeDatabase();

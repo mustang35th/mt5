@@ -14,7 +14,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 def wrap(path, name, signature):
     source = path.read_text(encoding='utf-8-sig')
-    source = re.sub(r'\bElliot(?:All)?\s*\*\s*(?=' + name + r'\s*\()', 'int ', source)
+    source = re.sub(r'\b(?:Elliot(?:All)?|ExpertAdvisorMTF_3in3)\s*\*\s*(?=' + name + r'\s*\()', 'int ', source)
     body = method(source, name).replace('NULL', 'null').replace('::', '.')
     body = body.replace('__FUNCTION__', '"fixture"').replace('GetPointer(this)', 'this')
     body = re.sub(r'\b(Elliot|ElliotAll)\s*\*', r'\1 ', body)
@@ -209,9 +209,47 @@ public class Owner : Api {
             ('releaseCorrectedElliotAll', 'void releaseCorrectedElliotAll()'),
         ):
             source += wrap(owner, name, signature)
+        source += wrap(entry.parent / 'ExpertAdvisorMTF_3in3.mqh', 'enableIndicatorDirectionCorrection',
+                       'void enableIndicatorDirectionCorrection()')
+        # Exercise both production factory paths with the existing M1 correction owner.
+        factory = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh'
+        source += r'''
+}
+public class Config {public bool useIndicatorDirectionCorrection=true,m1DirectionCorrectionEnabled=true;}
+public class ExpertAdvisorMtf3In3M1Indicator : Owner {
+ public ExpertAdvisorMtf3In3M1Indicator(MarketContext market,bool draw,bool correction,bool requireM5){
+  marketContext=market;isDirectionCorrectionEnabled=correction;
+ }
+}
+public class ZigZagElliotStrategyFactory : Api {
+ static Owner createOtherTimeFrame(MarketContext context,Config config){throw new Exception("expected M1");}
+'''
+        for name in ('create', 'createM1', 'createIndicator'):
+            args = 'MarketContext fromMarketContext,Config fromConfig'
+            if name != 'create':
+                args += ',bool fromIsDrawArrow'
+            source += wrap(factory, name, 'static Owner '+name+'('+args+')').replace('ExpertAdvisorMTF_3in3 *', 'Owner ')
         source += r'''
 }
 public class Fixture : Api {
+ static void VerifyM1Callers(ElliotAll original,bool valid,bool buy){
+  var config=new Config();
+  var chart=ZigZagElliotStrategyFactory.create(original.marketContext,config);
+  var monitor=ZigZagElliotStrategyFactory.createM1(original.marketContext,config,false);
+  Check(chart.directionCorrection.enabled && monitor.directionCorrection.enabled,"both callers opt in");
+  var left=chart.selectJudgmentElliotAll(original);
+  var right=monitor.selectJudgmentElliotAll(original);
+  Check((left!=null)==valid && (right!=null)==valid,"M1 selection parity");
+  Check(chart.correctedTimeFrame==monitor.correctedTimeFrame &&
+    chart.directionCorrection.reason==monitor.directionCorrection.reason &&
+    chart.correctionPreparationPending==monitor.correctionPreparationPending,"M1 reason and retry parity");
+  if(valid){
+   Check(left.secondCorrectionTimeFrame==right.secondCorrectionTimeFrame &&
+      chart.directionCorrection.matches(original,left,chart.correctedTimeFrame,buy) &&
+      monitor.directionCorrection.matches(original,right,monitor.correctedTimeFrame,buy),"M1 adopted pair parity");
+  }
+  chart.releaseCorrectedElliotAll();monitor.releaseCorrectedElliotAll();
+ }
  static ElliotAll Original(int frame,string symbol="USDJPY"){
   var result=new ElliotAll(new MarketContext(symbol,frame));
   foreach(int item in new[]{PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1}){
@@ -233,6 +271,7 @@ public class Fixture : Api {
     if(opposite)targets.Add(frames[i]);
    }
    bool valid=targets.Count<=2&&!targets.Contains(PERIOD_M5);
+   if(frame==PERIOD_M1)VerifyM1Callers(original,valid,buy);
    var selected=policy.select(original,original.marketContext,true,ref pool,ref first);
    Check(valid==(selected!=null)&&!policy.pending,"direction set");
    if(valid){
@@ -244,6 +283,7 @@ public class Fixture : Api {
      foreach(int tf in new[]{PERIOD_H1,PERIOD_H4}){
       var ema=original.getElliot(tf).oscillator.ema200;
       ema.isBuy=!buy;ema.isSell=buy;
+      if(frame==PERIOD_M1)VerifyM1Callers(original,false,buy);
       Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null,"opposite");
       ema.isBuy=ema.isSell=false;
       Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null,"none");
@@ -252,6 +292,7 @@ public class Fixture : Api {
       ema.ema200Shift1=120;
      }
      failFrame=frame;
+     if(frame==PERIOD_M1)VerifyM1Callers(original,false,buy);
      Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null&&policy.pending&&first==0,"failure");
      failFrame=0;
      Check(policy.select(original,original.marketContext,true,ref pool,ref first)!=null&&!policy.pending,"recovery");

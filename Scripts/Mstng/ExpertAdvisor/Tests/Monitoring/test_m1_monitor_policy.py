@@ -121,6 +121,8 @@ public class Fixture {
     def test_monitor_defaults_and_initialization_disable_gap_filter(self):
         config = (MONITOR / 'ZigZagElliotMonitorConfig.mqh').read_text(encoding='utf-8-sig')
         evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.entryConfig.useIndicatorDirectionCorrection = true;', config)
+        self.assertIn('!fromConfig.entryConfig.useIndicatorDirectionCorrection', method(evaluator, 'initialize'))
         self.assertIn('m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF', config)
         self.assertIn('!= M1_CURRENCY_STRENGTH_GAP_OFF', method(evaluator, 'initialize'))
         details = (MONITOR / 'Evaluation/ZigZagElliotMonitorEntryDetails.mqh').read_text(encoding='utf-8-sig')
@@ -130,14 +132,49 @@ public class Fixture {
     def test_correction_marker_includes_d1_but_not_m5_or_m1(self):
         snapshot = (MONITOR / 'Snapshot/ZigZagElliotMonitorDirectionSnapshot.mqh').read_text(encoding='utf-8-sig')
         expression = re.search(r'bool corrected = ([^;]+);', method(snapshot, 'capture'))[1]
+        expression = syntax(expression)
+        waves = (MONITOR / 'Snapshot/ZigZagElliotMonitorWaveSnapshot.mqh').read_text(encoding='utf-8-sig')
+        waves = waves.split('struct ZigZagElliotMonitorWaveSnapshot {')[1]
+        reset = syntax(method(waves, 'reset'))
+        capture = syntax(method(waves, 'capture'))
+        rules = ROOT / 'Include/Mstng/Common/AlertCorrectionTimeFrame.mqh'
         source = '''
 using System;
+public class AlertCorrectionTimeFrame : Fixture {
+''' + wrap(rules, 'isAllowed', 'static bool isAllowed(int fromCurrentTimeFrame,int fromCorrectionTimeFrame)') + '''
+''' + wrap(rules, 'isPair', 'static bool isPair(int fromCurrent,int fromFirst,int fromSecond)') + '''
+}
+public class Analysis {
+ public int secondCorrectionTimeFrame;
+ public int getElliot(int frame){return frame;}
+}
+public class Wave {public void reset(){} public void capture(int frame){}}
+public class Snapshot:Fixture {
+ public int correctionTimeFrame,secondCorrectionTimeFrame,targetM1BarTime;
+ public bool adopted,analyzed;
+ Wave m5=new Wave(),m1=new Wave();
+ void reset(){''' + reset + '''}
+ public void capture(Analysis fromAnalysis,int fromTargetM1BarTime,int fromCorrectionTimeFrame){''' + capture + '''}
+}
 public class Fixture {
- const int PERIOD_D1=16408,PERIOD_H4=16388,PERIOD_H1=16385,PERIOD_M15=15,PERIOD_M5=5,PERIOD_M1=1;
- static bool Marked(int timeFrame,int fromCorrectionTimeFrame) { return ''' + expression + '''; }
+ public const int PERIOD_CURRENT=0,PERIOD_D1=16408,PERIOD_H4=16388,PERIOD_H1=16385,PERIOD_M15=15,PERIOD_M5=5,PERIOD_M1=1;
+ static bool Marked(int timeFrame,int fromCorrectionTimeFrame,int fromSecondCorrectionTimeFrame=0) { return ''' + expression + '''; }
  public static string Run() {
   foreach(int frame in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15}) {
    if(!Marked(frame,frame) || Marked(frame,PERIOD_M1)) throw new Exception("adopted higher correction marker");
+  }
+  var snapshot=new Snapshot();
+  int[] frames={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1};
+  for(int i=0;i<4;i++)for(int j=i+1;j<4;j++){
+   snapshot.capture(new Analysis{secondCorrectionTimeFrame=frames[j]},60,frames[i]);
+   foreach(int frame in frames){
+    if(Marked(frame,snapshot.correctionTimeFrame,snapshot.secondCorrectionTimeFrame)!=(frame==frames[i]||frame==frames[j]))
+      throw new Exception("adopted pair markers");
+   }
+   snapshot.capture(new Analysis(),120,frames[i]);
+   if(snapshot.secondCorrectionTimeFrame!=0 || snapshot.correctionTimeFrame!=frames[i])throw new Exception("stale second");
+   snapshot.capture(null,180,0);
+   if(snapshot.adopted || snapshot.secondCorrectionTimeFrame!=0 || snapshot.correctionTimeFrame!=0)throw new Exception("stale rejection");
   }
   if(Marked(PERIOD_M5,PERIOD_M5) || Marked(PERIOD_M1,PERIOD_M1)) throw new Exception("lower frame cannot be corrected");
   return "PASS";

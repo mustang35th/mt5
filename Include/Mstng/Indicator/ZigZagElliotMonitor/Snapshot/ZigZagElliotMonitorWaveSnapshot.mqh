@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_WAVE_SNAPSHOT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_WAVE_SNAPSHOT_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**
@@ -99,6 +100,9 @@ struct ZigZagElliotMonitorWaveSnapshot {
     /** 採用分析で方向を補正した時間足。補正なし・未採用はPERIOD_CURRENT。 */
     ENUM_TIMEFRAMES correctionTimeFrame;
 
+    /** 2足補正のうち下位の時間足。1足以下の場合はPERIOD_CURRENT。 */
+    ENUM_TIMEFRAMES secondCorrectionTimeFrame;
+
     /** 採用分析のM5最新波動。 */
     ZigZagElliotMonitorWaveInfo m5;
 
@@ -120,6 +124,7 @@ struct ZigZagElliotMonitorWaveSnapshot {
         this.adopted = false;
         this.targetM1BarTime = 0;
         this.correctionTimeFrame = PERIOD_CURRENT;
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.m5.reset();
         this.m1.reset();
     }
@@ -142,7 +147,13 @@ struct ZigZagElliotMonitorWaveSnapshot {
         }
 
         this.adopted = true;
-        this.correctionTimeFrame = fromCorrectionTimeFrame;
+        if (AlertCorrectionTimeFrame::isAllowed(PERIOD_M1, fromCorrectionTimeFrame)) {
+            this.correctionTimeFrame = fromCorrectionTimeFrame;
+            if (AlertCorrectionTimeFrame::isPair(PERIOD_M1, fromCorrectionTimeFrame, fromAnalysis.secondCorrectionTimeFrame)) {
+                this.secondCorrectionTimeFrame = fromAnalysis.secondCorrectionTimeFrame;
+            }
+        }
+
         this.m5.capture(fromAnalysis.getElliot(PERIOD_M5));
         this.m1.capture(fromAnalysis.getElliot(PERIOD_M1));
     }

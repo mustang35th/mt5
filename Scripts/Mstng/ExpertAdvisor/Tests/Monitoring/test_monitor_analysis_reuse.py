@@ -102,7 +102,9 @@ public class ExpertAdvisorMTF_3in3 : Resource {
   if(mode==12)return -1;
   return 0;
  }
- public object getJudgmentElliotAll(){return source;}
+ public static string rejection="";
+ public string getJudgmentAnalysisRejectReason(){return rejection;}
+ public ElliotAll getJudgmentElliotAll(){return rejection==""?source:null;}
  public int getCorrectionTimeFrame(){return 1;}
  public int getJudgeStep(){return mode>=8?mode:1;}
  public string getJudgmentAlertText(){return "ENTRY";}
@@ -114,7 +116,7 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  }
  public override void Dispose(){resetForAnalysis();base.Dispose();}
 }
-public class Capture:Api {public string reason="M1 GMMAクロス未達";public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
+public class Capture:Api {public int correctionTimeFrame,secondCorrectionTimeFrame;public string reason="M1 GMMAクロス未達";public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
 public class ZigZagElliotMonitorResult {
  public int reasonCode;
  public int status,preparationDirection;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
@@ -149,6 +151,8 @@ public class State {
 ''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'releaseAnalysisResources') + r'''}
 }
 public class ZigZagElliotMonitorResultBuilder:Api {
+ static void applyCorrectionRejection(string fromReason,ZigZagElliotMonitorResult fromResult){
+''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applyCorrectionRejection') + r'''}
  public static void captureJudgment(ElliotAll fromOriginal,ExpertAdvisorMTF_3in3 fromStrategy,
   CurrencyStrengthExecutionInfo fromExecutionInfo,long fromSignalTime,bool fromSignalIsBuy,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
@@ -219,6 +223,17 @@ public class Fixture : Api {
    filtered.releaseAnalysisResources();
   }
   var firstEntry=new State("CADJPY");
+  mode=5;
+  foreach(var pair in new[]{
+   new[]{"M1_M5_DIRECTION_MISMATCH","M5逆方向"},new[]{"CORRECTION_LIMIT_EXCEEDED","補正上限超"},
+   new[]{"H4_EMA200_UNMATCHED_OR_UNAVAILABLE","H4補正不可"},new[]{"H1_EMA200_UNMATCHED_OR_UNAVAILABLE","H1補正不可"},
+   new[]{"CORRECTION_DIRECTION_INVALID","方向不正"},new[]{"CORRECTION_INPUT_INVALID","元分析不正"},new[]{"CORRECTION_DISABLED","補正無効"}}){
+   ExpertAdvisorMTF_3in3.rejection=pair[0];
+   var rejected=Run(evaluator,firstEntry);
+   Check(rejected.completed && rejected.status==ZIGZAG_MONITOR_NOT_MATCHED && rejected.shortMessage==pair[1]
+     && rejected.message==rejected.details.reason && firstEntry.signalCount.count==0,"correction reason "+pair[0]);
+  }
+  ExpertAdvisorMTF_3in3.rejection="";
   foreach(int direction in new[]{1,-1}){
    mode=direction>0?11:12;var ready=Run(evaluator,firstEntry);
    Check(ready.completed && ready.status==ZIGZAG_MONITOR_NOT_MATCHED && ready.preparationDirection==direction

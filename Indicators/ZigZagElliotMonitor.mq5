@@ -6,10 +6,11 @@
 
 // 複数通貨ペアのM1エントリーを監視・通知し、同じM1の全件完了後に優先候補を1ペア自動表示する。
 // 通常版と同じくH1・H4 EMA200一致をシグナル条件とし、初回成立後にH1親波値幅でENTRYを判定する。
+// 通常版M1と同じく、元のH4・H1 EMA200がM1方向と一致するときだけD1～M15の最大2足を補正する。
 // 表示優先度はH1親波P50未満、P50以上、比較不能の順。同区分はspread/P50、同点は直前表示を優先する。
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link "https://www.mql5.com"
-#property version "1.45"
+#property version "1.46"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots 1

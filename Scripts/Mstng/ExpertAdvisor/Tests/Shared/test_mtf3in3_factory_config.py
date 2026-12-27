@@ -71,6 +71,8 @@ public class MarketContext {
 }
 public class ExpertAdvisorMTF_3in3 {
     public MarketContext Context;public object[] Args;
+    public int correctionInitializations;
+    public void enableIndicatorDirectionCorrection() { correctionInitializations++; }
     public ExpertAdvisorMTF_3in3(MarketContext context,params object[] args) { Context=context;Args=args; }
     public string Signature() {
         return GetType().Name+"|"+Context.symbolName+"|"+Context.timeFrame+"|"+
@@ -192,9 +194,9 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
     def execute(self, body, callers=False):
         source = production_fixture()
         if callers:
-            # Only the normal indicator config has this switch. The fixture shares its config stub with the factory.
+            # The fixture shares the config stub between indicator and EA factories.
             header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
-            source = source.replace(header, header + "\n    public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled;")
+            source = source.replace(header, header + "\n    public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled,useIndicatorDirectionCorrection;")
             source += caller_fixture()
         source += SETUP + "public static string Run() {\n" + body
         source += '\nreturn "PASS "+checks+" factory assertions"; } }\n'
@@ -263,6 +265,27 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
                 Check(ea.GetType()==normal.GetType(),"M5 EA and normal indicator share the same entry class");
             } else {
                 Check(ea==null,"M5 EA rejects other frames");
+            }
+        }
+        ''', callers=True)
+
+    def test_indicator_correction_initialization_is_shared_and_does_not_leak_to_eas(self):
+        self.execute(r'''
+        var input=Config(512);
+        foreach(bool enabled in new[]{true,false}) {
+            input.useIndicatorDirectionCorrection=enabled;
+            int expected=enabled?1:0;
+            foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1}) {
+                var context=new MarketContext(frame);
+                Check(new NormalCaller().Run(context,input).correctionInitializations==expected,"normal correction policy");
+                if(frame==PERIOD_M1) {
+                    Check(new MonitorCaller().Run(context,input).correctionInitializations==expected,"monitor correction policy");
+                } else {
+                    var ea=frame==PERIOD_M5?ZigZagElliotStrategyFactory.createM5(context,false):
+                        frame==PERIOD_M15?ZigZagElliotStrategyFactory.createM15(context,input,false):
+                        ZigZagElliotStrategyFactory.createH1(context,input,false);
+                    Check(ea.correctionInitializations==0,"EA stays independent");
+                }
             }
         }
         ''', callers=True)

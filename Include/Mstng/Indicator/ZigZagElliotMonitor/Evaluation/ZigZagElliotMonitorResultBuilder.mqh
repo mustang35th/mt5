@@ -27,13 +27,13 @@ public:
     static void captureJudgment(ElliotAll *fromOriginal, ExpertAdvisorMTF_3in3 *fromStrategy,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const datetime fromSignalTime, const bool fromSignalIsBuy, ZigZagElliotMonitorResult &fromResult) {
-        fromResult.directions.capture(fromOriginal, fromStrategy.getJudgmentElliotAll(), fromResult.barTime,
-            fromStrategy.getCorrectionTimeFrame());
-        fromResult.waves.capture(fromStrategy.getJudgmentElliotAll(), fromResult.barTime,
-            fromStrategy.getCorrectionTimeFrame());
+        ElliotAll *adopted = fromStrategy.getJudgmentElliotAll();
+        fromResult.waves.capture(adopted, fromResult.barTime, fromStrategy.getCorrectionTimeFrame());
+        fromResult.directions.capture(fromOriginal, adopted, fromResult.barTime,
+            fromResult.waves.correctionTimeFrame, fromResult.waves.secondCorrectionTimeFrame);
 
         Mtf3In3JudgeStep step = fromStrategy.getJudgeStep();
-        fromResult.details.capture(fromStrategy.getJudgmentElliotAll(), step,
+        fromResult.details.capture(adopted, step,
             fromExecutionInfo.isMediumShortDirectionAligned(fromSignalIsBuy));
         fromResult.signalTime = fromSignalTime;
         fromResult.isBuy = fromSignalIsBuy;
@@ -42,6 +42,12 @@ public:
         fromResult.message = "M1エントリー条件未達";
         fromResult.reasonCode = ZIGZAG_MONITOR_REASON_M1;
         fromResult.shortMessage = "M1未達";
+
+        if (adopted == NULL) {
+            ZigZagElliotMonitorResultBuilder::applyCorrectionRejection(
+                fromStrategy.getJudgmentAnalysisRejectReason(), fromResult);
+            return;
+        }
 
         if (step == MTF3IN3_JUDGE_H4_EMA200_MISMATCH) {
             fromResult.details.reason = "H4 EMA200が逆方向";
@@ -99,6 +105,39 @@ public:
             fromResult.reasonCode = ZIGZAG_MONITOR_REASON_CONFIRMED;
             fromResult.shortMessage = "確認済み";
         }
+    }
+
+private:
+    /**
+     * 戦略が分析を採用しなかった理由を表示する。補正待ちは呼出元で再試行する。
+     */
+    static void applyCorrectionRejection(const string fromReason, ZigZagElliotMonitorResult &fromResult) {
+        if (fromReason == "M1_M5_DIRECTION_MISMATCH") {
+            fromResult.shortMessage = "M5逆方向";
+            fromResult.details.reason = "M5がM1と逆方向のため補正対象外";
+        } else if (fromReason == "CORRECTION_LIMIT_EXCEEDED") {
+            fromResult.shortMessage = "補正上限超";
+            fromResult.details.reason = "D1・H4・H1・M15のうち逆方向が3足以上";
+        } else if (fromReason == "H4_EMA200_UNMATCHED_OR_UNAVAILABLE") {
+            fromResult.shortMessage = "H4補正不可";
+            fromResult.details.reason = "補正前のH4 EMA200がM1方向と不一致または取得不可";
+        } else if (fromReason == "H1_EMA200_UNMATCHED_OR_UNAVAILABLE") {
+            fromResult.shortMessage = "H1補正不可";
+            fromResult.details.reason = "補正前のH1 EMA200がM1方向と不一致または取得不可";
+        } else if (fromReason == "CORRECTION_DIRECTION_INVALID") {
+            fromResult.shortMessage = "方向不正";
+            fromResult.details.reason = "補正前の売買方向を確認できません";
+        } else if (fromReason == "CORRECTION_INPUT_INVALID") {
+            fromResult.shortMessage = "元分析不正";
+            fromResult.details.reason = "補正前のM1分析が無効です";
+        } else if (fromReason == "CORRECTION_DISABLED") {
+            fromResult.shortMessage = "補正無効";
+            fromResult.details.reason = "方向補正が無効です";
+        } else {
+            return;
+        }
+
+        fromResult.message = fromResult.details.reason;
     }
 };
 

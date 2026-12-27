@@ -26,39 +26,7 @@ public:
      * @return 呼び出し元が解放する判定インスタンス。生成失敗時はNULL。
      */
     static ExpertAdvisorMTF_3in3 *create(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
-        if (fromMarketContext.timeFrame == PERIOD_M1) {
-            return ZigZagElliotStrategyFactory::createM1(fromMarketContext, fromConfig, true);
-        }
-
-        if (fromMarketContext.timeFrame == PERIOD_M5 && fromConfig.m5D1ToM5EntryPolicyEnabled) {
-            return ZigZagElliotStrategyFactory::createM5(fromMarketContext, true);
-        }
-
-        if (fromMarketContext.timeFrame == PERIOD_M15 && fromConfig.m15D1ToM15EntryPolicyEnabled) {
-            return ZigZagElliotStrategyFactory::createM15(fromMarketContext, fromConfig, true);
-        }
-
-        if (fromMarketContext.timeFrame == PERIOD_H1 && fromConfig.h1D1ToH1EntryPolicyEnabled) {
-            return ZigZagElliotStrategyFactory::createH1(fromMarketContext, fromConfig, true);
-        }
-
-        ExpertAdvisorMtf3In3Config strategyConfig;
-        strategyConfig.isDrawArrow = true;
-        strategyConfig.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
-        strategyConfig.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
-        strategyConfig.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;
-        strategyConfig.h1DirectionCorrectionEnabled = fromConfig.h1DirectionCorrectionEnabled;
-        strategyConfig.m15H4MaxFibonacciExpansionPercent = fromConfig.m15H4MaxFibonacciExpansionPercent;
-        strategyConfig.m15H1MaxFibonacciExpansionPercent = fromConfig.m15H1MaxFibonacciExpansionPercent;
-        strategyConfig.h1Mn1AndW1Ema200Required = fromConfig.h1Mn1AndW1Ema200Required;
-        strategyConfig.h1H4WaveRestrictionEnabled = fromConfig.h1H4WaveRestrictionEnabled;
-        strategyConfig.m5Mn1AndW1Ema200Required = fromConfig.m5Mn1AndW1Ema200Required;
-        strategyConfig.m5D1ToM5EntryPolicyEnabled = fromConfig.m5D1ToM5EntryPolicyEnabled;
-        strategyConfig.m5CurrencyStrengthMinimumRankDifference = fromConfig.m5CurrencyStrengthMinimumRankDifference;
-        strategyConfig.m15CurrencyEma200DistanceEnabled = fromConfig.m15CurrencyEma200DistanceEnabled;
-        strategyConfig.m15LongMediumCurrencyStrengthEnabled = fromConfig.m15LongMediumCurrencyStrengthEnabled;
-
-        return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
+        return ZigZagElliotStrategyFactory::createIndicator(fromMarketContext, fromConfig, true);
     }
 
     /**
@@ -108,8 +76,64 @@ public:
             return NULL;
         }
 
-        return new ExpertAdvisorMtf3In3M1Indicator(
-            fromMarketContext, fromIsDrawArrow, fromConfig.m1DirectionCorrectionEnabled, false);
+        return ZigZagElliotStrategyFactory::createIndicator(fromMarketContext, fromConfig, fromIsDrawArrow);
+    }
+
+private:
+    /**
+     * 通常版とMonitorの補正方式を生成時に揃える。EA用の時間足別生成には適用しない。
+     */
+    static ExpertAdvisorMTF_3in3 *createIndicator(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow) {
+        ExpertAdvisorMTF_3in3 *strategy = NULL;
+        if (fromMarketContext.timeFrame == PERIOD_M1) {
+            strategy = new ExpertAdvisorMtf3In3M1Indicator(
+                fromMarketContext, fromIsDrawArrow, fromConfig.m1DirectionCorrectionEnabled, false);
+        } else {
+            strategy = ZigZagElliotStrategyFactory::createOtherTimeFrame(fromMarketContext, fromConfig);
+        }
+
+        if (strategy != NULL && fromConfig.useIndicatorDirectionCorrection) {
+            strategy.enableIndicatorDirectionCorrection();
+        }
+
+        return strategy;
+    }
+
+    /**
+     * 通常版のM1以外の時間足に対応する判定を生成する。
+     */
+    static ExpertAdvisorMTF_3in3 *createOtherTimeFrame(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig) {
+        if (fromMarketContext.timeFrame == PERIOD_M5 && fromConfig.m5D1ToM5EntryPolicyEnabled) {
+            return ZigZagElliotStrategyFactory::createM5(fromMarketContext, true);
+        }
+
+        if (fromMarketContext.timeFrame == PERIOD_M15 && fromConfig.m15D1ToM15EntryPolicyEnabled) {
+            return ZigZagElliotStrategyFactory::createM15(fromMarketContext, fromConfig, true);
+        }
+
+        if (fromMarketContext.timeFrame == PERIOD_H1 && fromConfig.h1D1ToH1EntryPolicyEnabled) {
+            return ZigZagElliotStrategyFactory::createH1(fromMarketContext, fromConfig, true);
+        }
+
+        ExpertAdvisorMtf3In3Config strategyConfig;
+        strategyConfig.isDrawArrow = true;
+        strategyConfig.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
+        strategyConfig.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
+        strategyConfig.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;
+        strategyConfig.h1DirectionCorrectionEnabled = fromConfig.h1DirectionCorrectionEnabled;
+        strategyConfig.m15H4MaxFibonacciExpansionPercent = fromConfig.m15H4MaxFibonacciExpansionPercent;
+        strategyConfig.m15H1MaxFibonacciExpansionPercent = fromConfig.m15H1MaxFibonacciExpansionPercent;
+        strategyConfig.h1Mn1AndW1Ema200Required = fromConfig.h1Mn1AndW1Ema200Required;
+        strategyConfig.h1H4WaveRestrictionEnabled = fromConfig.h1H4WaveRestrictionEnabled;
+        strategyConfig.m5Mn1AndW1Ema200Required = fromConfig.m5Mn1AndW1Ema200Required;
+        strategyConfig.m5D1ToM5EntryPolicyEnabled = fromConfig.m5D1ToM5EntryPolicyEnabled;
+        strategyConfig.m5CurrencyStrengthMinimumRankDifference = fromConfig.m5CurrencyStrengthMinimumRankDifference;
+        strategyConfig.m15CurrencyEma200DistanceEnabled = fromConfig.m15CurrencyEma200DistanceEnabled;
+        strategyConfig.m15LongMediumCurrencyStrengthEnabled = fromConfig.m15LongMediumCurrencyStrengthEnabled;
+
+        return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
     }
 };
 

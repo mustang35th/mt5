@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_MONITOR_CELLS_MQH
 #define MSTNG_DRAW_MONITOR_CELLS_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Monitor\DrawMonitorObjectRegistry.mqh>
 #include <Mstng\Draw\Monitor\MonitorEntryFormatter.mqh>
 #include <Mstng\Draw\Monitor\MonitorStrengthFormatter.mqh>
@@ -125,8 +126,8 @@ private:
             }
 
             if (fromResult.waves.correctionTimeFrame != PERIOD_CURRENT) {
-                string correction = EnumToString(fromResult.waves.correctionTimeFrame);
-                StringReplace(correction, "PERIOD_", "");
+                string correction = AlertCorrectionTimeFrame::label(fromResult.waves.correctionTimeFrame,
+                    fromResult.waves.secondCorrectionTimeFrame);
                 direction += "（" + correction + "補正）";
             }
 

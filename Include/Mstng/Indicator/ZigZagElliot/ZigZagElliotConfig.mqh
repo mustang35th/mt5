@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.95"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.96"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -108,7 +108,7 @@ public:
     /** 表示するM5観測Run。0は一致する最新Runへ読込ごとに追従する。 */
     long m5ObservationDisplayRunId;
 
-    /** 通常版で実測EMA200に基づく最大2足の補正ルールを使用する。 */
+    /** 通常版とM1 Monitorで実測EMA200に基づく最大2足の補正ルールを使用する。 */
     bool useIndicatorDirectionCorrection;
 
     /** H1はD1・H4、M15はD1・H4・H1の方向補正を使用する場合true。 */

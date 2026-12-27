@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_DIRECTION_SNAPSHOT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_DIRECTION_SNAPSHOT_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 
 /**
@@ -80,10 +81,12 @@ struct ZigZagElliotMonitorDirectionSnapshot {
      * @param fromOriginal 補正前の分析。NULL・未完了・対象不正の場合は未分析のまま保持する。
      * @param fromAdopted 戦略が採用した分析。NULLの場合も元方向は保存する。
      * @param fromTargetM1BarTime 今回の確認対象M1開始サーバー時刻。
-     * @param fromCorrectionTimeFrame 採用分析で明示的に補正したD1・H4・H1・M15。
+     * @param fromCorrectionTimeFrame 採用した補正の1足目。
+     * @param fromSecondCorrectionTimeFrame 2足補正のときに採用した2足目。
      */
     void capture(ElliotAll *fromOriginal, ElliotAll *fromAdopted,
-            const datetime fromTargetM1BarTime, const ENUM_TIMEFRAMES fromCorrectionTimeFrame) {
+            const datetime fromTargetM1BarTime, const ENUM_TIMEFRAMES fromCorrectionTimeFrame,
+            const ENUM_TIMEFRAMES fromSecondCorrectionTimeFrame = PERIOD_CURRENT) {
         this.reset();
         if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
                 || fromOriginal.marketContext.timeFrame != PERIOD_M1
@@ -121,9 +124,8 @@ struct ZigZagElliotMonitorDirectionSnapshot {
                 continue;
             }
 
-            bool corrected = timeFrame == fromCorrectionTimeFrame
-                && (timeFrame == PERIOD_D1 || timeFrame == PERIOD_H4
-                    || timeFrame == PERIOD_H1 || timeFrame == PERIOD_M15);
+            bool corrected = (timeFrame == fromCorrectionTimeFrame || timeFrame == fromSecondCorrectionTimeFrame)
+                && AlertCorrectionTimeFrame::isAllowed(PERIOD_M1, timeFrame);
             if (corrected) {
                 if (!originalM1Valid
                         || !decision.isCorrectedDirectionStateValid(adopted, original, timeFrame, originalM1.isBuy)) {

@@ -64,6 +64,7 @@ public:
         this.retrySeconds = ZZE_M1_RETRY_SECONDS;
         this.fontSize = 10;
         this.terminalDisplayName = "";
+        this.entryConfig.useIndicatorDirectionCorrection = true;
         this.entryConfig.m1DirectionCorrectionEnabled = true;
         this.entryConfig.currencyStrengthEnabled = true;
         this.entryConfig.currencyStrengthEntryFilterEnabled = true;

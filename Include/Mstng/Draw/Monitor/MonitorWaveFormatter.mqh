@@ -7,6 +7,7 @@
 #ifndef MSTNG_MONITOR_WAVE_FORMATTER_MQH
 #define MSTNG_MONITOR_WAVE_FORMATTER_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
@@ -80,8 +81,8 @@ public:
             text += MonitorWaveFormatter::getWaveDetails(fromState.result.waves.m5, "M5")
                 + MonitorWaveFormatter::getWaveDetails(fromState.result.waves.m1, "M1");
             if (fromState.result.waves.correctionTimeFrame != PERIOD_CURRENT) {
-                string correctionTimeFrame = EnumToString(fromState.result.waves.correctionTimeFrame);
-                StringReplace(correctionTimeFrame, "PERIOD_", "");
+                string correctionTimeFrame = AlertCorrectionTimeFrame::label(fromState.result.waves.correctionTimeFrame,
+                    fromState.result.waves.secondCorrectionTimeFrame);
                 text += "\n補正対象：" + correctionTimeFrame
                     + "\n補正後に採用された分析の波動を表示しています。元方向の分析ではありません。";
             } else {

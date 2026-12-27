@@ -36,7 +36,8 @@ public:
      */
     bool initialize(ZigZagElliotMonitorConfig &fromConfig) {
         this.destroy();
-        if (fromConfig.retrySeconds < 1 || !fromConfig.entryConfig.m1DirectionCorrectionEnabled
+        if (fromConfig.retrySeconds < 1 || !fromConfig.entryConfig.useIndicatorDirectionCorrection
+                || !fromConfig.entryConfig.m1DirectionCorrectionEnabled
                 || !fromConfig.entryConfig.currencyStrengthEnabled
                 || !fromConfig.entryConfig.currencyStrengthEntryFilterEnabled
                 || fromConfig.entryConfig.m1CurrencyStrengthGapDirectionMode
