@@ -559,8 +559,13 @@ public class Lookup {
         reads = reads.replace('this.comparison = this.recent[i].data;', 'this.comparison = Clone(this.recent[i].data);')
         capacity = re.search(r'M5ObservationSavedPair recent\[(\d+)\]', source)[1]
         builder = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
-        comparison = observation.extracted_methods(builder, ('prepare', 'databaseError', 'waitingVerification', 'applyReadResult'))
+        comparison = observation.extracted_methods(builder, (
+            'prepare', 'databaseError', 'waitingVerification', 'applyReadResult',
+            'normalM5Condition', 'hasConsistentDirections', 'matchEma200'))
         comparison = comparison.replace('(ENUM_TIMEFRAMES)', '(int)')
+        # Clearing the comparison on navigation must not clear the original DB record.
+        for field in ('original', 'corrected'):
+            comparison = comparison.replace(f'= fromRecord.{field};', f'= Clone(fromRecord.{field});')
         state = path.with_name('M5ObservationCorrectionCacheState.mqh').read_text(encoding='utf-8-sig')
         methods = observation.extracted_methods(state, ('invalidate', 'matches', 'isExpired', 'beginAttempt'))
         fixture = panel.ElliotPanelViewTests().panel_source().replace(
@@ -681,17 +686,44 @@ public class CachedReader:MqlApi {
   var correction=new ZigZagElliotCorrectionRecord{state="APPLIED",correctionTimeFrame=15,originalDirection=1,correctedDirection=0};
   if(!M5ObservationComparisonBuilder.prepare(record,source.symbol,result))throw new Exception("valid key");
   M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
-  if(!result.available || result.correctionTimeFrame!=15 || result.reason!="補正あり M15 BUY → SELL / 観測専用：ENTRY未判定")
-   throw new Exception("saved comparison direction");
+  if(!result.available || result.correctionTimeFrame!=15 || !result.reason.StartsWith("通常版M5補正：判定不能")
+     || !result.reason.EndsWith("補正あり M15 BUY → SELL / 観測専用：ENTRY未判定"))
+   throw new Exception("missing original cannot confirm conditions");
+  int[] frames={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5};
+  var original=correction.original;
+  original.rowCount=frames.Length;
+  for(int i=0;i<frames.Length;i++){
+   original.frames[i].timeFrame=frames[i];original.frames[i].row.hasData=true;
+   original.frames[i].row.isBuy=i==3?0:1;
+  }
+  Action<int,int,int,int,string> checkCondition=(h4Buy,h4Sell,h1Buy,h1Sell,expected)=>{
+   original.frames[1].row.isEma200Buy=h4Buy;original.frames[1].row.isEma200Sell=h4Sell;
+   original.frames[2].row.isEma200Buy=h1Buy;original.frames[2].row.isEma200Sell=h1Sell;
+   M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+   if(!result.available || !result.reason.StartsWith("通常版M5補正："+expected)
+      || !result.reason.Contains("ENTRY未判定"))throw new Exception("M5 "+expected+" => "+result.reason);
+  };
   correction.originalDirection=0;correction.correctedDirection=1;
-  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
-  if(result.reason!="補正あり M15 SELL → BUY / 観測専用：ENTRY未判定")
+  checkCondition(1,0,1,0,"一致（EMA200 H4 BUY・H1 BUY）");
+  if(!result.reason.EndsWith("補正あり M15 SELL → BUY / 観測専用：ENTRY未判定"))
    throw new Exception("saved reverse direction");
   M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
   correction.correctionTimeFrame=16385;correction.secondCorrectionTimeFrame=15;
-  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+  checkCondition(1,0,1,0,"判定不能");
+  original.frames[2].row.isBuy=0;
+  checkCondition(0,1,1,0,"不一致（EMA200 H4 SELL・H1 BUY）");
+  checkCondition(1,0,0,0,"不一致（EMA200 H4 BUY・H1 NONE）");
+  checkCondition(-1,-1,1,0,"判定不能");
+  checkCondition(1,0,1,1,"判定不能");
+  checkCondition(1,0,1,0,"一致");
   if(!result.available || result.secondCorrectionTimeFrame!=15 || !result.reason.Contains("2足検証 H1・M15 SELL → BUY"))
    throw new Exception("double result");
+  correction.originalDirection=1;correction.correctedDirection=0;
+  for(int i=0;i<frames.Length;i++)original.frames[i].row.isBuy=1-original.frames[i].row.isBuy;
+  checkCondition(0,1,0,1,"一致（EMA200 H4 SELL・H1 SELL）");
+  checkCondition(0,1,1,0,"不一致");
+  original.frames[4].row.hasData=false;
+  checkCondition(0,1,0,1,"判定不能");
   M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
   correction.state="ANALYSIS_FAILED";correction.reason="M5境界";
   M5ObservationComparisonBuilder.applyReadResult(1,correction,result);

@@ -1,5 +1,9 @@
 # ZigZagElliot
 
+## v3.97の保存波動パネル
+
+保存した1足・2足補正について、通常版M5の補正条件との一致をパネル上部に表示します。[判定の読み方](ZigZagElliotCorrectionHistory.md#保存時の通常版m5補正条件)を参照してください。
+
 ## v3.96のM1補正方式の共通化
 
 通常版と[Monitor 1.46](../ZigZagElliotMonitor/ZigZagElliotMonitor.md)で、判定クラスの生成時に補正方式を設定します。通常版の条件と補正ON／OFFの設定は維持し、Monitorでも通常版M1の初期設定と同じ最大2足の補正を使用します。

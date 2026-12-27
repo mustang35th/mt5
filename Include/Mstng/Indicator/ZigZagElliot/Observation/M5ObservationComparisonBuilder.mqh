@@ -99,11 +99,98 @@ public:
             fromComparison.corrected = fromRecord.corrected;
             fromComparison.correctionTimeFrame = fromRecord.correctionTimeFrame;
 
-            fromComparison.reason = label + " " + ElliotTableFormatter::directionChangeText(fromRecord.originalDirection == 1,
+            fromComparison.reason = normalM5Condition(fromRecord) + " / " + label + " "
+                + ElliotTableFormatter::directionChangeText(fromRecord.originalDirection == 1,
                     fromRecord.correctedDirection == 1) + " / 観測専用：ENTRY未判定";
         } else if (fromRecord.state == ElliotCorrectionState::INPUT_INVALID) {
             fromComparison.reason = "補正判定不能：必要な時間足の分析方向が未取得です。";
         }
+    }
+
+private:
+    /**
+     * 補正に成功した観測の元波動だけで、通常版M5の補正方向・EMA200条件を照合する。
+     * 表示行数や補正後の選択には依存せず、未記録の値は現在値で補完しない。
+     */
+    static string normalM5Condition(const ZigZagElliotCorrectionRecord &fromRecord) {
+        string prefix = "通常版M5補正：";
+        int h4 = fromRecord.original.findFrameIndex(PERIOD_H4);
+        int h1 = fromRecord.original.findFrameIndex(PERIOD_H1);
+        if (h4 < 0 || h1 < 0 || !hasConsistentDirections(fromRecord)) {
+            return prefix + "判定不能（元方向の不足・不整合）";
+        }
+
+        int direction = fromRecord.correctedDirection;
+        int h4Match = matchEma200(fromRecord.original.frames[h4].row, direction);
+        int h1Match = matchEma200(fromRecord.original.frames[h1].row, direction);
+        string result = "一致";
+        if (h4Match < 0 || h1Match < 0) {
+            result = "判定不能";
+        } else if (h4Match == 0 || h1Match == 0) {
+            result = "不一致";
+        }
+
+        return prefix + result + "（EMA200 H4 "
+            + ElliotTableFormatter::cellText(fromRecord.original.frames[h4].row, 2, fromRecord.original.digits)
+            + "・H1 " + ElliotTableFormatter::cellText(fromRecord.original.frames[h1].row, 2, fromRecord.original.digits) + "）";
+    }
+
+    /**
+     * M5の元方向と補正先が同じで、逆方向の上位足が保存された1足・2足と一致するか確認する。
+     */
+    static bool hasConsistentDirections(const ZigZagElliotCorrectionRecord &fromRecord) {
+        int direction = fromRecord.correctedDirection;
+        int m5 = fromRecord.original.findFrameIndex(PERIOD_M5);
+        if (m5 < 0 || !fromRecord.original.frames[m5].row.hasData
+                || (direction != 0 && direction != 1) || fromRecord.original.frames[m5].row.isBuy != direction
+                || fromRecord.originalDirection != 1 - direction) {
+            return false;
+        }
+
+        int frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
+        int first = PERIOD_CURRENT;
+        int second = PERIOD_CURRENT;
+        for (int i = 0; i < 4; i++) {
+            int index = fromRecord.original.findFrameIndex(frames[i]);
+            if (index < 0 || !fromRecord.original.frames[index].row.hasData) {
+                return false;
+            }
+
+            int original = fromRecord.original.frames[index].row.isBuy;
+            if (original == direction) {
+                continue;
+            }
+
+            if (original != 1 - direction || second != PERIOD_CURRENT) {
+                return false;
+            }
+
+            if (first == PERIOD_CURRENT) {
+                first = frames[i];
+            } else {
+                second = frames[i];
+            }
+        }
+
+        return first != PERIOD_CURRENT && first == fromRecord.correctionTimeFrame
+            && second == fromRecord.secondCorrectionTimeFrame;
+    }
+
+    /**
+     * 保存されたEMA200の方向が一致なら1、逆方向・NONEなら0、未記録・不正なら-1を返す。
+     */
+    static int matchEma200(const ElliotTableRowData &fromRow, const int fromDirection) {
+        if (fromRow.isEma200Buy < 0 || fromRow.isEma200Sell < 0
+                || fromRow.isEma200Buy > 1 || fromRow.isEma200Sell > 1
+                || (fromRow.isEma200Buy == 1 && fromRow.isEma200Sell == 1)) {
+            return -1;
+        }
+
+        if (fromRow.isEma200Buy == fromDirection && fromRow.isEma200Sell == 1 - fromDirection) {
+            return 1;
+        }
+
+        return 0;
     }
 };
 
