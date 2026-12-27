@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_ANALYSIS_DRAW_CONTROLLER_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
@@ -36,6 +37,60 @@ public:
         if (!fromDrawAfterDecision && fromChart != NULL) {
             fromChart.drawAll(fromElliotAll, fromReused);
         }
+    }
+
+    /**
+     * 判定足の元波動を上書きから保護してから、チャートに比較用の参照を渡す。
+     * 判定中に足が変わった場合はパネル用の比較も採用しない。
+     */
+    static void applyDecisionCorrection(const MarketContext &fromMarket, const datetime fromBarTime,
+            ElliotAnalysisController *fromAnalysis, Mtf3In3AlertController *fromAlerts, ElliotChartController *fromChart) {
+        if (fromAnalysis == NULL || fromAlerts == NULL || fromChart == NULL) {
+            return;
+        }
+
+        ElliotAll *original = fromAnalysis.getElliotAll();
+        string label = "";
+        ElliotAll *corrected = fromAlerts.getChartCorrection(original, label);
+        if (corrected == NULL) {
+            return;
+        }
+
+        if (iTime(fromMarket.symbolName, fromMarket.timeFrame, 0) != fromBarTime) {
+            fromAlerts.clearPanelComparison();
+
+            return;
+        }
+
+        fromAnalysis.retainJudgmentOriginal();
+        fromChart.beginCorrection(original, corrected, label);
+    }
+
+    /**
+     * 描画側の参照を先に外し、判定時の元波動を解放してから必要時だけ通常波動を描く。
+     * @param fromKeepBarTime 維持する足の開始時刻。0なら足に関係なく解除する。
+     * @return 有効な補正を解除した場合true。
+     */
+    static bool releaseCorrection(ElliotAnalysisController *fromAnalysis, ElliotChartController *fromChart,
+            const bool fromRestore, const datetime fromKeepBarTime) {
+        if (fromChart == NULL) {
+            return false;
+        }
+
+        datetime barTime = fromChart.correctionBarTime();
+        if (barTime == 0 || barTime == fromKeepBarTime) {
+            return false;
+        }
+
+        fromChart.clearCorrection();
+        if (fromAnalysis != NULL) {
+            fromAnalysis.releaseJudgmentOriginal();
+            if (fromRestore) {
+                fromChart.drawAll(fromAnalysis.getElliotAll());
+            }
+        }
+
+        return true;
     }
 
     /**

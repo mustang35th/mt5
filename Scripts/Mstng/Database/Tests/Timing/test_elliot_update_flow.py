@@ -71,6 +71,14 @@ def update_methods():
     bar_methods['execute'] = method(controller, 'execute')
     bar_methods['drawAnalyzedWaves'] = delegate(method(source, 'drawAnalyzedWaves'),
                                                 'ElliotAnalysisDrawController', 'drawAnalyzedWaves')
+    bar_methods['releaseChartCorrection'] = delegate(method(source, 'releaseChartCorrection'),
+                                                      'ElliotAnalysisDrawController', 'releaseCorrection')
+    decision_draw = method(source, 'drawDecisionWaves')
+    bind = delegate(decision_draw, 'ElliotAnalysisDrawController', 'applyDecisionCorrection')
+    methods += ('void applyDecisionCorrection(ElliotAnalysisUpdate fromUpdate){'
+                + syntax(bind).replace('ElliotAll *', 'ElliotAll ') + '}\n')
+    bar_methods['drawDecisionWaves'] = re.sub(
+        r'ElliotAnalysisDrawController::applyDecisionCorrection\([^;]+\);', 'applyDecisionCorrection(fromUpdate);', decision_draw)
     finish = method(source, 'finishAnalysisUpdate')
     result = delegate(finish, 'ElliotAnalysisCompletion', 'finishBar')
     methods += ('bool finishBar(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult,'
@@ -102,7 +110,8 @@ def update_methods():
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused,bool fromDrawAfterDecision)'),
         ('isLiveM1', 'bool isLiveM1()'),
         ('drawDecisionWaves', 'void drawDecisionWaves(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
-        ('expireChartCorrection', 'bool expireChartCorrection(long fromBarTime,bool fromRestore)'),
+        ('expireChartCorrection', 'bool expireChartCorrection(long fromBarTime)'),
+        ('releaseChartCorrection', 'bool releaseChartCorrection(bool fromRestore,long fromKeepBarTime=0)'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
         ('executeNewBarAlert', 'ElliotUpdateResult executeNewBarAlert(ElliotAll fromElliotAll)'),
@@ -886,6 +895,35 @@ public class Fixture : Api {
   afterDraw=-1;test.alertController.roll=false;test.Attempt(2100,2100,2101);
   analysisOk=false;test.Attempt(2100,2100,2102);analysisOk=true;
   Check(events.Contains("releaseOriginal")&&test.chartController.correctionBar==0&&test.elliotPanel.comparisonInvalidations==1,"failure releases display");
+  test.Attempt(2400,2400,2401);
+  Check(test.chartController.correctionBar==2400 && events.Contains("retain"),"recover on next bar");
+  test.Attempt(2700,2700,2701);
+  Check(test.chartController.correctionBar==2700 && events.FindAll(x=>x=="releaseOriginal").Count==1
+   && events.IndexOf("clearChart")>=0 && events.IndexOf("clearChart")<events.IndexOf("releaseOriginal")
+   && events.IndexOf("releaseOriginal")<events.IndexOf("retain") && events.IndexOf("retain")<events.IndexOf("select")
+   && events.FindAll(x=>x=="draw").Count==1,"consecutive corrections release before rebind");
+  events.Clear();
+  Check(!test.expireChartCorrection(2700) && !test.expireChartCorrection(0) && events.Count==0,"same bar retains comparison");
+  Check(test.expireChartCorrection(3000) && string.Join(",",events)=="clearChart,releaseOriginal,draw",
+   "expiry restores live only after detaching the chart");
+  events.Clear();
+  Check(!test.expireChartCorrection(3000) && !test.releaseChartCorrection(false) && events.Count==0
+   && test.elliotPanel.comparisonInvalidations==2,
+   "expiry is idempotent");
+  test.Attempt(3300,3300,3301);
+  ready=false;events.Clear();timeReads=0;
+  test.execute(analysisTimer);
+  Check(test.chartController.correctionBar==3300 && !events.Contains("releaseOriginal")
+   && test.elliotPanel.comparisonInvalidations==2,"same-bar history wait preserves correction");
+  startBar=endBar=3600;now=3601;events.Clear();timeReads=0;
+  test.execute(analysisTimer);
+  Check(test.chartController.correctionBar==0 && test.elliotPanel.comparisonInvalidations==3
+   && events.Contains("releaseOriginal") && !events.Contains("alert"),"new bar expires while history is pending");
+  ready=true;test.Attempt(3600,3600,3602);events.Clear();
+  Check(test.releaseChartCorrection(false) && string.Join(",",events)=="clearChart,releaseOriginal",
+   "shutdown detaches without repaint");
+  test.chartController=null;
+  Check(!test.releaseChartCorrection(false),"partial initialization skips chart release");
  }
  static void CheckDrawSwitch(){
   ready=analysisOk=true;gap=waiting=expired=false;

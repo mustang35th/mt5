@@ -257,6 +257,19 @@ struct ElliotPanelData {
     }
 
     /**
+     * 比較元の全行から指定足だけを探す。未収録なら別の時間足で代用しない。
+     */
+    int findFrameIndex(const int fromTimeFrame) const {
+        for (int i = 0; i < this.rowCount; i++) {
+            if (this.frames[i].timeFrame == fromTimeFrame) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
      * MN1からH1までの表示行に絞る。H1のデータ欠損時も上位足は残す。
      * @return H1の行が所定の位置にある場合true。行構成が異なる場合は変更しない。
      */
@@ -327,7 +340,7 @@ struct ElliotPanelComparisonData {
     /** 補正結果の有無・対象外・準備待ちを説明する。 */
     string reason;
 
-    /** 保存波動の補正対象行。補正なし・比較不可はPERIOD_CURRENT。 */
+    /** 現在・保存波動の補正対象行。補正なし・比較不可はPERIOD_CURRENT。 */
     int correctionTimeFrame;
 
     /** 2足検証の下位側。失敗時も対象を伝えるために保持する。 */
@@ -339,10 +352,28 @@ struct ElliotPanelComparisonData {
     /** 同じ判定で採用した補正分析の表示内容。 */
     ElliotPanelData corrected;
 
+    /** 現在チャート用の対象足と変化方向。保存比較では使わない。 */
+    string chartLabel;
+
     /**
      * 未判定状態で初期化する。
      */
     ElliotPanelComparisonData() { this.clear(); }
+
+    /**
+     * 2足の検証に失敗した場合も対象を案内できるようにする。
+     */
+    bool isDoubleCorrection() const {
+        return this.secondCorrectionTimeFrame != PERIOD_CURRENT;
+    }
+
+    /**
+     * 補正が成立し、かつその時間足を補正した場合だけ行を強調する。
+     */
+    bool isCorrectionTarget(const int fromTimeFrame) const {
+        return this.available && fromTimeFrame != PERIOD_CURRENT
+            && (fromTimeFrame == this.correctionTimeFrame || fromTimeFrame == this.secondCorrectionTimeFrame);
+    }
 
     /**
      * 前回の比較値を全て消去する。
@@ -353,6 +384,7 @@ struct ElliotPanelComparisonData {
         this.timeFrame = PERIOD_CURRENT;
         this.barTime = 0;
         this.reason = "現在の足では、補正前後を比較できる判定結果がまだありません。";
+        this.chartLabel = "";
         this.correctionTimeFrame = PERIOD_CURRENT;
         this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.original.clear();

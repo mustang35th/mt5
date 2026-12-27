@@ -16,11 +16,18 @@
 class ElliotPanelDisplayDataResolver {
 public:
     /**
+     * 現在の比較では「元」を明示した場合だけ補正前を使う。
+     */
+    static bool showsOriginal(const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode) {
+        return fromMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL;
+    }
+
+    /**
      * 比較可能な足は補正後を優先し、「元」の選択中だけ判定時の元波動を返す。
      */
     static ElliotPanelData resolveLive(const ElliotPanelData &fromLive,
             const ElliotPanelComparisonData &fromComparison, const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode) {
-        if (fromComparison.available && fromMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
+        if (fromComparison.available && showsOriginal(fromMode)) {
             return fromComparison.original;
         }
 
@@ -57,7 +64,7 @@ public:
         }
 
         data.title = "保存：元";
-        if (fromComparison.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+        if (fromComparison.isDoubleCorrection()) {
             data.title = "検証：元波動";
             if (fromCorrected && fromComparison.available) {
                 data.title = "検証：2足補正後";

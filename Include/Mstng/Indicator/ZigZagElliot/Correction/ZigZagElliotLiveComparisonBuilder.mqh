@@ -120,8 +120,15 @@ private:
             const ENUM_TIMEFRAMES fromSecond, ElliotPanelComparisonData &fromData) {
         fromData.correctionTimeFrame = fromOriginalFrame.marketContext.timeFrame;
         fromData.secondCorrectionTimeFrame = fromSecond;
-        fromData.reason = AlertCorrectionTimeFrame::label(fromOriginalFrame.marketContext.timeFrame, fromSecond) + " "
+        string targets = AlertCorrectionTimeFrame::label(fromOriginalFrame.marketContext.timeFrame, fromSecond);
+        fromData.reason = targets + " "
             + ElliotTableFormatter::directionChangeText(fromOriginalFrame.isBuy, fromCorrectedFrame.isBuy) + " 補正";
+        if (fromCorrectedFrame.isBuy) {
+            fromData.chartLabel = targets + " ▼→▲";
+        } else {
+            fromData.chartLabel = targets + " ▲→▼";
+        }
+
         fromData.original.title = "元分析（判定時）";
         fromData.corrected.title = "補正後（判定時）";
         fromData.original.metadata = fromData.reason + " / " + fromData.original.metadata;

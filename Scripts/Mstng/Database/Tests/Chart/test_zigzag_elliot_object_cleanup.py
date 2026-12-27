@@ -137,7 +137,10 @@ public class Fixture {
         factory = (DIRECTORY / "ZigZagElliotControllerFactory.mqh").read_text(encoding="utf-8-sig")
         body = method(controller, "destroy").replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
         lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
-        body = body.replace("this.releaseControllers();", method(lifecycle, "releaseControllers"))
+        shutdown = method(lifecycle, "releaseControllers")
+        self.assertLess(shutdown.index("this.releaseChartCorrection(false);"),
+                        shutdown.index("ZigZagElliotControllerFactory::releaseAlertAndChart("))
+        body = body.replace("this.releaseControllers();", shutdown)
         apply = method(lifecycle, "applyDeleteEvents")
         for schedule, flag in (("DrawLabelCheckSchedule", "deleteEvents"), ("DrawObjectAuditSchedule", "markerEvents"),
                                ("DrawObjectCheckSchedule", "waveEvents"), ("JapanTimeAxisView", "axisEvents")):
@@ -187,6 +190,7 @@ public class Fixture {
   restores++;return true;
  }
  List<string> actual=new List<string>();
+ void releaseChartCorrection(bool restore){if(restore)throw new Exception("repaint during shutdown");}
  void EventKillTimer(){actual.Add("timer");}
  void release(string name){actual.Add(name);}
  void cleanupOrphanedObjects(){actual.Add("cleanup");}

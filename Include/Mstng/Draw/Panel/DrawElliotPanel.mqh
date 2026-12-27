@@ -16,6 +16,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDataState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDeletions.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDrawState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelGeneration.mqh>
@@ -206,14 +207,14 @@ public:
      */
     bool isOriginalWaveSelected() {
         return this.controls.visible && !this.controls.savedMode && this.dataState.liveComparison.available
-            && this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL;
+            && ElliotPanelDisplayDataResolver::showsOriginal(this.controls.liveAnalysisMode);
     }
 
     /**
      * 保存表示または現在パネルの「元」「補正後」を選択中の場合true。
      */
     bool isAutoReturnTarget() {
-        return this.isSavedMode() || this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
+        return this.isSavedMode() || this.controls.isManualComparison();
     }
 
     /**
@@ -693,7 +694,7 @@ private:
         } else {
             this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
                 this.dataState.liveComparisonEnabled, this.dataState.liveComparison,
-                this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_ORIGINAL);
+                !ElliotPanelDisplayDataResolver::showsOriginal(this.controls.liveAnalysisMode));
         }
 
         this.statistics.draw(fromData, fromLayout, this.controls, this.elements);

@@ -167,6 +167,10 @@ def panel_data_fixture():
         declaration += f"public {name}() {{ {initialize} clear(); }}\n"
         if name == "ElliotPanelData":
             declaration += "public bool limitToH1() {" + syntax(method(body, "limitToH1")) + "}\n"
+            declaration += "public int findFrameIndex(int fromTimeFrame) {" + syntax(method(body, "findFrameIndex")) + "}\n"
+        if name == "ElliotPanelComparisonData":
+            declaration += "public bool isDoubleCorrection() {" + syntax(method(body, "isDoubleCorrection")) + "}\n"
+            declaration += "public bool isCorrectionTarget(int fromTimeFrame) {" + syntax(method(body, "isCorrectionTarget")) + "}\n"
         declaration += "public void clear() {" + syntax(method(body, "clear")) + "}\n}\n"
         result.append(declaration)
     return "\n".join(result)
@@ -465,7 +469,7 @@ def controls_fixture(source):
 
 def drawing_fixture(name):
     folder = DRAW / "Panel"
-    if name.endswith("View") or name in ("ElliotPanelHeaderLayout", "ElliotPanelComparisonButtons"):
+    if name.endswith("View") or name in ("ElliotPanelHeaderLayout", "ElliotPanelComparisonButtons", "ElliotPanelRowAppearance"):
         folder /= "View"
     elif name in ("ElliotPanelColumnLayout", "ElliotStatisticsTableLayout"):
         folder /= "Table"
@@ -538,7 +542,7 @@ def panel_fixture():
     body = body.replace("restoreSize(this.panelWidth, this.panelHeight)", "restoreSize(ref this.panelWidth, ref this.panelHeight)")
     body += drawing_fixture("ElliotPanelWarningBuilder") + drawing_fixture("ElliotPanelWidthPreference")
     body += drawing_fixture("ElliotStatisticsTableLayout") + drawing_fixture("ElliotStatisticsTableView")
-    resolver = drawing_fixture("ElliotPanelDisplayDataResolver")
+    resolver = drawing_fixture("ElliotPanelDisplayDataResolver").replace("    static bool ", "    public static bool ")
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
                       r"\1Clone(\2)\3", resolver)
@@ -551,6 +555,7 @@ def panel_fixture():
     body += drawing_fixture("ElliotPanelComparisonButtons")
     header = drawing_fixture("ElliotPanelHeaderView")
     header = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", header)
+    body += drawing_fixture("ElliotPanelRowAppearance")
     body += resolver + header + drawing_fixture("ElliotPanelTableView")
     body += drawing_fixture("ElliotPanelMessage").replace("    static string ", "    public static string ")
     controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")

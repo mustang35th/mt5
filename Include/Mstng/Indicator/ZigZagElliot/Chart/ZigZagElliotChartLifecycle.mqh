@@ -170,6 +170,7 @@ protected:
         this.unsubscribeDeleteEvents();
         this.rankDeltaBand.destroy();
         this.savedDisplays.release();
+        this.releaseChartCorrection(false);
         ZigZagElliotControllerFactory::releaseAlertAndChart(this.alertController, this.chartController, this.elliotPanel);
         ZigZagElliotControllerFactory::releaseStrengthAndAnalysis(this.currencyStrengthController, this.analysisController);
     }

@@ -227,8 +227,7 @@ public:
 
         if (this.timerMode) {
             this.processLiveCalculate(fromCurrentBarTime, isAnalysisDataReady);
-            if (fromCurrentBarTime > 0 && this.expireChartCorrection(fromCurrentBarTime, true)) {
-                ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
+            if (this.expireChartCorrection(fromCurrentBarTime)) {
                 this.completeRedraw();
             }
 

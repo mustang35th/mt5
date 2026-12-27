@@ -161,6 +161,10 @@ public class Fixture {
   for(int i=0;i<100;i++)Check(reused.analyze(info,15) && reused.getElliotAll()==live,"working storage reused");
   reused.results.releaseJudgmentOriginal();
   Check(pinned.disposed && !live.disposed,"only detached original released");
+  reused.results.releaseJudgmentOriginal();
+  Check(!live.disposed && reused.getElliotAll()==live,"repeated release leaves live result intact");
+  reused.results.retainJudgmentOriginal();reused.results.releaseJudgmentOriginal();
+  Check(!live.disposed && reused.getElliotAll()==live,"release before first same-bar refresh preserves live result");
   reused.results.retainJudgmentOriginal();ElliotAll.failNext=true;
   Check(!reused.analyze(info,15),"failure during correction");
   var bad=reused.getElliotAll();reused.results.releaseJudgmentOriginal();ElliotAll.failNext=false;

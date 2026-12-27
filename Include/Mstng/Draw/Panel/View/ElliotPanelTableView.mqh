@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelRowAppearance.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -36,22 +37,9 @@ public:
         for (int i = 0; i < fromLayout.rowCount; i++) {
             int timeFrame = fromData.frames[i].timeFrame;
             bool selected = timeFrame == fromSelectedTimeFrame;
-            bool target = fromHasComparison && fromComparison.available && timeFrame != PERIOD_CURRENT
-                && (timeFrame == fromComparison.correctionTimeFrame || timeFrame == fromComparison.secondCorrectionTimeFrame);
             layout.originY = fromLayout.getTableRowTop(i);
-            layout.backgroundColor = this.resolveRowColor(i, selected, target, fromShowCorrected);
-            layout.timeFrameColor = clrNONE;
-            layout.tooltips[0] = this.buildMovementTooltip(fromData.frames[i], fromData.digits);
-            if (target) {
-                layout.timeFrameColor = clrOrange;
-                if (selected && fromShowCorrected) {
-                    layout.timeFrameColor = clrWhite;
-                }
-
-                layout.tooltips[0] = this.buildCorrectionTooltip(fromData.frames[i], fromComparison)
-                    + "\n" + layout.tooltips[0] + "\n" + fromComparison.reason;
-            }
-
+            ElliotPanelRowAppearance::apply(fromData, i, selected, fromHasComparison, fromComparison,
+                fromShowCorrected, layout);
             layout.jpyPipsText = fromData.frames[i].jpyPipsText;
             layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
             layout.parentTooltip = this.buildParentTooltip(fromData.frames[i].row, fromData.digits);
@@ -121,81 +109,6 @@ private:
         fromTable.columnFontSizes[2] = fromFontSize;
 
         return drawn;
-    }
-
-    /**
-     * 補正対象は元波動を灰色、補正後を橙色で示し、選択時はそれぞれ明るくする。
-     */
-    color resolveRowColor(const int fromIndex, const bool fromSelected, const bool fromTarget,
-            const bool fromShowCorrected) {
-        if (fromTarget && !fromShowCorrected) {
-            if (fromSelected) {
-                return C'67,70,76';
-            }
-
-            return C'48,50,55';
-        }
-
-        if (fromTarget) {
-            if (fromSelected) {
-                return C'99,73,29';
-            }
-
-            return C'77,57,22';
-        }
-
-        if (fromSelected) {
-            return C'42,59,83';
-        }
-
-        if (fromIndex % 2 == 1) {
-            return C'31,38,49';
-        }
-
-        return C'25,31,41';
-    }
-
-    /**
-     * 比較時点の時間足から売買方向を取得する。表示行の絞り込みに影響されない。
-     */
-    string getDirection(const ElliotPanelData &fromData, const int fromTimeFrame) {
-        for (int i = 0; i < fromData.rowCount; i++) {
-            if (fromData.frames[i].timeFrame == fromTimeFrame) {
-                return ElliotTableFormatter::cellText(fromData.frames[i].row, 1, fromData.digits);
-            }
-        }
-
-        return "未記録";
-    }
-
-    /**
-     * 補正対象ごとに当該足の方向変化と、元の判定足の基準方向を示す。
-     */
-    string buildCorrectionTooltip(const ElliotPanelFrame &fromFrame, const ElliotPanelComparisonData &fromComparison) {
-        string label = "【1足補正】";
-        string targets = TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromComparison.correctionTimeFrame);
-        if (fromComparison.secondCorrectionTimeFrame != PERIOD_CURRENT) {
-            label = "【2足補正】";
-            targets += "・" + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromComparison.secondCorrectionTimeFrame);
-        }
-
-        return fromFrame.row.timeFrameLabel + label + "\n補正対象　" + targets
-            + "\n補正前　　" + this.getDirection(fromComparison.original, fromFrame.timeFrame)
-            + "\n補正後　　" + this.getDirection(fromComparison.corrected, fromFrame.timeFrame)
-            + "\n基準方向　" + this.getDirection(fromComparison.original, fromComparison.timeFrame);
-    }
-
-    /**
-     * 時間足の説明に値動きとその詳細を加える。
-     */
-    string buildMovementTooltip(const ElliotPanelFrame &fromFrame, const int fromDigits) {
-        string text = "時間足：" + fromFrame.row.timeFrameLabel + "\n値動き："
-            + ElliotTableFormatter::cellText(fromFrame.row, 3, fromDigits);
-        if (fromFrame.movementTooltip != "") {
-            text += "\n" + fromFrame.movementTooltip;
-        }
-
-        return text;
     }
 
     /**

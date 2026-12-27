@@ -100,6 +100,13 @@ public:
     }
 
     /**
+     * 「元」「補正後」の手動選択中だけ最新への復帰操作を有効にする。
+     */
+    bool isManualComparison() const {
+        return this.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
+    }
+
+    /**
      * 保存表示を開始する。前後移動中は展開状態と移動条件を保持する。
      */
     void showSaved(const ElliotPanelData &fromData) {

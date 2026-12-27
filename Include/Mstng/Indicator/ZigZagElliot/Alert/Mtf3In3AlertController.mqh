@@ -10,7 +10,6 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 
-#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
@@ -147,12 +146,7 @@ public:
             return NULL;
         }
 
-        toLabel = AlertCorrectionTimeFrame::label(first, selected.secondCorrectionTimeFrame);
-        if (frame.isBuy) {
-            toLabel += " ▼→▲";
-        } else {
-            toLabel += " ▲→▼";
-        }
+        toLabel = this.comparisonState.panelComparison.chartLabel;
 
         return selected;
     }

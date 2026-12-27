@@ -258,9 +258,21 @@ public class Fixture:MqlApi {
   Check(view.resolve(liveWave)==corrected && view.status(corrected)=="補正 H1+M15 ▼→▲","default chart");
   Check(view.selectOriginal(true)&&view.resolve(liveWave)==original&&view.status(original).StartsWith("元"),"paired original");
   Check(!view.selectOriginal(true)&&view.selectOriginal(false)&&view.resolve(liveWave)==corrected,"switch only once");
+  liveWave.marketContext.symbolName="EURUSD";
+  Check(view.resolve(liveWave)==liveWave,"different symbol bypasses correction");
+  liveWave.marketContext.symbolName="USDJPY";liveWave.marketContext.timeFrame=15;
+  Check(view.resolve(liveWave)==liveWave,"different timeframe bypasses correction");
+  liveWave.marketContext.timeFrame=5;liveWave.isAnalysisSucceeded=false;
+  Check(view.resolve(liveWave)==liveWave && view.resolve(null)==null,"no correction on invalid live analysis");
+  liveWave.isAnalysisSucceeded=true;
   liveWave.elliotCurrent.currentOhlcBarTime=900;
   Check(view.resolve(liveWave)==liveWave && view.status(liveWave)=="","reject obsolete bar");
   view.clear();Check(view.getBarTime()==0&&!view.selectOriginal(true),"release");
+  original.h1.isBuy=true;corrected.h1.isBuy=false;corrected.secondCorrectionTimeFrame=0;
+  build(original,strategy,config,data);alerts.panelComparison=data;
+  Check(alerts.getChartCorrection(original,ref label)==corrected && label=="H1 ▲→▼" && data.reason.Contains("BUY → SELL"),
+   "single sell correction agrees with panel");
+  original.h1.isBuy=false;corrected.h1.isBuy=true;build(original,strategy,config,data);alerts.panelComparison=data;
   corrected.tradeTimeInfo.serverTime++;Check(alerts.getChartCorrection(original,ref label)==null,"reject different evaluation");
   corrected.tradeTimeInfo.serverTime--;
   corrected.secondCorrectionTimeFrame=0;build(original,strategy,config,data);

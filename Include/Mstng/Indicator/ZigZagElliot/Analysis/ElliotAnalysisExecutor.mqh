@@ -103,23 +103,24 @@ protected:
     DrawElliotPanel *elliotPanel;
 
     /**
-     * 次の判定前に借用を解除する。分析が間に合わない足替わりでも前の補正は残さない。
+     * 時刻を取得できた足替わりでだけ、チャートと現在パネルの比較をまとめて解除する。
      */
-    bool expireChartCorrection(const datetime fromBarTime, const bool fromRestore) {
-        if (this.chartController == NULL || this.chartController.correctionBarTime() == 0
-                || this.chartController.correctionBarTime() == fromBarTime) {
+    bool expireChartCorrection(const datetime fromBarTime) {
+        if (fromBarTime <= 0 || !this.releaseChartCorrection(true, fromBarTime)) {
             return false;
         }
 
-        this.chartController.clearCorrection();
-        if (this.analysisController != NULL) {
-            this.analysisController.releaseJudgmentOriginal();
-            if (fromRestore) {
-                this.chartController.drawAll(this.analysisController.getElliotAll());
-            }
-        }
+        ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
 
         return true;
+    }
+
+    /**
+     * 再判定前と終了時は通常波動を描き直さず、チャートと元波動の参照だけを解除する。
+     */
+    bool releaseChartCorrection(const bool fromRestore, const datetime fromKeepBarTime = 0) {
+        return ElliotAnalysisDrawController::releaseCorrection(this.analysisController, this.chartController,
+            fromRestore, fromKeepBarTime);
     }
 
     /**
@@ -375,22 +376,14 @@ private:
      */
     void drawDecisionWaves(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
         this.eventTiming.markTimer(timerUpdate);
-        ElliotAll *original = this.analysisController.getElliotAll();
-        if (fromResult == updateNewBar && this.alertController != NULL) {
-            string label = "";
-            ElliotAll *corrected = this.alertController.getChartCorrection(original, label);
-            if (corrected != NULL && iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)
-                    == fromUpdate.endBarTime) {
-                this.analysisController.retainJudgmentOriginal();
-                this.chartController.beginCorrection(original, corrected, label);
-            } else if (corrected != NULL) {
-                this.alertController.clearPanelComparison();
-            }
+        if (fromResult == updateNewBar) {
+            ElliotAnalysisDrawController::applyDecisionCorrection(this.marketContext, fromUpdate.endBarTime,
+                this.analysisController, this.alertController, this.chartController);
         } else if (fromResult == updateRetry) {
             ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
         }
 
-        this.chartController.drawAll(original, false);
+        this.chartController.drawAll(this.analysisController.getElliotAll(), false);
         this.eventTiming.markTimer(timerWaveDraw);
     }
 
@@ -407,16 +400,13 @@ private:
      */
     void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (fromUpdate.outcome == analysisDependenciesMissing || fromUpdate.outcome == analysisHistoryWaiting) {
-            if (this.expireChartCorrection(fromUpdate.startBarTime, true)) {
-                ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
-            }
-
+            this.expireChartCorrection(fromUpdate.startBarTime);
             this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
 
             return;
         }
 
-        this.expireChartCorrection(0, true);
+        this.releaseChartCorrection(true);
         ElliotAnalysisCompletion::handleAnalysisFailure(fromUpdate, fromUpdate.outcome == analysisWaveFailed,
             this.elliotPanel, this.alertController, this.logger);
         this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);
@@ -434,7 +424,7 @@ private:
         bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
         ElliotUpdateResult result = this.analysisState.resolveBar(fromUpdate, requireRanks);
         if (fromUpdate.drawAfterDecision) {
-            this.expireChartCorrection(0, false);
+            this.releaseChartCorrection(false);
         }
 
         if (result == updateNewBar) {

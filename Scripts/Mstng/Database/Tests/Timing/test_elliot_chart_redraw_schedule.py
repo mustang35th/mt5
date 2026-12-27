@@ -517,8 +517,7 @@ public class Controller : Api {
  void recordTimerWindow(double ms,bool saved,bool aux){if(saved)savedHolds++;if(aux)auxHolds++;}
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
- bool expireChartCorrection(long bar,bool restore){return false;}
- class ZigZagElliotLivePanelController {public static void invalidateComparison(object panel,object alerts){}}
+ bool expireChartCorrection(long bar){return false;}
  public Dependency historyReadiness=new Dependency();
  public bool historyAvailable,receivedReady;
  bool isAnalysisDataReady(){return historyAvailable;}

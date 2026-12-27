@@ -59,7 +59,7 @@ public:
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
 
-        return (changed || !fromData.available) && fromControls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
+        return (changed || !fromData.available) && fromControls.isManualComparison();
     }
 
     /**
