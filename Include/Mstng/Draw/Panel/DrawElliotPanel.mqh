@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelClickHandler.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelContent.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDataState.mqh>
@@ -47,6 +48,8 @@ public:
         this.prefix = fromPrefix;
         this.elements.objectPrefix = fromPrefix;
         this.elements.objects = new DrawChartObjectRegistry(true);
+        this.liveRefresh = false;
+        this.clockPending = false;
         this.drawState.initialize();
         this.dataState.initialize();
         this.savedAutoReturnSeconds = 0;
@@ -77,8 +80,23 @@ public:
      * 最新表示値を更新する。保存表示中は保存内容と選択状態を変えない。
      */
     bool updateLive(const ElliotPanelData &fromData) {
-        this.drawState.invalidateDraw();
-        this.dataState.liveData = fromData;
+        this.liveRefresh = this.distributedChecks && this.controls.visible && !this.controls.savedMode
+            && ElliotPanelContent::sameBody(this.dataState.liveData, fromData);
+        if (!this.liveRefresh) {
+            this.drawState.invalidateDraw();
+            this.dataState.liveData = fromData;
+        } else if (this.dataState.liveData.headerTime != fromData.headerTime
+                || this.dataState.liveData.metadata != fromData.metadata) {
+            if (fromData.headerTime == "" || fromData.metadata == "" || this.dataState.liveComparison.available) {
+                this.drawState.invalidateDraw();
+            } else {
+                this.clockPending = true;
+            }
+
+            this.dataState.liveData.headerTime = fromData.headerTime;
+            this.dataState.liveData.metadata = fromData.metadata;
+        }
+
         if (this.controls.savedMode || !this.controls.visible) {
             return true;
         }
@@ -90,6 +108,12 @@ public:
      * 最新の判定比較を値コピーする。updateLiveと同じ更新区間で呼び、描画は最後にまとめる。
      */
     void updateLiveComparison(const ElliotPanelComparisonData &fromData) {
+        if (this.distributedChecks && this.dataState.liveComparisonEnabled
+                && ElliotPanelContent::sameComparison(this.dataState.liveComparison, fromData)
+                && (fromData.available || !this.controls.isManualComparison())) {
+            return;
+        }
+
         if (this.dataState.updateLiveComparison(fromData, this.controls)) {
             this.drawState.invalidateLayout();
             this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
@@ -452,10 +476,19 @@ public:
         ulong buildStart = GetMicrosecondCount();
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        if (this.canSkipDraw(chartWidth, chartHeight)) {
+        bool live = this.liveRefresh && !this.controls.savedMode;
+        bool refreshClock = live && this.clockPending;
+        this.liveRefresh = false;
+        this.clockPending = false;
+        if (this.canSkipDraw(chartWidth, chartHeight, live)) {
+            if (refreshClock) {
+                return this.drawLiveClock(chartWidth, chartHeight);
+            }
+
             return true;
         }
 
+        this.tableView.allowRowReuse(this.drawState.canRetainRows(chartWidth, chartHeight));
         this.drawState.invalidateDraw();
         ElliotPanelData data;
         this.prepareDisplayData(data);
@@ -488,7 +521,7 @@ public:
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
-        this.drawState.invalidateLayout();
+        this.drawState.beginClick(click.switchesComparison());
         ENUM_ELLIOT_PANEL_ACTION action = click.applyButton(this.controls, this.panelWidth, this.dataState.savedData,
             this.hasSavedComparison(), this.dataState.savedComparison.available, this.dataState.liveComparisonEnabled,
             this.dataState.liveComparison.available, this.widthPreference);
@@ -571,6 +604,12 @@ private:
     /** 描画予約と前回の表示寸法。 */
     ElliotPanelDrawState drawState;
 
+    /** 同一内容の現在パネル更新。 */
+    bool liveRefresh;
+
+    /** 一括描画中に保留した分析時刻・メタデータの更新。 */
+    bool clockPending;
+
     /** 旧表示を維持した描画世代の切替。 */
     ElliotPanelGeneration generation;
 
@@ -593,10 +632,34 @@ private:
     int panelHeight;
 
     /**
+     * 同一レイアウトの時刻更新では世代を切り替えず、既存の行と背景を保持する。
+     */
+    bool drawLiveClock(const int fromWidth, const int fromHeight) {
+        ElliotPanelData data;
+        this.prepareDisplayData(data);
+        ElliotPanelLayout layout;
+        int selected = -1;
+        if (!this.prepareLayout(data, layout, selected, fromWidth, fromHeight)) {
+            return false;
+        }
+
+        ElliotPanelHeaderLayout header;
+        header.prepare(layout, false, false);
+        this.headerView.drawClock(data, layout, this.elements, header, false);
+        if (!this.elements.drawingSucceeded) {
+            this.retryDraw(false);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * 通常表示で前回の描画を維持できる場合だけ省略を記録する。
      */
-    bool canSkipDraw(const int fromWidth, const int fromHeight) {
-        if (!this.distributedChecks || !this.drawState.canSkip(fromWidth, fromHeight)) {
+    bool canSkipDraw(const int fromWidth, const int fromHeight, const bool fromLiveRefresh) {
+        if (!this.distributedChecks || !this.drawState.canSkip(fromWidth, fromHeight, fromLiveRefresh)) {
             return false;
         }
 

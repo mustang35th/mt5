@@ -510,7 +510,7 @@ public class Fixture {
  void drawBidAsk(bool timer){if(!timer)throw new Exception("timer flag");trace+=" quotes";}
  const int stageJapanTimeAxis=1,processingJapanTime=2;
  bool timeAxisFullUpdatePending;
- ulong lastTimeAxisFullUpdateTick,now=1000,clock;
+ ulong lastTimeAxisFullUpdateTick,now=1000,clock,initialDelayMs;
  static string trace;
  long ChartID(){return 1;}
  ulong GetTickCount64(){return now;}
@@ -547,6 +547,9 @@ public class Fixture {
   trace="";updateOnTimer(true,true);
   if(trace!="expire ema" || !timeAxisFullUpdatePending)throw new Exception("defer axis only: "+trace);
   Check("expire full remaining 再試行 ema quotes");checkDue=false;
+  initialDelayMs=2000;requestFullUpdate();now+=1000;trace="";updateOnTimer(true);
+  if(trace!="expire ema" || !timeAxisFullUpdatePending)throw new Exception("first axis deferred: "+trace);
+  now+=1000;Check("expire full remaining 再試行 ema");
   japanTimeAxisView=null;Check("expire ema");
   return "PASS";
  }

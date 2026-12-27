@@ -37,6 +37,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     statusMissing,
     statusRestored,
     axisTextChecks,
+    axisAppend,
     axisLineChecks,
     axisRemainingChecks,
     axisMissing,
@@ -144,6 +145,13 @@ enum ENUM_DRAW_CHECK_DETAIL {
     statusRedrawMaxUs,
     statusCompleteUs,
     statusCompleteMaxUs,
+    fitIdleChecked,
+    fitIdleSkipped,
+    fitIdleChanged,
+    panelDirty,
+    panelResized,
+    panelAuditDue,
+    panelRowRetained,
     drawCheckDetailCount
 };
 

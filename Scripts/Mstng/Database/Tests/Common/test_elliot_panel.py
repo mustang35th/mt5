@@ -220,10 +220,11 @@ public class MqlApi {
     public const long OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=-1;
     public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
     public static int Width=1400,Height=800;
-    public const int panelHiddenCleanup=1;
+    public const int panelHiddenCleanup=1,panelDirty=2,panelResized=3,panelAuditDue=4,panelRowRetained=5;
     public class DrawWorkload {
         public static int builds,skips,buttons,cleanups;
-        public static void recordCheck(int detail){if(detail==panelHiddenCleanup) cleanups++;}
+        public static int retained;
+        public static void recordCheck(int detail){if(detail==panelHiddenCleanup) cleanups++;if(detail==panelRowRetained)retained++;}
         public static void recordPanelBuild(ulong started){builds++;}
         public static void recordPanelFront(){}
         public static void recordPanelReplace(){}
@@ -527,6 +528,7 @@ def panel_fixture():
     state = drawing_fixture("ElliotPanelDataState")
     state = re.sub(r"^    (?=ElliotPanel(?:Comparison)?Data )", "    public ", state, flags=re.M)
     body += state
+    body += drawing_fixture("ElliotPanelContent").replace("    static bool ", "    public static bool ")
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:dataState\.)?(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
@@ -535,8 +537,9 @@ def panel_fixture():
     body = body.replace("this.dataState.getDisplayData(this.controls);", "Clone(this.dataState.getDisplayData(this.controls));")
     body += drawing_fixture("ElliotPanelRowSelection")
     body += drawing_fixture("ElliotPanelDeletions")
-    body += drawing_fixture("ElliotPanelDrawState").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick").replace("restoreSize(int fromWidth, int fromHeight)",
+    body += drawing_fixture("ElliotPanelDrawState").replace("DrawObjectAuditSchedule.", "DrawChartObjectRegistry.DrawObjectAuditSchedule.").replace("GetTickCount64()", "DrawChartObjectRegistry.registryTick").replace("restoreSize(int fromWidth, int fromHeight)",
                                                             "restoreSize(ref int fromWidth, ref int fromHeight)")
+    body = body.replace("this.prepareLayout(data, layout, selected,", "this.prepareLayout(data, ref layout, ref selected,")
     body = body.replace("updateOffset(int fromOffset,", "updateOffset(ref int fromOffset,")
     body = body.replace("updateOffset(this.", "updateOffset(ref this.")
     body = body.replace("restoreSize(this.panelWidth, this.panelHeight)", "restoreSize(ref this.panelWidth, ref this.panelHeight)")
@@ -849,6 +852,42 @@ class ElliotPanelViewTests(unittest.TestCase):
         DrawWorkload.builds=0;
         Width++;panel.draw();panel.updateLive(Data("GBPUSD"));panel.setTopOffset(36);panel.draw();
         Check(DrawWorkload.builds==3,"resize, changed data and offset bypass skip");
+        return "PASS";
+    }
+}'''
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_live_refresh_reuses_only_identical_panel_content(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        var live=Data("USDJPY");live.metadata="SRV 12:00";
+        var comparison=new ElliotPanelComparisonData();
+        panel.setDistributedChecks(true);panel.updateLiveComparison(comparison);panel.updateLive(live);
+        DrawChartObjectRegistry.registryTick+=1000;panel.updateLive(live);
+        DrawWorkload.builds=DrawWorkload.skips=0;
+        DrawChartObjectRegistry.registryTick+=15000;panel.updateLiveComparison(comparison);panel.updateLive(live);
+        DrawChartObjectRegistry.registryTick+=15000;live.headerTime="12:01";live.metadata="SRV 12:01";
+        Check(panel.updateLive(live) && Text("Panel-Time")=="12:01" && Text("Panel-Metadata")==live.metadata,"clock only");
+        Check(DrawWorkload.skips==2 && DrawWorkload.builds==0,"reuse body");
+        DrawChartObjectRegistry.registryTick+=15000;panel.updateLive(live);
+        Check(DrawWorkload.builds==1,"periodic recovery");
+        live.frames[4].row.parentPipsDiff++;panel.updateLive(live);
+        live.frames[4].jpyPipsText="45";panel.updateLive(live);
+        live.strength.longMedium.delta++;panel.updateLive(live);
+        comparison.reason="changed";panel.updateLiveComparison(comparison);panel.updateLive(live);
+        Check(DrawWorkload.builds==5,"parent, conversion, strength and comparison invalidate reuse");
+        comparison.available=true;comparison.symbolName="USDJPY";comparison.correctionTimeFrame=PERIOD_H1;
+        comparison.original=Clone(live);comparison.corrected=Clone(live);
+        comparison.corrected.frames[5].row.mainWave="5";
+        panel.updateLiveComparison(comparison);panel.updateLive(live);
+        DrawChartObjectRegistry.registryTick+=45000;panel.updateLive(live);
+        DrawWorkload.retained=0;panel.onObjectClick("Panel-ComparisonOriginal");
+        Check(DrawWorkload.retained==6 && Text("Panel-Row15-ElliotMainWave").Contains("3"),"retain only matching unaffected rows "+DrawWorkload.retained);
+        DrawWorkload.retained=0;panel.onObjectClick("Panel-ComparisonCorrected");
+        Check(DrawWorkload.retained==6 && Text("Panel-Row15-ElliotMainWave").Contains("5"),"restore corrected row");
         return "PASS";
     }
 }'''

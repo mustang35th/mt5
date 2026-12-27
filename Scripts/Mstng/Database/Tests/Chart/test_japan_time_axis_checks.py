@@ -16,6 +16,29 @@ AXIS = re.sub(r'DrawWorkload::recordCheck\((axis\w+)\);', r'\1++;', AXIS)
 
 
 class JapanTimeAxisChecks(unittest.TestCase):
+    def test_append_requires_exact_overlap_including_previous_candle(self):
+        body = method(AXIS, "canAppendAxisBar")
+        source = r'''
+using System;
+public class Axis {
+ long[] timeAxisBarTimes = {20,30,40,50};
+ int ArraySize(long[] items){return items.Length;}
+ bool append(long[] fromPrevious,int fromStart,int fromCount,long fromLatest){''' + body + r'''}
+ public string Run(){
+  long[] previous={10,20,30,40};
+  if(!append(previous,1,4,50))throw new Exception("normal append");
+  if(append(previous,0,4,50)||append(previous,1,3,50)||append(previous,1,4,60))
+    throw new Exception("range mismatch");
+  for(int i=0;i<3;i++){
+    timeAxisBarTimes[i]++;
+    if(append(previous,1,4,50))throw new Exception("changed history "+i);
+    timeAxisBarTimes[i]--;
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Axis).Run()"))
+
     def test_intraday_intervals_boundaries_and_line_styles(self):
         body = method(AXIS, "drawTimeLabels")
         self.assertLess(body.index("this.resolveIntradayInterval("), body.index("for (int i = startIndex;"))

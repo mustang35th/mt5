@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_TABLE_VIEW_MQH
 
 #include <Mstng\Draw\Panel\DrawElliotTable.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelContent.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
@@ -22,6 +23,13 @@
 class ElliotPanelTableView {
 public:
     /**
+     * 同じ表で補正を切り替える1回だけ、変更のない行の再利用を許可する。
+     */
+    void allowRowReuse(const bool fromEnabled) {
+        this.reuseRows = fromEnabled;
+    }
+
+    /**
      * 2段見出しと全行を描画し、途中の描画失敗をパネル全体へ引き継ぐ。
      */
     void drawTable(const long fromChartId, const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
@@ -33,9 +41,25 @@ public:
         bool drawn = this.drawHeader(fromChartId, fromElements.objectPrefix, fromLayout.tableFontSize, layout);
         fromElements.drawingSucceeded = drawn && fromElements.drawingSucceeded;
 
+        bool retain = this.reuseRows && fromHasComparison && this.lastLeft == layout.originX
+            && this.lastTop == layout.originY && this.lastWidth == fromLayout.contentWidth
+            && this.lastRows == fromLayout.rowCount && this.lastSelected == fromSelectedTimeFrame;
+        this.lastLeft = layout.originX;
+        this.lastTop = layout.originY;
+        this.lastWidth = fromLayout.contentWidth;
+        this.lastRows = fromLayout.rowCount;
+        this.lastSelected = fromSelectedTimeFrame;
+        this.reuseRows = false;
         layout.showSeparators = true;
         for (int i = 0; i < fromLayout.rowCount; i++) {
             int timeFrame = fromData.frames[i].timeFrame;
+            string rowPrefix = ElliotPanelObjectName::rowPrefix(fromElements.objectPrefix, timeFrame);
+            if (retain && ElliotPanelContent::sameUnaffectedRow(fromComparison, i)
+                    && fromElements.objects.retainPanelRow(rowPrefix)) {
+                DrawWorkload::recordCheck(panelRowRetained);
+                continue;
+            }
+
             bool selected = timeFrame == fromSelectedTimeFrame;
             layout.originY = fromLayout.getTableRowTop(i);
             ElliotPanelRowAppearance::apply(fromData, i, selected, fromHasComparison, fromComparison,
@@ -44,7 +68,6 @@ public:
             layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
             layout.parentTooltip = this.buildParentTooltip(fromData.frames[i].row, fromData.digits);
 
-            string rowPrefix = ElliotPanelObjectName::rowPrefix(fromElements.objectPrefix, timeFrame);
             drawn = DrawElliotTable::drawRow(fromChartId, rowPrefix, fromData.frames[i].row,
                 fromData.digits, fromData.palette, layout);
             fromElements.drawingSucceeded = drawn && fromElements.drawingSucceeded;
@@ -52,6 +75,24 @@ public:
     }
 
 private:
+    /** 補正切替による行の再利用可否。 */
+    bool reuseRows;
+
+    /** 前回の一覧の左端。 */
+    int lastLeft;
+
+    /** 前回の一覧の上端。 */
+    int lastTop;
+
+    /** 前回の一覧の幅。 */
+    int lastWidth;
+
+    /** 前回の一覧の行数。 */
+    int lastRows;
+
+    /** 前回の選択時間足。 */
+    int lastSelected;
+
     /**
      * パネルの配置を共通表の列幅・座標・書式に反映する。
      */

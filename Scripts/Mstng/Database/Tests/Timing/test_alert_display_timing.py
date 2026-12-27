@@ -12,6 +12,36 @@ from Timing.test_wave_draw_timing import API, DIRECTORY, STATS, timing_fixture
 
 
 class AlertDisplayTimingTests(unittest.TestCase):
+    def test_timer_display_state_sampling(self):
+        unit = (STATS.parent.parent / 'Draw/Cache/DrawChartActivity.mqh').read_text(encoding='utf-8-sig')
+        sample = method(unit, 'recordTimer').replace('DrawWorkload::', '')
+        read = method(unit.replace('ENUM_DRAW_WORKLOAD_GROUP', 'int'), 'readState').replace(', 0, value)', ', 0, out value)')
+        program = r'''
+using System;
+public class Fixture {
+ const int CHART_IS_MINIMIZED=1,CHART_BRING_TO_TOP=2;
+ const int workloadTimerMinimized=1,workloadTimerTop=2,workloadTimerBehind=3,workloadTimerUnknown=4;
+ static ulong now=1,sampled;static int state=4,reads,mode=2,last;
+ static ulong GetTickCount64(){return now;}
+ static bool isActive(){return true;}
+ static double MathRound(double value){return Math.Round(value);}
+ static bool ChartGetInteger(int chart,int key,int window,out long value){
+  reads++;value=key==mode?1:0;return mode!=4;
+ }
+ static void recordOperation(int group,ulong elapsed){if(elapsed!=1250)throw new Exception("time");last=group;}
+ static int readState(){''' + read + r'''}
+ static void recordTimer(double fromMilliseconds){''' + sample + r'''}
+ public static string Run(){
+  recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("top");
+  mode=1;now+=14999;recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("cached");
+  now++;recordTimer(1.25);if(last!=1||reads!=3)throw new Exception("minimized");
+  mode=3;now+=15000;recordTimer(1.25);if(last!=3)throw new Exception("behind");
+  mode=4;now=2;recordTimer(1.25);if(last!=4)throw new Exception("unknown");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(program, '[Fixture]::Run()'))
+
     def test_workload_log_names_and_owner_precedence(self):
         group = STATS.with_name('DrawWorkloadGroup.mqh').read_text(encoding='utf-8-sig')
         keys = re.findall(r'^    (workload\w+),', group, re.M)

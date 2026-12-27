@@ -26,6 +26,7 @@ def idle_fixture():
     body = body.replace("Elliot *", "Elliot ").replace("NULL", "null").replace("ENUM_TIMEFRAMES", "int")
     body = re.sub(r'    (\w+) (\w+)\[(\d*)\];', lambda m: f'    {m[1]}[] {m[2]}=new {m[1]}[{m[3] or "4096"}];', body)
     body = body.replace("saved=new MqlRates[4096]", "saved=new MqlRates[0]").replace("ArrayResize(this.saved,", "ArrayResize(ref this.saved,")
+    body = body.replace("sizeof(MqlRates)", "64")
     body = body.replace("ArrayFree(this.saved);", "ArrayFree(ref this.saved);")
     body = body.replace("TodayRate today(", "var today=new TodayRate(").replace("LossCut loss(", "var loss=new LossCut(")
     body += "static class ElliotIdleStrengthMatcher {" + extracted_methods(matcher, ("matches", "sameGap")) + "}"
@@ -39,6 +40,7 @@ class IdleAnalysisTests(unittest.TestCase):
  const int updateNormal=2,analysisTimer=0,workloadIdleReuse=1,SERIES_SYNCHRONIZED=2,CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED=0;
  const int idleMissMode=1,idleMissBar=2,idleMissPrevious=3,idleMissServer=4,idleMissStrength=5,idleMissTick=6,
   idleMissCapture=7,idleMissExpired=8,idleMissLimit=9,idleMissHistory=10,idleMissChanged=11,idleExtended=12;
+ class DrawSyncPolicy {public static ulong phase;public static ulong getDisplayShift(){return phase;}}
  class Logger{}
  class MarketContext {public string symbolName="USDJPY";public int timeFrame=1;}
  class Elliot {public MarketContext marketContext=new MarketContext();public long currentOhlcBarTime=1200;}
@@ -162,6 +164,10 @@ class IdleAnalysisTests(unittest.TestCase):
   item.finishUpdate(1);check(!item.test(idleMissCapture),"failed reanalysis clears extension");
   item.normalExpiry();
 
+  DrawSyncPolicy.phase=29000;item.startExtended();check(item.test(),"keep extension active");now+=30999;
+  check(item.test(),"distributed expiry before boundary");now++;
+  check(!item.test(idleMissExpired),"distributed expiry at 91 seconds");
+  DrawSyncPolicy.phase=0;
   item.startExtended();quote.bid++;
   check(!item.test(idleMissTick),"same millisecond tick invalidates extension");item.normalExpiry();
   item.startExtended();changed=1001;
@@ -247,13 +253,15 @@ class IdleAnalysisTests(unittest.TestCase):
   changed=28429;check(!item.test(idleMissChanged) && item.test(),"oldest H1 rate changed");
   changed=-1;check(!item.test(idleMissChanged) && item.test(),"restored H1 rate");
   requested=savedRequested;available=savedAvailable;item.previous.elliotList.data=frames;item.reset();
-  requested[0]+=73729-57245;resizeCalls=0;copyCalls=0;
+  requested[0]+=76113-57245;
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==76113,"GBPJPY M1 size fits");
+  item.reset();requested[0]+=94209-76113;resizeCalls=0;copyCalls=0;
   for(int i=0;i<4;i++){now+=15000;check(!item.test(idleMissLimit),"history limit");item.finishUpdate(updateNormal);}
-  check(requestedBars==73729 && resizeCalls==0 && copyCalls==0,"over-limit avoids allocation and rate copies");
+  check(requestedBars==94209 && resizeCalls==0 && copyCalls==0,"over-limit avoids allocation and rate copies");
   requested[0]--;failedResize=true;
   check(!item.test(idleMissHistory) && copyCalls==0,"allocation failure");
   failedResize=false;
-  check(!item.test(idleMissCapture) && item.test() && requestedBars==73728,"resume at exact limit");
+  check(!item.test(idleMissCapture) && item.test() && requestedBars==94208,"resume at exact limit");
   freeCalls=0;resizeCalls=0;clock++;now+=59999;
   check(!item.test(idleMissServer) && freeCalls==0,"temporary interruption retains allocation");
   now++;check(!item.test(idleMissServer) && freeCalls==1,"release inactive large cache");

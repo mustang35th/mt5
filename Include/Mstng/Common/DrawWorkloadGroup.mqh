@@ -54,6 +54,13 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadStrengthTester,
     workloadStrengthGap,
     workloadStrengthPanel,
+    workloadAuditInfo,
+    workloadAuditTimerLabel,
+    workloadAuditRound,
+    workloadTimerTop,
+    workloadTimerBehind,
+    workloadTimerMinimized,
+    workloadTimerUnknown,
     workloadGroupCount
 };
 
@@ -111,6 +118,9 @@ public:
             case workloadPanelHeader:
             case workloadPanelLabel:
                 return workloadAuditPanel;
+            case workloadInfo: return workloadAuditInfo;
+            case workloadTimerLabel: return workloadAuditTimerLabel;
+            case workloadRound: return workloadAuditRound;
             case workloadStatusFind: return workloadAuditStatus;
             case workloadWaveFind: return workloadAuditWave;
             case workloadZigZagFind: return workloadAuditZigZag;
@@ -133,6 +143,13 @@ public:
     static string logName(const int fromGroup) {
         switch (fromGroup) {
             // 同期検索の総数と目的別の内訳。目的別の値は対象別にも含まれる。
+            case workloadAuditInfo: return "auditInfo";
+            case workloadAuditTimerLabel: return "auditTimerLabel";
+            case workloadAuditRound: return "auditRound";
+            case workloadTimerTop: return "timerTop";
+            case workloadTimerBehind: return "timerBehind";
+            case workloadTimerMinimized: return "timerMinimized";
+            case workloadTimerUnknown: return "timerUnknown";
             case workloadAuditPanel: return "auditPanel";
             case workloadAuditStatus: return "auditStatus";
             case workloadAuditWave: return "auditWave";

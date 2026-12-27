@@ -94,9 +94,17 @@ public:
             this.drawSavedFilter(fromLayout, fromElements, fromControls, header.filterTop, header.filterWidth);
         }
 
+        this.drawClock(fromData, fromLayout, fromElements, header, fromHasSavedComparison && fromControls.savedFilterOpen);
+    }
+
+    /**
+     * 時刻と補足欄だけを更新する。保存フィルターを開いた場合は補足欄を隠す。
+     */
+    void drawClock(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
+            ElliotPanelElements &fromElements, const ElliotPanelHeaderLayout &header, const bool fromHideMetadata) {
         fromElements.drawText("Time", fromData.headerTime, header.timeLeft, fromLayout.timeTop,
             header.timeWidth, 12, clrWhite);
-        if (fromHasSavedComparison && fromControls.savedFilterOpen) {
+        if (fromHideMetadata) {
             return;
         }
 

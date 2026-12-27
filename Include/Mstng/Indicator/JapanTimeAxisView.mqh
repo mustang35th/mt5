@@ -181,7 +181,7 @@ public:
     /**
      * 表示オブジェクトを作成する。
      */
-    void create() {
+    void create(const bool fromDeferInitial = false) {
         this.deleteTimeLabels();
         this.deleteVerticalLines();
         ArrayFree(this.timeAxisObjects);
@@ -189,8 +189,9 @@ public:
         this.lastAxisCheck = 0;
         this.stableAxisChecks = 0;
         this.timeAxisViewReady = false;
-
-        this.update();
+        if (!fromDeferInitial) {
+            this.update();
+        }
     }
 
     /**
@@ -523,6 +524,25 @@ private:
     }
 
     /**
+     * 表示中の足が正確に1本だけ進み、共通部分とその直前の時刻が全件一致すれば追記できる。
+     */
+    bool canAppendAxisBar(const datetime &fromPrevious[], const int fromStart, const int fromCount,
+            const datetime fromLatest) const {
+        if (fromStart != 1 || fromCount < 3 || ArraySize(fromPrevious) != fromCount
+                || this.timeAxisBarTimes[fromCount - 1] != fromLatest || fromPrevious[fromCount - 1] >= fromLatest) {
+            return false;
+        }
+
+        for (int i = 1; i < fromCount; i++) {
+            if (fromPrevious[i] != this.timeAxisBarTimes[i - 1]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 正常に反映した時間軸と今回の表示範囲・価格・系列が一致する場合だけtrueを返す。
      */
     bool matchesAxisView(const int fromFirst, const int fromVisible, const int fromTotal,
@@ -584,6 +604,17 @@ private:
             return;
         }
 
+        // 新しい足だけを追記できる候補に限り、境界判定に使った前の足も含めて時刻列を退避する。
+        datetime previousTimes[];
+        if (this.scheduledChecks && deleteEvents && !fromForce && this.timeAxisViewReady
+                && !this.timeAxisUpdatePending && latestBarTime > this.lastLatestBarTime
+                && this.lastFirstVisibleBar == firstVisibleBar && this.lastVisibleBars == visibleBars
+                && this.lastDrawPrice == drawPrice && firstVisibleBar == visibleBars - 1
+                && this.resolveIntradayInterval(this.marketContext.timeFrame, visibleBars) != PERIOD_CURRENT
+                && ArraySize(this.timeAxisBarTimes) == visibleBars + 1) {
+            ArrayCopy(previousTimes, this.timeAxisBarTimes);
+        }
+
         // 毎分の強制描画でも同じ表示が続く間は、削除通知を補完する巡回の進み具合を引き継ぐ。
         if (!this.scheduledChecks || !deleteEvents || !unchangedRevision || !hasVisibleRange || !sameView) {
             this.stableAxisChecks = 0;
@@ -600,9 +631,17 @@ private:
             return;
         }
 
+        bool append = this.canAppendAxisBar(previousTimes, startIndex, copiedBarCount, latestBarTime);
         int objectCount = ArraySize(this.timeAxisObjects);
         for (int i = 0; i < objectCount; i++) {
-            this.timeAxisObjects[i].isUsed = false;
+            this.timeAxisObjects[i].isUsed = append
+                && this.timeAxisObjects[i].barTime >= this.timeAxisBarTimes[startIndex]
+                && this.timeAxisObjects[i].barTime < latestBarTime;
+        }
+
+        if (append) {
+            startIndex = copiedBarCount - 1;
+            DrawWorkload::recordCheck(axisAppend);
         }
 
         ENUM_TIMEFRAMES interval = this.resolveIntradayInterval(this.marketContext.timeFrame, visibleBars);

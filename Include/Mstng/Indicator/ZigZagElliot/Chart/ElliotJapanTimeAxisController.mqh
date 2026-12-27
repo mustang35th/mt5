@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_ELLIOT_JAPAN_TIME_AXIS_CONTROLLER_MQH
 #define MSTNG_ZZE_ELLIOT_JAPAN_TIME_AXIS_CONTROLLER_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
@@ -24,6 +25,7 @@ public:
      */
     ElliotJapanTimeAxisController() {
         this.japanTimeAxisView = NULL;
+        this.initialDelayMs = 0;
         this.timeAxisFullUpdatePending = false;
         this.lastTimeAxisFullUpdateTick = 0;
     }
@@ -45,8 +47,14 @@ public:
         this.japanTimeAxisView.setRemainingXDistance(
             DrawZigZagElliotInfoLayout::getXDistance(fromInfoRightDistance)
         );
-        this.japanTimeAxisView.create();
-        this.timeAxisFullUpdatePending = false;
+        // 初回の補助描画だけを端末・チャートごとに分散する。テスターは即時表示する。
+        this.initialDelayMs = 0;
+        if (!Util::isStrategyTester()) {
+            this.initialDelayMs = DrawSyncPolicy::getDisplayShift() % 3 * 1000;
+        }
+
+        this.japanTimeAxisView.create(this.initialDelayMs > 0);
+        this.timeAxisFullUpdatePending = this.initialDelayMs > 0;
         this.lastTimeAxisFullUpdateTick = GetTickCount64();
 
         return true;
@@ -75,6 +83,12 @@ public:
         if (this.japanTimeAxisView != NULL) {
             const ulong fullUpdateIntervalMilliseconds = 60000;
             ulong currentTick = GetTickCount64();
+            if (this.initialDelayMs > 0 && currentTick >= this.lastTimeAxisFullUpdateTick
+                    && currentTick - this.lastTimeAxisFullUpdateTick < this.initialDelayMs) {
+                return;
+            }
+
+            this.initialDelayMs = 0;
             bool forceTimeAxisUpdate = this.timeAxisFullUpdatePending
                 || AuxiliaryUpdateSchedule::isDue(currentTick, this.lastTimeAxisFullUpdateTick,
                     fullUpdateIntervalMilliseconds, ChartID(), 3, Util::isStrategyTester());
@@ -118,6 +132,9 @@ public:
 private:
     /** 日本時間軸表示。 */
     JapanTimeAxisView *japanTimeAxisView;
+
+    /** 初回だけ適用する補助描画の待ち時間。 */
+    ulong initialDelayMs;
 
     /** 通常チャートの履歴再計算後、日本時間軸の強制更新待ちの場合true。 */
     bool timeAxisFullUpdatePending;

@@ -333,6 +333,9 @@ public class Api {
  public class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}
  public static bool tester,visual,button,missing,failRead;
  public const int MQL_VISUAL_MODE=1,OBJPROP_STATE=2;
+ public const int fitIdleChecked=1,fitIdleSkipped=2,fitIdleChanged=3;
+ public static class DrawChartActivity {public static bool minimized(){return false;}}
+ public class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){} public static int[] checks=new int[4];public static void recordCheck(int index){checks[index]++;}}
  public const string __FUNCTION__="fit";
  public static int ObjectFind(int chart,string name){if(missing)return -1;return 0;}
  public static bool ObjectGetInteger(int chart,string name,int prop,int index,ref long value){
@@ -380,7 +383,6 @@ public class Chart:Api {
  ElliotAll resolve(ElliotAll live){return live;}
  const int statusFitUs=1,statusFitMaxUs=2,statusRedrawUs=3,statusRedrawMaxUs=4;
  ulong GetMicrosecondCount(){return 1;}
- static class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){}}
  class Drawing {public bool resumeDrawing(ElliotAll data){return false;}}
  Drawing draw=new Drawing();
  ElliotVerticalFitController verticalFit=new ElliotVerticalFitController();
@@ -408,6 +410,7 @@ public class Chart:Api {
   now=5000;Check(!updateIdle(data) && fit.views==3,"periodic recheck");
   fit.stable=true;now=10000;Check(!updateIdle(data) && fit.views==3,"stable fit skips five seconds");
   now=15000;Check(!updateIdle(data) && fit.views==4,"stable fit backup at ten seconds");
+  Check(DrawWorkload.checks[fitIdleChecked]==3 && DrawWorkload.checks[fitIdleSkipped]==2,"fit diagnostics");
   now=24000;verticalFit.updateAfterAnalysis(data,buttons,logger);
   now=25000;Check(!updateIdle(data) && fit.views==4,"analysis already checked the same view");
   now=1;Check(!updateIdle(data) && fit.views==5,"clock rollback");

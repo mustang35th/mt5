@@ -40,6 +40,7 @@ def production(name):
     if name == "DrawLabelCheckSchedule":
         body = body.replace(", auditInfoDeferred)", ")")
         body = body.replace("    static void setDeleteEvents", "    public static void setDeleteEvents")
+        body = body.replace("    static ulong valueInterval", "    public static ulong valueInterval")
         body = body.replace("    static ulong fixedInterval", "    public static ulong fixedInterval")
     if name == "DrawProcessingTime":
         body = body.replace("DrawAuditBudget::find(0, fromName, fromPeriodic)", "ObjectFind(0, fromName)")
@@ -415,6 +416,9 @@ class ChartInfoTests(unittest.TestCase):
   Check(finds==8 && labels.ContainsKey(header),"header notification");
   DrawLabelCheckSchedule.setDeleteEvents(false);
   Check(DrawLabelCheckSchedule.fixedInterval(60000)==60000,"legacy fallback");
+  Check(DrawLabelCheckSchedule.valueInterval(15000)==15000,"value fallback");
+  DrawLabelCheckSchedule.setDeleteEvents(true);
+  Check(DrawLabelCheckSchedule.valueInterval(15000)==45000 && DrawLabelCheckSchedule.valueInterval(30000)==90000,"stable label audit");
 """, ["DrawProcessingTime"]))
 
     def test_stable_interval_delete_notice_and_partial_hide(self):

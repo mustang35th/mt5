@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_IDLE_PRICE_CACHE_MQH
 #define MSTNG_ELLIOT_IDLE_PRICE_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherUtil.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -35,7 +36,7 @@ public:
 
     /**
      * 初回・期限切れ・気配や履歴の変更時は照合元を更新し、必ず通常分析を実行させる。
-     * 満了時にも全入力が一致した場合だけ、次の通常分析の有効期間を60秒から120秒に延ばす。
+     * 満了時にも全入力が一致した場合だけ、次の通常分析の有効期間を60秒から最大120秒に延ばす。
      * @return 固定期限内で、照合中も価格が変化しなかった場合だけtrue。
      */
     bool matchesOrCapture(ElliotAll *fromPrevious, Logger &fromLogger) {
@@ -49,7 +50,8 @@ public:
         const ulong normalMs = 60000;
         ulong limitMs = normalMs;
         if (this.extended) {
-            limitMs = 120000;
+            // 延長時だけ期限を最大30秒弱前倒しする。通常の60秒は変えず、延長時も120秒以内とする。
+            limitMs = 120000 - DrawSyncPolicy::getDisplayShift() % 30000;
         }
 
         ulong elapsed = 0;
@@ -221,13 +223,14 @@ private:
         }
 
         DrawWorkload::recordIdleHistory(this.frames, this.lengths, count, requiredBars);
-        // 4,096本の18区間分まで許可し、上限を超えた履歴は切り捨てず通常分析する。
-        if (requiredBars > 73728) {
+        // 保存用と照合用を合わせて6 MiB以内。超過時は履歴を切り捨てず通常分析する。
+        const long budgetBytes = 6 * 1024 * 1024;
+        if ((requiredBars + 4096) * sizeof(MqlRates) > budgetBytes) {
             return this.reject(idleMissLimit);
         }
 
         int size = (int)requiredBars;
-        if (!fromCompare && ArraySize(this.saved) < size && ArrayResize(this.saved, size, 512) != size) {
+        if (!fromCompare && ArraySize(this.saved) < size && ArrayResize(this.saved, size, 0) != size) {
             return this.reject(idleMissHistory);
         }
 

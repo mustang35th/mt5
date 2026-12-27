@@ -68,6 +68,9 @@ public class Fixture {
   Check(phases.Count>=6,"terminal distribution");
   DrawSyncPolicy.setAnalysisSlot(-1,5);
   Check(DrawSyncPolicy.getDisplayShift()==0,"tester reset");
+  Check(!DrawSyncPolicy.idleFitDue(19999,0,true,2) && DrawSyncPolicy.idleFitDue(20000,0,true,2),"idle backoff");
+  Check(!DrawSyncPolicy.idleFitDue(29999,0,true,4) && DrawSyncPolicy.idleFitDue(30000,0,true,4),"idle cap");
+  Check(!DrawSyncPolicy.idleFitDue(25000,0,true,0,true) && DrawSyncPolicy.idleFitDue(1,2,true,4),"minimized and clock rollback");
   return "PASS auxiliary schedule";
  }
 }

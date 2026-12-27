@@ -116,6 +116,11 @@ public:
             return fromExtraMs;
         }
 
+        // 独自の追加間隔を持たない表の罫線も、削除通知を優先して確認を間引く。
+        if (fromExtraMs == 0) {
+            return drawAuditQuietPanelHeaderMs;
+        }
+
         if (fromExtraMs == drawAuditPanelButtonMs) {
             return drawAuditQuietPanelButtonMs;
         }

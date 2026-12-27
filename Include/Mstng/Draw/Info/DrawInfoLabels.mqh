@@ -402,12 +402,12 @@ private:
             case infoJst:
             case infoServer:
             case infoExecTime:
-                return 15000;
+                return DrawLabelCheckSchedule::valueInterval(15000);
             case infoHigh:
             case infoLow:
             case infoDiff:
             case infoDiffJpy:
-                return 30000;
+                return DrawLabelCheckSchedule::valueInterval(30000);
         }
 
         return DrawLabelCheckSchedule::fixedInterval(60000);

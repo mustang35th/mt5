@@ -65,6 +65,14 @@ public:
      */
     bool needsDraw() { return this.redraw; }
 
+    /**
+     * 時間足構成や表の選択を変えない補正表示の切替か判定する。
+     */
+    bool switchesComparison() {
+        return this.key == "SavedOriginal" || this.key == "SavedComparison"
+            || this.key == "ComparisonOriginal" || this.key == "ComparisonCorrected" || this.key == "ComparisonLatest";
+    }
+
 private:
     /** 現在の描画世代の接頭辞を除いた名前。 */
     string key;

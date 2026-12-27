@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_TIMING_DIAGNOSTICS_MQH
 
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAnalysisAttemptStats.mqh>
 
 /**
@@ -37,6 +38,7 @@ public:
      * 各通常タイマーを完了時間で一度だけ分類する。保留件数は対象別に記録する。
      */
     void recordTimerWindow(const double fromMilliseconds, const bool fromSaved, const bool fromAuxiliary) {
+        DrawChartActivity::recordTimer(fromMilliseconds);
         if (fromMilliseconds > this.windowMaxMs) {
             this.windowMaxMs = fromMilliseconds;
         }

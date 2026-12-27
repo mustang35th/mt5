@@ -1,0 +1,74 @@
+﻿//+------------------------------------------------------------------+
+//|                                            DrawChartActivity.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_CHART_ACTIVITY_MQH
+#define MSTNG_DRAW_CHART_ACTIVITY_MQH
+
+#include <Mstng\Common\DrawWorkload.mqh>
+
+/**
+ * 通常タイマーの表示状態を標本化する。取得不能時は描画を抑制しない。
+ */
+class DrawChartActivity {
+public:
+    /**
+     * 画面状態の同期取得は最大15秒に1回。計測対象のタイマーだけを集計する。
+     */
+    static void recordTimer(const double fromMilliseconds) {
+        if (!DrawWorkload::isActive()) {
+            return;
+        }
+
+        ulong now = GetTickCount64();
+        if (sampled == 0 || now < sampled || now - sampled >= 15000) {
+            sampled = now;
+            state = readState();
+        }
+
+        DrawWorkload::recordOperation(state, (ulong)MathRound(fromMilliseconds * 1000.0));
+    }
+
+    /**
+     * 最小化を確認できた場合だけ補完確認の間隔を延長する。
+     */
+    static bool minimized() { return state == workloadTimerMinimized; }
+
+private:
+    /** 前回確認時刻。 */
+    static ulong sampled;
+
+    /** 直近の表示状態。 */
+    static ENUM_DRAW_WORKLOAD_GROUP state;
+
+    /**
+     * 前面の判定は診断用とし、背面でも通常の更新を維持する。
+     */
+    static ENUM_DRAW_WORKLOAD_GROUP readState() {
+        long value = 0;
+        if (!ChartGetInteger(0, CHART_IS_MINIMIZED, 0, value)) {
+            return workloadTimerUnknown;
+        }
+
+        if (value != 0) {
+            return workloadTimerMinimized;
+        }
+
+        if (!ChartGetInteger(0, CHART_BRING_TO_TOP, 0, value)) {
+            return workloadTimerUnknown;
+        }
+
+        if (value != 0) {
+            return workloadTimerTop;
+        }
+
+        return workloadTimerBehind;
+    }
+};
+
+ulong DrawChartActivity::sampled = 0;
+ENUM_DRAW_WORKLOAD_GROUP DrawChartActivity::state = workloadTimerUnknown;
+
+#endif

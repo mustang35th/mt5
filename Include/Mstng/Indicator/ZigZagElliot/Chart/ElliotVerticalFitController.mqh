@@ -8,6 +8,8 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 
 #include <Mstng\Common\DrawSyncPolicy.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawElliotVerticalFit.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
@@ -30,6 +32,7 @@ public:
         this.initialPending = true;
         this.idleRevision = -1;
         this.idleTick = 0;
+        this.stableChecks = 0;
     }
 
     /**
@@ -87,6 +90,7 @@ public:
      */
     void invalidateRates() {
         this.idleRevision = -1;
+        this.stableChecks = 0;
         if (this.fit != NULL) {
             this.fit.invalidateRates();
         }
@@ -110,7 +114,15 @@ public:
         if (!Util::isStrategyTester()) {
             long revision = DrawChartViewCache::getViewRevision();
             ulong now = GetTickCount64();
-            if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick, this.fit.hasUnchangedView())) {
+            bool unchanged = this.fit.hasUnchangedView();
+            if (this.idleRevision != revision || !unchanged || now < this.idleTick) {
+                this.stableChecks = 0;
+            }
+
+            if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick, unchanged,
+                    this.stableChecks, DrawChartActivity::minimized())) {
+                DrawWorkload::recordCheck(fitIdleSkipped);
+
                 return false;
             }
 
@@ -118,7 +130,16 @@ public:
             this.idleTick = now;
         }
 
-        return this.updateView(fromElliotAll);
+        DrawWorkload::recordCheck(fitIdleChecked);
+        bool changed = this.updateView(fromElliotAll);
+        if (changed) {
+            DrawWorkload::recordCheck(fitIdleChanged);
+            this.stableChecks = 0;
+        } else if (this.fit.hasUnchangedView() && this.stableChecks < 4) {
+            this.stableChecks++;
+        }
+
+        return changed;
     }
 
     /**
@@ -187,6 +208,9 @@ private:
 
     /** 待機時の表示範囲の最終確認時刻（ミリ秒）。 */
     ulong idleTick;
+
+    /** 画面変更のない連続確認回数。 */
+    int stableChecks;
 
     /**
      * ビジュアルテスターでは価格軸の固定を避けてラベル位置を補正する。

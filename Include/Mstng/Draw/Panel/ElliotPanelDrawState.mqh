@@ -7,7 +7,9 @@
 #ifndef MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
 #define MSTNG_ELLIOT_PANEL_DRAW_STATE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
 
 /**
@@ -20,6 +22,7 @@ public:
      */
     void initialize() {
         this.backgroundCheck.initialize();
+        this.switchRows = false;
         this.drawBatchDepth = 0;
         this.drawPending = false;
         this.previousPanelWidth = 0;
@@ -36,9 +39,26 @@ public:
      */
     void invalidateDraw(const bool fromRecovery = false) {
         this.reusable = false;
+        this.switchRows = false;
         if (fromRecovery) {
             this.quietRevision = -1;
         }
+    }
+
+    /**
+     * 補正切替だけの再描画では、直前の安定した表の同一行を再利用できる。
+     */
+    void beginClick(const bool fromComparison) {
+        bool retain = fromComparison && this.reusable && this.isQuiet() && DrawObjectAuditSchedule::hasDeleteEvents();
+        this.invalidateLayout();
+        this.switchRows = retain;
+    }
+
+    /**
+     * 入力・寸法変更が割り込んだ場合は全行を照合し直す。
+     */
+    bool canRetainRows(const int fromWidth, const int fromHeight) const {
+        return this.switchRows && this.auditWidth == fromWidth && this.auditHeight == fromHeight;
     }
 
     /**
@@ -91,14 +111,33 @@ public:
     /**
      * 背景の最短確認間隔に達するまでは同じ表示を再利用する。
      */
-    bool canSkip(const int fromWidth, const int fromHeight) const {
-        if (!this.reusable || this.auditWidth != fromWidth || this.auditHeight != fromHeight) {
+    bool canSkip(const int fromWidth, const int fromHeight, const bool fromLiveRefresh) const {
+        if (!this.reusable) {
+            DrawWorkload::recordCheck(panelDirty);
+
+            return false;
+        }
+
+        if (this.auditWidth != fromWidth || this.auditHeight != fromHeight) {
+            DrawWorkload::recordCheck(panelResized);
+
             return false;
         }
 
         ulong now = GetTickCount64();
 
-        return now >= this.lastDraw && now - this.lastDraw < 500;
+        ulong interval = 500;
+        if (fromLiveRefresh && this.isQuiet() && DrawObjectAuditSchedule::hasDeleteEvents()) {
+            interval = 45000;
+        }
+
+        if (now >= this.lastDraw && now - this.lastDraw < interval) {
+            return true;
+        }
+
+        DrawWorkload::recordCheck(panelAuditDue);
+
+        return false;
     }
 
     /**
@@ -201,6 +240,9 @@ private:
 
     /** 表示データと操作状態が直前の描画から変化していない場合true。 */
     bool reusable;
+
+    /** 単独の補正切替操作による描画予約。 */
+    bool switchRows;
 
     /** 確認間隔を延ばせる画面の更新番号。配置変更・復旧時は-1。 */
     long quietRevision;

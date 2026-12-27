@@ -114,6 +114,32 @@ public:
     }
 
     /**
+     * 補正表示の切替時に限り、直前と同一の行を今回も使用中として残す。
+     * 失効した要素があれば通常描画で復旧する。
+     */
+    bool retainPanelRow(const string fromPrefix) {
+        if (!this.stablePanel || !this.cacheProperties || fromPrefix == "") {
+            return false;
+        }
+
+        bool retained = false;
+        for (int i = 0; i < ArraySize(this.names); i++) {
+            if (StringFind(this.names[i], fromPrefix) != 0) {
+                continue;
+            }
+
+            if (!this.properties[i].existenceReady) {
+                return false;
+            }
+
+            this.used[i] = true;
+            retained = true;
+        }
+
+        return retained;
+    }
+
+    /**
      * 同じパネルの固定要素を使用中として残す。未登録・復旧待ち・欠落時は通常のensureへ戻す。
      * 背景は別途巡回し、期限が来た文字だけを通常描画と同じ確認予算で照合する。
      */

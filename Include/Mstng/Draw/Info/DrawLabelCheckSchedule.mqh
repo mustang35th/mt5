@@ -33,6 +33,17 @@ public:
     }
 
     /**
+     * 削除通知付きで安定した時刻・価格欄だけ、補完確認を通常の3倍の間隔にする。
+     */
+    static ulong valueInterval(const ulong fromDefault) {
+        if (deleteEvents) {
+            return fromDefault * 3;
+        }
+
+        return fromDefault;
+    }
+
+    /**
      * 未作成または時計の巻き戻り時は巡回順にかかわらず確認する。
      */
     bool due(const ulong fromNow, const ulong fromLast, const bool fromReady,
