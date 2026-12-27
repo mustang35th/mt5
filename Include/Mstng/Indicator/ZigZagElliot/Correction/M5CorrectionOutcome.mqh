@@ -28,6 +28,16 @@ public:
         }
 
         fromRecord.reason = resolveReason(fromRecord.state, fromObservation, fromReason);
+        if (!fromObservation && fromState == ElliotCorrectionState::NOT_APPLICABLE) {
+            if (fromRejectReason == "CORRECTION_LIMIT_EXCEEDED") {
+                fromRecord.reason = "逆方向の上位足が3足以上のため補正できません。";
+            } else if (fromRejectReason == "H4_EMA200_UNMATCHED_OR_UNAVAILABLE") {
+                fromRecord.reason = "元のH4 EMA200が売買方向と不一致または取得不可です。";
+            } else if (fromRejectReason == "H1_EMA200_UNMATCHED_OR_UNAVAILABLE") {
+                fromRecord.reason = "元のH1 EMA200が売買方向と不一致または取得不可です。";
+            }
+        }
+
         if (fromRejectReason != "") {
             fromRecord.reason += " / " + fromRejectReason;
         }

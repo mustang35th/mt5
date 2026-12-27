@@ -181,7 +181,13 @@ public class Mtf3In3IndicatorEntryFilter : Api {
 public class Legacy : Api {
 '''+wrap(base, 'isD1DirectionCorrectionAllowed', 'virtual bool isD1DirectionCorrectionAllowed()')+r'''
 }
+public class LegacyCorrection {
+ public bool enabled=false;
+ public bool matches(ElliotAll original,ElliotAll selected,int first,bool buy){throw new Exception("legacy path");}
+}
 public class Strategy : Legacy {
+ public LegacyCorrection directionCorrection=new LegacyCorrection();
+ public int getCorrectionTimeFrame(){return 0;}
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
  public ElliotAll elliotAll=new ElliotAll();public bool isBuy=true;
  public GmmaHandlePool confirmedM5Gmma {get{return elliotAll.pool.gmma;}}

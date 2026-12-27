@@ -89,14 +89,7 @@ private:
         }
 
         fromMarker.correctionStatus = "APPLIED";
-        string frameLabel = "H1";
-        if (fromCorrectionTimeFrame == PERIOD_H4) {
-            frameLabel = "H4";
-        } else if (fromCorrectionTimeFrame == PERIOD_D1) {
-            frameLabel = "D1";
-        } else if (fromCorrectionTimeFrame == PERIOD_M15) {
-            frameLabel = "M15";
-        }
+        string frameLabel = AlertCorrectionTimeFrame::label(fromCorrectionTimeFrame, fromJudgment.secondCorrectionTimeFrame);
         fromMarker.correctionText = frameLabel + " " + direction(original.isBuy)
             + "→" + direction(corrected.isBuy);
 

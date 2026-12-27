@@ -7,6 +7,7 @@
 #ifndef MSTNG_ALERT_MARKER_MAPPER_MQH
 #define MSTNG_ALERT_MARKER_MAPPER_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Query\AlertCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
@@ -83,14 +84,8 @@ public:
                 && AlertCorrectionValidator::isCorrectionTimeFrameValid(fromTimeFrame, correctionTimeFrame)
                 && (originalDirection == "BUY" || originalDirection == "SELL")
                 && originalDirection != correctedDirection && correctedDirection == fromMarker.side) {
-            string frame = "H1";
-            if (correctionTimeFrame == PERIOD_H4) {
-                frame = "H4";
-            } else if (correctionTimeFrame == PERIOD_D1) {
-                frame = "D1";
-            } else if (correctionTimeFrame == PERIOD_M15) {
-                frame = "M15";
-            }
+            string frame = AlertCorrectionTimeFrame::label(correctionTimeFrame,
+                AlertCorrectionTimeFrame::secondFromText(fromTimeFrame, correctionTimeFrame, selectedText));
             fromMarker.correctionText = frame + " " + originalDirection + "→" + correctedDirection;
         } else {
             return;

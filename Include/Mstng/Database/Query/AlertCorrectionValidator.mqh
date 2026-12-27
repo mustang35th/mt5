@@ -161,11 +161,13 @@ private:
         }
 
         int frameCount = ArraySize(fromSnapshot.originalTimeFrames);
+        ENUM_TIMEFRAMES second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
+            fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
         for (int i = 0; i < frameCount; i++) {
             ZigZagElliotAlertTimeFrameEntity original = fromSnapshot.originalTimeFrames[i];
             ZigZagElliotAlertTimeFrameEntity corrected = fromSnapshot.correctedTimeFrames[i];
             bool valid = original.isBuy == corrected.isBuy;
-            if (original.timeFrame == fromSnapshot.correction.correctionTimeFrame) {
+            if (original.timeFrame == fromSnapshot.correction.correctionTimeFrame || original.timeFrame == second) {
                 valid = original.buySellLabel == fromSnapshot.correction.originalDirection
                     && corrected.buySellLabel == fromSnapshot.correction.correctedDirection;
             } else if ((isCorrectionTimeFrameValid(fromSnapshot.alert.timeFrame, original.timeFrame)

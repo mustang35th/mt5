@@ -16,7 +16,9 @@
  *   シグナル成立だけではENTRYにならない。このインジケーター自体は発注しない。
  * ・回数は補正前の現在足の基準ポイント（getLatestPoint2）の時刻と売買方向で管理する。
  *   通常版では初回シグナルだけをENTRY判定の対象とする。
- * ・片足補正：逆方向の上位足を最大1足だけ現在足方向に補正し、現在足まで再分析する。
+ * ・上位足補正：元のH4・H1の実測EMA200がともに現在足の売買方向と一致する場合のみ許可。
+ *   逆方向の1～2足をまとめて現在足方向に補正し、上位から現在足まで一度だけ再分析する。
+ *   逆方向が3足以上、EMA200が逆方向・NONE・未取得の場合は補正しない。
  *   補正後も全条件を満たすこと。実測のEMA200・GMMAは補正で書き換えない。
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
@@ -28,7 +30,7 @@
  * ■ H1エントリー条件
  *
  * 【方向一致・補正】設定可能：補正ON
- * ・元H1を基準にD1・H4のうち逆方向の1足まで補正し、採用したD1・H4・H1の売買方向が一致。
+ * ・元H1を基準にD1・H4のうち逆方向の2足まで補正し、採用したD1・H4・H1の売買方向が一致。
  * ・補正OFFでは元分析で一致が必要。MN1・W1は参考表示のみ。
  *
  * 【エリオット波動】固定
@@ -61,7 +63,7 @@
  * ■ M15エントリー条件
  *
  * 【方向一致・補正】設定可能：補正ON
- * ・D1・H4・H1のうち、元M15と逆方向の1足まで補正可能。
+ * ・D1・H4・H1のうち、元M15と逆方向の2足まで補正可能。
  * ・採用分析ではD1・H4・H1・M15がすべて同方向。補正OFFでは元分析で一致が必要。
  *
  * 【エリオット波動】固定
@@ -94,7 +96,7 @@
  * ■ M5エントリー条件
  *
  * 【方向一致・補正】固定：補正あり
- * ・D1・H4・H1・M15のうち、元M5と逆方向の1足まで補正可能。
+ * ・D1・H4・H1・M15のうち、元M5と逆方向の2足まで補正可能。
  * ・採用分析ではD1・H4・H1・M15・M5がすべて同方向。
  *
  * 【エリオット波動】固定
@@ -135,7 +137,7 @@
  *
  * 【方向一致・補正】設定可能：補正ON
  * ・M5は補正前から元M1と同方向が必要。
- * ・D1・H4・H1・M15のうち、元M1と逆方向の1足まで補正可能。
+ * ・D1・H4・H1・M15のうち、元M1と逆方向の2足まで補正可能。
  * ・採用分析ではD1・H4・H1・M15・M5・M1がすべて同方向。
  * ・補正OFFでは、補正前から全6足の方向一致が必要。
  *
@@ -242,12 +244,12 @@ input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFile
 
 input group "03. H1・M15・M1エントリー追加条件"
 
-/** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向1足を補正する。 */
-input(name="H1・M15の上位足片足方向補正")
+/** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向の最大2足を補正する。 */
+input(name="H1・M15の上位足方向補正（最大2足）")
 bool h1DirectionCorrectionEnabled = true;
 
-/** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向1足を補正する。 */
-input(name="M1の上位足片足方向補正")
+/** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向の最大2足を補正する。 */
+input(name="M1の上位足方向補正（最大2足）")
 bool m1DirectionCorrectionEnabled = true;
 
 /** H1表示波ごとのエントリー回数制限を使用する場合true。 */
@@ -473,6 +475,8 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
  * 波動・通貨強弱の共通条件を設定し、続いてチャート時間足の判定条件を反映する。
  */
 void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.useIndicatorDirectionCorrection = _Period == PERIOD_H1 || _Period == PERIOD_M15
+        || _Period == PERIOD_M5 || _Period == PERIOD_M1;
     fromConfig.h1DirectionCorrectionEnabled = h1DirectionCorrectionEnabled;
     fromConfig.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
     fromConfig.m15H4MaxFibonacciExpansionPercent = m15H4MaxFibonacciExpansionPercent;

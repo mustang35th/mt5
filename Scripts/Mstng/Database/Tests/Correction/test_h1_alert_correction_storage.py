@@ -109,7 +109,7 @@ def translate_check(body, arguments):
     body = code_only(body)
     body = re.sub(r'ENUM_TIMEFRAMES\s+(\w+)\[\]\s*=\s*\{([^}]+)\};', r'\1 = [\2];', body)
     body = re.sub(r'for\s*\(int (\w+) = 0; \1 < ([^;]+); \1\+\+\)', r'for \1 in range(\2)', body)
-    body = re.sub(r'\b(?:int|bool|ENUM_TIMEFRAMES)\s+(?=\w+\s*=)', '', body)
+    body = re.sub(r'\b(?:int|bool|string|ENUM_TIMEFRAMES)\s+(?=\w+\s*=)', '', body)
     body = body.replace("&&", " and ").replace("||", " or ").replace("ArraySize", "len")
     body = re.sub(r'!(?!=)', ' not ', body)
     body = re.sub(r'\btrue\b', 'True', body)
@@ -143,6 +143,20 @@ def translate_check(body, arguments):
         namespace["isAllowed"] = translate_check(method(rule, "isAllowed"),
                                                  "fromCurrentTimeFrame, fromCorrectionTimeFrame")
         lines = [line.replace("AlertCorrectionTimeFrame::isAllowed", "isAllowed") for line in lines]
+    if "AlertCorrectionTimeFrame::secondFromText" in body:
+        rule = source("Common/AlertCorrectionTimeFrame.mqh")
+        namespace["isAllowed"] = translate_check(method(rule, "isAllowed"), "fromCurrentTimeFrame, fromCorrectionTimeFrame")
+        namespace["secondFromText"] = translate_check(method(rule, "secondFromText"), "fromCurrent, fromFirst, fromText")
+        lines = [line.replace("AlertCorrectionTimeFrame::secondFromText", "secondFromText") for line in lines]
+    if "pairSuffix(" in body:
+        labels = {value: key[7:] for key, value in CONSTANTS.items()}
+        namespace.update(isPair=translate_check(method(source("Common/AlertCorrectionTimeFrame.mqh"), "isPair"),
+                                               "fromCurrent, fromFirst, fromSecond"),
+                         pairSuffix=lambda a, b: f" [{labels[a]}+{labels[b]}補正]",
+                         ArraySize=len, StringLen=len, StringSubstr=lambda text, start: text[start:])
+    if "isAllowed(fromCurrent," in body:
+        namespace["isAllowed"] = translate_check(method(source("Common/AlertCorrectionTimeFrame.mqh"), "isAllowed"),
+                                                 "fromCurrentTimeFrame, fromCorrectionTimeFrame")
     exec("\n".join(lines), namespace)
     return namespace["extracted"]
 
@@ -239,13 +253,13 @@ class DirectionContractTests(unittest.TestCase):
             "fromCurrentTimeFrame, fromCorrectionTimeFrame"))
 
     def fixture(self, current, correction, buy):
-        count = {CONSTANTS["PERIOD_H1"]: 5, CONSTANTS["PERIOD_M15"]: 6}.get(current, 7)
+        count = {1: 8, CONSTANTS["PERIOD_H1"]: 5, CONSTANTS["PERIOD_M15"]: 6}.get(current, 7)
         def frame(index, side):
             return SimpleNamespace(timeFrame=FRAMES[index], timeFrameOrder=index, isBuy=int(side),
                                    buySellLabel="BUY" if side else "SELL", latestElliotLabel="3")
         original = [frame(index, buy if timeframe != correction else not buy) for index, timeframe in enumerate(FRAMES[:count])]
         corrected = [frame(index, buy) for index in range(count)]
-        metadata = SimpleNamespace(correctionTimeFrame=correction, originalDirection="SELL" if buy else "BUY",
+        metadata = SimpleNamespace(selectedAlertText="", correctionTimeFrame=correction, originalDirection="SELL" if buy else "BUY",
                                    correctedDirection="BUY" if buy else "SELL", selectedCurrentElliotLabel="3")
         return original, corrected, metadata
 
@@ -258,6 +272,24 @@ class DirectionContractTests(unittest.TestCase):
                     with self.subTest(current=current, correction=correction, buy=buy):
                         self.assertTrue(self.profile(current, CONSTANTS[correction]))
                         self.assertTrue(self.direction(*self.fixture(current, CONSTANTS[correction], buy), current))
+
+    def test_pair_requires_exact_suffix_and_both_direction_changes(self):
+        for current in (1, 5, 15, CONSTANTS["PERIOD_H1"]):
+            for first in FRAMES[2:6]:
+                for second in FRAMES[3:6]:
+                    if not first > second > current:
+                        continue
+                    for buy in (False, True):
+                        original, corrected, meta = self.fixture(current, first, buy)
+                        names = {value: key[7:] for key, value in CONSTANTS.items()}
+                        meta.selectedAlertText = f"signal [{names[first]}+{names[second]}補正]"
+                        self.assertFalse(self.direction(original, corrected, meta, current))
+                        row = original[FRAMES.index(second)]
+                        row.isBuy = int(not buy)
+                        row.buySellLabel = meta.originalDirection
+                        self.assertTrue(self.direction(original, corrected, meta, current))
+                        meta.selectedAlertText += "x"
+                        self.assertFalse(self.direction(original, corrected, meta, current))
 
     def test_reject_two_opposing_legs_and_incorrect_shape(self):
         for current, correction, other in ((5, CONSTANTS["PERIOD_H4"], 4),

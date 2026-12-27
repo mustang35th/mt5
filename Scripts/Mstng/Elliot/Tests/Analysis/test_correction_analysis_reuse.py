@@ -24,6 +24,10 @@ def wrap(path, name, signature):
     body = body.replace('ArrayResize(timeFrames,', 'ArrayResize(ref timeFrames,')
     body = re.sub(r'delete ([\w.]+);', r'\1.Dispose();', body)
     body = body.replace('fromOriginal, correctionTimeFrame)', 'fromOriginal, ref correctionTimeFrame)')
+    body = body.replace('int frames[] = {', 'int[] frames = {')
+    body = body.replace('Mtf3In3HigherTimeFrameDecision decision;', 'var decision=new Mtf3In3HigherTimeFrameDecision();')
+    body = body.replace('fromAllowed, first, second)', 'fromAllowed, ref first, ref second)')
+    body = body.replace('this.correctedElliotAll, this.correctedTimeFrame);', 'ref this.correctedElliotAll, ref this.correctedTimeFrame);')
     return 'public ' + signature + '{' + body + '}\n'
 
 
@@ -93,6 +97,8 @@ using System.Collections.Generic;
 public class Api {
  public const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60,PERIOD_H4=240,PERIOD_D1=1440,PERIOD_W1=10080,PERIOD_MN1=43200;
  public static int serial=1,failFrame,failRateCheck;
+ public const double EMPTY_VALUE=double.MaxValue;
+ public static bool MathIsValidNumber(double v){return !double.IsNaN(v)&&!double.IsInfinity(v);}
  public static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  public static int ArraySize<T>(T[] array){return array.Length;}
  public static int ArrayResize<T>(ref T[] array,int length){Array.Resize(ref array,length);return length;}
@@ -109,7 +115,15 @@ public class LogUtil {public static void printMethodStart(Logger log,string name
 public class TimeUtil {public static string convertTimeFrameToString(int frame){return frame.ToString();}}
 public class Resource : Api {public bool disposed;public virtual void Dispose(){Check(!disposed,"double disposal");disposed=true;}}
 public class ZigZagPriceData { public string getFailure(){return "";} }
+public class Ema {
+ public MarketContext marketContext;public bool isBuy,isSell;public double ema200Shift1=120;
+ public string getBuySellLabel(){return isBuy?"BUY":isSell?"SELL":"NONE";}
+}
+public class Oscillator { public MarketContext marketContext;public bool isBuy;public Ema ema200=new Ema(); }
+public class ElliotCorrectionReason { public const string M5_CORRECTION_ANALYSIS_FAILED="M5_CORRECTION_ANALYSIS_FAILED"; }
 public class Elliot : Resource {
+ public Oscillator oscillator=new Oscillator();
+ public string buySellLabel {get{return isBuy?"BUY":"SELL";}}
  public ZigZagPriceData getObservationPrices(){return null;}
  public static int created;public MarketContext marketContext;public bool isBuy;public int input,generation;public Elliot parent;
  public Elliot(MarketContext context){marketContext=context;created++;}
@@ -117,6 +131,7 @@ public class Elliot : Resource {
  public bool analyzeFromSnapshot(Elliot original,Elliot higher,bool direction){
   Check(!disposed && generation==0 && input==0 && parent==null,"previous correction cleared");
   Check(higher==null || (higher.generation==serial && higher!=original.parent),"current correction parent used");
+  oscillator=original.oscillator;
   input=original.input;isBuy=direction;parent=higher;generation=serial;return marketContext.timeFrame!=failFrame;
  }
  public void setParentElliot(Elliot self){Check(self==this,"self binding");}
@@ -131,13 +146,14 @@ public class OwnedList {
 }
 public class LossCut {public void setData(Elliot current,int rate){}}
 public class ElliotAll : Resource {
+ public int secondCorrectionTimeFrame;
  public string correctionFailureReason;public static int created;public int contextChanges,rateChecks,execTime;
  public MarketContext marketContext;public Logger logger=new Logger();
  public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Elliot elliotCurrent;
  public bool isAnalysisSucceeded,isTimer,isCurrencyStrengthEntryFilterEnabled,isH1DisplayWaveEntryLimitEnabled,isSendMail,isMailValidationFileEnabled;
  public int timerSeconds,tradeTimeInfo,todayRate,currencyStrengthExecutionInfo;public string mailTitile="";public LossCut lossCut=new LossCut();
  public ElliotAll(MarketContext context){marketContext=context;created++;}
- public void resetForAnalysis(){isAnalysisSucceeded=false;elliotCurrent=null;recycleElliots();rateChecks=0;}
+ public void resetForAnalysis(){isAnalysisSucceeded=false;secondCorrectionTimeFrame=0;elliotCurrent=null;recycleElliots();rateChecks=0;}
  public void setMarketContext(MarketContext context){elliotList.Clear();reusableElliotList.Clear();marketContext=context;contextChanges++;}
  public Elliot getElliot(int frame){foreach(var item in elliotList.items)if(item.marketContext.timeFrame==frame)return item;return null;}
  public void setAnalysisStartTimeFrame(int frame){}public void setTimeFrame(int frame){}
@@ -153,9 +169,36 @@ public class ElliotAll : Resource {
             source += wrap(root, name, signature)
         source += r'''
 }
+public class AlertCorrectionTimeFrame : Api {
+ public static string label(int frame){return frame.ToString();}
+'''
+        rules = ROOT / 'Include/Mstng/Common/AlertCorrectionTimeFrame.mqh'
+        source += wrap(rules, 'isAllowed', 'static bool isAllowed(int fromCurrentTimeFrame,int fromCorrectionTimeFrame)')
+        source += wrap(rules, 'isPair', 'static bool isPair(int fromCurrent,int fromFirst,int fromSecond)')
+        entry = ROOT / 'Include/Mstng/ExpertAdvisor/Entry'
+        source += '}\npublic class Mtf3In3HigherTimeFrameDecision : Api {\n'
+        for name, args in (
+            ('isDirectionStateValid', 'Elliot fromElliot,int fromTimeFrame'),
+            ('isCorrectedDirectionStateValid', 'Elliot fromElliot,Elliot fromOriginal,int fromTimeFrame,bool fromIsBuy'),
+            ('isEma200StateValid', 'Elliot fromElliot,int fromTimeFrame'),
+            ('isEma200DirectionMatched', 'Elliot fromElliot,int fromTimeFrame,bool fromIsBuy'),
+        ):
+            source += wrap(entry/'Mtf3In3HigherTimeFrameDecision.mqh', name, 'bool '+name+'('+args+')')
+        source += '}\npublic class Policy : Api {public bool enabled,pending;public string reason;\n'
+        for name, signature in (
+            ('reset', 'void reset()'),
+            ('select', 'ElliotAll select(ElliotAll fromOriginal,MarketContext fromMarket,bool fromAllowed,ref ElliotAll fromCorrected,ref int fromFirst)'),
+            ('matches', 'bool matches(ElliotAll fromOriginal,ElliotAll fromSelected,int fromFirst,bool fromIsBuy)'),
+            ('matchesEma', 'bool matchesEma(ElliotAll fromOriginal,int fromFrame,bool fromIsBuy)'),
+            ('appendTarget', 'bool appendTarget(int fromCurrent,int fromFrame,bool fromAllowed,ref int fromFirst,ref int fromSecond)'),
+        ):
+            source += wrap(entry/'Mtf3In3DirectionCorrection.mqh', name, signature)
+        source += r'''
+}
 public class ExpertAdvisorMTF_3in3 {public static void resetStrategySpecificAnalysisOutcome(){}}
 public class Owner : Api {
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);public Logger logger=new Logger();
+ public Policy directionCorrection=new Policy();
  public ElliotAll correctedElliotAll;public int correctedTimeFrame,requestedFrame=PERIOD_D1;
  public bool isDirectionCorrectionEnabled=true,correctionPreparationPending;
  public bool resolveDirectionCorrectionTimeFrame(ElliotAll original,ref int frame){frame=requestedFrame;return true;}
@@ -177,8 +220,50 @@ public class Fixture : Api {
   }
   result.elliotCurrent=result.getElliot(frame);result.isAnalysisSucceeded=true;result.currencyStrengthExecutionInfo=serial;return result;
  }
+ static void Verify(int frame){
+  var policy=new Policy();int[] frames={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1};
+  int n=Array.IndexOf(frames,frame);ElliotAll pool=null;
+  foreach(bool buy in new[]{true,false})for(int mask=0;mask<(1<<n);mask++){
+   var original=Original(frame);var targets=new List<int>();int first=-1;
+   for(int i=0;i<=n;i++){
+    var item=original.getElliot(frames[i]);bool opposite=(mask&(1<<i))!=0;
+    item.oscillator.marketContext=item.oscillator.ema200.marketContext=item.marketContext;
+    item.oscillator.isBuy=item.isBuy=buy!=opposite;
+    item.oscillator.ema200.isBuy=buy;item.oscillator.ema200.isSell=!buy;
+    if(opposite)targets.Add(frames[i]);
+   }
+   bool valid=targets.Count<=2&&!targets.Contains(PERIOD_M5);
+   var selected=policy.select(original,original.marketContext,true,ref pool,ref first);
+   Check(valid==(selected!=null)&&!policy.pending,"direction set");
+   if(valid){
+    Check(policy.matches(original,selected,first,buy),"adopted directions");
+    Check(first==(targets.Count==0?0:targets[0]) && selected.secondCorrectionTimeFrame==(targets.Count==2?targets[1]:0),"target order");
+    Check((selected==original)==(mask==0),"original used only on alignment");
+    if(mask!=0){
+     Check(policy.select(original,original.marketContext,false,ref pool,ref first)==null&&first==0,"off");
+     foreach(int tf in new[]{PERIOD_H1,PERIOD_H4}){
+      var ema=original.getElliot(tf).oscillator.ema200;
+      ema.isBuy=!buy;ema.isSell=buy;
+      Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null,"opposite");
+      ema.isBuy=ema.isSell=false;
+      Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null,"none");
+      ema.isBuy=buy;ema.isSell=!buy;ema.ema200Shift1=EMPTY_VALUE;
+      Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null,"missing");
+      ema.ema200Shift1=120;
+     }
+     failFrame=frame;
+     Check(policy.select(original,original.marketContext,true,ref pool,ref first)==null&&policy.pending&&first==0,"failure");
+     failFrame=0;
+     Check(policy.select(original,original.marketContext,true,ref pool,ref first)!=null&&!policy.pending,"recovery");
+    }
+   }
+   original.Dispose();
+  }
+  pool.Dispose();
+ }
  public static string Run(){
   foreach(int frame in new[]{PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1}){
+   Verify(frame);
    var original=Original(frame);var corrected=new ElliotAll(original.marketContext);
    if(frame==PERIOD_M5){
     foreach(int upper in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1})foreach(int lower in new[]{PERIOD_H4,PERIOD_H1,PERIOD_M15}){
@@ -191,7 +276,7 @@ public class Fixture : Api {
     }
     Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false,PERIOD_M5),"M5 cannot be corrected");
    }else{
-    Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false,PERIOD_H4),"M5 only");
+    Check(corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false,PERIOD_H4),"D1 and H4 available");
    }
    Check(corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false),"first correction");
    var previous=corrected.elliotList.items.ToArray();int allocations=Elliot.created;

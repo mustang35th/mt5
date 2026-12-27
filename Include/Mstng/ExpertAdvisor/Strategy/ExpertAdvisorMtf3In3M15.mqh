@@ -22,7 +22,7 @@
  *
  * H1と同じ上位足条件に、M15の方向・波動・GMMA・EMA200および
  * 最新ZigZagポイントの確定条件を追加する。全条件が成立するまで
- * シグナル回数を消費せず、D1・H4・H1の片足補正はM15まで再分析する。
+ * シグナル回数を消費せず、D1・H4・H1の方向補正はM15まで再分析する。
  * GMMAはM15だけを判定し、H1のGMMAは条件に使用しない。
  * 設定時はH4・H1の再カウント前の進行波FE上限も回数加算前に判定する。
  * 通常版M15はMN1方向とW1 EMA200をANDとし、H4の波番号とFEを制限しない。
@@ -36,7 +36,7 @@ public:
      *
      * @param fromMarketContext 分析対象の市場コンテキスト。
      * @param fromIsDrawArrow シグナル矢印を描画する場合true。
-     * @param fromDirectionCorrectionEnabled D1・H4・H1の片足方向補正を使用する場合true。
+     * @param fromDirectionCorrectionEnabled D1・H4・H1の方向補正を使用する場合true。
      * @param fromH4MaxFibonacciExpansionPercent H4のFE上限。0は判定無効。
      * @param fromH1MaxFibonacciExpansionPercent H1のFE上限。0は判定無効。
      * @param fromRequireMn1AndW1Ema200 MN1方向とW1 EMA200の両方を必須にする場合true。
@@ -193,12 +193,17 @@ protected:
     }
 
     /**
-     * 元M15方向を基準にD1・H4・H1の片足を補正し、M15まで再分析する。
+     * 元M15方向を基準にD1・H4・H1のうち通常版は最大2足、従来版は最大1足を補正し、M15まで再分析する。
      *
      * @param fromOriginal 元のM15分析。所有権は呼び出し元が保持する。
-     * @return 全条件で参照する分析。分析不正または2足以上逆方向はNULL。
+     * @return 全条件で参照する分析。分析不正または補正上限超過はNULL。
      */
     virtual ElliotAll *selectJudgmentElliotAll(ElliotAll *fromOriginal) override {
+        if (this.directionCorrection.enabled) {
+            return this.directionCorrection.select(fromOriginal, this.marketContext, this.isDirectionCorrectionEnabled,
+                this.correctedElliotAll, this.correctedTimeFrame);
+        }
+
         if (this.marketContext.timeFrame != PERIOD_M15
                 || fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
                 || fromOriginal.marketContext.timeFrame != PERIOD_M15
@@ -430,7 +435,11 @@ protected:
         string chartAlertText = this.getThreeTimeFrameAlertText(this.elliotAll, true);
         ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
         if (chartAlertText != "" && correctionTimeFrame != PERIOD_CURRENT) {
-            chartAlertText += " [" + TimeUtil::convertTimeFrameToString(correctionTimeFrame) + "C]";
+            if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+                chartAlertText += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
+            } else {
+                chartAlertText += " [" + TimeUtil::convertTimeFrameToString(correctionTimeFrame) + "C]";
+            }
         }
 
         return chartAlertText;
@@ -467,7 +476,7 @@ private:
     /** H1のFE上限。0は判定無効。 */
     double h1MaxFibonacciExpansionPercent;
 
-    /** D1・H4・H1の片足方向補正を使用する場合true。 */
+    /** D1・H4・H1の方向補正を使用する場合true。 */
     bool isDirectionCorrectionEnabled;
 
     /** 全条件の判定に採用する補正分析。本クラスが所有する。 */

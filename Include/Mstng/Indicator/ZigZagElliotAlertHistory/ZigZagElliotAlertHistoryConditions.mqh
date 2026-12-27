@@ -120,6 +120,10 @@ private:
             return "M15・M5が各第1・3・5波";
         }
 
+        if (fromValue == "D1_OR_H4_OR_H1_OR_M15_MAX2_H4_H1_EMA200") {
+            return "H4・H1のEMA200一致時、D1・H4・H1・M15の逆方向2足まで";
+        }
+
         if (fromValue == "D1_OR_H4_OR_H1_OR_M15_ONE") {
             return "D1・H4・H1・M15の逆方向1足まで";
         }

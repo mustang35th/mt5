@@ -14,6 +14,7 @@
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentResult.mqh>
@@ -250,12 +251,19 @@ public:
     }
 
     /**
+     * 通常版の方向補正を有効にする。
+     */
+    void enableIndicatorDirectionCorrection() {
+        this.directionCorrection.enabled = true;
+    }
+
+    /**
      * 判定用分析を採用できなかった理由を取得する。
      *
      * @return 詳細診断に未対応、または選択成功の場合は空文字列。
      */
     virtual string getJudgmentAnalysisRejectReason() {
-        return "";
+        return this.directionCorrection.reason;
     }
 
     /**
@@ -291,6 +299,9 @@ public:
     }
 
 protected:
+    /** 通常版のみで使用する補正判定。 */
+    Mtf3In3DirectionCorrection directionCorrection;
+
     /** 今回の採用分析で計算したENTRY用のH1親波統計。分析を跨いで使用しない。 */
     H1RangeWarning entryH1Range;
 
@@ -313,6 +324,7 @@ protected:
      * W1確認診断を今回の分析用の未判定状態へ初期化する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
+        this.directionCorrection.reset();
         if (this.entryH1Range.enabled) {
             this.entryH1Range.clear();
         }
@@ -699,7 +711,11 @@ private:
             return MTF3IN3_JUDGE_WAVE_DIRECTION;
         }
 
-        if (!this.isTimeFrameAnalysisDirectionConditionMatched()) {
+        if (this.directionCorrection.enabled) {
+            if (!this.directionCorrection.matches(this.getSourceElliotAll(), this.elliotAll, this.getCorrectionTimeFrame(), this.isBuy)) {
+                return MTF3IN3_JUDGE_ANALYSIS_DIRECTION;
+            }
+        } else if (!this.isTimeFrameAnalysisDirectionConditionMatched()) {
             return MTF3IN3_JUDGE_ANALYSIS_DIRECTION;
         }
 

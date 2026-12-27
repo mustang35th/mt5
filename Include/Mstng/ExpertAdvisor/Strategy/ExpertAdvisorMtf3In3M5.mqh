@@ -20,7 +20,7 @@
  *
  * 通常版はM15・M5の主波1・3・5、従来ポリシーはM5の1・3・A・C波を対象とし、M5固有の
  * FE上限、H1表示波の重複制限および成立時のメール送信を管理する。
- * 通常版M5ではD1・H4・H1・M15のうち、M5と逆方向の1足を補正する。
+ * 通常版M5ではD1・H4・H1・M15のうち、M5と逆方向の最大2足を補正する。
  * 基底クラスでは補正後のD1からM5の方向一致とH1の実測EMA200一致を確認する。
  * 通常版インジケーターは派生クラスでH4の実測EMA200とH1親波の値幅も確認する。
  * 通貨強弱は有効な同時刻の長中期・中短期が売買方向に一致することだけを要求する。
@@ -34,7 +34,7 @@ public:
      * @param fromMarketContext 分析対象の市場コンテキスト。
      * @param fromIsDrawArrow シグナル矢印を描画する場合true。
      * @param fromRequireMn1AndW1Ema200 MN1方向とW1 EMA200の両方を必須にする場合true。
-     * @param fromD1ToM5EntryPolicyEnabled D1/H4/H1/M15片足補正とH1のEMA200一致を使用する場合true。
+     * @param fromD1ToM5EntryPolicyEnabled D1/H4/H1/M15の方向補正とH1のEMA200一致を使用する場合true。
      * @param fromCurrencyStrengthMinimumRankDifference 比較用M5の順位差基準。通常版の方向一致判定では使用しない。
      */
     ExpertAdvisorMtf3In3M5(
@@ -79,6 +79,10 @@ public:
      * @return 方向不一致、補正対象外、分析失敗の理由。選択成功時は空文字列。
      */
     virtual string getJudgmentAnalysisRejectReason() override {
+        if (this.directionCorrection.enabled) {
+            return this.directionCorrection.reason;
+        }
+
         return this.judgmentAnalysisRejectReason;
     }
 
@@ -209,14 +213,19 @@ protected:
     /**
      * 元方向から、今回の全エントリー条件へ使用する分析を選択する。
      *
-     * 通常版はD1・H4・H1・M15の逆方向1足だけを補正する。
+     * 通常版はH4・H1の実測EMA200が一致した場合、D1・H4・H1・M15の逆方向を最大2足まで補正する。
      * 従来ポリシーの補正対象はH4・H1とする。全足一致なら元分析を採用し、
-     * 逆方向が2足以上、入力不正または補正失敗の場合は判定対象外とする。
+     * 逆方向が補正上限を超える場合、入力不正または補正失敗の場合は判定対象外とする。
      *
      * @param fromOriginal 補正前の分析結果。所有権は呼び出し元が保持する。
      * @return 採用する分析への非所有参照。判定対象外の場合はNULL。
      */
     virtual ElliotAll *selectJudgmentElliotAll(ElliotAll *fromOriginal) override {
+        if (this.directionCorrection.enabled) {
+            return this.directionCorrection.select(fromOriginal, this.marketContext, true,
+                this.correctedElliotAll, this.correctedTimeFrame);
+        }
+
         M5DirectionCorrectionResult result;
         M5DirectionCorrection::resolve(fromOriginal, this.marketContext,
             this.isD1ToM5EntryPolicyEnabled, this.isD1DirectionRequired(), result);
@@ -287,7 +296,7 @@ protected:
     }
 
     /**
-     * 通常版では明示した補正1足を含め、D1・H4・H1・M15・M5の方向一致を判定する。
+     * 従来の判定では明示した補正1足を含め、D1・H4・H1・M15・M5の方向一致を判定する。
      * 従来ポリシーではM15と、H4またはH1の同方向一致を確認する。
      *
      * @return M5固有の分析方向条件を満たす場合true。
@@ -497,7 +506,9 @@ protected:
             return chartAlertText;
         }
 
-        if (this.isD1ToM5EntryPolicyEnabled) {
+        if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+            chartAlertText += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
+        } else if (this.isD1ToM5EntryPolicyEnabled) {
             chartAlertText += " [" + TimeUtil::convertTimeFrameToString(this.correctedTimeFrame) + "補正]";
         } else if (this.correctedTimeFrame == PERIOD_H1) {
             chartAlertText += " [H1C]";
@@ -540,7 +551,7 @@ private:
     /** MN1方向とW1 EMA200の両方を必須にする場合true。 */
     bool isMn1AndW1Ema200Required;
 
-    /** D1/H4/H1/M15片足補正とH1のEMA200一致を使用する場合true。 */
+    /** D1/H4/H1/M15の方向補正とH1のEMA200一致を使用する場合true。 */
     bool isD1ToM5EntryPolicyEnabled;
 
     /** 全エントリー条件の判定に使用する補正分析。本クラスが所有する。 */

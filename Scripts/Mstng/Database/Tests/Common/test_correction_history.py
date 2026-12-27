@@ -305,6 +305,10 @@ public class CaptureTest:MqlApi {
   Check(check.reason=="補正波動の再分析に失敗しました。","observation failure fallback");
   M5CorrectionOutcome.apply(check,"NOT_APPLICABLE",false,false,"old","reject");
   Check(check.reason=="逆方向の上位足が複数あるため、片足補正の対象外です。 / reject","judgment rejection");
+  M5CorrectionOutcome.apply(check,"NOT_APPLICABLE",false,false,"","CORRECTION_LIMIT_EXCEEDED");
+  Check(check.reason.Contains("3足以上"),"limit rejection");
+  M5CorrectionOutcome.apply(check,"NOT_APPLICABLE",false,false,"","H4_EMA200_UNMATCHED_OR_UNAVAILABLE");
+  Check(check.reason.Contains("H4 EMA200"),"EMA rejection");
   M5CorrectionOutcome.apply(check,"NOT_APPLICABLE",false,true,"old","");
   Check(check.reason=="補正対象外：逆方向の上位足が複数あります。","observation rejection");
   var original=new ElliotAll();var strategy=new Judgment{selected=new ElliotAll()};
@@ -413,6 +417,9 @@ public class HistoryView:MqlApi {
  public static string Run(){
  if(classify(true,false,false,"",true)!="APPLIED" || classify(false,true,false,"",true)!="NONE"
  || classify(false,false,false,"M5_CORRECTION_NOT_APPLICABLE",false)!="NOT_APPLICABLE"
+ || classify(false,false,false,"CORRECTION_LIMIT_EXCEEDED",false)!="NOT_APPLICABLE"
+ || classify(false,false,false,"H1_EMA200_UNMATCHED_OR_UNAVAILABLE",false)!="NOT_APPLICABLE"
+ || classify(false,false,false,"H4_EMA200_UNMATCHED_OR_UNAVAILABLE",false)!="NOT_APPLICABLE"
  || classify(false,false,false,"M5_CORRECTION_ANALYSIS_FAILED",false)!="ANALYSIS_FAILED"
  || classify(false,false,true,"",false)!="ANALYSIS_FAILED"
  || classify(false,false,false,"M5_JUDGMENT_INPUT_INVALID",false)!="INPUT_INVALID"

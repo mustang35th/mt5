@@ -38,7 +38,7 @@ def analysis(current, correction, buy, corrected):
             getLatestWave=lambda: object(), getLatestPoint=lambda point=point: point)
     return Record(
         marketContext=Record(timeFrame=current, symbolName='USDJPY'),
-        isAnalysisSucceeded=True, elliotCurrent=frames[current],
+        secondCorrectionTimeFrame=0, isAnalysisSucceeded=True, elliotCurrent=frames[current],
         elliotList=Record(Total=lambda: count), getElliot=frames.get,
         tradeTimeInfo=Record(serverTime=100, jstTime=100), todayRate=Record(bid=150, ask=150.003))
 
@@ -83,7 +83,10 @@ class CorrectionOutputProfileTests(unittest.TestCase):
                 key = f'text{len(literals)}'
                 literals[key] = literal[1:-1]
                 body = body.replace(literal, key)
+            body = body.replace('AlertCorrectionTimeFrame::label', 'label')
             result = translate_check(body.replace('NULL', 'None'), arguments)
+            labels = {value: key[7:] for key, value in CONSTANTS.items()}
+            result.__globals__['label'] = lambda a, b: labels[a] + ("+" + labels[b] if b else "")
             result.__globals__.update(literals)
             return result
 
@@ -133,6 +136,28 @@ class CorrectionOutputProfileTests(unittest.TestCase):
                         expected = correction in allowed
                         self.assertEqual((expected, expected), self.outputs(current, correction, buy))
                         self.assertEqual(expected, self.tooltip(Record(timeFrame=current), correction))
+
+    def test_pair_requires_matching_text_and_analysis_for_both_outputs(self):
+        labels = {value: key[7:] for key, value in CONSTANTS.items()}
+        for current in (1, 5, 15, CONSTANTS["PERIOD_H1"]):
+            for first in FRAMES[2:5]:
+                for second in FRAMES[3:6]:
+                    if not first > second > current:
+                        continue
+                    for buy in (True, False):
+                        original = analysis(current, first, buy, False)
+                        selected = analysis(current, first, buy, True)
+                        selected.secondCorrectionTimeFrame = second
+                        result = Record(isAlert=True, isBuy=buy, currentElliotLabel="3")
+                        text = f"entry [{labels[first]}+{labels[second]}補正]"
+                        self.assertFalse(self.snapshot(original, selected, result, first, text))
+                        self.assertFalse(self.mail(original, selected, first, text))
+                        row = original.getElliot(second)
+                        row.isBuy, row.buySellLabel = not buy, original.getElliot(first).buySellLabel
+                        self.assertTrue(self.snapshot(original, selected, result, first, text))
+                        self.assertEqual(current != 1, self.mail(original, selected, first, text))
+                        self.assertFalse(self.snapshot(original, selected, result, first, "entry"))
+                        self.assertFalse(self.mail(original, selected, first, "entry"))
 
     def test_m5_d1_rejects_second_opposing_leg(self):
         for other in ('PERIOD_H4', 'PERIOD_H1', 'PERIOD_M15'):

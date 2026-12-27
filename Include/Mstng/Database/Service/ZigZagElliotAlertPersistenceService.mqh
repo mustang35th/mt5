@@ -841,13 +841,15 @@ private:
         }
 
         int currentIsBuy = fromOriginal[timeFrameCount - 1].isBuy;
+        ENUM_TIMEFRAMES second = AlertCorrectionTimeFrame::secondFromText(
+            fromCurrentTimeFrame, fromCorrection.correctionTimeFrame, fromCorrection.selectedAlertText);
         for (int i = 0; i < timeFrameCount; i++) {
             if (fromOriginal[i].timeFrame != timeFrames[i] || fromCorrected[i].timeFrame != timeFrames[i]
                     || fromOriginal[i].timeFrameOrder != i || fromCorrected[i].timeFrameOrder != i) {
                 return false;
             }
 
-            if (timeFrames[i] == fromCorrection.correctionTimeFrame) {
+            if (timeFrames[i] == fromCorrection.correctionTimeFrame || timeFrames[i] == second) {
                 if (fromOriginal[i].isBuy == currentIsBuy || fromCorrected[i].isBuy != currentIsBuy
                         || fromCorrection.originalDirection != fromOriginal[i].buySellLabel
                         || fromCorrection.correctedDirection != fromCorrected[i].buySellLabel) {
@@ -863,7 +865,7 @@ private:
                         && timeFrames[i] == PERIOD_M15)
                     || (fromCurrentTimeFrame == PERIOD_M1
                         && (timeFrames[i] == PERIOD_D1 || timeFrames[i] == PERIOD_M5)))
-                    && timeFrames[i] != fromCorrection.correctionTimeFrame
+                    && timeFrames[i] != fromCorrection.correctionTimeFrame && timeFrames[i] != second
                     && fromOriginal[i].isBuy != currentIsBuy) {
                 return false;
             }

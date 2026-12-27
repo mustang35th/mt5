@@ -27,7 +27,7 @@
  * 方向一致、W1確認およびEMA200確認はMtf3In3H1Policyを使い、
  * 通常版H1では明示指定によりMN1方向とW1 EMA200の両方を必須にする。
  * H4の波動制限を無効化した場合は、H4の分析取得だけを確認する。
- * 方向補正を明示的に有効化した場合だけ、D1・H4の片足逆方向を元H1方向へ補正する。
+ * 方向補正を明示的に有効化した場合だけ、D1・H4の逆方向を元H1方向へ補正する。
  * H1の最新ZigZagポイントは確定・未確定を問わない。
  * 通常版ZigZagElliotではGMO対象のエントリー成立時だけメール送信対象とする。
  */
@@ -38,7 +38,7 @@ public:
      *
      * @param fromMarketContext 分析対象の市場コンテキスト。
      * @param fromIsDrawArrow シグナル矢印を描画する場合true。
-     * @param fromDirectionCorrectionEnabled D1・H4の片足方向補正を使用する場合true。
+     * @param fromDirectionCorrectionEnabled D1・H4の方向補正を使用する場合true。
      * @param fromRequireMn1AndW1Ema200 MN1方向とW1 EMA200の両方を必須にする場合true。
      * @param fromH4WaveRestrictionEnabled H4の波番号と第5波構造を制限する場合true。
      */
@@ -95,16 +95,21 @@ protected:
     }
 
     /**
-     * 元H1方向を基準にD1・H4の片足を補正し、全条件で使う分析を選択する。
+     * 元H1方向を基準にD1・H4の逆方向を補正し、全条件で使う分析を選択する。
      *
-     * 両足同方向なら元分析、片足逆方向ならその足だけを補正したMN1～H1の
-     * 再分析を採用する。両足逆方向、元方向不正および再分析失敗は除外する。
+     * 両足同方向なら元分析を採用する。通常版は実測EMA200一致時に両足の補正も許可する。
+     * 従来版は片足だけを補正する。元方向不正および再分析失敗は除外する。
      * 無効設定では従来の分析をそのまま使用する。
      *
      * @param fromOriginal 元分析。所有権は呼び出し元が保持する。
      * @return 採用する分析への非所有参照。採用不能の場合NULL。
      */
     virtual ElliotAll *selectJudgmentElliotAll(ElliotAll *fromOriginal) override {
+        if (this.directionCorrection.enabled) {
+            return this.directionCorrection.select(fromOriginal, this.marketContext, this.isDirectionCorrectionEnabled,
+                this.correctedElliotAll, this.correctedTimeFrame);
+        }
+
         if (!this.isDirectionCorrectionEnabled) {
             return fromOriginal;
         }
@@ -392,7 +397,11 @@ protected:
         string chartAlertText = this.getH1AlertText(this.elliotAll, true);
         ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
         if (chartAlertText != "" && correctionTimeFrame != PERIOD_CURRENT) {
-            chartAlertText += " [" + TimeUtil::convertTimeFrameToString(correctionTimeFrame) + "C]";
+            if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+                chartAlertText += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
+            } else {
+                chartAlertText += " [" + TimeUtil::convertTimeFrameToString(correctionTimeFrame) + "C]";
+            }
         }
 
         return chartAlertText;
@@ -414,7 +423,7 @@ protected:
     }
 
 private:
-    /** D1・H4の片足方向補正を明示的に使用する場合true。 */
+    /** D1・H4の方向補正を明示的に使用する場合true。 */
     bool isDirectionCorrectionEnabled;
 
     /** H4の波番号と第5波構造を制限する場合true。 */

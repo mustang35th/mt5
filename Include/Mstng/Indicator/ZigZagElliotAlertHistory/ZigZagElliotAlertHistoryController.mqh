@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Draw\Alert\DrawHistoryPanelStack.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertHistory.mqh>
@@ -2022,8 +2023,9 @@ private:
      */
     string correctionLabel() {
         if (this.snapshot.correctionStatus == "APPLIED") {
-            string timeFrame = EnumToString((ENUM_TIMEFRAMES)this.snapshot.correction.correctionTimeFrame);
-            StringReplace(timeFrame, "PERIOD_", "");
+            string timeFrame = AlertCorrectionTimeFrame::label(this.snapshot.correction.correctionTimeFrame,
+                AlertCorrectionTimeFrame::secondFromText(this.snapshot.alert.timeFrame,
+                    this.snapshot.correction.correctionTimeFrame, this.snapshot.correction.selectedAlertText));
 
             return timeFrame + "補正 " + this.snapshot.correction.originalDirection
                 + "→" + this.snapshot.correction.correctedDirection;

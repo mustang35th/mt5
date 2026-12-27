@@ -8,6 +8,7 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Common\H1SubwaveWarning.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
@@ -601,17 +602,18 @@ private:
         ElliotAll *fromJudgment,
         const ENUM_TIMEFRAMES fromCorrectionTimeFrame
     ) {
-        Elliot *sourceCorrection = fromSource.getElliot(fromCorrectionTimeFrame);
-        Elliot *judgmentCorrection = fromJudgment.getElliot(fromCorrectionTimeFrame);
-
         string text = getCommonBody(fromSource);
         text += getPriceMovementBody(fromJudgment);
         text += "補正内容\n";
-        text += StringFormat("%s：%s → %s\n\n",
-            TimeUtil::convertTimeFrameToString(fromCorrectionTimeFrame),
-            sourceCorrection.buySellLabel,
-            judgmentCorrection.buySellLabel
-        );
+        ENUM_TIMEFRAMES targets[] = {fromCorrectionTimeFrame, fromJudgment.secondCorrectionTimeFrame};
+        for (int i = 0; i < ArraySize(targets); i++) {
+            if (targets[i] != PERIOD_CURRENT) {
+                text += StringFormat("%s：%s → %s\n", TimeUtil::convertTimeFrameToString(targets[i]),
+                    fromSource.getElliot(targets[i]).buySellLabel, fromJudgment.getElliot(targets[i]).buySellLabel);
+            }
+        }
+
+        text += "\n";
         text += "【補正後全体：判定・損切りに採用】\n";
         text += getAnalysisBody(fromJudgment, false);
         text += "\n【補正前全体：比較用】\n";
@@ -650,6 +652,11 @@ private:
         }
 
         ENUM_TIMEFRAMES currentTimeFrame = fromSource.marketContext.timeFrame;
+        ENUM_TIMEFRAMES second = fromJudgment.secondCorrectionTimeFrame;
+        if (second != AlertCorrectionTimeFrame::secondFromText(currentTimeFrame, fromCorrectionTimeFrame, fromAlertText)) {
+            return false;
+        }
+
         ENUM_TIMEFRAMES higherTimeFrame = PERIOD_H4;
         ENUM_TIMEFRAMES lowerTimeFrame = PERIOD_H1;
         int expectedCount = 7;
@@ -703,7 +710,7 @@ private:
                 return false;
             }
 
-            if (timeFrames[i] == fromCorrectionTimeFrame) {
+            if (timeFrames[i] == fromCorrectionTimeFrame || timeFrames[i] == second) {
                 if (sourceElliot.isBuy == sourceCurrent.isBuy
                         || judgmentElliot.isBuy != sourceCurrent.isBuy) {
                     return false;
@@ -715,7 +722,7 @@ private:
             if ((timeFrames[i] == higherTimeFrame || timeFrames[i] == lowerTimeFrame
                     || (currentTimeFrame == PERIOD_M15 && timeFrames[i] == PERIOD_H1)
                     || (currentTimeFrame == PERIOD_M5 && timeFrames[i] == PERIOD_M15))
-                    && timeFrames[i] != fromCorrectionTimeFrame
+                    && timeFrames[i] != fromCorrectionTimeFrame && timeFrames[i] != second
                     && sourceElliot.isBuy != sourceCurrent.isBuy) {
                 return false;
             }

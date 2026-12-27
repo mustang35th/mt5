@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.91"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "3.92"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -108,10 +108,13 @@ public:
     /** 表示するM5観測Run。0は一致する最新Runへ読込ごとに追従する。 */
     long m5ObservationDisplayRunId;
 
-    /** H1はD1・H4、M15はD1・H4・H1の片足方向補正を使用する場合true。 */
+    /** 通常版で実測EMA200に基づく最大2足の補正ルールを使用する。 */
+    bool useIndicatorDirectionCorrection;
+
+    /** H1はD1・H4、M15はD1・H4・H1の方向補正を使用する場合true。 */
     bool h1DirectionCorrectionEnabled;
 
-    /** M1でD1・M5の元方向一致を必須にし、H4・H1・M15の逆方向1足を補正する場合true。 */
+    /** M1でM5の元方向一致を必須にし、D1・H4・H1・M15の方向補正を使用する場合true。 */
     bool m1DirectionCorrectionEnabled;
 
     /** 通常版H1でD1～H1の方向とH1の主波（1・3・5）を判定する。 */
@@ -126,7 +129,7 @@ public:
     /** 通常版M5でMN1方向とW1 EMA200の両方を必須にする場合true。 */
     bool m5Mn1AndW1Ema200Required;
 
-    /** 通常版M5でD1/H4/H1/M15片足補正とH1だけのEMA200方向一致を使用する場合true。 */
+    /** 通常版M5でD1～M5の方向とH4・H1のEMA200を判定する。 */
     bool m5D1ToM5EntryPolicyEnabled;
 
     /** H1表示波ごとのエントリー回数制限を使用する場合true。 */
@@ -361,6 +364,7 @@ private:
      * 波動・EMA200・方向補正と通貨強弱の判定条件を初期化する。
      */
     void initializeEntryDefaults() {
+        this.useIndicatorDirectionCorrection = false;
         this.h1DirectionCorrectionEnabled = false;
         this.m1DirectionCorrectionEnabled = false;
         this.h1D1ToH1EntryPolicyEnabled = false;

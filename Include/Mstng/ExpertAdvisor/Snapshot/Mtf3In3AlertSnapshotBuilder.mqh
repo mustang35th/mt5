@@ -10,6 +10,7 @@
 #ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -238,6 +239,11 @@ private:
         }
 
         ENUM_TIMEFRAMES currentTimeFrame = fromOriginal.marketContext.timeFrame;
+        ENUM_TIMEFRAMES second = fromJudgment.secondCorrectionTimeFrame;
+        if (second != AlertCorrectionTimeFrame::secondFromText(currentTimeFrame, fromCorrectionTimeFrame, fromJudgmentAlertText)) {
+            return false;
+        }
+
         ENUM_TIMEFRAMES upperTimeFrame = PERIOD_H4;
         ENUM_TIMEFRAMES lowerTimeFrame = PERIOD_H1;
         int timeFrameCount = 7;
@@ -300,7 +306,7 @@ private:
                 return false;
             }
 
-            if (timeFrames[i] == fromCorrectionTimeFrame) {
+            if (timeFrames[i] == fromCorrectionTimeFrame || timeFrames[i] == second) {
                 if (original.isBuy == fromResult.isBuy || judgment.isBuy != fromResult.isBuy) {
                     return false;
                 }
@@ -315,7 +321,7 @@ private:
                     || (currentTimeFrame == PERIOD_M1
                         && (timeFrames[i] == PERIOD_D1 || timeFrames[i] == PERIOD_M15
                             || timeFrames[i] == PERIOD_M5 || timeFrames[i] == PERIOD_M1)))
-                    && timeFrames[i] != fromCorrectionTimeFrame
+                    && timeFrames[i] != fromCorrectionTimeFrame && timeFrames[i] != second
                     && original.isBuy != fromResult.isBuy) {
                 return false;
             }

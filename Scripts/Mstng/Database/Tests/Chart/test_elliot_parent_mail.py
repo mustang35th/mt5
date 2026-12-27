@@ -40,10 +40,11 @@ class ElliotParentMailTests(unittest.TestCase):
  public string getText(bool original){return marketContext.timeFrameLabel+"/"+buySellLabel+"/FULL[original]\\nEMA200/value/\\nO/value/\\nGT/value/ GC/value/\\n";}
 """)
         live = live.replace("public class ElliotAll {", """public class ElliotAll {
+ public int secondCorrectionTimeFrame;
  public LossCut lossCut=new LossCut();
  public Elliot getElliot(int frame){foreach(var value in elliotList.values)if(value.marketContext.timeFrame==frame)return value;return null;}
 """)
-        api = API.replace("public class TimeUtil {", "public class TimeUtil {public static string convertTimeFrameToString(int frame){return \"H1\";}")
+        api = API.replace("public class TimeUtil {", "public class TimeUtil {public static string convertTimeFrameToString(int frame){return frame==240?\"H4\":\"H1\";}")
         program = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
                    + api + table_fixture() + panel_data_fixture() + live + subwave_warning_fixture() + statistics_fixture() + h4_reference_fixture() + r'''
 public class LossCut {public string getText(){return "LOSS";}}
@@ -108,6 +109,11 @@ public class MailFixture : MqlApi {
   int split=correction.IndexOf("【補正前全体：比較用】",StringComparison.Ordinal);
   Check(correction.Substring(0,split).Contains("親：FE250.0%") && !correction.Substring(0,split).Contains("親：FE150.0%"),"corrected section uses corrected parent");
   Check(correction.Substring(split).Contains("親：FE150.0%") && !correction.Substring(split).Contains("親：FE250.0%"),"source section uses original parent");
+  var before=All(Frame("H4",240,Make(102)),Frame("H1",60,Make(102)));
+  var after=All(Frame("H4",240,Make(103)),Frame("H1",60,Make(103)));
+  foreach(var frame in before.elliotList.values)frame.buySellLabel="SELL";
+  after.secondCorrectionTimeFrame=60;
+  Check(getCorrectionBody(before,after,240).Contains("H4：SELL → BUY\nH1：SELL → BUY\n\n"),"two corrections in order");
   Check(getElliotBody(null)=="" && getElliotBody(All())=="","empty analysis handled");
   var h4Source=All(Frame("H4",PERIOD_H4,Make(102)));
   var h4Corrected=All(Frame("H4",PERIOD_H4,Make(103)));

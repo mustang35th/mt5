@@ -17,8 +17,9 @@
  * M5・M1の主波がそれぞれ第1・3・5波のいずれかでエントリーを判定する。
  *
  * M15の波動番号は制限せず、EMA200の方向・距離をエントリー条件に使用しない。
- * 方向補正が有効な場合はD1・M5・M1の元方向一致を必須とし、
+ * 従来版で方向補正が有効な場合はD1・M5・M1の元方向一致を必須とし、
  * H4・H1・M15の逆方向1足だけを補正してM1まで再分析する。
+ * 通常版はM5一致を維持し、D1を含む最大2足を共通判定で補正する。
  */
 class ExpertAdvisorMtf3In3M1 : public ExpertAdvisorMTF_3in3 {
 public:
@@ -123,6 +124,14 @@ protected:
      * @return 元分析または補正分析。方向不一致・不正・補正失敗の場合NULL。
      */
     virtual ElliotAll *selectJudgmentElliotAll(ElliotAll *fromOriginal) override {
+        if (this.directionCorrection.enabled) {
+            ElliotAll *selected = this.directionCorrection.select(fromOriginal, this.marketContext, this.isDirectionCorrectionEnabled,
+                this.correctedElliotAll, this.correctedTimeFrame);
+            this.correctionPreparationPending = this.directionCorrection.pending;
+
+            return selected;
+        }
+
         if (!this.isDirectionCorrectionEnabled) {
             return fromOriginal;
         }
@@ -163,7 +172,7 @@ protected:
     }
 
     /**
-     * 明示した補正1足を含め、D1からM1までの分析方向一致を判定する。
+     * 従来版で明示した補正1足を含め、D1からM1までの分析方向一致を判定する。
      *
      * @return 元方向と採用方向がM1の補正条件を満たす場合true。
      */
@@ -288,7 +297,11 @@ protected:
             return "";
         }
 
-        text += " [" + TimeUtil::convertTimeFrameToString(this.correctedTimeFrame) + "補正]";
+        if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+            text += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
+        } else {
+            text += " [" + TimeUtil::convertTimeFrameToString(this.correctedTimeFrame) + "補正]";
+        }
 
         return text;
     }

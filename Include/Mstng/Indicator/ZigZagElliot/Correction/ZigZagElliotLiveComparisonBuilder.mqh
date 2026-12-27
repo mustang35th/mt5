@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
@@ -108,7 +109,7 @@ private:
             return;
         }
 
-        applyLabels(originalFrame, correctedFrame, fromData);
+        applyLabels(originalFrame, correctedFrame, fromCorrected.secondCorrectionTimeFrame, fromData);
         fromData.available = true;
     }
 
@@ -116,8 +117,10 @@ private:
      * 両方の波動情報が揃った比較にタイトル・補正方向・操作案内を付ける。
      */
     static void applyLabels(Elliot *fromOriginalFrame, Elliot *fromCorrectedFrame,
-            ElliotPanelComparisonData &fromData) {
-        fromData.reason = fromOriginalFrame.marketContext.timeFrameLabel + " "
+            const ENUM_TIMEFRAMES fromSecond, ElliotPanelComparisonData &fromData) {
+        fromData.correctionTimeFrame = fromOriginalFrame.marketContext.timeFrame;
+        fromData.secondCorrectionTimeFrame = fromSecond;
+        fromData.reason = AlertCorrectionTimeFrame::label(fromOriginalFrame.marketContext.timeFrame, fromSecond) + " "
             + ElliotTableFormatter::directionChangeText(fromOriginalFrame.isBuy, fromCorrectedFrame.isBuy) + " 補正";
         fromData.original.title = "元分析（判定時）";
         fromData.corrected.title = "補正後（判定時）";

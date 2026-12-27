@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_HISTORY_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_HISTORY_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Wave\ZigZag\ZigZagLineStyle.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
@@ -369,12 +370,9 @@ private:
         } else if (fromSnapshot.correctionStatus == "INCOMPLETE") {
             correctionText = "補正データ不完全 / " + fromSnapshot.correctionReason;
         } else if (fromSnapshot.correctionStatus == "APPLIED") {
-            string frame = "H1";
-            if (fromSnapshot.correction.correctionTimeFrame == PERIOD_H4) {
-                frame = "H4";
-            } else if (fromSnapshot.correction.correctionTimeFrame == PERIOD_M15) {
-                frame = "M15";
-            }
+            string frame = AlertCorrectionTimeFrame::label(fromSnapshot.correction.correctionTimeFrame,
+                AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
+                    fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText));
             correctionText = frame + " " + fromSnapshot.correction.originalDirection
                 + " → " + fromSnapshot.correction.correctedDirection + " / 補正後採用";
         }
@@ -510,12 +508,9 @@ private:
 
         string correctionText = "補正情報未記録";
         if (fromSnapshot.correctionStatus == "APPLIED") {
-            string frame = "H1";
-            if (fromSnapshot.correction.correctionTimeFrame == PERIOD_H4) {
-                frame = "H4";
-            } else if (fromSnapshot.correction.correctionTimeFrame == PERIOD_M15) {
-                frame = "M15";
-            }
+            string frame = AlertCorrectionTimeFrame::label(fromSnapshot.correction.correctionTimeFrame,
+                AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
+                    fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText));
             correctionText = frame + " " + fromSnapshot.correction.originalDirection
                 + "→" + fromSnapshot.correction.correctedDirection;
         } else if (fromSnapshot.correctionStatus == "NONE") {
@@ -1205,12 +1200,19 @@ private:
         this.drawTableHeader(panelX, fromPanelTop + 69, compact);
         int timeFrames[] = { PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5 };
         int rowY = fromPanelTop + 90;
+        int second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
+            fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
         for (int i = 0; i < ArraySize(timeFrames); i++) {
+            int target = fromSnapshot.correction.correctionTimeFrame;
+            if (timeFrames[i] == second) {
+                target = second;
+            }
+
             if (fromShowCorrected) {
                 int rowIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, timeFrames[i]);
                 if (rowIndex >= 0) {
                     this.drawTableRow(fromSnapshot.correctedTimeFrames[rowIndex], fromSnapshot.correctedPoints, true,
-                        panelX, rowY, compact, fromSnapshot.correction.correctionTimeFrame, true);
+                        panelX, rowY, compact, target, true);
                 }
                 rowY += rowHeight;
             }
@@ -1243,13 +1245,20 @@ private:
             originalMode = "前";
         }
 
+        int second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
+            fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
         for (int i = 0; i < ArraySize(timeFrames); i++) {
+            int target = fromSnapshot.correction.correctionTimeFrame;
+            if (timeFrames[i] == second) {
+                target = second;
+            }
+
             int correctedIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, timeFrames[i]);
             int originalIndex = this.findTimeFrame(fromSnapshot.originalTimeFrames, timeFrames[i]);
             string tooltip = "";
             if (fromShowCorrected && correctedIndex >= 0) {
                 tooltip = this.timeFrameTooltip(fromSnapshot.correctedTimeFrames[correctedIndex],
-                    fromSnapshot.correctedPoints, "後（採用）", fromSnapshot.correction.correctionTimeFrame);
+                    fromSnapshot.correctedPoints, "後（採用）", target);
             }
             if (fromShowOriginal && originalIndex >= 0) {
                 if (tooltip != "") {
@@ -1261,7 +1270,7 @@ private:
 
             string key = "Summary" + IntegerToString(timeFrames[i]);
             string frameLabel = labels[i];
-            if (fromShowCorrected && timeFrames[i] == fromSnapshot.correction.correctionTimeFrame) {
+            if (fromShowCorrected && timeFrames[i] == target) {
                 frameLabel += "*";
             }
             int rowY = fromY + i * 18;

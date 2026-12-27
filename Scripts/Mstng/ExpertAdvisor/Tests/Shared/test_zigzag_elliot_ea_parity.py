@@ -28,6 +28,7 @@ class ZigZagElliotEaParityTests(unittest.TestCase):
         source = production_fixture().replace("base(context,config)", "base(context,config,draw)")
         header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
         source = source.replace(header, header + """
+    public bool useIndicatorDirectionCorrection;
     public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled;
     public bool currencyStrengthEnabled,currencyStrengthEntryFilterEnabled;
     public void applyH1EntryPolicy() {}
@@ -66,7 +67,10 @@ public class Compare : MqlApi {
             if(normal.GetType()!=ea.GetType() || !(bool)normal.Args[1] || (bool)ea.Args[1])
                 throw new Exception("strategy or drawing mismatch");
             var left=normal.Args[0]; var right=ea.Args[0];
+            if(!((ExpertAdvisorMtf3In3Config)left).useIndicatorDirectionCorrection ||
+               ((ExpertAdvisorMtf3In3Config)right).useIndicatorDirectionCorrection)throw new Exception("indicator-only correction");
             foreach(var field in left.GetType().GetFields()){
+                if(field.Name=="useIndicatorDirectionCorrection")continue;
                 if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference")continue;
                 if(!Object.Equals(field.GetValue(left),field.GetValue(right)))throw new Exception(field.Name);
             }

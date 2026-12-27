@@ -12,6 +12,7 @@
 #define ELLIOT_ALL_MQH
 
 #include <Mstng\Analysis\MarketActivityAnalyzer.mqh>
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\TimeFrameInfoAll.mqh>
@@ -79,6 +80,9 @@ public:
 
     /** 対象時間足すべてのElliott分析が成功した場合true。 */
     bool isAnalysisSucceeded;
+
+    /** 2足補正の下位側。元分析・1足補正ではPERIOD_CURRENT。 */
+    ENUM_TIMEFRAMES secondCorrectionTimeFrame;
     
     /** 現在時間足に対応するElliot。elliotList内要素への非所有参照。 */
     Elliot *elliotCurrent;
@@ -180,6 +184,7 @@ public:
         }
 
         this.isAnalysisSucceeded = false;
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.execTime = 0;
         this.oscillatorHandlePool = NULL;
         this.currencyStrengthExecutionInfo.reset();
@@ -203,6 +208,7 @@ public:
     void resetForAnalysis() {
         this.h1RangeWarning.clear();
         this.isAnalysisSucceeded = false;
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.elliotCurrent = NULL;
         this.recycleElliots();
         this.setH1W1ConfirmationElliot(NULL);
@@ -297,6 +303,7 @@ public:
 
         uint startCount = GetTickCount();
         this.isAnalysisSucceeded = false;
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.tradeTimeInfo.setData(TimeCurrent());
 
         if (!this.todayRate.update(this.marketContext, fromQuoteTick)) {
@@ -349,7 +356,7 @@ public:
      * @param fromOriginal 分析成功済みの元H1・M15・M5・M1分析。
      * @param fromCorrectionTimeFrame H1分析はD1またはH4、M15分析はD1・H4・H1、M5・M1分析はD1・H4・H1・M15。
      * @param fromIsBuy 指定時間足の補正後方向。
-     * @param fromSecondTimeFrame M5観測の2足検証のみ、下位側の補正対象。通常は指定しない。
+     * @param fromSecondTimeFrame 2足補正の下位側。1足補正では指定しない。
      * @return 全時間足の再分析と入力確認に成功した場合true。
      */
     bool analyzeWithDirectionCorrection(
@@ -368,25 +375,9 @@ public:
         this.resetForAnalysis();
 
         ENUM_TIMEFRAMES currentTimeFrame = fromOriginal.marketContext.timeFrame;
-        bool isCorrectionSupported = (currentTimeFrame == PERIOD_M5 || currentTimeFrame == PERIOD_M1)
-            && (fromCorrectionTimeFrame == PERIOD_H4 || fromCorrectionTimeFrame == PERIOD_H1
-                || fromCorrectionTimeFrame == PERIOD_M15);
-        if ((currentTimeFrame == PERIOD_M5 || currentTimeFrame == PERIOD_M1)
-                && fromCorrectionTimeFrame == PERIOD_D1) {
-            isCorrectionSupported = true;
-        }
-        if (currentTimeFrame == PERIOD_H1 || currentTimeFrame == PERIOD_M15) {
-            isCorrectionSupported = fromCorrectionTimeFrame == PERIOD_D1
-                || fromCorrectionTimeFrame == PERIOD_H4;
-            if (currentTimeFrame == PERIOD_M15 && fromCorrectionTimeFrame == PERIOD_H1) {
-                isCorrectionSupported = true;
-            }
-        }
+        bool isCorrectionSupported = AlertCorrectionTimeFrame::isAllowed(currentTimeFrame, fromCorrectionTimeFrame);
         if (fromSecondTimeFrame != PERIOD_CURRENT) {
-            isCorrectionSupported = isCorrectionSupported && currentTimeFrame == PERIOD_M5
-                && PeriodSeconds(fromCorrectionTimeFrame) > PeriodSeconds(fromSecondTimeFrame)
-                && (fromSecondTimeFrame == PERIOD_H4 || fromSecondTimeFrame == PERIOD_H1
-                    || fromSecondTimeFrame == PERIOD_M15);
+            isCorrectionSupported = AlertCorrectionTimeFrame::isPair(currentTimeFrame, fromCorrectionTimeFrame, fromSecondTimeFrame);
         }
 
         if (!fromOriginal.isAnalysisSucceeded || !isCorrectionSupported) {
@@ -510,6 +501,7 @@ public:
         }
 
         if (isSucceeded) {
+            this.secondCorrectionTimeFrame = fromSecondTimeFrame;
             this.setTrendAlignDecision();
             this.setHigherStochasticMainOrderDecision();
             this.lossCut.setData(this.elliotCurrent, this.todayRate);
@@ -960,6 +952,7 @@ private:
         this.isTimer = false;
         this.deferHorizontalPoints = false;
         this.isAnalysisSucceeded = false;
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.isSendMail = false;
         this.isMailValidationFileEnabled = false;
         this.elliotCurrent = NULL;

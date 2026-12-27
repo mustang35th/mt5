@@ -144,7 +144,11 @@ private:
         inputText += "|m1DirectionCorrectionEnabled="
             + (string)fromConfig.m1DirectionCorrectionEnabled;
         if (fromConfig.m1DirectionCorrectionEnabled) {
-            inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED";
+            if (fromConfig.useIndicatorDirectionCorrection) {
+                inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_MAX2_H4_H1_EMA200_WITH_M5_REQUIRED";
+            } else {
+                inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED";
+            }
         }
     }
 
@@ -159,7 +163,11 @@ private:
         if (fromConfig.m5D1ToM5EntryPolicyEnabled) {
             ZigZagElliotEntryPolicy policy;
             policy.loadM5();
-            inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
+            if (fromConfig.useIndicatorDirectionCorrection) {
+                inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_MAX2_H4_H1_EMA200";
+            } else {
+                inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
+            }
             appendEma200Settings(inputText, "m5", policy);
             inputText += getRangeFilterText("m5", policy.limitH1Range, policy.rangeMode);
             inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
@@ -194,7 +202,11 @@ private:
         policy.loadH1();
         inputText += "|h1D1ToH1EntryPolicyEnabled=true";
         if (fromConfig.h1DirectionCorrectionEnabled) {
-            inputText += "|h1DirectionCorrectionCondition=D1_OR_H4_ONE";
+            if (fromConfig.useIndicatorDirectionCorrection) {
+                inputText += "|h1DirectionCorrectionCondition=D1_OR_H4_MAX2_H4_H1_EMA200";
+            } else {
+                inputText += "|h1DirectionCorrectionCondition=D1_OR_H4_ONE";
+            }
         }
 
         inputText += "|h1MainWaveCondition=H1_1_OR_3_OR_5";
@@ -228,7 +240,11 @@ private:
             policy.loadM15();
             inputText += "|m15D1ToM15EntryPolicyEnabled=true";
             if (fromConfig.h1DirectionCorrectionEnabled) {
-                inputText += "|m15DirectionCorrectionCondition=D1_OR_H4_OR_H1_ONE";
+                if (fromConfig.useIndicatorDirectionCorrection) {
+                    inputText += "|m15DirectionCorrectionCondition=D1_OR_H4_OR_H1_MAX2_H4_H1_EMA200";
+                } else {
+                    inputText += "|m15DirectionCorrectionCondition=D1_OR_H4_OR_H1_ONE";
+                }
             }
 
             appendWaveSettings(inputText, "m15", "H1", "M15");

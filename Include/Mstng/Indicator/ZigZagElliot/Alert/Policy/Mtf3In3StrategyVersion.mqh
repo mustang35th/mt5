@@ -30,6 +30,10 @@ public:
             strategyVersion = resolveH1Version(fromConfig, strategyVersion);
         }
 
+        if (fromConfig.useIndicatorDirectionCorrection) {
+            strategyVersion += "_EMA200_MAX2";
+        }
+
         return strategyVersion + resolveGapSuffix(fromConfig, fromTimeFrame);
     }
 
