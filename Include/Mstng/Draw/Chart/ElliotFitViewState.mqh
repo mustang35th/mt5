@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_FIT_VIEW_STATE_MQH
 #define MSTNG_ELLIOT_FIT_VIEW_STATE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\ElliotFitScaleController.mqh>
 
@@ -20,9 +21,17 @@ public:
      * 表示範囲の取得を初回計算と変更判定で共用する。
      */
     void readGeometry(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight) {
+        ulong started = GetMicrosecondCount();
         toFirstVisibleBar = (int)DrawChartViewCache::getInteger(0, CHART_FIRST_VISIBLE_BAR, 0);
+        DrawWorkload::recordStatus(fitFirstUs, fitFirstMaxUs, GetMicrosecondCount() - started);
+
+        started = GetMicrosecondCount();
         toVisibleBars = (int)DrawChartViewCache::getInteger(0, CHART_VISIBLE_BARS, 0);
+        DrawWorkload::recordStatus(fitVisibleUs, fitVisibleMaxUs, GetMicrosecondCount() - started);
+
+        started = GetMicrosecondCount();
         toChartHeight = (int)DrawChartViewCache::getInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+        DrawWorkload::recordStatus(fitHeightUs, fitHeightMaxUs, GetMicrosecondCount() - started);
     }
 
     /**
@@ -64,8 +73,8 @@ public:
         if (this.lastChartHeight != fromHeight
                 || (this.lastFirstVisibleBar == fromFirst && this.lastVisibleBars == fromVisible)
                 || !this.canReuseFixedRange(fromMin, fromMax, fromLayoutCount, fromScale)
-                || DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0) != this.lastPriceMin
-                || DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0) != this.lastPriceMax) {
+                || this.readPrice(CHART_PRICE_MIN, fitPriceMinUs, fitPriceMinMaxUs) != this.lastPriceMin
+                || this.readPrice(CHART_PRICE_MAX, fitPriceMaxUs, fitPriceMaxMaxUs) != this.lastPriceMax) {
             return false;
         }
 
@@ -96,11 +105,13 @@ public:
 
         // 画面形状と分析足が同じ期間だけ、照合済みの上下限を使う。
         if (fromReusePrice && this.hasAppliedView()) {
+            DrawWorkload::recordCheck(fitPriceSkip);
+
             return false;
         }
 
-        double priceMin = DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0);
-        double priceMax = DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0);
+        double priceMin = this.readPrice(CHART_PRICE_MIN, fitPriceMinUs, fitPriceMinMaxUs);
+        double priceMax = this.readPrice(CHART_PRICE_MAX, fitPriceMaxUs, fitPriceMaxMaxUs);
         double tolerance = this.lastPoint;
 
         if (tolerance <= 0) {
@@ -111,8 +122,8 @@ public:
                 || MathAbs(priceMax - this.lastPriceMax) > tolerance) {
             // 背面チャートでは表示価格の反映が遅れるため、同じ固定範囲を再設定しない。
             return !this.hasAppliedView() || !fromScale.isFixedMode()
-                || DrawChartViewCache::getDouble(0, CHART_FIXED_MIN, 0) != this.lastPriceMin
-                || DrawChartViewCache::getDouble(0, CHART_FIXED_MAX, 0) != this.lastPriceMax;
+                || this.readPrice(CHART_FIXED_MIN, fitFixedMinUs, fitFixedMinMaxUs) != this.lastPriceMin
+                || this.readPrice(CHART_FIXED_MAX, fitFixedMaxUs, fitFixedMaxMaxUs) != this.lastPriceMax;
         }
 
         return false;
@@ -159,6 +170,18 @@ public:
     }
 
 private:
+    /**
+     * 価格軸の各同期取得を別々に計測する。
+     */
+    double readPrice(const ENUM_CHART_PROPERTY_DOUBLE fromProperty, const ENUM_DRAW_CHECK_DETAIL fromTotal,
+            const ENUM_DRAW_CHECK_DETAIL fromPeak) {
+        ulong started = GetMicrosecondCount();
+        double value = DrawChartViewCache::getDouble(0, fromProperty, 0);
+        DrawWorkload::recordStatus(fromTotal, fromPeak, GetMicrosecondCount() - started);
+
+        return value;
+    }
+
     /** 前回更新時の左端表示バー。 */
     int lastFirstVisibleBar;
 

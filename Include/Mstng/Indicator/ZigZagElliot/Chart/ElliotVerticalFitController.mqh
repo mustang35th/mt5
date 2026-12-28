@@ -80,12 +80,14 @@ public:
         }
 
         bool live = !Util::isStrategyTester();
-        bool sameBar = live && this.analysisFitChecked && this.fit.hasUnchangedView()
+        bool verified = live && this.analysisFitChecked && this.fit.hasUnchangedView()
             && fromElliotAll.elliotCurrent != NULL && this.verifiedBar > 0
-            && this.verifiedBar == fromElliotAll.elliotCurrent.currentOhlcBarTime
+            && this.verifiedBar == fromElliotAll.elliotCurrent.currentOhlcBarTime;
+        bool sameBar = verified
             && this.verifiedHigh == fromElliotAll.elliotCurrent.currentOhlcInfo.high
             && this.verifiedLow == fromElliotAll.elliotCurrent.currentOhlcInfo.low;
-        bool reusePrice = sameBar && this.canShareView(GetTickCount64());
+        // 同じ足の高安更新では極値を計算し直し、照合済みの固定価格軸だけを共有する。
+        bool reusePrice = verified && this.canShareView(GetTickCount64());
         if (reusePrice) {
             DrawWorkload::recordCheck(fitViewReuse);
         }
@@ -93,12 +95,14 @@ public:
         // 新しい分析では画面が同じでも波動の極値を再計算する。
         this.fit.update(fromElliotAll, !fromReused || !sameBar, fromReused, reusePrice);
         this.analysisFitChecked = live && this.fit.hasUnchangedView() && fromElliotAll.elliotCurrent != NULL;
-        if (this.analysisFitChecked && !reusePrice) {
+        if (this.analysisFitChecked) {
             this.verifiedBar = fromElliotAll.elliotCurrent.currentOhlcBarTime;
             this.verifiedHigh = fromElliotAll.elliotCurrent.currentOhlcInfo.high;
             this.verifiedLow = fromElliotAll.elliotCurrent.currentOhlcInfo.low;
-            this.idleRevision = DrawChartViewCache::getViewRevision();
-            this.idleTick = GetTickCount64();
+            if (!reusePrice) {
+                this.idleRevision = DrawChartViewCache::getViewRevision();
+                this.idleTick = GetTickCount64();
+            }
         }
 
         this.applyInitialVerticalFit(fromElliotAll, fromButtons, fromLogger);

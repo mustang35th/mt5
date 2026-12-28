@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_ELLIOT_ANALYSIS_EXECUTOR_MQH
 #define MSTNG_INDICATOR_ELLIOT_ANALYSIS_EXECUTOR_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\JpyPipConversion.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
@@ -45,6 +46,15 @@
  */
 class ElliotAnalysisExecutor {
 protected:
+    /** タイマー途絶中の補完でだけ描画を後続イベントへ送る。 */
+    bool deferFallback;
+
+    /** 判定済みで描画待ちの足。分析オブジェクトへの参照は保持しない。 */
+    datetime pendingDrawBar;
+
+    /** 補完描画を予約した時刻（ミリ秒）。 */
+    ulong pendingDrawTick;
+
     /** テスター専用の進捗出力と保存成功件数。 */
     ZigZagElliotTesterProgress testerProgress;
 
@@ -163,6 +173,8 @@ protected:
             this.analysisState.prepareStrength(update);
         }
 
+        // 次の分析は同じ波動領域を書き換えるため、前回分は引き継がない。
+        this.pendingDrawBar = 0;
         this.analyzeAndDrawUpdate(update);
         if (update.outcome != analysisWavesDrawn) {
             this.handleAnalysisFailure(update, strengthBatch);
@@ -221,7 +233,48 @@ protected:
             this.config, this.currencyStrengthController, this.testerProgress, this.analysisState.bars, this.logger);
     }
 
+    /**
+     * タイマー復帰時か、停止中は予約から1秒後以降のティックで一度だけ最新結果を描く。
+     */
+    void flushFallbackDraw(const bool fromTimer, const datetime fromBar) {
+        if (this.pendingDrawBar <= 0) {
+            return;
+        }
+
+        ulong now = GetTickCount64();
+        if (!fromTimer && now >= this.pendingDrawTick && now - this.pendingDrawTick < 1000) {
+            return;
+        }
+
+        datetime bar = this.pendingDrawBar;
+        this.pendingDrawBar = 0;
+        if (this.chartController == NULL || this.analysisController == NULL
+                || (fromBar > 0 && fromBar != bar)
+                || iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0) != bar
+                || this.analysisController.getElliotAll() == NULL) {
+            return;
+        }
+
+        ulong started = GetMicrosecondCount();
+        ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
+        this.chartController.drawAll(this.analysisController.getElliotAll(), false);
+        this.recordWaveDuration(analysisCalculateFallback, started);
+        this.completeAnalysisDraw(bar, strengthBatch);
+        DrawWorkload::recordStatus(fallbackFlushUs, fallbackFlushMaxUs, GetMicrosecondCount() - started);
+    }
+
 private:
+    /**
+     * 分析に続く波動描画をタイマーと補完に分けて記録する。
+     */
+    void recordWaveDuration(const ElliotAnalysisSource fromSource, const ulong fromStarted) {
+        if (fromSource == analysisCalculateFallback) {
+            DrawWorkload::recordStatus(fallbackDrawUs, fallbackDrawMaxUs, GetMicrosecondCount() - fromStarted);
+        } else if (fromSource == analysisTimer) {
+            DrawWorkload::recordStatus(regularDrawUs, regularDrawMaxUs, GetMicrosecondCount() - fromStarted);
+        }
+    }
+
     /**
      * 計測開始時刻と分析対象足を記録し、実行する回だけ開始ログを出力する。
      * 足時刻未取得は準備中として計測し、テスターの処理済み足は進捗だけを更新する。
@@ -336,10 +389,13 @@ private:
         }
 
         this.eventTiming.markTimer(timerUpdate);
-        fromUpdate.drawAfterDecision = this.config.useIndicatorDirectionCorrection && this.chartController != NULL
+        fromUpdate.drawAfterDecision = (this.config.useIndicatorDirectionCorrection || this.deferFallback)
+            && this.chartController != NULL
             && !this.analysisState.bars.isProcessed(analysisEndBarTime);
+        ulong drawStarted = GetMicrosecondCount();
         this.drawAnalyzedWaves(elliotAll, reused, fromUpdate.drawAfterDecision);
         if (!fromUpdate.drawAfterDecision) {
+            this.recordWaveDuration(fromUpdate.source, drawStarted);
             this.eventTiming.markTimer(timerWaveDraw);
         }
 
@@ -376,14 +432,24 @@ private:
      */
     void drawDecisionWaves(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
         this.eventTiming.markTimer(timerUpdate);
-        if (fromResult == updateNewBar) {
+        if (fromResult == updateNewBar && this.config.useIndicatorDirectionCorrection) {
             ElliotAnalysisDrawController::applyDecisionCorrection(this.marketContext, fromUpdate.endBarTime,
                 this.analysisController, this.alertController, this.chartController);
         } else if (fromResult == updateRetry) {
             ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
         }
 
+        if (this.deferFallback && fromUpdate.source == analysisCalculateFallback && fromResult == updateNewBar) {
+            this.pendingDrawBar = fromUpdate.endBarTime;
+            this.pendingDrawTick = GetTickCount64();
+            DrawWorkload::recordCheck(fallbackQueued);
+
+            return;
+        }
+
+        ulong drawStarted = GetMicrosecondCount();
         this.chartController.drawAll(this.analysisController.getElliotAll(), false);
+        this.recordWaveDuration(fromUpdate.source, drawStarted);
         this.eventTiming.markTimer(timerWaveDraw);
     }
 
@@ -462,7 +528,9 @@ private:
         bool pending = ElliotAnalysisCompletion::finishBar(fromUpdate, fromResult,
             fromStrengthBatch, this.analysisSchedule,
             this.analysisState.bars, this.analysisState.diagnostics, this.logger);
-        if (!pending) {
+        if (!pending && this.pendingDrawBar > 0 && this.deferFallback && fromResult == updateNewBar) {
+            fromStrengthBatch.finish();
+        } else if (!pending) {
             this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);
         }
 

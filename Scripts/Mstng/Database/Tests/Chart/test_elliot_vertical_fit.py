@@ -212,6 +212,9 @@ public class Fixture {
         calculate = re.sub(timing, "", calculate)
         view = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitViewState.mqh').read_text(encoding='utf-8-sig')
         view = view[view.index('class ElliotFitViewState'):view.rindex('};') + 1]
+        view = re.sub(timing, "", view).replace("DrawWorkload::recordCheck(fitPriceSkip);", "")
+        view = re.sub(r'this.readPrice\((CHART_\w+), [^)]*\)', r'DrawChartViewCache::getDouble(0, \1, 0)', view)
+        view = re.sub(r'double readPrice\([^}]+}', '', view)
         view = view.replace('public:', '').replace('private:', '').replace('const ', '').replace(') const', ')')
         view = re.sub(r'^    (?=(?:bool|void) )', '    public ', view, flags=re.M)
         view = view.replace('int &to', 'ref int to').replace('ElliotFitScaleController &fromScale', 'Fixture fromScale')
@@ -537,7 +540,11 @@ public class Chart:Api {
         now+=50000;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
         Check(!fit.reusePrice,"backup check cannot be postponed by reuse");
         data.elliotCurrent.currentOhlcInfo.high++;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
-        Check(!fit.reusePrice && fit.forced==2,"new high forces full FIT");
+        Check(fit.reusePrice && fit.forced==2,"new high forces extrema but reuses verified axis");
+        data.elliotCurrent.currentOhlcInfo.low--;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+        Check(fit.reusePrice && fit.forced==3,"new low rechecks extrema");
+        data.elliotCurrent.currentOhlcBarTime++;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+        Check(!fit.reusePrice && fit.forced==4,"new bar rechecks axis");
         DrawChartViewCache.revision++;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
         Check(!fit.reusePrice,"view invalidation");
   verticalFit.destroy();

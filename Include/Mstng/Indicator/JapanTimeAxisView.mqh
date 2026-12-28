@@ -652,8 +652,10 @@ private:
         if (append) {
             startIndex = copiedBarCount - 1;
             // 既存部分と直前の足まで一致した場合だけ、削除通知を補う巡回の確認実績を引き継ぐ。
-            if (unchangedRevision) {
+            // 新規足で画面世代が進んでも、時刻列の完全な重なりを照合できた場合は巡回を維持する。
+            if (previousChecks > 0 && now >= this.lastAxisCheck) {
                 this.stableAxisChecks = previousChecks;
+                DrawWorkload::recordCheck(axisAuditRetained);
             }
 
             DrawWorkload::recordCheck(axisAppend);
@@ -744,7 +746,7 @@ private:
             ulong started = GetMicrosecondCount();
             int checkCount = MathMin(2, objectCount);
             // 削除通知を受け取れる安定画面では、文字と縦線を順番に1件ずつ確認する。
-            if (deleteEvents && this.stableAxisChecks >= 4 && this.timeAxisViewReady && !this.timeAxisUpdatePending) {
+            if (deleteEvents && this.stableAxisChecks >= 2 && this.timeAxisViewReady && !this.timeAxisUpdatePending) {
                 checkCount = MathMin(1, objectCount);
             }
 

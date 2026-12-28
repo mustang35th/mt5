@@ -80,6 +80,9 @@ private:
         for (int i = 0; i < frontReasonCount; i++) {
             if (fromTotals.frontRequests[i] > 0) {
                 text += StringFormat(" %s=%I64u", EnumToString((ENUM_DRAW_FRONT_REASON)i), fromTotals.frontRequests[i]);
+                if (fromTotals.frontFirst[i] > 0) {
+                    text += StringFormat(" %sFirst=%I64u", EnumToString((ENUM_DRAW_FRONT_REASON)i), fromTotals.frontFirst[i]);
+                }
             }
         }
 

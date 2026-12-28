@@ -55,6 +55,8 @@ protected:
             this.chartRedrawSchedule, this.savedDisplays, this.analysisSchedule.isDue(fromMeasurement.entryTick));
 
         this.updateTimerContent(fromMeasurement, fromTasks, plan);
+        // 新しい分析で描画済みの場合は補完予約が解除されている。
+        this.flushFallbackDraw(true, 0);
 
         // 新規足の判定を優先し、保存待ちは通常更新の最後に最大1件だけ再試行する。
         if (this.alertController != NULL) {

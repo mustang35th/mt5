@@ -627,7 +627,7 @@ public class Fixture : Chart {
 
     def test_single_bar_translation_requires_matching_samples(self):
         self.run_layout(r'''
-  for(int mode=0;mode<5;mode++){
+  for(int mode=0;mode<6;mode++){
    var cache=new LabelPositions();var timing=new WaveDrawTiming();
    int x=0,y=0,idx=-1;shiftX=0;failPoint=0;cache.begin();
    for(int i=1;i<=12;i++)cache.project(10*i,200,ref x,ref y,ref idx);
@@ -636,11 +636,12 @@ public class Fixture : Chart {
    if(mode==2)cache.points.prices[1]+=0.01;
    if(mode==3)cache.previous-=300;
    if(mode==4)cache.count++;
+   if(mode==5)cache.count--;
    projections=0;timing.begin(true);cache.begin(timing);
    for(int i=1;i<=12;i++){
     Check(cache.project(10*i,200,ref x,ref y,ref idx) && x==10*i-4 && y==(10*i==failPoint?201:200),"exact translated point");
    }
-   Check(mode==0?projections==3 && timing.labelCache.shiftedPoints==12:projections>=12 && timing.labelCache.shiftedPoints==0,"full fallback");
+   Check(mode==0||mode==5?projections==3 && timing.labelCache.shiftedPoints==12:projections>=12 && timing.labelCache.shiftedPoints==0,"full fallback");
   }
 ''')
 

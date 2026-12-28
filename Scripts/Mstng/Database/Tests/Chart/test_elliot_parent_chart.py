@@ -146,6 +146,9 @@ public class Fixture {
  static int ArraySize(Item[] data){return data.Length;}
  static int Resize(ref Item[] data,int n){Array.Resize(ref data,n);return data.Length;}
  static bool Remove(ref Item[] data,int start,int n){data=data.Take(start).Concat(data.Skip(start+n)).ToArray();return true;}
+ const int OBJ_TREND=2,waveSuffixReuse=1,waveInvalidated=2,waveStructure=3,waveAppend=4,waveAuditRepair=5;
+ static class DrawWorkload {public static void recordCheck(int value){}}
+ bool alignLayer(int fromIndex,int fromOldCount){''' + adapt(method(cache, 'alignLayer')).replace('DrawWaveObjectValue ', 'Item ').replace('MathMin(', 'Math.Min(') + r'''}
  void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'planDiff')) + r'''}
  void prepareAudit(DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'prepareAudit')) + r'''}
  bool writeObjects(int fromCount,int fromRetainedCount){''' + adapt(method(cache, 'writeObjects')) + r'''}

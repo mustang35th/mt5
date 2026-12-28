@@ -170,6 +170,8 @@ public class Fixture {
   public void reset(int n=0){} public void clear(){} public void destroy(){} public int getIntervalSeconds(){return 30;}
  }
  ulong closeClickDeadline;
+ bool deferFallback;
+ long pendingDrawBar;
  State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
  State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
  bool chartChangeBatchingEnabled;
@@ -214,7 +216,9 @@ public class Fixture {
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
    int owned=mask%2;deleteEvents=markerEvents=waveEvents=true;restoreDeleteEvents=owned==1;restores=0;
    batchStatus=statusRestorePending=true;closeClickDeadline=300;
+   deferFallback=true;pendingDrawBar=1200;
    destroy();
+   if(deferFallback || pendingDrawBar!=0)throw new Exception("pending fallback after shutdown: "+mask);
    if(closeClickDeadline!=0)throw new Exception("close guard survives shutdown: "+mask);
    if(batchStatus || statusRestorePending)throw new Exception("pending markers after shutdown: "+mask);
    if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);

@@ -266,6 +266,7 @@ public:
         if (tasks.timerUpdateDue) {
             this.executeTimerUpdate(measurement, drawBatch, tasks);
         } else {
+            this.flushFallbackDraw(true, 0);
             this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));
         }
@@ -287,6 +288,8 @@ public:
         this.panelIdleReturn.reset();
         this.closeClickDeadline = 0;
         this.liveJpyConversion.clear();
+        this.deferFallback = false;
+        this.pendingDrawBar = 0;
         this.timerManager.stop(this.chartRedrawSchedule);
 
         this.releaseControllers();
@@ -312,7 +315,9 @@ protected:
             waveRedraw.beginRecovery(this.chartController);
         }
 
+        this.deferFallback = fromRequest.source == analysisCalculateFallback && fromRequest.gap >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
         bool drawn = this.execute(fromRequest.source, fromRequest.analysisDataReady);
+        this.deferFallback = false;
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
             ZigZagElliotChartEventController::redrawRecoveredWaves(this.chartController, this.analysisController,
                 this.currencyStrengthController, this.savedDisplays, this.elliotPanel, this.eventTiming);
@@ -405,6 +410,7 @@ private:
      */
     void processLiveCalculate(const datetime fromCurrentBarTime, const bool fromAnalysisDataReady) {
         if (!this.tryCalculateFallback(fromCurrentBarTime, fromAnalysisDataReady)) {
+            this.flushFallbackDraw(false, fromCurrentBarTime);
             this.chartController.drawBidAsk();
         }
     }
@@ -435,7 +441,9 @@ private:
             return false;
         }
 
+        ulong started = GetMicrosecondCount();
         ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(request);
+        DrawWorkload::recordStatus(fallbackCalculateUs, fallbackCalculateMaxUs, GetMicrosecondCount() - started);
         if (result == scheduledAnalysisSkipped) {
             return false;
         }

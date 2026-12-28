@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_WAVE_OBJECT_CACHE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectWriter.mqh>
@@ -360,6 +361,9 @@ public:
             || (fromCheck == waveCheckDeferred && diff.structureChanged);
         if (checkObjects) {
             retainedCount = this.checks.audit(this.applied, retainedCount);
+            if (retainedCount < diff.retainedCount) {
+                DrawWorkload::recordCheck(waveAuditRepair);
+            }
         }
 
         if (!this.deleteRange(retainedCount, oldCount)) {
@@ -439,17 +443,61 @@ private:
     DrawWaveObjectValue applied[];
 
     /**
+     * 背面の水平線と前面の文字・FEの間でのみ、記録順を要求に合わせる。
+     * 同じ層の順序を変える場合や無効な要素を含む場合は従来の再生成に戻す。
+     */
+    bool alignLayer(const int fromIndex, const int fromOldCount) {
+        bool background = this.requested[fromIndex].type == OBJ_TREND;
+        int limit = MathMin(fromOldCount, fromIndex + 9);
+        for (int i = fromIndex; i < limit; i++) {
+            if (!this.applied[i].valid) {
+                return false;
+            }
+
+            if ((this.applied[i].type == OBJ_TREND) != background) {
+                continue;
+            }
+
+            if (i == fromIndex || this.applied[i].type != this.requested[fromIndex].type
+                    || this.applied[i].name != this.requested[fromIndex].name) {
+                return false;
+            }
+
+            DrawWaveObjectValue matched = this.applied[i];
+            for (int j = i; j > fromIndex; j--) {
+                this.applied[j] = this.applied[j - 1];
+            }
+
+            this.applied[fromIndex] = matched;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * チャートを操作せず、名前・種類・順序から再利用可能な範囲を求める。
      */
     void planDiff(const int fromOldCount, const int fromCount, DrawWaveObjectDiff &fromDiff) {
         fromDiff.sourceChanged = false;
         fromDiff.firstHistoryChange = -1;
+        bool aligned = false;
         int retainedCount = 0;
         while (retainedCount < fromOldCount && retainedCount < fromCount) {
-            if (!this.applied[retainedCount].valid
-                    || this.applied[retainedCount].name != this.requested[retainedCount].name
-                    || this.applied[retainedCount].type != this.requested[retainedCount].type) {
+            if (!this.applied[retainedCount].valid) {
                 break;
+            }
+
+            if (this.applied[retainedCount].name != this.requested[retainedCount].name
+                    || this.applied[retainedCount].type != this.requested[retainedCount].type) {
+                if (!this.alignLayer(retainedCount, fromOldCount)) {
+                    break;
+                }
+
+                fromDiff.sourceChanged = true;
+                aligned = true;
+                DrawWorkload::recordCheck(waveSuffixReuse);
             }
 
             if (fromDiff.firstHistoryChange < 0
@@ -465,7 +513,17 @@ private:
             retainedCount++;
         }
 
-        fromDiff.structureChanged = retainedCount != fromOldCount || retainedCount != fromCount;
+        if (retainedCount < fromOldCount && retainedCount < fromCount) {
+            if (!this.applied[retainedCount].valid) {
+                DrawWorkload::recordCheck(waveInvalidated);
+            } else {
+                DrawWorkload::recordCheck(waveStructure);
+            }
+        } else if (fromCount > fromOldCount) {
+            DrawWorkload::recordCheck(waveAppend);
+        }
+
+        fromDiff.structureChanged = aligned || retainedCount != fromOldCount || retainedCount != fromCount;
         fromDiff.retainedCount = retainedCount;
         fromDiff.removeStart = retainedCount;
         fromDiff.removeCount = 0;

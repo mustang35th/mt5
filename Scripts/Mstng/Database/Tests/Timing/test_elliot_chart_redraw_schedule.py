@@ -163,6 +163,7 @@ public static class DrawSyncPolicy {public static int slot,period;public static 
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ulong closeClickDeadline;
+ bool deferFallback;long pendingDrawBar;
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
  const int INIT_FAILED=1,MQL_VISUAL_MODE=1;const string __FUNCTION__="initializeTimer";
  class Config {public int savedPanelAutoReturnSeconds=60;}
@@ -188,7 +189,7 @@ public class Fixture {
  public static string Run(){
   var test=new Fixture();Check(test.Start(true)==0 && test.timerManager.isBatchingEnabled() && fastCalls==1 && slowCalls==0,"live fast timer");
   test.closeClickDeadline=now+300;test.chartRedrawSchedule.request(now);test.Stop();
-  Check(test.closeClickDeadline==0,"shutdown clears pending close click");
+  Check(!test.deferFallback && test.pendingDrawBar==0 && test.closeClickDeadline==0,"shutdown clears pending close click");
   Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
   Check(DrawSyncPolicy.slot==test.analysisSchedule.getLiveSlot() && DrawSyncPolicy.slot>=0 && DrawSyncPolicy.period==5,"drawing follows live analysis slot");
   fastSuccess=false;Check(test.Start(true)==0 && !test.timerManager.isBatchingEnabled() && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
@@ -518,6 +519,9 @@ public class Controller : Api {
  public int savedHolds,auxHolds;
  void recordTimerWindow(double ms,bool saved,bool aux){if(saved)savedHolds++;if(aux)auxHolds++;}
  public int idleReturnChecks;
+ bool deferFallback;
+ const int fallbackCalculateUs=1,fallbackCalculateMaxUs=2;
+ void flushFallbackDraw(bool fromTimer,long fromBar){}
  void restoreLivePanelIfDue(){idleReturnChecks++;}
  bool expireChartCorrection(long bar){return false;}
  public Dependency historyReadiness=new Dependency();

@@ -64,6 +64,10 @@ public class Api {
   });
  }
 }
+public static class DrawChartActivity {
+ public static int calls;
+ public static void recordTimer(double milliseconds){calls++;}
+}
 public static class DrawWorkload {
  public const string suffix=" Work(panelDraw=1 panelSkip=2 panelBuildUs=3 buttonWrites=4 labelViewReuse=5 markerCopySkip=6 auditDeferred=7)";
  public static int calls;
@@ -80,6 +84,7 @@ public class ChartController {
 }
 ''' + csharp_class(ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh", "UpdateTimingStats")
         timing = csharp_class(DIRECTORY / "Timing/ZigZagElliotTimingDiagnostics.mqh", "ZigZagElliotTimingDiagnostics")
+        timing = timing.replace("DrawChartActivity::", "DrawChartActivity.")
         timing = timing.replace("ElliotAnalysisSource ", "int ").replace("ElliotUpdateResult ", "int ")
         timing = timing.replace("ElliotAnalysisAttemptStats attemptStats;", "ElliotAnalysisAttemptStats attemptStats=new ElliotAnalysisAttemptStats();")
         source = with_attempt_stats(source) + timing
@@ -103,6 +108,7 @@ public class Fixture : Api {
   foreach(double ms in new double[]{0,49.999,50,99.999,100,499.999,500,999.999,1000}){
    timingDiagnostics.recordTimerWindow(ms,ms==100,ms>=500);
   }
+  Check(DrawChartActivity.calls==9,"each timer window recorded once");
   timingDiagnostics.recordAttempt(analysisCalculateFallback,updateCorrectionWaiting,200);
   logTimingDiagnostics(60999);Check(logger.calls==1 && chartController.starts==1,"no early log or measurement");
   updateTimingStats.beginAttempt(100,110,1,10000);

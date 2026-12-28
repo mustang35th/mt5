@@ -411,8 +411,9 @@ private:
         }
 
         bool sameSeries = this.latestBar == fromLatest && this.barCount == fromCount;
+        // 最大バー数に達した時も、直前足と3点の実測位置が一致する場合だけ平行移動する。
         bool shifted = this.pointsReady && this.latestBar > 0 && fromLatest > this.latestBar
-            && fromCount == this.barCount + 1 && this.points.matchesView(0, this.chartWidth, this.chartHeight)
+            && (fromCount == this.barCount + 1 || fromCount == this.barCount) && this.points.matchesView(0, this.chartWidth, this.chartHeight)
             && DrawChartViewCache::barTime(_Symbol, _Period, 1) == this.latestBar
             && this.points.shiftBar(this.chartWidth, this.chartHeight, this.latestBar, this.timing);
         this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries || shifted);
@@ -601,7 +602,8 @@ private:
      */
     bool projectPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
         // 上下限が不正な間は同じ描画内で成功した点だけを参照する。
-        bool local = this.failedView != "" && fromTime > 0;
+        // 画面情報を取得できない時も、同一描画内で成功した変換だけは別の時間足から利用できる。
+        bool local = !this.pointsReady && fromTime > 0;
         if (local) {
             for (int i = 0; i < this.localCount; i++) {
                 if (this.localTimes[i] == fromTime && this.localPrices[i] == fromPrice) {

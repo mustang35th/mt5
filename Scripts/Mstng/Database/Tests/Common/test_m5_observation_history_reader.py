@@ -450,7 +450,7 @@ def layer_order_fixture():
     pending = re.search(r"bool DrawLayerOrder::pending = (true|false);", order)[1]
     return ("public static class DrawLayerOrder {static bool pending=" + pending + ";"
             + "public static string reason;public static void invalidate(string fromReason){"
-            + method(order, "invalidate").replace("DrawWorkload::recordFront(fromReason);", "reason=fromReason;") + "}"
+            + method(order, "invalidate").replace("DrawWorkload::recordFront(fromReason, !pending);", "reason=fromReason;") + "}"
             + "public static bool take(){" + method(order, "take") + "}}")
 
 

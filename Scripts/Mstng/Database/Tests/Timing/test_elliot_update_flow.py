@@ -109,6 +109,8 @@ def update_methods():
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused,bool fromDrawAfterDecision)'),
         ('isLiveM1', 'bool isLiveM1()'),
+        ('recordWaveDuration', 'void recordWaveDuration(int fromSource,ulong fromStarted)'),
+        ('flushFallbackDraw', 'void flushFallbackDraw(bool fromTimer,long fromBar)'),
         ('drawDecisionWaves', 'void drawDecisionWaves(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
         ('expireChartCorrection', 'bool expireChartCorrection(long fromBarTime)'),
         ('releaseChartCorrection', 'bool releaseChartCorrection(bool fromRestore,long fromKeepBarTime=0)'),
@@ -121,7 +123,7 @@ def update_methods():
         mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
         raw = bar_methods[name] if name in bar_methods else method(mapped, name)
         body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
-        if name == 'executeAnalysis':
+        if name in ('executeAnalysis', 'flushFallbackDraw'):
             body = strength_batch_scope(body)
         if name in ('handleAnalysisFailure', 'processAnalyzedBar'):
             body = 'capturedOutcome=fromUpdate.outcome;' + body
@@ -767,6 +769,12 @@ public class Fixture : Api {
  }
  DecisionTrace barDiagnostics {get{return analysisState.diagnostics;}}
  const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
+ bool deferFallback;
+ long pendingDrawBar;
+ ulong pendingDrawTick,tick;
+ new ulong GetTickCount64(){return tick;}
+ const int fallbackQueued=1,fallbackDrawUs=2,fallbackDrawMaxUs=3,regularDrawUs=4,regularDrawMaxUs=5,fallbackFlushUs=6,fallbackFlushMaxUs=7;
+ static class DrawWorkload {public static void recordCheck(int key){} public static void recordStatus(int a,int b,ulong us){}}
  DecisionTrace timingDiagnostics=new DecisionTrace();
  class Panel {public int comparisonInvalidations;}
  Panel elliotPanel=new Panel();
@@ -877,6 +885,29 @@ public class Fixture : Api {
    test.Attempt(10800,10800,10801);
    Check(test.barProcessingState.isProcessed(10800) && events.FindAll(x=>x=="alert").Count==1,
       "do not replay the previous bar");
+  }
+ }
+ static void CheckDeferred(){
+  ready=analysisOk=true;gap=waiting=expired=false;afterDraw=-1;
+  foreach(bool correction in new[]{false,true}){
+   var test=new Fixture();test.config.useIndicatorDirectionCorrection=correction;test.alertController.correct=true;
+   test.deferFallback=true;
+   events.Clear();timeReads=0;startBar=endBar=1200;now=1201;
+   test.execute(analysisCalculateFallback,true);
+   Check(events.Contains("alert") && !events.Contains("draw") && !events.Contains("completeDraw")
+    && test.barProcessingState.getLastProcessedTime()==1200 && test.pendingDrawBar==1200,"decision saved before display");
+   test.deferFallback=false;
+   test.tick=999;test.flushFallbackDraw(false,1200);
+   Check(!events.Contains("draw"),"wait for another tick");
+   test.tick=1000;test.flushFallbackDraw(false,1200);test.flushFallbackDraw(true,0);
+   Check(events.FindAll(x=>x=="draw").Count==1 && events.FindAll(x=>x=="alert").Count==1
+    && events.Contains("completeDraw") && events.Contains("select")==correction,"one delayed draw with correction");
+   test.pendingDrawBar=1200;test.pendingDrawTick=1000;events.Clear();test.flushFallbackDraw(true,0);
+   Check(events.Contains("draw") && !events.Contains("alert"),"timer resumes immediately");
+   test.pendingDrawBar=1200;events.Clear();test.tick=2000;test.flushFallbackDraw(false,1260);
+   Check(!events.Contains("draw") && test.pendingDrawBar==0,"expired display discarded");
+   test.pendingDrawBar=1200;events.Clear();timeReads=0;test.execute(analysisTimer,true);test.flushFallbackDraw(true,0);
+   Check(events.FindAll(x=>x=="draw").Count==1 && test.pendingDrawBar==0 && !events.Contains("alert"),"new analysis supersedes queued draw");
   }
  }
  static void CheckCorrection(){
@@ -1041,6 +1072,7 @@ public class Fixture : Api {
  }
  public static string Run(){
   CheckRestoreRetry();
+  CheckDeferred();
   CheckCorrection();
   CheckDrawSwitch();
   CheckBarSwitch();

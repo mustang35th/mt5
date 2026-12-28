@@ -257,7 +257,7 @@ public class Axis:MqlApi {
   cost=0;
   if(!ready(true)||finds!=3||nextAxisCheck!=3||stableAxisChecks!=1)throw new Exception("resume without repeating");
   nextAxisCheck=0;finds=0;Objects.Remove("4");
-  if(!ready(true)||stableAxisChecks!=2||!ready(true)||ready(true)||finds!=5||stableAxisChecks!=0)throw new Exception("rotation");
+  if(!ready(true)||stableAxisChecks!=2||!ready(true)||!ready(true)||ready(true)||finds!=5||stableAxisChecks!=0)throw new Exception("rotation");
   if(axisLineChecks!=2||axisTextChecks!=6||axisMissing!=1)throw new Exception("axis audit breakdown");
   if(timeAxisObjects[4].isReady)throw new Exception("missing element must be rebuilt even when properties match");
   deleteEvents=false;label(1,10,"JST");line(1,3,4,1);finds=0;
@@ -294,7 +294,9 @@ public class Axis:MqlApi {
   timeAxisObjects=new[]{new Item{objectName="0"},new Item{objectName="1",isLine=true}};
   notice("0");deleteEvents=true;
   for(int i=1;i<=7;i++){
+   int prior=finds;
    if(!ready(true)||stableAxisChecks!=Math.Min(6,i))throw new Exception("successful axis checks capped at six");
+   if(finds-prior!=(i<=2?2:1))throw new Exception("one object after two successful checks");
   }
   int beforeStable=finds;
   if(!ready(true)||finds!=beforeStable+1)throw new Exception("stable audit reads one object");

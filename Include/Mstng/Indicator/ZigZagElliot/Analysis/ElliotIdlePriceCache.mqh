@@ -39,12 +39,21 @@ public:
      * 満了時にも全入力が一致した場合だけ、次の通常分析の有効期間を60秒から最大120秒に延ばす。
      * @return 固定期限内で、照合中も価格が変化しなかった場合だけtrue。
      */
-    bool matchesOrCapture(ElliotAll *fromPrevious, Logger &fromLogger) {
+    bool matchesOrCapture(ElliotAll *fromPrevious, Logger &fromLogger, const datetime fromServer) {
         ulong now = GetTickCount64();
         string symbol = fromPrevious.marketContext.symbolName;
         MqlTick tick;
         if (now == 0 || !SymbolInfoTick(symbol, tick) || tick.time_msc <= 0) {
             return this.reject(idleMissTick);
+        }
+
+        // 他銘柄の配信で時計だけ進んだ場合も、対象銘柄への新しい配信や期限を超えた履歴は許可しない。
+        if (fromServer != fromPrevious.tradeTimeInfo.serverTime
+                && (tick.time_msc / 1000 > fromPrevious.tradeTimeInfo.serverTime
+                    || (this.capturedAt > 0 && (now < this.capturedAt || now - this.capturedAt > 30000)))) {
+            DrawWorkload::recordCheck(idleTimeRejected);
+
+            return this.reject(idleMissServer);
         }
 
         const ulong normalMs = 60000;
@@ -112,7 +121,7 @@ public:
             }
         }
 
-        if (fromPrevious.tradeTimeInfo.serverTime != TimeCurrent()) {
+        if (fromServer != TimeCurrent()) {
             return this.reject(idleMissServer);
         }
 

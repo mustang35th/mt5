@@ -148,7 +148,9 @@ public class Api {
 
 def fixture():
     text = (DRAW / "Wave/DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
+    text = text.replace("MathMin(", "Math.Min(")
     text = text.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
+    text = re.sub(r"DrawWorkload::recordCheck\(wave\w+\);", "", text)
     modes = re.search(r"enum WaveObjectCheckMode \{[^}]+\}", text)[0]
     text = re.sub(r"\bwaveCheck\w+", r"WaveObjectCheckMode.\g<0>", text)
     writer = (DRAW / "Wave/DrawWaveObjectWriter.mqh").read_text(encoding="utf-8-sig")
@@ -185,6 +187,7 @@ def fixture():
         ("reuseLines", "bool reuseLines(int fromStart)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"),
         ("apply", "bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckNormal)"),
+        ("alignLayer", "bool alignLayer(int fromIndex,int fromOldCount)"),
         ("planDiff", "void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff)"),
         ("prepareAudit", "void prepareAudit(DrawWaveObjectDiff fromDiff)"),
         ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount)"),
@@ -647,6 +650,31 @@ class WaveObjectCacheTests(unittest.TestCase):
   failProperty=OBJPROP_TOOLTIP;Check(!cache.apply(),"tooltip failure reported");
   Check(cache.apply() && chart[Name("Parent")].props[OBJPROP_TOOLTIP+":0"]=="retry","failed object recreated");
   Request(cache);ResetCounts();Check(cache.apply() && deletes==1 && creates==0,"parent removed when no longer requested");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_layer_order_reuses_suffix_without_crossing_front_objects(self):
+        source = fixture() + SETUP + r'''
+ public static string Run(){
+  Cache cache=new Cache();Check(Draw(cache),"initial");
+  ResetCounts();cache.begin();
+  cache.addText("Wave","MS Gothic",10,12,"M5 3",100,1);
+  cache.addText("Price","MS Gothic",10,11,"1.000",210,1);
+  cache.addLine("Line",100,1,200,1,10,STYLE_SOLID,3);
+  cache.addExpansion("FE",100,1,200,2,300,1.5,10,STYLE_DOT,1);
+  Check(cache.apply() && creates==0 && deletes==0 && moves==0,"reorder only across layers");
+  Ordered("Wave","Line","Price","FE");
+  ResetCounts();Check(Draw(cache,1) && moves==7 && deletes==0 && creates==0,"reverse alignment and move");
+  ResetCounts();cache.begin();
+  cache.addText("Wave","MS Gothic",10,12,"M5 3",100,1);
+  cache.addLine("Line",100,1,200,1,10,STYLE_SOLID,3);
+  cache.addExpansion("FE",100,1,200,2,300,1.5,10,STYLE_DOT,1);
+  cache.addText("Price","MS Gothic",10,11,"1.000",210,1);
+  Check(cache.apply() && creates==2 && deletes==2,"same layer must retain drawing order");
+  Ordered("Wave","Line","FE","Price");
   return "OK";
  }
 }

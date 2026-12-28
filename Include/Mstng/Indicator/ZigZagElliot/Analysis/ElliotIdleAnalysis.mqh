@@ -16,7 +16,8 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 配信停止中の処理済み足に限り、直前の通常分析を通常60秒、照合が続けば最長120秒まで再利用する。
+ * 対象銘柄の配信が止まった処理済み足に限り、通常60秒、照合が続けば最長120秒まで再利用する。
+ * 他銘柄でサーバー時刻が進む場合は同一分内かつ履歴保存から30秒以内に限る。
  * 最初の照合では履歴を保存して必ず分析する。価格通知・失敗・足交代で失効する。
  */
 class ElliotIdleAnalysis {
@@ -58,7 +59,9 @@ public:
             return this.reject(idleMissBar);
         }
 
-        if (fromPrevious.tradeTimeInfo.serverTime != TimeCurrent()) {
+        datetime server = TimeCurrent();
+        datetime previous = fromPrevious.tradeTimeInfo.serverTime;
+        if (previous <= 0 || server < previous || server / 60 != previous / 60 || server - previous > 30) {
             return this.reject(idleMissServer);
         }
 
@@ -67,8 +70,13 @@ public:
         }
 
         ulong started = GetMicrosecondCount();
-        if (!this.priceCache.matchesOrCapture(fromPrevious, fromLogger)) {
+        if (!this.priceCache.matchesOrCapture(fromPrevious, fromLogger, server)) {
             return false;
+        }
+
+        if (server != previous) {
+            fromPrevious.tradeTimeInfo.setData(server);
+            DrawWorkload::recordCheck(idleTimeReused);
         }
 
         this.refreshQuote(fromPrevious);

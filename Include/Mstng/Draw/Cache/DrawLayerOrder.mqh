@@ -18,7 +18,7 @@ public:
      * 同一描画内の生成要求を一度にまとめる。
      */
     static void invalidate(const ENUM_DRAW_FRONT_REASON fromReason = frontRetry) {
-        DrawWorkload::recordFront(fromReason);
+        DrawWorkload::recordFront(fromReason, !pending);
         pending = true;
     }
 

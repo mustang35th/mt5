@@ -182,6 +182,38 @@ enum ENUM_DRAW_CHECK_DETAIL {
     slowFindCount,
     segmentHit,
     segmentMiss,
+    fitFirstUs,
+    fitFirstMaxUs,
+    fitVisibleUs,
+    fitVisibleMaxUs,
+    fitHeightUs,
+    fitHeightMaxUs,
+    fitPriceMinUs,
+    fitPriceMinMaxUs,
+    fitPriceMaxUs,
+    fitPriceMaxMaxUs,
+    fitFixedMinUs,
+    fitFixedMinMaxUs,
+    fitFixedMaxUs,
+    fitFixedMaxMaxUs,
+    fallbackDrawUs,
+    fallbackDrawMaxUs,
+    regularDrawUs,
+    regularDrawMaxUs,
+    fallbackCalculateUs,
+    fallbackCalculateMaxUs,
+    fallbackFlushUs,
+    fallbackFlushMaxUs,
+    waveInvalidated,
+    waveStructure,
+    waveAuditRepair,
+    waveAppend,
+    waveSuffixReuse,
+    fallbackQueued,
+    fitPriceSkip,
+    axisAuditRetained,
+    idleTimeReused,
+    idleTimeRejected,
     drawCheckDetailCount
 };
 
@@ -221,6 +253,9 @@ struct DrawWorkloadCounters {
 
     /** 原因別の前面復元要求数。 */
     ulong frontRequests[frontReasonCount];
+
+    /** 前面復元の予約を最初に発生させた描画要因別の回数。 */
+    ulong frontFirst[frontReasonCount];
 
     /** 観測DBから復元に渡した行数。 */
     ulong sqlRows;

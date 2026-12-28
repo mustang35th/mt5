@@ -111,7 +111,7 @@ public:
      * @param fromElliotAll Elliott分析結果
      * @param fromForce trueの場合、表示範囲が同じでもローソク足と波動の高安値を確認する
      * @param fromReused 価格と履歴を照合済みの分析再利用時にtrue。確定足の再取得期限は延長しない。
-     * @param fromReusePrice 足の高安値と表示範囲が変わらず、上下限の照合期限内ならtrue。
+     * @param fromReusePrice 同一足で表示範囲が変わらず、固定価格軸の照合期限内ならtrue。
      * @return 価格軸を更新した場合true
      */
     bool update(ElliotAll *fromElliotAll, bool fromForce = false, const bool fromReused = false,

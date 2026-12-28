@@ -270,8 +270,11 @@ public:
     /**
      * 前面復元の要求元を記録する。実際の再生成は別途集計する。
      */
-    static void recordFront(const ENUM_DRAW_FRONT_REASON fromReason) {
+    static void recordFront(const ENUM_DRAW_FRONT_REASON fromReason, const bool fromFirst = false) {
         increment(totals.frontRequests[fromReason]);
+        if (fromFirst) {
+            increment(totals.frontFirst[fromReason]);
+        }
     }
 
     /**

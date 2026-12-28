@@ -22,6 +22,7 @@ def idle_fixture():
     body = body.replace("void reset()", "public void reset()").replace("bool matchesOrCapture(", "public bool matchesOrCapture(")
     body = body.replace("class ElliotIdleAnalysis ", "public class ElliotIdleAnalysis ").replace("public:", "").replace("private:", "").replace("::", ".")
     body = body.replace("const ", "").replace("&from", "from").replace(" *from", " from")
+    body = body.replace("datetime ", "long ")
     body = body.replace("ElliotUpdateResult ", "int ").replace("ENUM_DRAW_CHECK_DETAIL ", "int ")
     body = body.replace("Elliot *", "Elliot ").replace("NULL", "null").replace("ENUM_TIMEFRAMES", "int")
     body = re.sub(r'    (\w+) (\w+)\[(\d*)\];', lambda m: f'    {m[1]}[] {m[2]}=new {m[1]}[{m[3] or "4096"}];', body)
@@ -39,7 +40,7 @@ class IdleAnalysisTests(unittest.TestCase):
         source = "using System;\n" + idle_fixture() + r"""
  const int updateNormal=2,analysisTimer=0,workloadIdleReuse=1,SERIES_SYNCHRONIZED=2,CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED=0;
  const int idleMissMode=1,idleMissBar=2,idleMissPrevious=3,idleMissServer=4,idleMissStrength=5,idleMissTick=6,
-  idleMissCapture=7,idleMissExpired=8,idleMissLimit=9,idleMissHistory=10,idleMissChanged=11,idleExtended=12;
+  idleMissCapture=7,idleMissExpired=8,idleMissLimit=9,idleMissHistory=10,idleMissChanged=11,idleExtended=12,idleTimeReused=13,idleTimeRejected=14;
  class DrawSyncPolicy {public static ulong phase;public static ulong getDisplayShift(){return phase;}}
  class Logger{}
  class MarketContext {public string symbolName="USDJPY";public int timeFrame=1;}
@@ -53,7 +54,7 @@ class IdleAnalysisTests(unittest.TestCase):
   public CurrencyStrengthExecutionInfo currencyStrengthExecutionInfo=new CurrencyStrengthExecutionInfo();
   public Clock tradeTimeInfo=new Clock();public TodayRate todayRate;public LossCut lossCut;
  }
- class Clock {public long serverTime=1210;}
+ class Clock {public long serverTime=1210;public void setData(long stamp){serverTime=stamp;}}
  class ElliotAnalysisUpdate {
   public bool timerMode=true;public int source=0;public long startBarTime=1200;
   public CurrencyStrengthExecutionInfo executionInfo=new CurrencyStrengthExecutionInfo();
@@ -82,6 +83,7 @@ class IdleAnalysisTests(unittest.TestCase):
  static class DrawWorkload {
   public static void recordOperation(int kind,ulong elapsed){if(kind==workloadIdleReuse)hits++;}
   public static void recordCheck(int kind){
+   if(kind==idleTimeReused || kind==idleTimeRejected)return;
    if(kind==idleExtended){extendedHits++;return;}
    reason=kind;misses++;
   }
@@ -111,6 +113,7 @@ class IdleAnalysisTests(unittest.TestCase):
  static long TimeCurrent(){return clock;}static int Bars(string symbol,int tf){return available==null?barCount:available[tf-1];}
  static bool SeriesInfoInteger(string symbol,int tf,int what){return sync;}
  static MqlTick quote=new MqlTick{time_msc=1210000,bid=100,ask=101};
+ static bool midClock;
  static bool SymbolInfoTick(string symbol,out MqlTick result){result=quote;return true;}
  static int CopyRates(string symbol,int frame,int start,int length,MqlRates[] output){
   copyCalls++;
@@ -120,6 +123,7 @@ class IdleAnalysisTests(unittest.TestCase):
   if(copyCalls==failCall)return length-1;
   for(int i=0;i<length;i++)output[i]=new MqlRates{time=Bars(symbol,frame)-start-length+i+10,high=frame+1};
   if(frame==correctionFrame && changed>=start && changed<start+length)output[length-1-(changed-start)].high++;
+  if(midClock)clock++;
   if(midChange)quote.time_msc++;
   if(missing || frame==missingFrame){return length-1;}return length;
  }
@@ -215,8 +219,17 @@ class IdleAnalysisTests(unittest.TestCase):
   check(!item.test(idleMissBar,false),"unprocessed");item.test();item.update.source=1;check(!item.test(idleMissMode),"fallback");
   item.update.source=0;item.test();item.update.timerMode=false;check(!item.test(idleMissMode),"tester");
   item.update.timerMode=true;item.test();item.update.startBarTime+=60;check(!item.test(idleMissBar),"new bar");
-  item.update.startBarTime-=60;item.test();clock++;check(!item.test(idleMissServer),"server time");
-  clock--;item.test();item.previous.isAnalysisSucceeded=false;check(!item.test(idleMissPrevious),"failure");
+  item.update.startBarTime-=60;item.test();
+  quote.time_msc=1210000;item.reset();check(!item.test(idleMissCapture),"fresh snapshot");
+  clock+=15;now+=15000;check(item.test() && item.previous.tradeTimeInfo.serverTime==clock,"only other symbols moved");
+  clock+=15;now+=15000;check(item.test(),"thirty second boundary");
+  clock++;now++;check(!item.test(idleMissServer),"advanced clock cannot extend snapshot");
+  clock=1240;item.test();clock=1260;check(!item.test(idleMissServer),"new minute");
+  clock=1239;check(!item.test(idleMissServer),"clock rollback");
+  clock=1240;item.test();clock++;midClock=true;
+  check(!item.test(idleMissServer) && item.previous.tradeTimeInfo.serverTime==1240,"clock changed during verification");
+  midClock=false;quote.time_msc=1241000;check(!item.test(idleMissServer),"new quote prevents clock-only reuse");
+  quote.time_msc=1210000;clock=1210;item.previous.tradeTimeInfo.serverTime=clock;item.test();item.previous.isAnalysisSucceeded=false;check(!item.test(idleMissPrevious),"failure");
   item.previous.isAnalysisSucceeded=true;
   var frames=new Elliot[8];
   for(int i=0;i<frames.Length;i++){frames[i]=new Elliot();frames[i].marketContext.timeFrame=i+1;}
@@ -262,10 +275,11 @@ class IdleAnalysisTests(unittest.TestCase):
   check(!item.test(idleMissHistory) && copyCalls==0,"allocation failure");
   failedResize=false;
   check(!item.test(idleMissCapture) && item.test() && requestedBars==94208,"resume at exact limit");
-  freeCalls=0;resizeCalls=0;clock++;now+=59999;
+  // Use an actual minute boundary so neither attempt can start another snapshot.
+  freeCalls=0;resizeCalls=0;clock+=60;now+=59999;
   check(!item.test(idleMissServer) && freeCalls==0,"temporary interruption retains allocation");
   now++;check(!item.test(idleMissServer) && freeCalls==1,"release inactive large cache");
-  clock--;check(!item.test(idleMissCapture) && item.test() && resizeCalls==1,"rebuild after inactivity");
+  clock-=60;check(!item.test(idleMissCapture) && item.test() && resizeCalls==1,"rebuild after inactivity");
   return "OK";
  }
 }"""
