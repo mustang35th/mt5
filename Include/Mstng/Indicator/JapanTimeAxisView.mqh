@@ -16,6 +16,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
@@ -486,12 +487,20 @@ private:
     }
 
     /**
-     * 通常版で前回の表示範囲を再利用できるか確認する。通知のない変更も10秒ごとに照合する。
+     * 通常版で前回の表示範囲を再利用できるか確認する。削除通知の利用時は前面30秒・背面60秒で再照合する。
      */
     bool canReuseAxisView(const bool fromForce, const ulong fromNow, const long fromRevision) {
+        ulong interval = 10000;
+        if (deleteEvents) {
+            interval = 30000;
+            if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+                interval = 60000;
+            }
+        }
+
         if (!this.scheduledChecks || fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
                 || this.lastLatestBarTime <= 0 || this.lastViewRevision != fromRevision
-                || fromNow < this.lastViewCheck || fromNow - this.lastViewCheck >= 10000) {
+                || fromNow < this.lastViewCheck || fromNow - this.lastViewCheck >= interval) {
             return false;
         }
 

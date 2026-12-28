@@ -97,6 +97,9 @@ class ElliotStatisticsReuseTests(unittest.TestCase):
         Check(panel.updateLive(data) && tables==6 && Objects.Count==total,"new generation reusable");
 
         screenDpi=144;
+        DrawChartObjectRegistry.registryTick+=499;
+        Check(panel.updateLive(data) && tables==6,"DPI check waits for the panel audit");
+        DrawChartObjectRegistry.registryTick++;
         Check(panel.updateLive(data) && tables==8,"DPI change");
         panel.setTopOffset(36);
         Check(panel.draw() && tables==10,"position change");

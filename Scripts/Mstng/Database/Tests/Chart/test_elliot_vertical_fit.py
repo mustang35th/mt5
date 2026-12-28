@@ -248,7 +248,8 @@ public class Fixture {
   public static double priceMin,priceMax,fixedMin,fixedMax;
   public static int reads;
   public static double getDouble(int id,int prop,int win){reads++;if(prop==CHART_FIXED_MIN)return fixedMin;if(prop==CHART_FIXED_MAX)return fixedMax;return prop==CHART_PRICE_MIN?priceMin:priceMax;}
-  public static long getInteger(int id,int prop,int win){return values[prop];}
+  public static int geometryReads;
+  public static long getInteger(int id,int prop,int win){geometryReads++;return values[prop];}
   public static bool getInteger(int id,int prop,int win,out long mode){mode=values[prop];return true;}
  }
  int logger=0,higherTimeFrameDisplayCount=3;
@@ -271,8 +272,9 @@ public class Fixture {
   var data=new ElliotAll();
   if(!update(data,true)||DrawChartViewCache.reads!=0||update(data,true)||sets!=1)throw new Exception("unchanged fit");
   if(!unchangedView)throw new Exception("analysis verified the fixed view");
-  int priceReads=DrawChartViewCache.reads;
+  int priceReads=DrawChartViewCache.reads,geometry=DrawChartViewCache.geometryReads;
   if(update(data,false,true,true)||DrawChartViewCache.reads!=priceReads)throw new Exception("verified view avoids both price reads");
+  if(DrawChartViewCache.geometryReads!=geometry)throw new Exception("shared analysis skips geometry");
   int scansBefore=waveScans;
   if(update(data,true,false,true)||DrawChartViewCache.reads!=priceReads||waveScans!=scansBefore+1)
     throw new Exception("shared price retains fresh wave scan");
@@ -283,7 +285,7 @@ public class Fixture {
   reads=rateReads;scans=waveScans;now=60999;
   if(update(data,false,true)||rateReads!=reads||waveScans!=scans)throw new Exception("skip just before full-range expiry");
   now=61000;
-  if(update(data,false,true)||rateReads!=reads+1||waveScans!=scans+1||fullRateLoads!=2)throw new Exception("original full-range deadline refreshes FIT");
+  if(update(data,false,true,true)||rateReads!=reads+1||waveScans!=scans+1||fullRateLoads!=2)throw new Exception("original full-range deadline refreshes FIT");
   now=60999;
   if(update(data,false,true)||fullRateLoads!=3)throw new Exception("rollback refreshes FIT range");
   rangeBar=0;

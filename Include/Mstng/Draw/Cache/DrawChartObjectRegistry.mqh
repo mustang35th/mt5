@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectNameIndex.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectProperties.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
@@ -74,7 +75,7 @@ public:
      * 保存観測の状態欄は単一ラベルなので、全件巡回を行わずに確認する。
      */
     bool isStatusMissing(const long fromAuditChartId) {
-        if (!this.cacheProperties || ArraySize(this.names) != 1) {
+        if (this.hidden || !this.cacheProperties || ArraySize(this.names) != 1) {
             return false;
         }
 
@@ -83,7 +84,7 @@ public:
         }
 
         ulong now = GetTickCount64();
-        if (!this.audit.statusDue(now, this.properties[0].lastExistenceCheckTick, fromAuditChartId)
+        if (DrawChartActivity::minimized() || !this.audit.statusDue(now, this.properties[0].lastExistenceCheckTick, fromAuditChartId)
                 || !this.auditBudget.allow(now, auditStatusDeferred)) {
             return false;
         }

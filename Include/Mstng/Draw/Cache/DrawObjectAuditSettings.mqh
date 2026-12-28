@@ -61,6 +61,9 @@ const ulong drawAuditQuietWaveSlotMs = 20000;
 /** 削除通知が有効で分析・画面とも変化がないときの波動・線の確認間隔（ミリ秒）。 */
 const ulong drawAuditIdleWaveSlotMs = 30000;
 
+/** 削除通知のある背面・最小化チャートで静止中の波動・線を確認する間隔（ミリ秒）。 */
+const ulong drawAuditBackgroundWaveSlotMs = 60000;
+
 /** 削除通知のある静止時にパネルのボタン確認へ加える時間（ミリ秒）。 */
 const int drawAuditQuietPanelButtonMs = 15000;
 
@@ -80,7 +83,7 @@ const ulong drawAuditStatusMs = 10000;
 const ulong drawAuditNotifiedStatusMs = 30000;
 
 /** 保存観測の状態欄を連続して確認できた後の補完間隔（ミリ秒）。 */
-const ulong drawAuditStableStatusMs = 60000;
+const ulong drawAuditStableStatusMs = 180000;
 
 /** 分散確認の最小間隔（ミリ秒）。 */
 const ulong drawAuditMinimumMs = 1000;

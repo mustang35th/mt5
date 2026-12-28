@@ -78,6 +78,7 @@ public:
         doubleCount = 0;
         if (reuseSize) {
             sizeTick = GetTickCount64();
+            dimensionTick = sizeTick;
         }
     }
 
@@ -283,6 +284,9 @@ private:
     /** 表示設定の確認を開始した時刻（ミリ秒）。 */
     static ulong sizeTick;
 
+    /** 幅・高さの有効期間の基準時刻。設定の再取得では延長しない。 */
+    static ulong dimensionTick;
+
     /** メイン窓の可視範囲と時系列の有効性。 */
     static DrawVisibleRangeCache visibleRange;
 
@@ -311,7 +315,7 @@ private:
     static int count;
 
     /**
-     * 可視範囲は先頭足と本数が揃った場合だけ最長3秒間引き継ぐ。価格軸は毎回、表示設定は最長5秒で取り直す。
+     * 可視範囲は最長15秒、幅・高さは最長30秒、その他の設定は最長5秒だけ引き継ぐ。
      */
     static void retainSettings() {
         if (!reuseSize) {
@@ -323,9 +327,16 @@ private:
         }
 
         ulong now = GetTickCount64();
+        bool refreshDimensions = now < sizeTick || now < dimensionTick || now - dimensionTick >= 30000;
         if ((integerCount == 0 && doubleCount == 0 && visibleRange.isEmpty())
-                || now < sizeTick || now - sizeTick >= 5000) {
-            integerCount = 0;
+                || refreshDimensions || now - sizeTick >= 5000) {
+            if (refreshDimensions) {
+                integerCount = 0;
+                dimensionTick = now;
+            } else {
+                retainDimensions();
+            }
+
             doubleCount = 0;
             // サイズ更新の直前に取得した表示範囲は、固有の期限まで利用する。
             if (now < sizeTick) {
@@ -341,6 +352,22 @@ private:
 
         visibleRange.retain(now);
         retainShiftSize();
+    }
+
+    /**
+     * 画面変更通知がない間は、縮尺や固定モードと別に幅・高さを保持する。
+     */
+    static void retainDimensions() {
+        int kept = 0;
+        for (int i = 0; i < integerCount; i++) {
+            if (integerKeys[i] == CHART_WIDTH_IN_PIXELS || integerKeys[i] == CHART_HEIGHT_IN_PIXELS) {
+                integerKeys[kept] = integerKeys[i];
+                integerValues[kept] = integerValues[i];
+                kept++;
+            }
+        }
+
+        integerCount = kept;
     }
 
     /**
@@ -386,6 +413,7 @@ long DrawChartViewCache::viewRevision = 0;
 long DrawChartViewCache::rangeRevision = 0;
 bool DrawChartViewCache::reuseSize = false;
 ulong DrawChartViewCache::sizeTick = 0;
+ulong DrawChartViewCache::dimensionTick = 0;
 DrawVisibleRangeCache DrawChartViewCache::visibleRange;
 int DrawChartViewCache::integerCount = 0;
 ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[7];

@@ -45,7 +45,8 @@ using System.Collections.Generic;
 using System.Globalization;
 public class Api {
  public const int auditOtherDeferred=1;
- public static bool blocked,background;
+ public static bool blocked,background,notified;
+ public class DrawObjectAuditSchedule {public static bool hasDeleteEvents(){return notified;}}
  public struct DrawAuditBudget {public bool allow(ulong now,int part){return !blocked;}}
  public class DrawChartActivity {public static bool behind(){return background;} public static bool minimized(){return false;}}
  public class MarketContext { public int digits=2;public string symbolName="A"; }
@@ -192,6 +193,15 @@ public class Fixture : DrawBidAsk {
   Check(bg.labels.ContainsKey(quotePrefix+"Bid"),"deletion bypasses budget");
   blocked=background=false;bg.draw(market,300,"font",null,true);
   Check(!bg.isTimerCheckDue(),"deferred check resumes");
+  notified=true;var normal=new DrawBidAsk();normal.setTimerChecks(true);normal.draw(market,300,"font");
+  normal.now+=29999;Check(!normal.isTimerCheckDue(),"subscribed foreground delay");
+  normal.now++;Check(normal.isTimerCheckDue(),"subscribed foreground backup");
+  background=true;normal.now+=89999;Check(!normal.isTimerCheckDue(),"subscribed background delay");
+  normal.labels.Remove(quotePrefix+"Ask");normal.noticeDeletion(quotePrefix+"Ask");
+  Check(normal.isTimerCheckDue(),"deletion before periodic backup");
+  normal.draw(market,300,"font");Check(normal.labels.ContainsKey(quotePrefix+"Ask"),"notification restores price");
+  normal.now++;Check(normal.isTimerCheckDue(),"two minute backup");
+  background=notified=false;
   live.clear();Check(!live.isTimerCheckDue(),"release disables repair");
   return "PASS";
  }

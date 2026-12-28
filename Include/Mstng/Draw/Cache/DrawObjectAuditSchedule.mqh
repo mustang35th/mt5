@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
 
 #include <Mstng\Common\DrawSyncPolicy.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 
 /**
@@ -120,21 +121,26 @@ public:
             return fromExtraMs;
         }
 
+        int multiplier = 1;
+        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+            multiplier = 2;
+        }
+
         // 独自の追加間隔を持たない表の罫線も、削除通知を優先して確認を間引く。
         if (fromExtraMs == 0) {
-            return drawAuditQuietPanelHeaderMs;
+            return multiplier * drawAuditQuietPanelHeaderMs;
         }
 
         if (fromExtraMs == drawAuditPanelButtonMs) {
-            return drawAuditQuietPanelButtonMs;
+            return multiplier * drawAuditQuietPanelButtonMs;
         }
 
         if (fromExtraMs == drawAuditPanelHeaderMs) {
-            return drawAuditQuietPanelHeaderMs;
+            return multiplier * drawAuditQuietPanelHeaderMs;
         }
 
         if (fromExtraMs == drawAuditPanelLabelMs) {
-            return drawAuditQuietPanelLabelMs;
+            return multiplier * drawAuditQuietPanelLabelMs;
         }
 
         return fromExtraMs;

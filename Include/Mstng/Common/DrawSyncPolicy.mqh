@@ -84,7 +84,7 @@ public:
     }
 
     /**
-     * 上下FITを端末別にずらして再確認する。安定時は前面で最大30秒、背面・最小化時は最大45秒まで延ばす。
+     * 上下FITを端末別にずらして再確認する。安定時は前面で最大30秒、背面・最小化時は最大60秒まで延ばす。
      */
     static bool idleFitDue(const ulong fromNow, const ulong fromPrevious, const bool fromUnchanged = false,
             const int fromStableChecks = 0, const bool fromMinimized = false, const bool fromBehind = false) {
@@ -92,7 +92,7 @@ public:
         const ulong unchangedMs = 10000;
         const ulong stableMs = 20000;
         const ulong idleMs = 30000;
-        const ulong backgroundMs = 45000;
+        const ulong backgroundMs = 60000;
         const ulong minimumGapMs = 1000;
         const int stableChecks = 2;
         const int idleChecks = 4;

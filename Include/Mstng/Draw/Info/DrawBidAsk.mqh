@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\RateUtil.mqh>
@@ -316,14 +317,22 @@ private:
     }
 
     /**
-     * 前面10秒・背面30秒を目安に確認を分散し、欠落復旧中は1秒間隔で巡回する。
+     * 削除通知がある場合は前面30秒・背面120秒で補完し、欠落復旧中は1秒間隔で巡回する。
      */
     bool checkDue(const ulong fromNow) {
         ulong interval = 10000;
         if (this.remainingRepairChecks > 0) {
             interval = 1000;
-        } else if (this.timerChecks && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
-            interval = 30000;
+        } else if (this.timerChecks) {
+            bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+            if (DrawObjectAuditSchedule::hasDeleteEvents()) {
+                interval = 30000;
+                if (background) {
+                    interval = 120000;
+                }
+            } else if (background) {
+                interval = 30000;
+            }
         }
 
         if (this.timerChecks && this.remainingRepairChecks == 0) {

@@ -185,12 +185,23 @@ public class Fixture : MqlApi {
  }
  public static string Run(){
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+  var schedule=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
+  int normal=schedule.panelDelayMs(0,true);
+  DrawChartObjectRegistry.behind=true;
+  Check(normal>0 && schedule.panelDelayMs(0,true)==2*normal && schedule.panelDelayMs(0,false)==0,"quiet panel behind");
+  DrawChartObjectRegistry.behind=false;
+  Check(schedule.panelDelayMs(0,true)==normal,"panel back in front");
   Paint();
-  for(int step=0;step<4;step++){
+  for(int step=0;step<8;step++){
    DrawChartObjectRegistry.registryTick+=30000;
    Check(!registry.isStatusMissing(0),"existing status");
-   Check(DrawChartObjectRegistry.observationStatusChecks==new[]{1,2,2,3}[step],"status interval "+step);
+   Check(DrawChartObjectRegistry.observationStatusChecks==new[]{1,2,2,2,2,2,2,3}[step],"status interval "+step);
   }
+  DrawChartObjectRegistry.minimized=true;
+  DrawChartObjectRegistry.registryTick+=180000;
+  Check(!registry.isStatusMissing(0) && DrawChartObjectRegistry.observationStatusChecks==3,"minimized skips backup");
+  DrawChartObjectRegistry.minimized=false;
+  Check(!registry.isStatusMissing(0) && DrawChartObjectRegistry.observationStatusChecks==4,"restore overdue backup");
   ObjectDelete(0,"Stable");
   Check(!registry.noticeObservationDeletion("Other") && registry.noticeObservationDeletion("Stable"),"notification");
   Check(registry.isStatusMissing(0),"no wait after notification");Paint();

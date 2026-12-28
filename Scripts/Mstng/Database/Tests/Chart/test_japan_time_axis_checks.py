@@ -123,6 +123,8 @@ public class Axis {
         preserve = update[update.index("if (!this.scheduledChecks || !deleteEvents || !unchangedRevision"):update.index("this.timeAxisUpdatePending = false;")]
         source = "using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n" + API + chart_view_fixture() + draw_sync_policy_fixture() + r'''
 public class Axis:ChartViewApi {
+ static bool background;
+ static class DrawChartActivity {public static bool behind(){return background;}public static bool minimized(){return false;}}
  class Market {public string symbolName=_Symbol;public int timeFrame=_Period;}
  Market marketContext=new Market();
  bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false,deleteEvents;
@@ -171,8 +173,15 @@ public class Axis:ChartViewApi {
   if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");
   timeAxisUpdatePending=false;
   using(var scope=new DrawChartViewCache()){
+   if(!reuse(false,30099,lastViewRevision)||reuse(false,30100,lastViewRevision))
+    throw new Exception("front axis refresh");
+   background=true;
+   if(!reuse(false,60099,lastViewRevision)||reuse(false,60100,lastViewRevision))
+    throw new Exception("background axis refresh");
+   background=false;deleteEvents=false;
    if(!reuse(false,10099,lastViewRevision)||reuse(false,10100,lastViewRevision)||reuse(false,99,lastViewRevision))
     throw new Exception("ten-second limit and clock rollback");
+   deleteEvents=true;
    if(reuse(true,101,lastViewRevision))throw new Exception("forced refresh");
    DrawChartViewCache.invalidate();
    if(reuse(false,101,DrawChartViewCache.getViewRevision()))throw new Exception("chart change");

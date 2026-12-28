@@ -192,42 +192,42 @@ public class Fixture : ChartViewApi {
   cacheTick=5100;
   using(var next=new DrawChartViewCache()){
    ReadView();
-   Check(DrawChartViewCache.getInteger(0,1)==812 && integerCalls==18 && doubleCalls==8,"periodic refresh");
+   Check(DrawChartViewCache.getInteger(0,1)==1234 && integerCalls==16 && doubleCalls==8,"periodic refresh");
    long version=DrawChartViewCache.getViewRevision();
    long horizontal=DrawChartViewCache.getRangeRevision();
    minimum=0.91;DrawChartViewCache.invalidatePriceRange();ReadView();
-   Check(integerCalls==18 && doubleCalls==10 && DrawChartViewCache.getDouble(0,9,0)==0.91,"FIT keeps geometry and shift only");
+   Check(integerCalls==16 && doubleCalls==10 && DrawChartViewCache.getDouble(0,9,0)==0.91,"FIT keeps geometry and shift only");
    Check(DrawChartViewCache.getViewRevision()!=version,"FIT invalidates coordinates");
    Check(DrawChartViewCache.getRangeRevision()==horizontal,"FIT retains time range");
    DrawChartViewCache.invalidate();Width=0;
    Check(DrawChartViewCache.getRangeRevision()!=horizontal,"view change invalidates time range");
    ReadView();
-   Check(integerCalls==26 && doubleCalls==13,"change event clears all retained settings");
+   Check(integerCalls==24 && doubleCalls==13,"change event clears all retained settings");
    Check(DrawChartViewCache.getInteger(0,1)==0,"zero not retained");
    Width=840;Check(DrawChartViewCache.getInteger(0,1)==840,"resize immediate retry");
   }
   DrawChartViewCache.observeSeries(125,902,0);integerCalls=0;
   using(var initial=new DrawChartViewCache()){ReadView();}
-  cacheTick=8099;
+  cacheTick=20099;
   using(var stable=new DrawChartViewCache()){ReadView();ReadView();}
-  Check(integerCalls==8 && rangeHits==1,"complete range reused once per event");
-  cacheTick=8100;
+  Check(integerCalls==12 && rangeHits==1,"complete range reused once per event");
+  cacheTick=20100;
   using(var expired=new DrawChartViewCache()){ReadView();}
-  Check(integerCalls==10 && rangeHits==1,"non-sliding range expiry");
+  Check(integerCalls==14 && rangeHits==1,"non-sliding range expiry");
   DrawChartViewCache.observeSeries(126,902,902);
   using(var newBar=new DrawChartViewCache()){ReadView();}
   DrawChartViewCache.observeSeries(126,903,902);
   using(var history=new DrawChartViewCache()){ReadView();}
   DrawChartViewCache.observeSeries(126,903,0);
   using(var reset=new DrawChartViewCache()){ReadView();}
-  Check(integerCalls==34 && rangeHits==1,"bar rollover, history and reset invalidate");
+  Check(integerCalls==38 && rangeHits==1,"bar rollover, history and reset invalidate");
   DrawChartViewCache.invalidate();
   using(var partial=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);}
   using(var complete=new DrawChartViewCache()){ReadView();}
-  Check(integerCalls==43 && rangeHits==1,"incomplete pair cannot cross events");
+  Check(integerCalls==47 && rangeHits==1,"incomplete pair cannot cross events");
   cacheTick=6590;
   using(var rewind=new DrawChartViewCache()){ReadView();}
-  Check(integerCalls==51 && rangeHits==1,"backward clock");
+  Check(integerCalls==55 && rangeHits==1,"backward clock");
   DrawChartViewCache.invalidate();integerCalls=0;
   using(var retry=new DrawChartViewCache()){
    firstBar=-1;visibleBars=0;long value;
@@ -254,10 +254,12 @@ public class Fixture : ChartViewApi {
   using(var late=new DrawChartViewCache()){ReadView();}
   cacheTick+=100;
   using(var settings=new DrawChartViewCache()){ReadView();}
-  Check(integerCalls==14,"size refresh retains a recent time range");
-  cacheTick+=2900;
+  Check(integerCalls==12,"size refresh retains a recent time range");
+  cacheTick+=14900;
   using(var due=new DrawChartViewCache()){ReadView();}
-  Check(integerCalls==16,"size refresh never extends range expiry");
+  Check(integerCalls==18,"size refresh never extends range expiry");
+  Width=841;cacheTick+=10100;
+  using(var resize=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==841,"30s dimension expiry");}
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

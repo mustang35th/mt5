@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
@@ -294,6 +295,10 @@ private:
         }
 
         if (idlePair) {
+            if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+                return drawAuditBackgroundWaveSlotMs;
+            }
+
             return drawAuditIdleWaveSlotMs;
         }
 

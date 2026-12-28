@@ -126,6 +126,15 @@ public:
             return true;
         }
 
+        // 波動・足の高安・画面が照合済みなら、可視範囲も読み直さない。
+        // 固定解除と価格履歴の期限は、再利用中でも必ず確認する。
+        if (!fromForce && fromReused && fromReusePrice && this.viewState.hasAppliedView()
+                && this.rateCache.hasFreshRange() && this.scale.isFixedMode()) {
+            this.unchangedView = true;
+
+            return false;
+        }
+
         ElliotFitCalculationResult result = {};
         ulong started = GetMicrosecondCount();
         bool viewChanged = this.viewState.isChartViewChanged(result.firstVisibleBar, result.visibleBars,

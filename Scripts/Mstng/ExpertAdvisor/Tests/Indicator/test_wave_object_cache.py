@@ -52,6 +52,7 @@ def with_check_schedule(source):
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
     view = "public static class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}\n"
+    view += "public static class DrawChartActivity {public static bool background;public static bool behind(){return background;}public static bool minimized(){return false;}}\n"
     return source + view + draw_sync_policy_fixture() + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
 
 
@@ -423,11 +424,16 @@ class WaveObjectCacheTests(unittest.TestCase):
   DrawObjectCheckSchedule.setDeleteEvents(true);
   var cache=new Cache();now=0;Paint(cache);
   Probe(cache,7500,true,0);Probe(cache,15000,true,1);
-  Probe(cache,35000,true);Probe(cache,44999,true);Probe(cache,45000,true,2);
+  DrawChartActivity.background=true;
+  Probe(cache,35000,true);Probe(cache,45000,true);
+  DrawChartActivity.background=false;
+  Probe(cache,45001,true,2);
   Probe(cache,65000,false,3);
   chart.Remove(Name("Q9"));order.Remove(Name("Q9"));
   DrawObjectCheckSchedule.noticeDeletion(Name("Q9"),true);
+  DrawChartActivity.background=true;
   Check(Probe(cache,65001,true,9),"immediate repair");
+  DrawChartActivity.background=false;
   Paint(cache,WaveObjectCheckMode.waveCheckDone);
   // The failed delete of the missing object also verifies that its name is absent.
   Check(probes.SequenceEqual(new[]{Name("Q9"),Name("Q9")}) && creates==3 && order.Count==12,"only the missing object rechecked");
