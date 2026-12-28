@@ -10,6 +10,9 @@
 /** 波動・ZigZagの合計、または各巡回に使う時間の目安（マイクロ秒）。 */
 const ulong drawAuditBudgetUs = 5000;
 
+/** 直近の描画命令が集中したときに定期確認を後回しにする件数。 */
+const ulong drawAuditWriteBurst = 32;
+
 /** 単発の定期確認で予算を縮小する時間（マイクロ秒）。 */
 const ulong drawAuditCostlyUs = 1000;
 

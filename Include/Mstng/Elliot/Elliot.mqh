@@ -11,6 +11,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHighest.mqh>
+#include <Mstng\Elliot\Analysis\ElliotSegmentCache.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherAll.mqh>
 #include <Mstng\Elliot\Fibo\FiboExpansionPriceInfo.mqh>
 #include <Mstng\Elliot\OhlcInfo.mqh>
@@ -520,6 +521,9 @@ public:
     }
     
 private:
+    /** 同じ時間足で繰り返し分析する通常チャートの過去区間。 */
+    ElliotSegmentCache segments;
+
     /** 水平線用の表示点列をまだ複製していない場合true。 */
     bool horizontalPointsPending;
 
@@ -556,6 +560,10 @@ private:
 
         } else {
             ElliotWithHigherAll elliotWithHigherAll(this.marketContext, this.isBuy, this.buySellLabel);
+
+            if (this.horizontalPointsPending && fromPrices == NULL && !Util::isStrategyTester()) {
+                elliotWithHigherAll.setSegmentCache(this.segments);
+            }
 
             elliotWithHigherAll.setObservationPrices(fromPrices);
             if (!elliotWithHigherAll.analyze(fromHigher)) {

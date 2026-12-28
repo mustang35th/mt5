@@ -73,9 +73,11 @@ public:
      * @param elliotHigher 上位足Elliott分析結果
      * @param fromZigZagPointList 補正対象の下位足ポイント列
      * @param fromPriceData 同じ波動分析の取得済み系列。範囲外は従来の個別取得。
+     * @param fromTakePoints 補正前の作業点を破棄する場合だけ所有権を受け取る。
      * @return 必要な価格系列を取得して補正できた場合true。
      */
-    bool correct(Elliot &elliotHigher, CArrayObj &fromZigZagPointList, ZigZagPriceData *fromPriceData = NULL) {
+    bool correct(Elliot &elliotHigher, CArrayObj &fromZigZagPointList, ZigZagPriceData *fromPriceData = NULL,
+            const bool fromTakePoints = false) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
         this.priceData = fromPriceData;
@@ -88,8 +90,9 @@ public:
 
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         
-        // 分析後に展開したZigZagを補正対象としてコピーする。
-        ZigZagPointUtil::copyZigZagPointList(fromZigZagPointList, this.orgZigZagPointList);
+        if (!fromTakePoints || !ZigZagPointUtil::takeZigZagPointList(fromZigZagPointList, this.orgZigZagPointList)) {
+            ZigZagPointUtil::copyZigZagPointList(fromZigZagPointList, this.orgZigZagPointList);
+        }
         
         CArrayObj zigZagPointListHigher;
         if (!this.copyHigherZigZagPoints(elliotHigher.waveList, zigZagPointListHigher)) {

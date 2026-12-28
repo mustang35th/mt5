@@ -143,6 +143,17 @@ public:
     }
 
     /**
+     * 直前の同期読込以降に送信した描画命令数を返す。実キュー長とは区別する。
+     */
+    static ulong pendingCommandCount() {
+        if (!enabled) {
+            return 0;
+        }
+
+        return statistics.pendingWrites;
+    }
+
+    /**
      * 表示変更の区間を開始し、次の区間までの起点を返す。
      */
     static ulong startPhase() {

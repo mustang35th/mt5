@@ -109,6 +109,26 @@ public:
     }
 
     /**
+     * 100ms以上のタイマー全件を処理別に加算する。最大の1件とは別に保持する。
+     */
+    void addSlowTimer() {
+        if (!this.timerActive) {
+            return;
+        }
+
+        for (int i = 0; i < timerPhaseCount; i++) {
+            this.slowElapsed[i] += this.timerElapsed[i];
+        }
+    }
+
+    /**
+     * 診断区間を切り替える。
+     */
+    void clearSlowTimers() {
+        ArrayInitialize(this.slowElapsed, 0);
+    }
+
+    /**
      * ログ出力時にだけ内訳を整形し、入口・終了など区間外の時間を残差で示す。
      */
     string buildTimerDetail(const ulong fromNow, const ulong fromMaximum) {
@@ -128,7 +148,12 @@ public:
             (double)this.peakTimerElapsed[timerStatus] / 1000.0,
             (double)this.getPanelTotal() / 1000.0,
             (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)this.getOtherTime(fromMaximum) / 1000.0)
-            + this.buildDrawFinishDetail() + this.buildUpdateDetail() + this.buildChartChangeDetail();
+            + this.buildDrawFinishDetail() + this.buildUpdateDetail() + this.buildChartChangeDetail()
+            + StringFormat(" SlowTotal(analysisUs=%I64u drawUs=%I64u statusUs=%I64u panelUs=%I64u auxUs=%I64u updateUs=%I64u chartUs=%I64u savedUs=%I64u diagnosticsUs=%I64u)",
+                this.slowElapsed[timerAnalysis], this.slowElapsed[timerWaveDraw], this.slowElapsed[timerStatus],
+                this.slowElapsed[timerPanel] + this.slowElapsed[timerViewCache] + this.slowElapsed[timerChartRedraw],
+                this.slowElapsed[timerAuxiliary], this.slowElapsed[timerUpdate], this.slowElapsed[timerChartChange],
+                this.slowElapsed[timerSavedDisplay], this.slowElapsed[timerDiagnostics]);
     }
 
 private:
@@ -225,6 +250,9 @@ private:
 
     /** 今回のタイマーの区間別経過時間。マイクロ秒。 */
     ulong timerElapsed[timerPhaseCount];
+
+    /** 低速タイマーだけの区間累計マイクロ秒。 */
+    ulong slowElapsed[timerPhaseCount];
 
     /** 未出力の最大タイマーと同じ回の区間別経過時間。マイクロ秒。 */
     ulong peakTimerElapsed[timerPhaseCount];

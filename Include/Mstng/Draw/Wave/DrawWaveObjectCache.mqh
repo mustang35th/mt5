@@ -40,7 +40,7 @@ struct DrawWaveObjectDiff {
 
 /**
  * 描画順を保ち、波動文字・水平線・FEの変化した設定だけを送信する。
- * 構成変更位置以降は作り直し、消失確認の同期取得は描画ごとに分散する。
+ * 種類別の固定名を使い、種類や描画順が保てない場合のみ後続を作り直す。
  */
 class DrawWaveObjectCache {
 public:
@@ -65,6 +65,9 @@ public:
      */
     void begin() {
         this.historyLabels = false;
+        this.textCount = 0;
+        this.lineCount = 0;
+        this.expansionCount = 0;
         this.currentDpi = (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
         this.requestFailed = ArrayResize(this.requested, 0) != 0;
         if (!this.initialized) {
@@ -104,7 +107,7 @@ public:
 
         for (int i = fromStart; i < end; i++) {
             if (!this.applied[i].valid || this.applied[i].type != OBJ_TEXT
-                    || this.applied[i].textDpi != this.currentDpi) {
+                    || this.applied[i].slot != this.textCount + i - fromStart || this.applied[i].textDpi != this.currentDpi) {
                 return false;
             }
         }
@@ -116,6 +119,7 @@ public:
         for (int i = fromStart; i < end; i++) {
             this.requested[i] = this.applied[i];
             this.requested[i].history = this.historyLabels;
+            this.textCount++;
         }
 
         return true;
@@ -144,7 +148,10 @@ public:
         }
 
         for (int i = fromStart; i < end; i++) {
-            this.requested[offset++] = this.applied[i];
+            // 途中の種類が変わっても固定名の重複を避ける。
+            this.requested[offset] = this.applied[i];
+            this.assignSlot(offset);
+            offset++;
         }
 
         return true;
@@ -158,7 +165,7 @@ public:
             const string fromTooltip = "", const int fromRightWidth = 0) {
         DrawWaveObjectValue value;
         ZeroMemory(value);
-        value.name = getPrefix() + fromName;
+        value.sourceName = fromName;
         value.type = OBJ_TEXT;
         value.font = fromFont;
         value.drawColor = fromColor;
@@ -188,7 +195,7 @@ public:
                 || this.currentDpi <= 0 || this.applied[index].textDpi != this.currentDpi
                 || this.applied[index].timeFrom != fromTime || this.applied[index].size != fromSize
                 || this.applied[index].drawColor != fromColor || this.applied[index].font != fromFont
-                || this.applied[index].name != getPrefix() + fromName
+                || this.applied[index].sourceName != fromName
                 || this.applied[index].text != fromText || this.applied[index].tooltip != fromTooltip) {
             return false;
         }
@@ -206,7 +213,7 @@ public:
             const int fromStyle, const int fromWidth) {
         DrawWaveObjectValue value;
         ZeroMemory(value);
-        value.name = getPrefix() + fromName;
+        value.sourceName = fromName;
         value.type = OBJ_TREND;
         value.timeFrom = fromTime;
         value.priceFrom = fromPrice;
@@ -227,7 +234,7 @@ public:
             const color fromColor, const int fromStyle, const int fromWidth) {
         DrawWaveObjectValue value;
         ZeroMemory(value);
-        value.name = getPrefix() + fromName;
+        value.sourceName = fromName;
         value.type = OBJ_EXPANSION;
         value.timeFrom = fromTime;
         value.priceFrom = fromPrice;
@@ -334,6 +341,15 @@ private:
     /** 今回の描画で文字幅の照合に使う画面DPI。 */
     int currentDpi;
 
+    /** 今回のラベルの登録数。 */
+    int textCount;
+
+    /** 今回の水平線の登録数。 */
+    int lineCount;
+
+    /** 今回のFEの登録数。 */
+    int expansionCount;
+
     /** 初回の残存要素の削除が完了した場合true。 */
     bool initialized;
 
@@ -364,6 +380,13 @@ private:
                 break;
             }
 
+            // 履歴と最新の入替時は最新側の存在確認を省略しない。
+            if (this.applied[retainedCount].history != this.requested[retainedCount].history
+                    || this.applied[retainedCount].sourceName != this.requested[retainedCount].sourceName) {
+                this.checks.invalidateQuiet();
+            }
+
+            this.applied[retainedCount].history = this.requested[retainedCount].history;
             retainedCount++;
         }
 
@@ -446,9 +469,37 @@ private:
             return;
         }
 
-        fromValue.valid = true;
         this.requested[count] = fromValue;
+        this.requested[count].valid = true;
+        this.assignSlot(count);
         this.requested[count].history = this.historyLabels && fromValue.type == OBJ_TEXT;
+    }
+
+    /**
+     * 種類別の描画順を物理名にする。波動番号が変わっても同じ要素を差分更新する。
+     */
+    void assignSlot(const int fromIndex) {
+        int slot = 0;
+        string kind = "";
+        if (this.requested[fromIndex].type == OBJ_TEXT) {
+            slot = this.textCount++;
+            kind = "Text-";
+        } else if (this.requested[fromIndex].type == OBJ_TREND) {
+            slot = this.lineCount++;
+            kind = "Line-";
+        } else {
+            slot = this.expansionCount++;
+            kind = "FE-";
+        }
+
+        if (fromIndex < ArraySize(this.applied) && this.applied[fromIndex].type == this.requested[fromIndex].type
+                && this.applied[fromIndex].slot == slot) {
+            this.requested[fromIndex].name = this.applied[fromIndex].name;
+        } else {
+            this.requested[fromIndex].name = getPrefix() + kind + IntegerToString(slot);
+        }
+
+        this.requested[fromIndex].slot = slot;
     }
 };
 

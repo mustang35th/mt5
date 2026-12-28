@@ -28,6 +28,14 @@ public:
     CArrayObj waveList;
 
     /**
+     * 作業一覧の所有権を後から受け取る内部分析用に初期化する。
+     */
+    ElliotRecount(MarketContext &fromMarketContext) {
+        this.logger.setLevel(LOG_INFO);
+        this.initializeMarketContext(fromMarketContext);
+    }
+
+    /**
      * シンボル、時間足およびWave一覧を指定して初期化する。
      *
      * @param fromSymbolName 再カウント対象シンボル

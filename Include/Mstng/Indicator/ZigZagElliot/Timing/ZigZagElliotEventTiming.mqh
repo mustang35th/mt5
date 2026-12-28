@@ -103,6 +103,10 @@ public:
         ulong elapsed = fromEnd - fromStart;
         if (elapsed >= 100000) {
             this.slowCounts[fromType]++;
+            if (fromType == elliotTimerEvent) {
+                this.timer.addSlowTimer();
+            }
+
             if (elapsed > this.slowMax[fromType]) {
                 this.slowMax[fromType] = elapsed;
                 if (fromType == elliotTimerEvent) {
@@ -224,6 +228,7 @@ private:
      * 出力済みの集計だけを消去し、途中の空白区間は保持する。
      */
     void clearPending() {
+        this.timer.clearSlowTimers();
         ArrayInitialize(this.slowCounts, 0);
         ArrayInitialize(this.slowMax, 0);
         this.gaps.clearPending();

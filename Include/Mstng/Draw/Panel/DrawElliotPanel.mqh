@@ -797,6 +797,13 @@ private:
             replace = this.drawState.needsReplacement(this.chartId, this.elements.objectPrefix, fromData,
                 fromRowCount, fromShowTable, this.generation.needsFront(), stable,
                 this.controls.statisticsExpanded, this.statistics);
+            if (replace) {
+                if (this.generation.needsFront()) {
+                    DrawWorkload::recordCheck(panelReplaceFront);
+                } else {
+                    DrawWorkload::recordCheck(panelReplaceMissing);
+                }
+            }
         }
 
         if (!this.generation.begin(this.elements, this.chartId, this.prefix, replace)) {

@@ -125,8 +125,10 @@ public:
         }
 
         ElliotFitCalculationResult result = {};
+        ulong started = GetMicrosecondCount();
         bool viewChanged = this.viewState.isChartViewChanged(result.firstVisibleBar, result.visibleBars,
             result.chartHeight, this.scale);
+        DrawWorkload::recordStatus(fitViewUs, fitViewMaxUs, GetMicrosecondCount() - started);
         // 表示価格が同じまま固定モードだけを手動変更した場合も、従来の価格軸を復元する。
         if (!fromForce && !viewChanged && this.scale.isFixedMode()
                 && (!fromReused || this.rateCache.hasFreshRange())) {
@@ -144,7 +146,10 @@ public:
             return result.status == elliotFitMoved;
         }
 
-        if (!this.scale.applyFixedRange(this.logger, result.fixedMin, result.fixedMax, allowDiff)) {
+        started = GetMicrosecondCount();
+        bool applied = this.scale.applyFixedRange(this.logger, result.fixedMin, result.fixedMax, allowDiff);
+        DrawWorkload::recordStatus(fitApplyUs, fitApplyMaxUs, GetMicrosecondCount() - started);
+        if (!applied) {
             return false;
         }
 
@@ -247,14 +252,17 @@ private:
         double priceMin = 0;
         double priceMax = 0;
 
-        if (!this.rateCache.getVisibleRateRange(
+        ulong started = GetMicrosecondCount();
+        bool ready = this.rateCache.getVisibleRateRange(
                 this.logger,
                 fromElliotAll.marketContext,
                 rightVisibleBar,
                 result.firstVisibleBar,
                 priceMin,
                 priceMax
-        )) {
+        );
+        DrawWorkload::recordStatus(fitRatesUs, fitRatesMaxUs, GetMicrosecondCount() - started);
+        if (!ready) {
             return;
         }
 

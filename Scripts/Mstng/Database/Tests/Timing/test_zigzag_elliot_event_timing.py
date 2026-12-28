@@ -83,7 +83,7 @@ public class Api {
  public static ulong GetMicrosecondCount(){return clock;}
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
-  int index=0;return Regex.Replace(format,@"%I64d|%\.1f|%s|%d",match=>{
+  int index=0;return Regex.Replace(format,@"%I64[du]|%\.1f|%s|%d",match=>{
    object value=args[index++];return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",CultureInfo.InvariantCulture):Convert.ToString(value,CultureInfo.InvariantCulture);
   });
  }
@@ -282,6 +282,7 @@ public class Fixture : Api {
   Check(timing.takeLog(61999999)=="","wait for log window");
   log=timing.takeLog(62000000);
   Check(log.Contains("Timer(count=3 maxMs=1400.0) TimerDetail(path=combined ageMs=55600.0 savedMs=400.0 chartMs=100.0 auxMs=20.0 updateMs=60.0 analysisMs=140.0 drawMs=500.0 statusMs=50.0 panelMs=80.0 diagnosticsMs=10.0 otherMs=40.0) DrawFinish(panelDrawMs=15.0 viewCacheMs=1.0 chartRedrawMs=64.0 redrawRequested=1)"),log);
+  Check(log.Contains("SlowTotal(analysisUs=1130000 drawUs=500000 statusUs=50000 panelUs=80000 auxUs=20000 updateUs=560000"),log);
   Check(log.Contains("alertDecisionMs=40.0 alertSaveMs=30.0"),"nested save stays in peak event");
   Check(log.Contains("ChartChangeDetail(prepareMs=4.0 viewMs=8.0 fitMs=12.0 horizontalMs=16.0 wavesMs=20.0 layersMs=24.0)"),
    "chart subphases belong to the peak event and do not inflate chartMs");

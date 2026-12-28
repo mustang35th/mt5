@@ -45,6 +45,10 @@ public:
         result += StringFormat(" statusRestoreSkip=%I64u timerLabelSkip=%I64u waveTimeSkip=%I64u",
             fromTotals.statusRestoreSkip, fromTotals.timerLabelSkip, fromTotals.waveTimeSkip);
 
+        if (fromTotals.slowFindObject != "") {
+            result += " slowFindObject=" + fromTotals.slowFindObject;
+        }
+
         for (int i = 0; i < drawCheckDetailCount; i++) {
             if (fromTotals.checkDetails[i] > 0) {
                 result += StringFormat(" %s=%I64u", EnumToString((ENUM_DRAW_CHECK_DETAIL)i), fromTotals.checkDetails[i]);

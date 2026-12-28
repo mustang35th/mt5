@@ -244,7 +244,7 @@ public class Fixture : Api {
   changed.Insert(19,"detail100");var inserted=changed.ToArray();ResetCounts();
   Check(DrawDistinct(cache,inserted) && deletes==0 && creates==1 && cache.zigZagRebuilds==0,
       "middle insertion creates only one tail slot");DistinctValues(inserted);
-  Check(DrawLayerOrder.take(),"tail creation requests foreground restoration");
+  Check(!DrawLayerOrder.take(),"background tail leaves foreground intact");
   string swap=changed[25];changed[25]=changed[80];changed[80]=swap;var reordered=changed.ToArray();ResetCounts();
   Check(DrawDistinct(cache,reordered) && creates+deletes==0 && moves==4 && updates==2,
       "same-count reorder updates two slot values");DistinctValues(reordered);
@@ -283,7 +283,7 @@ public class Fixture : Api {
   CheckSlotTopology();
   var cache=new Cache();string[] initial={"detail","main","upper"};
   Check(Draw(cache,initial),"initial");Ordered(initial);
-  Check(DrawLayerOrder.take() && DrawLayerOrder.reason=="frontZigZag","line creation restores order");
+  Check(!DrawLayerOrder.take(),"background lines leave foreground intact");
   Check(chart[Name("detail")].props[OBJPROP_BACK]==1 && chart[Name("detail")].props[OBJPROP_RAY_RIGHT]==0 && chart[Name("detail")].props[OBJPROP_STYLE]==STYLE_SOLID,"legacy style preserved");
   ResetCounts();Check(Draw(cache,initial),"unchanged");Check(creates+deletes+moves+sets+finds+bulk==0,"unchanged performs no chart API calls");
   Check(resizes==0 && updates==0,"unchanged reuses storage and skips update");

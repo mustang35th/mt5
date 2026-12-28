@@ -207,6 +207,9 @@ public class Fixture {
         calculate = method(src, 'calculateFixedRange').replace('this.rangeCalculator.', 'this.').replace('this.rateCache.', 'this.')
         calculate = calculate.replace("result.chartHeight, result.fixedMin, result.fixedMax", "result.chartHeight, ref result.fixedMin, ref result.fixedMax")
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
+        timing = r"(?:ulong )?started = GetMicrosecondCount\(\);|DrawWorkload::recordStatus\([^;]+;"
+        update = re.sub(timing, "", update)
+        calculate = re.sub(timing, "", calculate)
         view = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitViewState.mqh').read_text(encoding='utf-8-sig')
         view = view[view.index('class ElliotFitViewState'):view.rindex('};') + 1]
         view = view.replace('public:', '').replace('private:', '').replace('const ', '').replace(') const', ')')
@@ -362,7 +365,7 @@ public class Api {
  public static bool tester,visual,button,missing,failRead;
  public const int MQL_VISUAL_MODE=1,OBJPROP_STATE=2;
  public const int fitIdleChecked=1,fitIdleSkipped=2,fitIdleChanged=3;
- public static class DrawChartActivity {public static bool minimized(){return false;}}
+ public static class DrawChartActivity {public static bool behind(){return false;}public static bool minimized(){return false;}}
  public class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){} public static int[] checks=new int[4];public static void recordCheck(int index){checks[index]++;}}
  public const string __FUNCTION__="fit";
  public static int ObjectFind(int chart,string name){if(missing)return -1;return 0;}

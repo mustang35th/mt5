@@ -59,14 +59,16 @@ public:
     static ulong getDisplayShift() { return displayShift; }
 
     /**
-     * 上下FITを端末別にずらして再確認する。安定時は5秒から段階的に最大30秒まで延ばす。
+     * 上下FITを端末別にずらして再確認する。安定時は前面で最大30秒、背面・最小化時は最大45秒まで延ばす。
      */
     static bool idleFitDue(const ulong fromNow, const ulong fromPrevious, const bool fromUnchanged = false,
-            const int fromStableChecks = 0, const bool fromMinimized = false) {
+            const int fromStableChecks = 0, const bool fromMinimized = false, const bool fromBehind = false) {
         ulong interval = 5000;
         if (fromUnchanged) {
             interval = 10000;
-            if (fromMinimized || fromStableChecks >= 4) {
+            if ((fromBehind || fromMinimized) && fromStableChecks >= 2) {
+                interval = 45000;
+            } else if (fromMinimized || fromStableChecks >= 4) {
                 interval = 30000;
             } else if (fromStableChecks >= 2) {
                 interval = 20000;

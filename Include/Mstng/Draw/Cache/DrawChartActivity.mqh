@@ -36,6 +36,11 @@ public:
      */
     static bool minimized() { return state == workloadTimerMinimized; }
 
+    /**
+     * 定期取得済みのチャート状態で背面と確認できた場合だけtrue。
+     */
+    static bool behind() { return sampled > 0 && state == workloadTimerBehind; }
+
 private:
     /** 前回確認時刻。 */
     static ulong sampled;

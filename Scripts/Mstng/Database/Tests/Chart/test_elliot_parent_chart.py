@@ -117,7 +117,9 @@ using System.Linq;
 public class Fixture {
  ''' + modes + r'''
  class DrawWaveObjectDiff {''' + fields + r'''}
- struct Item {public string name;public int type;public bool valid;}
+ struct Item {public string name,sourceName;public int type,slot;public bool valid,history;}
+ // 差分計画に与える仮想名はこのテストで直接指定する。
+ void assignSlot(int fromIndex){}
  Item[] applied,requested;
  bool reuseLines(int fromStart){''' + reuse + r'''}
  bool requestFailed=false;
@@ -148,7 +150,7 @@ public class Fixture {
  bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
  bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
  bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckDeferred){''' + body + r'''}
- static Item[] Items(string names){return names.Select(c=>new Item{name=c.ToString(),valid=true,type=1}).ToArray();}
+ static Item[] Items(string names){return names.Select(c=>new Item{name=c.ToString(),sourceName=c.ToString(),slot=0,valid=true,type=1}).ToArray();}
  static Fixture Case(string before,string after){
   deleted=created=updated=fail="";
   return new Fixture{applied=Items(before),requested=Items(after)};

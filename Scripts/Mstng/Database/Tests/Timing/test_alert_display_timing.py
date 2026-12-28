@@ -63,8 +63,8 @@ public class Groups {
         program += 'static bool isFindPurpose(int fromPurpose){'+method(group,'isFindPurpose')+'}'
         program += 'static void recordFind(int fromOwner,string fromName,ulong fromElapsed,int fromPurpose){'+record+'}'
         program += 'static string logName(int fromGroup){'+method(group,'logName')+'}'+r'''
- const int findMaxUs=0,auditFindMaxUs=1;
- class Totals {public ulong[] checkDetails=new ulong[2],findPeakUs=new ulong[''' + str(len(keys)) + r'''];}
+ const int findMaxUs=0,auditFindMaxUs=1,slowFindCount=2;
+ class Totals {public string slowFindObject;public ulong[] checkDetails=new ulong[3],findPeakUs=new ulong[''' + str(len(keys)) + r'''];}
  static Totals totals=new Totals();
  static bool active=true;
  static ulong[] times=new ulong[''' + str(len(keys)) + r'''];
@@ -93,6 +93,10 @@ public class Groups {
    || logName(findGroup(syncObservationStatus,"Saved-1"))!="statusFind"
    || logName(findGroup(syncAxis,"Time"))!="axisFind"
    || findGroup(99,"ZzePanel-1-Close")!=-1)throw new Exception("classification");
+  recordFind(syncWave,"WaveObject-3",100000,workloadAuditFind);
+  recordFind(syncWave,"WaveObject-5",200000,workloadAuditFind);
+  recordFind(syncWave,"WaveObject-1",99999,workloadAuditFind);
+  if(totals.slowFindObject!="WaveObject-5" || totals.checkDetails[slowFindCount]!=2)throw new Exception("slowest object");
   return "PASS";
  }
 }'''

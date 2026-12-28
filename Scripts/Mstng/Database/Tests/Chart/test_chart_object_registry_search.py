@@ -116,6 +116,10 @@ public class Fixture : MqlApi {
   Budget.setActive(false);Budget.setActive(true);
   for(int i=0;i<4;i++)Budget.find(0,"B",true);
   if(!budget.allow(6))throw new Exception("recovery");
+  DrawChartObjectRegistry.pendingWrites=32;
+  if(budget.allow(7) || budget.allow(3006) || !budget.allow(3007))throw new Exception("write burst deadline");
+  DrawChartObjectRegistry.pendingWrites=0;
+  if(!budget.allow(3008))throw new Exception("synchronized");
   return "OK";
  }
 }''')

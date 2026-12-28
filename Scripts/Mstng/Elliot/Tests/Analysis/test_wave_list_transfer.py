@@ -204,6 +204,82 @@ public partial class Fixture:Api {
 '''
         return source
 
+    def test_only_bounded_closed_segments_are_eligible(self):
+        code = (ELLIOT / 'Analysis/ElliotSegmentCache.mqh').read_text(encoding='utf-8-sig')
+        select = method(code.replace('ElliotSegmentSnapshot *selectSegment', 'int selectSegment'), 'selectSegment')
+        select = select.replace('NULL', 'null').replace('ZigZagPoint *point = ', 'ZigZagPoint point = (ZigZagPoint)')
+        select = select.replace('ElliotSegmentSnapshot *entry', 'ElliotSegmentSnapshot entry')
+        select = select.replace('delete entry;', 'entry.Dispose();')
+        source = self.wave_fixture() + r'''
+public partial class Fixture {
+ class ElliotSegmentSnapshot:Resource {}
+ class Cache {
+  public int cursor;public CArrayObj entries=new CArrayObj();
+  public void begin(){''' + analysis_body('ElliotSegmentCache','begin') + r'''}
+  public Resource selectSegment(CArrayObj fromPoints){''' + select + r'''}
+ }
+ public static string Closed(){
+  var c=new Cache();var p=new CArrayObj();p.Add(Point(1));p.Add(Point(2));c.begin();
+  Check(c.selectSegment(p)==null,"two points");
+  var newest=Point(0);p.Add(newest);Check(c.selectSegment(p)==null,"open bar");
+  newest.barIndex=3;var first=c.selectSegment(p);Check(first!=null,"first closed segment");
+  for(int i=1;i<4;i++)Check(c.selectSegment(p)!=null,"next");
+  Check(c.selectSegment(p)==null && c.entries.Total()==4,"bounded");
+  c.begin();Check(c.selectSegment(p)==first,"reuse");
+  while(p.Total()<64)p.Add(Point(1));
+  Check(c.selectSegment(p)!=null,"64 points");p.Add(Point(2));Check(c.selectSegment(p)==null,"65 points");
+  c.entries.Clear();p.Clear();Check(Resource.created==Resource.deleted,"cleanup");return "PASS closed";
+ }
+}'''
+        self.assertIn('PASS closed', run_csharp(source, '[Fixture]::Closed()'))
+
+    def test_past_segment_requires_all_input_values_and_owns_its_result(self):
+        owner = 'ElliotSegmentCache'
+        higher = analysis_body('ElliotWithHigherAll', 'getWaveWithHigher')
+        self.assertIn('fromPastSegment && !isLatest && this.isReanalyze', higher)
+        self.assertLess(higher.index('this.appendSegment(segment.waves)'), higher.index('new ElliotWithHigher('))
+        self.assertLess(higher.index('this.appendSegment(elliotWithHigher.waveList)'), higher.index('segment.store('))
+        fields = 'public string symbolName,timeFrameLabel;public int timeFrame,digits;'
+        source = self.wave_fixture().replace('struct MarketContext {', 'struct MarketContext {' + fields)
+        source = source.replace('new MarketContext{value=seed}', 'new MarketContext{value=seed,digits=seed}')
+        args = ('MarketContext fromContext,bool fromBuy,string fromLabel,bool fromMotive,'
+                'bool fromUptrend,int fromRounds,CArrayObj fromPoints')
+        source += r'''
+public partial class Fixture {
+ class Snapshot:Api {
+  public CArrayObj waves=new CArrayObj(),points=new CArrayObj();
+  MarketContext context;bool buy,motive,uptrend;string label;int rounds;
+  bool sameContext(MarketContext fromLeft,MarketContext fromRight){''' + analysis_body(owner,'sameContext') + r'''}
+  bool samePoint(ZigZagPoint fromLeft,ZigZagPoint fromRight){''' + analysis_body(owner,'samePoint') + r'''}
+  public bool matches(''' + args + '){' + analysis_body(owner,'matches') + r'''}
+  public void store(''' + args + ',CArrayObj fromWaves){' + analysis_body(owner,'store') + r'''}
+ }
+ public static string Segment(){
+  var s=new Snapshot();var p=new CArrayObj();p.Add(Point(1));p.Add(Point(2));p.Add(Point(3));
+  var c=new MarketContext{symbolName="GBPJPY",timeFrame=5,digits=3,timeFrameLabel="M5"};
+  var result=Make();Check(!s.matches(c,true,"B",false,true,3,p),"cold");
+  s.store(c,true,"B",false,true,3,p,result);
+  Check(result.Total()==0 && s.waves.Total()==3 && s.matches(c,true,"B",false,true,3,p),"warm");
+  var changed=c;changed.timeFrame=15;
+  Check(!s.matches(changed,true,"B",false,true,3,p) && !s.matches(c,false,"B",false,true,3,p)
+     && !s.matches(c,true,"S",false,true,3,p) && !s.matches(c,true,"B",true,true,3,p)
+     && !s.matches(c,true,"B",false,false,3,p) && !s.matches(c,true,"B",false,true,4,p),"key");
+  var middle=p.At(1);var other=Point(5);
+  foreach(var field in typeof(ZigZagPoint).GetFields(BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly)){
+   if(field.Name=="parentWave")continue;
+   var saved=field.GetValue(middle);field.SetValue(middle,field.GetValue(other));
+   Check(!s.matches(c,true,"B",false,true,3,p),"interior change "+field.Name);
+   field.SetValue(middle,saved);
+  }
+  Check(s.matches(c,true,"B",false,true,3,p),"restored");
+  s.waves.failAddArray=true;result=Make();s.store(c,true,"B",false,true,3,p,result);
+  Check(!s.matches(c,true,"B",false,true,3,p) && result.Total()==3,"cannot store");
+  result.Clear();other.Dispose();p.Clear();s.points.Clear();s.waves.Clear();
+  Check(Resource.created==Resource.deleted,"single owner");return "PASS segment";
+ }
+}'''
+        self.assertIn('PASS segment', run_csharp(source, '[Fixture]::Segment()'))
+
     def test_horizontal_points_built_once_for_the_immediate_higher_frame(self):
         source = self.wave_fixture().replace(
             'public static int calls,points;',
@@ -354,11 +430,12 @@ public partial class Fixture {
 
         def handoff(name, worker):
             text = analysis_body(owner, name)
-            self.assertEqual(1, text.count('WaveUtil.takeWaveList('))
+            self.assertEqual(2, text.count('WaveUtil.takeWaveList('))
             self.assertNotIn('WaveUtil.copyWaveList(', text)
             # Dispose the worker's owned list on every exit, just like a local MQL object.
             text = re.sub(worker + r' (\w+)\(([^;]*)\);',
                           r'using(var \1=new ' + worker + r'(\2)){', text)
+            text = text.replace('WaveUtil.takeWaveList(this.waveList,', 'StartWaves(this.waveList,')
             return text.replace('WaveUtil.takeWaveList(', 'ReturnWaves(') + '}'
 
         source = self.wave_fixture() + r'''
@@ -373,6 +450,7 @@ public class Worker:Api,IDisposable {
  public void Dispose(){Check(waveList.FreeMode(),"worker ownership restored");waveList.Clear();}
 }
 public class ElliotRecount:Worker {
+ public ElliotRecount(MarketContext context){}
  public static bool exclude;
  public ElliotRecount(MarketContext fromMarketContext,CArrayObj fromWaveList){
 '''+analysis_body('ElliotRecount','initialize')+r'''}
@@ -388,10 +466,12 @@ public class ElliotRecount:Worker {
 '''+analysis_body('ElliotRecount','deleteZigZagPoint')+r'''}
 }
 public class ElliotSubwaves:Worker {
+ public ElliotSubwaves(MarketContext context){}
+ public static bool legacy;
  public ElliotSubwaves(MarketContext fromMarketContext,CArrayObj fromWaveList){
 '''+analysis_body('ElliotSubwaves','initialize')+r'''}
  public void setSubwaves(){
-'''+analysis_body('ElliotSubwaves','setSubwaves')+r'''}
+'''+analysis_body('ElliotSubwaves','setSubwaves').replace('if (!ZigZagPointUtil.take', 'if (legacy || !ZigZagPointUtil.take')+r'''}
  void setRecount(Wave wave){
 '''+analysis_body('ElliotSubwaves','setRecount')+r'''}
  void setSubwaves(Wave wave){
@@ -415,9 +495,14 @@ public partial class Fixture {
 '''+handoff('recount','ElliotRecount')+r'''}
  bool setSubwaves(){
 '''+handoff('setSubwaves','ElliotSubwaves')+r'''}
+ bool StartWaves(CArrayObj source,CArrayObj target){
+  ElliotSubwaves.legacy=copy;
+  if(copy){WaveUtil.copyWaveList(source,target);return true;}
+  return WaveUtil.takeWaveList(source,target);
+ }
  bool ReturnWaves(CArrayObj result,CArrayObj target){
   returns++;
-  Check(target==waveList && result.Total()==3 && target.Total()==3,"result and destination");
+  Check(target==waveList && result.Total()==3 && target.Total()==(copy?3:0),"result and destination");
   Check(!target.items.Intersect(result.items).Any(),"independent work waves");
   if(copy){WaveUtil.copyWaveList(result,target);return true;}
   target.failAddArray=returns==failAt;
@@ -474,7 +559,7 @@ public partial class Fixture {
    int removed=Convert.ToInt32(exclude);
    Check(DrawWorkload.calls==33 && DrawWorkload.points==120-3*removed,"legacy deep copies");
    Check(copied==new Fixture().RunStages(false,0),"all intermediate and final fields equal");
-   Check(DrawWorkload.calls==21 && DrawWorkload.points==72-2*removed,"only work copies retained");
+   Check(DrawWorkload.calls==6 && DrawWorkload.points==24,"only snapshots with independent lifetimes retained");
    new Fixture().RunStages(false,1);new Fixture().RunStages(false,2);
   }
   return "PASS stages";

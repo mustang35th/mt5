@@ -220,7 +220,7 @@ public class MqlApi {
     public const long OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=-1;
     public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
     public static int Width=1400,Height=800;
-    public const int panelHiddenCleanup=1,panelDirty=2,panelResized=3,panelAuditDue=4,panelRowRetained=5,panelLiveChanged=6,panelComparisonChanged=7,panelClockChanged=8,panelLiveRetained=9;
+    public const int panelHiddenCleanup=1,panelDirty=2,panelResized=3,panelAuditDue=4,panelRowRetained=5,panelLiveChanged=6,panelComparisonChanged=7,panelClockChanged=8,panelLiveRetained=9,panelReplaceFront=10,panelReplaceMissing=11;
     public class DrawWorkload {
         public static int builds,skips,buttons,cleanups;
         public static int retained,liveRetained;

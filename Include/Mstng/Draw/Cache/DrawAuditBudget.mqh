@@ -110,8 +110,13 @@ private:
      * 共有上限に達した後は、担当ごとの再試行期限または時計の巻き戻りで確認を許可する。
      */
     bool canCheck(const ulong fromNowMs) const {
-        return !active || spentUs < limitUs || (this.deferredAt > 0
-            && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs));
+        // 未確認のままになるのを防ぐため、既存の再開期限と時計逆行を優先する。
+        if (!active || (this.deferredAt > 0
+                && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs))) {
+            return true;
+        }
+
+        return spentUs < limitUs && DrawSyncTiming::pendingCommandCount() < drawAuditWriteBurst;
     }
 
     /**

@@ -499,6 +499,8 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
+    budget = budget.replace("DrawSyncTiming::pendingCommandCount()", "pendingWrites")
+    body += "public static ulong pendingWrites;"
     budget = budget.replace("DrawWorkload::", "").replace("ENUM_DRAW_CHECK_DETAIL", "int")
     body = body.replace("ENUM_DRAW_CHECK_DETAIL", "int")
     workload = (ROOT / "Include/Mstng/Common/DrawWorkload.mqh").read_text(encoding="utf-8-sig")

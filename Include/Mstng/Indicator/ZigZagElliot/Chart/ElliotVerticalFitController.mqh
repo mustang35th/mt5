@@ -133,7 +133,7 @@ public:
             }
 
             if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick, unchanged,
-                    this.stableChecks, DrawChartActivity::minimized())) {
+                    this.stableChecks, DrawChartActivity::minimized(), DrawChartActivity::behind())) {
                 DrawWorkload::recordCheck(fitIdleSkipped);
 
                 return false;

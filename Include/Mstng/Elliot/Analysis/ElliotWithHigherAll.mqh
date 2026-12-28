@@ -10,6 +10,7 @@
 #include <Mstng\Elliot\Analysis\ElliotBase.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHigherSegmentPointListBuilder.mqh>
 #include <Mstng\Elliot\Analysis\ElliotRecount.mqh>
+#include <Mstng\Elliot\Analysis\ElliotSegmentCache.mqh>
 #include <Mstng\Elliot\Analysis\ElliotSubwaves.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigher.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherUtil.mqh>
@@ -53,6 +54,14 @@ public:
      * デストラクタ。
      */
     ~ElliotWithHigherAll() {
+    }
+
+    /**
+     * 通常チャートの分析中だけ時間足別の区間キャッシュを借りる。
+     */
+    void setSegmentCache(ElliotSegmentCache &fromCache) {
+        this.segmentCache = GetPointer(fromCache);
+        this.segmentCache.begin();
     }
 
     /**
@@ -134,6 +143,9 @@ public:
     }
 
 private:
+    /** 呼出元が保持する過去区間。 */
+    ElliotSegmentCache *segmentCache;
+
     /** 再分析を実行する場合true。 */
     bool isReanalyze;
 
@@ -153,6 +165,7 @@ private:
         this.init(fromMarketContext, fromIsBuy, fromBuySellLabel);
 
         this.needsReanalyzeWave0 = false;
+        this.segmentCache = NULL;
         this.isReanalyze = true;
 
         if (this.marketContext.timeFrame == PERIOD_M15) {
@@ -172,7 +185,7 @@ private:
         
         ZigZagCorrector zigZagCorrector(this.marketContext);
         
-        if (!zigZagCorrector.correct(elliotHigher, this.zigZagPointList, this.priceData)) {
+        if (!zigZagCorrector.correct(elliotHigher, this.zigZagPointList, this.priceData, true)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;
@@ -374,7 +387,8 @@ private:
                             zigZagPointListWithHigher,
                             isMotive,
                             isUptrend,
-                            isLatest
+                            isLatest,
+                            !isLatest
                         )) {    // 波動分析
                         this.logger.error(__FUNCTION__, "getWaveWithHigher false");
                         LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
@@ -586,9 +600,11 @@ private:
      * @param isMotive true: 推進波、false: 修正波
      * @param isUptrend true: 上昇波、false: 下降波
      * @param isLatest 最新区間の場合true
+     * @param fromPastSegment 上位足の通常の過去区間だけを再利用対象とする
      * @return Wave分析に成功した場合true
      */
-    bool getWaveWithHigher(CArrayObj &fromZigZagPointList, bool isMotive, bool isUptrend, bool isLatest) {
+    bool getWaveWithHigher(CArrayObj &fromZigZagPointList, bool isMotive, bool isUptrend, bool isLatest,
+            const bool fromPastSegment = false) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         int total = fromZigZagPointList.Total();
@@ -610,6 +626,25 @@ private:
             }
             
         } else {
+            ElliotSegmentSnapshot *segment = NULL;
+            int maxRounds = ZigZagElliotAnalysisProfile::getHigherReanalyzeMaxRounds();
+            if (fromPastSegment && !isLatest && this.isReanalyze && this.segmentCache != NULL) {
+                segment = this.segmentCache.selectSegment(fromZigZagPointList);
+            }
+
+            if (segment != NULL) {
+                if (segment.matches(this.marketContext, this.isBuy, this.buySellLabel,
+                        isMotive, isUptrend, maxRounds, fromZigZagPointList)) {
+                    DrawWorkload::recordCheck(segmentHit);
+                    this.appendSegment(segment.waves);
+                    LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+                    return true;
+                }
+
+                DrawWorkload::recordCheck(segmentMiss);
+            }
+
             ElliotWithHigher *elliotWithHigher = new ElliotWithHigher(this.marketContext, this.isBuy, this.buySellLabel,
                                                                         fromZigZagPointList, isMotive, isLatest);
             
@@ -629,9 +664,6 @@ private:
             }
             
             if (this.isReanalyze && totalHigher > 1) {
-                int maxRounds = ZigZagElliotAnalysisProfile
-                    ::getHigherReanalyzeMaxRounds();
-
                 for (int i = 0; i < maxRounds; i++) {   // 再分析
                     bool roundReanalysisPerformed = false;
 
@@ -714,13 +746,12 @@ private:
                 }
             }
             
-            // 再分析結果を追加
-            for (int i = 0; i < elliotWithHigher.waveList.Total(); i++) {
-                Wave *wave = elliotWithHigher.waveList.At(i);
-                
-                WaveUtil::addWave(this.logger, this.waveList, this.marketContext, wave.zigZagPointList, wave.isMotive, wave.isUptrend);
+            this.appendSegment(elliotWithHigher.waveList);
+            if (segment != NULL) {
+                segment.store(this.marketContext, this.isBuy, this.buySellLabel,
+                        isMotive, isUptrend, maxRounds, fromZigZagPointList, elliotWithHigher.waveList);
             }
-            
+
             delete elliotWithHigher;
             
         }
@@ -731,6 +762,16 @@ private:
         return true;
     }
     
+    /**
+     * 後続の分析で保存済みWaveが書き変わらないよう、通常時と同じ方法で点を複製する。
+     */
+    void appendSegment(CArrayObj &fromWaves) {
+        for (int i = 0; i < fromWaves.Total(); i++) {
+            Wave *wave = fromWaves.At(i);
+            WaveUtil::addWave(this.logger, this.waveList, this.marketContext, wave.zigZagPointList, wave.isMotive, wave.isUptrend);
+        }
+    }
+
     /**
      * 2点を逆順の参照リストに並べ、Wave生成時だけ複製して追加する。
      *
@@ -1033,7 +1074,12 @@ private:
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         
-        ElliotRecount elliotRecount(this.marketContext, this.waveList);
+        ElliotRecount elliotRecount(this.marketContext);
+        if (!WaveUtil::takeWaveList(this.waveList, elliotRecount.waveList)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
         
         if (!elliotRecount.recount()) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
@@ -1065,7 +1111,12 @@ private:
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         
-        ElliotSubwaves elliotSubwaves(this.marketContext, this.waveList);
+        ElliotSubwaves elliotSubwaves(this.marketContext);
+        if (!WaveUtil::takeWaveList(this.waveList, elliotSubwaves.waveList)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
         
         elliotSubwaves.setSubwaves();
         

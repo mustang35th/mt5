@@ -25,6 +25,14 @@ public:
     CArrayObj waveList;
 
     /**
+     * 作業一覧の所有権を後から受け取る内部分析用に初期化する。
+     */
+    ElliotSubwaves(MarketContext &fromMarketContext) {
+        this.logger.setLevel(LOG_INFO);
+        this.initializeMarketContext(fromMarketContext);
+    }
+
+    /**
      * シンボル、時間足およびWave一覧を指定して初期化する。
      *
      * @param fromSymbolName 内部波動設定対象シンボル
@@ -86,7 +94,11 @@ public:
             
             Wave *wave = this.waveList.At(i);
             
-            ZigZagPointUtil::copyZigZagPointList(wave.zigZagPointList, wave.recountZigZagPointList);
+            // 直後に元ポイントで上書きするため、再カウント結果の所有権を移す。
+            if (!ZigZagPointUtil::takeZigZagPointList(wave.zigZagPointList, wave.recountZigZagPointList)) {
+                ZigZagPointUtil::copyZigZagPointList(wave.zigZagPointList, wave.recountZigZagPointList);
+            }
+
             ZigZagPointUtil::copyZigZagPointList(wave.orgZigZagPointList, wave.zigZagPointList);
             
             // 再カウント結果を元のポイント列へ反映する。

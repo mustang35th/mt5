@@ -606,6 +606,8 @@ public class Layers : Api {
         create = syntax(method(writer, 'create')).replace('double levels[]', 'double[] levels').replace('string texts[]', 'string[] texts')
         source += r'''
  class DrawWaveObjectWriter {
+  const int waveTextCreates=1,waveTrendCreates=2,waveFeCreates=3;
+  static class DrawWorkload {public static void recordCheck(int key){}}
   const int OBJ_TEXT=1,OBJ_TREND=2,OBJ_EXPANSION=3,OBJPROP_BACK=4,OBJPROP_ANCHOR=5,ANCHOR_CENTER=6,
    OBJPROP_RAY_RIGHT=7,OBJPROP_SELECTABLE=8,OBJPROP_SELECTED=9,OBJPROP_RAY_LEFT=10,OBJPROP_LEVELS=11,
    OBJPROP_LEVELVALUE=12,OBJPROP_LEVELTEXT=13;

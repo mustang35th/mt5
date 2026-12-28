@@ -25,6 +25,7 @@ def with_check_schedule(source):
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     schedule = schedule.replace("auditOtherDeferred", "1")
     shared = (DRAW / "Cache/DrawAuditBudget.mqh").read_text(encoding="utf-8-sig")
+    shared = shared.replace("DrawSyncTiming::pendingCommandCount()", "0UL")
     shared = shared.replace("ENUM_DRAW_CHECK_DETAIL", "int").replace("auditPanelDeferred", "0")
     shared = shared.replace("long fromChart,", "int fromChart,").replace(", workloadAuditFind)", ")")
     shared = shared.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
@@ -151,6 +152,7 @@ def fixture():
     text = re.sub(r"\bwaveCheck\w+", r"WaveObjectCheckMode.\g<0>", text)
     writer = (DRAW / "Wave/DrawWaveObjectWriter.mqh").read_text(encoding="utf-8-sig")
     writer = writer.replace("DrawSyncTiming::command", "")
+    writer = re.sub(r"DrawWorkload::recordCheck\(wave\w+Creates\);", "", writer)
     fields = writer[writer.index("struct DrawWaveObjectValue"):writer.index("class DrawWaveObjectWriter")]
     value = "public struct DrawWaveObjectValue {\n"
     for kind, name in re.findall(r"^\s*(\w+) (\w+);", fields, re.M):
@@ -162,7 +164,7 @@ def fixture():
     cache += class_fixture(text, "DrawWaveObjectDiff").replace(" : MqlApi", "")
     cache += "public class Cache : Api {\n"
     cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
-    cache += "public bool initialized,requestFailed,historyLabels;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi;\n"
+    cache += "public bool initialized,requestFailed,historyLabels;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi,textCount,lineCount,expansionCount;public static string IntegerToString(int i){return i.ToString();}\n"
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
         ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\",int fromRightWidth=0)"),
@@ -171,6 +173,7 @@ def fixture():
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
+        ("assignSlot", "void assignSlot(int fromIndex)"), ("reuseLines", "bool reuseLines(int fromStart)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"),
         ("apply", "bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckNormal)"),
         ("planDiff", "void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff)"),
@@ -200,7 +203,15 @@ def fixture():
 
 SETUP = r'''
 public class Fixture : Api {
- static string Name(string name){return Cache.getPrefix()+name;}
+ static string Name(string name){
+  string prefix=Cache.getPrefix();
+  if(name=="Line")return prefix+"Line-0";
+  if(name=="FE")return prefix+"FE-0";
+  if(name=="M5"||name=="Price")return prefix+"Text-1";
+  if(name=="Parent")return prefix+"Text-2";
+  if(name=="Wave"||name=="H1"||name=="NewWave")return prefix+"Text-0";
+  return prefix+"Text-"+new string(name.Where(char.IsDigit).ToArray());
+ }
  static void Request(Cache cache,double shift=0,int color=10,int size=12,string text="M5 3",bool fe=true){
   cache.begin();cache.addText("Wave","MS Gothic",color,size,text,100,1+shift);
   cache.addLine("Line",100,1+shift,200,1+shift,color,STYLE_SOLID,3);
@@ -638,6 +649,14 @@ class WaveObjectCacheTests(unittest.TestCase):
   Cache cache=new Cache();Check(Draw(cache),"initial");Ordered("Wave","Line","Price","FE");
   foreach(string name in new[]{"Wave","Line","Price","FE"})Check(chart[Name(name)].Snapshot()==expected["Mstng"+name],"same properties as legacy: "+name);
   ResetCounts();Check(Draw(cache) && Calls()==0,"unchanged uses no chart APIs");
+ResetCounts();cache.begin();cache.addText("NewWave","MS Gothic",10,12,"M5 3",100,1);
+cache.addLine("NewLine",100,1,200,1,10,STYLE_SOLID,3);
+cache.addText("NewPrice","MS Gothic",10,11,"1.000",210,1);
+cache.addExpansion("NewFE",100,1,200,2,300,1.5,10,STYLE_DOT,1);
+Check(cache.apply() && Calls()==0,"source identifiers can change without any physical writes");
+ResetCounts();cache.begin();cache.addText("Wave","MS Gothic",10,12,"M5 3",100,1);
+Check(cache.reuseLines(1) && cache.apply() && Calls()==0,"line tail retains physical slots");
+Ordered("Wave","Line","Price","FE");
   ResetCounts();Check(Draw(cache,1),"move anchors");Check(moves==7 && sets+creates+deletes+finds==0,"only seven anchors moved");
   ResetCounts();Check(Draw(cache,1,10,12,"M5 5"),"text");Check(sets==1 && creates+deletes+moves+finds==0,"one text write");
   ResetCounts();Check(Draw(cache,1,11,14,"M5 5"),"color and font size");Check(sets==10 && creates+deletes+moves+finds==0,"colors include five FE levels");
@@ -646,8 +665,8 @@ class WaveObjectCacheTests(unittest.TestCase):
   ResetCounts();Check(cache.apply() && sets==15 && creates+deletes+moves+finds==0,"font and per-level style/width changes");
   Request(cache,1,11,14,"M5 5",false);ResetCounts();Check(cache.apply(),"FE no longer eligible");
   Check(deletes==1 && creates==0 && !chart.ContainsKey(Name("FE")),"ineligible FE removed");
-  Request(cache);cache.requested[0].name=Name("NewWave");ResetCounts();Check(cache.apply(),"wave topology changes");
-  Check(creates==4 && deletes==3,"changed topology rebuilds suffix");Ordered("NewWave","Line","Price","FE");
+  Request(cache);cache.requested[0].sourceName="NewWave";cache.requested[0].text="changed";ResetCounts();Check(cache.apply(),"wave topology changes");
+  Check(creates==1 && deletes==0 && chart[Name("Wave")].props[OBJPROP_TEXT+":0"]=="changed","only additional FE created");Ordered("NewWave","Line","Price","FE");
   cache.begin();Check(cache.apply() && chart.Count==0,"no wave clears owned drawing");
   Check(Draw(cache),"restore");chart[Name("FE")].prices[2]=99;cache.invalidate(Name("FE"));
   ResetCounts();Check(Draw(cache) && creates==1 && deletes==1 && chart[Name("FE")].prices[2]==1.5,"manual FE edit restored next draw");
@@ -671,7 +690,7 @@ class WaveObjectCacheTests(unittest.TestCase):
    Check(Draw(cache,1,11),"FE setting retry");
   }
   cache.invalidate(Name("FE"));failCreate=true;Check(!Draw(cache),"create failure");Check(Draw(cache),"create retry");
-  Request(cache);cache.requested[0].name=Name("Other");deleteCountdown=1;
+  Request(cache);cache.invalidate(Name("Wave"));deleteCountdown=1;
   Check(!cache.apply() && !chart.ContainsKey(Name("FE")),"partial deletion fails after removing FE");
   Check(Draw(cache),"old topology restored after partial deletion");Ordered("Wave","Line","Price","FE");
   Request(cache);failResize=true;cache.addText("Extra","MS Gothic",10,12,"extra",100,1);

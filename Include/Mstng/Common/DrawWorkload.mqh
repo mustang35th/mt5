@@ -35,6 +35,13 @@ public:
         }
 
         recordOperation(workloadAllFind, fromElapsed);
+        if (fromElapsed >= 100000) {
+            totals.checkDetails[slowFindCount]++;
+            if (fromElapsed > totals.checkDetails[findMaxUs]) {
+                totals.slowFindObject = fromName;
+            }
+        }
+
         if (fromElapsed > totals.checkDetails[findMaxUs]) {
             totals.checkDetails[findMaxUs] = fromElapsed;
         }

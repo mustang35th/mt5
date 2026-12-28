@@ -17,6 +17,12 @@ struct DrawWaveObjectValue {
     /** 専用接頭辞を含む名前。 */
     string name;
 
+    /** 描画要求元の識別名。固定名とは別に画面外ラベルの照合に使う。 */
+    string sourceName;
+
+    /** オブジェクト種類ごとの表示順。 */
+    int slot;
+
     /** チャートオブジェクト種別。 */
     ENUM_OBJECT type;
 
@@ -79,20 +85,31 @@ public:
      * 種別ごとの固定設定を含めて新規作成する。
      */
     static bool create(const DrawWaveObjectValue &fromValue) {
-        DrawLayerOrder::invalidate(frontWave);
+        // 背景専用の水平線はパネルの前後関係を変えない。
+        if (fromValue.type != OBJ_TREND) {
+            DrawLayerOrder::invalidate(frontWave);
+        }
+
         bool created = false;
         if (fromValue.type == OBJ_TEXT) {
+            DrawWorkload::recordCheck(waveTextCreates);
             created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_TEXT, 0, fromValue.timeFrom, fromValue.priceFrom));
         } else if (fromValue.type == OBJ_TREND) {
+            DrawWorkload::recordCheck(waveTrendCreates);
             created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_TREND, 0,
                 fromValue.timeFrom, fromValue.priceFrom, fromValue.timeTo, fromValue.priceTo));
         } else if (fromValue.type == OBJ_EXPANSION) {
+            DrawWorkload::recordCheck(waveFeCreates);
             created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_EXPANSION, 0,
                 fromValue.timeFrom, fromValue.priceFrom, fromValue.timeTo, fromValue.priceTo,
                 fromValue.timeThird, fromValue.priceThird));
         }
 
         if (!created || !DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_BACK, fromValue.type == OBJ_TREND))) {
+            if (fromValue.type == OBJ_TREND) {
+                DrawLayerOrder::invalidate(frontWave);
+            }
+
             return false;
         }
 

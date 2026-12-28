@@ -306,16 +306,21 @@ private:
      * 既存と同じ背景・延長設定の線を作成する。
      */
     bool create(const DrawZigZagLineValue &fromLine) {
-        DrawLayerOrder::invalidate(frontZigZag);
+        // 背景への配置に成功すれば、前面パネルを作り直す必要はない。
         if (!DrawSyncTiming::command(ObjectCreate(0, fromLine.name, OBJ_TREND, 0,
                 fromLine.timeFrom, fromLine.priceFrom, fromLine.timeTo, fromLine.priceTo))) {
+            return false;
+        }
+
+        if (!DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_BACK, true))) {
+            DrawLayerOrder::invalidate(frontZigZag);
+
             return false;
         }
 
         return DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_COLOR, fromLine.lineColor))
             && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_STYLE, STYLE_SOLID))
             && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_WIDTH, fromLine.width))
-            && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_BACK, true))
             && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_RAY_RIGHT, false));
     }
 
