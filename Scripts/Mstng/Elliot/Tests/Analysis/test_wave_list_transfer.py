@@ -250,6 +250,103 @@ public partial class Fixture {
     def test_values_parent_links_allocation_failures_and_single_owner(self):
         self.assertIn('PASS transfer', run_csharp(self.wave_fixture(), '[Fixture]::Run()'))
 
+    def test_reanalysis_handoffs_preserve_results_failures_and_ownership(self):
+        kinds = ('SameTrend', 'ThreeWaveContinuation', 'NarrowWaveLeft', 'NarrowWaveRight')
+        workers = []
+        methods = []
+        for kind in kinds:
+            worker = 'ElliotReanalysis' + kind
+            name = 'reanalyze' + kind
+            code = body('Analysis/ElliotWithHigher.mqh', name)
+            code = re.sub(r'\b' + worker + r'\s*\*', worker + ' ', code)
+            code = re.sub(r'delete (\w+);', r'\1.Dispose();', code)
+            code = code.replace('__FUNCTION__', '"' + name + '"')
+            code = code.replace('"WaveUtil.takeWaveList false"', '"WaveUtil::takeWaveList false"')
+            methods.append('public bool ' + name + '(){' + code.replace('WaveUtil.takeWaveList(', 'ReturnWaves(') + '}')
+            workers.append('public class ' + worker + ':ReanalysisWorker {public ' + worker +
+                           '(MarketContext context,CArrayObj input):base(input){}}')
+        source = self.wave_fixture() + r'''
+public class Logger {
+ public int starts,ends;public bool success;public List<string> errors=new List<string>();
+ public void error(string method,string message){errors.Add(message);}
+}
+public class LogUtil {
+ public static void printMethodStart(Logger logger,string method){logger.starts++;}
+ public static void printMethodEnd(Logger logger,string method,bool success){logger.ends++;logger.success=success;}
+}
+public class ReanalysisWorker:Resource {
+ public static int mode;public CArrayObj waveList=new CArrayObj();
+ public ReanalysisWorker(CArrayObj input){
+  WaveUtil.copyWaveList(input,waveList);
+  Check(!input.items.Intersect(waveList.items).Any(),"work waves independent from original");
+ }
+ public bool analyze(){
+  if(mode!=0){
+   foreach(Wave wave in waveList.items){
+    wave.isConfirmed=!wave.isConfirmed;wave.trendLabel="changed";
+    ((ZigZagPoint)wave.zigZagPointList.At(0)).rate=123.5;
+    ((ZigZagPoint)wave.orgZigZagPointList.At(0)).elliotLabel="updated";
+    wave.previousLastElliotLabel="temporary";wave.parentElliot=this;
+    wave.recountZigZagPointList.Add(new ZigZagPoint());
+   }
+  }
+  return mode!=2;
+ }
+ public bool wasReanalysisPerformed(){return mode!=0;}
+ public override void Dispose(){
+  Check(waveList.FreeMode(),"worker owns remaining waves on every exit");
+  waveList.Clear();base.Dispose();
+ }
+}
+''' + '\n'.join(workers) + r'''
+public partial class Fixture {
+ Logger logger=new Logger();MarketContext marketContext=new MarketContext();
+ CArrayObj waveList=Make();bool reanalysisPerformed=true,copy;int returns;
+ bool ReturnWaves(CArrayObj result,CArrayObj target){
+  returns++;
+  if(copy){WaveUtil.copyWaveList(result,target);return true;}
+  return WaveUtil.takeWaveList(result,target);
+ }
+''' + '\n'.join(methods) + r'''
+ string Reanalyze(string name,bool legacy,int mode){
+  copy=legacy;ReanalysisWorker.mode=mode;waveList.failAddArray=mode==3;
+  var originals=waveList.items.ToArray();string before=String.Join(";",waveList.items.Select(Values));
+  DrawWorkload.calls=DrawWorkload.points=0;
+  bool success=(bool)GetType().GetMethod(name).Invoke(this,null);
+  Check(success==(mode<2) && reanalysisPerformed==(mode!=0),"result and performed flag "+name);
+  Check(logger.starts==1 && logger.ends==1 && logger.success==success,"paired method logging");
+  Check(logger.errors.Count==Convert.ToInt32(!success),"failure logged once");
+  Check(returns==Convert.ToInt32(mode!=2),"no handoff after analysis failure");
+  string values="";
+  if(success){
+   Parents(waveList);
+   Check(originals.All(wave=>wave.disposed),"old destination released");
+   values=String.Join(";",waveList.items.Select(Values));
+   Check(DrawWorkload.calls==(legacy?12:6) && DrawWorkload.points==(legacy?48:24),
+      "output transfer removes one full wave/point copy; work copy retained");
+  }else if(mode==2){
+   Check(waveList.items.SequenceEqual(originals) && String.Join(";",waveList.items.Select(Values))==before,
+      "analysis failure leaves original result unchanged");
+  }else{
+   Check(waveList.Total()==0 && originals.All(wave=>wave.disposed),"failed append has no partial result");
+   Check(logger.errors[0]=="WaveUtil::takeWaveList false","handoff failure distinguished");
+  }
+  waveList.Clear();Check(Resource.created==Resource.deleted,"single ownership after worker and destination cleanup");
+  return values;
+ }
+ public static string Reanalysis(){
+  foreach(string name in new[]{"reanalyzeSameTrend","reanalyzeThreeWaveContinuation","reanalyzeNarrowWaveLeft","reanalyzeNarrowWaveRight"}){
+   foreach(int mode in new[]{0,1}){
+    string copied=new Fixture().Reanalyze(name,true,mode);
+    Check(copied==new Fixture().Reanalyze(name,false,mode),"unchanged/changed result equals legacy copy "+name);
+   }
+   new Fixture().Reanalyze(name,false,2);new Fixture().Reanalyze(name,false,3);
+  }
+  return "PASS reanalysis";
+ }
+}'''
+        self.assertIn('PASS reanalysis', run_csharp(source, '[Fixture]::Reanalysis()'))
+
     def test_recount_and_subwave_handoffs_match_copies_and_propagate_failures(self):
         owner = 'ElliotWithHigherAll'
         higher = (ELLIOT / 'Analysis' / (owner + '.mqh')).read_text(encoding='utf-8-sig')

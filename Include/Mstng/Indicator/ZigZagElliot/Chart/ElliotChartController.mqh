@@ -326,7 +326,7 @@ public:
             source = waveSourceReuse;
         }
 
-        this.redraw(fromElliotAll, source);
+        this.redraw(fromElliotAll, source, fromReused);
     }
 
     /**
@@ -592,8 +592,10 @@ private:
      *
      * @param fromElliotAll Elliott分析結果
      * @param fromSource チャート操作、通常分析、分析再利用のいずれか
+     * @param fromAnalysisReused 価格と履歴を照合して通常分析を再利用した場合true。補正表示とは区別する。
      */
-    void redraw(ElliotAll *fromElliotAll, const WaveDrawSource fromSource = waveSourceChart) {
+    void redraw(ElliotAll *fromElliotAll, const WaveDrawSource fromSource = waveSourceChart,
+            const bool fromAnalysisReused = false) {
         if (fromElliotAll == NULL) {
             return;
         }
@@ -602,7 +604,7 @@ private:
         bool afterAnalysis = fromSource != waveSourceChart;
         WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(afterAnalysis);
         if (afterAnalysis) {
-            this.verticalFit.updateAfterAnalysis(waves, this.buttons, this.logger);
+            this.verticalFit.updateAfterAnalysis(waves, this.buttons, this.logger, fromAnalysisReused);
             WaveDrawTiming::mark(timing, waveDrawFit);
         }
 

@@ -20,19 +20,20 @@ using System;
 using System.Collections.Generic;
 public class Constant {public const string PREFIX_FIXED="FixedMstng";}
 public struct DrawZigZagLineValue {
- public string name,sourcePrefix;public int waveIndex,lineIndex;
+ public string name,sourceName,sourcePrefix;public int waveIndex,lineIndex;
  public long timeFrom,timeTo,sourceTimeFrom,sourceTimeTo;public double priceFrom,priceTo;
  public int lineColor,width;public bool valid,history;
 }
 public class Line {public long first,last;public double start,end;public Dictionary<int,long> props=new Dictionary<int,long>();}
 public class Api {
  public const int OBJ_TREND=1,OBJPROP_COLOR=1,OBJPROP_STYLE=2,OBJPROP_WIDTH=3,OBJPROP_BACK=4,OBJPROP_RAY_RIGHT=5,STYLE_SOLID=0;
- public static Dictionary<string,Line> chart=new Dictionary<string,Line>();public static List<string> order=new List<string>();
+ public static Dictionary<string,Line> chart=new Dictionary<string,Line>();public static List<string> order=new List<string>(),probes=new List<string>();
  public static int creates,deletes,moves,sets,finds,bulk;public static ulong now=1,micros,findCost;
  public static ulong GetMicrosecondCount(){return micros;}
  public static void ArrayInitialize(int[] array,int value){for(int i=0;i<array.Length;i++)array[i]=value;}
  public static int resizes,updates,failAfter=-1;
  public static bool failCreate,failMove,failSet,failDelete,failResize,failRemove;
+ public static string IntegerToString(int value){return value.ToString();}
  public static int ArraySize<T>(T[] values){return values.Length;}
  public static int ArrayResize<T>(ref T[] values,int count,int reserve=0){resizes++;if(failResize){failResize=false;return -1;}Array.Resize(ref values,count);return count;}
  public static bool ArrayRemove<T>(ref T[] values,int start,int count){
@@ -46,7 +47,7 @@ public class Api {
  public static int ObjectsDeleteAll(int id,string prefix,int window,int type){
   bulk++;var names=new List<string>(order);foreach(string name in names)if(name.StartsWith(prefix)){chart.Remove(name);order.Remove(name);}return 0;
  }
- public static int ObjectFind(int id,string name){finds++;micros+=findCost;return chart.ContainsKey(name)?0:-1;}
+ public static int ObjectFind(int id,string name){finds++;probes.Add(name);micros+=findCost;return chart.ContainsKey(name)?0:-1;}
  public static bool ObjectDelete(int id,string name){deletes++;if(failDelete || (failAfter>=0 && failAfter--==0)){failDelete=false;return false;}order.Remove(name);return chart.Remove(name);}
  public static bool ObjectCreate(int id,string name,int type,int window,long first,double start,long last,double end){
   creates++;if(failCreate){failCreate=false;return false;}
@@ -60,7 +61,7 @@ public class Api {
   sets++;if(failSet){failSet=false;return false;}if(!chart.ContainsKey(name))return false;
   chart[name].props[property]=Convert.ToInt64(value);return true;
  }
- public static void ResetCounts(){creates=deletes=moves=sets=finds=bulk=resizes=updates=0;}
+ public static void ResetCounts(){creates=deletes=moves=sets=finds=bulk=resizes=updates=0;probes.Clear();}
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 }
 public class Cache : Api {
@@ -77,7 +78,6 @@ public class Cache : Api {
             ('apply', 'bool apply(bool fromDeferCheck=false)'),
             ('needsRepair', 'bool needsRepair()'),
             ('clear', 'void clear()'),
-            ('matchesSuffix', 'bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)'),
             ('deleteRange', 'bool deleteRange(int fromStart,int fromEnd)'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
             ('create', 'bool create(DrawZigZagLineValue fromLine)'),
@@ -184,47 +184,103 @@ public class Lines : Api {
  }
 }
 public class Fixture : Api {
- static string Name(string value){return Cache.getPrefix()+value;}
- static bool Draw(Cache cache,string[] names,double end=2,int color=10,int width=1){
-  cache.begin();foreach(string name in names)cache.add(name,100,1,200,end,color,width);return cache.apply();
+ static Cache active;
+ static string Slot(int index){return Cache.getPrefix()+"Slot-"+index;}
+ static string Name(string value){
+  foreach(var line in active.applied)if(line.sourceName==value)return line.name;
+  throw new Exception("source not applied: "+value);
  }
- static void Ordered(string[] names){Check(order.Count==names.Length,"object count");for(int i=0;i<names.Length;i++)Check(order[i]==Name(names[i]),"layer order");}
- static void CheckMiddleDeletion(){
+ static bool Draw(Cache cache,string[] names,double end=2,int color=10,int width=1){
+  active=cache;cache.begin();foreach(string name in names)cache.add(name,100,1,200,end,color,width);return cache.apply();
+ }
+ static void Ordered(string[] names){
+  Check(order.Count==names.Length,"object count");
+  for(int i=0;i<names.Length;i++){
+   Check(order[i]==Slot(i) && active.applied[i].name==Slot(i),"physical slot creation order");
+   Check(active.applied[i].sourceName==names[i],"source follows requested drawing order");
+  }
+ }
+ static int SourceIndex(string name){
+  int start=name.Length;while(start>0 && Char.IsDigit(name[start-1]))start--;
+  return Int32.Parse(name.Substring(start));
+ }
+ static bool DrawDistinct(Cache cache,string[] names){
+  active=cache;cache.begin();
+  foreach(string name in names){
+   int index=SourceIndex(name);
+   cache.add(name,1000+index,1+index*0.1,2000+index,2+index*0.1,100+index,1+index%3,
+      name.Substring(0,name.Length-index.ToString().Length),index%2,index,3000+index,4000+index);
+  }
+  return cache.apply(true);
+ }
+ static void DistinctValues(string[] names){
+  Ordered(names);
+  for(int i=0;i<names.Length;i++){
+   int index=SourceIndex(names[i]);var value=chart[Slot(i)];
+   Check(value.first==1000+index && value.last==2000+index && value.start==1+index*0.1 && value.end==2+index*0.1,
+      "slot endpoints equal full redraw");
+   Check(value.props[OBJPROP_COLOR]==100+index && value.props[OBJPROP_WIDTH]==1+index%3
+      && value.props[OBJPROP_BACK]==1 && value.props[OBJPROP_RAY_RIGHT]==0 && value.props[OBJPROP_STYLE]==STYLE_SOLID,
+      "slot style equal full redraw");
+   Check(active.applied[i].waveIndex==index%2 && active.applied[i].history==(index%2>0)
+      && active.applied[i].lineIndex==index && active.applied[i].sourceTimeFrom==3000+index
+      && active.applied[i].sourceTimeTo==4000+index,"source metadata follows shifted slot");
+  }
+ }
+ static void CheckSlotTopology(){
   var cache=new Cache();var all=new string[100];
   for(int i=0;i<all.Length;i++)all[i]=(i<40?"detail":i<70?"main":"upper")+i;
-  var remaining=new List<string>(all);remaining.RemoveAt(19);var one=remaining.ToArray();
-  remaining.RemoveAt(19);var two=remaining.ToArray();
-  Check(Draw(cache,all) && cache.zigZagCreates==100 && cache.zigZagRebuilds==0,"100 original lines");
+  Check(DrawDistinct(cache,all) && cache.zigZagCreates==100 && cache.zigZagRebuilds==0,"100 original lines");
+  DistinctValues(all);var originals=new Dictionary<string,Line>(chart);
+  var changed=new List<string>(all);changed.RemoveAt(19);var removed=changed.ToArray();
   DrawLayerOrder.take();ResetCounts();
-  Check(Draw(cache,one) && deletes==1 && creates+moves+sets+finds+updates==0,"remove only twentieth line");
+  Check(DrawDistinct(cache,removed) && deletes==1 && creates==0 && moves==160,
+      "middle removal deletes one tail slot and moves 80 retained slots");
   Check(cache.zigZagDeletes==1 && cache.zigZagCreates==100 && cache.zigZagRebuilds==0
-        && !DrawLayerOrder.take(),"no suffix rebuild or front restoration");Ordered(one);
-  ResetCounts();cache.begin();
-  foreach(string name in two)cache.add(name,100,1,200,name=="upper99"?4:2,name=="main42"?11:10,1);
-  Check(cache.apply(true) && deletes==1 && creates+finds==0 && moves==1 && sets==1 && updates==2,
-        "deferred audit still updates retained lines");
-  Check(chart[Name("upper99")].end==4 && chart[Name("main42")].props[OBJPROP_COLOR]==11,"retained values");Ordered(two);
+      && !DrawLayerOrder.take(),"middle removal does not rebuild suffix or restore foreground");
+  DistinctValues(removed);
+  for(int i=0;i<removed.Length;i++)Check(Object.ReferenceEquals(chart[Slot(i)],originals[Slot(i)]),"same physical object retained");
 
-  Check(Draw(cache,all),"restore before failed deletion");failAfter=1;ResetCounts();
-  Check(!Draw(cache,two) && deletes==2 && !cache.applied[20].valid && cache.applied[19].valid,
-        "partial deletion invalidates only the removed line");
-  ResetCounts();Check(Draw(cache,two) && creates==0,"retry consecutive removal");Ordered(two);
-  Check(Draw(cache,all),"restore before failed compaction");failRemove=true;
-  Check(!Draw(cache,one) && cache.applied.Length==100 && !cache.applied[19].valid,"failed compaction");
-  Check(Draw(cache,all),"restore original lines after compaction failure");Ordered(all);
+  changed.Insert(19,"detail100");var inserted=changed.ToArray();ResetCounts();
+  Check(DrawDistinct(cache,inserted) && deletes==0 && creates==1 && cache.zigZagRebuilds==0,
+      "middle insertion creates only one tail slot");DistinctValues(inserted);
+  Check(DrawLayerOrder.take(),"tail creation requests foreground restoration");
+  string swap=changed[25];changed[25]=changed[80];changed[80]=swap;var reordered=changed.ToArray();ResetCounts();
+  Check(DrawDistinct(cache,reordered) && creates+deletes==0 && moves==4 && updates==2,
+      "same-count reorder updates two slot values");DistinctValues(reordered);
+  Check(!DrawLayerOrder.take(),"reorder preserves physical layers");
 
-  chart.Remove(Name("upper98"));order.Remove(Name("upper98"));
-  DrawObjectCheckSchedule.noticeDeletion(Name("upper98"),false);ResetCounts();
-  Check(Draw(cache,one) && creates==2 && chart.ContainsKey(Name("upper98")),
-        "deletion notice repairs shifted suffix from the missing line");Ordered(one);
-  Check(Draw(cache,all),"restore before invalid suffix");cache.applied[75].valid=false;ResetCounts();
-  Check(Draw(cache,one) && deletes==81 && creates==80,"invalid suffix forces ordered reconstruction");Ordered(one);
-  Check(Draw(cache,all),"restore before reordered suffix");one[97]=all[99];one[98]=all[98];ResetCounts();
-  Check(Draw(cache,one) && deletes==81 && creates==80,"reordered suffix forces reconstruction");Ordered(one);
+  cache.begin();
+  for(int i=0;i<reordered.Length;i++){
+   var old=cache.applied[i];
+   cache.add(i==0?"renamed":old.sourceName,old.timeFrom,old.priceFrom,old.timeTo,old.priceTo,old.lineColor,old.width,
+      i==0?"new source":old.sourcePrefix,i==0?1:old.waveIndex,old.lineIndex,old.sourceTimeFrom,old.sourceTimeTo);
+  }
+  ResetCounts();Check(cache.apply(true) && creates+deletes+moves+sets+updates==0,"metadata-only replacement does not touch chart");
+  Check(cache.applied[0].sourceName=="renamed" && cache.applied[0].sourcePrefix=="new source"
+     && cache.applied[0].waveIndex==1 && cache.applied[0].history,"metadata changes even when line properties match");
+  cache.begin();var first=cache.applied[0];
+  Check(cache.reuse("new source",1,first.lineIndex,first.sourceTimeFrom,first.priceFrom,first.sourceTimeTo,
+      first.priceTo,first.lineColor,first.width),"updated request remains reusable");
+
+  Check(DrawDistinct(cache,all),"restore before missing slot");
+  chart.Remove(Slot(98));order.Remove(Slot(98));DrawObjectCheckSchedule.noticeDeletion(Slot(98),false);
+  cache.begin();foreach(string name in all){int index=SourceIndex(name);cache.add(name,1000+index,1+index*0.1,2000+index,2+index*0.1,100+index,1+index%3);}
+  ResetCounts();Check(cache.apply() && creates==2,"missing slot rebuilds suffix to restore physical order");DistinctValuesGeometry(all);
+  cache.applied[75].valid=false;ResetCounts();
+  Check(DrawDistinct(cache,all) && deletes==25 && creates==25,"invalid slot restores ordered suffix");DistinctValues(all);
   cache.clear();DrawLayerOrder.take();ResetCounts();
  }
+ static void DistinctValuesGeometry(string[] names){
+  Ordered(names);
+  for(int i=0;i<names.Length;i++){
+   int index=SourceIndex(names[i]);var value=chart[Slot(i)];
+   Check(value.first==1000+index && value.last==2000+index && value.start==1+index*0.1 && value.end==2+index*0.1,
+      "repaired geometry follows drawing order");
+  }
+ }
  public static string Run(){
-  CheckMiddleDeletion();
+  CheckSlotTopology();
   var cache=new Cache();string[] initial={"detail","main","upper"};
   Check(Draw(cache,initial),"initial");Ordered(initial);
   Check(DrawLayerOrder.take() && DrawLayerOrder.reason=="frontZigZag","line creation restores order");
@@ -237,17 +293,19 @@ public class Fixture : Api {
   ResetCounts();Check(Draw(cache,initial,3,11,2),"style");Check(sets==6 && creates+deletes+moves+finds==0,"only colors and widths updated");
   Check(chart[Name("main")].props[OBJPROP_COLOR]==11 && chart[Name("main")].props[OBJPROP_WIDTH]==2,"updated style values");
   string[] inserted={"detail","detail2","main","upper"};ResetCounts();Check(Draw(cache,inserted,3,11,2),"insert");
-  Check(creates==3 && deletes==2,"retain unchanged prefix, rebuild affected layer suffix");Ordered(inserted);
+  Check(creates==1 && deletes==0,"insertion adds only a tail slot");Ordered(inserted);
   ResetCounts();Check(Draw(cache,new[]{"detail","detail2","main"},3,11,2),"remove upper");Check(deletes==1 && creates==0,"remove unused tail only");
   Check(Draw(cache,initial),"restore topology");
   ResetCounts();failMove=true;Check(!Draw(cache,initial,4),"move failure");Check(Draw(cache,initial,4),"move failure recovers");Ordered(initial);
   failSet=true;Check(!Draw(cache,initial,4,12),"property failure");Check(Draw(cache,initial,4,12),"property recovery");
-  failDelete=true;Check(!Draw(cache,new[]{"different","main","upper"}),"delete failure");Check(Draw(cache,initial,4,12),"partial deletion recovery");Ordered(initial);
-  failAfter=1;Check(!Draw(cache,new[]{"different","main","upper"}),"deletion interrupted after removing upper");
+  failDelete=true;Check(!Draw(cache,new[]{"detail"}),"delete failure");Check(Draw(cache,initial,4,12),"partial deletion recovery");Ordered(initial);
+  failAfter=1;Check(!Draw(cache,new[]{"detail"}),"deletion interrupted after removing tail");
   ResetCounts();Check(Draw(cache,initial,4,12) && creates==1,"restore deleted suffix after failure");Ordered(initial);
   failResize=true;Check(!Draw(cache,new[]{"detail"}),"resize failure after removal");
   ResetCounts();Check(Draw(cache,initial,4,12) && creates==2,"restore removed lines after resize failure");Ordered(initial);
-  failCreate=true;Check(!Draw(cache,new[]{"other","main","upper"}),"create failure");Check(Draw(cache,new[]{"other","main","upper"}),"create recovery");
+  failCreate=true;Check(!Draw(cache,new[]{"detail","main","upper","extra1","extra2","extra3"}),"create failure before later slots");
+  ResetCounts();Check(Draw(cache,new[]{"detail","main","upper","extra1","extra2","extra3"}) && creates==3,"creation recovery repairs suffix order");
+  Ordered(new[]{"detail","main","upper","extra1","extra2","extra3"});
   cache.begin();failResize=true;int capacity=cache.requested.Length;
   for(int i=0;i<=capacity;i++)cache.add("ignored"+i,100,1,200,2,10,1);
   ResetCounts();Check(!cache.apply() && deletes+creates==0,"request allocation failure preserves old lines");
@@ -295,7 +353,14 @@ public class Fixture : Api {
     DrawObjectCheckSchedule.endPair();now++;
    }else now+=10000;
    ResetCounts();DrawObjectCheckSchedule.beginPair();
-   Check(!cache.needsRepair() && finds==(i<12 ? 3 : 1),"latest lines in both passes");
+   if(i==23){
+    cache.begin();
+    for(int j=0;j<36;j++)cache.add("test"+j,100,1,200,2,10,1,"P",j==11 || (j>=12 && j<24) ? 0 : 1,j);
+    Check(cache.apply() && probes.Contains(Slot(11)) && creates+deletes+moves+sets==0,
+       "slot changing from history to latest is audited in the same draw");
+   }else{
+    Check(!cache.needsRepair() && finds==(i<12 ? 3 : 1),"latest lines in both passes");
+   }
    DrawObjectCheckSchedule.endPair();
   }
   cache.begin();failMove=true;
@@ -346,7 +411,7 @@ public class Fixture : Api {
   var other=new Lines{missing=true,shiftError=4403};
   other.getDatetime(900,3000,1,true,true);other.getDatetime(900,3000,1,true,true);
   Check(other.errors==2 && other.searches==2 && other.historyChecks==0,"other failures remain visible and retryable");
-  var draw=new Lines();string upper=Name("ZigZagM15_i00_j00");
+  var draw=new Lines();active=draw.lines;string upper=Slot(2);
   Check(draw.Render() && draw.searches==2 && StringUtil.padding==6,"initial source requests");
   Ordered(new[]{"ZigZagM5_i00_j00","ZigZagMainM5_i00_j00","ZigZagM15_i00_j00"});
   Check(chart[upper].first==3300 && chart[upper].last==6300,"upper times use actual extremes");
@@ -369,7 +434,8 @@ public class Fixture : Api {
   chart.Remove(upper);order.Remove(upper);now+=60000;
   Check(draw.Render() && draw.searches==0 && creates==1 && chart.ContainsKey(upper),"cached request still repairs missing line");
   Check(draw.Render(0,4) && sets==1 && chart[upper].props[OBJPROP_WIDTH]==4,"width change");
-  Check(draw.Render(1) && creates==1 && deletes==1 && !chart.ContainsKey(upper),"changed source index");
+  Check(draw.Render(1) && creates+deletes==0 && chart.ContainsKey(upper)
+     && draw.lines.applied[2].sourceName=="ZigZagM15_i00_j01" && draw.lines.applied[2].lineIndex==1,"changed source index retains slot");
   draw.lines.clear();
   return "OK";
  }

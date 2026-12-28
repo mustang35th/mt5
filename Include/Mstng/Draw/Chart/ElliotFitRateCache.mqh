@@ -45,6 +45,15 @@ public:
     }
 
     /**
+     * 全件取得した価格範囲が60秒以内の場合true。右端の差分取得では期限を延長しない。
+     */
+    bool hasFreshRange() {
+        ulong now = GetTickCount64();
+
+        return this.rangeBar > 0 && now >= this.rangeTick && now - this.rangeTick < 60000;
+    }
+
+    /**
      * 画面内ローソク足の高値・安値を取得する。
      *
      * @param fromLogger 価格取得失敗の出力先

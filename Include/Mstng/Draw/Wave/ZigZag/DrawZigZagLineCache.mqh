@@ -20,6 +20,9 @@ struct DrawZigZagLineValue {
     /** 共通接頭辞を含むオブジェクト名。 */
     string name;
 
+    /** 要求元の線を識別する、種類・時間足・波動位置を含む名前。 */
+    string sourceName;
+
     /** 始点時刻。 */
     datetime timeFrom;
 
@@ -61,8 +64,8 @@ struct DrawZigZagLineValue {
 };
 
 /**
- * ZigZag線の順序と反映値を保持し、変更されたプロパティだけを更新する。
- * 中間の連続削除では後続の順序を維持し、追加・並べ替え・消失時は変更位置以降を作り直す。
+ * ZigZag線を描画順の固定名で保持し、変更されたプロパティだけを更新する。
+ * 構成変更では末尾の本数差だけ作成・削除し、消失・反映失敗時は後続の順序も復旧する。
  */
 class DrawZigZagLineCache {
 public:
@@ -117,7 +120,7 @@ public:
     }
 
     /**
-     * 描画順に線の要求値を登録する。解析オブジェクトへの参照は保持しない。
+     * 描画順の固定名で線の要求値を登録する。解析オブジェクトへの参照は保持しない。
      */
     void add(const string fromName, const datetime fromTime, const double fromPrice,
             const datetime fromEndTime, const double fromEndPrice, const color fromColor, const int fromWidth,
@@ -129,7 +132,8 @@ public:
             return;
         }
 
-        this.requested[count].name = getPrefix() + fromName;
+        this.requested[count].name = getPrefix() + "Slot-" + IntegerToString(count);
+        this.requested[count].sourceName = fromName;
         this.requested[count].timeFrom = fromTime;
         this.requested[count].priceFrom = fromPrice;
         this.requested[count].timeTo = fromEndTime;
@@ -147,8 +151,8 @@ public:
     }
 
     /**
-     * 構成が同じ先頭の線と、中間削除後も順序を保てる後続の線を再利用する。
-     * 反映失敗時は未反映状態を保持し、次回の描画で復旧する。
+     * 有効な先頭の固定名を再利用し、構成変更を座標・色・幅と末尾の本数差へ反映する。
+     * 消失・反映失敗時は未反映位置から後続も作り直し、描画順を復旧する。
      */
     bool apply(const bool fromDeferCheck = false) {
         if (this.requestFailed) {
@@ -167,24 +171,18 @@ public:
                 break;
             }
 
+            if (this.applied[retainedCount].sourceName != this.requested[retainedCount].sourceName
+                    || this.applied[retainedCount].history != this.requested[retainedCount].history) {
+                this.checks.invalidateQuiet();
+            }
+
+            // 同じ固定名が最新波を担当する場合、過去波として定期確認を省略しない。
+            this.applied[retainedCount].history = this.requested[retainedCount].history;
             retainedCount++;
         }
 
         if (oldCount != count || retainedCount != count) {
             this.checks.invalidateQuiet();
-        }
-
-        // 途中の連続した線だけが減った場合は、後続の主波・上位足の線も差分更新する。
-        int removed = oldCount - count;
-        if (removed > 0 && retainedCount > 0 && retainedCount < count
-                && this.matchesSuffix(retainedCount, count, removed)) {
-            if (!this.deleteRange(retainedCount, retainedCount + removed)
-                    || !ArrayRemove(this.applied, retainedCount, removed)) {
-                return false;
-            }
-
-            oldCount = count;
-            retainedCount = count;
         }
 
         // 定期照合だけを待機時に回す。構成変更と設定失敗の復旧は保留しない。
@@ -202,11 +200,8 @@ public:
 
         bool succeeded = true;
         for (int i = 0; i < retainedCount; i++) {
-            if (this.sameLine(this.applied[i], this.requested[i])) {
-                continue;
-            }
-
-            if (!this.update(this.applied[i], this.requested[i])) {
+            if (!this.sameLine(this.applied[i], this.requested[i])
+                    && !this.update(this.applied[i], this.requested[i])) {
                 this.applied[i].valid = false;
                 succeeded = false;
                 continue;
@@ -280,20 +275,6 @@ private:
 
     /** 今回の要求配列の準備に失敗した場合true。 */
     bool requestFailed;
-
-    /**
-     * 中間の削除候補を除いた後続の線がすべて有効で、名前と描画順が要求に一致する場合true。
-     */
-    bool matchesSuffix(const int fromStart, const int fromCount, const int fromRemoved) {
-        for (int i = fromStart; i < fromCount; i++) {
-            int previous = i + fromRemoved;
-            if (!this.applied[previous].valid || this.applied[previous].name != this.requested[i].name) {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     /**
      * 終端を含まない範囲を後ろから削除し、途中で削除や配列更新に失敗しても削除済みの線を再利用しない。

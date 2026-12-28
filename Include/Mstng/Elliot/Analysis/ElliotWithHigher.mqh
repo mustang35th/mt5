@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -149,7 +150,14 @@ public:
             return false;
         }
 
-        WaveUtil::copyWaveList(elliotReanalysisSameTrend.waveList, this.waveList);
+        if (!WaveUtil::takeWaveList(elliotReanalysisSameTrend.waveList, this.waveList)) {
+            delete elliotReanalysisSameTrend;
+
+            this.logger.error(__FUNCTION__, "WaveUtil::takeWaveList false");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
 
         delete elliotReanalysisSameTrend;
 
@@ -186,7 +194,14 @@ public:
             return false;
         }
 
-        WaveUtil::copyWaveList(elliotReanalysisThreeWaveContinuation.waveList, this.waveList);
+        if (!WaveUtil::takeWaveList(elliotReanalysisThreeWaveContinuation.waveList, this.waveList)) {
+            delete elliotReanalysisThreeWaveContinuation;
+
+            this.logger.error(__FUNCTION__, "WaveUtil::takeWaveList false");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
 
         delete elliotReanalysisThreeWaveContinuation;
 
@@ -222,7 +237,14 @@ public:
             return false;
         }
 
-        WaveUtil::copyWaveList(elliotReanalysisNarrowWaveLeft.waveList, this.waveList);
+        if (!WaveUtil::takeWaveList(elliotReanalysisNarrowWaveLeft.waveList, this.waveList)) {
+            delete elliotReanalysisNarrowWaveLeft;
+
+            this.logger.error(__FUNCTION__, "WaveUtil::takeWaveList false");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
 
         delete elliotReanalysisNarrowWaveLeft;
 
@@ -258,7 +280,14 @@ public:
             return false;
         }
 
-        WaveUtil::copyWaveList(elliotReanalysisNarrowWaveRight.waveList, this.waveList);
+        if (!WaveUtil::takeWaveList(elliotReanalysisNarrowWaveRight.waveList, this.waveList)) {
+            delete elliotReanalysisNarrowWaveRight;
+
+            this.logger.error(__FUNCTION__, "WaveUtil::takeWaveList false");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
 
         delete elliotReanalysisNarrowWaveRight;
 

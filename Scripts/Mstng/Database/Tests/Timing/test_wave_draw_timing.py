@@ -284,16 +284,16 @@ public class Fixture {
         source = r'''
 public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4;
- int last,updates,marks,buttons=0,logger=0;
+ int last,updates,marks,buttons=0,logger=0;bool fitReused;
  Fixture chartTiming,verticalFit;
  Fixture waveSelection {get{return this;}}
  int barTime;
  int getBarTime(){return barTime;}
  int beginWaveDrawTiming(bool analysis){return analysis?1:0;}
  void mark(int timing,int phase){if(timing==1 && phase==waveDrawFit)marks++;}
- void updateAfterAnalysis(int data,int control,int log){updates++;}
+ void updateAfterAnalysis(int data,int control,int log,bool reused=false){updates++;fitReused=reused;}
  void drawAll(int fromElliotAll,bool fromReused){''' + entry + r'''}
- void redraw(int fromElliotAll,int fromSource){
+ void redraw(int fromElliotAll,int fromSource,bool fromAnalysisReused=false){
   int waves=fromElliotAll;
   last=fromSource;
 ''' + fit + r'''
@@ -304,11 +304,11 @@ public class Fixture {
   redraw(1,waveSourceChart);
   if(updates!=0 || marks!=0)throw new System.Exception("chart must not repeat FIT");
   drawAll(1,false);
-  if(last!=waveSourceAnalysis || updates!=1 || marks!=1)throw new System.Exception("analysis");
+  if(last!=waveSourceAnalysis || updates!=1 || marks!=1 || fitReused)throw new System.Exception("analysis");
   drawAll(1,true);
-  if(last!=waveSourceReuse || updates!=2 || marks!=2)throw new System.Exception("reuse");
+  if(last!=waveSourceReuse || updates!=2 || marks!=2 || !fitReused)throw new System.Exception("reuse");
   barTime=1200;drawAll(1,false);
-  if(last!=waveSourceReuse || updates!=3)throw new System.Exception("fixed judgment waves");
+  if(last!=waveSourceReuse || updates!=3 || fitReused)throw new System.Exception("fixed judgment waves alone cannot skip FIT");
   return "PASS";
  }
 }'''
@@ -626,7 +626,7 @@ public class Fixture {
             'setLabelFrames(', 'this.labelTexts.begin()', 'setLabelTexts(', 'setReservedRightWidth(')]
         self.assertEqual(order, sorted(order))
         self.assertIn('DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12', prepare)
-        self.assertIn('this.redraw(fromElliotAll, source)', method(controller, 'drawAll'))
+        self.assertIn('this.redraw(fromElliotAll, source, fromReused)', method(controller, 'drawAll'))
         redraw = method(controller, 'redraw')
         self.assertLess(redraw.index('this.chartTiming.beginWaveDrawTiming(afterAnalysis)'), redraw.index('if (afterAnalysis)'))
         self.assertLess(redraw.index('waveDrawView'), redraw.index('this.chartTiming.completeWaveDrawTiming(timing)'))

@@ -30,6 +30,7 @@ public:
     ElliotVerticalFitController() {
         this.fit = NULL;
         this.initialPending = true;
+        this.analysisFitChecked = false;
         this.idleRevision = -1;
         this.idleTick = 0;
         this.stableChecks = 0;
@@ -68,14 +69,25 @@ public:
     }
 
     /**
-     * 分析時は表示範囲が同じでも再計算し、初回適用が必要なら続けて試行する。
+     * 新規分析・未照合時は再計算し、分析再利用時だけ正常照合済みの範囲を使う。
+     * 初回適用を継続し、再利用中の表示条件と価格履歴の有効期限は描画側で確認する。
+     * @param fromReused 価格と履歴が一致する通常分析の再利用時にtrue。
      */
-    void updateAfterAnalysis(ElliotAll *fromElliotAll, DrawElliotButtons &fromButtons, Logger &fromLogger) {
+    void updateAfterAnalysis(ElliotAll *fromElliotAll, DrawElliotButtons &fromButtons, Logger &fromLogger,
+            const bool fromReused = false) {
         if (this.fit == NULL || fromElliotAll == NULL) {
             return;
         }
 
-        this.fit.update(fromElliotAll, true);
+        bool force = true;
+        if (fromReused && !Util::isStrategyTester() && this.analysisFitChecked && this.fit.hasUnchangedView()) {
+            force = false;
+        }
+
+        this.fit.update(fromElliotAll, force, fromReused);
+        // 失敗や新しい価格軸の反映直後は、次回も照合してから再利用を許可する。
+        this.analysisFitChecked = this.fit.hasUnchangedView();
+
         if (this.fit.hasUnchangedView() && !Util::isStrategyTester()) {
             // 分析時に照合済みの画面を、次の待機タイマーで重ねて確認しない。
             this.idleRevision = DrawChartViewCache::getViewRevision();
@@ -89,6 +101,7 @@ public:
      * 価格履歴の再計算を上下FITへ伝える。
      */
     void invalidateRates() {
+        this.analysisFitChecked = false;
         this.idleRevision = -1;
         this.stableChecks = 0;
         if (this.fit != NULL) {
@@ -188,6 +201,7 @@ public:
      */
     void destroy() {
         ElliotFitChartRange::clear();
+        this.analysisFitChecked = false;
         this.idleRevision = -1;
         if (this.fit != NULL) {
             this.fit.restore();
@@ -202,6 +216,9 @@ private:
 
     /** 初回の分析成功後に上下FITを適用するまでtrue。 */
     bool initialPending;
+
+    /** 分析後の更新で価格範囲と固定モードを正常照合済みの場合true。 */
+    bool analysisFitChecked;
 
     /** 待機時に確認した画面変更の通し番号。 */
     long idleRevision;
