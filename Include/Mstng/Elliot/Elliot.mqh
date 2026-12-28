@@ -111,6 +111,7 @@ public:
         this.waveList.Clear();
         this.zigZagPointList.Clear();
         this.horizontalPointsPending = false;
+        this.reusePastSegments = false;
         this.observationPrices.clear();
         this.currentOhlcBarTime = 0;
         this.previousOhlcBarTime = 0;
@@ -493,6 +494,13 @@ public:
     }
 
     /**
+     * デバッグ時は全区間の分析ログを残すため、過去区間の再利用を無効にする。
+     */
+    void enablePastSegmentReuse() {
+        this.reusePastSegments = !this.logger.isDebugOutputEnabled();
+    }
+
+    /**
      * 直上位足の水平線を描くときだけ点列を作り、同一分析の再描画で共有する。
      */
     void prepareHorizontalPoints() {
@@ -523,6 +531,9 @@ public:
 private:
     /** 同じ時間足で繰り返し分析する通常チャートの過去区間。 */
     ElliotSegmentCache segments;
+
+    /** 表示点の準備状態とは独立した、今回の過去区間再利用の許可。 */
+    bool reusePastSegments;
 
     /** 水平線用の表示点列をまだ複製していない場合true。 */
     bool horizontalPointsPending;
@@ -561,7 +572,7 @@ private:
         } else {
             ElliotWithHigherAll elliotWithHigherAll(this.marketContext, this.isBuy, this.buySellLabel);
 
-            if (this.horizontalPointsPending && fromPrices == NULL && !Util::isStrategyTester()) {
+            if (this.reusePastSegments && fromPrices == NULL && !Util::isStrategyTester()) {
                 elliotWithHigherAll.setSegmentCache(this.segments);
             }
 

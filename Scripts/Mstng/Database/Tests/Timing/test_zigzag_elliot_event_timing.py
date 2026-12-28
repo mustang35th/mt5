@@ -22,6 +22,9 @@ def event_timing_fixture():
     snapshot = text[start:text.index("};", start) + 1].replace("struct ", "class ")
     snapshot = re.sub(r'^    (ulong|ZigZagElliotGapDetail) ', r'    public \1 ', snapshot, flags=re.M)
     source = detail + '\n' + snapshot + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
+    timer_path = DIRECTORY / 'Timing/ZigZagElliotTimerTiming.mqh'
+    totals = csharp_class(timer_path, 'ZigZagElliotSlowTimerTotals').split('class ZigZagElliotTimerTiming')[0]
+    source += totals.replace('ulong &fromElapsed[]', 'ulong[] fromElapsed')
     for name, field in (("ZigZagElliotTimerTiming", "timer"), ("ZigZagElliotGapTiming", "gaps"),
                         ("ZigZagElliotGapActivity", "activity")):
         source += csharp_class(DIRECTORY / "Timing" / (name + ".mqh"), name)
@@ -29,6 +32,8 @@ def event_timing_fixture():
     update = csharp_class(DIRECTORY / "Timing/ElliotUpdateDetail.mqh", "ElliotUpdateDetail")
     update = re.sub(r"^    static (void|ulong) ", r"    public static \1 ", update, flags=re.M)
     source += update.replace("ElliotUpdatePart", "int")
+    source = source.replace('ZigZagElliotSlowTimerTotals slowTotals;',
+                            'ZigZagElliotSlowTimerTotals slowTotals=new ZigZagElliotSlowTimerTotals();')
     source = source.replace("ElliotUpdateDetail::", "ElliotUpdateDetail.")
     source = source.replace("DrawWorkload::", "DrawWorkload.")
     common = ROOT / "Include/Mstng/Common"

@@ -79,6 +79,9 @@ public:
     /** 通常チャートで水平線用の点列を描画時に初めて構築する場合true。 */
     bool deferHorizontalPoints;
 
+    /** 通常チャートの分析で確定した過去区間の再利用を許可する場合true。 */
+    bool reusePastSegments;
+
     /** 対象時間足すべてのElliott分析が成功した場合true。 */
     bool isAnalysisSucceeded;
 
@@ -177,6 +180,7 @@ public:
         this.elliotList.Clear();
         this.reusableElliotList.Clear();
         this.deferHorizontalPoints = false;
+        this.reusePastSegments = false;
         this.elliotCurrent = NULL;
 
         if (this.h1W1ConfirmationElliot != NULL) {
@@ -230,6 +234,7 @@ public:
         this.timerSeconds = 0;
         this.isTimer = false;
         this.deferHorizontalPoints = false;
+        this.reusePastSegments = false;
         this.isSendMail = false;
         this.isMailValidationFileEnabled = false;
         this.isH1DisplayWaveEntryLimitEnabled = false;
@@ -960,6 +965,7 @@ private:
         this.timerSeconds = 0;
         this.isTimer = false;
         this.deferHorizontalPoints = false;
+        this.reusePastSegments = false;
         this.isAnalysisSucceeded = false;
         this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.isSendMail = false;
@@ -1148,6 +1154,10 @@ private:
         
         if (this.deferHorizontalPoints && !fromKeepPrices) {
             elliot.deferHorizontalPointList();
+        }
+
+        if (this.reusePastSegments && !fromKeepPrices) {
+            elliot.enablePastSegmentReuse();
         }
 
         if (!elliot.analyze(elliotUppaer, oscillatorHandlePool, fromKeepPrices)) {

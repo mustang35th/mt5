@@ -57,7 +57,7 @@ public class ElliotAll : Resource {
  public Value h1RangeWarning=new Value();
  public const int PERIOD_CURRENT=0;public static int created;
  public Context marketContext;public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Elliot elliotCurrent,h1W1ConfirmationElliot;
- public TimeFrameInfoAll timeFrameInfoAll=new TimeFrameInfoAll();public bool isAnalysisSucceeded,isTimer,deferHorizontalPoints,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled;
+ public TimeFrameInfoAll timeFrameInfoAll=new TimeFrameInfoAll();public bool isAnalysisSucceeded,isTimer,deferHorizontalPoints,reusePastSegments,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled;
  public int secondCorrectionTimeFrame,execTime,timerSeconds,startTimeFrame,analysisStartTimeFrame;public string mailTitile="";
  public Value tradeTimeInfo=new Value(),trendAlignDecision=new Value(),higherStochasticMainOrderDecision=new Value();
  public TodayRate todayRate=new TodayRate();public LossCut lossCut=new LossCut();
@@ -68,6 +68,7 @@ public class ElliotAll : Resource {
  public void setOscillatorHandlePool(Pool pool){oscillatorHandlePool=pool;}
  public void setCurrencyStrengthExecutionInfo(ExecutionInfo info){currencyStrengthExecutionInfo.value=info.value;}
  public void analyze(){
+  Check(reusePastSegments==isTimer,"only the chart timer reuses segments");
   Check(deferHorizontalPoints==isTimer,"only the chart timer defers horizontal points");
   Check(h1RangeWarning.value==0,"previous H1 range warning cleared");h1RangeWarning.value=9;
   Check(!isAnalysisSucceeded && elliotCurrent==null && elliotList.Total()==0 && h1W1ConfirmationElliot==null,"no previous waves or success");

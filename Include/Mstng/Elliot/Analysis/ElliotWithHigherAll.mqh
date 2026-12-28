@@ -606,162 +606,163 @@ private:
     bool getWaveWithHigher(CArrayObj &fromZigZagPointList, bool isMotive, bool isUptrend, bool isLatest,
             const bool fromPastSegment = false) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
-        
+
         int total = fromZigZagPointList.Total();
-        
-        if (logger.isDebugOutputEnabled()) {
-            logger.debug(__FUNCTION__, StringFormat("total = %d", total));
+        if (this.logger.isDebugOutputEnabled()) {
+            this.logger.debug(__FUNCTION__, StringFormat("total = %d", total));
         }
-        
-        if (total == 2) {    // point数=2の場合、再分析不要
+
+        if (total == 2) {
             if (this.logger.isDebugOutputEnabled()) {
                 this.logger.debug(__FUNCTION__, " 分析不要");
             }
-            
-            if (!this.addWavePoint2(fromZigZagPointList, isMotive, isUptrend)) {
+
+            bool added = this.addWavePoint2(fromZigZagPointList, isMotive, isUptrend);
+            if (!added) {
                 this.logger.error(__FUNCTION__, "addWavePoint2 false");
-                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-
-                return false;
-            }
-            
-        } else {
-            ElliotSegmentSnapshot *segment = NULL;
-            int maxRounds = ZigZagElliotAnalysisProfile::getHigherReanalyzeMaxRounds();
-            if (fromPastSegment && !isLatest && this.isReanalyze && this.segmentCache != NULL) {
-                segment = this.segmentCache.selectSegment(fromZigZagPointList);
             }
 
-            if (segment != NULL) {
-                if (segment.matches(this.marketContext, this.isBuy, this.buySellLabel,
-                        isMotive, isUptrend, maxRounds, fromZigZagPointList)) {
-                    DrawWorkload::recordCheck(segmentHit);
-                    this.appendSegment(segment.waves);
-                    LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, added);
 
-                    return true;
-                }
-
-                DrawWorkload::recordCheck(segmentMiss);
-            }
-
-            ElliotWithHigher *elliotWithHigher = new ElliotWithHigher(this.marketContext, this.isBuy, this.buySellLabel,
-                                                                        fromZigZagPointList, isMotive, isLatest);
-            
-            if (!elliotWithHigher.analyze()) {
-                delete elliotWithHigher;
-                
-                this.logger.error(__FUNCTION__, "elliotWithHigher.analyze false");
-                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-                
-                return false;
-            }
-            
-            int totalHigher = elliotWithHigher.waveList.Total();
-            
-            if (this.logger.isDebugOutputEnabled()) {
-                this.logger.debug(__FUNCTION__, StringFormat("elliotWithHigher.waveList.Total = %d", totalHigher));
-            }
-            
-            if (this.isReanalyze && totalHigher > 1) {
-                for (int i = 0; i < maxRounds; i++) {   // 再分析
-                    bool roundReanalysisPerformed = false;
-
-                    // 同じ方向
-                    if (!elliotWithHigher.reanalyzeSameTrend()) {
-                        delete elliotWithHigher;
-                        
-                        this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeSameTrend false");
-                        LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-                        
-                        return false;
-                    }
-                    
-                    if (elliotWithHigher.wasReanalysisPerformed()) {
-                        roundReanalysisPerformed = true;
-                    }
-
-                    if (elliotWithHigher.waveList.Total() == 1) {    // 波動の数が1の場合終了
-                        break;
-                    }
-
-                    // 3分割された継続波を再分析
-                    if (!elliotWithHigher.reanalyzeThreeWaveContinuation()) {
-                        delete elliotWithHigher;
-
-                        this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeThreeWaveContinuation false");
-                        LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-
-                        return false;
-                    }
-
-                    if (elliotWithHigher.wasReanalysisPerformed()) {
-                        roundReanalysisPerformed = true;
-                    }
-
-                    if (elliotWithHigher.waveList.Total() == 1) {    // 波動の数が1の場合終了
-                        break;
-                    }
-                    
-                    // 左側を再分析
-                    if (!elliotWithHigher.reanalyzeNarrowWaveLeft()) {
-                        delete elliotWithHigher;
-                        
-                        this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeNarrowWaveLeft false");
-                        LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-                        
-                        return false;
-                    }
-                    
-                    if (elliotWithHigher.wasReanalysisPerformed()) {
-                        roundReanalysisPerformed = true;
-                    }
-
-                    if (elliotWithHigher.waveList.Total() == 1) {    // 波動の数が1の場合終了
-                        break;
-                    }
-                    
-                    // 右側を再分析
-                    if (!elliotWithHigher.reanalyzeNarrowWaveRight()) {
-                        delete elliotWithHigher;
-                        
-                        this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeNarrowWaveRight false");
-                        LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-                        
-                        return false;
-                    }
-                    
-                    if (elliotWithHigher.wasReanalysisPerformed()) {
-                        roundReanalysisPerformed = true;
-                    }
-
-                    if (elliotWithHigher.waveList.Total() == 1) {    // 波動の数が1の場合終了
-                        break;
-                    }
-
-                    // 4種類とも対象がなければ、同じWave一覧での残りの周回は不要。
-                    if (!roundReanalysisPerformed) {
-                        break;
-                    }
-                }
-            }
-            
-            this.appendSegment(elliotWithHigher.waveList);
-            if (segment != NULL) {
-                segment.store(this.marketContext, this.isBuy, this.buySellLabel,
-                        isMotive, isUptrend, maxRounds, fromZigZagPointList, elliotWithHigher.waveList);
-            }
-
-            delete elliotWithHigher;
-            
+            return added;
         }
-        
-        
+
+        int maxRounds = ZigZagElliotAnalysisProfile::getHigherReanalyzeMaxRounds();
+        ElliotSegmentSnapshot *segment = NULL;
+        if (fromPastSegment && !isLatest && this.isReanalyze && this.segmentCache != NULL) {
+            segment = this.segmentCache.selectSegment(fromZigZagPointList);
+        }
+
+        if (this.tryReuseSegment(segment, fromZigZagPointList, isMotive, isUptrend, maxRounds)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+            return true;
+        }
+
+        ElliotWithHigher elliotWithHigher(this.marketContext, this.isBuy, this.buySellLabel,
+            fromZigZagPointList, isMotive, isLatest);
+        if (!this.analyzeSegment(elliotWithHigher, maxRounds)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
+        this.appendSegment(elliotWithHigher.waveList);
+        this.storeSegment(segment, fromZigZagPointList, isMotive, isUptrend, maxRounds, elliotWithHigher.waveList);
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-        
+
         return true;
     }
-    
+
+    /**
+     * 対象区間だけ照合を計測し、入力が一致した場合は保存済みWaveから今回の結果を作る。
+     */
+    bool tryReuseSegment(ElliotSegmentSnapshot *fromSegment, CArrayObj &fromPoints,
+            bool fromMotive, bool fromUptrend, int fromMaxRounds) {
+        if (fromSegment == NULL) {
+            return false;
+        }
+
+        if (!fromSegment.matches(this.marketContext, this.isBuy, this.buySellLabel,
+                fromMotive, fromUptrend, fromMaxRounds, fromPoints)) {
+            DrawWorkload::recordCheck(segmentMiss);
+
+            return false;
+        }
+
+        DrawWorkload::recordCheck(segmentHit);
+        this.appendSegment(fromSegment.waves);
+
+        return true;
+    }
+
+    /**
+     * 分析結果を追加した後でのみ、作業用Waveの所有権をキャッシュへ渡す。
+     */
+    void storeSegment(ElliotSegmentSnapshot *fromSegment, CArrayObj &fromPoints,
+            bool fromMotive, bool fromUptrend, int fromMaxRounds, CArrayObj &fromWaves) {
+        if (fromSegment != NULL) {
+            fromSegment.store(this.marketContext, this.isBuy, this.buySellLabel,
+                fromMotive, fromUptrend, fromMaxRounds, fromPoints, fromWaves);
+        }
+    }
+
+    /**
+     * 1区間の初回分析を実行し、複数のWaveが残った場合だけ再分析に進む。
+     */
+    bool analyzeSegment(ElliotWithHigher &fromAnalysis, const int fromMaxRounds) {
+        if (!fromAnalysis.analyze()) {
+            this.logger.error(__FUNCTION__, "elliotWithHigher.analyze false");
+
+            return false;
+        }
+
+        int totalHigher = fromAnalysis.waveList.Total();
+        if (this.logger.isDebugOutputEnabled()) {
+            this.logger.debug(__FUNCTION__, StringFormat("elliotWithHigher.waveList.Total = %d", totalHigher));
+        }
+
+        if (!this.isReanalyze || totalHigher <= 1) {
+            return true;
+        }
+
+        return this.reanalyzeSegment(fromAnalysis, fromMaxRounds);
+    }
+
+    /**
+     * 同方向、3波継続、左側、右側の順で再分析する。
+     * 1波にまとまった時点、または1周して変化がなかった時点で終了する。
+     */
+    bool reanalyzeSegment(ElliotWithHigher &fromAnalysis, const int fromMaxRounds) {
+        for (int i = 0; i < fromMaxRounds; i++) {
+            if (!fromAnalysis.reanalyzeSameTrend()) {
+                this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeSameTrend false");
+
+                return false;
+            }
+
+            bool changed = fromAnalysis.wasReanalysisPerformed();
+            if (fromAnalysis.waveList.Total() == 1) {
+                break;
+            }
+
+            if (!fromAnalysis.reanalyzeThreeWaveContinuation()) {
+                this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeThreeWaveContinuation false");
+
+                return false;
+            }
+
+            changed = fromAnalysis.wasReanalysisPerformed() || changed;
+            if (fromAnalysis.waveList.Total() == 1) {
+                break;
+            }
+
+            if (!fromAnalysis.reanalyzeNarrowWaveLeft()) {
+                this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeNarrowWaveLeft false");
+
+                return false;
+            }
+
+            changed = fromAnalysis.wasReanalysisPerformed() || changed;
+            if (fromAnalysis.waveList.Total() == 1) {
+                break;
+            }
+
+            if (!fromAnalysis.reanalyzeNarrowWaveRight()) {
+                this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeNarrowWaveRight false");
+
+                return false;
+            }
+
+            changed = fromAnalysis.wasReanalysisPerformed() || changed;
+            if (fromAnalysis.waveList.Total() == 1 || !changed) {
+                break;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * 後続の分析で保存済みWaveが書き変わらないよう、通常時と同じ方法で点を複製する。
      */

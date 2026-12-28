@@ -36,6 +36,85 @@ struct DrawWaveObjectDiff {
 
     /** 中間削除による圧縮前に、件数・名前・種類・有効性の差があった場合true。 */
     bool structureChanged;
+
+    /** 固定名が同じでも、元の波動が入れ替わった場合true。 */
+    bool sourceChanged;
+
+    /** 履歴区分が変化した先頭位置。変化なしは-1。 */
+    int firstHistoryChange;
+};
+
+/**
+ * 文字・水平線・FEの登録順を管理し、波動番号に依存しない描画名を割り当てる。
+ */
+class DrawWaveObjectSlots {
+public:
+    /**
+     * 一括削除と消失通知で共用する固定名の接頭辞を返す。
+     */
+    static string prefix() {
+        return Constant::PREFIX_FIXED + "WaveObject-";
+    }
+
+    /**
+     * 新しい描画要求の登録を開始する。
+     */
+    void reset() {
+        this.textCount = 0;
+        this.lineCount = 0;
+        this.expansionCount = 0;
+    }
+
+    /**
+     * 再利用する文字列の相対位置が今回の登録順と一致するか判定する。
+     */
+    bool matchesText(const int fromSlot, const int fromOffset) const {
+        return fromSlot == this.textCount + fromOffset;
+    }
+
+    /**
+     * 再利用が確定した文字数だけ次の登録位置を進める。
+     */
+    void reserveTexts(const int fromCount) {
+        this.textCount += fromCount;
+    }
+
+    /**
+     * 種類別の描画順を物理名にする。波動番号が変わっても同じ要素を差分更新する。
+     */
+    void assign(DrawWaveObjectValue &toRequested[], const DrawWaveObjectValue &fromApplied[], const int fromIndex) {
+        int slot = 0;
+        string kind = "";
+        if (toRequested[fromIndex].type == OBJ_TEXT) {
+            slot = this.textCount++;
+            kind = "Text-";
+        } else if (toRequested[fromIndex].type == OBJ_TREND) {
+            slot = this.lineCount++;
+            kind = "Line-";
+        } else {
+            slot = this.expansionCount++;
+            kind = "FE-";
+        }
+
+        if (fromIndex < ArraySize(fromApplied) && fromApplied[fromIndex].type == toRequested[fromIndex].type
+                && fromApplied[fromIndex].slot == slot) {
+            toRequested[fromIndex].name = fromApplied[fromIndex].name;
+        } else {
+            toRequested[fromIndex].name = prefix() + kind + IntegerToString(slot);
+        }
+
+        toRequested[fromIndex].slot = slot;
+    }
+
+private:
+    /** 今回のラベルの登録数。 */
+    int textCount;
+
+    /** 今回の水平線の登録数。 */
+    int lineCount;
+
+    /** 今回のFEの登録数。 */
+    int expansionCount;
 };
 
 /**
@@ -57,7 +136,7 @@ public:
      * 一時描画の削除から独立した接頭辞を返す。
      */
     static string getPrefix() {
-        return Constant::PREFIX_FIXED + "WaveObject-";
+        return DrawWaveObjectSlots::prefix();
     }
 
     /**
@@ -65,9 +144,7 @@ public:
      */
     void begin() {
         this.historyLabels = false;
-        this.textCount = 0;
-        this.lineCount = 0;
-        this.expansionCount = 0;
+        this.slots.reset();
         this.currentDpi = (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
         this.requestFailed = ArrayResize(this.requested, 0) != 0;
         if (!this.initialized) {
@@ -107,7 +184,7 @@ public:
 
         for (int i = fromStart; i < end; i++) {
             if (!this.applied[i].valid || this.applied[i].type != OBJ_TEXT
-                    || this.applied[i].slot != this.textCount + i - fromStart || this.applied[i].textDpi != this.currentDpi) {
+                    || !this.slots.matchesText(this.applied[i].slot, i - fromStart) || this.applied[i].textDpi != this.currentDpi) {
                 return false;
             }
         }
@@ -119,8 +196,9 @@ public:
         for (int i = fromStart; i < end; i++) {
             this.requested[i] = this.applied[i];
             this.requested[i].history = this.historyLabels;
-            this.textCount++;
         }
+
+        this.slots.reserveTexts(fromCount);
 
         return true;
     }
@@ -150,7 +228,7 @@ public:
         for (int i = fromStart; i < end; i++) {
             // 途中の種類が変わっても固定名の重複を避ける。
             this.requested[offset] = this.applied[i];
-            this.assignSlot(offset);
+            this.slots.assign(this.requested, this.applied, offset);
             offset++;
         }
 
@@ -265,9 +343,7 @@ public:
 
         DrawWaveObjectDiff diff;
         this.planDiff(oldCount, count, diff);
-        if (diff.structureChanged) {
-            this.checks.invalidateQuiet();
-        }
+        this.prepareAudit(diff);
 
         if (diff.removeCount > 0) {
             if (!this.deleteRange(diff.removeStart, diff.removeStart + diff.removeCount)
@@ -341,14 +417,8 @@ private:
     /** 今回の描画で文字幅の照合に使う画面DPI。 */
     int currentDpi;
 
-    /** 今回のラベルの登録数。 */
-    int textCount;
-
-    /** 今回の水平線の登録数。 */
-    int lineCount;
-
-    /** 今回のFEの登録数。 */
-    int expansionCount;
+    /** 今回の描画順に対応する種類別の固定名。 */
+    DrawWaveObjectSlots slots;
 
     /** 初回の残存要素の削除が完了した場合true。 */
     bool initialized;
@@ -372,6 +442,8 @@ private:
      * チャートを操作せず、名前・種類・順序から再利用可能な範囲を求める。
      */
     void planDiff(const int fromOldCount, const int fromCount, DrawWaveObjectDiff &fromDiff) {
+        fromDiff.sourceChanged = false;
+        fromDiff.firstHistoryChange = -1;
         int retainedCount = 0;
         while (retainedCount < fromOldCount && retainedCount < fromCount) {
             if (!this.applied[retainedCount].valid
@@ -380,13 +452,16 @@ private:
                 break;
             }
 
-            // 履歴と最新の入替時は最新側の存在確認を省略しない。
-            if (this.applied[retainedCount].history != this.requested[retainedCount].history
-                    || this.applied[retainedCount].sourceName != this.requested[retainedCount].sourceName) {
-                this.checks.invalidateQuiet();
+            if (fromDiff.firstHistoryChange < 0
+                    && this.applied[retainedCount].history != this.requested[retainedCount].history) {
+                fromDiff.firstHistoryChange = retainedCount;
             }
 
-            this.applied[retainedCount].history = this.requested[retainedCount].history;
+            if (!fromDiff.sourceChanged
+                    && this.applied[retainedCount].sourceName != this.requested[retainedCount].sourceName) {
+                fromDiff.sourceChanged = true;
+            }
+
             retainedCount++;
         }
 
@@ -398,6 +473,23 @@ private:
                 && this.matchesSuffix(retainedCount, fromCount, fromOldCount - fromCount)) {
             fromDiff.removeCount = fromOldCount - fromCount;
             fromDiff.retainedCount = fromCount;
+        }
+    }
+
+    /**
+     * 差分確定後に存在確認の省略状態を解除し、削除前の共通部分だけ履歴区分を更新する。
+     */
+    void prepareAudit(const DrawWaveObjectDiff &fromDiff) {
+        if (fromDiff.structureChanged || fromDiff.sourceChanged || fromDiff.firstHistoryChange >= 0) {
+            this.checks.invalidateQuiet();
+        }
+
+        if (fromDiff.firstHistoryChange < 0) {
+            return;
+        }
+
+        for (int i = fromDiff.firstHistoryChange; i < fromDiff.removeStart; i++) {
+            this.applied[i].history = this.requested[i].history;
         }
     }
 
@@ -471,35 +563,8 @@ private:
 
         this.requested[count] = fromValue;
         this.requested[count].valid = true;
-        this.assignSlot(count);
+        this.slots.assign(this.requested, this.applied, count);
         this.requested[count].history = this.historyLabels && fromValue.type == OBJ_TEXT;
-    }
-
-    /**
-     * 種類別の描画順を物理名にする。波動番号が変わっても同じ要素を差分更新する。
-     */
-    void assignSlot(const int fromIndex) {
-        int slot = 0;
-        string kind = "";
-        if (this.requested[fromIndex].type == OBJ_TEXT) {
-            slot = this.textCount++;
-            kind = "Text-";
-        } else if (this.requested[fromIndex].type == OBJ_TREND) {
-            slot = this.lineCount++;
-            kind = "Line-";
-        } else {
-            slot = this.expansionCount++;
-            kind = "FE-";
-        }
-
-        if (fromIndex < ArraySize(this.applied) && this.applied[fromIndex].type == this.requested[fromIndex].type
-                && this.applied[fromIndex].slot == slot) {
-            this.requested[fromIndex].name = this.applied[fromIndex].name;
-        } else {
-            this.requested[fromIndex].name = getPrefix() + kind + IntegerToString(slot);
-        }
-
-        this.requested[fromIndex].slot = slot;
     }
 };
 

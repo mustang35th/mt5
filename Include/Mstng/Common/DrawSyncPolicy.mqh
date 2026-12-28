@@ -63,15 +63,24 @@ public:
      */
     static bool idleFitDue(const ulong fromNow, const ulong fromPrevious, const bool fromUnchanged = false,
             const int fromStableChecks = 0, const bool fromMinimized = false, const bool fromBehind = false) {
-        ulong interval = 5000;
+        const ulong activeMs = 5000;
+        const ulong unchangedMs = 10000;
+        const ulong stableMs = 20000;
+        const ulong idleMs = 30000;
+        const ulong backgroundMs = 45000;
+        const ulong minimumGapMs = 1000;
+        const int stableChecks = 2;
+        const int idleChecks = 4;
+
+        ulong interval = activeMs;
         if (fromUnchanged) {
-            interval = 10000;
-            if ((fromBehind || fromMinimized) && fromStableChecks >= 2) {
-                interval = 45000;
-            } else if (fromMinimized || fromStableChecks >= 4) {
-                interval = 30000;
-            } else if (fromStableChecks >= 2) {
-                interval = 20000;
+            interval = unchangedMs;
+            if ((fromBehind || fromMinimized) && fromStableChecks >= stableChecks) {
+                interval = backgroundMs;
+            } else if (fromMinimized || fromStableChecks >= idleChecks) {
+                interval = idleMs;
+            } else if (fromStableChecks >= stableChecks) {
+                interval = stableMs;
             }
         }
 
@@ -79,7 +88,7 @@ public:
             return true;
         }
 
-        return displayShift > 0 && fromNow - fromPrevious >= 1000
+        return displayShift > 0 && fromNow - fromPrevious >= minimumGapMs
             && (fromNow + displayShift) / interval != (fromPrevious + displayShift) / interval;
     }
 

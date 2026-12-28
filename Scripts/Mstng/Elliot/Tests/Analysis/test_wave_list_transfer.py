@@ -204,6 +204,72 @@ public partial class Fixture:Api {
 '''
         return source
 
+    def test_past_segment_flow_reanalysis_order_and_early_exits(self):
+        def production(name):
+            text = body('Analysis/ElliotWithHigherAll.mqh', name)
+            text = re.sub(r'if \(this\.logger\.isDebugOutputEnabled\(\)\) \{[^}]*\}', '', text)
+            text = re.sub(r'(?:this\.logger\.error|LogUtil\.printMethod(?:Start|End))\([^;]*\);', '', text)
+            text = text.replace('ElliotSegmentSnapshot *segment', 'ElliotSegmentSnapshot segment')
+            return text.replace('ElliotWithHigher elliotWithHigher(', 'var elliotWithHigher=new ElliotWithHigher(')
+
+        source = r'''
+using System;
+public class Fixture {
+ static string calls;
+ static bool hit;
+ static int fail,collapse,changes,rounds;
+ const string segmentHit="H",segmentMiss="M";
+ bool isReanalyze=true,isBuy=true;string buySellLabel="BUY",marketContext="USDJPY";
+ class DrawWorkload {public static void recordCheck(string key){calls+=key;}}
+ class ZigZagElliotAnalysisProfile {public static int getHigherReanalyzeMaxRounds(){return rounds;}}
+ class ListData {public int count=3;public int Total(){return count;}}
+ class ElliotSegmentSnapshot {
+  public ListData waves=new ListData();
+  public bool matches(string context,bool buy,string label,bool motive,bool up,int limit,ListData points){return hit;}
+  public void store(string context,bool buy,string label,bool motive,bool up,int limit,ListData points,ListData result){calls+="S";}
+ }
+ class Cache {public ElliotSegmentSnapshot selectSegment(ListData p){calls+="Q";return new ElliotSegmentSnapshot();}}
+ Cache segmentCache=new Cache();
+ class ElliotWithHigher {
+  public ListData waveList=new ListData();int step;
+  public ElliotWithHigher(string context,bool buy,string label,ListData points,bool motive,bool latest){}
+  public bool analyze(){calls+="A";if(collapse==0)waveList.count=1;return fail!=0;}
+  bool Next(int stage){calls+=stage;step++;if(collapse==step)waveList.count=1;return step!=fail;}
+  public bool wasReanalysisPerformed(){return step<=changes;}
+  public bool reanalyzeSameTrend(){return Next(1);}
+  public bool reanalyzeThreeWaveContinuation(){return Next(2);}
+  public bool reanalyzeNarrowWaveLeft(){return Next(3);}
+  public bool reanalyzeNarrowWaveRight(){return Next(4);}
+ }
+ void appendSegment(ListData data){calls+="P";}
+ bool addWavePoint2(ListData p,bool motive,bool up){calls+="T";return true;}
+ bool getWaveWithHigher(ListData fromZigZagPointList,bool isMotive,bool isUptrend,bool isLatest,bool fromPastSegment){
+''' + production('getWaveWithHigher') + r'''}
+ bool tryReuseSegment(ElliotSegmentSnapshot fromSegment,ListData fromPoints,bool fromMotive,bool fromUptrend,int fromMaxRounds){
+''' + production('tryReuseSegment') + r'''}
+ void storeSegment(ElliotSegmentSnapshot fromSegment,ListData fromPoints,bool fromMotive,bool fromUptrend,int fromMaxRounds,ListData fromWaves){
+''' + production('storeSegment') + r'''}
+ bool analyzeSegment(ElliotWithHigher fromAnalysis,int fromMaxRounds){''' + production('analyzeSegment') + r'''}
+ bool reanalyzeSegment(ElliotWithHigher fromAnalysis,int fromMaxRounds){''' + production('reanalyzeSegment') + r'''}
+ void Check(string expected,bool latest=false,bool past=true,int count=3){
+  calls="";bool ok=getWaveWithHigher(new ListData{count=count},true,true,latest,past);
+  if(ok!=(fail<0)||calls!=expected)throw new Exception(expected+" got "+calls+" "+ok);
+ }
+ public static string Run(){
+  var x=new Fixture();rounds=3;fail=collapse=-1;changes=0;hit=true;
+  x.Check("T",count:2);x.Check("QHP");x.Check("A1234P",latest:true);x.Check("A1234P",past:false);
+  x.isReanalyze=false;x.Check("AP");x.isReanalyze=true;hit=false;
+  x.Check("QMA1234PS");changes=1;x.Check("QMA12341234PS");changes=99;x.Check("QMA123412341234PS");
+  rounds=0;x.Check("QMAPS");rounds=3;
+  for(int i=0;i<=4;i++){
+   collapse=i;x.Check("QMA"+"1234".Substring(0,i)+"PS");
+   collapse=-1;fail=i;x.Check("QMA"+"1234".Substring(0,i));fail=-1;
+  }
+  return "PASS order";
+ }
+}'''
+        self.assertIn('PASS order', run_csharp(source, '[Fixture]::Run()'))
+
     def test_only_bounded_closed_segments_are_eligible(self):
         code = (ELLIOT / 'Analysis/ElliotSegmentCache.mqh').read_text(encoding='utf-8-sig')
         select = method(code.replace('ElliotSegmentSnapshot *selectSegment', 'int selectSegment'), 'selectSegment')
@@ -237,8 +303,8 @@ public partial class Fixture {
         owner = 'ElliotSegmentCache'
         higher = analysis_body('ElliotWithHigherAll', 'getWaveWithHigher')
         self.assertIn('fromPastSegment && !isLatest && this.isReanalyze', higher)
-        self.assertLess(higher.index('this.appendSegment(segment.waves)'), higher.index('new ElliotWithHigher('))
-        self.assertLess(higher.index('this.appendSegment(elliotWithHigher.waveList)'), higher.index('segment.store('))
+        self.assertLess(higher.index('this.tryReuseSegment('), higher.index('this.analyzeSegment('))
+        self.assertLess(higher.index('this.appendSegment(elliotWithHigher.waveList)'), higher.index('this.storeSegment('))
         fields = 'public string symbolName,timeFrameLabel;public int timeFrame,digits;'
         source = self.wave_fixture().replace('struct MarketContext {', 'struct MarketContext {' + fields)
         source = source.replace('new MarketContext{value=seed}', 'new MarketContext{value=seed,digits=seed}')
@@ -246,11 +312,17 @@ public partial class Fixture {
                 'bool fromUptrend,int fromRounds,CArrayObj fromPoints')
         source += r'''
 public partial class Fixture {
- class Snapshot:Api {
-  public CArrayObj waves=new CArrayObj(),points=new CArrayObj();
+ class Key:Api {
+  CArrayObj points=new CArrayObj();
   MarketContext context;bool buy,motive,uptrend;string label;int rounds;
   bool sameContext(MarketContext fromLeft,MarketContext fromRight){''' + analysis_body(owner,'sameContext') + r'''}
   bool samePoint(ZigZagPoint fromLeft,ZigZagPoint fromRight){''' + analysis_body(owner,'samePoint') + r'''}
+  public bool matchesInput(''' + args + '){' + analysis_body(owner,'matchesInput') + r'''}
+  public bool capture(''' + args + '){' + analysis_body(owner,'capture') + r'''}
+  public void clear(){''' + analysis_body(owner,'clear') + r'''}
+ }
+ class Snapshot:Api {
+  public CArrayObj waves=new CArrayObj();public Key key=new Key();
   public bool matches(''' + args + '){' + analysis_body(owner,'matches') + r'''}
   public void store(''' + args + ',CArrayObj fromWaves){' + analysis_body(owner,'store') + r'''}
  }
@@ -274,7 +346,7 @@ public partial class Fixture {
   Check(s.matches(c,true,"B",false,true,3,p),"restored");
   s.waves.failAddArray=true;result=Make();s.store(c,true,"B",false,true,3,p,result);
   Check(!s.matches(c,true,"B",false,true,3,p) && result.Total()==3,"cannot store");
-  result.Clear();other.Dispose();p.Clear();s.points.Clear();s.waves.Clear();
+  result.Clear();other.Dispose();p.Clear();s.key.clear();s.waves.Clear();
   Check(Resource.created==Resource.deleted,"single owner");return "PASS segment";
  }
 }'''

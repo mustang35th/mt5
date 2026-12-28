@@ -11,20 +11,16 @@
 #include <Mstng\Elliot\ZigZag\ZigZagPointUtil.mqh>
 
 /**
- * 上位足で区切った過去区間の入力と再分析結果を所有する。
- * 保存したWaveを後続の再カウントや補正に直接渡さない。
+ * 再分析の条件と複製した入力点をまとめて照合する。
  */
-class ElliotSegmentSnapshot : public CObject {
+class ElliotSegmentKey {
 public:
-    /** 追加前の再分析結果。 */
-    CArrayObj waves;
-
     /**
      * 複製時と同じ全項目を比較し、区間内の点の修正も検出する。
      */
-    bool matches(MarketContext &fromContext, bool fromBuy, string fromLabel, bool fromMotive,
+    bool matchesInput(MarketContext &fromContext, bool fromBuy, string fromLabel, bool fromMotive,
             bool fromUptrend, int fromRounds, CArrayObj &fromPoints) {
-        if (this.waves.Total() == 0 || this.points.Total() != fromPoints.Total()
+        if (this.points.Total() != fromPoints.Total()
                 || !this.sameContext(this.context, fromContext)
                 || this.buy != fromBuy || this.label != fromLabel || this.motive != fromMotive
                 || this.uptrend != fromUptrend || this.rounds != fromRounds) {
@@ -43,16 +39,13 @@ public:
     }
 
     /**
-     * 呼出元で追加が済んだWaveを引き取り、保存失敗時は次回再計算する。
+     * 比較用の独立した点列を作成し、すべての点が揃った場合だけ条件を保存する。
      */
-    void store(MarketContext &fromContext, bool fromBuy, string fromLabel, bool fromMotive,
-            bool fromUptrend, int fromRounds, CArrayObj &fromPoints, CArrayObj &fromWaves) {
-        this.waves.Clear();
+    bool capture(MarketContext &fromContext, bool fromBuy, string fromLabel, bool fromMotive,
+            bool fromUptrend, int fromRounds, CArrayObj &fromPoints) {
         ZigZagPointUtil::copyZigZagPointList(fromPoints, this.points);
-        if (this.points.Total() != fromPoints.Total() || !WaveUtil::takeWaveList(fromWaves, this.waves)) {
-            this.points.Clear();
-
-            return;
+        if (this.points.Total() != fromPoints.Total()) {
+            return false;
         }
 
         this.context = fromContext;
@@ -61,6 +54,15 @@ public:
         this.motive = fromMotive;
         this.uptrend = fromUptrend;
         this.rounds = fromRounds;
+
+        return true;
+    }
+
+    /**
+     * 保存が完了しなかった区間の入力点を解放する。
+     */
+    void clear() {
+        this.points.Clear();
     }
 
 private:
@@ -123,6 +125,41 @@ private:
 };
 
 /**
+ * 上位足で区切った過去区間の入力と再分析結果を所有する。
+ * 保存したWaveを後続の再カウントや補正に直接渡さない。
+ */
+class ElliotSegmentSnapshot : public CObject {
+public:
+    /** 追加前の再分析結果。 */
+    CArrayObj waves;
+
+    /**
+     * 再分析結果のある区間だけ入力を照合する。
+     */
+    bool matches(MarketContext &fromContext, bool fromBuy, string fromLabel, bool fromMotive,
+            bool fromUptrend, int fromRounds, CArrayObj &fromPoints) {
+        return this.waves.Total() > 0 && this.key.matchesInput(fromContext, fromBuy, fromLabel,
+            fromMotive, fromUptrend, fromRounds, fromPoints);
+    }
+
+    /**
+     * 呼出元で追加が済んだWaveを引き取り、保存失敗時は次回再計算する。
+     */
+    void store(MarketContext &fromContext, bool fromBuy, string fromLabel, bool fromMotive,
+            bool fromUptrend, int fromRounds, CArrayObj &fromPoints, CArrayObj &fromWaves) {
+        this.waves.Clear();
+        if (!this.key.capture(fromContext, fromBuy, fromLabel, fromMotive, fromUptrend, fromRounds, fromPoints)
+                || !WaveUtil::takeWaveList(fromWaves, this.waves)) {
+            this.key.clear();
+        }
+    }
+
+private:
+    /** 保存したWaveに対応する入力条件。 */
+    ElliotSegmentKey key;
+};
+
+/**
  * 時間足ごとに最大4区間を保持し、分析順で同じ位置だけを照合する。
  */
 class ElliotSegmentCache {
@@ -138,11 +175,15 @@ public:
      * 確定足のみからなる短い区間に限定し、必要になった時だけ領域を確保する。
      */
     ElliotSegmentSnapshot *selectSegment(CArrayObj &fromPoints) {
-        if (this.cursor >= 4 || fromPoints.Total() <= 2 || fromPoints.Total() > 64) {
+        const int maxSegments = 4;
+        const int minPoints = 3;
+        const int maxPoints = 64;
+        int count = fromPoints.Total();
+        if (this.cursor >= maxSegments || count < minPoints || count > maxPoints) {
             return NULL;
         }
 
-        for (int i = 0; i < fromPoints.Total(); i++) {
+        for (int i = 0; i < count; i++) {
             ZigZagPoint *point = fromPoints.At(i);
             if (point == NULL || point.barIndex <= 0) {
                 return NULL;

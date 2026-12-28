@@ -162,9 +162,17 @@ def fixture():
     # planDiff updates the MQL structure by reference.
     cache = "public " + modes + "\n"
     cache += class_fixture(text, "DrawWaveObjectDiff").replace(" : MqlApi", "")
+    cache += "public class DrawWaveObjectSlots : Api {public int textCount,lineCount,expansionCount;"
+    cache += "static string IntegerToString(int i){return i.ToString();}"
+    cache += methods(text, (
+        ("prefix", "static string prefix()"), ("reset", "void reset()"),
+        ("matchesText", "bool matchesText(int fromSlot,int fromOffset)"),
+        ("reserveTexts", "void reserveTexts(int fromCount)"),
+        ("assign", "void assign(DrawWaveObjectValue[] toRequested,DrawWaveObjectValue[] fromApplied,int fromIndex)"),
+    )) + "}\n"
     cache += "public class Cache : Api {\n"
     cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
-    cache += "public bool initialized,requestFailed,historyLabels;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi,textCount,lineCount,expansionCount;public static string IntegerToString(int i){return i.ToString();}\n"
+    cache += "public bool initialized,requestFailed,historyLabels;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi;public DrawWaveObjectSlots slots=new DrawWaveObjectSlots();\n"
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
         ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\",int fromRightWidth=0)"),
@@ -173,10 +181,11 @@ def fixture():
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
-        ("assignSlot", "void assignSlot(int fromIndex)"), ("reuseLines", "bool reuseLines(int fromStart)"),
+        ("reuseLines", "bool reuseLines(int fromStart)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"),
         ("apply", "bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckNormal)"),
         ("planDiff", "void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff)"),
+        ("prepareAudit", "void prepareAudit(DrawWaveObjectDiff fromDiff)"),
         ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount)"),
         ("matchesSuffix", "bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)"),
         ("deleteRange", "bool deleteRange(int fromStart,int fromEnd)"),

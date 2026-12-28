@@ -119,7 +119,8 @@ public class Fixture {
  class DrawWaveObjectDiff {''' + fields + r'''}
  struct Item {public string name,sourceName;public int type,slot;public bool valid,history;}
  // 差分計画に与える仮想名はこのテストで直接指定する。
- void assignSlot(int fromIndex){}
+ class Slots {public void assign(Item[] requested,Item[] applied,int index){}}
+ Slots slots=new Slots();
  Item[] applied,requested;
  bool reuseLines(int fromStart){''' + reuse + r'''}
  bool requestFailed=false;
@@ -146,6 +147,7 @@ public class Fixture {
  static int Resize(ref Item[] data,int n){Array.Resize(ref data,n);return data.Length;}
  static bool Remove(ref Item[] data,int start,int n){data=data.Take(start).Concat(data.Skip(start+n)).ToArray();return true;}
  void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'planDiff')) + r'''}
+ void prepareAudit(DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'prepareAudit')) + r'''}
  bool writeObjects(int fromCount,int fromRetainedCount){''' + adapt(method(cache, 'writeObjects')) + r'''}
  bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
  bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
@@ -157,7 +159,14 @@ public class Fixture {
  }
  static void Check(bool ok,string label){if(!ok)throw new Exception(label+" "+deleted+"/"+created+"/"+updated);}
  public static string Run(){
-  var x=Case("ABHLF","A");
+  var x=Case("AB","AB");x.requested[1].history=true;
+ var diff=new DrawWaveObjectDiff();x.planDiff(2,2,diff);
+ Check(!x.checks.invalidated && !x.applied[1].history && diff.firstHistoryChange==1,"pure plan");
+ x.prepareAudit(diff);Check(x.checks.invalidated && x.applied[1].history,"audit sees new role");
+ x=Case("AB","AB");x.requested[0].sourceName="other";x.planDiff(2,2,diff);
+ Check(!diff.structureChanged && !x.checks.invalidated && diff.sourceChanged,"logical change");
+ x.prepareAudit(diff);Check(x.checks.invalidated,"source invalidates quiet check");
+ x=Case("ABHLF","A");
   Check(x.reuseLines(2) && x.apply() && deleted=="B" && created=="" && updated=="AHLF","label removed, tail retained");
   x=Case("AHLF","ABC");
   Check(x.reuseLines(1) && x.apply() && created=="BCHLF","labels added before tail");

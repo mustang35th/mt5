@@ -29,6 +29,43 @@ enum ZigZagElliotTimerPhase {
 };
 
 /**
+ * 診断区間内で100ms以上かかった全タイマーの処理時間を集計する。
+ */
+class ZigZagElliotSlowTimerTotals {
+public:
+    /**
+     * 1回のタイマーで計測済みの区間を加算する。
+     */
+    void add(const ulong &fromElapsed[]) {
+        for (int i = 0; i < timerPhaseCount; i++) {
+            this.elapsed[i] += fromElapsed[i];
+        }
+    }
+
+    /**
+     * 次の診断区間に備えて累計を初期化する。
+     */
+    void clear() {
+        ArrayInitialize(this.elapsed, 0);
+    }
+
+    /**
+     * ログ出力時だけ累計をマイクロ秒で整形する。
+     */
+    string formatLog() {
+        return StringFormat(" SlowTotal(analysisUs=%I64u drawUs=%I64u statusUs=%I64u panelUs=%I64u auxUs=%I64u updateUs=%I64u chartUs=%I64u savedUs=%I64u diagnosticsUs=%I64u)",
+            this.elapsed[timerAnalysis], this.elapsed[timerWaveDraw], this.elapsed[timerStatus],
+            this.elapsed[timerPanel] + this.elapsed[timerViewCache] + this.elapsed[timerChartRedraw],
+            this.elapsed[timerAuxiliary], this.elapsed[timerUpdate], this.elapsed[timerChartChange],
+            this.elapsed[timerSavedDisplay], this.elapsed[timerDiagnostics]);
+    }
+
+private:
+    /** 区間別の累計マイクロ秒。 */
+    ulong elapsed[timerPhaseCount];
+};
+
+/**
  * タイマー処理の区間を計測し、最大遅延時の内訳を保持する。
  */
 class ZigZagElliotTimerTiming {
@@ -116,16 +153,14 @@ public:
             return;
         }
 
-        for (int i = 0; i < timerPhaseCount; i++) {
-            this.slowElapsed[i] += this.timerElapsed[i];
-        }
+        this.slowTotals.add(this.timerElapsed);
     }
 
     /**
      * 診断区間を切り替える。
      */
     void clearSlowTimers() {
-        ArrayInitialize(this.slowElapsed, 0);
+        this.slowTotals.clear();
     }
 
     /**
@@ -149,11 +184,7 @@ public:
             (double)this.getPanelTotal() / 1000.0,
             (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)this.getOtherTime(fromMaximum) / 1000.0)
             + this.buildDrawFinishDetail() + this.buildUpdateDetail() + this.buildChartChangeDetail()
-            + StringFormat(" SlowTotal(analysisUs=%I64u drawUs=%I64u statusUs=%I64u panelUs=%I64u auxUs=%I64u updateUs=%I64u chartUs=%I64u savedUs=%I64u diagnosticsUs=%I64u)",
-                this.slowElapsed[timerAnalysis], this.slowElapsed[timerWaveDraw], this.slowElapsed[timerStatus],
-                this.slowElapsed[timerPanel] + this.slowElapsed[timerViewCache] + this.slowElapsed[timerChartRedraw],
-                this.slowElapsed[timerAuxiliary], this.slowElapsed[timerUpdate], this.slowElapsed[timerChartChange],
-                this.slowElapsed[timerSavedDisplay], this.slowElapsed[timerDiagnostics]);
+            + this.slowTotals.formatLog();
     }
 
 private:
@@ -252,7 +283,7 @@ private:
     ulong timerElapsed[timerPhaseCount];
 
     /** 低速タイマーだけの区間累計マイクロ秒。 */
-    ulong slowElapsed[timerPhaseCount];
+    ZigZagElliotSlowTimerTotals slowTotals;
 
     /** 未出力の最大タイマーと同じ回の区間別経過時間。マイクロ秒。 */
     ulong peakTimerElapsed[timerPhaseCount];
