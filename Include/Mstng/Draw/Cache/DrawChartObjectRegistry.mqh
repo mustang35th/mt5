@@ -114,7 +114,7 @@ public:
     }
 
     /**
-     * 補正表示の切替時に限り、直前と同一の行を今回も使用中として残す。
+     * 直前と同一の行は通常描画と同じ期限で存在を確認し、使用中として残す。
      * 失効した要素があれば通常描画で復旧する。
      */
     bool retainPanelRow(const string fromPrefix) {
@@ -122,6 +122,7 @@ public:
             return false;
         }
 
+        ulong currentTick = GetTickCount64();
         bool retained = false;
         for (int i = 0; i < ArraySize(this.names); i++) {
             if (StringFind(this.names[i], fromPrefix) != 0) {
@@ -129,6 +130,13 @@ public:
             }
 
             if (!this.properties[i].existenceReady) {
+                return false;
+            }
+
+            if (!this.verifyExisting(i, currentTick, this.properties[i].managedCheck,
+                    this.properties[i].extraAuditMs, false)) {
+                this.properties[i].reset();
+
                 return false;
             }
 
@@ -203,7 +211,7 @@ public:
             DrawWorkload::recordCheck(statusRestored);
         }
 
-        this.markObjectReady(index, currentTick);
+        this.markObjectReady(index, currentTick, fromManagedCheck, fromExtraAuditMs);
 
         return true;
     }
@@ -658,7 +666,7 @@ private:
             return false;
         }
 
-        this.markObjectReady(fromIndex, fromTick);
+        this.markObjectReady(fromIndex, fromTick, fromManagedCheck, fromExtraAuditMs);
 
         return true;
     }
@@ -739,10 +747,13 @@ private:
     /**
      * 既存要素の確認成功と新規作成成功で、同じ確認時刻と書込先を設定する。
      */
-    void markObjectReady(const int fromIndex, const ulong fromTick) {
+    void markObjectReady(const int fromIndex, const ulong fromTick, const bool fromManagedCheck,
+            const int fromExtraAuditMs) {
         if (this.cacheProperties) {
             this.properties[fromIndex].deletionPending = false;
             this.properties[fromIndex].existenceReady = true;
+            this.properties[fromIndex].managedCheck = fromManagedCheck;
+            this.properties[fromIndex].extraAuditMs = fromExtraAuditMs;
             this.properties[fromIndex].lastExistenceCheckTick = fromTick;
         }
 

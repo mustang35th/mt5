@@ -54,9 +54,9 @@ public:
     /**
      * 画面変更だけのTimerでは区切らず、通常更新の直前の状態を保存する。
      */
-    void captureNormalTimer(const datetime fromLocal, const long fromOverdue) {
+    void captureNormalTimer(const datetime fromLocal, const long fromOverdue, const ulong fromEntryTick = 0) {
         this.gaps.captureActivity(this.lastTimerLocal, this.lastAnalysisLocal, fromOverdue,
-            this.activity.getTickDelta(), this.activity.getPendingBars());
+            this.activity.getTickDelta(), this.activity.getPendingBars(), fromEntryTick);
         this.lastTimerLocal = fromLocal;
         this.activity.beginWindow();
     }

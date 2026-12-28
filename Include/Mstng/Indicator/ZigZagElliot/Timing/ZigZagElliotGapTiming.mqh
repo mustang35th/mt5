@@ -41,6 +41,12 @@ struct ZigZagElliotGapDetail {
     /** OnTimerの処理終了から次のOnTimer入口までの最長時間。途中の他イベントも含む。 */
     ulong timerWaitMax;
 
+    /** 端末間の照合に使う前回の通常タイマー入口。Windows起動後のミリ秒。 */
+    ulong previousTick;
+
+    /** 今回の通常タイマー入口。Windows起動後のミリ秒。 */
+    ulong currentTick;
+
     /** 前回の通常Timer入口の端末ローカル時刻。 */
     datetime previousTimerLocal;
 
@@ -101,6 +107,7 @@ public:
     void resetWindow() {
         this.hasTimer = false;
         this.previousTimerStart = 0;
+        this.lastEntryTick = 0;
         this.previousTimerEnd = 0;
         this.clearWindow();
     }
@@ -109,7 +116,11 @@ public:
      * 復帰時の分析で前回情報が上書きされる前に、現在の空白区間へ紐付ける。
      */
     void captureActivity(const datetime fromPreviousTimer, const datetime fromPreviousAnalysis,
-            const long fromOverdue, const long fromTickDelta, const int fromPendingBars) {
+            const long fromOverdue, const long fromTickDelta, const int fromPendingBars, const ulong fromEntryTick = 0) {
+        this.windowDetail.previousTick = this.lastEntryTick;
+        this.windowDetail.currentTick = fromEntryTick;
+        this.lastEntryTick = fromEntryTick;
+
         this.windowDetail.previousTimerLocal = fromPreviousTimer;
         this.windowDetail.previousAnalysisLocal = fromPreviousAnalysis;
         this.windowDetail.analysisOverdueMs = fromOverdue;
@@ -227,6 +238,9 @@ private:
 
     /** 前回の通常タイマー入口時刻。マイクロ秒。 */
     ulong previousTimerStart;
+
+    /** 前回の通常タイマー入口の共通時計。 */
+    ulong lastEntryTick;
 
     /** 前回の通常タイマー処理終了時刻。マイクロ秒。 */
     ulong previousTimerEnd;
@@ -355,9 +369,15 @@ private:
             previousAnalysis = TimeToString(this.peak.detail.previousAnalysisLocal, TIME_DATE | TIME_SECONDS);
         }
 
+        string span = "";
+        if (this.peak.detail.previousTick > 0 && this.peak.detail.currentTick >= this.peak.detail.previousTick) {
+            span = StringFormat(" GapClock(startTickMs=%I64d endTickMs=%I64d)", (long)this.peak.detail.previousTick,
+                (long)this.peak.detail.currentTick);
+        }
+
         return StringFormat(" GapActivity(prevTimerLocal=%s prevAnalysisLocal=%s analysisOverdueMs=%I64d tickDelta=%I64d pendingBars=%d)",
             TimeToString(this.peak.detail.previousTimerLocal, TIME_DATE | TIME_SECONDS), previousAnalysis,
-            this.peak.detail.analysisOverdueMs, this.peak.detail.tickDelta, this.peak.detail.pendingBars);
+            this.peak.detail.analysisOverdueMs, this.peak.detail.tickDelta, this.peak.detail.pendingBars) + span;
     }
 
     /**

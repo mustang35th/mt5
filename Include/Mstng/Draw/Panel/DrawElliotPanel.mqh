@@ -83,11 +83,13 @@ public:
         this.liveRefresh = this.distributedChecks && this.controls.visible && !this.controls.savedMode
             && ElliotPanelContent::sameBody(this.dataState.liveData, fromData);
         if (!this.liveRefresh) {
+            DrawWorkload::recordCheck(panelLiveChanged);
             this.drawState.invalidateDraw();
             this.dataState.liveData = fromData;
         } else if (this.dataState.liveData.headerTime != fromData.headerTime
                 || this.dataState.liveData.metadata != fromData.metadata) {
             if (fromData.headerTime == "" || fromData.metadata == "" || this.dataState.liveComparison.available) {
+                DrawWorkload::recordCheck(panelClockChanged);
                 this.drawState.invalidateDraw();
             } else {
                 this.clockPending = true;
@@ -114,6 +116,7 @@ public:
             return;
         }
 
+        DrawWorkload::recordCheck(panelComparisonChanged);
         if (this.dataState.updateLiveComparison(fromData, this.controls)) {
             this.drawState.invalidateLayout();
             this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
@@ -488,7 +491,8 @@ public:
             return true;
         }
 
-        this.tableView.allowRowReuse(this.drawState.canRetainRows(chartWidth, chartHeight));
+        this.tableView.allowRowReuse(this.drawState.canRetainRows(chartWidth, chartHeight),
+            this.distributedChecks && !this.controls.savedMode && this.drawState.isQuiet());
         this.drawState.invalidateDraw();
         ElliotPanelData data;
         this.prepareDisplayData(data);

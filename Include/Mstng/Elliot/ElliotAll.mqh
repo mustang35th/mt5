@@ -13,6 +13,7 @@
 
 #include <Mstng\Analysis\MarketActivityAnalyzer.mqh>
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\TimeFrameInfoAll.mqh>
@@ -261,7 +262,15 @@ public:
         
         this.tradeTimeInfo.setData(TimeCurrent());
         
+        ulong quoteStarted = 0;
+        if (DrawWorkload::isActive()) {
+            quoteStarted = GetMicrosecondCount();
+        }
+
         this.todayRate.update(this.marketContext);
+        if (DrawWorkload::isActive()) {
+            DrawWorkload::recordStatus(todayQuoteUs, todayQuoteMaxUs, GetMicrosecondCount() - quoteStarted);
+        }
         
         this.setTimeFrame(this.marketContext.timeFrame);
         

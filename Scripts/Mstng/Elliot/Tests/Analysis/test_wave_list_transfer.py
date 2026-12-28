@@ -385,6 +385,45 @@ public partial class Fixture {
 }'''
         self.assertIn('PASS stages', run_csharp(source, '[Fixture]::Stages()'))
 
+    def test_latest_wave_work_list_matches_legacy_copy(self):
+        for name in ('analyzeElliotWave0', 'addWave0'):
+            target = analysis_body('ElliotWithHigherAll', name)
+            self.assertIn('!WaveUtil.takeWaveList(this.waveList, workWaveList)', target)
+            self.assertNotIn('copyWaveList(', target)
+            self.assertNotIn('this.waveList.Clear()', target)
+            if name == 'analyzeElliotWave0':
+                self.assertIn('!ZigZagPointUtil.takeZigZagPointList(wave0.zigZagPointList, fromZigZagPointList)', target)
+                self.assertNotIn('copyZigZagPointList(', target)
+        source = self.wave_fixture() + r'''
+public partial class Fixture {
+ static string Latest(bool copy){
+  var waves=Make();var work=new CArrayObj();var points=new CArrayObj();
+  DrawWorkload.calls=DrawWorkload.points=0;
+  if(copy){WaveUtil.copyWaveList(waves,work);waves.Clear();}
+  else Check(WaveUtil.takeWaveList(waves,work),"move waves");
+  Parents(work);
+  var latest=(Wave)work.At(0);
+  if(copy)ZigZagPointUtil.copyZigZagPointList(latest.zigZagPointList,points);
+  else Check(ZigZagPointUtil.takeZigZagPointList(latest.zigZagPointList,points),"move points");
+  Check(waves.Total()==0 && points.Total()==4,"work set");
+  foreach(ZigZagPoint point in points.items)Check(point.parentWave==null,"detached");
+  ((ZigZagPoint)points.At(3)).rate=123.5;
+  work.items.RemoveAt(0);latest.Dispose();
+  Check(waves.AddArray(work),"restore history");work.FreeMode(false);work.Clear();
+  Parents(waves);
+  string snapshot=String.Join(";",waves.items.Select(Values))+"/"+String.Join(",",points.items.Select(Values));
+  points.Clear();waves.Clear();Check(Resource.created==Resource.deleted,"single owner");
+  return snapshot;
+ }
+ public static string CompareLatest(){
+  string original=Latest(true);
+  Check(DrawWorkload.calls==7 && DrawWorkload.points==28,"legacy work copies");
+  Check(original==Latest(false) && DrawWorkload.calls==0,"same content without copies");
+  return "PASS latest";
+ }
+}'''
+        self.assertIn('PASS latest', run_csharp(source, '[Fixture]::CompareLatest()'))
+
     def test_point_transfers_are_limited_to_discarded_results(self):
         for filename, name, producer, step in (
             ('ElliotBase', 'setZigZagPointList', 'zigZag.zigZagPointList', 'zigZag.addPoint('),

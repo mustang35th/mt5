@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_TODAY_RANGE_LINES_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
@@ -120,10 +121,11 @@ public:
         this.cleared = false;
         datetime labelTime = fromServerTime - (fromServerTime - start) % seconds;
         this.checkMissing();
-        if (this.high.matches(start, labelTime, fromRate.high)
-                && this.low.matches(start, labelTime, fromRate.low)
-                && this.lastBid == fromRate.bid && this.lastPip == pipSize
-                && this.highText == fromRate.highLabel && this.lowText == fromRate.lowLabel) {
+        bool sameValues = this.high.ready && this.low.ready && this.high.price == fromRate.high
+            && this.low.price == fromRate.low && this.lastBid == fromRate.bid && this.lastPip == pipSize
+            && this.highText == fromRate.highLabel && this.lowText == fromRate.lowLabel;
+        if (sameValues && this.high.matches(start, labelTime, fromRate.high)
+                && this.low.matches(start, labelTime, fromRate.low)) {
             return;
         }
 
@@ -132,14 +134,20 @@ public:
         this.highText = fromRate.highLabel;
         this.lowText = fromRate.lowLabel;
 
-        string range = DoubleToString((fromRate.high - fromRate.low) / pipSize, 1);
-        string highTip = this.tooltip("当日高値 H", fromRate.highLabel, fromRate.high, fromRate.bid, range, pipSize);
-        string lowTip = this.tooltip("当日安値 L", fromRate.lowLabel, fromRate.low, fromRate.bid, range, pipSize);
+        ulong started = GetMicrosecondCount();
+        string highTip = this.high.tooltip;
+        string lowTip = this.low.tooltip;
+        if (!sameValues) {
+            string range = DoubleToString((fromRate.high - fromRate.low) / pipSize, 1);
+            highTip = this.tooltip("当日高値 H", fromRate.highLabel, fromRate.high, fromRate.bid, range, pipSize);
+            lowTip = this.tooltip("当日安値 L", fromRate.lowLabel, fromRate.low, fromRate.bid, range, pipSize);
+        }
 
         this.high.ready = this.apply(this.high, "H", clrLightSkyBlue, ANCHOR_RIGHT_LOWER,
             start, labelTime, fromRate.high, highTip);
         this.low.ready = this.apply(this.low, "L", clrLightPink, ANCHOR_RIGHT_UPPER,
             start, labelTime, fromRate.low, lowTip);
+        DrawWorkload::recordStatus(todayApplyUs, todayApplyMaxUs, GetMicrosecondCount() - started);
     }
 
 private:
@@ -185,7 +193,9 @@ private:
     datetime resolveDayStart(const string fromSymbol, const datetime fromTime) {
         if (this.dayStart <= 0 || this.daySymbol != fromSymbol || fromTime < this.dayStart
                 || fromTime >= this.dayStart + PeriodSeconds(PERIOD_D1) || fromTime >= this.dayRefresh) {
+            ulong started = GetMicrosecondCount();
             this.dayStart = iTime(fromSymbol, PERIOD_D1, 0);
+            DrawWorkload::recordStatus(todayStartUs, todayStartMaxUs, GetMicrosecondCount() - started);
             this.daySymbol = fromSymbol;
             this.dayRefresh = fromTime + 60;
         }
@@ -259,6 +269,7 @@ private:
             suffix = "Label";
         }
 
+        ulong started = GetMicrosecondCount();
         if (index < 2) {
             if (this.high.ready && DrawSyncTiming::findObject(0, this.prefix() + "H" + suffix) < 0) {
                 this.high.ready = false;
@@ -266,6 +277,8 @@ private:
         } else if (this.low.ready && DrawSyncTiming::findObject(0, this.prefix() + "L" + suffix) < 0) {
             this.low.ready = false;
         }
+
+        DrawWorkload::recordStatus(todayCheckUs, todayCheckMaxUs, GetMicrosecondCount() - started);
     }
 
     /**

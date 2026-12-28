@@ -220,11 +220,11 @@ public class MqlApi {
     public const long OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=-1;
     public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
     public static int Width=1400,Height=800;
-    public const int panelHiddenCleanup=1,panelDirty=2,panelResized=3,panelAuditDue=4,panelRowRetained=5;
+    public const int panelHiddenCleanup=1,panelDirty=2,panelResized=3,panelAuditDue=4,panelRowRetained=5,panelLiveChanged=6,panelComparisonChanged=7,panelClockChanged=8,panelLiveRetained=9;
     public class DrawWorkload {
         public static int builds,skips,buttons,cleanups;
-        public static int retained;
-        public static void recordCheck(int detail){if(detail==panelHiddenCleanup) cleanups++;if(detail==panelRowRetained)retained++;}
+        public static int retained,liveRetained;
+        public static void recordCheck(int detail){if(detail==panelHiddenCleanup) cleanups++;if(detail==panelRowRetained)retained++;if(detail==panelLiveRetained)liveRetained++;}
         public static void recordPanelBuild(ulong started){builds++;}
         public static void recordPanelFront(){}
         public static void recordPanelReplace(){}
@@ -485,6 +485,9 @@ def drawing_fixture(name):
         body = re.sub(r"DrawAuditBudget (\w+);", r"DrawAuditBudget \1=new DrawAuditBudget();", body)
         body = body.replace("DrawAuditBudget", "DrawChartObjectRegistry.DrawAuditBudget")
         body = body.replace("DrawObjectAuditSchedule.", "DrawChartObjectRegistry.DrawObjectAuditSchedule.")
+    if name == "ElliotPanelTableView":
+        body = body.replace("DrawObjectAuditSchedule.", "DrawChartObjectRegistry.DrawObjectAuditSchedule.")
+        body = body.replace("ElliotPanelFrame lastFrames[8];", "ElliotPanelFrame[] lastFrames=new ElliotPanelFrame[8];")
     if name == "ElliotPanelDeletions":
         body = resolve_audit_settings(body).replace("GetMicrosecondCount()", "DrawChartObjectRegistry.registryMicros")
         body = body.replace("string[] names;", "string[] names=new string[0];")
@@ -874,7 +877,9 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(DrawWorkload.skips==2 && DrawWorkload.builds==0,"reuse body");
         DrawChartObjectRegistry.registryTick+=15000;panel.updateLive(live);
         Check(DrawWorkload.builds==1,"periodic recovery");
+        DrawWorkload.liveRetained=0;
         live.frames[4].row.parentPipsDiff++;panel.updateLive(live);
+        Check(DrawWorkload.liveRetained==7,"only changed live row drawn "+DrawWorkload.liveRetained);
         live.frames[4].jpyPipsText="45";panel.updateLive(live);
         live.strength.longMedium.delta++;panel.updateLive(live);
         comparison.reason="changed";panel.updateLiveComparison(comparison);panel.updateLive(live);

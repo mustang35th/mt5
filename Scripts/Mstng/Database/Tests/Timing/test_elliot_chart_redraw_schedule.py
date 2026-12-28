@@ -466,7 +466,7 @@ public class Controller : Api {
  }
  public class TimerTrace {
   public int captures,successes;
-  public void captureNormalTimer(long local,long delay){captures++;}
+  public void captureNormalTimer(long local,long delay,ulong tick){captures++;}
   public void recordAnalysis(long local){successes++;}
   public string phases="";
   public void beginTimer(bool chart){phases=chart?"view ":"normal ";}

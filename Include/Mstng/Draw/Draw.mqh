@@ -258,7 +258,10 @@ public:
      * 当日レートは分析結果を直接参照し、描画用の全体コピーを省く。
      */
     void drawTodayRate() {
+        ulong started = GetMicrosecondCount();
         this.chartInfo.drawTodayRate(this.elliotAll.marketContext, this.elliotAll.todayRate);
+        DrawWorkload::recordStatus(todayInfoUs, todayInfoMaxUs, GetMicrosecondCount() - started);
+
         this.todayLines.draw(this.elliotAll.marketContext, this.elliotAll.todayRate,
             this.elliotAll.tradeTimeInfo.serverTime);
     }

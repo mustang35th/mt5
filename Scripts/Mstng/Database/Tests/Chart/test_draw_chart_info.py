@@ -414,6 +414,9 @@ class ChartInfoTests(unittest.TestCase):
   now+=15000;panel.endUpdateBatch();Check(finds==7,"only the changing row is due");
   labels.Remove(header);panel.noticeDeletion(header);panel.endUpdateBatch();
   Check(finds==8 && labels.ContainsKey(header),"header notification");
+  now+=15000;panel.endUpdateBatch();Check(finds==9,"second row audit");
+  now+=44999;panel.endUpdateBatch();Check(finds==9,"stable row with notifications");
+  now++;panel.endUpdateBatch();Check(finds==10,"delayed backup audit");
   DrawLabelCheckSchedule.setDeleteEvents(false);
   Check(DrawLabelCheckSchedule.fixedInterval(60000)==60000,"legacy fallback");
   Check(DrawLabelCheckSchedule.valueInterval(15000)==15000,"value fallback");

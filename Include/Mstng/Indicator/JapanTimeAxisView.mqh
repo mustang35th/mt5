@@ -605,6 +605,7 @@ private:
         }
 
         // 新しい足だけを追記できる候補に限り、境界判定に使った前の足も含めて時刻列を退避する。
+        int previousChecks = this.stableAxisChecks;
         datetime previousTimes[];
         if (this.scheduledChecks && deleteEvents && !fromForce && this.timeAxisViewReady
                 && !this.timeAxisUpdatePending && latestBarTime > this.lastLatestBarTime
@@ -641,6 +642,11 @@ private:
 
         if (append) {
             startIndex = copiedBarCount - 1;
+            // 既存部分と直前の足まで一致した場合だけ、削除通知を補う巡回の確認実績を引き継ぐ。
+            if (unchangedRevision) {
+                this.stableAxisChecks = previousChecks;
+            }
+
             DrawWorkload::recordCheck(axisAppend);
         }
 

@@ -767,14 +767,25 @@ private:
     bool analyzeElliotWave0() {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
+        // 直後に破棄していた一覧の所有権を移し、過去のWaveとポイント列を複製しない。
         CArrayObj workWaveList;
-        WaveUtil::copyWaveList(this.waveList, workWaveList);
-        
-        this.waveList.Clear();
-        
+        if (this.waveList.Total() == 0 || !WaveUtil::takeWaveList(this.waveList, workWaveList)) {
+            this.logger.error(__FUNCTION__, "Failed to transfer working waves.");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
         Wave *wave0 = workWaveList.At(0);
         CArrayObj fromZigZagPointList;
-        ZigZagPointUtil::copyZigZagPointList(wave0.zigZagPointList, fromZigZagPointList);
+        // 最新Waveは再分析後に破棄する。作業点の親参照を外してから価格を一時補正する。
+        if (!ZigZagPointUtil::takeZigZagPointList(wave0.zigZagPointList, fromZigZagPointList)
+                || fromZigZagPointList.Total() == 0) {
+            this.logger.error(__FUNCTION__, "Failed to transfer latest wave points.");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
         
         double rate = this.getBeforeRate(fromZigZagPointList, wave0.isUptrend);
         double shiftRate = RateUtil::pipsToPrice(
@@ -943,11 +954,15 @@ private:
                 }
 
                 
+                // 直後に破棄していた一覧の所有権を移し、過去のWaveとポイント列を複製しない。
                 CArrayObj workWaveList;
-                WaveUtil::copyWaveList(this.waveList, workWaveList);
-                
-                this.waveList.Clear();
-                
+                if (this.waveList.Total() == 0 || !WaveUtil::takeWaveList(this.waveList, workWaveList)) {
+                    this.logger.error(__FUNCTION__, "Failed to transfer working waves.");
+                    LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+                    return false;
+                }
+
                 Wave *wave0 = workWaveList.At(0);
                 
                 if (!this.getWaveWithHigher(workZigZagPointList, !wave0.isMotive, !wave0.isUptrend, true)) {

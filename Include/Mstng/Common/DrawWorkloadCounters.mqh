@@ -152,6 +152,20 @@ enum ENUM_DRAW_CHECK_DETAIL {
     panelResized,
     panelAuditDue,
     panelRowRetained,
+    panelLiveChanged,
+    panelComparisonChanged,
+    panelClockChanged,
+    panelLiveRetained,
+    todayQuoteUs,
+    todayQuoteMaxUs,
+    todayInfoUs,
+    todayInfoMaxUs,
+    todayStartUs,
+    todayStartMaxUs,
+    todayCheckUs,
+    todayCheckMaxUs,
+    todayApplyUs,
+    todayApplyMaxUs,
     drawCheckDetailCount
 };
 

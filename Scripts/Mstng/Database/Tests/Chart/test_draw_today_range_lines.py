@@ -45,6 +45,13 @@ public class Api {
   OBJPROP_STYLE=7,OBJPROP_WIDTH=8,OBJPROP_TEXT=9,OBJPROP_BACK=10,OBJPROP_SELECTABLE=11,OBJPROP_HIDDEN=12,
   OBJPROP_ANCHOR=13,OBJPROP_FONTSIZE=14,STYLE_DASH=15;
  public const double EMPTY_VALUE=double.MaxValue;
+ public const int todayStartUs=0,todayStartMaxUs=1,todayCheckUs=2,todayCheckMaxUs=3,todayApplyUs=4,todayApplyMaxUs=5;
+ public static ulong micros;
+ public static ulong GetMicrosecondCount(){return ++micros;}
+ public class DrawWorkload {
+  public static ulong[] parts=new ulong[6];
+  public static void recordStatus(int total,int peak,ulong elapsed){parts[total]+=elapsed;parts[peak]=Math.Max(parts[peak],elapsed);}
+ }
  public class Constant {public const string PREFIX_FIXED="fixed-";}
  public class TodayRangeLineState {""" + state + r"""}
  public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;public double pip=0.01;}
@@ -108,7 +115,8 @@ public class Test : Api {
   string tip=objects[h].text[OBJPROP_TOOLTIP];
   Check(tip==objects[hl].text[OBJPROP_TOOLTIP] && tip.Contains("157.850") && tip.Contains("32.5 pips")
     && tip.Contains("85.3 pips") && objects[l].text[OBJPROP_TOOLTIP].Contains("52.8 pips"),"tooltip");
-  writes=0;render();Check(reads==1 && writes==0 && creates==4 && moves==0,"no-op");
+  Check(DrawWorkload.parts[0]==1 && DrawWorkload.parts[2]==1 && DrawWorkload.parts[4]==1,"daily timings");
+  writes=0;render();Check(DrawWorkload.parts[4]==1,"no redundant writes");Check(reads==1 && writes==0 && creates==4 && moves==0,"no-op");
   rate.bid+=0.01;render();Check(writes==4 && moves==0 && creates==4,"bid only");
   rate.high=157.900;rate.highLabel="157.900";render();
   Check(reads==1 && moves==3 && objects[h].other==157.900 && objects[hl].price==157.900,"new high");

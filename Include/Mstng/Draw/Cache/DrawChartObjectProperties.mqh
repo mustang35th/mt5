@@ -20,6 +20,12 @@ struct DrawChartObjectProperties {
     /** 最後に存在を確認した単調増加ミリ秒。 */
     ulong lastExistenceCheckTick;
 
+    /** 背景などの存在確認を別途行う場合true。 */
+    bool managedCheck;
+
+    /** 行の再利用時にも適用する確認間隔の追加ミリ秒。 */
+    int extraAuditMs;
+
     /** 整数設定の登録数。 */
     int integerCount;
 
@@ -109,6 +115,8 @@ struct DrawChartObjectProperties {
      */
     void reset() {
         this.existenceReady = false;
+        this.managedCheck = false;
+        this.extraAuditMs = 0;
         this.deletionPending = false;
         this.lastExistenceCheckTick = 0;
         this.integerCount = 0;

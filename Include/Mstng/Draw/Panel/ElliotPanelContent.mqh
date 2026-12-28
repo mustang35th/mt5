@@ -79,6 +79,22 @@ public:
             && sameFrame(fromPair.original.frames[fromIndex], fromPair.corrected.frames[fromIndex]);
     }
 
+    /**
+     * 一覧の配色と桁数が同じ場合に限り、詳細欄と独立して表示行だけを照合する。
+     */
+    static bool sameTableRow(const ElliotPanelFrame &fromLeft, const ElliotPanelFrame &fromRight) {
+        return fromLeft.timeFrame == fromRight.timeFrame && fromLeft.movementTooltip == fromRight.movementTooltip
+            && fromLeft.jpyPipsText == fromRight.jpyPipsText && fromLeft.jpyPipsTooltip == fromRight.jpyPipsTooltip
+            && sameRow(fromLeft.row, fromRight.row);
+    }
+
+    /**
+     * 前回描画した表と配色が一致するか確認する。
+     */
+    static bool matchesPalette(const ElliotTablePalette &fromLeft, const ElliotTablePalette &fromRight) {
+        return samePalette(fromLeft, fromRight);
+    }
+
 private:
     /**
      * 時間足ごとの行と詳細欄を照合する。

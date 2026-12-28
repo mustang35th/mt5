@@ -411,7 +411,11 @@ private:
         }
 
         bool sameSeries = this.latestBar == fromLatest && this.barCount == fromCount;
-        this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries);
+        bool shifted = this.pointsReady && this.latestBar > 0 && fromLatest > this.latestBar
+            && fromCount == this.barCount + 1 && this.points.matchesView(0, this.chartWidth, this.chartHeight)
+            && DrawChartViewCache::barTime(_Symbol, _Period, 1) == this.latestBar
+            && this.points.shiftBar(this.chartWidth, this.chartHeight, this.latestBar, this.timing);
+        this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries || shifted);
         this.failedView = this.points.invalidPriceRange();
         if (this.failedView != this.retryView || this.latestBar != fromLatest || this.barCount != fromCount) {
             this.retryView = "";

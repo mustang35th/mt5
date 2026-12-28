@@ -150,7 +150,7 @@ public class Fixture : Api {
  public string Run(){
   var timing=new ZigZagElliotEventTiming();
   timing.recordCalculation(2,0,120,new long[]{60,120},new long[]{50,7},60);
-  timing.captureNormalTimer(1000,-1);
+  timing.captureNormalTimer(1000,-1,20000);
   timing.recordAnalysis(1001);
   timing.record(elliotTimerEvent,0,100000,true);
   timing.recordCalculation(2,2,120,new long[]{60,120},new long[]{50,10},120);
@@ -162,13 +162,14 @@ public class Fixture : Api {
   seriesVolumes=new long[]{2,6,12,50};
   timing.recordCalculation(4,3,86400,new long[]{60,120,180,86400},seriesVolumes,120);
   timing.record(elliotCalculateEvent,700000,800000,false);
-  timing.captureNormalTimer(1010,4321);
+  timing.captureNormalTimer(1010,4321,30000);
   timing.recordAnalysis(1011);
   timing.record(elliotTimerEvent,10000000,10100000,true);
   timing.captureNormalTimer(1016,0);
   timing.record(elliotTimerEvent,16000000,16100000,true);
   string log=timing.takeLog(16100000);
   Check(log.Contains("gapCount=2 gapMs=9900.0") && log.Contains("betweenCalculate(count=3"),log);
+  Check(log.Contains("GapClock(startTickMs=20000 endTickMs=30000)"),log);
   Check(log.Contains("GapActivity(prevTimerLocal=1000 prevAnalysisLocal=1001 analysisOverdueMs=4321 tickDelta=13 pendingBars=2)"),log);
   timing.reset();
   timing.captureNormalTimer(2000,-1);

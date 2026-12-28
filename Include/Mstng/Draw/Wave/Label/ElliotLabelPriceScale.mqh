@@ -20,6 +20,7 @@ public:
      */
     void disable() {
         this.scaleMatches = -1;
+        this.measuredOnly = false;
     }
 
     /**
@@ -27,6 +28,11 @@ public:
      * 未取得行の補間には別途、照合範囲の条件も適用する。
      */
     bool hasVerifiedRows() const { return this.scaleMatches >= 3; }
+
+    /**
+     * 補間不可でも、前回実測した同じ行との照合が可能な状態か。
+     */
+    bool canCheckMeasured() const { return this.measuredOnly; }
 
     /**
      * 描画ごとに照合をやり直す。位置計算用に取得済みの価格範囲だけを使う。
@@ -43,7 +49,7 @@ public:
             return false;
         }
 
-        bool sameScale = this.hasVerifiedRows() && this.chartHeight == fromHeight
+        bool sameScale = (this.hasVerifiedRows() || this.measuredOnly) && this.chartHeight == fromHeight
             && this.bottomPrice == minimum && this.topPrice == maximum;
 
         // 上端を0、下限価格を高さとした換算式を、この描画の実測値で照合する。
@@ -54,6 +60,7 @@ public:
         this.firstRow = this.chartHeight;
         this.lastRow = -1;
         this.scaleMatches = 0;
+        this.measuredOnly = false;
 
         return sameScale;
     }
@@ -70,9 +77,14 @@ public:
         if (expected != fromPrice) {
             if (fromTiming != NULL) {
                 fromTiming.labelCache.mismatch++;
+                fromTiming.labelCache.mismatchRow = fromRow;
+                fromTiming.labelCache.mismatchMilliPoints = (int)((fromPrice - expected) * 1000.0 / _Point);
+                fromTiming.labelCache.mismatchMilliPixels = (int)((fromPrice - (this.topPrice - fromRow * this.rowStep))
+                    * 1000.0 / this.rowStep);
             }
 
-            this.disable();
+            this.scaleMatches = -1;
+            this.measuredOnly = true;
             return;
         }
 
@@ -133,6 +145,9 @@ private:
 
     /** 今回の描画で新たに換算価格がMT5と一致した行数。-1は計算を無効にする。 */
     int scaleMatches;
+
+    /** 計算式が一致しないときも同一縮尺の実測値だけは再照合可能。 */
+    bool measuredOnly;
 
     /** 照合した最上行。 */
     int firstRow;

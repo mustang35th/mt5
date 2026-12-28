@@ -7,8 +7,10 @@
 #ifndef MSTNG_DRAW_ELLIOT_LABEL_COORDINATE_CACHE_MQH
 #define MSTNG_DRAW_ELLIOT_LABEL_COORDINATE_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelProjection.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelViewKeyCache.mqh>
+#include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**
  * 波動ラベルの基準点を保持し、価格系列と表示条件が同じときに座標を再利用する。
@@ -50,6 +52,93 @@ public:
         }
 
         this.preparePoints(key, fromCount, fromSeriesReused);
+    }
+
+    /**
+     * 新規足で左右端と内部の3点を実測する。横移動だけで一致した範囲の既存点を引き継ぐ。
+     * @return 一致しない場合は変更せずfalseを返し、呼出元で全点を破棄する。
+     */
+    bool shiftBar(const int fromWidth, const int fromHeight, const datetime fromPrevious, WaveDrawTiming *fromTiming) {
+        int left = -1;
+        int right = -1;
+        int count = 0;
+        int size = ArraySize(this.points);
+        for (int i = 0; i < size; i++) {
+            if (this.points[i].barTime <= 0 || this.points[i].barTime > fromPrevious
+                    || this.points[i].positionX < 0 || this.points[i].positionX >= fromWidth
+                    || this.points[i].positionY < 0 || this.points[i].positionY >= fromHeight) {
+                continue;
+            }
+
+            count++;
+            if (left < 0 || this.points[i].positionX < this.points[left].positionX) {
+                left = i;
+            }
+
+            if (right < 0 || this.points[i].positionX > this.points[right].positionX) {
+                right = i;
+            }
+        }
+
+        if (count < 6 || left == right) {
+            return false;
+        }
+
+        int low = this.points[left].positionX;
+        int high = this.points[right].positionX;
+        int middle = -1;
+        for (int i = 0; i < size; i++) {
+            if (this.points[i].barTime > 0 && this.points[i].barTime <= fromPrevious
+                    && this.points[i].positionX > low && this.points[i].positionX < high
+                    && this.points[i].positionY >= 0 && this.points[i].positionY < fromHeight) {
+                middle = i;
+                break;
+            }
+        }
+
+        if (middle < 0) {
+            return false;
+        }
+
+        int delta = 0;
+        int index = left;
+        for (int i = 0; i < 3; i++) {
+            int actualX = 0;
+            int actualY = 0;
+            ulong started = WaveDrawTiming::startConversion(fromTiming);
+            bool ok = DrawSyncTiming::project(0, 0, this.points[index].barTime, this.points[index].low, actualX, actualY);
+            WaveDrawTiming::finishConversion(fromTiming, started, false);
+            if (!ok || actualY != this.points[index].positionY || actualX >= this.points[index].positionX
+                    || (i > 0 && actualX - this.points[index].positionX != delta)) {
+                return false;
+            }
+
+            delta = actualX - this.points[index].positionX;
+            index = right;
+            if (i == 1) {
+                index = middle;
+            }
+        }
+
+        int retained = 0;
+        for (int i = 0; i < size; i++) {
+            if (this.points[i].barTime <= 0 || this.points[i].barTime > fromPrevious
+                    || this.points[i].positionX < low || this.points[i].positionX > high
+                    || this.points[i].positionX + delta < 0 || this.points[i].positionY < 0
+                    || this.points[i].positionY >= fromHeight) {
+                this.points[i].barTime = 0;
+                continue;
+            }
+
+            this.points[i].positionX += delta;
+            retained++;
+        }
+
+        if (fromTiming != NULL) {
+            fromTiming.labelCache.shiftedPoints += retained;
+        }
+
+        return true;
     }
 
     /**

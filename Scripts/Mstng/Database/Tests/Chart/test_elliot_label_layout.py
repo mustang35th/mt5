@@ -71,7 +71,13 @@ def label_cache_fixture():
     slots = re.search(r'int rowKeys\[(\d+)\]', rows)[1]
     price_range = method(source, "getPriceRange").replace("fromMinimum, fromMaximum)", "ref fromMinimum, ref fromMaximum)")
     buckets = re.search(r'int heads\[(\d+)\]', index)[1]
-    marker = position_cache_fixture()
+    projection = direct_view_reads(projection)
+    coordinate = (DRAW / 'Wave/Label/ElliotLabelCoordinateCache.mqh').read_text(encoding='utf-8-sig')
+    shift = method(coordinate, 'shiftBar').replace('ArraySize(this.points)', 'this.points.Length')
+    shift = shift.replace('DrawSyncTiming::project', 'ChartTimePriceToXY').replace('actualX, actualY)', 'out actualX, out actualY)')
+    shift = shift.replace('WaveDrawTiming::', 'WaveDrawTiming.').replace('NULL', 'null')
+    marker = position_cache_fixture().replace('public class ElliotLabelCoordinateCache {',
+        'public class ElliotLabelCoordinateCache { public bool shiftBar(int fromWidth,int fromHeight,long fromPrevious,WaveDrawTiming fromTiming){' + shift + '}')
     return r'''
 public class LabelPositions : Chart {
 ''' + marker[marker.index(" public class ElliotLabelCoordinateCache"):]+ r'''
@@ -82,7 +88,7 @@ public class LabelPositions : Chart {
  class RowCache {
  const int slots=''' + slots + r''';
  int[] rowKeys=new int[slots];double[] rowPrices=new double[slots];
- int rowGeneration;int[] rowGenerations=new int[slots];bool[] rowMeasured=new bool[slots];
+ int confirmed,lowRow,highRow;int rowGeneration;int[] rowGenerations=new int[slots];bool[] rowMeasured=new bool[slots];
  const int INT_MAX=int.MaxValue;
 ''' + row_methods + r'''
  }
@@ -108,7 +114,7 @@ public class LabelPositions : Chart {
  public long latest=600,width=1000,height=501;public int count=10000;
  const int _Symbol=1,_Period=5,CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
  static int ArraySize<T>(T[] values){return values.Length;}
- long iTime(int symbol,int frame,int shift){return latest;}
+ public long previous;long iTime(int symbol,int frame,int shift){return shift==1?previous:latest;}
  int Bars(int symbol,int frame){return count;}
  bool ChartGetInteger(int chart,int field,int window,out long value){value=field==1?width:height;return true;}
  public void beginFrame(){''' + method(source, "beginFrame") + r'''}
@@ -146,6 +152,9 @@ public class LabelPositions : Chart {
  class PriceScale {
  int chartHeight;
  int scaleMatches,firstRow,lastRow;
+ bool measuredOnly;
+ public bool canCheckMeasured(){
+''' + method(scale, "canCheckMeasured") + r'''}
  double bottomPrice,topPrice,rowStep;
  const int _Digits=3;
  const double _Point=0.001;
@@ -217,13 +226,13 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         program = r'''
 using datetime=System.Int64;
 public class Chart {
- public static int projections,measurements,inverse,subwindow;
+ public static int projections,measurements,inverse,subwindow,shiftX,failPoint;
  public static bool failInverse,snap;
  public static double axisTop,axisStep;
  public static double NormalizeDouble(double value,int digits){return Math.Round(value,digits,MidpointRounding.AwayFromZero);}
  public static bool fail;
  public static bool ChartTimePriceToXY(int chart,int window,long time,double price,out int x,out int y){
-  Api.clock+=2000;projections++;x=(int)time;y=(int)price;return !fail;
+  Api.clock+=2000;projections++;x=(int)time+shiftX;y=(int)price+(time==failPoint && time>0?1:0);return !fail;
  }
  public static bool ChartXYToTimePrice(int chart,int x,int y,out int window,out long time,out double price){
   Api.clock+=3000;inverse++;window=subwindow;time=snap?x/2*2:x;price=y;
@@ -614,6 +623,42 @@ public class Fixture : Chart {
    Check(inverse==7,"invalid range, failed API or subwindow disables scale");
   }
   axisStep=0;
+''')
+
+    def test_single_bar_translation_requires_matching_samples(self):
+        self.run_layout(r'''
+  for(int mode=0;mode<5;mode++){
+   var cache=new LabelPositions();var timing=new WaveDrawTiming();
+   int x=0,y=0,idx=-1;shiftX=0;failPoint=0;cache.begin();
+   for(int i=1;i<=12;i++)cache.project(10*i,200,ref x,ref y,ref idx);
+   shiftX=-4;cache.previous=cache.latest;cache.latest+=300;cache.count++;
+   if(mode==1)failPoint=120;
+   if(mode==2)cache.points.prices[1]+=0.01;
+   if(mode==3)cache.previous-=300;
+   if(mode==4)cache.count++;
+   projections=0;timing.begin(true);cache.begin(timing);
+   for(int i=1;i<=12;i++){
+    Check(cache.project(10*i,200,ref x,ref y,ref idx) && x==10*i-4 && y==(10*i==failPoint?201:200),"exact translated point");
+   }
+   Check(mode==0?projections==3 && timing.labelCache.shiftedPoints==12:projections>=12 && timing.labelCache.shiftedPoints==0,"full fallback");
+  }
+''')
+
+    def test_recheck_measured_rows_without_interpolation(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions{height=500};
+  var timing=new WaveDrawTiming();
+  axisTop=2.01;axisStep=0.002;
+  double value;
+  for(int pass=0;pass<3;pass++){
+   if(pass==2)axisTop+=0.01;
+   timing.begin(true);cache.begin(timing);inverse=0;
+   foreach(int row in new[]{10,410,50,150,250,450}){
+    Check(cache.offsetPrice(-1,10,row,0,out value) && value==NormalizeDouble(axisTop-row*axisStep,3),"exact measured price");
+   }
+   Check(inverse==(pass==1?4:6) && timing.labelCache.scaleHits==0,"verified interior only");
+   Check(timing.labelCache.mismatchRow==10 && timing.labelCache.mismatchMilliPoints>9000,"scale diagnosis");
+  }
 ''')
 
     def test_previous_draw_measured_rows(self):

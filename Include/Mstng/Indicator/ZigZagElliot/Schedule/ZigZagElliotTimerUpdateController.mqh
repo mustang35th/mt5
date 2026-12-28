@@ -40,7 +40,7 @@ public:
 
         fromNormalTimer = fromTasks.timerUpdateDue;
         if (fromTasks.timerUpdateDue) {
-            fromTiming.captureNormalTimer(TimeLocal(), fromSchedule.getOverdueMilliseconds(fromEntryTick));
+            fromTiming.captureNormalTimer(TimeLocal(), fromSchedule.getOverdueMilliseconds(fromEntryTick), fromEntryTick);
         }
 
         return true;

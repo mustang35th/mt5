@@ -51,7 +51,18 @@ class AdoptedQuoteContractTest(unittest.TestCase):
 
     def test_legacy_analyze_unchanged_except_debug_guards(self):
         body = method_body(self.elliot, "void analyze()")
-        # Only remove guards around the two debug calls. Keep the original fingerprint.
+        # Require the exact timing wrapper and keep the original analysis fingerprint.
+        timed_quote = """        ulong quoteStarted = 0;
+        if (DrawWorkload::isActive()) {
+            quoteStarted = GetMicrosecondCount();
+        }
+
+        this.todayRate.update(this.marketContext);
+        if (DrawWorkload::isActive()) {
+            DrawWorkload::recordStatus(todayQuoteUs, todayQuoteMaxUs, GetMicrosecondCount() - quoteStarted);
+        }"""
+        self.assertEqual(body.count(timed_quote), 1)
+        body = body.replace(timed_quote, "        this.todayRate.update(this.marketContext);")
         expanded, guards = re.subn(
             r"        if \(this\.logger\.isDebugOutputEnabled\(\)\) \{\n"
             r"            (this\.logger\.debug\([^\n]+\);)\n        \}",

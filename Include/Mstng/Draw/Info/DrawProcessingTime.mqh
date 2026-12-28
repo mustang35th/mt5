@@ -190,6 +190,9 @@ private:
     /** 各ラベルの存在を最後に確認した単調増加ミリ秒。 */
     ulong lastLabelCheckTicks[2];
 
+    /** 処理時間行の連続確認成功回数。再作成や失敗時に解除する。 */
+    int stableRowChecks;
+
     /** 最後に反映した表示文字。 */
     string labelTexts[2];
 
@@ -215,6 +218,7 @@ private:
      * ラベルの設定履歴を無効にする。
      */
     void resetLabelCache() {
+        this.stableRowChecks = 0;
         for (int i = 0; i < 2; i++) {
             this.labelReady[i] = false;
             this.lastLabelCheckTicks[i] = 0;
@@ -401,6 +405,8 @@ private:
         ulong interval = 15000;
         if (fromIndex == 0) {
             interval = DrawLabelCheckSchedule::fixedInterval(interval);
+        } else if (this.stableRowChecks >= 2) {
+            interval = DrawLabelCheckSchedule::valueInterval(interval);
         }
 
         if (!this.labelCheckThrottled || this.checkSchedule.due(fromCurrentTick,
@@ -429,6 +435,10 @@ private:
     bool updateLabel(int fromIndex, string fromText, string fromTooltip, color fromColor,
             ulong fromCurrentTick, bool fromCheckExistence) {
         bool periodic = this.labelCheckThrottled && this.labelReady[fromIndex];
+        if (fromIndex == 1 && (!periodic || fromCurrentTick < this.lastLabelCheckTicks[fromIndex])) {
+            this.stableRowChecks = 0;
+        }
+
         fromCheckExistence = fromCheckExistence && this.checkSchedule.begin(fromCurrentTick,
             periodic, this.lastLabelCheckTicks[fromIndex]);
         if (!fromCheckExistence && this.labelTexts[fromIndex] == fromText && this.labelTooltips[fromIndex] == fromTooltip
@@ -456,6 +466,13 @@ private:
         this.labelTooltips[fromIndex] = fromTooltip;
         this.labelColors[fromIndex] = fromColor;
         this.labelReady[fromIndex] = true;
+        if (fromIndex == 1 && fromCheckExistence) {
+            if (initializeProperties) {
+                this.stableRowChecks = 0;
+            } else if (this.stableRowChecks < 2) {
+                this.stableRowChecks++;
+            }
+        }
 
         return true;
     }

@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_TABLE_VIEW_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_TABLE_VIEW_MQH
 
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Panel\DrawElliotTable.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelContent.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
@@ -23,9 +24,10 @@
 class ElliotPanelTableView {
 public:
     /**
-     * 同じ表で補正を切り替える1回だけ、変更のない行の再利用を許可する。
+     * 補正切替と現在パネル更新で、変更のない行の再利用を制御する。
      */
-    void allowRowReuse(const bool fromEnabled) {
+    void allowRowReuse(const bool fromEnabled, const bool fromLive = false) {
+        this.live = fromLive && DrawObjectAuditSchedule::hasDeleteEvents();
         this.reuseRows = fromEnabled;
     }
 
@@ -41,9 +43,22 @@ public:
         bool drawn = this.drawHeader(fromChartId, fromElements.objectPrefix, fromLayout.tableFontSize, layout);
         fromElements.drawingSucceeded = drawn && fromElements.drawingSucceeded;
 
-        bool retain = this.reuseRows && fromHasComparison && this.lastLeft == layout.originX
+        bool sameLayout = this.lastLeft == layout.originX
             && this.lastTop == layout.originY && this.lastWidth == fromLayout.contentWidth
-            && this.lastRows == fromLayout.rowCount && this.lastSelected == fromSelectedTimeFrame;
+            && this.lastRows == fromLayout.rowCount && this.lastSelected == fromSelectedTimeFrame
+            && this.lastCompact == fromLayout.compact && this.lastSplit == fromLayout.splitElliot
+            && this.lastHeight == fromLayout.rowHeight && this.lastFont == fromLayout.tableFontSize;
+        bool retain = sameLayout && this.reuseRows && fromHasComparison;
+        bool reuseLive = sameLayout && this.live && this.wasLive && !this.reuseRows
+            && this.lastDigits == fromData.digits && ElliotPanelContent::matchesPalette(this.lastPalette, fromData.palette);
+
+        this.wasLive = this.live;
+        this.lastDigits = fromData.digits;
+        this.lastPalette = fromData.palette;
+        this.lastCompact = fromLayout.compact;
+        this.lastSplit = fromLayout.splitElliot;
+        this.lastHeight = fromLayout.rowHeight;
+        this.lastFont = fromLayout.tableFontSize;
         this.lastLeft = layout.originX;
         this.lastTop = layout.originY;
         this.lastWidth = fromLayout.contentWidth;
@@ -54,6 +69,19 @@ public:
         for (int i = 0; i < fromLayout.rowCount; i++) {
             int timeFrame = fromData.frames[i].timeFrame;
             string rowPrefix = ElliotPanelObjectName::rowPrefix(fromElements.objectPrefix, timeFrame);
+            bool target = fromHasComparison && fromComparison.isCorrectionTarget(timeFrame);
+            if (reuseLive && !target && !this.lastTargets[i]
+                    && ElliotPanelContent::sameTableRow(this.lastFrames[i], fromData.frames[i])
+                    && fromElements.objects.retainPanelRow(rowPrefix)) {
+                DrawWorkload::recordCheck(panelLiveRetained);
+                continue;
+            }
+
+            if (this.live) {
+                this.lastFrames[i] = fromData.frames[i];
+                this.lastTargets[i] = target;
+            }
+
             if (retain && ElliotPanelContent::sameUnaffectedRow(fromComparison, i)
                     && fromElements.objects.retainPanelRow(rowPrefix)) {
                 DrawWorkload::recordCheck(panelRowRetained);
@@ -77,6 +105,36 @@ public:
 private:
     /** 補正切替による行の再利用可否。 */
     bool reuseRows;
+
+    /** 削除通知を使える安定した現在表示。 */
+    bool live;
+
+    /** 前回の現在表示を照合できるか。 */
+    bool wasLive;
+
+    /** 前回の時間足別の表示内容。 */
+    ElliotPanelFrame lastFrames[8];
+
+    /** 補正対象行は注記と色を毎回更新する。 */
+    bool lastTargets[8];
+
+    /** 前回の一覧の配色。 */
+    ElliotTablePalette lastPalette;
+
+    /** 前回の価格桁数。 */
+    int lastDigits;
+
+    /** 前回の省幅設定。 */
+    bool lastCompact;
+
+    /** 前回の波動列の分割設定。 */
+    bool lastSplit;
+
+    /** 前回の行の高さ。 */
+    int lastHeight;
+
+    /** 前回の表の文字サイズ。 */
+    int lastFont;
 
     /** 前回の一覧の左端。 */
     int lastLeft;

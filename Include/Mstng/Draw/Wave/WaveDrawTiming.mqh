@@ -141,6 +141,18 @@ struct WaveLabelCacheStats {
 
     /** MT5の逆変換結果と計算値が不一致になった回数。 */
     int mismatch;
+
+    /** 最初に換算価格がずれた行。 */
+    int mismatchRow;
+
+    /** 実測価格と丸め後の計算価格の差。単位は0.001ポイント。 */
+    int mismatchMilliPoints;
+
+    /** 実測価格と丸め前の計算価格の差。単位は0.001ピクセル。 */
+    int mismatchMilliPixels;
+
+    /** 新規足で移動量を検証し引き継いだポイント数。 */
+    int shiftedPoints;
 };
 
 /**
@@ -411,13 +423,14 @@ private:
             return "";
         }
 
-        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d)",
+        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d) LabelScale(row=%d milliPoints=%d milliPixels=%d shiftedPoints=%d)",
             this.peakCache.cold, this.peakCache.invalid, this.peakCache.view, this.peakCache.price,
             this.peakCache.first, this.peakCache.bar, this.peakCache.bars, this.peakCache.pointHits,
             this.peakCache.offsetHits, this.peakCache.rowHits, this.peakCache.scaleHits, this.peakCache.full,
             this.peakCache.projectFail, this.peakCache.inverseFail, this.peakCache.outside, this.peakCache.sample,
             this.peakCache.rounding, this.peakCache.disabled, this.peakCache.mismatch, this.peakCache.previousHits,
-            this.peakCache.outsideX, this.peakCache.outsideY);
+            this.peakCache.outsideX, this.peakCache.outsideY, this.peakCache.mismatchRow,
+            this.peakCache.mismatchMilliPoints, this.peakCache.mismatchMilliPixels, this.peakCache.shiftedPoints);
     }
 };
 

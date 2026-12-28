@@ -32,6 +32,9 @@ public:
         }
 
         this.rowGeneration++;
+        this.confirmed = 0;
+        this.lowRow = INT_MAX;
+        this.highRow = -1;
     }
 
     /**
@@ -91,6 +94,23 @@ public:
      * 価格と実測・補間の区別を同一世代の行に保存する。
      */
     void store(const int fromSlot, const int fromRow, const double fromPrice, const bool fromMeasured) {
+        // 前回の同じ行を実測し直したときだけ照合する。同一世代内の再利用は数えない。
+        if (fromMeasured && this.confirmed >= 0 && this.rowKeys[fromSlot] == fromRow
+                && this.rowGenerations[fromSlot] == this.rowGeneration - 1 && this.rowMeasured[fromSlot]) {
+            if (this.rowPrices[fromSlot] != fromPrice) {
+                this.confirmed = -1;
+            } else {
+                this.confirmed++;
+                if (fromRow < this.lowRow) {
+                    this.lowRow = fromRow;
+                }
+
+                if (fromRow > this.highRow) {
+                    this.highRow = fromRow;
+                }
+            }
+        }
+
         this.rowKeys[fromSlot] = fromRow;
         this.rowGenerations[fromSlot] = this.rowGeneration;
         this.rowMeasured[fromSlot] = fromMeasured;
@@ -100,6 +120,15 @@ public:
 private:
     /** 高さと価格範囲が同じ描画の世代番号。 */
     int rowGeneration;
+
+    /** 今回再測定して一致した行数。差異を検出したら-1。 */
+    int confirmed;
+
+    /** 照合できた最小の行番号。 */
+    int lowRow;
+
+    /** 照合できた最大の行番号。 */
+    int highRow;
 
     /** 各行の価格を最後に使用した世代。 */
     int rowGenerations[512];
@@ -125,7 +154,9 @@ private:
 
         return generation == this.rowGeneration
             || (generation < this.rowGeneration && this.rowGeneration - generation <= 4
-                && this.rowMeasured[fromSlot] && fromScale.hasVerifiedRows());
+                && this.rowMeasured[fromSlot] && fromScale.hasVerifiedRows())
+            || (generation == this.rowGeneration - 1 && this.rowMeasured[fromSlot] && this.confirmed >= 3
+                && fromRow > this.lowRow && fromRow < this.highRow && fromScale.canCheckMeasured());
     }
 };
 
