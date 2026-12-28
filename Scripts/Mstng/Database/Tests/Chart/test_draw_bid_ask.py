@@ -28,8 +28,10 @@ class QuoteTests(unittest.TestCase):
     def test_price_cache_and_repair(self):
         path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
         from Chart.test_draw_chart_info import label_states
+        from Common.test_m5_observation_history_reader import draw_sync_policy_fixture
         body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
         body = body.replace('BidAskDrawTiming *', 'BidAskDrawTiming ').replace('NULL', 'null')
+        body = body.replace('DrawAuditBudget.find(0, objectName, periodic)', 'ObjectFind(0, objectName)')
         timing = csharp_class(path.with_name('BidAskDrawTiming.mqh'), 'BidAskDrawTiming')
         timing = re.sub(r'^    (ulong|int) (\w+);', r'    public \1 \2;', timing, flags=re.M)
         body = body.replace('ENUM_ANCHOR_POINT', 'int').replace('color ', 'int ')
@@ -42,6 +44,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 public class Api {
+ public const int auditOtherDeferred=1;
+ public static bool blocked,background;
+ public struct DrawAuditBudget {public bool allow(ulong now,int part){return !blocked;}}
+ public class DrawChartActivity {public static bool behind(){return background;} public static bool minimized(){return false;}}
  public class MarketContext { public int digits=2;public string symbolName="A"; }
  public class MqlTick { public double bid,ask; }
  public class Constant { public const string PREFIX="P",PREFIX_FIXED="F"; }
@@ -95,7 +101,7 @@ public class Api {
   writes++;if(prop==OBJPROP_TEXT){if(failAsk && name==quotePrefix+"Ask")return false;labels[name]=value;}return true;
  }
 }
-""" + label_states(path) + timing + body + r"""
+""" + draw_sync_policy_fixture() + label_states(path) + timing + body + r"""
 public class Fixture : DrawBidAsk {
  void Check(bool value,string name){if(!value)throw new Exception(name);}
  public string Run(){
@@ -178,6 +184,14 @@ public class Fixture : DrawBidAsk {
   Check(live.findCalls==previous+1 && live.labels.ContainsKey(quotePrefix+"Ask") && !live.isTimerCheckDue(),"timer repairs selected label");
   live.now+=1000;live.ask=109;live.draw(market,300,"font");
   Check(live.isTimerCheckDue() && live.labels[quotePrefix+"Ask"]=="109.000","tick still updates price during fast sweep");
+  var bg=new DrawBidAsk();bg.setTimerChecks(true);bg.draw(market,300,"font");
+  background=true;bg.now+=10000;Check(!bg.isTimerCheckDue(),"background spacing");
+  bg.now+=20000;blocked=true;previous=bg.findCalls;bg.draw(market,300,"font",null,true);
+  Check(bg.findCalls==previous && bg.isTimerCheckDue(),"budget preserves outstanding check");
+  bg.labels.Remove(quotePrefix+"Bid");bg.noticeDeletion(quotePrefix+"Bid");bg.draw(market,300,"font");
+  Check(bg.labels.ContainsKey(quotePrefix+"Bid"),"deletion bypasses budget");
+  blocked=background=false;bg.draw(market,300,"font",null,true);
+  Check(!bg.isTimerCheckDue(),"deferred check resumes");
   live.clear();Check(!live.isTimerCheckDue(),"release disables repair");
   return "PASS";
  }

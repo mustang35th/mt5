@@ -287,6 +287,8 @@ public class Axis:MqlApi {
   for(int i=1;i<=7;i++){
    if(!ready(true)||stableAxisChecks!=Math.Min(6,i))throw new Exception("successful axis checks capped at six");
   }
+  int beforeStable=finds;
+  if(!ready(true)||finds!=beforeStable+1)throw new Exception("stable audit reads one object");
   notice("unknown");notice("1x");
   if(stableAxisChecks!=6)throw new Exception("ignore unrelated deletion");
   if(!timeAxisViewReady||timeAxisUpdatePending)throw new Exception("ignore unrelated deletes");

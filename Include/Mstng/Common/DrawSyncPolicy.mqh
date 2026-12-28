@@ -59,6 +59,31 @@ public:
     static ulong getDisplayShift() { return displayShift; }
 
     /**
+     * 同一チャートの定期確認を上下FIT、時間軸、パネル、気配、波動の順に分散する。
+     * 期限後に担当秒を逃しても、次の呼び出しで実行する。
+     */
+    static bool auditDue(const ulong fromNow, const ulong fromLast, const ulong fromInterval, const ulong fromSlot) {
+        if (fromLast == 0 || fromNow < fromLast) {
+            return true;
+        }
+
+        ulong elapsed = fromNow - fromLast;
+        if (elapsed < fromInterval) {
+            return false;
+        }
+
+        if (displayShift == 0 || elapsed - fromInterval >= 5000) {
+            return true;
+        }
+
+        ulong due = fromLast + fromInterval + displayShift;
+        ulong slot = (due / 1000) % 5;
+        ulong offset = (fromSlot + 5 - slot) % 5;
+
+        return (fromNow + displayShift) / 1000 >= due / 1000 + offset;
+    }
+
+    /**
      * 上下FITを端末別にずらして再確認する。安定時は前面で最大30秒、背面・最小化時は最大45秒まで延ばす。
      */
     static bool idleFitDue(const ulong fromNow, const ulong fromPrevious, const bool fromUnchanged = false,

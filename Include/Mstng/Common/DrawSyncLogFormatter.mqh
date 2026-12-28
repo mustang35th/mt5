@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_SYNC_LOG_FORMATTER_MQH
 #define MSTNG_DRAW_SYNC_LOG_FORMATTER_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncStatistics.mqh>
 
 /**
@@ -33,6 +34,20 @@ public:
                 message += StringFormat(" %s(count=%I64u totalUs=%I64u maxUs=%I64u)",
                     names[i], fromStats.samples[i].calls, fromStats.samples[i].totalUs, fromStats.samples[i].maxUs);
             }
+        }
+
+        if (fromStats.samples[syncChartInteger].peakProperty >= 0
+                && DrawSyncPolicy::isSlow(fromStats.samples[syncChartInteger].maxUs)) {
+            message += StringFormat(" IntegerPeak(property=%s trackedWrites=%I64u)",
+                EnumToString((ENUM_CHART_PROPERTY_INTEGER)fromStats.samples[syncChartInteger].peakProperty),
+                fromStats.samples[syncChartInteger].propertyWrites);
+        }
+
+        if (fromStats.samples[syncChartDouble].peakProperty >= 0
+                && DrawSyncPolicy::isSlow(fromStats.samples[syncChartDouble].maxUs)) {
+            message += StringFormat(" DoublePeak(property=%s trackedWrites=%I64u)",
+                EnumToString((ENUM_CHART_PROPERTY_DOUBLE)fromStats.samples[syncChartDouble].peakProperty),
+                fromStats.samples[syncChartDouble].propertyWrites);
         }
 
         if (fromStats.peakSyncUs > 0) {

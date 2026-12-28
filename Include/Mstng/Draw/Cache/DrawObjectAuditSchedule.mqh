@@ -104,8 +104,12 @@ public:
      * 通常巡回と個別確保で同じ確認間隔を使用する。
      */
     bool isFresh(const int fromIndex, const ulong fromNow, const ulong fromLast, const int fromExtraMs = 0) {
-        return fromNow >= fromLast && fromNow - fromLast
-            < (ulong)(drawAuditNormalMs + fromExtraMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
+        ulong interval = (ulong)(drawAuditNormalMs + fromExtraMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
+        if (deleteEvents && fromExtraMs >= drawAuditQuietPanelButtonMs && fromLast > 0) {
+            return !DrawSyncPolicy::auditDue(fromNow, fromLast, interval, 2);
+        }
+
+        return fromNow >= fromLast && fromNow - fromLast < interval;
     }
 
     /**

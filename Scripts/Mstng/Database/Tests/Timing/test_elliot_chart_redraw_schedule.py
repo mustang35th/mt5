@@ -321,6 +321,8 @@ public static class DrawSyncTiming {
  }
  public static bool slow;
  public static int deferred;
+ public static ulong wait;
+ public static bool waitReached(ulong limit){return wait>=limit;}
  public static bool hasSlowReadSince(ulong tick){return slow;}
  public static void recordSyncDeferral(){deferred++;}
 }
@@ -734,6 +736,11 @@ public class Fixture : Api {
   plan.prepare(measure,false,new Stats(),slots,new Controller());
   Check(!plan.resolveIdle(measure,slots),"pending view keeps idle work");
   slots.reset(0);elapsed=0;DrawSyncTiming.slow=false;
+  DrawSyncTiming.wait=100000;measure.start();measure.analysisAttempted=true;
+  plan.prepare(measure,false,new Stats(),slots,new Controller());
+  Check(plan.resolveIdle(measure,slots) && measure.deferIdle,"100ms defers optional status even during analysis");
+  Check(plan.resolveIdle(measure,slots) && !measure.deferIdle,"resume after a single deferral");
+  DrawSyncTiming.wait=0;measure.analysisAttempted=false;
   var test=new Dependency();
   using(var batch=new ZigZagElliotProcessingBatch(test)){}
   Check(test.begins==1 && test.ends==1,"scope exit closes outstanding batch");

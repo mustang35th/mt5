@@ -46,14 +46,14 @@ public:
         }
 
         ulong elapsed = fromNow - fromBefore;
+        bool alreadySlow = DrawSyncPolicy::isSlow(this.waitUs);
+        if (this.active) {
+            this.waitUs += elapsed;
+        }
+
         bool cumulative = false;
         if (!DrawSyncPolicy::isSlow(elapsed)) {
-            if (!this.active) {
-                return false;
-            }
-
-            this.waitUs += elapsed;
-            if (!DrawSyncPolicy::isSlow(this.waitUs)) {
+            if (!this.active || alreadySlow || !DrawSyncPolicy::isSlow(this.waitUs)) {
                 return false;
             }
 
@@ -61,9 +61,15 @@ public:
         }
 
         this.slowReadStarted = fromBefore;
-        this.active = false;
 
         return cumulative;
+    }
+
+    /**
+     * 初回の遅延判定後も、同じタイマー内の同期待ちを合算する。
+     */
+    bool reached(const ulong fromLimitUs) const {
+        return this.active && this.waitUs >= fromLimitUs;
     }
 
 private:

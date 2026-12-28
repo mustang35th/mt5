@@ -81,16 +81,22 @@ public:
      * @param toFirstVisibleBar 同じ更新内の再計算にも使用する左端表示バー
      * @param toVisibleBars 同じ更新内の再計算にも使用する表示バー数
      * @param toChartHeight 同じ更新内の再計算にも使用するチャート高さ
+     * @param fromReusePrice 画面形状の一致時に、確認済みの上下限を再利用できる場合true。
      * @return 変化した場合true
      */
     bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight,
-            ElliotFitScaleController &fromScale) {
+            ElliotFitScaleController &fromScale, const bool fromReusePrice = false) {
         this.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
 
         if (toFirstVisibleBar != this.lastFirstVisibleBar
                 || toVisibleBars != this.lastVisibleBars
                 || toChartHeight != this.lastChartHeight) {
             return true;
+        }
+
+        // 画面形状と分析足が同じ期間だけ、照合済みの上下限を使う。
+        if (fromReusePrice && this.hasAppliedView()) {
+            return false;
         }
 
         double priceMin = DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0);

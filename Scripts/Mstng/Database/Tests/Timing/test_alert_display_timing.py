@@ -149,6 +149,8 @@ public class Fixture {
         stats = STATS.with_name('DrawSyncStatistics.mqh').read_text(encoding='utf-8-sig')
         formatter = STATS.with_name('DrawSyncLogFormatter.mqh').read_text(encoding='utf-8-sig')
         log = method(formatter, 'format').replace("string names[syncMetricCount] =", "string[] names =").replace("ArraySize(names)", "names.Length")
+        log = log.replace("DrawSyncPolicy::", "DrawSyncPolicy.")
+        log = re.sub(r"\(ENUM_CHART_PROPERTY_\w+\)", "", log)
         names = re.search(r"enum WaveReuseResult\s*\{([^}]+)\}", stats)[1].split(",")
         for value, name in enumerate(names):
             log = log.replace(name.strip(), str(value))
@@ -175,7 +177,9 @@ public class Fixture {
  }
  static bool enabled;static ulong now=10;
  static DrawSyncBudget budget=new DrawSyncBudget();
- struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
+ struct DrawSyncSample {public ulong calls,totalUs,maxUs,propertyWrites;public int peakProperty;}
+ const int syncChartInteger=3,syncChartDouble=4;
+ static string EnumToString(int key){return "property"+key;}
  const int syncFindObject=0,syncOther=9,syncChangePrepare=17,syncObservationStatus=12,syncAxis=16,syncMetricCount=20;
  static int owner=9;
  class DrawSyncStatistics {
@@ -189,7 +193,7 @@ public class Fixture {
   public DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
   public void reset(){''' + method(stats,'reset') + r'''}
   public void countWrite(){''' + method(stats,'countWrite') + r'''}
-  public void recordApi(int fromIndex,int fromOwner,ulong fromBefore,ulong fromNow){''' + method(stats,'recordApi') + r'''}
+  public void recordApi(int fromIndex,int fromOwner,ulong fromBefore,ulong fromNow,int fromProperty=-1){''' + method(stats,'recordApi') + r'''}
   public void recordPhase(int fromPhase,ulong fromStarted,ulong fromNow){''' + method(stats,'recordPhase') + r'''}
   void addSample(int fromIndex,ulong elapsed){''' + method(stats,'addSample') + r'''}
  }
@@ -211,7 +215,7 @@ public class Fixture {
  static ulong GetMicrosecondCount(){reads++;return now;}
  static void reset(bool fromEnabled){''' + method(src, 'reset') + r'''}
  static ulong begin(){''' + method(src, 'begin') + r'''}
- static ulong record(int fromIndex,ulong fromBefore){''' + method(src, 'record') + r'''}
+ static ulong record(int fromIndex,ulong fromBefore,int fromProperty=-1){''' + method(src, 'record') + r'''}
  const int workloadAuditFind=1,workloadRepairFind=2,workloadGroupCount=3;
  static int findObject(long fromChart,string fromName,int fromPurpose=workloadGroupCount){''' + method(src, 'findObject') + r'''}
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
@@ -236,6 +240,16 @@ public class Fixture {
   DrawSyncPolicy.setAnalysisSlot(6,7);
   if(!DrawSyncPolicy.isAxisSlot(7000,42)||!DrawSyncPolicy.skipStatusSlot(13000,42))
    throw new Exception("analysis window wraps at configured period");
+  DrawSyncPolicy.setDisplayShift("test-terminal",42);
+  if(DrawSyncPolicy.getDisplayShift()==0)throw new Exception("missing chart phase");
+  for(ulong slot=1;slot<=3;slot++){
+   ulong tick=11000;
+   if(DrawSyncPolicy.auditDue(tick-1,1000,10000,slot))throw new Exception("early periodic audit");
+   while(tick<16000 && !DrawSyncPolicy.auditDue(tick,1000,10000,slot))tick++;
+   if(tick>=16000 || ((tick+DrawSyncPolicy.getDisplayShift())/1000)%5!=slot ||
+       !DrawSyncPolicy.auditDue(tick+2000,1000,10000,slot) || !DrawSyncPolicy.auditDue(1,1000,10000,slot))
+    throw new Exception("staggered slots, missed tick and clock rewind");
+  }
   DrawSyncPolicy.setAnalysisSlot(-1,5);
   if(!DrawSyncPolicy.isAxisSlot(9000,42)||DrawSyncPolicy.isAxisSlot(10000,42))
    throw new Exception("standalone uses three-second cadence");
@@ -260,6 +274,12 @@ public class Fixture {
   selectOwner(9);findObject(0,"fast");
   if(!takeLog(now).EndsWith("0 0 0 0 0 0 0"))throw new Exception("reset window");
   if(hasSlowReadSince(1))throw new Exception("short wait");
+  command(true);now+=20000;record(syncChartInteger,now-20000,11);
+  command(true);command(true);now+=45000;record(syncChartDouble,now-45000,12);
+  now+=25000;record(syncChartDouble,now-25000,13);
+  string peaks=takeLog(now);
+  if(!peaks.Contains("property11 1") || !peaks.Contains("property12 2") || peaks.Contains("property13")
+     || statistics.samples[4].peakProperty!=-1)throw new Exception("property peak and writes");
   ulong start=now;findObject(0,"busy");
   if(!hasSlowReadSince(start)||hasSlowReadSince(now))throw new Exception("only same timer");
   start=now;setTimerBudgetActive(true);
@@ -273,7 +293,12 @@ public class Fixture {
   now+=20000;record(0,now-20000);
   if(!hasSlowReadSince(start)||statistics.cumulativeLimits!=1)throw new Exception("single wait counted separately");
   start=now;now+=12000;record(0,start);now+=9000;record(0,now-9000);
-  if(hasSlowReadSince(start)||statistics.cumulativeLimits!=1)throw new Exception("stop accumulating after slow call");
+  if(hasSlowReadSince(start)||statistics.cumulativeLimits!=1)throw new Exception("do not count a second crossing");
+  if(!budget.reached(50000)||budget.reached(100000))throw new Exception("continue after first threshold");
+  now+=44000;record(0,now-44000);
+  if(!budget.reached(100000))throw new Exception("100ms threshold");
+  setTimerBudgetActive(false);
+  if(budget.reached(20000))throw new Exception("release budget");
   reset(false);if(hasSlowReadSince(start))throw new Exception("disabled");
   return "PASS";
  }

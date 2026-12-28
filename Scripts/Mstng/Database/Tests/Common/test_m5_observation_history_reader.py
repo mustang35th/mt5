@@ -432,7 +432,7 @@ def text_fit_cache_fixture(base="MqlApi"):
 def draw_sync_policy_fixture():
     """Use the production time thresholds and per-chart slots in every fixture."""
     policy = (ROOT / "Include/Mstng/Common/DrawSyncPolicy.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "setDisplayShift", "getDisplayShift", "idleFitDue", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipStatusSlot", "isAxisDue"))
+    methods = extracted_methods(policy, ("isSlow", "setAnalysisSlot", "setDisplayShift", "getDisplayShift", "auditDue", "idleFitDue", "isAnalysisOffset", "isLiveAnalysisSlot", "isAxisSlot", "skipStatusSlot", "isAxisDue"))
     methods = methods.replace("StringLen(fromPath)", "fromPath.Length").replace("StringGetCharacter(fromPath, i)", "fromPath[i]")
     return "public class DrawSyncPolicy {static int analysisSlot=-1;static ulong slotSeconds,displayShift;\n" + methods + "}\n"
 
@@ -499,8 +499,8 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
-    budget = budget.replace("DrawSyncTiming::pendingCommandCount()", "pendingWrites")
-    body += "public static ulong pendingWrites;"
+    budget = budget.replace("DrawSyncTiming::pendingCommandCount()", "pendingWrites").replace("DrawSyncTiming::waitReached(20000)", "syncLimited")
+    body += "public static ulong pendingWrites;public static bool syncLimited;"
     budget = budget.replace("DrawWorkload::", "").replace("ENUM_DRAW_CHECK_DETAIL", "int")
     body = body.replace("ENUM_DRAW_CHECK_DETAIL", "int")
     workload = (ROOT / "Include/Mstng/Common/DrawWorkload.mqh").read_text(encoding="utf-8-sig")

@@ -7,8 +7,11 @@
 #ifndef MSTNG_DRAW_BID_ASK_MQH
 #define MSTNG_DRAW_BID_ASK_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
@@ -18,6 +21,9 @@
  * 気配ラベルごとの最終反映状態。
  */
 struct BidAskLabelState {
+    /** 削除通知と照合する反映済みラベル名。 */
+    string objectName;
+
     /** Ask・Bid・Spreadラベルの初期設定および文字・色反映が成功した場合true。 */
     bool ready;
 
@@ -115,10 +121,27 @@ public:
     }
 
     /**
-     * 初回描画後に確認時刻を迎えた場合だけタイマーから再描画する。
+     * 初回描画後に未反映のラベルがある場合、または定期確認の期限にタイマーで更新する。
      */
     bool isTimerCheckDue() {
-        return this.timerChecks && this.ownsLabels && this.checkDue(GetTickCount64());
+        return this.timerChecks && this.ownsLabels && (!this.allLabelsReady() || this.checkDue(GetTickCount64()));
+    }
+
+    /**
+     * 削除されたラベルだけ次の価格更新またはタイマーで復元する。
+     */
+    void noticeDeletion(const string fromName) {
+        if (!this.ownsLabels) {
+            return;
+        }
+
+        for (int i = 0; i < 6; i++) {
+            if (this.labels[i].objectName == fromName) {
+                this.labels[i].ready = false;
+
+                return;
+            }
+        }
     }
 
     /**
@@ -223,6 +246,9 @@ private:
     /** 欠落検出後、短い間隔で確認する残りのラベル数。 */
     int remainingRepairChecks;
 
+    /** 通常の定期確認だけに適用する待ち時間制限。 */
+    DrawAuditBudget auditBudget;
+
     /**
      * 今回の存在確認対象を選び、確認が不要な場合は-1を返す。
      */
@@ -230,7 +256,8 @@ private:
         int checkIndex = -1;
         if (!this.timerChecks || fromTimerCheck) {
             ulong currentTick = GetTickCount64();
-            if (this.checkDue(currentTick)) {
+            if (this.checkDue(currentTick) && (!this.timerChecks || this.remainingRepairChecks > 0
+                || this.auditBudget.allow(currentTick, auditOtherDeferred))) {
                 this.lastBidAskLabelCheckTick = currentTick;
                 checkIndex = this.nextBidAskLabelCheckIndex;
                 this.nextBidAskLabelCheckIndex = (checkIndex + 1) % 6;
@@ -289,12 +316,18 @@ private:
     }
 
     /**
-     * 平常時は10秒、欠落の復旧中は1秒間隔で次のラベルを確認する。
+     * 前面10秒・背面30秒を目安に確認を分散し、欠落復旧中は1秒間隔で巡回する。
      */
     bool checkDue(const ulong fromNow) {
         ulong interval = 10000;
         if (this.remainingRepairChecks > 0) {
             interval = 1000;
+        } else if (this.timerChecks && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            interval = 30000;
+        }
+
+        if (this.timerChecks && this.remainingRepairChecks == 0) {
+            return DrawSyncPolicy::auditDue(fromNow, this.lastBidAskLabelCheckTick, interval, 3);
         }
 
         return this.lastBidAskLabelCheckTick == 0 || fromNow < this.lastBidAskLabelCheckTick
@@ -383,7 +416,8 @@ private:
                 start = GetMicrosecondCount();
             }
 
-            bool found = ObjectFind(0, objectName) >= 0;
+            bool periodic = this.timerChecks && this.labels[fromIndex].ready && this.remainingRepairChecks == 0;
+            bool found = DrawAuditBudget::find(0, objectName, periodic) >= 0;
             if (fromTiming != NULL) {
                 fromTiming.findUs += GetMicrosecondCount() - start;
                 fromTiming.finds++;
@@ -433,6 +467,7 @@ private:
 
         this.labels[fromIndex].ready = applied;
         if (applied) {
+            this.labels[fromIndex].objectName = objectName;
             this.labels[fromIndex].text = fromText;
             this.labels[fromIndex].drawColor = fromColor;
         }

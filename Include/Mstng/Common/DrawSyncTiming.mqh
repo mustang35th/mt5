@@ -122,6 +122,13 @@ public:
     }
 
     /**
+     * 通常タイマーで同期取得の合計が指定時間に達したか。
+     */
+    static bool waitReached(const ulong fromLimitUs) {
+        return enabled && budget.reached(fromLimitUs);
+    }
+
+    /**
      * 同期取得の遅延で見送った補助確認数を集計する。
      */
     static void recordSyncDeferral() {
@@ -268,7 +275,7 @@ public:
             const int fromWindow, long &toValue) {
         ulong before = begin();
         bool result = ChartGetInteger(fromChart, fromProperty, fromWindow, toValue);
-        record(syncChartInteger, before);
+        record(syncChartInteger, before, (int)fromProperty);
 
         return result;
     }
@@ -280,7 +287,7 @@ public:
             const int fromWindow, double &toValue) {
         ulong before = begin();
         bool result = ChartGetDouble(fromChart, fromProperty, fromWindow, toValue);
-        record(syncChartDouble, before);
+        record(syncChartDouble, before, (int)fromProperty);
 
         return result;
     }
@@ -336,7 +343,7 @@ private:
     /**
      * 巻戻し時の不正な経過時間を除いて加算する。
      */
-    static ulong record(const int fromIndex, const ulong fromBefore) {
+    static ulong record(const int fromIndex, const ulong fromBefore, const int fromProperty = -1) {
         if (!enabled) {
             return 0;
         }
@@ -346,7 +353,7 @@ private:
             statistics.cumulativeLimits++;
         }
 
-        statistics.recordApi(fromIndex, owner, fromBefore, now);
+        statistics.recordApi(fromIndex, owner, fromBefore, now, fromProperty);
         if (now < fromBefore) {
             return 0;
         }

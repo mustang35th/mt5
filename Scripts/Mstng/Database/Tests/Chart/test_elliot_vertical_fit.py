@@ -193,8 +193,8 @@ public class Fixture {
         result_type += re.sub(r"^    (int|double|ENUM_ELLIOT_FIT_RESULT) ", r"    public \1 ",
                               result.split('struct ElliotFitCalculationResult {')[1].split('};')[0], flags=re.M)
         result_type = result_type.replace('ENUM_ELLIOT_FIT_RESULT', 'int') + '}'
-        update = method(src, 'update').replace('result.visibleBars,\n            result.chartHeight, this.scale);',
-                                               'result.visibleBars, result.chartHeight, this);')
+        update = method(src, 'update').replace('result.visibleBars,\n            result.chartHeight, this.scale, fromReusePrice);',
+                                               'result.visibleBars, result.chartHeight, this, fromReusePrice);')
         update = update.replace('result.firstVisibleBar, result.visibleBars, result.chartHeight',
                                                'ref result.firstVisibleBar, ref result.visibleBars, ref result.chartHeight', 1)
         update = update.replace("result = {};", "result = new ElliotFitCalculationResult();")
@@ -262,7 +262,7 @@ public class Fixture {
  }
  void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){waveScans++;max=Math.Max(max,wave);}
  bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;DrawChartViewCache.fixedMin=DrawChartViewCache.priceMin=min;DrawChartViewCache.fixedMax=DrawChartViewCache.priceMax=max;return !fail;}
- bool update(ElliotAll fromElliotAll,bool fromForce,bool fromReused=false){''' + update + r'''}
+ bool update(ElliotAll fromElliotAll,bool fromForce,bool fromReused=false,bool fromReusePrice=false){''' + update + r'''}
  ''' + result_type + r'''
  void calculateFixedRange(ElliotAll fromElliotAll,ElliotFitCalculationResult result,
   bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
@@ -271,6 +271,12 @@ public class Fixture {
   var data=new ElliotAll();
   if(!update(data,true)||DrawChartViewCache.reads!=0||update(data,true)||sets!=1)throw new Exception("unchanged fit");
   if(!unchangedView)throw new Exception("analysis verified the fixed view");
+  int priceReads=DrawChartViewCache.reads;
+  if(update(data,false,true,true)||DrawChartViewCache.reads!=priceReads)throw new Exception("verified view avoids both price reads");
+  int scansBefore=waveScans;
+  if(update(data,true,false,true)||DrawChartViewCache.reads!=priceReads||waveScans!=scansBefore+1)
+    throw new Exception("shared price retains fresh wave scan");
+  if(update(data,false,true)||DrawChartViewCache.reads!=priceReads+2)throw new Exception("backup reads both chart bounds");
   int reads=rateReads,scans=waveScans;
   if(update(data,false,true)||rateReads!=reads||waveScans!=scans)throw new Exception("reused analysis skips rate and wave ranges");
   now=21000;if(update(data,true,true)||fullRateLoads!=1||rangeTick!=1000)throw new Exception("forced check must not extend full-range lifetime");
@@ -289,14 +295,14 @@ public class Fixture {
   DrawChartViewCache.values[0]++;DrawChartViewCache.values[2]++;
   if(!update(data,false)||sets!=3)throw new Exception("horizontal with resize");
   high=111;if(!update(data,true))throw new Exception("new high");
-  wave=113;if(!update(data,true))throw new Exception("new upper wave");
+  wave=113;if(!update(data,true,false,true))throw new Exception("new upper wave");
   layout=3;if(!update(data,true))throw new Exception("padding");
   DrawChartViewCache.priceMin+=0.005;if(update(data,false))throw new Exception("point tolerance");
   DrawChartViewCache.priceMin+=0.01;
   if(update(data,false)||update(data,true))throw new Exception("delayed rendering must not reapply the same fixed range");
   DrawChartViewCache.fixedMin+=0.01;if(!update(data,false))throw new Exception("manual view");
   reads=rateReads;scans=waveScans;DrawChartViewCache.values[3]=0;
-  if(!update(data,false,true)||rateReads!=reads+1||waveScans!=scans+1)throw new Exception("same-price unlocked mode cannot reuse FIT");
+  if(!update(data,false,true,true)||rateReads!=reads+1||waveScans!=scans+1)throw new Exception("same-price unlocked mode cannot reuse FIT");
   DrawChartViewCache.values[3]=1;low=90;fail=true;if(update(data,true)||unchangedView)throw new Exception("failed");
   fail=false;if(!update(data,true)||update(data,true))throw new Exception("retry");
   return "PASS";
@@ -364,9 +370,9 @@ public class Api {
  public class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}
  public static bool tester,visual,button,missing,failRead;
  public const int MQL_VISUAL_MODE=1,OBJPROP_STATE=2;
- public const int fitIdleChecked=1,fitIdleSkipped=2,fitIdleChanged=3;
+ public const int fitIdleChecked=1,fitIdleSkipped=2,fitIdleChanged=3,fitViewReuse=4,fitSharedChecks=5;
  public static class DrawChartActivity {public static bool behind(){return false;}public static bool minimized(){return false;}}
- public class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){} public static int[] checks=new int[4];public static void recordCheck(int index){checks[index]++;}}
+ public class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){} public static int[] checks=new int[6];public static void recordCheck(int index){checks[index]++;}}
  public const string __FUNCTION__="fit";
  public static int ObjectFind(int chart,string name){if(missing)return -1;return 0;}
  public static bool ObjectGetInteger(int chart,string name,int prop,int index,ref long value){
@@ -384,7 +390,9 @@ public class ElliotFitChartRange {
  public static bool isPending(){return pending;}
  public static void clear(){pending=false;}
 }
-public class ElliotAll {public bool isAnalysisSucceeded;}
+public class Ohlc {public double high=2,low=1;}
+    public class Current {public long currentOhlcBarTime=1;public Ohlc currentOhlcInfo=new Ohlc();}
+    public class ElliotAll {public bool isAnalysisSucceeded;public Current elliotCurrent=new Current();}
 public class Logger {
  public int errors;
  public void error(string method,string text){errors++;}
@@ -406,7 +414,7 @@ public class DrawElliotVerticalFit:Api {
  public bool enable(ElliotAll data){attempts++;if(failEnable)return false;enabled=true;return true;}
  public bool restore(){restores++;if(failRestore)return false;enabled=false;return true;}
  public void release(){releases++;}
- public bool update(ElliotAll data,bool force,bool reused=false){
+ public bool reusePrice;public bool update(ElliotAll data,bool force,bool reused=false,bool shared=false){reusePrice=shared;
   lastReused=reused;if(force){forced++;}else{views++;}
   if(failUpdate){stable=false;return false;}if(changed)stable=false;
   return enabled && changed;
@@ -492,7 +500,7 @@ public class Chart:Api {
   fit.stable=true;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
   Check(fit.forced==3,"successful apply needs one unchanged verification");
   for(int i=0;i<4;i++)verticalFit.updateAfterAnalysis(data,buttons,logger,true);
-  Check(fit.forced==3 && fit.views==4 && fit.lastReused,"verified analysis reuse checks only view");
+  Check(fit.forced==3 && fit.views==4 && fit.lastReused && fit.reusePrice,"verified analysis reuse checks only view");
   verticalFit.updateAfterAnalysis(data,buttons,logger);
   Check(fit.forced==4 && !fit.lastReused,"new analysis always forces price and wave checks");
 
@@ -522,6 +530,14 @@ public class Chart:Api {
   tester=false;verticalFit.destroy();verticalFit.initialize(2);fit=DrawElliotVerticalFit.latest;
   fit.enabled=fit.stable=true;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
   Check(fit.forced==1,"reinitialization clears previous verification");
+        now+=200;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+        Check(fit.reusePrice,"stable chart shares the verified price");
+        now+=50000;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+        Check(!fit.reusePrice,"backup check cannot be postponed by reuse");
+        data.elliotCurrent.currentOhlcInfo.high++;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+        Check(!fit.reusePrice && fit.forced==2,"new high forces full FIT");
+        DrawChartViewCache.revision++;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+        Check(!fit.reusePrice,"view invalidation");
   verticalFit.destroy();
  }
 }

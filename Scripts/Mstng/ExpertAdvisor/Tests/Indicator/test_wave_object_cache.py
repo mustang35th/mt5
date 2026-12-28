@@ -25,7 +25,7 @@ def with_check_schedule(source):
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     schedule = schedule.replace("auditOtherDeferred", "1")
     shared = (DRAW / "Cache/DrawAuditBudget.mqh").read_text(encoding="utf-8-sig")
-    shared = shared.replace("DrawSyncTiming::pendingCommandCount()", "0UL")
+    shared = shared.replace("DrawSyncTiming::pendingCommandCount()", "0UL").replace("DrawSyncTiming::waitReached(20000)", "false")
     shared = shared.replace("ENUM_DRAW_CHECK_DETAIL", "int").replace("auditPanelDeferred", "0")
     shared = shared.replace("long fromChart,", "int fromChart,").replace(", workloadAuditFind)", ")")
     shared = shared.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")

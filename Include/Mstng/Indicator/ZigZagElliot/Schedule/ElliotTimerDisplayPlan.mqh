@@ -104,7 +104,8 @@ struct ElliotTimerDisplayPlan {
         bool analysisSlot = !this.chartChange && !fromSchedule.isPending() && !this.mustResumeSaved
             && DrawSyncPolicy::isLiveAnalysisSlot(fromMeasurement.entryTick);
         this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(
-            this.delayed || slowRead || analysisSlot || fromMeasurement.hasElapsed(ZZE_AUXILIARY_BUDGET_MS));
+            this.delayed || slowRead || analysisSlot || DrawSyncTiming::waitReached(50000)
+            || fromMeasurement.hasElapsed(ZZE_AUXILIARY_BUDGET_MS));
         if (slowRead && this.deferAuxiliary && !this.resumeSaved) {
             DrawSyncTiming::recordSyncDeferral();
         }
@@ -124,7 +125,8 @@ struct ElliotTimerDisplayPlan {
     bool resolveIdle(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
         bool slowIdle = !fromMeasurement.analysisAttempted && this.hasSlowRead(fromMeasurement, fromSchedule);
         fromMeasurement.deferIdle = fromSchedule.deferIdleDisplay(this.chartChange,
-            fromMeasurement.deferIdle || slowIdle || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
+            fromMeasurement.deferIdle || slowIdle || DrawSyncTiming::waitReached(100000)
+                || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
 
         return fromMeasurement.analysisAttempted || fromMeasurement.deferIdle;
     }

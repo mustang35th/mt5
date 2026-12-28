@@ -164,10 +164,14 @@ private:
     void finishTimerUpdate(ElliotTimerMeasurement &fromMeasurement, ElliotTimerDisplayPlan &fromPlan,
             ZigZagElliotProcessingBatch &fromBatch, ZigZagElliotDrawBatch &fromDrawBatch) {
         bool skipIdleStatus = fromPlan.resolveIdle(fromMeasurement, this.chartRedrawSchedule);
-        fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
-            skipIdleStatus, this.chartController,
-            this.updateTimingStats, this.analysisSchedule,
-            this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
+        // 大幅な同期待ちでは処理時間ラベルも一度だけ延期し、計測終了と描画確定は必ず行う。
+        fromMeasurement.labelMicroseconds = 0;
+        if (!fromMeasurement.deferIdle || !DrawSyncTiming::waitReached(100000)) {
+            fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
+                skipIdleStatus, this.chartController,
+                this.updateTimingStats, this.analysisSchedule,
+                this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
+        }
 
         ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,
             fromBatch, fromDrawBatch, this.eventTiming, this.updateTimingStats, this.chartController);

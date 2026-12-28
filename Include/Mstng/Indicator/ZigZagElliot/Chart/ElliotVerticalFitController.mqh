@@ -69,7 +69,7 @@ public:
     }
 
     /**
-     * 新規分析・未照合時は再計算し、分析再利用時だけ正常照合済みの範囲を使う。
+     * 新規分析では波動の範囲を再計算し、画面と足の高安値が同じ間は上下限の照合を省く。
      * 初回適用を継続し、再利用中の表示条件と価格履歴の有効期限は描画側で確認する。
      * @param fromReused 価格と履歴が一致する通常分析の再利用時にtrue。
      */
@@ -79,17 +79,24 @@ public:
             return;
         }
 
-        bool force = true;
-        if (fromReused && !Util::isStrategyTester() && this.analysisFitChecked && this.fit.hasUnchangedView()) {
-            force = false;
+        bool live = !Util::isStrategyTester();
+        bool sameBar = live && this.analysisFitChecked && this.fit.hasUnchangedView()
+            && fromElliotAll.elliotCurrent != NULL && this.verifiedBar > 0
+            && this.verifiedBar == fromElliotAll.elliotCurrent.currentOhlcBarTime
+            && this.verifiedHigh == fromElliotAll.elliotCurrent.currentOhlcInfo.high
+            && this.verifiedLow == fromElliotAll.elliotCurrent.currentOhlcInfo.low;
+        bool reusePrice = sameBar && this.canShareView(GetTickCount64());
+        if (reusePrice) {
+            DrawWorkload::recordCheck(fitViewReuse);
         }
 
-        this.fit.update(fromElliotAll, force, fromReused);
-        // 失敗や新しい価格軸の反映直後は、次回も照合してから再利用を許可する。
-        this.analysisFitChecked = this.fit.hasUnchangedView();
-
-        if (this.fit.hasUnchangedView() && !Util::isStrategyTester()) {
-            // 分析時に照合済みの画面を、次の待機タイマーで重ねて確認しない。
+        // 新しい分析では画面が同じでも波動の極値を再計算する。
+        this.fit.update(fromElliotAll, !fromReused || !sameBar, fromReused, reusePrice);
+        this.analysisFitChecked = live && this.fit.hasUnchangedView() && fromElliotAll.elliotCurrent != NULL;
+        if (this.analysisFitChecked && !reusePrice) {
+            this.verifiedBar = fromElliotAll.elliotCurrent.currentOhlcBarTime;
+            this.verifiedHigh = fromElliotAll.elliotCurrent.currentOhlcInfo.high;
+            this.verifiedLow = fromElliotAll.elliotCurrent.currentOhlcInfo.low;
             this.idleRevision = DrawChartViewCache::getViewRevision();
             this.idleTick = GetTickCount64();
         }
@@ -132,8 +139,11 @@ public:
                 this.stableChecks = 0;
             }
 
-            if (this.idleRevision == revision && !DrawSyncPolicy::idleFitDue(now, this.idleTick, unchanged,
-                    this.stableChecks, DrawChartActivity::minimized(), DrawChartActivity::behind())) {
+            if (this.canShareView(now)) {
+                if (this.analysisFitChecked) {
+                    DrawWorkload::recordCheck(fitSharedChecks);
+                }
+
                 DrawWorkload::recordCheck(fitIdleSkipped);
 
                 return false;
@@ -220,14 +230,33 @@ private:
     /** 分析後の更新で価格範囲と固定モードを正常照合済みの場合true。 */
     bool analysisFitChecked;
 
-    /** 待機時に確認した画面変更の通し番号。 */
+    /** 上下限を確認した分析足の開始時刻。 */
+    long verifiedBar;
+
+    /** 確認済みの分析足の高値。 */
+    double verifiedHigh;
+
+    /** 確認済みの分析足の安値。 */
+    double verifiedLow;
+
+    /** 分析時と待機時で共有する画面変更の通し番号。 */
     long idleRevision;
 
-    /** 待機時の表示範囲の最終確認時刻（ミリ秒）。 */
+    /** 分析時と待機時で共有する表示範囲の最終確認時刻（ミリ秒）。 */
     ulong idleTick;
 
     /** 画面変更のない連続確認回数。 */
     int stableChecks;
+
+    /**
+     * 画面変更または定期確認期限まで、直近の上下限確認を共有する。
+     * 再利用した場合は確認時刻を進めない。
+     */
+    bool canShareView(ulong fromNow) {
+        return this.idleRevision == DrawChartViewCache::getViewRevision()
+            && !DrawSyncPolicy::idleFitDue(fromNow, this.idleTick, this.fit.hasUnchangedView(),
+                this.stableChecks, DrawChartActivity::minimized(), DrawChartActivity::behind());
+    }
 
     /**
      * ビジュアルテスターでは価格軸の固定を避けてラベル位置を補正する。

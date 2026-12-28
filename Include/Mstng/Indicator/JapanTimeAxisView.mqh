@@ -517,7 +517,7 @@ private:
                 interval = 20000;
             }
 
-            return this.lastAxisCheck == 0 || fromNow < this.lastAxisCheck || fromNow - this.lastAxisCheck >= interval;
+            return DrawSyncPolicy::auditDue(fromNow, this.lastAxisCheck, interval, 1);
         }
 
         return DrawSyncPolicy::isAxisDue(fromNow, this.lastAxisCheck, ChartID());
@@ -734,6 +734,11 @@ private:
             // 設定の成否は描画直後に全件確認済み。静止中は手動削除だけを巡回する。
             ulong started = GetMicrosecondCount();
             int checkCount = MathMin(2, objectCount);
+            // 削除通知を受け取れる安定画面では、文字と縦線を順番に1件ずつ確認する。
+            if (deleteEvents && this.stableAxisChecks >= 4 && this.timeAxisViewReady && !this.timeAxisUpdatePending) {
+                checkCount = MathMin(1, objectCount);
+            }
+
             int checkedCount = 0;
             for (int i = 0; i < checkCount; i++) {
                 // 最初の同期照会が5ms以上かかった場合、次の位置から次回再開する。

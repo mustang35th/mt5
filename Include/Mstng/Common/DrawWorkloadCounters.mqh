@@ -145,6 +145,8 @@ enum ENUM_DRAW_CHECK_DETAIL {
     statusRedrawMaxUs,
     statusCompleteUs,
     statusCompleteMaxUs,
+    fitViewReuse,
+    fitSharedChecks,
     fitIdleChecked,
     fitIdleSkipped,
     fitIdleChanged,

@@ -59,6 +59,12 @@ struct DrawSyncSample {
 
     /** 最大時間。 */
     ulong maxUs;
+
+    /** 最大待ちが発生したチャートプロパティ。対象外は-1。 */
+    int peakProperty;
+
+    /** プロパティ取得の直前に計測した描画命令数。 */
+    ulong propertyWrites;
 };
 
 /**
@@ -131,6 +137,8 @@ struct DrawSyncStatistics {
             this.samples[i].calls = 0;
             this.samples[i].totalUs = 0;
             this.samples[i].maxUs = 0;
+            this.samples[i].peakProperty = -1;
+            this.samples[i].propertyWrites = 0;
         }
 
         ArrayInitialize(this.findCalls, 0);
@@ -163,7 +171,8 @@ struct DrawSyncStatistics {
     /**
      * 時計が巻き戻った場合も直前の描画命令数を次の取得へ繰り越さない。
      */
-    void recordApi(const int fromIndex, const DrawSyncOwner fromOwner, const ulong fromBefore, const ulong fromNow) {
+    void recordApi(const int fromIndex, const DrawSyncOwner fromOwner, const ulong fromBefore, const ulong fromNow,
+            const int fromProperty = -1) {
         ulong writes = this.pendingWrites;
         this.pendingWrites = 0;
         if (fromNow < fromBefore) {
@@ -178,6 +187,11 @@ struct DrawSyncStatistics {
             this.peakSyncUs = fromNow - fromBefore;
             this.peakWrites = writes;
             this.peakApi = fromIndex;
+        }
+
+        if (fromProperty >= 0 && fromNow - fromBefore > this.samples[fromIndex].maxUs) {
+            this.samples[fromIndex].peakProperty = fromProperty;
+            this.samples[fromIndex].propertyWrites = writes;
         }
 
         if (fromIndex == syncFindObject) {

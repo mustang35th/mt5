@@ -116,7 +116,8 @@ private:
             return true;
         }
 
-        return spentUs < limitUs && DrawSyncTiming::pendingCommandCount() < drawAuditWriteBurst;
+        return spentUs < limitUs && !DrawSyncTiming::waitReached(20000)
+            && DrawSyncTiming::pendingCommandCount() < drawAuditWriteBurst;
     }
 
     /**

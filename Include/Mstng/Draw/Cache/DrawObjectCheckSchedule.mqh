@@ -305,7 +305,13 @@ private:
      */
     void advanceSlots(const ulong fromNow, const ulong fromInterval) {
         // 検査グループの周期だけをずらし、削除通知と経過時間は実時刻で扱う。
-        ulong shifted = fromNow + DrawSyncPolicy::getDisplayShift();
+        ulong shift = DrawSyncPolicy::getDisplayShift();
+        ulong shifted = fromNow + shift;
+        if (shift > 0) {
+            // 上下FITの基準秒より1秒先に波動の確認枠を進める。
+            shifted += 1000;
+        }
+
         if (fromNow < this.lastTick || shifted < this.slotTick) {
             this.slotTick = shifted - shifted % fromInterval;
             this.firstGroup = (int)((shifted / fromInterval) % (ulong)this.groupCount);

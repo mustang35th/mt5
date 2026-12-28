@@ -329,6 +329,8 @@ public:
             this.roundLinesDraw.noticeDeletion(fromObjectName);
         } else if (StringFind(fromObjectName, Constant::PREFIX_FIXED + "ZigZagElliotInfo") == 0) {
             this.chartInfo.noticeDeletion(fromObjectName);
+        } else if (StringFind(fromObjectName, Constant::PREFIX_FIXED + "ZigZagElliotBidAsk-") == 0) {
+            this.bidAskDraw.noticeDeletion(fromObjectName);
         } else if (StringFind(fromObjectName, DrawWaveObjectCache::getPrefix()) == 0) {
             DrawObjectCheckSchedule::noticeDeletion(fromObjectName, true);
         } else if (StringFind(fromObjectName, DrawZigZagLineCache::getPrefix()) == 0) {

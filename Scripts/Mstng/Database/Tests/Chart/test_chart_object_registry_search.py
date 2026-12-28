@@ -120,6 +120,9 @@ public class Fixture : MqlApi {
   if(budget.allow(7) || budget.allow(3006) || !budget.allow(3007))throw new Exception("write burst deadline");
   DrawChartObjectRegistry.pendingWrites=0;
   if(!budget.allow(3008))throw new Exception("synchronized");
+  DrawChartObjectRegistry.syncLimited=true;
+  if(budget.allow(4000)||budget.allow(6999)||!budget.allow(7000))throw new Exception("sync wait deadline");
+  DrawChartObjectRegistry.syncLimited=false;
   return "OK";
  }
 }''')
