@@ -202,41 +202,19 @@ public:
 
         fromEntity.id = 0;
 
-        int slot = this.bindingSlot(fromEntity);
+        int slot = ZigZagElliotAlertTimeFrameMapper::bindingSlot(fromEntity);
         int requestHandle = this.insertRequests[slot].getHandle();
+        if (requestHandle == INVALID_HANDLE) {
+            requestHandle = SqliteExecutor::prepareInsert(this.insertRequests[slot], this.databaseHandle,
+                this.buildInsertSql(), this.logger, __FUNCTION__);
+            if (requestHandle == INVALID_HANDLE) {
+                return false;
+            }
+        }
+
         ResetLastError();
-        if (requestHandle == INVALID_HANDLE) {
-            requestHandle = this.insertRequests[slot].prepare(this.databaseHandle, this.buildInsertSql());
-        }
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        if (!ZigZagElliotAlertTimeFrameMapper::bindEntity(requestHandle, fromEntity)) {
-            int bindErrorCode = GetLastError();
-            this.insertRequests[slot].close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert alert timeframe"
-        );
-        this.insertRequests[slot].finish(isExecuted);
-
-        if (!isExecuted) {
+        bool bound = ZigZagElliotAlertTimeFrameMapper::bindEntity(requestHandle, fromEntity);
+        if (!SqliteExecutor::executeBoundInsert(this.insertRequests[slot], bound, this.logger, __FUNCTION__, "insert alert timeframe")) {
             return false;
         }
 
@@ -245,7 +223,7 @@ public:
 
 private:
     /** 親波・比率種別・比率の有無が同じ行だけで共有するINSERT。 */
-    SqliteReusableRequest insertRequests[8];
+    SqliteReusableRequest insertRequests[ZZE_ALERT_TF_BINDING_COUNT];
 
     /** 同じ接続での直前の登録ID取得に使うリクエスト。 */
     SqliteReusableRequest idRequest;
@@ -261,24 +239,6 @@ private:
 
     /** ロガー。 */
     Logger logger;
-
-    /**
-     * Mapperが未設定のまま残すNULL列に、前の行の値が残らないようにする。
-     */
-    int bindingSlot(const ZigZagElliotAlertTimeFrameEntity &fromEntity) {
-        int slot = 0;
-        if (fromEntity.parentInfoStatus == "AVAILABLE") {
-            slot += 1;
-        }
-        if (fromEntity.parentRatioType != "") {
-            slot += 2;
-        }
-        if (fromEntity.parentRatioStatus == "AVAILABLE") {
-            slot += 4;
-        }
-
-        return slot;
-    }
 
     /**
      * 補正後の時間足テーブルを使用しているか判定する。

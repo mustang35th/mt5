@@ -18,6 +18,8 @@ def production_classes():
     source = source.replace("int prepare(", "public int prepare(")
     for name in ("SqliteExecutor", "SqliteConnectionCheck", "SqliteTransaction"):
         source += "\n" + csharp_class(db / f"Core/{name}.mqh", name)
+    source = source.replace("int getHandle()", "public int getHandle()")
+    source = source.replace("static int prepareInsert(", "public static int prepareInsert(")
     source = source.replace("static bool ", "public static bool ")
     source = source.replace("Logger &", "Logger ").replace("SqliteReusableRequest &", "SqliteReusableRequest ")
     source = source.replace("SqliteReusableRequest request;", "var request = new SqliteReusableRequest();")
@@ -105,7 +107,7 @@ class SqliteCoreTests(unittest.TestCase):
         lookup = method(path.read_text(encoding="utf-8-sig"), "findByNaturalKey")
         lookup = lookup.replace("__FUNCTION__", '"lookup"').replace(", fromAlertId)", ", ref fromAlertId)")
         lookup = lookup.replace(", fromSnapshotHash)", ", ref fromSnapshotHash)")
-        core = production_classes().replace("int getHandle()", "public int getHandle()")
+        core = production_classes()
         code = API + core + r"""
 public class Lookup : Api {
  int databaseHandle=1;
@@ -145,17 +147,20 @@ public class Lookup : Api {
         mapper = (db / "Mapper/Alert/ZigZagElliotAlertTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
         bind = method(mapper, "bindEntity")
         fields = re.findall(r"index\+\+, fromEntity\.(\w+)\)", bind)
+        self.assertIn("insertRequests[ZZE_ALERT_TF_BINDING_COUNT]", dao)
+        self.assertIn("#define ZZE_ALERT_TF_BINDING_COUNT 8", mapper)
         self.assertEqual(len(set(fields)), 89)
         values = "".join(f'public string {field} = "{field}";' for field in fields)
         insert = method(dao, "insert").replace("::", ".").replace("__FUNCTION__", '"insert"')
         insert = insert.replace("getLastInsertId(fromEntity.id)", "getLastInsertId(ref fromEntity.id)")
         last = method(dao, "getLastInsertId").replace("::", ".").replace("__FUNCTION__", '"id"')
         last = last.replace(", fromInsertId,", ", ref fromInsertId,")
-        core = production_classes().replace("int getHandle()", "public int getHandle()")
+        core = production_classes()
         # リセット時にバインド値を消さず、親波の有無が変わっても前の値が混入しないことを検証する。
         code = API + core + r"""
 public class Frame {public long id;""" + values + r"""}
 public class ZigZagElliotAlertTimeFrameMapper : Api {
+ public static int bindingSlot(Frame fromEntity){""" + method(mapper, "bindingSlot") + r"""}
  public static int current;
  public static string[,] rows=new string[32,89];
  static bool DatabaseBind(int handle,int index,string value){
@@ -170,7 +175,6 @@ public class Frames : Api {
  SqliteReusableRequest idRequest=new SqliteReusableRequest();
  bool isDatabaseReady(string name){return true;}
  string buildInsertSql(){return "INSERT";}
- int bindingSlot(Frame fromEntity){""" + method(dao, "bindingSlot") + r"""}
  bool insert(Frame fromEntity){""" + insert + r"""}
  bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
  public string Run(){
@@ -214,7 +218,7 @@ public class Frames : Api {
         insert = insert.replace("getLastInsertId(fromEntity.id)", "getLastInsertId(ref fromEntity.id)")
         last = method(dao, "getLastInsertId").replace("::", ".").replace("__FUNCTION__", '"id"')
         last = last.replace(", fromInsertId,", ", ref fromInsertId,")
-        core = production_classes().replace("int getHandle()", "public int getHandle()")
+        core = production_classes()
         api = API.replace("resets++;return true;", "resets++;return !failReset;")
         api = api.replace("protected static bool failColumn", "protected static bool failReset,failColumn")
         code = api + core + r"""

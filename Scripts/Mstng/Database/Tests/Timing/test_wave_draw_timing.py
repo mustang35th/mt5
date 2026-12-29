@@ -325,8 +325,8 @@ public class Fixture {
         draw = re.sub(r'^\s*(?:LogUtil|WaveDrawTiming)::.*;', '', method(owner, 'drawAll'), flags=re.M)
         render = re.sub(r'^\s*WaveDrawTiming::.*;', '', method(owner, 'renderWaves'), flags=re.M)
         render = render.replace('DrawElliot drawElliot(', 'var drawElliot=new DrawElliot(').replace('::', '.')
-        render = render.replace('WaveObjectCheckMode ', 'int ').replace('labelsOnly, labelsPending);',
-                                                                          'labelsOnly, out labelsPending);')
+        render = render.replace('WaveObjectCheckMode ', 'int ').replace(
+            'labelsOnly, completion.labelsPending);', 'labelsOnly, out completion.labelsPending);')
         series = method(projection, 'matchesDrawnSeries').replace(
             'DrawChartViewCache::barTime(_Symbol, _Period, 0)', 'latestTime').replace(
             'DrawChartViewCache::barCount(_Symbol, _Period)', 'bars')
@@ -335,6 +335,11 @@ public class Fixture {
         reuse = reuse.replace('ENUM_DRAW_CHECK_DETAIL evaluate', 'public int evaluate').replace('::', '.')
         reuse = reuse.replace('DrawWaveObjectCache &', 'Cache ').replace('ElliotWaveLabelCaches &', 'Labels ')
         reuse = reuse.replace('ElliotDrawOptions &', 'ElliotDrawOptions ').replace('WaveDrawSource ', 'int ')
+        state = (DRAW / 'Wave/WaveDrawReuseState.mqh').read_text(encoding='utf-8-sig')
+        completion = re.search(r'struct WaveDrawCompletion \{[^}]+\}', state)[0]
+        completion = re.sub(r'^    bool ', '    public bool ', completion, flags=re.M)
+        reuse = completion + '\n' + reuse.replace('WaveDrawCompletion &', 'WaveDrawCompletion ').replace(
+            'WaveDrawRecoveryState &', 'Recovery ').replace('ENUM_DRAW_CHECK_DETAIL fromReason', 'int fromReason')
         decision = method(owner, 'resolveWaveRender').replace('::', '.')
         audit = method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '').replace('::', '.')
         source = r'''

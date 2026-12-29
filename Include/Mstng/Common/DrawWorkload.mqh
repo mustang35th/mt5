@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_WORKLOAD_MQH
 #define MSTNG_DRAW_WORKLOAD_MQH
 
+#include <Mstng\Common\AlertSaveTiming.mqh>
 #include <Mstng\Common\DrawWorkloadCounters.mqh>
 #include <Mstng\Common\DrawWorkloadGroup.mqh>
 #include <Mstng\Common\DrawWorkloadLogFormatter.mqh>
@@ -21,6 +22,7 @@ public:
      */
     static void reset(const bool fromActive) {
         active = fromActive;
+        AlertSaveTiming::reset(fromActive);
         ZeroMemory(totals);
     }
 
@@ -459,7 +461,7 @@ public:
         }
 
         string result = DrawWorkloadLogFormatter::format(totals);
-        ZeroMemory(totals);
+        reset(active);
 
         return result;
     }
@@ -483,38 +485,5 @@ private:
 
 bool DrawWorkload::active = false;
 DrawWorkloadCounters DrawWorkload::totals;
-
-/**
- * 計測中だけ、早期終了を含むブロックの所要時間を記録する。
- */
-class DrawWorkloadScope {
-public:
-    /**
-     * 指定した処理の計測を開始する。
-     */
-    DrawWorkloadScope(const ENUM_DRAW_WORKLOAD_GROUP fromGroup) {
-        this.group = fromGroup;
-        this.started = 0;
-        if (DrawWorkload::isActive()) {
-            this.started = GetMicrosecondCount();
-        }
-    }
-
-    /**
-     * 計測区間の終了を記録する。
-     */
-    ~DrawWorkloadScope() {
-        if (this.started > 0) {
-            DrawWorkload::recordOperation(this.group, GetMicrosecondCount() - this.started);
-        }
-    }
-
-private:
-    /** 集計対象。 */
-    ENUM_DRAW_WORKLOAD_GROUP group;
-
-    /** 開始時刻（マイクロ秒）。 */
-    ulong started;
-};
 
 #endif // MSTNG_DRAW_WORKLOAD_MQH

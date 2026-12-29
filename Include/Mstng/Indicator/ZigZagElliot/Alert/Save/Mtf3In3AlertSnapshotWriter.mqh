@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 
+#include <Mstng\Common\AlertSaveTiming.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
@@ -345,7 +346,7 @@ private:
             const H1RangeWarning &fromWarning,
             const ZigZagElliotAlertRunEntity &fromRun, Mtf3In3AlertSnapshot &fromSnapshot) {
         {
-            DrawWorkloadScope timing(workloadAlertBuild);
+            AlertSaveTiming timing(alertSaveBuild);
             if (!Mtf3In3AlertSnapshotBuilder::build(fromElliotAll, fromJudgment.result, fromRun.runUid,
                     "ZIGZAG_ELLIOT", 0, fromJudgment.alertText, fromSnapshot,
                     fromJudgment.selected, fromJudgment.correctionTimeFrame,
@@ -358,7 +359,7 @@ private:
         fromSnapshot.alert.h1RangeWarning = fromWarning;
         if (!fromWarning.enabled && !Util::isStrategyTester()) {
             // 値幅注意OFFでも再試行時の気配に置き換えず、初回の取得失敗もそのまま保持する。
-            DrawWorkloadScope timing(workloadAlertJpy);
+            AlertSaveTiming timing(alertSaveJpy);
             JpyPipConversionCapture::capture(fromSnapshot.alert.symbolName, fromSnapshot.alert.h1RangeWarning.conversion);
         }
 

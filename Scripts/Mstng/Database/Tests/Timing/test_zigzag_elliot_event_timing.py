@@ -37,6 +37,14 @@ def event_timing_fixture():
     source = source.replace("ElliotUpdateDetail::", "ElliotUpdateDetail.")
     source = source.replace("DrawWorkload::", "DrawWorkload.")
     common = ROOT / "Include/Mstng/Common"
+    timing = common / "AlertSaveTiming.mqh"
+    names = re.findall(r"^    (alertSave\w+),?$", timing.read_text(encoding="utf-8-sig"), re.M)
+    parts = ",".join(f"{name}={index}" for index, name in enumerate(names))
+    scope = csharp_class(timing, "AlertSaveTiming").replace("ENUM_ALERT_SAVE_PART", "int")
+    scope = scope.replace("class AlertSaveTiming : Api {", "class AlertSaveTiming : Api, IDisposable {public const int " + parts + ";")
+    scope = re.sub(r"ulong (\w+)\[alertSavePartCount\]", r"ulong[] \1=new ulong[alertSavePartCount]", scope)
+    scope = scope.replace("~AlertSaveTiming()", "public void Dispose()")
+    source += re.sub(r"^    static (void reset|string format)", r"    public static \1", scope, flags=re.M)
     counters = (common / "DrawWorkloadCounters.mqh").read_text(encoding="utf-8-sig")
     names = re.findall(r"^    ((?:pointCopy|alertRetry)\w+),", counters, re.M)
     constants = ",".join(f"{name}={index}" for index, name in enumerate(names))
@@ -98,6 +106,26 @@ public class Api {
 
 
 class EventTimingTests(unittest.TestCase):
+    def test_alert_save_scopes_follow_workload_windows(self):
+        source = API + event_timing_fixture() + r"""
+public class Fixture : DrawWorkload {
+ public string Run(){
+  clock=100;reset(true);
+  using(new AlertSaveTiming(AlertSaveTiming.alertSaveFrames)){clock+=30;}
+  using(new AlertSaveTiming(AlertSaveTiming.alertSaveFrames,true)){clock+=15;}
+  using(new AlertSaveTiming(AlertSaveTiming.alertSavePoints,true)){clock+=10;}
+  using(new AlertSaveTiming(AlertSaveTiming.alertSaveFrames)){clock+=20;}
+  Check(AlertSaveTiming.format()==" alertFramesCalls=2 alertFramesUs=50 alertCorrectedFramesCalls=1 alertCorrectedFramesUs=15 alertCorrectedPointsCalls=1 alertCorrectedPointsUs=10","separate corrected data");
+  reset(false);
+  using(new AlertSaveTiming(AlertSaveTiming.alertSaveJpy)){clock+=90;}
+  Check(AlertSaveTiming.format()=="","disabled window");
+  reset(true);
+  Check(AlertSaveTiming.format()=="","new window");
+  return "PASS";
+ }
+}"""
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_timer_paths_and_independent_workload_counters(self):
         source = API + event_timing_fixture() + r'''
 public class Fixture : DrawWorkload {

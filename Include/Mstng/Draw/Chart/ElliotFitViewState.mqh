@@ -112,30 +112,7 @@ public:
             return true;
         }
 
-        // 反映待ちで固定値だけが一致していた場合は、次回もその上下限を先に確認する。
-        bool checkedFixed = this.preferFixedBounds;
-        if (checkedFixed && this.matchesFixedBounds(fromScale)) {
-            return false;
-        }
-
-        this.preferFixedBounds = false;
-        double priceMin = this.readPrice(CHART_PRICE_MIN, fitPriceMinUs, fitPriceMinMaxUs);
-        double priceMax = this.readPrice(CHART_PRICE_MAX, fitPriceMaxUs, fitPriceMaxMaxUs);
-        double tolerance = this.lastPoint;
-
-        if (tolerance <= 0) {
-            tolerance = 0.00000001;
-        }
-
-        if (MathAbs(priceMin - this.lastPriceMin) > tolerance
-                || MathAbs(priceMax - this.lastPriceMax) > tolerance) {
-            // 背面チャートでは表示価格の反映が遅れるため、同じ固定範囲を再設定しない。
-            this.preferFixedBounds = !checkedFixed && this.matchesFixedBounds(fromScale);
-
-            return !this.preferFixedBounds;
-        }
-
-        return false;
+        return this.boundsChanged(fromScale);
     }
 
     /**
@@ -181,6 +158,36 @@ public:
     }
 
 private:
+    /**
+     * 前回固定値だけが一致した場合は固定値を先に確認し、表示価格との二重照合を避ける。
+     */
+    bool boundsChanged(ElliotFitScaleController &fromScale) {
+        bool checkedFixed = this.preferFixedBounds;
+        if (checkedFixed && this.matchesFixedBounds(fromScale)) {
+            return false;
+        }
+
+        bool differs = this.displayBoundsDiffer();
+        this.preferFixedBounds = differs && !checkedFixed && this.matchesFixedBounds(fromScale);
+
+        return differs && !this.preferFixedBounds;
+    }
+
+    /**
+     * 表示中の上下限が前回設定値から許容幅を超えて変化したか確認する。
+     */
+    bool displayBoundsDiffer() {
+        double priceMin = this.readPrice(CHART_PRICE_MIN, fitPriceMinUs, fitPriceMinMaxUs);
+        double priceMax = this.readPrice(CHART_PRICE_MAX, fitPriceMaxUs, fitPriceMaxMaxUs);
+        double tolerance = this.lastPoint;
+        if (tolerance <= 0) {
+            tolerance = 0.00000001;
+        }
+
+        return MathAbs(priceMin - this.lastPriceMin) > tolerance
+            || MathAbs(priceMax - this.lastPriceMax) > tolerance;
+    }
+
     /**
      * 固定モードと設定済みの上下限の両方を照合する。
      */

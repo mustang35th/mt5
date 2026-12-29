@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_OBJECT_CHECK_BUDGET_MQH
 #define MSTNG_DRAW_OBJECT_CHECK_BUDGET_MQH
 
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 
 /**
@@ -81,6 +82,29 @@ public:
     }
 
     /**
+     * 定期確認の開始時に上限を決める。削除通知による確認には適用しない。
+     */
+    void beginScheduled(const bool fromQuiet) {
+        this.scheduledRemaining = 0;
+        if (fromQuiet && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            this.scheduledRemaining = drawAuditBackgroundChecks;
+        }
+    }
+
+    /**
+     * 定期確認を1件消化し、次の位置を取得する前に中断すべきか返す。
+     */
+    bool reachedScheduledLimit() {
+        if (this.scheduledRemaining <= 0) {
+            return false;
+        }
+
+        this.scheduledRemaining--;
+
+        return this.scheduledRemaining == 0;
+    }
+
+    /**
      * 最初の照会からの経過時間で、次の照会を開始できるか判断する。
      */
     bool canCheck() {
@@ -121,6 +145,9 @@ public:
     }
 
 private:
+    /** 背面での定期確認の残件数。開始時の0は件数制限なし。 */
+    int scheduledRemaining;
+
     /** 同じ描画で残っている存在確認の上限。 */
     static int remainingChecks;
 

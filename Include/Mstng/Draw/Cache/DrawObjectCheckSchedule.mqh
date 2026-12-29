@@ -423,8 +423,7 @@ private:
             }
         }
 
-        bool limited = this.quietReady && (DrawChartActivity::behind() || DrawChartActivity::minimized());
-        int checkedCount = 0;
+        this.budget.beginScheduled(this.quietReady);
         for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
             if (!this.checkApplied(fromApplied, index, workloadAuditFind)) {
                 return index;
@@ -439,8 +438,7 @@ private:
             }
 
             // 次の位置を取り出す前に中断し、残りは次回の巡回へ引き継ぐ。
-            checkedCount++;
-            if (limited && checkedCount >= drawAuditBackgroundChecks) {
+            if (this.budget.reachedScheduledLimit()) {
                 break;
             }
         }

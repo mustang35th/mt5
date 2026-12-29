@@ -509,32 +509,27 @@ private:
         }
 
         WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
-        bool applied = true;
-        bool labelsPending = false;
+        WaveDrawCompletion completion;
+        completion.objectsApplied = true;
+        completion.labelsPending = false;
         if (reason != waveRenderZigZag) {
             this.waveObjectCache.begin();
             DrawElliot drawElliot(fromOptions.simpleInfo, fromOptions.higherTimeFrameCount);
-            applied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check,
-                labelsOnly, labelsPending);
+            completion.objectsApplied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check,
+                labelsOnly, completion.labelsPending);
         }
         DrawObjectCheckSchedule::endPair();
 
-        bool linesApplied = this.zigZagDraw.hasAppliedLines();
-        if (!this.zigZagDraw.isDrawComplete()) {
+        completion.linesApplied = this.zigZagDraw.hasAppliedLines();
+        completion.linesComplete = this.zigZagDraw.isDrawComplete();
+        if (!completion.linesComplete) {
             DrawWorkload::recordCheck(waveIncompleteZigZag);
-            if (linesApplied) {
+            if (completion.linesApplied) {
                 DrawWorkload::recordCheck(waveEndpointPending);
             }
         }
 
-        // 端点とラベルの両方が未完了なら、次回は両方を再描画する。
-        // 存在確認だけを分散した場合は成功した描画を保持する。復旧中は検索側で再利用を禁止する。
-        bool reusable = applied && linesApplied && !this.temporaryCleanupPending
-            && (!this.recovery.isPending() || this.recovery.hasWaveCheck())
-            && (!labelsPending || this.zigZagDraw.isDrawComplete());
-        if (!reusable || reason != waveRenderZigZag) {
-            this.waveReuse.finish(fromOptions, reusable, labelsPending);
-        }
+        this.waveReuse.finishRender(fromOptions, reason, completion, this.temporaryCleanupPending, this.recovery);
     }
 
     /**

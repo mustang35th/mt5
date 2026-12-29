@@ -121,12 +121,21 @@ def strings(fields, separator):
     return chunks
 
 
+def binding_slot(entity_name, modes):
+    # バインドを省く列が異なる行は同じリクエストを共有しない。
+    lines = ["    /**", "     * NULLのまま残す列の組み合わせからINSERTの再利用先を決める。", "     */",
+             f"    static int bindingSlot(const {entity_name} &fromEntity) {{", "        int slot = 0;"]
+    for i, mode in enumerate(modes):
+        lines += [f"        if ({CONDITIONS[mode]}) {{", f"            slot += {1 << i};", "        }"]
+    return lines + ["", "        return slot;", "    }", ""]
+
+
 def binding(entity_name, fields):
     lines = ["    /**", "     * 保存列と同じ順にバインドする。", "     */",
              "    static bool bindEntity(", "        const int fromRequestHandle,",
              f"        {entity_name} &fromEntity", "    ) {", "        int index = 0;", "        bool isBound = true;"]
     if any(f.bind in CONDITIONS for f in fields):
-        lines += ["", "        // 新規リクエストの未バインド列はSQL NULLのまま残す。"]
+        lines += ["", "        // 同じバインド列の組み合わせで再利用し、未設定の列はSQL NULLのまま残す。"]
     for mode, group in groupby(fields, key=lambda f: f.bind):
         batch = list(group)
         condition = CONDITIONS.get(mode)
@@ -158,6 +167,9 @@ def mapper(key, fields, directory=SPECS):
               rf"#include <Mstng\Database\Entity\Alert\{prefix}Entity.mqh>"]
     if key == "AlertTimeFrame":
         lines.append(r"#include <Mstng\Oscillator\PriceMovementInfo.mqh>")
+        modes = list(dict.fromkeys(f.bind for f in written if f.bind in CONDITIONS))
+        lines += ["", "/** 時間足INSERTで区別するバインド列の組み合わせ数。 */",
+                  f"#define ZZE_ALERT_TF_BINDING_COUNT {1 << len(modes)}"]
     lines += ["", "/**", " * 履歴復元用SELECTの列番号。", " */", f"enum {prefix}ReadColumn {{"]
     lines.append(",\n".join(f"    {symbol(key, f)} = {f.selectOrder}" for f in selected))
     lines += ["};", "", "/**", f" * {TABLES[key][1]}の保存列・バインドと履歴表示用の読込列・復元を管理する。",
@@ -168,6 +180,8 @@ def mapper(key, fields, directory=SPECS):
     lines.append(f'        string columns = "{chunks[0]}";')
     lines.extend(f'        columns += "{chunk}";' for chunk in chunks[1:])
     lines += ["", "        return columns;", "    }", ""]
+    if key == "AlertTimeFrame":
+        lines += binding_slot(prefix + "Entity", modes)
     lines += binding(prefix + "Entity", written)
     if key == "AlertTimeFrame":
         lines += select_method("getPriceMovementColumns", "旧DBで一括確認する値動き列を返す。",

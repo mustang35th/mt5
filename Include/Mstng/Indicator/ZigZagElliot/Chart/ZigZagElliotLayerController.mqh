@@ -74,14 +74,13 @@ public:
             M5ObservationDisplayController *fromObservations, DrawElliotPanel *fromPanel, const bool fromBatchStatus) {
         bool restore = DrawLayerOrder::take();
         bool tester = Util::isStrategyTester();
-        if (!restore && !tester && fromPanel != NULL) {
+        bool keepStrength = !restore && !tester && fromPanel != NULL;
+        if (keepStrength) {
             fromStrength = NULL;
-            if (fromPanel.canKeepFront()) {
-                DrawWorkload::recordPanelFrontSkip();
-                fromPanel = NULL;
-            } else {
-                DrawWorkload::recordFront(frontPanel);
-            }
+        }
+
+        if (keepStrength && keepPanelFront(fromPanel)) {
+            fromPanel = NULL;
         } else if (!restore) {
             DrawWorkload::recordFront(frontPanel);
         }
@@ -132,15 +131,30 @@ public:
 
         // 新規の前面オブジェクトがなければ、サイズ変更と欠落だけを通常描画で確認する。
         // 復元前に消費し、復元中に発生した再試行要求は次回へ残す。
-        if (fromPanel != NULL && !Util::isStrategyTester() && !DrawLayerOrder::take()
-                && (fromAlerts == NULL || !fromAlerts.hasCreatedMarkers()) && fromPanel.canKeepFront()) {
-            DrawWorkload::recordPanelFrontSkip();
-            fromPanel.draw();
+        if (fromPanel != NULL && !Util::isStrategyTester()) {
+            bool restore = DrawLayerOrder::take() || (fromAlerts != NULL && fromAlerts.hasCreatedMarkers());
+            if (!restore && keepPanelFront(fromPanel)) {
+                fromPanel.draw();
 
-            return;
+                return;
+            }
         }
 
         restorePanelOrder(fromStrength, NULL, fromPanel);
+    }
+
+private:
+    /**
+     * 前面を変更する描画がない場合に、正常な通常版パネルの前面維持を記録する。
+     */
+    static bool keepPanelFront(DrawElliotPanel *fromPanel) {
+        if (!fromPanel.canKeepFront()) {
+            return false;
+        }
+
+        DrawWorkload::recordPanelFrontSkip();
+
+        return true;
     }
 };
 

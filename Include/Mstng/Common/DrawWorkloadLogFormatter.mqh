@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_WORKLOAD_LOG_FORMATTER_MQH
 #define MSTNG_DRAW_WORKLOAD_LOG_FORMATTER_MQH
 
+#include <Mstng\Common\AlertSaveTiming.mqh>
 #include <Mstng\Common\DrawWorkloadCounters.mqh>
 
 /**
@@ -32,6 +33,7 @@ public:
             }
         }
 
+        result += AlertSaveTiming::format();
         result += StringFormat(" panelDraw=%I64u panelSkip=%I64u panelBuildUs=%I64u buttonWrites=%I64u",
             fromTotals.panelDraw, fromTotals.panelSkip, fromTotals.panelBuildUs, fromTotals.buttonWrites);
         result += StringFormat(" labelViewReuse=%I64u auditDeferred=%I64u",

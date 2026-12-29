@@ -636,6 +636,7 @@ public class Layers : Api {
                                 "var strengthBatch=new ZigZagElliotStrengthBatch(fromStrength, fromChart);")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
+        source += 'static bool keepPanelFront(Layer fromPanel){' + syntax(method(layers, 'keepPanelFront')) + '}'
         source += 'public static bool restoreAfterAnalysis(Layer fromStrength,Layer fromObservations,Layer fromPanel,bool fromBatchStatus){' + syntax(method(layers, 'restoreAfterAnalysis')) + '}'
         source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel,bool fromKeptView=false){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),

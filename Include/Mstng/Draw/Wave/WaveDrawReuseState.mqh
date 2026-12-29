@@ -12,6 +12,24 @@
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelCaches.mqh>
+#include <Mstng\Draw\Wave\WaveDrawRecoveryState.mqh>
+
+/**
+ * 波動オブジェクトとZigZag線の反映結果をまとめる。
+ */
+struct WaveDrawCompletion {
+    /** 波動オブジェクトの反映に成功したか */
+    bool objectsApplied;
+
+    /** ラベル配置に再試行が必要か */
+    bool labelsPending;
+
+    /** ZigZag線の反映に成功したか */
+    bool linesApplied;
+
+    /** 端点を含むZigZag線の描画が完了したか */
+    bool linesComplete;
+};
 
 /**
  * 直前に反映できた波動の表示条件を保持する。分析結果や描画先への参照は保持しない。
@@ -31,6 +49,20 @@ public:
     void invalidate() {
         this.ready = false;
         this.labelsPending = false;
+    }
+
+    /**
+     * 存在確認の分散だけなら描画結果を保持し、端点とラベルが共に未完了なら両方を再描画する。
+     * ZigZag線だけの再描画に成功した場合は、前回の波動の表示条件を維持する。
+     */
+    void finishRender(const ElliotDrawOptions &fromOptions, const ENUM_DRAW_CHECK_DETAIL fromReason,
+            const WaveDrawCompletion &fromResult, const bool fromCleanupPending, WaveDrawRecoveryState &fromRecovery) {
+        bool reusable = fromResult.objectsApplied && fromResult.linesApplied && !fromCleanupPending
+            && (!fromRecovery.isPending() || fromRecovery.hasWaveCheck())
+            && (!fromResult.labelsPending || fromResult.linesComplete);
+        if (!reusable || fromReason != waveRenderZigZag) {
+            this.finish(fromOptions, reusable, fromResult.labelsPending);
+        }
     }
 
     /**

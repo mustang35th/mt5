@@ -250,39 +250,17 @@ public:
         fromEntity.id = 0;
 
         int requestHandle = this.insertRequest.getHandle();
+        if (requestHandle == INVALID_HANDLE) {
+            requestHandle = SqliteExecutor::prepareInsert(this.insertRequest, this.databaseHandle,
+                this.buildInsertSql(), this.logger, __FUNCTION__);
+            if (requestHandle == INVALID_HANDLE) {
+                return false;
+            }
+        }
+
         ResetLastError();
-        if (requestHandle == INVALID_HANDLE) {
-            requestHandle = this.insertRequest.prepare(this.databaseHandle, this.buildInsertSql());
-        }
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        if (!ZigZagElliotAlertMapper::bindEntity(requestHandle, fromEntity)) {
-            int bindErrorCode = GetLastError();
-            this.insertRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert alert"
-        );
-        this.insertRequest.finish(isExecuted);
-
-        if (!isExecuted) {
+        bool bound = ZigZagElliotAlertMapper::bindEntity(requestHandle, fromEntity);
+        if (!SqliteExecutor::executeBoundInsert(this.insertRequest, bound, this.logger, __FUNCTION__, "insert alert")) {
             return false;
         }
 

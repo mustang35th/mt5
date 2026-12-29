@@ -14,6 +14,9 @@
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 
+/** 時間足INSERTで区別するバインド列の組み合わせ数。 */
+#define ZZE_ALERT_TF_BINDING_COUNT 8
+
 /**
  * 履歴復元用SELECTの列番号。
  */
@@ -122,6 +125,24 @@ public:
     }
 
     /**
+     * NULLのまま残す列の組み合わせからINSERTの再利用先を決める。
+     */
+    static int bindingSlot(const ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        int slot = 0;
+        if (fromEntity.parentInfoStatus == "AVAILABLE") {
+            slot += 1;
+        }
+        if (fromEntity.parentRatioType != "") {
+            slot += 2;
+        }
+        if (fromEntity.parentRatioStatus == "AVAILABLE") {
+            slot += 4;
+        }
+
+        return slot;
+    }
+
+    /**
      * 保存列と同じ順にバインドする。
      */
     static bool bindEntity(
@@ -131,7 +152,7 @@ public:
         int index = 0;
         bool isBound = true;
 
-        // 新規リクエストの未バインド列はSQL NULLのまま残す。
+        // 同じバインド列の組み合わせで再利用し、未設定の列はSQL NULLのまま残す。
         if (isBound) {
             isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.alertId)
                 && DatabaseBind(fromRequestHandle, index++, fromEntity.timeFrame)

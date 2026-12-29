@@ -36,7 +36,7 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         service = (ROOT / "Include/Mstng/Database/Service/ZigZagElliotAlertPersistenceService.mqh").read_text(encoding="utf-8-sig")
         context = (ROOT / "Include/Mstng/Database/ZigZagElliotAlertDatabaseContext.mqh").read_text(encoding="utf-8-sig")
         no_wait = syntax(method(context, "disableBusyWaitForFinalSaveBeforeClose")).replace(", busyTimeout)", ", ref busyTimeout)")
-        timer = re.compile(r"DrawWorkloadScope timing\(workloadAlert\w+\);")
+        timer = re.compile(r"AlertSaveTiming timing\(alertSave\w+\);")
         internal = timer.sub("", method(service, "saveSnapshotInternal"))
         conversion = syntax(internal[internal.index("JpyPipConversion conversion;"):
                                      internal.index("isSaved = JpyPipConversionDao::save")])

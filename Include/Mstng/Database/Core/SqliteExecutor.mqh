@@ -74,6 +74,39 @@ public:
     }
 
     /**
+     * 未準備のINSERTを作成し、失敗時は呼び出し元の名前で記録する。
+     */
+    static int prepareInsert(SqliteReusableRequest &fromRequest, const int fromDatabaseHandle,
+            const string fromSql, Logger &fromLogger, const string fromMethodName) {
+        ResetLastError();
+        int handle = fromRequest.prepare(fromDatabaseHandle, fromSql);
+        if (handle == INVALID_HANDLE) {
+            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
+        }
+
+        return handle;
+    }
+
+    /**
+     * バインド失敗時は途中の値を破棄し、成功時だけINSERTを実行する。
+     */
+    static bool executeBoundInsert(SqliteReusableRequest &fromRequest, const bool fromBound,
+            Logger &fromLogger, const string fromMethodName, const string fromOperationName) {
+        if (!fromBound) {
+            int bindErrorCode = GetLastError();
+            fromRequest.close();
+            fromLogger.error(fromMethodName, StringFormat("DatabaseBind failed. error=%d", bindErrorCode));
+
+            return false;
+        }
+
+        bool executed = executeRequest(fromLogger, fromRequest.getHandle(), fromMethodName, fromOperationName);
+        fromRequest.finish(executed);
+
+        return executed;
+    }
+
+    /**
      * 挿入した接続で直前の採番を取得する。再利用しない場合はリクエストを都度解放する。
      */
     static bool getLastInsertId(

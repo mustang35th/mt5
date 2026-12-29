@@ -157,38 +157,17 @@ public:
 
         // 通常・補正のテーブルはDAOごとに固定。Mapperで毎回全33列を設定する。
         int requestHandle = this.insertRequest.getHandle();
+        if (requestHandle == INVALID_HANDLE) {
+            requestHandle = SqliteExecutor::prepareInsert(this.insertRequest, this.databaseHandle,
+                this.buildInsertSql(), this.logger, __FUNCTION__);
+            if (requestHandle == INVALID_HANDLE) {
+                return false;
+            }
+        }
+
         ResetLastError();
-        if (requestHandle == INVALID_HANDLE) {
-            requestHandle = this.insertRequest.prepare(this.databaseHandle, this.buildInsertSql());
-        }
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        if (!ZigZagElliotAlertPointMapper::bindEntity(requestHandle, fromEntity)) {
-            int bindErrorCode = GetLastError();
-            this.insertRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert alert point"
-        );
-        this.insertRequest.finish(isExecuted);
-        if (!isExecuted) {
+        bool bound = ZigZagElliotAlertPointMapper::bindEntity(requestHandle, fromEntity);
+        if (!SqliteExecutor::executeBoundInsert(this.insertRequest, bound, this.logger, __FUNCTION__, "insert alert point")) {
             return false;
         }
 

@@ -66,17 +66,6 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadAuditDay,
     workloadWaveFront,
     workloadWaveBackground,
-    workloadAlertBuild,
-    workloadAlertJpy,
-    workloadAlertLookup,
-    workloadAlertInsert,
-    workloadAlertExtra,
-    workloadAlertFrames,
-    workloadAlertPoints,
-    workloadAlertCorrection,
-    workloadAlertCorrectedFrames,
-    workloadAlertCorrectedPoints,
-    workloadAlertCommit,
     workloadGroupCount
 };
 
@@ -178,17 +167,6 @@ public:
             case workloadAuditAlert: return "auditAlert";
             case workloadAuditEntry: return "auditEntry";
             case workloadAuditDay: return "auditDay";
-            case workloadAlertBuild: return "alertBuild";
-            case workloadAlertJpy: return "alertJpy";
-            case workloadAlertLookup: return "alertLookup";
-            case workloadAlertInsert: return "alertInsert";
-            case workloadAlertExtra: return "alertExtra";
-            case workloadAlertFrames: return "alertFrames";
-            case workloadAlertPoints: return "alertPoints";
-            case workloadAlertCorrection: return "alertCorrection";
-            case workloadAlertCorrectedFrames: return "alertCorrectedFrames";
-            case workloadAlertCorrectedPoints: return "alertCorrectedPoints";
-            case workloadAlertCommit: return "alertCommit";
             case workloadWaveFront: return "waveFront";
             case workloadWaveBackground: return "waveBackground";
             case workloadStrengthOpen: return "strengthOpen";
