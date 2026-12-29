@@ -95,6 +95,14 @@ public:
         // 新しい分析では画面が同じでも波動の極値を再計算する。
         this.fit.update(fromElliotAll, !fromReused || !sameBar, fromReused, reusePrice);
         this.analysisFitChecked = live && this.fit.hasUnchangedView() && fromElliotAll.elliotCurrent != NULL;
+        // 分析が続いて待機処理に入らない間も、実際に画面を再照合した回だけ安定回数に含める。
+        if (!this.analysisFitChecked || !sameBar || this.idleRevision != DrawChartViewCache::getViewRevision()
+                || GetTickCount64() < this.idleTick) {
+            this.stableChecks = 0;
+        } else if (!reusePrice && fromReused && this.stableChecks < 4) {
+            this.stableChecks++;
+        }
+
         if (this.analysisFitChecked) {
             this.verifiedBar = fromElliotAll.elliotCurrent.currentOhlcBarTime;
             this.verifiedHigh = fromElliotAll.elliotCurrent.currentOhlcInfo.high;

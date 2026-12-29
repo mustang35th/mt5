@@ -41,6 +41,17 @@ public:
      */
     static bool behind() { return sampled > 0 && state == workloadTimerBehind; }
 
+    /**
+     * 取得済みの表示状態だけを使い、未判定の描画は全体集計だけに残す。
+     */
+    static void recordWave(const ulong fromElapsed) {
+        if (state == workloadTimerTop) {
+            DrawWorkload::recordOperation(workloadWaveFront, fromElapsed);
+        } else if (behind() || minimized()) {
+            DrawWorkload::recordOperation(workloadWaveBackground, fromElapsed);
+        }
+    }
+
 private:
     /** 前回確認時刻。 */
     static ulong sampled;

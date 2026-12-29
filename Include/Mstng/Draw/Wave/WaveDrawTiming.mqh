@@ -168,6 +168,9 @@ struct WaveLabelCacheStats {
 
     /** 表示上下限の計算値と実測値が1画素以上ずれた回数。 */
     int scaleDrift;
+
+    /** 新規足の座標引継ぎを見送った理由。1=標本不足、2=変換失敗、3=縦位置、4=横移動量、5=表示または系列変更。 */
+    int shiftRejected;
 };
 
 /**
@@ -444,7 +447,7 @@ private:
             return "";
         }
 
-        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d) LabelScale(row=%d milliPoints=%d milliPixels=%d shiftedPoints=%d) LabelPeak(minutes=%d elapsedUs=%d) LabelReuse(measured=%d axes=%d drift=%d)",
+        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d) LabelScale(row=%d milliPoints=%d milliPixels=%d shiftedPoints=%d) LabelPeak(minutes=%d elapsedUs=%d) LabelReuse(measured=%d axes=%d drift=%d shiftRejected=%d)",
             this.peakCache.cold, this.peakCache.invalid, this.peakCache.view, this.peakCache.price,
             this.peakCache.first, this.peakCache.bar, this.peakCache.bars, this.peakCache.pointHits,
             this.peakCache.offsetHits, this.peakCache.rowHits, this.peakCache.scaleHits, this.peakCache.full,
@@ -453,7 +456,7 @@ private:
             this.peakCache.outsideX, this.peakCache.outsideY, this.peakCache.mismatchRow,
             this.peakCache.mismatchMilliPoints, this.peakCache.mismatchMilliPixels, this.peakCache.shiftedPoints,
             this.peakCache.slowFrameMinutes, this.peakCache.slowFrameUs,
-            this.peakCache.measuredHits, this.peakCache.axisHits, this.peakCache.scaleDrift);
+            this.peakCache.measuredHits, this.peakCache.axisHits, this.peakCache.scaleDrift, this.peakCache.shiftRejected);
     }
 };
 

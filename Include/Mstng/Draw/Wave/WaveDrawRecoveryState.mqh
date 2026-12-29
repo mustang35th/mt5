@@ -11,7 +11,8 @@
 enum WaveRecoveryPhase {
     waveReady,
     waveCheckPending,
-    waveRatePending
+    waveRatePending,
+    waveHistoryPending
 };
 
 /**
@@ -49,6 +50,18 @@ public:
      * 補助表示がまだ完了していない場合true。
      */
     bool isPending() { return this.phase != waveReady; }
+
+    /**
+     * 次の待機時に最新の分析結果からラベルを再構築する。
+     */
+    void deferHistory() {
+        this.phase = waveHistoryPending;
+    }
+
+    /**
+     * 未反映のラベルがある間は存在確認より再描画を優先する。
+     */
+    bool hasDeferredHistory() { return this.phase == waveHistoryPending; }
 
     /**
      * 次の待機時に波動の消失確認が必要な場合true。

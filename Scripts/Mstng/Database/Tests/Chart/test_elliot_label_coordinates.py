@@ -16,7 +16,7 @@ def position_cache_fixture():
     source = (DRAWER.parents[1] / "Wave/Label/ElliotLabelCoordinateCache.mqh").read_text(encoding="utf-8-sig")
     view = (DRAWER.parents[1] / "Wave/Label/ElliotLabelViewKeyCache.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("this.view.", "this.") + "\n" + view.replace(") const {", ") {")
-    methods = extracted_methods(source, ("invalidateView", "getShape",
+    methods = extracted_methods(source, ("invalidateView", "getShape", "horizontalKey", "retainedX",
                                         "clear", "prepare", "preparePoints", "get", "store", "getViewKey", "readPrices", "getPriceRange", "matchesView", "stillInvalid"))
     methods = direct_view_reads(methods).replace("DrawChartViewCache.getProjectionRevision(fromChartId)", "revisionId")
     methods = methods.replace("DrawWorkload.recordLabelViewReuse();", "viewHits++;")
@@ -41,6 +41,8 @@ def position_cache_fixture():
  ElliotLabelCoordinateCache markerPositionCache=new ElliotLabelCoordinateCache();
  public class ElliotLabelCoordinateCache {
   public struct ElliotLabelProjection {public long barTime;public double low;public int positionX,positionY;}
+  string previousHorizontal="",readHorizontal="";bool retainHorizontal;long[] xTimes=new long[512];int[] xValues=new int[512];
+  void ArrayInitialize(long[] a,int value){Array.Clear(a,0,a.Length);}
   public string readShape="",readKey="",invalidRangeKey="";
   bool invalidRange;
   public string invalidPriceRange(){return invalidRangeKey;}

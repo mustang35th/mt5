@@ -124,7 +124,7 @@ def update_methods():
         raw = bar_methods[name] if name in bar_methods else method(mapped, name)
         body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         if name in ('executeAnalysis', 'flushFallbackDraw'):
-            body = strength_batch_scope(body)
+            body = strength_batch_scope(body).replace("DrawChartActivity::", "DrawChartActivity.")
         if name in ('handleAnalysisFailure', 'processAnalyzedBar'):
             body = 'capturedOutcome=fromUpdate.outcome;' + body
         if name in ('prepareAnalysisUpdate',
@@ -774,7 +774,14 @@ public class Fixture : Api {
  bool deferFallback;
  long pendingDrawBar;
  ulong pendingDrawTick,tick;
+ long ChartID(){return 16;}
+ static class DrawChartActivity {
+  public static bool background;
+  public static bool behind(){return background;}
+  public static bool minimized(){return false;}
+ }
  new ulong GetTickCount64(){return tick;}
+ const int fallbackLatencyUs=12,fallbackLatencyMaxUs=13;
  const int fallbackSuperseded=8,fallbackExpired=9,fallbackRecoveryTimer=10,fallbackRecoveryTick=11;
  const int fallbackQueued=1,fallbackDrawUs=2,fallbackDrawMaxUs=3,regularDrawUs=4,regularDrawMaxUs=5,fallbackFlushUs=6,fallbackFlushMaxUs=7;
  static class DrawWorkload {public static void recordCheck(int key){} public static void recordStatus(int a,int b,ulong us){}}
@@ -909,6 +916,12 @@ public class Fixture : Api {
    test.pendingDrawBar=1200;test.pendingDrawTick=1000;events.Clear();test.flushFallbackDraw(true,0);
    Check(events.Contains("draw") && !events.Contains("alert"),"timer resumes immediately");
    Check(events.Contains("recoveryDraw") && !test.chartController.recovery,"timer recovery is scoped");
+   DrawChartActivity.background=true;test.pendingDrawBar=1200;events.Clear();test.tick=2000;
+   test.flushFallbackDraw(true,0);test.flushFallbackDraw(false,1200);
+   Check(test.pendingDrawBar==1200 && !events.Contains("draw"),"background spread");
+   test.tick=2478;test.flushFallbackDraw(true,0);test.flushFallbackDraw(true,0);
+   Check(test.pendingDrawBar==0 && events.FindAll(x=>x=="draw").Count==1,"bounded recovery");
+   DrawChartActivity.background=false;
    test.pendingDrawBar=1200;events.Clear();test.tick=2000;test.flushFallbackDraw(false,1260);
    Check(!events.Contains("draw") && test.pendingDrawBar==0,"expired display discarded");
    test.pendingDrawBar=1200;events.Clear();timeReads=0;test.execute(analysisTimer,true);test.flushFallbackDraw(true,0);

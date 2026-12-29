@@ -73,7 +73,7 @@ def label_cache_fixture():
     buckets = re.search(r'int heads\[(\d+)\]', index)[1]
     projection = direct_view_reads(projection)
     coordinate = (DRAW / 'Wave/Label/ElliotLabelCoordinateCache.mqh').read_text(encoding='utf-8-sig')
-    shift = method(coordinate, 'shiftBar').replace('ArraySize(this.points)', 'this.points.Length')
+    shift = method(coordinate, 'shiftBar').replace('ArraySize(this.points)', 'this.points.Length').replace('this.view.', 'this.')
     shift = shift.replace('DrawSyncTiming::project', 'ChartTimePriceToXY').replace('actualX, actualY)', 'out actualX, out actualY)')
     shift = shift.replace('WaveDrawTiming::', 'WaveDrawTiming.').replace('NULL', 'null')
     marker = position_cache_fixture().replace('public class ElliotLabelCoordinateCache {',
@@ -142,7 +142,8 @@ public class LabelPositions : Chart {
 ''' + wrapper + r'''}
  class RightCache:Chart {
  public void clear(){''' + method(right_cache, "clear") + r'''}
- int rightCount;
+ int rightCount,drawStart,mainHeight;
+ public void beginDraw(int fromHeight){''' + method(right_cache, "beginDraw") + r'''}
  int[] rightTargets=new int[32],rightRows=new int[32],rightPositions=new int[32];
  long[] rightTimes=new long[32];
  public bool resolve(int fromX,int fromY,double fromPrice,bool fromReady,Conversion fromConversion,ref long toTime,ref int toX){
@@ -358,7 +359,7 @@ public class Fixture : Chart {
   DrawBatch(cache,500,0,-2,0);
   cache.points.settings[0]++;DrawBatch(cache,500,500);
   cache.points.settings[2]++;DrawBatch(cache,500,500);
-  cache.points.prices[2]++;DrawBatch(cache,500,500);
+  cache.points.prices[2]++;DrawBatch(cache,500,1);
   cache.width++;DrawBatch(cache,500,500);
   cache.height++;DrawBatch(cache,500,500);
   cache.latest+=300;DrawBatch(cache,500,500);
@@ -402,7 +403,9 @@ public class Fixture : Chart {
    cache.width=1000;cache.height=501;DrawBatch(cache,500,0);
    Check(key!="" && cache.getFrameView()==key && !cache.hasConversionFailure(),"matching dimensions restored");
   }
-  foreach(Action change in new Action[]{()=>cache.points.prices[2]++,()=>cache.points.settings[0]++,
+  cache.width=0;DrawBatch(cache,5,5,-1,5);
+  cache.width=1000;cache.points.prices[2]++;DrawBatch(cache,500,1);DrawBatch(cache,500,0);
+  foreach(Action change in new Action[]{()=>cache.points.settings[0]++,
       ()=>cache.latest+=300,()=>cache.count++,()=>cache.height++,()=>cache.clear()}){
    cache.width=0;DrawBatch(cache,5,5,-1,5);
    cache.width=1000;change();DrawBatch(cache,500,500);DrawBatch(cache,500,0);
@@ -630,9 +633,22 @@ public class Fixture : Chart {
   axisStep=0;
 ''')
 
+    def test_price_only_change_reuses_horizontal_axis(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions{height=500};
+  int x=0,y=0,idx=-1;
+  cache.begin();cache.project(10,100,ref x,ref y,ref idx);
+  cache.points.prices[2]+=0.1;cache.begin();projections=0;
+  cache.project(20,200,ref x,ref y,ref idx);
+  Check(cache.project(10,200,ref x,ref y,ref idx) && x==10 && y==200 && projections==1,"keep X only");
+  cache.points.settings[0]++;cache.begin();projections=0;
+  cache.project(20,201,ref x,ref y,ref idx);
+  Check(cache.project(10,201,ref x,ref y,ref idx) && projections==2,"scroll discards X");
+''')
+
     def test_single_bar_translation_requires_matching_samples(self):
         self.run_layout(r'''
-  for(int mode=0;mode<6;mode++){
+  for(int mode=0;mode<10;mode++){
    var cache=new LabelPositions();var timing=new WaveDrawTiming();
    int x=0,y=0,idx=-1;shiftX=0;failPoint=0;cache.begin();
    for(int i=1;i<=12;i++)cache.project(10*i,200,ref x,ref y,ref idx);
@@ -642,11 +658,16 @@ public class Fixture : Chart {
    if(mode==3)cache.previous-=300;
    if(mode==4)cache.count++;
    if(mode==5)cache.count--;
+   if(mode==6||mode==7||mode==9)shiftX=0;
+   if(mode>=7)cache.points.settings[0]+=mode==9?2:1;
    projections=0;timing.begin(true);cache.begin(timing);
    for(int i=1;i<=12;i++){
-    Check(cache.project(10*i,200,ref x,ref y,ref idx) && x==10*i-4 && y==(10*i==failPoint?201:200),"exact translated point");
+    Check(cache.project(10*i,200,ref x,ref y,ref idx) && x==10*i+shiftX && y==(10*i==failPoint?201:200),"exact translated point");
    }
-   Check(mode==0||mode==5?projections==3 && timing.labelCache.shiftedPoints==12:projections>=12 && timing.labelCache.shiftedPoints==0,"full fallback");
+   if(mode==7)Check(timing.labelCache.first==1 && timing.labelCache.shiftRejected==0,"stationary scroll");
+   if(mode==8)Check(timing.labelCache.shiftRejected==4,"scroll position mismatch");
+   if(mode==9)Check(timing.labelCache.shiftRejected==5,"different viewport");
+   Check(mode==0||(mode>=5&&mode<=7)?projections==3 && timing.labelCache.shiftedPoints==12:projections>=12 && timing.labelCache.shiftedPoints==0,"full fallback");
   }
 ''')
 
@@ -835,6 +856,7 @@ public class Fixture : Chart {
   Check(cache.resolveRightPosition(849,250,100,ref time,ref pos) && time==848 && pos==848,"shared snapped time");
   Check(projections==2 && inverse==2,"skip redundant verification for identical time");
   snap=false;
+  Check(cache.resolveRightPosition(848,251,100,ref time,ref pos) && inverse==2 && projections==2,"same draw shares interior X");
   cache.begin();failInverse=true;
   Check(cache.resolveRightPosition(848,250,115,ref time,ref pos) && time==848 && pos==848
     && inverse==2 && projections==2,"same view reuses right edge across draws");

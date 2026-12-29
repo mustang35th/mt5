@@ -12,6 +12,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ElliotNewBarExecutor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
@@ -238,7 +239,7 @@ protected:
     }
 
     /**
-     * タイマー復帰時か、停止中は予約から1秒後以降のティックで一度だけ最新結果を描く。
+     * 前面の復帰描画を優先し、背面はチャートごとに分散する。ティックの代替描画は1秒以上待つ。
      */
     void flushFallbackDraw(const bool fromTimer, const datetime fromBar) {
         if (this.pendingDrawBar <= 0) {
@@ -246,7 +247,17 @@ protected:
         }
 
         ulong now = GetTickCount64();
-        if (!fromTimer && now >= this.pendingDrawTick && now - this.pendingDrawTick < 1000) {
+        ulong delay = 0;
+        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+            delay = 150 + (ulong)(ChartID() % 17) * 83;
+        }
+
+        if (!fromTimer && delay < 1000) {
+            delay = 1000;
+        }
+
+        if ((fromBar <= 0 || fromBar == this.pendingDrawBar)
+                && now >= this.pendingDrawTick && now - this.pendingDrawTick < delay) {
             return;
         }
 
@@ -275,6 +286,11 @@ protected:
         this.chartController.setRecoveryDrawing(false);
         this.recordWaveDuration(analysisCalculateFallback, started);
         this.completeAnalysisDraw(bar, strengthBatch);
+        ulong completed = GetTickCount64();
+        if (completed >= this.pendingDrawTick) {
+            DrawWorkload::recordStatus(fallbackLatencyUs, fallbackLatencyMaxUs, (completed - this.pendingDrawTick) * 1000);
+        }
+
         DrawWorkload::recordStatus(fallbackFlushUs, fallbackFlushMaxUs, GetMicrosecondCount() - started);
     }
 

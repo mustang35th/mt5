@@ -12,6 +12,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawProcessingTime.mqh>
@@ -269,6 +270,7 @@ public:
             this.initialDraw = false;
         } else {
             DrawWorkload::recordOperation(workloadWaveDraw, elapsed);
+            DrawChartActivity::recordWave(elapsed);
         }
 
         if (this.slowOperationTimes.record(stageWaveDraw, elapsed)) {

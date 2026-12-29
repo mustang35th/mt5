@@ -74,6 +74,8 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.waveObjectCache = NULL;
         this.labelsComplete = false;
+        this.historyDeadline = 0;
+        this.historyDeferred = false;
         this.labelPositions = NULL;
         this.labelTexts = NULL;
         this.labelFrames = NULL;
@@ -98,6 +100,18 @@ public:
     ~DrawElliot() {
         
     }
+
+    /**
+     * 遅延復帰時は最新波動を優先し、重い過去波動の作成を次の描画に回す。
+     */
+    void limitHistory() {
+        this.historyDeadline = GetMicrosecondCount() + 35000;
+    }
+
+    /**
+     * 過去波動の作成を中断した場合は今回の描画要求を反映しない。
+     */
+    bool hasDeferredHistory() const { return this.historyDeferred; }
 
     /**
      * 波動文字を描かない右端の幅を設定する。0は従来の配置を使用する。
@@ -274,6 +288,12 @@ public:
                 continue;
             }
 
+            // 再利用できるラベルは期限後も使う。各時間足の最新波動は必ず準備する。
+            if (i > 0 && this.historyDeadline > 0 && GetMicrosecondCount() >= this.historyDeadline) {
+                this.historyDeferred = true;
+                break;
+            }
+
             Wave *wave = waveList.At(i);
             options.complete = true;
             this.setWave(wave, fromName, options, drawContext, fromTiming);
@@ -424,6 +444,12 @@ protected:
 private:
     /** 描画全体で配置・変換に失敗したラベルがない場合true。 */
     bool labelsComplete;
+
+    /** 過去波動を新規作成する期限。通常描画は0。 */
+    ulong historyDeadline;
+
+    /** 最新波動の準備を優先して過去波動を保留した場合true。 */
+    bool historyDeferred;
 
     /** 共通パネル未接続時に使用するサマリー表。 */
     DrawElliotSummary summary;

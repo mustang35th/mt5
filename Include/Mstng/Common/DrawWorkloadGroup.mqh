@@ -61,6 +61,11 @@ enum ENUM_DRAW_WORKLOAD_GROUP {
     workloadTimerBehind,
     workloadTimerMinimized,
     workloadTimerUnknown,
+    workloadAuditAlert,
+    workloadAuditEntry,
+    workloadAuditDay,
+    workloadWaveFront,
+    workloadWaveBackground,
     workloadGroupCount
 };
 
@@ -118,6 +123,9 @@ public:
             case workloadPanelHeader:
             case workloadPanelLabel:
                 return workloadAuditPanel;
+            case workloadAlertMarker: return workloadAuditAlert;
+            case workloadEntryLine: return workloadAuditEntry;
+            case workloadDay: return workloadAuditDay;
             case workloadInfo: return workloadAuditInfo;
             case workloadTimerLabel: return workloadAuditTimerLabel;
             case workloadRound: return workloadAuditRound;
@@ -156,6 +164,11 @@ public:
             case workloadAuditZigZag: return "auditZigZag";
             case workloadAuditAxis: return "auditAxis";
             case workloadAuditOther: return "auditOther";
+            case workloadAuditAlert: return "auditAlert";
+            case workloadAuditEntry: return "auditEntry";
+            case workloadAuditDay: return "auditDay";
+            case workloadWaveFront: return "waveFront";
+            case workloadWaveBackground: return "waveBackground";
             case workloadStrengthOpen: return "strengthOpen";
             case workloadStrengthLive: return "strengthLive";
             case workloadStrengthTester: return "strengthTester";

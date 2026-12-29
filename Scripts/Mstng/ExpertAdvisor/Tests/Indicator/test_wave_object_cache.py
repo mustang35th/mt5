@@ -435,7 +435,7 @@ class WaveObjectCacheTests(unittest.TestCase):
   var cache=new Cache();now=0;Paint(cache);
   Probe(cache,7500,true,0);Probe(cache,15000,true,1);
   DrawChartActivity.background=true;
-  Probe(cache,35000,true);Probe(cache,45000,true);
+  Probe(cache,35000,true);Probe(cache,40000,false);Probe(cache,45000,true);
   DrawChartActivity.background=false;
   Probe(cache,45001,true,2);
   Probe(cache,65000,false,3);

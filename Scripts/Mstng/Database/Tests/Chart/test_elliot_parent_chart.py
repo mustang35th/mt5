@@ -298,6 +298,9 @@ public class Fixture {
   public static void recordWaveReuse(int miss){}
   public static void recordFrame(bool reused){checks++;if(reused)hits++;}
  }
+ ulong historyDeadline,clock;
+ bool historyDeferred;
+ ulong GetMicrosecondCount(){return clock;}
  bool labelsComplete;Properties drawProperties=new Properties();Positions labelPositions=new Positions();
  ElliotWaveLabelFrameCache labelFrames=new ElliotWaveLabelFrameCache();
  ElliotWaveLabelTextCache labelTexts=new ElliotWaveLabelTextCache();DrawWaveObjectCache waveObjectCache=new DrawWaveObjectCache();
@@ -395,6 +398,15 @@ public class Fixture {
     throw new Exception("only older wave labels use history checks and price labels stay current");
    if(rebuilt!=(n==0?"LL":"L") || waveObjectCache.count!=6 || labelTexts.position()!=6)
     throw new Exception("independent wave reuse");
+  }
+  historyDeadline=35000;clock=35000;
+  for(int n=0;n<3;n++){
+   labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";
+   if(n==1){point.rate++;older.zigZagPointList[1].rate++;}
+   if(n==2){historyDeadline=0;historyDeferred=false;labelFrames.clear();}
+   setElliot(lower,"L",0,0,1.5,1,null);
+   if(historyDeferred!=(n==1) || waveObjectCache.history || rebuilt!=new string('L',n))
+    throw new Exception("reuse, yield only history, then complete the entire frame");
   }
   return "PASS";
  }

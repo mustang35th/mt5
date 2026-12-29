@@ -294,11 +294,12 @@ private:
             return DrawObjectCheckBudget::slotMillis(fromCount);
         }
 
-        if (idlePair) {
-            if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
-                return drawAuditBackgroundWaveSlotMs;
-            }
+        // 背面では分析に伴う確認も静止時と同じ周期にする。削除通知と表示変更は上で除外済み。
+        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+            return drawAuditBackgroundWaveSlotMs;
+        }
 
+        if (idlePair) {
             return drawAuditIdleWaveSlotMs;
         }
 

@@ -540,6 +540,12 @@ public class Chart:Api {
         Check(fit.reusePrice,"stable chart shares the verified price");
         now+=50000;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
         Check(!fit.reusePrice,"backup check cannot be postponed by reuse");
+  now+=10000;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+  Check(!fit.reusePrice,"second independent check");
+  now+=10000;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+  Check(fit.reusePrice,"stable analysis shares the verified view for twenty seconds");
+  now+=10000;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
+  Check(!fit.reusePrice,"stable view still has a deadline");
         data.elliotCurrent.currentOhlcInfo.high++;verticalFit.updateAfterAnalysis(data,buttons,logger,true);
         Check(fit.reusePrice && fit.forced==2,"new high forces extrema but reuses verified axis");
         data.elliotCurrent.currentOhlcInfo.low--;verticalFit.updateAfterAnalysis(data,buttons,logger,true);

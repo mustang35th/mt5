@@ -29,6 +29,11 @@ public:
     string getShape() const { return this.readShape; }
 
     /**
+     * 時刻から横座標への変換条件を返す。
+     */
+    string horizontalKey() const { return this.readHorizontal; }
+
+    /**
      * 直近の取得に成功した先頭足を返す。
      */
     long firstBar() const { return this.firstVisibleBar; }
@@ -138,11 +143,13 @@ public:
         this.priceMinimum = minimum;
         this.priceMaximum = maximum;
 
-        this.readShape = StringFormat("%I64d/%d/%d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d/%.17g/%.17g",
+        string geometry = StringFormat("%I64d/%d/%d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d",
             fromChartId, fromWidth, fromHeight, visible, scale, shift, shiftSize,
-            scaleFix, scalePoints, minimum, maximum);
-
-        this.readKey = this.readShape + StringFormat("/%I64d", first);
+            scaleFix, scalePoints);
+        string firstKey = StringFormat("/%I64d", first);
+        this.readHorizontal = geometry + firstKey;
+        this.readShape = geometry + StringFormat("/%.17g/%.17g", minimum, maximum);
+        this.readKey = this.readShape + firstKey;
         this.readChart = fromChartId;
         this.readWidth = fromWidth;
         this.readHeight = fromHeight;
@@ -206,6 +213,9 @@ private:
 
     /** 直近の取得条件から先頭バーだけを除いた比較用キー。 */
     string readShape;
+
+    /** 価格範囲を除いた画面と先頭足の識別子 */
+    string readHorizontal;
 
     /** 最後に読み取った表示条件。前回描いた座標のキーとは区別する。 */
     string readKey;

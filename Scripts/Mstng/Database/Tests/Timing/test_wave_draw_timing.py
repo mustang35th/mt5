@@ -58,6 +58,7 @@ class WaveDrawTimingTests(unittest.TestCase):
         begin = begin.replace('WaveDrawTiming *timing', 'WaveDrawTiming timing').replace('NULL', 'null')
         begin = begin.replace('GetPointer(this.waveDrawTiming)', 'this.timing')
         complete = method(controller, 'completeWaveDrawTiming').replace('DrawWorkload::', '')
+        complete = complete.replace('DrawChartActivity::recordWave(elapsed);', '')
         complete = complete.replace('this.slowOperationTimes', 'this.stats').replace('NULL', 'null')
         source = api + draw + stats + r'''
 public class Fixture : Api {
@@ -509,7 +510,10 @@ public class Fixture {
 using System;
 public class Fixture {
  const int waveIncompleteObjects=1,waveIncompleteLabels=2,waveIncompleteHorizontal=4;
+ const int waveCheckDeferred=2,waveHistoryDeferred=8;
  int waveLabelCount,elliotAll=1;
+ class Recovery {public bool pending;public void deferHistory(){pending=true;}}
+ Recovery recovery=new Recovery();
  static int count,reuses,applied,lines,fe,passes;
  static bool resolved=true,complete,missing,failed;
  static class DrawWorkload {public static int flags;public static void recordCheck(int v){flags|=v;}}
@@ -527,6 +531,9 @@ public class Fixture {
  }
  class DrawElliot {
   public void draw(int data,bool info,bool clamp,Cache cache,bool parent,int range,int timing){count=++passes;}
+  public bool limited;
+  public void limitHistory(){limited=true;}
+  public bool hasDeferredHistory(){return limited;}
   public bool areLabelsComplete(){return complete;}
  }
  class DrawHorizontalLine {
@@ -556,6 +563,10 @@ public class Fixture {
   if(draw(true,out pending))throw new Exception("missing horizontal endpoint");
   resolved=true;failed=true;
   if(draw(false,out pending)||DrawWorkload.flags!=7)throw new Exception("write failure");
+ failed=false;fromCheck=waveCheckDeferred;
+ int before=applied,oldCount=waveLabelCount;
+ if(draw(false,out pending)||!pending||!recovery.pending||applied!=before||waveLabelCount!=oldCount||DrawWorkload.flags!=15)
+  throw new Exception("incomplete requests must not replace the existing wave set");
   return "OK";
  }
 }'''
@@ -565,7 +576,7 @@ public class Fixture {
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         state = csharp_class(DRAW / 'Wave/WaveDrawRecoveryState.mqh', 'WaveDrawRecoveryState')
         state = state.replace(' : Api', '').replace('WaveRecoveryPhase phase', 'int phase')
-        state = state.replace('public class WaveDrawRecoveryState {', 'public class WaveDrawRecoveryState { const int waveReady=0,waveCheckPending=1,waveRatePending=2;')
+        state = state.replace('public class WaveDrawRecoveryState {', 'public class WaveDrawRecoveryState { const int waveReady=0,waveCheckPending=1,waveRatePending=2,waveHistoryPending=3;')
         resume = method(owner, 'resumeDrawing').replace('DrawWorkload::', 'DrawWorkload.').replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
         resume = re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', resume)
         source = r'''
@@ -600,6 +611,10 @@ public class Fixture {
   if(!resumeDrawing(data))throw new Exception("missing object requests full redraw");
   recovery.setDelayed(false);prepareRecovery();resumeDrawing(data);
   if(lines!=1||prices!=1||recovery.hasWaveCheck())throw new Exception("new draw cancels pending");
+ recovery.deferHistory();
+ if(resumeDrawing(null)||!resumeDrawing(data)||!recovery.hasDeferredHistory())throw new Exception("retry labels first");
+ recovery.setDelayed(true);prepareRecovery();
+ if(recovery.isPending()||resumeDrawing(data))throw new Exception("next redraw is unbounded and supersedes history");
   return "PASS";
  }
 }'''
@@ -613,7 +628,12 @@ public class Fixture {
         waves = method(owner, 'drawWaveObjects')
         self.assertLess(render.index('this.waveObjectCache.begin()'), render.index('this.drawWaveObjects('))
         self.assertEqual(waves.count('this.waveObjectCache.apply(fromCheck)'), 1)
-        order = [waves.index(step) for step in (
+        self.assertEqual(waves.count('this.labelCaches.invalidateFrames()'), 2)
+        deferred = waves[waves.index('if (fromDrawElliot.hasDeferredHistory())'):waves.index('int labelCount =')]
+        self.assertIn('this.labelCaches.invalidateFrames()', deferred)
+        self.assertIn('this.recovery.deferHistory()', deferred)
+        self.assertIn('return false;', deferred)
+        order = [waves.rindex(step) for step in (
             'this.prepareWaveLabels(fromDrawElliot, fromTiming);', 'fromDrawElliot.draw(',
             'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'this.waveObjectCache.apply(', 'if (!applied)',
             'this.labelCaches.invalidateFrames()', 'this.logger.error(fromMethod,')]

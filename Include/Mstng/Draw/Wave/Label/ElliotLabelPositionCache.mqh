@@ -95,6 +95,7 @@ public:
         this.barCount = count;
         this.pointsReady = this.points.getProjectionKey() != "";
         if (this.pointsReady) {
+            this.rightCache.beginDraw(this.chartHeight);
             this.positionIndex.rebuildIndex(this.points);
         } else {
             DrawWorkload::recordCheck(labelKeyUnavailable);
@@ -413,9 +414,14 @@ private:
         bool sameSeries = this.latestBar == fromLatest && this.barCount == fromCount;
         // 最大バー数に達した時も、直前足と3点の実測位置が一致する場合だけ平行移動する。
         bool shifted = this.pointsReady && this.latestBar > 0 && fromLatest > this.latestBar
-            && (fromCount == this.barCount + 1 || fromCount == this.barCount) && this.points.matchesView(0, this.chartWidth, this.chartHeight)
+            && (fromCount == this.barCount + 1 || fromCount == this.barCount)
             && DrawChartViewCache::barTime(_Symbol, _Period, 1) == this.latestBar
             && this.points.shiftBar(this.chartWidth, this.chartHeight, this.latestBar, this.timing);
+        if (!sameSeries && !shifted && this.latestBar > 0 && this.timing != NULL
+                && this.timing.labelCache.shiftRejected == 0) {
+            this.timing.labelCache.shiftRejected = 5;
+        }
+
         this.points.prepare(0, this.chartWidth, this.chartHeight, ArraySize(this.offsets), sameSeries || shifted);
         this.failedView = this.points.invalidPriceRange();
         if (this.failedView != this.retryView || this.latestBar != fromLatest || this.barCount != fromCount) {
@@ -623,6 +629,20 @@ private:
                     }
 
                     if (this.timing != NULL) {
+                        this.timing.labelCache.pointHits++;
+                    }
+
+                    return true;
+                }
+            }
+
+            if (priceIndex >= 0 && this.pointsReady) {
+                int retained = this.points.retainedX(fromTime);
+                if (retained >= 0 && retained < this.chartWidth) {
+                    fromX = retained;
+                    fromY = this.localY[priceIndex];
+                    if (this.timing != NULL) {
+                        this.timing.labelCache.axisHits++;
                         this.timing.labelCache.pointHits++;
                     }
 

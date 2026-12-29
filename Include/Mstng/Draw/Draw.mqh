@@ -362,6 +362,10 @@ public:
         }
 
         ulong started = GetMicrosecondCount();
+        if (this.recovery.hasDeferredHistory()) {
+            return true;
+        }
+
         if (this.recovery.takeWaveCheck()) {
             bool repair = this.needsWaveRepair();
             DrawWorkload::recordStatus(statusWaveUs, statusWaveMaxUs, GetMicrosecondCount() - started);
@@ -597,6 +601,10 @@ private:
         bool &toLabelsPending
     ) {
         DrawSyncScope syncScope(syncWave);
+        if (fromCheck == waveCheckDeferred && !fromOptions.infoVisible) {
+            fromDrawElliot.limitHistory();
+        }
+
         this.prepareWaveLabels(fromDrawElliot, fromTiming);
 
         fromDrawElliot.draw(
@@ -609,6 +617,16 @@ private:
             fromTiming
         );
         WaveDrawTiming::mark(fromTiming, waveDrawElliot);
+
+        if (fromDrawElliot.hasDeferredHistory()) {
+            // 部分的な要求を適用すると、未作成分の既存ラベル・水平線が削除される。
+            this.labelCaches.invalidateFrames();
+            this.recovery.deferHistory();
+            DrawWorkload::recordCheck(waveHistoryDeferred);
+            toLabelsPending = true;
+
+            return false;
+        }
 
         int labelCount = this.waveObjectCache.requestCount();
         bool reusedLines = fromLabelsOnly && this.waveObjectCache.reuseLines(this.waveLabelCount);
