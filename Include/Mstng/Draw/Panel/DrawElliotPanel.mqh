@@ -133,12 +133,13 @@ public:
     }
 
     /**
-     * 選択した保存観測の比較値を保持する。同時刻でもRunや保存内容が変われば元波動に戻す。
+     * 保存観測の選択時は補正成功なら補正後を優先し、同じ観測の再描画では手動選択を保つ。
      */
     void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
-        if (this.dataState.updateSavedComparison(fromData, fromSelectionChanged) && this.controls.savedCorrected) {
+        bool reset = this.dataState.updateSavedComparison(fromData, fromSelectionChanged);
+        if (reset && this.controls.savedCorrected != fromData.available) {
             this.drawState.invalidateLayout();
-            this.controls.savedCorrected = false;
+            this.controls.savedCorrected = fromData.available;
         } else {
             this.drawState.invalidateDraw();
         }

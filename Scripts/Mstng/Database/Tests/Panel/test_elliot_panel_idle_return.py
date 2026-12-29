@@ -79,6 +79,7 @@ public class Controller {
  public Config config=new Config();
  public DrawElliotPanel elliotPanel;
  public object databaseAlertDisplayController,m5ObservationDisplayController,chartController;
+ void syncComparisonWaves(){} // No chart attached in the panel fixture.
  Controller savedDisplays {get{return this;}}
  ZigZagElliotPanelAutoReturn panelIdleReturn=new ZigZagElliotPanelAutoReturn();
 '''
@@ -127,15 +128,15 @@ public class Controller {
   Check(panel.isLiveMode() && Text("Panel-Time")=="original","refresh does not replace original before deadline");
   Check(Text("Panel-Hint").Contains("60秒無操作で最新へ戻ります"),"comparison explains automatic return");
   Controller.now++;controller.restoreLivePanelIfDue();
-  Check(Text("Panel-Time")=="new latest","original returns to newest live data at 60 seconds");
+  Check(Text("Panel-Time")=="corrected" && !panel.isAutoReturnTarget(),"original returns to automatic correction at 60 seconds");
   Check(!Text("Panel-Hint").Contains("秒無操作"),"latest has no return hint");
 
   panel.onObjectClick("Panel-ComparisonOriginal");controller.recordSavedPanelInteraction();
   Controller.now+=30000;panel.onObjectClick("Panel-ComparisonCorrected");controller.recordSavedPanelInteraction();
   Controller.now+=30000;controller.restoreLivePanelIfDue();
-  Check(Text("Panel-Time")=="corrected","switching to corrected restarts deadline");
+  Check(Text("Panel-Time")=="corrected" && panel.isAutoReturnTarget(),"switching to corrected restarts deadline");
   Controller.now+=30000;controller.restoreLivePanelIfDue();
-  Check(Text("Panel-Time")=="new latest","corrected returns at extended deadline");
+  Check(Text("Panel-Time")=="corrected" && !panel.isAutoReturnTarget(),"corrected returns to automatic mode at extended deadline");
   int returns=ZigZagElliotPanelInteraction.calls;
   panel.onObjectClick("Panel-ComparisonOriginal");controller.recordSavedPanelInteraction();
   panel.onObjectClick("Panel-ComparisonLatest");controller.recordSavedPanelInteraction();

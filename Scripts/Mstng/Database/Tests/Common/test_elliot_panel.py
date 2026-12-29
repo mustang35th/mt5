@@ -686,11 +686,10 @@ class ElliotPanelViewTests(unittest.TestCase):
         var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,correctionTimeFrame=PERIOD_H1};
         pair.original=Clone(saved);pair.corrected=Clone(saved);pair.corrected.frames[4].row.subWave="iii";
         saved.limitToH1();panel.showSaved(saved);panel.updateSavedComparison(pair);panel.draw();
-        Check(Text("Panel-Metadata").StartsWith("H1副次波注意：A.vii"),"saved M5 displayed on H1");
-        panel.onObjectClick("Panel-SavedComparison");
         Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)!=clrOrange,"corrected clears warning");
         Check(!Objects["Panel-Row16385-ElliotSubWave"].texts[OBJPROP_TOOLTIP].Contains("副次波注意"),"corrected tooltip reset");
         panel.onObjectClick("Panel-SavedOriginal");
+        Check(Text("Panel-Metadata").StartsWith("H1副次波注意：A.vii"),"saved M5 displayed on H1");
         Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)==clrOrange,"original restored");
         Width=1067;panel.draw();
         Check(Number("Panel-Row16385-Elliot",OBJPROP_COLOR)==clrOrange &&

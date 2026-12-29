@@ -72,11 +72,11 @@ public:
     }
 
     /**
-     * 比較対象の変更または補正の欠落により元表示へ戻す必要があるかを返す。
+     * 比較対象または補正の取得可否が変わった場合だけ、表示の初期選択をやり直す。
      */
     bool updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged) {
         bool reset = fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
-            || this.savedComparison.symbolName != fromData.symbolName || !fromData.available;
+            || this.savedComparison.symbolName != fromData.symbolName || this.savedComparison.available != fromData.available;
         this.savedComparison = fromData;
         this.savedComparisonEnabled = true;
 

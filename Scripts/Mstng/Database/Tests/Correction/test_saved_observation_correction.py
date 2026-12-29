@@ -425,8 +425,11 @@ public class Lookup {
   pair.corrected.frames[3].row.mainWave="1";pair.corrected.frames[4].row.mainWave="5";
   pair.original.frames[3].row.isBuy=0;pair.original.frames[4].row.isBuy=-1;
   view.showSaved(saved);view.updateSavedComparison(pair);view.draw();
-  Check(Text("Panel-SavedComparison")=="2足補正" && Text("Panel-Title").Contains("検証：元波動"),"trial label");
+  Check(Text("Panel-SavedComparison")=="2足補正" && Text("Panel-Title").Contains("検証：2足補正後"),"trial starts corrected");
+  Check(Text("Panel-Row16388-ElliotMainWave")=="1" && Text("Panel-Row16385-ElliotMainWave")=="5","both corrections applied initially");
   Check(Text("Panel-Metadata").Contains("2足検証 H4・H1") && Text("Panel-Metadata").Contains("Run 10 / ID 50"),"pair and identity");
+  view.onObjectClick("Panel-SavedOriginal");
+  Check(Text("Panel-Title").Contains("検証：元波動"),"trial original label");
   view.onObjectClick("Panel-Row5-TimeFrame");
   long originalColor=Number("Panel-Row16388-Background",OBJPROP_BGCOLOR);
   Check(originalColor==48+50*256+55*65536 && Number("Panel-Row16385-TimeFrame",OBJPROP_COLOR)==clrOrange,"saved original accents");
@@ -443,7 +446,8 @@ public class Lookup {
   view.onObjectClick("Panel-SavedOriginal");
   Check(Text("Panel-Row16388-ElliotMainWave")=="3" && Text("Panel-Row16385-ElliotMainWave")=="3","restore both");
   saved.limitToH1();pair.secondCorrectionTimeFrame=PERIOD_M15;pair.reason="2足検証 H4・M15";
-  view.updateSaved(saved);view.updateSavedComparison(pair,true);view.draw();view.onObjectClick("Panel-SavedComparison");
+  view.updateSaved(saved);view.updateSavedComparison(pair,true);view.draw();
+  Check(Text("Panel-Title").Contains("検証：2足補正後"),"new selection restores double correction");
   Check(!Objects.ContainsKey(PanelName("Row15-TimeFrame")) && Text("Panel-Metadata").Contains("H4・M15"),"H1 retains both names");
   pair.available=false;pair.reason="2足検証 H4・M15 失敗 / M5境界";
   view.updateSavedComparison(pair,true);view.draw();view.onObjectClick("Panel-SavedComparison");
@@ -470,7 +474,10 @@ public class Lookup {
   comparison.original.frames[4].row.mainWave="1";comparison.corrected.frames[4].row.mainWave="5";
   comparison.original.strength.enabled=false;comparison.corrected.strength.enabled=false;
   view.showSaved(saved);view.beginDrawBatch();view.updateSavedComparison(comparison);view.endDrawBatch();
-  Check(Text("Panel-Title").Contains("保存：元"),"starts at original");
+  Check(Text("Panel-Title").Contains("保存：補正後") && Text("Panel-Row16385-ElliotMainWave")=="5","starts corrected");
+  view.onObjectClick(view.getObjectPrefix()+"SavedOriginal");
+  view.updateSaved(saved);view.updateSavedComparison(comparison);view.draw();
+  Check(Text("Panel-Title").Contains("保存：元"),"same observation keeps manual original");
   Check(Text("Panel-Row16385-ElliotMainWave")=="1","original wave is rendered");
   Check(Text("Panel-Metadata").Contains("補正あり H1 SELL → BUY"),"direction visible on original");
   Check(Objects[PanelName("Row16385-TimeFrame")].texts[OBJPROP_TOOLTIP].Contains("SELL → BUY"),"target row explained");
@@ -493,9 +500,14 @@ public class Lookup {
   Check(comparison.corrected.title=="" && comparison.corrected.savedTime!=300,"frozen pair never mutated");
   view.updateSaved(saved);view.updateSavedComparison(comparison);view.draw();
   Check(Text("Panel-Title").Contains("保存：補正後"),"periodic redraw keeps selection");
+  view.onObjectClick(view.getObjectPrefix()+"SavedOriginal");
+  comparison.reason="通常版：不一致";
   view.updateSavedComparison(comparison,true);view.draw();
-  Check(Text("Panel-Title").Contains("保存：元"),"new run at the same time resets comparison");
-  view.onObjectClick(view.getObjectPrefix()+"SavedComparison");
+  Check(Text("Panel-Title").Contains("保存：補正後") && Text("Panel-Metadata").Contains("不一致"),"new run defaults to corrected even on mismatch");
+  comparison.available=false;view.updateSavedComparison(comparison);view.draw();
+  Check(Text("Panel-Title").Contains("保存：元") && Text("Panel-Row16385-ElliotMainWave")=="3","missing correction falls back to snapshot");
+  comparison.available=true;view.updateSavedComparison(comparison);view.draw();
+  Check(Text("Panel-Title").Contains("保存：補正後") && Text("Panel-Row16385-ElliotMainWave")=="5","successful retry selects correction");
   Check(view.getSavedCorrectionFilter()==0 && Text("Panel-SavedFilter").Contains("全件"),"initial filter");
   int[] filters={0,-1,16408,16388,16385,15};
   for(int i=0;i<filters.Length;i++){
