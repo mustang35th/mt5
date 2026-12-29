@@ -457,7 +457,7 @@ public class Fixture {
   if(DrawWorkload.details[waveRetryTable]!=1 || DrawWorkload.details[waveRetryPending]!=2 ||
      DrawWorkload.details[waveRetryIncomplete]!=3 || DrawWorkload.details[waveIncompleteZigZag]!=1)
    throw new Exception("retry reasons or incomplete draws");
-  recovery.pending=false;zigZagDraw.unresolved=true;
+  recovery.pending=false;Check(waveRenderSkipped);zigZagDraw.unresolved=true;
   Check(waveRenderAnalysis,waveSourceAnalysis);
   int checks=waveObjectCache.checks;
   Check(waveRenderZigZag);Check(waveRenderZigZag);
@@ -587,6 +587,8 @@ public class Fixture {
  ulong GetMicrosecondCount(){return 1;}
  static class DrawWorkload { public static void recordStatus(int part,int peak,ulong elapsed){} }
  bool needsWaveRepair(){''' + re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '')) + r'''}
+ class Reuse { public int invalidations; public void invalidate(){invalidations++;} }
+ Reuse waveReuse=new Reuse();
  class Cache { public int checks; public bool missing; public bool needsRepair(){checks++;return missing;} }
  Cache waveObjectCache=new Cache(),zigZagDraw=new Cache();
  bool temporaryCleanupPending;
@@ -605,10 +607,10 @@ public class Fixture {
   prepareRecovery();prepareRecovery();resumeDrawing(data);
   if(recovery.isPending()||waveObjectCache.checks!=1)throw new Exception("consecutive delays");
   prepareRecovery();zigZagDraw.missing=true;
-  if(!resumeDrawing(data)||waveObjectCache.checks!=2)throw new Exception("line missing and waves still audited");
+  if(!resumeDrawing(data)||waveObjectCache.checks!=2||waveReuse.invalidations!=1)throw new Exception("line missing and waves still audited");
   zigZagDraw.missing=false;prepareRecovery();
   prepareRecovery();waveObjectCache.missing=true;
-  if(!resumeDrawing(data))throw new Exception("missing object requests full redraw");
+  if(!resumeDrawing(data)||waveReuse.invalidations!=2)throw new Exception("missing object requests full redraw");
   recovery.setDelayed(false);prepareRecovery();resumeDrawing(data);
   if(lines!=1||prices!=1||recovery.hasWaveCheck())throw new Exception("new draw cancels pending");
  recovery.deferHistory();

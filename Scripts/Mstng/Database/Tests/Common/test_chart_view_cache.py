@@ -39,7 +39,7 @@ def chart_view_fixture():
     return view + body.replace(': MqlApi, IDisposable', ': ChartViewApi, IDisposable') + r'''
 public class ChartViewApi : MqlApi {
  public const int CHART_FIRST_VISIBLE_BAR=3,CHART_VISIBLE_BARS=4,CHART_SCALE=5,CHART_SHIFT=6,
-    CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11,CHART_SCALEFIX=12;
+    CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11,CHART_SCALEFIX=12,CHART_FIXED_MIN=13,CHART_FIXED_MAX=14;
  public const string _Symbol="USDCHF";
  public const int _Period=5;
  public static int integerCalls, doubleCalls, timeCalls, barCalls, rangeHits;
@@ -127,9 +127,16 @@ public class Fixture : ChartViewApi {
     if(DrawChartViewCache.getDouble(0,9,0)!=0.8)throw new Exception("minimum");
     for(int i=9;i<=11;i++)DrawChartViewCache.getDouble(42,i,0,out price);
     if(doubleCalls!=5)throw new Exception("only price pair");
+  for(int i=13;i<=14;i++){
+   DrawChartViewCache.getDouble(0,i,0,out price);
+   DrawChartViewCache.getDouble(42,i,0,out price);
+  }
+  if(doubleCalls!=7)throw new Exception("fixed bounds shared within event");
    }
    DrawChartViewCache.invalidatePriceRange();
-   if(!DrawChartViewCache.beginPriceRetry(0))throw new Exception("new projection");
+   for(int i=13;i<=14;i++)DrawChartViewCache.getDouble(0,i,0,out price);
+  if(doubleCalls!=9)throw new Exception("fixed bounds cleared on price invalidation");
+  if(!DrawChartViewCache.beginPriceRetry(0))throw new Exception("new projection");
   }
  }
 }'''

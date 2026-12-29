@@ -305,7 +305,9 @@ public class Fixture {
   layout=3;if(!update(data,true))throw new Exception("padding");
   DrawChartViewCache.priceMin+=0.005;if(update(data,false))throw new Exception("point tolerance");
   DrawChartViewCache.priceMin+=0.01;
-  if(update(data,false)||update(data,true))throw new Exception("delayed rendering must not reapply the same fixed range");
+  if(update(data,false))throw new Exception("delayed rendering must not reapply the same fixed range");
+  int delayedReads=DrawChartViewCache.reads;
+  if(update(data,true)||DrawChartViewCache.reads!=delayedReads+2)throw new Exception("verify only the fixed pair on repeated delay");
   DrawChartViewCache.fixedMin+=0.01;if(!update(data,false))throw new Exception("manual view");
   reads=rateReads;scans=waveScans;DrawChartViewCache.values[3]=0;
   if(!update(data,false,true,true)||rateReads!=reads+1||waveScans!=scans+1)throw new Exception("same-price unlocked mode cannot reuse FIT");

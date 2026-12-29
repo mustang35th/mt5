@@ -17,6 +17,7 @@
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertTimeFrameMapper.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -201,9 +202,12 @@ public:
 
         fromEntity.id = 0;
 
-        string sql = this.buildInsertSql();
+        int slot = this.bindingSlot(fromEntity);
+        int requestHandle = this.insertRequests[slot].getHandle();
         ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        if (requestHandle == INVALID_HANDLE) {
+            requestHandle = this.insertRequests[slot].prepare(this.databaseHandle, this.buildInsertSql());
+        }
 
         if (requestHandle == INVALID_HANDLE) {
             this.logger.error(
@@ -216,7 +220,7 @@ public:
 
         if (!ZigZagElliotAlertTimeFrameMapper::bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.insertRequests[slot].close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
@@ -230,7 +234,7 @@ public:
             __FUNCTION__,
             "insert alert timeframe"
         );
-        DatabaseFinalize(requestHandle);
+        this.insertRequests[slot].finish(isExecuted);
 
         if (!isExecuted) {
             return false;
@@ -240,6 +244,12 @@ public:
     }
 
 private:
+    /** 親波・比率種別・比率の有無が同じ行だけで共有するINSERT。 */
+    SqliteReusableRequest insertRequests[8];
+
+    /** 同じ接続での直前の登録ID取得に使うリクエスト。 */
+    SqliteReusableRequest idRequest;
+
     /** 固定候補から選択した保存テーブル名。 */
     string tableName;
 
@@ -251,6 +261,24 @@ private:
 
     /** ロガー。 */
     Logger logger;
+
+    /**
+     * Mapperが未設定のまま残すNULL列に、前の行の値が残らないようにする。
+     */
+    int bindingSlot(const ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        int slot = 0;
+        if (fromEntity.parentInfoStatus == "AVAILABLE") {
+            slot += 1;
+        }
+        if (fromEntity.parentRatioType != "") {
+            slot += 2;
+        }
+        if (fromEntity.parentRatioStatus == "AVAILABLE") {
+            slot += 4;
+        }
+
+        return slot;
+    }
 
     /**
      * 補正後の時間足テーブルを使用しているか判定する。
@@ -279,7 +307,8 @@ private:
      * @return IDを取得できた場合はtrue。
      */
     bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
+            this.idRequest, true);
     }
 
     /**

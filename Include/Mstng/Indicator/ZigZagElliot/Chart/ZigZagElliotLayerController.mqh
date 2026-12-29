@@ -130,6 +130,16 @@ public:
             fromAlerts.redraw(TimeCurrent());
         }
 
+        // 新規の前面オブジェクトがなければ、サイズ変更と欠落だけを通常描画で確認する。
+        // 復元前に消費し、復元中に発生した再試行要求は次回へ残す。
+        if (fromPanel != NULL && !Util::isStrategyTester() && !DrawLayerOrder::take()
+                && (fromAlerts == NULL || !fromAlerts.hasCreatedMarkers()) && fromPanel.canKeepFront()) {
+            DrawWorkload::recordPanelFrontSkip();
+            fromPanel.draw();
+
+            return;
+        }
+
         restorePanelOrder(fromStrength, NULL, fromPanel);
     }
 };

@@ -36,7 +36,8 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         service = (ROOT / "Include/Mstng/Database/Service/ZigZagElliotAlertPersistenceService.mqh").read_text(encoding="utf-8-sig")
         context = (ROOT / "Include/Mstng/Database/ZigZagElliotAlertDatabaseContext.mqh").read_text(encoding="utf-8-sig")
         no_wait = syntax(method(context, "disableBusyWaitForFinalSaveBeforeClose")).replace(", busyTimeout)", ", ref busyTimeout)")
-        internal = method(service, "saveSnapshotInternal")
+        timer = re.compile(r"DrawWorkloadScope timing\(workloadAlert\w+\);")
+        internal = timer.sub("", method(service, "saveSnapshotInternal"))
         conversion = syntax(internal[internal.index("JpyPipConversion conversion;"):
                                      internal.index("isSaved = JpyPipConversionDao::save")])
         conversion = conversion.replace("JpyPipConversion conversion;", "var conversion=new JpyPipConversion();")
@@ -72,6 +73,7 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         methods = ""
         for name, signature in signatures.items():
             raw = re.sub(r"\bdelete ([^;]+);", r"\1.Dispose();", method(source, name))
+            raw = timer.sub("", raw)
             body = syntax(raw).replace("__FUNCTION__", '"' + name + '"')
             body = re.sub(r"Mtf3In3AlertSnapshot\s*\*", "Mtf3In3AlertSnapshot ", body)
             body = re.sub(r"ZigZagElliotAlertPersistenceService\s*\*", "ZigZagElliotAlertPersistenceService ", body)

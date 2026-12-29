@@ -185,7 +185,7 @@ public:
     }
 
     /**
-     * 価格軸の上下限と右余白の割合を共有する。
+     * 価格軸の上下限・固定範囲と右余白の割合を共有する。
      */
     static bool getDouble(const long fromChart, const ENUM_CHART_PROPERTY_DOUBLE fromProperty,
             const int fromWindow, double &fromValue) {
@@ -207,6 +207,7 @@ public:
 
         if (doubleCount < ArraySize(doubleKeys) && MathIsValidNumber(fromValue)
                 && (fromProperty == CHART_PRICE_MIN || fromProperty == CHART_PRICE_MAX
+                    || fromProperty == CHART_FIXED_MIN || fromProperty == CHART_FIXED_MAX
                     || fromProperty == CHART_SHIFT_SIZE)) {
             doubleKeys[doubleCount] = fromProperty;
             doubleValues[doubleCount] = fromValue;
@@ -303,10 +304,10 @@ private:
     static int doubleCount;
 
     /** 価格軸の上下限と右余白の割合。 */
-    static ENUM_CHART_PROPERTY_DOUBLE doubleKeys[3];
+    static ENUM_CHART_PROPERTY_DOUBLE doubleKeys[5];
 
     /** 小数項目と同じ添字の取得値。 */
-    static double doubleValues[3];
+    static double doubleValues[5];
 
     /** 最新足時刻。 */
     static datetime latest;
@@ -419,8 +420,8 @@ int DrawChartViewCache::integerCount = 0;
 ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[7];
 long DrawChartViewCache::integerValues[7];
 int DrawChartViewCache::doubleCount = 0;
-ENUM_CHART_PROPERTY_DOUBLE DrawChartViewCache::doubleKeys[3];
-double DrawChartViewCache::doubleValues[3];
+ENUM_CHART_PROPERTY_DOUBLE DrawChartViewCache::doubleKeys[5];
+double DrawChartViewCache::doubleValues[5];
 datetime DrawChartViewCache::latest = 0;
 int DrawChartViewCache::count = 0;
 

@@ -112,6 +112,13 @@ public:
             return true;
         }
 
+        // 反映待ちで固定値だけが一致していた場合は、次回もその上下限を先に確認する。
+        bool checkedFixed = this.preferFixedBounds;
+        if (checkedFixed && this.matchesFixedBounds(fromScale)) {
+            return false;
+        }
+
+        this.preferFixedBounds = false;
         double priceMin = this.readPrice(CHART_PRICE_MIN, fitPriceMinUs, fitPriceMinMaxUs);
         double priceMax = this.readPrice(CHART_PRICE_MAX, fitPriceMaxUs, fitPriceMaxMaxUs);
         double tolerance = this.lastPoint;
@@ -123,9 +130,9 @@ public:
         if (MathAbs(priceMin - this.lastPriceMin) > tolerance
                 || MathAbs(priceMax - this.lastPriceMax) > tolerance) {
             // 背面チャートでは表示価格の反映が遅れるため、同じ固定範囲を再設定しない。
-            return !this.hasAppliedView() || !fromScale.isFixedMode()
-                || this.readPrice(CHART_FIXED_MIN, fitFixedMinUs, fitFixedMinMaxUs) != this.lastPriceMin
-                || this.readPrice(CHART_FIXED_MAX, fitFixedMaxUs, fitFixedMaxMaxUs) != this.lastPriceMax;
+            this.preferFixedBounds = !checkedFixed && this.matchesFixedBounds(fromScale);
+
+            return !this.preferFixedBounds;
         }
 
         return false;
@@ -151,6 +158,7 @@ public:
         this.lastFirstVisibleBar = fromFirstVisibleBar;
         this.lastVisibleBars = fromVisibleBars;
         this.lastChartHeight = fromChartHeight;
+        this.preferFixedBounds = false;
         this.lastPriceMin = fromFixedMin;
         this.lastPriceMax = fromFixedMax;
         this.lastPoint = SymbolInfoDouble(fromSymbol, SYMBOL_POINT);
@@ -166,12 +174,22 @@ public:
         this.lastFirstVisibleBar = -1;
         this.lastVisibleBars = -1;
         this.lastChartHeight = -1;
+        this.preferFixedBounds = false;
         this.lastPriceMin = 0;
         this.lastPriceMax = 0;
         this.lastPoint = 0;
     }
 
 private:
+    /**
+     * 固定モードと設定済みの上下限の両方を照合する。
+     */
+    bool matchesFixedBounds(ElliotFitScaleController &fromScale) {
+        return this.hasAppliedView() && fromScale.isFixedMode()
+            && this.readPrice(CHART_FIXED_MIN, fitFixedMinUs, fitFixedMinMaxUs) == this.lastPriceMin
+            && this.readPrice(CHART_FIXED_MAX, fitFixedMaxUs, fitFixedMaxMaxUs) == this.lastPriceMax;
+    }
+
     /**
      * 価格軸の各同期取得を別々に計測する。
      */
@@ -201,6 +219,9 @@ private:
 
     /** 価格変更比較用の最小価格単位。 */
     double lastPoint;
+
+    /** 価格軸の反映が遅れている間は、固定値の照合を優先する。 */
+    bool preferFixedBounds;
 
     /** 上下余白を加える前の表示対象の最安値。 */
     double lastRangeMin;

@@ -93,16 +93,15 @@ public:
 
         bool isCorrected = fromCorrectionTimeFrame != PERIOD_CURRENT;
         if (isCorrected) {
-            Mtf3In3AlertSnapshot correctedSnapshot;
             ZigZagPoint *correctedReferencePoint =
                 fromJudgmentElliotAll.elliotCurrent.getLatestPoint2();
             if (correctedReferencePoint == NULL
                     || !buildTimeFramesAndPoints(
                         fromJudgmentElliotAll, correctedReferencePoint,
-                        fromSnapshot.alert.createdAt, correctedSnapshot
+                        fromSnapshot.alert.createdAt, fromSnapshot.correctedTimeFrames, fromSnapshot.correctedPoints
                     ) || !isSignalReferenceValid(
-                        correctedReferencePoint, correctedSnapshot.points
-                    ) || !copyCorrectedAnalysis(correctedSnapshot, fromSnapshot)) {
+                        correctedReferencePoint, fromSnapshot.correctedPoints
+                    )) {
                 fromSnapshot.clear();
                 return false;
             }
@@ -188,7 +187,8 @@ private:
             fromElliotAll,
             signalReferencePoint,
             createdAt,
-            fromSnapshot
+            fromSnapshot.timeFrames,
+            fromSnapshot.points
         ) || !isSignalReferenceValid(
             signalReferencePoint,
             fromSnapshot.points
@@ -325,33 +325,6 @@ private:
                     && original.isBuy != fromResult.isBuy) {
                 return false;
             }
-        }
-
-        return true;
-    }
-
-    /**
-     * 補正後の配列を所有ポインタを残さず値としてコピーする。
-     *
-     * @return 全要素をコピーできた場合true
-     */
-    static bool copyCorrectedAnalysis(
-        Mtf3In3AlertSnapshot &fromCorrected,
-        Mtf3In3AlertSnapshot &fromSnapshot
-    ) {
-        int timeFrameCount = ArraySize(fromCorrected.timeFrames);
-        int pointCount = ArraySize(fromCorrected.points);
-        if (ArrayResize(fromSnapshot.correctedTimeFrames, timeFrameCount) != timeFrameCount
-                || ArrayResize(fromSnapshot.correctedPoints, pointCount) != pointCount) {
-            return false;
-        }
-
-        for (int i = 0; i < timeFrameCount; i++) {
-            fromSnapshot.correctedTimeFrames[i] = fromCorrected.timeFrames[i];
-        }
-
-        for (int i = 0; i < pointCount; i++) {
-            fromSnapshot.correctedPoints[i] = fromCorrected.points[i];
         }
 
         return true;
@@ -740,20 +713,22 @@ private:
      * @param fromElliotAll Elliott分析結果
      * @param fromSignalReferencePoint シグナル基準ポイント
      * @param fromCreatedAt レコード生成時刻
-     * @param fromSnapshot 生成先
+     * @param fromTimeFrames 時間足の生成先
+     * @param fromPoints ポイントの生成先
      * @return 全時間足を生成できた場合true
      */
     static bool buildTimeFramesAndPoints(
         ElliotAll *fromElliotAll,
         ZigZagPoint *fromSignalReferencePoint,
         const datetime fromCreatedAt,
-        Mtf3In3AlertSnapshot &fromSnapshot
+        ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[],
+        ZigZagElliotAlertPointEntity &fromPoints[]
     ) {
         int timeFrameCount = fromElliotAll.elliotList.Total();
 
         if (timeFrameCount <= 0
                 || ArrayResize(
-                    fromSnapshot.timeFrames,
+                    fromTimeFrames,
                     timeFrameCount
                 ) != timeFrameCount) {
             return false;
@@ -789,7 +764,7 @@ private:
                 return false;
             }
 
-            fromSnapshot.timeFrames[timeFrameOrder] = timeFrameEntity;
+            fromTimeFrames[timeFrameOrder] = timeFrameEntity;
 
             if (!Mtf3In3AlertPointSnapshotBuilder::appendPoints(
                 elliot,
@@ -797,7 +772,7 @@ private:
                 fromSignalReferencePoint,
                 fromElliotAll.marketContext.timeFrame,
                 fromCreatedAt,
-                fromSnapshot.points
+                fromPoints
             )) {
                 return false;
             }

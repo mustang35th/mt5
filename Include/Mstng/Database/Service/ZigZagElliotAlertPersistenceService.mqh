@@ -11,6 +11,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
@@ -367,11 +368,15 @@ private:
 
         long existingAlertId = 0;
         string existingSnapshotHash = "";
-        bool isSaved = this.alertDao.findByNaturalKey(
-            fromAlertEntity,
-            existingAlertId,
-            existingSnapshotHash
-        );
+        bool isSaved = false;
+        {
+            DrawWorkloadScope timing(workloadAlertLookup);
+            isSaved = this.alertDao.findByNaturalKey(
+                fromAlertEntity,
+                existingAlertId,
+                existingSnapshotHash
+            );
+        }
 
         if (isSaved && existingAlertId > 0) {
             fromAlertEntity.id = existingAlertId;
@@ -397,6 +402,7 @@ private:
         }
 
         if (isSaved) {
+            DrawWorkloadScope timing(workloadAlertInsert);
             isSaved = this.alertDao.insert(fromAlertEntity);
         }
 
@@ -408,13 +414,16 @@ private:
                         && fromAlertEntity.h1RangeWarning.conversion.status != "UNRECORDED")) {
                 conversion = fromAlertEntity.h1RangeWarning.conversion;
             } else {
+                DrawWorkloadScope timing(workloadAlertJpy);
                 JpyPipConversionCapture::capture(fromAlertEntity.symbolName, conversion);
             }
 
+            DrawWorkloadScope timing(workloadAlertExtra);
             isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_alerts", fromAlertEntity.id, conversion);
         }
 
         if (isSaved) {
+            DrawWorkloadScope timing(workloadAlertExtra);
             isSaved = H1RangeWarningDao::save(this.databaseHandle, fromAlertEntity.id, fromAlertEntity.h1RangeWarning);
         }
 
@@ -423,17 +432,21 @@ private:
         if (isSaved) {
             isSaved = this.saveAnalysisChildren(
                 fromAlertEntity.id, fromTimeFrameEntities, fromPointEntities,
-                this.timeFrameDao, this.pointDao
+                this.timeFrameDao, this.pointDao, workloadAlertFrames, workloadAlertPoints
             );
         }
 
         if (isSaved && fromHasCorrection) {
             fromCorrection.alertId = fromAlertEntity.id;
-            isSaved = this.correctionDao.insert(fromCorrection);
+            {
+                DrawWorkloadScope timing(workloadAlertCorrection);
+                isSaved = this.correctionDao.insert(fromCorrection);
+            }
+
             if (isSaved && fromCorrection.correctionStatus == "APPLIED") {
                 isSaved = this.saveAnalysisChildren(
                     fromAlertEntity.id, fromCorrectedTimeFrames, fromCorrectedPoints,
-                    this.correctedTimeFrameDao, this.correctedPointDao
+                    this.correctedTimeFrameDao, this.correctedPointDao, workloadAlertCorrectedFrames, workloadAlertCorrectedPoints
                 );
             }
         }
@@ -487,17 +500,23 @@ private:
         ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[],
         ZigZagElliotAlertPointEntity &fromPoints[],
         ZigZagElliotAlertTimeFrameDao *fromTimeFrameDao,
-        ZigZagElliotAlertPointDao *fromPointDao
+        ZigZagElliotAlertPointDao *fromPointDao,
+        const ENUM_DRAW_WORKLOAD_GROUP fromFrameGroup,
+        const ENUM_DRAW_WORKLOAD_GROUP fromPointGroup
     ) {
         int savedPointCount = 0;
         for (int i = 0; i < ArraySize(fromTimeFrames); i++) {
             fromTimeFrames[i].id = 0;
             fromTimeFrames[i].alertId = fromAlertId;
-            if (!fromTimeFrameDao.insert(fromTimeFrames[i])) {
-                return false;
+            {
+                DrawWorkloadScope timing(fromFrameGroup);
+                if (!fromTimeFrameDao.insert(fromTimeFrames[i])) {
+                    return false;
+                }
             }
 
             int savedTimeFramePointCount = 0;
+            DrawWorkloadScope timing(fromPointGroup);
             for (int j = 0; j < ArraySize(fromPoints); j++) {
                 if (fromPoints[j].timeFrame != fromTimeFrames[i].timeFrame) {
                     continue;
@@ -1211,6 +1230,8 @@ private:
      * @return 成功した場合true
      */
     bool commitTransaction(const string fromMethodName) {
+        DrawWorkloadScope timing(workloadAlertCommit);
+
         return SqliteTransaction::commit(this.databaseHandle, this.logger, fromMethodName);
     }
 

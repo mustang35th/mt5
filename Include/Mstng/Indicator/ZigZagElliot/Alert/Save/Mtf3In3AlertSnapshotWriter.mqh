@@ -344,17 +344,21 @@ private:
     bool buildSnapshot(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment,
             const H1RangeWarning &fromWarning,
             const ZigZagElliotAlertRunEntity &fromRun, Mtf3In3AlertSnapshot &fromSnapshot) {
-        if (!Mtf3In3AlertSnapshotBuilder::build(fromElliotAll, fromJudgment.result, fromRun.runUid,
-                "ZIGZAG_ELLIOT", 0, fromJudgment.alertText, fromSnapshot,
-                fromJudgment.selected, fromJudgment.correctionTimeFrame,
-                fromJudgment.judgmentAlertText)) {
-            return false;
+        {
+            DrawWorkloadScope timing(workloadAlertBuild);
+            if (!Mtf3In3AlertSnapshotBuilder::build(fromElliotAll, fromJudgment.result, fromRun.runUid,
+                    "ZIGZAG_ELLIOT", 0, fromJudgment.alertText, fromSnapshot,
+                    fromJudgment.selected, fromJudgment.correctionTimeFrame,
+                    fromJudgment.judgmentAlertText)) {
+                return false;
+            }
         }
 
         fromSnapshot.alert.runId = fromRun.id;
         fromSnapshot.alert.h1RangeWarning = fromWarning;
         if (!fromWarning.enabled && !Util::isStrategyTester()) {
             // 値幅注意OFFでも再試行時の気配に置き換えず、初回の取得失敗もそのまま保持する。
+            DrawWorkloadScope timing(workloadAlertJpy);
             JpyPipConversionCapture::capture(fromSnapshot.alert.symbolName, fromSnapshot.alert.h1RangeWarning.conversion);
         }
 

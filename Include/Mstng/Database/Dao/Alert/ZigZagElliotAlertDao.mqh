@@ -17,6 +17,7 @@
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertW1ConfirmationMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertMapper.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -248,9 +249,11 @@ public:
 
         fromEntity.id = 0;
 
-        string sql = this.buildInsertSql();
+        int requestHandle = this.insertRequest.getHandle();
         ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        if (requestHandle == INVALID_HANDLE) {
+            requestHandle = this.insertRequest.prepare(this.databaseHandle, this.buildInsertSql());
+        }
 
         if (requestHandle == INVALID_HANDLE) {
             this.logger.error(
@@ -263,7 +266,7 @@ public:
 
         if (!ZigZagElliotAlertMapper::bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.insertRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
@@ -277,7 +280,7 @@ public:
             __FUNCTION__,
             "insert alert"
         );
-        DatabaseFinalize(requestHandle);
+        this.insertRequest.finish(isExecuted);
 
         if (!isExecuted) {
             return false;
@@ -390,16 +393,18 @@ public:
             return false;
         }
 
-        string sql = "SELECT id, snapshot_hash ";
-        sql += "FROM zigzag_elliot_alerts WHERE run_id = ?1 ";
-        sql += "AND symbol_name = ?2 AND time_frame = ?3 ";
-        sql += "AND magic_number = ?4 AND strategy = ?5 ";
-        sql += "AND current_bar_time = ?6 ";
-        sql += "AND signal_reference_point_time = ?7 AND side = ?8 ";
-        sql += "ORDER BY id DESC LIMIT 1";
-
+        int requestHandle = this.naturalKeyRequest.getHandle();
         ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        if (requestHandle == INVALID_HANDLE) {
+            string sql = "SELECT id, snapshot_hash ";
+            sql += "FROM zigzag_elliot_alerts WHERE run_id = ?1 ";
+            sql += "AND symbol_name = ?2 AND time_frame = ?3 ";
+            sql += "AND magic_number = ?4 AND strategy = ?5 ";
+            sql += "AND current_bar_time = ?6 ";
+            sql += "AND signal_reference_point_time = ?7 AND side = ?8 ";
+            sql += "ORDER BY id DESC LIMIT 1";
+            requestHandle = this.naturalKeyRequest.prepare(this.databaseHandle, sql);
+        }
 
         if (requestHandle == INVALID_HANDLE) {
             this.logger.error(
@@ -440,7 +445,7 @@ public:
 
         if (!isBound) {
             int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.naturalKeyRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
@@ -453,7 +458,7 @@ public:
 
         if (!DatabaseRead(requestHandle)) {
             int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.naturalKeyRequest.finish(readErrorCode == ERR_DATABASE_NO_MORE_DATA);
 
             if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
                 return true;
@@ -472,7 +477,7 @@ public:
         if (!DatabaseColumnLong(requestHandle, 0, fromAlertId)
                 || !DatabaseColumnText(requestHandle, 1, fromSnapshotHash)) {
             int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.naturalKeyRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseColumn read failed. error=%d", columnErrorCode)
@@ -481,12 +486,21 @@ public:
             return false;
         }
 
-        DatabaseFinalize(requestHandle);
+        this.naturalKeyRequest.finish(true);
 
         return true;
     }
 
 private:
+    /** この接続・テーブルだけで使うINSERT。DAOの解放時に破棄する。 */
+    SqliteReusableRequest insertRequest;
+
+    /** 同じ接続での直前の登録ID取得に使うリクエスト。 */
+    SqliteReusableRequest idRequest;
+
+    /** 自然キーによる重複確認用。検索値は毎回すべて設定する。 */
+    SqliteReusableRequest naturalKeyRequest;
+
     /** データベースハンドル。 */
     int databaseHandle;
 
@@ -511,7 +525,8 @@ private:
      * @return IDを取得できた場合はtrue。
      */
     bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
+            this.idRequest, true);
     }
 
     /**

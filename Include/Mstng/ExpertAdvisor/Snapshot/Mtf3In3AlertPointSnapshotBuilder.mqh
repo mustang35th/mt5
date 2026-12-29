@@ -44,6 +44,12 @@ public:
         bool isCurrentTimeFrame =
             fromElliot.marketContext.timeFrame == fromCurrentTimeFrame;
 
+        int offset = ArraySize(fromEntities);
+        int required = offset + pointCount;
+        if (ArrayResize(fromEntities, required) != required) {
+            return false;
+        }
+
         for (int i = 0; i < pointCount; i++) {
             ZigZagPoint *point = fromLatestWave.zigZagPointList.At(i);
 
@@ -54,7 +60,6 @@ public:
             bool isSignalReference = isCurrentTimeFrame
                 && fromSignalReferencePoint != NULL
                 && point.barTime == fromSignalReferencePoint.barTime;
-            ZigZagElliotAlertPointEntity pointEntity;
             buildPoint(
                 point,
                 fromElliot.marketContext.timeFrame,
@@ -62,17 +67,8 @@ public:
                 pointCount,
                 isSignalReference,
                 fromCreatedAt,
-                pointEntity
+                fromEntities[offset + i]
             );
-
-            int entityIndex = ArraySize(fromEntities);
-
-            if (ArrayResize(fromEntities, entityIndex + 1)
-                    != entityIndex + 1) {
-                return false;
-            }
-
-            fromEntities[entityIndex] = pointEntity;
         }
 
         return true;

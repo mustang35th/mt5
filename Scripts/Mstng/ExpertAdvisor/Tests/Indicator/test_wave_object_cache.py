@@ -433,9 +433,13 @@ class WaveObjectCacheTests(unittest.TestCase):
  public static string Run(){
   DrawObjectCheckSchedule.setDeleteEvents(true);
   var cache=new Cache();now=0;Paint(cache);
+  DrawObjectCheckSchedule.noticeDeletion(Name("Q0"),true);
   Probe(cache,7500,true,0);Probe(cache,15000,true,1);
   DrawChartActivity.background=true;
   Probe(cache,35000,true);Probe(cache,40000,false);Probe(cache,45000,true);
+  var backlog=new Cache();now=0;Paint(backlog);
+  Probe(backlog,7500,true,0);Probe(backlog,15000,true,1);
+  Probe(backlog,375000,true,2,3,4,5);Probe(backlog,375001,true,6,7);
   DrawChartActivity.background=false;
   Probe(cache,45001,true,2);
   Probe(cache,65000,false,3);
@@ -532,8 +536,8 @@ class WaveObjectCacheTests(unittest.TestCase):
   now++;StartTimer(5000);ProbePair(lines,waves);
   Check(probes.SequenceEqual(new[]{Name("Line"),Name("Wave")}),"each owner resumes one check after 3s");
   now++;StartTimer(0);ProbePair(lines,waves);
-  Check(probes.SequenceEqual(new[]{Name("Price"),Name("FE"),Name("Line"),Name("Price"),Name("FE")}),
-        "resume each cursor without skipping or restarting");
+  Check(probes.SequenceEqual(new[]{Name("Price"),Name("FE"),Name("Line"),Name("Price")}),
+        "resume both cursors without repeating the verified wave FE");
   DrawAuditBudget.setActive(false);
   return "OK";
  }

@@ -189,10 +189,7 @@ public:
             }
 
             this.nextGroup = (group + 1) % this.groupCount;
-            this.groups[group].position = index + this.groupCount;
-            if (this.groups[group].position >= this.count) {
-                this.groups[group].position = -1;
-            }
+            this.advancePosition(index);
 
             return index;
         }
@@ -307,6 +304,19 @@ private:
     }
 
     /**
+     * 同じ組の次の確認対象へ進める。
+     */
+    void advancePosition(const int fromIndex) {
+        int group = fromIndex % this.groupCount;
+        int next = fromIndex + this.groupCount;
+        if (next >= this.count) {
+            next = -1;
+        }
+
+        this.groups[group].position = next;
+    }
+
+    /**
      * 前回の予約直後の組から順に進める。間隔が切り替わっても時刻から組番号を引き直さない。
      */
     void advanceSlots(const ulong fromNow, const ulong fromInterval) {
@@ -389,6 +399,11 @@ private:
                     return i;
                 }
 
+                // 再作成済みの同一要素を、直後の定期確認でも検索しない。
+                if (this.groups[i % this.groupCount].position == i) {
+                    this.advancePosition(i);
+                }
+
                 break;
             }
         }
@@ -408,6 +423,8 @@ private:
             }
         }
 
+        bool limited = this.quietReady && (DrawChartActivity::behind() || DrawChartActivity::minimized());
+        int checkedCount = 0;
         for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
             if (!this.checkApplied(fromApplied, index, workloadAuditFind)) {
                 return index;
@@ -419,6 +436,12 @@ private:
                 if (this.quietEligible && this.groups[group].position < 0) {
                     this.quietReady = true;
                 }
+            }
+
+            // 次の位置を取り出す前に中断し、残りは次回の巡回へ引き継ぐ。
+            checkedCount++;
+            if (limited && checkedCount >= drawAuditBackgroundChecks) {
+                break;
             }
         }
 

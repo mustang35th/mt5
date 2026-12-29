@@ -368,6 +368,10 @@ public:
 
         if (this.recovery.takeWaveCheck()) {
             bool repair = this.needsWaveRepair();
+            if (repair) {
+                this.waveReuse.invalidate();
+            }
+
             DrawWorkload::recordStatus(statusWaveUs, statusWaveMaxUs, GetMicrosecondCount() - started);
 
             return repair;
@@ -524,7 +528,9 @@ private:
         }
 
         // 端点とラベルの両方が未完了なら、次回は両方を再描画する。
-        bool reusable = applied && linesApplied && !this.temporaryCleanupPending && !this.recovery.isPending()
+        // 存在確認だけを分散した場合は成功した描画を保持する。復旧中は検索側で再利用を禁止する。
+        bool reusable = applied && linesApplied && !this.temporaryCleanupPending
+            && (!this.recovery.isPending() || this.recovery.hasWaveCheck())
             && (!labelsPending || this.zigZagDraw.isDrawComplete());
         if (!reusable || reason != waveRenderZigZag) {
             this.waveReuse.finish(fromOptions, reusable, labelsPending);

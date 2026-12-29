@@ -709,6 +709,16 @@ public class Layers : Api {
   events.Clear();layers.databaseAlertDisplayController.created=false;
   layers.restoreFixedLayers(true,layers.currencyStrengthController,layers.elliotPanel);
   Check(string.Join(",",events)=="labels,strength,front","redrawn waves always restore fixed order");
+  layers.elliotPanel.stable=true;
+  events.Clear();layers.restoreFixedLayers(true,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels,saved","stable view checks layout without replacing panel");
+  DrawWaveObjectWriter.create(new DrawWaveObjectWriter());
+  events.Clear();layers.restoreFixedLayers(true,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels,strength,front" && !DrawLayerOrder.take(),"restore once after wave creation");
+  layers.databaseAlertDisplayController.created=true;
+  events.Clear();layers.restoreFixedLayers(true,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels,strength,front","new alert over stable panel");
+  layers.databaseAlertDisplayController.created=false;layers.elliotPanel.stable=false;
   layers.m5ObservationDisplayController.kept=false;
   events.Clear();ZigZagElliotLayerController.restorePanelOrder(null,layers.m5ObservationDisplayController,null);
   Check(string.Join(",",events)=="status","independent observation layer");

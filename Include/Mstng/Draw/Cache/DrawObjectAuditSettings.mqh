@@ -76,6 +76,9 @@ const int drawAuditQuietPanelLabelMs = 90000;
 /** 波動とZigZag線の合計確認数。先行する線は半数まで使用する。 */
 const int drawAuditPairChecks = 24;
 
+/** 安定した背面チャートで線・波動それぞれが一度に行う定期確認の上限。 */
+const int drawAuditBackgroundChecks = 4;
+
 /** 保存観測の状態欄の確認間隔（ミリ秒）。 */
 const ulong drawAuditStatusMs = 10000;
 

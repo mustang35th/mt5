@@ -100,13 +100,114 @@ public class Checks : Api {
 
 
 class SqliteCoreTests(unittest.TestCase):
-    def test_point_insert_rebinds_all_values_and_recovers_after_failures(self):
+    def test_alert_lookup_rebinds_key_after_hits_misses_and_errors(self):
+        path = ROOT / "Include/Mstng/Database/Dao/Alert/ZigZagElliotAlertDao.mqh"
+        lookup = method(path.read_text(encoding="utf-8-sig"), "findByNaturalKey")
+        lookup = lookup.replace("__FUNCTION__", '"lookup"').replace(", fromAlertId)", ", ref fromAlertId)")
+        lookup = lookup.replace(", fromSnapshotHash)", ", ref fromSnapshotHash)")
+        core = production_classes().replace("int getHandle()", "public int getHandle()")
+        code = API + core + r"""
+public class Lookup : Api {
+ int databaseHandle=1;
+ Logger logger=new Logger();
+ SqliteReusableRequest naturalKeyRequest=new SqliteReusableRequest();
+ int runId,symbolName,timeFrame,magicNumber,strategy,currentBarTime,signalReferencePointTime,side;
+ int binds,failAt=-1;
+ bool isDatabaseReady(string name){return true;}
+ bool DatabaseBind(int handle,int index,int value){
+  if(index!=binds++||value!=runId+index)throw new Exception("key mismatch");
+  return index!=failAt;
+ }
+ bool DatabaseColumnText(int handle,int column,ref string value){value="hash";return true;}
+ bool findByNaturalKey(Lookup fromEntity,ref long fromAlertId,ref string fromSnapshotHash){""" + lookup + r"""}
+ void query(int status,bool success){
+  readError=status;binds=0;runId+=10;symbolName=runId+1;timeFrame=runId+2;magicNumber=runId+3;
+  strategy=runId+4;currentBarTime=runId+5;signalReferencePointTime=runId+6;side=runId+7;
+  long id=-1;string hash="stale";
+  if(findByNaturalKey(this,ref id,ref hash)!=success)throw new Exception("result");
+  if(success&&(binds!=8||id!=(status==0?rowId:0)||hash!=(status==0?"hash":"")))throw new Exception("stale value");
+ }
+ public string Run(){
+  query(0,true);query(ERR_DATABASE_NO_MORE_DATA,true);query(0,true);
+  if(prepares!=1||resets!=3)throw new Exception("repeated prepare");
+  failAt=2;query(0,false);failAt=-1;query(11,false);failColumn=true;query(0,false);
+  failColumn=false;query(0,true);
+  if(prepares!=4||closes!=3||resets!=4)throw new Exception("recovery");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "(New-Object Lookup).Run()"))
+
+    def test_timeframe_reuse_keeps_unbound_parent_columns_null(self):
         db = ROOT / "Include/Mstng/Database"
-        dao = (db / "Dao/Alert/ZigZagElliotAlertPointDao.mqh").read_text(encoding="utf-8-sig")
-        mapper = (db / "Mapper/Alert/ZigZagElliotAlertPointMapper.mqh").read_text(encoding="utf-8-sig")
+        dao = (db / "Dao/Alert/ZigZagElliotAlertTimeFrameDao.mqh").read_text(encoding="utf-8-sig")
+        mapper = (db / "Mapper/Alert/ZigZagElliotAlertTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
         bind = method(mapper, "bindEntity")
         fields = re.findall(r"index\+\+, fromEntity\.(\w+)\)", bind)
-        self.assertEqual(len(set(fields)), 33)
+        self.assertEqual(len(set(fields)), 89)
+        values = "".join(f'public string {field} = "{field}";' for field in fields)
+        insert = method(dao, "insert").replace("::", ".").replace("__FUNCTION__", '"insert"')
+        insert = insert.replace("getLastInsertId(fromEntity.id)", "getLastInsertId(ref fromEntity.id)")
+        last = method(dao, "getLastInsertId").replace("::", ".").replace("__FUNCTION__", '"id"')
+        last = last.replace(", fromInsertId,", ", ref fromInsertId,")
+        core = production_classes().replace("int getHandle()", "public int getHandle()")
+        # リセット時にバインド値を消さず、親波の有無が変わっても前の値が混入しないことを検証する。
+        code = API + core + r"""
+public class Frame {public long id;""" + values + r"""}
+public class ZigZagElliotAlertTimeFrameMapper : Api {
+ public static int current;
+ public static string[,] rows=new string[32,89];
+ static bool DatabaseBind(int handle,int index,string value){
+  current=handle;rows[handle,index]=value;return true;
+ }
+ public static bool bindEntity(int fromRequestHandle,Frame fromEntity){""" + bind + r"""}
+}
+public class Frames : Api {
+ int databaseHandle=1;
+ Logger logger=new Logger();
+ SqliteReusableRequest[] insertRequests=new SqliteReusableRequest[8];
+ SqliteReusableRequest idRequest=new SqliteReusableRequest();
+ bool isDatabaseReady(string name){return true;}
+ string buildInsertSql(){return "INSERT";}
+ int bindingSlot(Frame fromEntity){""" + method(dao, "bindingSlot") + r"""}
+ bool insert(Frame fromEntity){""" + insert + r"""}
+ bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
+ public string Run(){
+  for(int i=0;i<8;i++)insertRequests[i]=new SqliteReusableRequest();
+  foreach(int mask in new[]{7,0,5,2,6,1,4,3,0,7,0}){
+   var frame=new Frame();
+   frame.parentInfoStatus=(mask&1)!=0?"AVAILABLE":"NONE";
+   frame.parentRatioType=(mask&2)!=0?"FE":"";
+   frame.parentRatioStatus=(mask&4)!=0?"AVAILABLE":"NONE";
+   if(!insert(frame)||frame.id!=rowId)throw new Exception("insert");
+   int handle=ZigZagElliotAlertTimeFrameMapper.current;
+   for(int i=0;i<89;i++){
+    bool bound=i<78||i==82||(i==83?(mask&2)!=0:i==84?(mask&4)!=0:(mask&1)!=0);
+    if((ZigZagElliotAlertTimeFrameMapper.rows[handle,i]!=null)!=bound)
+     throw new Exception("wrong binding at "+i+" mask "+mask);
+   }
+  }
+  if(prepares!=9||resets!=22)throw new Exception("eight shapes and one ID query");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "(New-Object Frames).Run()"))
+
+    def test_point_insert_rebinds_all_values_and_recovers_after_failures(self):
+        self.check_insert("Point", 33)
+
+    def test_alert_insert_rebinds_all_values_and_recovers_after_failures(self):
+        self.check_insert("", 79)
+
+    def check_insert(self, suffix, count):
+        db = ROOT / "Include/Mstng/Database"
+        dao = (db / f"Dao/Alert/ZigZagElliotAlert{suffix}Dao.mqh").read_text(encoding="utf-8-sig")
+        mapper = (db / f"Mapper/Alert/ZigZagElliotAlert{suffix}Mapper.mqh").read_text(encoding="utf-8-sig")
+        bind = method(mapper, "bindEntity")
+        fields = re.findall(r"index\+\+, fromEntity\.(\w+)\)", bind)
+        self.assertEqual(len(set(fields)), count)
         # 各列を行固有の整数で代用し、同じリクエストへの全列再設定を検証する。
         values = "".join(f"public int {field}{{get{{return seed+{i};}}}}" for i, field in enumerate(fields))
         insert = method(dao, "insert").replace("::", ".").replace("__FUNCTION__", '"insert"')
@@ -161,6 +262,8 @@ public class Points : Api {
  }
 }
 """
+        code = code.replace("ZigZagElliotAlertPointMapper", f"ZigZagElliotAlert{suffix}Mapper")
+        code = code.replace("binds==33", f"binds=={count}")
         self.assertIn("PASS", run_csharp(code, "[Points]::Run()"))
 
     def test_execute_connection_id_and_transaction_failures(self):
