@@ -546,6 +546,10 @@ public class Fixture {
   var old=current;current=previous;previous=old;return true;
  }
  StrengthLoader strengthLoader=new StrengthLoader();
+ class SelectionTime {public bool changed;public bool needsLayout(){return changed;}}
+ SelectionTime selectionTime=new SelectionTime();
+ int selectionLayouts;
+ void syncSelectionLine(){selectionLayouts++;selectionTime.changed=false;}
  void redraw(){
   statusDrawn=true;draws++;idReadsAtDraw=M5ObservationSummary.idReads;
   int matched=0,supplemented=0;
@@ -681,6 +685,9 @@ public class Fixture {
   corrections=M5ObservationCorrectionSummaryReader.checks;
   rangeStart-=300;bar+=300;known+=300;reader.version++;
   for(int i=0;i<10;i++){now+=15000;update();update(true);canKeepAfterAnalysis();}
+  Check(selectionLayouts==0,"stable view skips selection layout");
+  selectionTime.changed=true;update(true);update();
+  Check(selectionLayouts==1,"layout once even when status is retained");
   Check(reader.versions==versions && reader.reads==1 && syncs==0
       && M5ObservationCorrectionSummaryReader.checks==corrections,"saved panel stays on click snapshot");
   Check(loadObservations(bar) && reader.reads==2 && readState.getLoadedStart()==rangeStart,"next click reads current range");

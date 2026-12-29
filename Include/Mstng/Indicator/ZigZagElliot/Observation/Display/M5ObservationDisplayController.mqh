@@ -17,6 +17,7 @@
 #include <Mstng\Draw\Observation\M5ObservationBarSelection.mqh>
 #include <Mstng\Draw\Observation\M5ObservationObjectName.mqh>
 #include <Mstng\Draw\Observation\M5ObservationSelectionLine.mqh>
+#include <Mstng\Draw\Observation\M5ObservationSelectionTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationUpdateCompletion.mqh>
@@ -126,7 +127,9 @@ public:
             selected = this.panel.getSavedTime();
         }
 
-        if (this.selectionLine.sync(this.objectPrefix, this.marketContext.timeFrame, selected)) {
+        bool moved = this.selectionLine.sync(this.objectPrefix, this.marketContext.timeFrame, selected);
+        bool updated = this.selectionTime.sync(this.objectPrefix, this.selectionLine.getDrawnBar());
+        if (moved || updated) {
             DrawChartRedrawBatch::request(0);
         }
     }
@@ -135,7 +138,8 @@ public:
      * 保存観測の削除通知を描画側へ渡し、復旧が必要か返す。
      */
     bool noticeObservationDeletion(const string fromName) {
-        if (this.selectionLine.noticeDeletion(this.objectPrefix, fromName)) {
+        if (this.selectionLine.noticeDeletion(this.objectPrefix, fromName)
+                || this.selectionTime.noticeDeletion(this.objectPrefix, fromName)) {
             this.syncSelectionLine();
 
             return false;
@@ -271,6 +275,9 @@ private:
     /** 保存観測の選択足の縦線。 */
     M5ObservationSelectionLine selectionLine;
 
+    /** 選択線の下部に表示する日本時間とサーバー時間。 */
+    M5ObservationSelectionTime selectionTime;
+
     /** 描画先に渡した現在の世代。 */
     string objectPrefix;
 
@@ -377,6 +384,10 @@ private:
                 || (!fromViewChanged && this.drawer.isStatusMissing())) {
             this.redraw();
         } else {
+            if (this.selectionTime.needsLayout()) {
+                this.syncSelectionLine();
+            }
+
             this.viewKept = fromViewChanged;
         }
     }

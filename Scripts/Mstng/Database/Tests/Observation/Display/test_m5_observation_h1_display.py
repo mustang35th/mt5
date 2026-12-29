@@ -112,6 +112,9 @@ Check(getVisibleRange(context,ref start,ref end,ref limited,series[1200]) && lim
         controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh"
         actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "syncSelectionLine", "selectRecord", "navigatePanel"))
         actions = actions.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
+        label = production("M5ObservationSelectionTime", ("sync", "needsLayout", "formatTime", "create",
+                                                          "hide", "remove", "reset", "noticeDeletion", "rowName", "setVisibility"))
+        label = label.replace("center, ignored)", "out center, out ignored)")
         actions = actions.replace("M5ObservationHistoryStrength strength;", "var strength=new M5ObservationHistoryStrength();")
         source = r'''
 using System;
@@ -135,17 +138,79 @@ public class Fixture {
  class M5ObservationBarTarget {''' + production("M5ObservationBarTarget", ("targetTime",)) + r'''}
  const int OBJ_VLINE=1,OBJPROP_COLOR=2,OBJPROP_STYLE=3,OBJPROP_WIDTH=4,OBJPROP_RAY=5,
   OBJPROP_BACK=6,OBJPROP_SELECTABLE=7,OBJPROP_HIDDEN=8,OBJPROP_TOOLTIP=9,clrYellow=10,STYLE_DOT=11;
+ const int OBJ_EDIT=12,OBJPROP_TIMEFRAMES=13,OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=1,OBJPROP_CORNER=14,
+  CORNER_LEFT_UPPER=0,OBJPROP_ALIGN=15,ALIGN_CENTER=1,OBJPROP_READONLY=16,clrBlack=0,OBJPROP_BGCOLOR=17,
+  OBJPROP_BORDER_COLOR=18,OBJPROP_FONTSIZE=19,OBJPROP_FONT=20,OBJPROP_TEXT=21,OBJPROP_XSIZE=22,
+  OBJPROP_YSIZE=23,OBJPROP_XDISTANCE=24,OBJPROP_YDISTANCE=25,TERMINAL_SCREEN_DPI=26,
+  CHART_WIDTH_IN_PIXELS=27,CHART_HEIGHT_IN_PIXELS=28,CHART_PRICE_MIN=29,CHART_PRICE_MAX=30,TIME_DATE=1,TIME_MINUTES=2;
+ static int px=200,py=600,screenWidth=800,dpi=96,boxLeft,boxTop,boxWidth,boxHeight,layoutReads,timeCreates,timeDeletes,writes;
+ static long revision;
+ static string caption,serverCaption;
+ static bool shown,serverShown,projectFailed;
+ static int serverTop,serverLeft,serverWidth,textWrites;
+ const string serverName="owned-SelectionTimeSvr";
+ static int MathMax(int a,int b){return Math.Max(a,b);}
+ static int MathMin(int a,int b){return Math.Min(a,b);}
+ static double MathRound(double v){return Math.Round(v);}
+ static int TerminalInfoInteger(int key){return dpi;}
+ static string StringSubstr(string s,int start,int count=-1){return count<0?s.Substring(start):s.Substring(start,count);}
+ static string TimeToString(long stamp,int format){return new DateTime(2026,12,29).AddSeconds(stamp).ToString("yyyy.MM.dd HH:mm");}
+ static class TimeJapanUtil {public static long getJapanTime(long stamp){return stamp+7*3600;}}
+ static class DrawChartViewCache {
+  public static long getRangeRevision(){return revision;}
+  public static int getInteger(int chart,int key,int sub){layoutReads++;return key==CHART_WIDTH_IN_PIXELS?screenWidth:py;}
+  public static double getDouble(int chart,int key,int sub){return key==CHART_PRICE_MIN?100:101;}
+ }
+ static class DrawSyncTiming {
+  public static bool project(int chart,int sub,long bar,double price,out int x,out int y){
+   Check(bar==lineTime && sub==0,"same bar as selection");x=px;y=0;return !projectFailed;
+  }
+ }
+ class SelectionTime {
+  long bar,revision;bool[] created=new bool[2];bool visible;int drawnLeft,drawnTop,drawnWidth;
+''' + label + r'''}
+ SelectionTime selectionTime=new SelectionTime();
  static long lineTime;static int creates,moves,deletes;
  static bool ObjectCreate(int chart,string name,int type,int sub,long time,double price){
+  if(name=="owned-SelectionTime"||name==serverName){Check(type==OBJ_EDIT&&sub==0,"main chart time");timeCreates++;return true;}
   Check(name=="owned-Selection" && type==OBJ_VLINE && sub==0,"owned main line");
   lineTime=time;creates++;return true;
  }
  static bool ObjectMove(int chart,string name,int point,long time,double price){lineTime=time;moves++;return true;}
- static bool ObjectDelete(int chart,string name){lineTime=0;deletes++;return true;}
- static bool ObjectSetInteger(int chart,string name,int prop,object value){return true;}
- static bool ObjectSetString(int chart,string name,int prop,string value){return true;}
+ static bool ObjectDelete(int chart,string name){
+  if(name==serverName){serverShown=false;timeDeletes++;return true;}
+  if(name=="owned-SelectionTime"){shown=false;timeDeletes++;return true;}
+  lineTime=0;deletes++;return true;
+ }
+ static bool ObjectSetInteger(int chart,string name,int prop,object value){
+  if(name==serverName){
+   writes++;
+   if(prop==OBJPROP_XDISTANCE)serverLeft=(int)value;
+   if(prop==OBJPROP_YDISTANCE)serverTop=(int)value;
+   if(prop==OBJPROP_XSIZE)serverWidth=(int)value;
+   if(prop==OBJPROP_TIMEFRAMES)serverShown=(int)value==OBJ_ALL_PERIODS;
+   if(prop==OBJPROP_COLOR)Check((int)value==clrBlack,"server text");
+   if(prop==OBJPROP_BGCOLOR)Check((int)value==clrYellow,"server background");
+   if(prop==OBJPROP_FONTSIZE)Check((int)value==10,"server font size");
+  }
+  if(name=="owned-SelectionTime"){
+   writes++;
+   if(prop==OBJPROP_XDISTANCE)boxLeft=(int)value;
+   if(prop==OBJPROP_YDISTANCE)boxTop=(int)value;
+   if(prop==OBJPROP_XSIZE)boxWidth=(int)value;
+   if(prop==OBJPROP_YSIZE)boxHeight=(int)value;
+   if(prop==OBJPROP_TIMEFRAMES)shown=(int)value==OBJ_ALL_PERIODS;
+   if(prop==OBJPROP_COLOR)Check((int)value==clrBlack,"text");
+   if(prop==OBJPROP_BGCOLOR)Check((int)value==clrYellow,"background");
+   if(prop==OBJPROP_FONTSIZE)Check((int)value==10,"font size");
+  }
+  return true;
+ }
+ static bool ObjectSetString(int chart,string name,int prop,string value){
+  if(prop==OBJPROP_TEXT){writes++;textWrites++;if(name==serverName)serverCaption=value;else caption=value;}return true;
+ }
  class Line {long drawnBar;
-''' + production("M5ObservationSelectionLine", ("sync", "createLine", "noticeDeletion")) + r'''}
+''' + production("M5ObservationSelectionLine", ("sync", "createLine", "noticeDeletion", "getDrawnBar")) + r'''}
  Line selectionLine=new Line();
  class Panel {
   public long time;public bool visible=true;public bool isVisible(){return visible;}
@@ -203,7 +268,29 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
   gap=false;failed=true;Check(!onBarClick(20,100),"conversion failed");
   Check(loads==0 && strengthLoader.last==0,"no DB access for invalid clicks");
   failed=false;Check(onBarClick(20,100) && loads==1 && panel.time==3900 && lineTime==3900,"M5 exact");
-  Check(onBarClick(20,400) && creates==1 && moves==0,"same bar at another height");
+  Check(shown && serverShown && caption=="JST 12/29 08:05" && serverCaption=="SVR 12/29 01:05","same bar in two zones");
+  Check(boxLeft+boxWidth/2==200 && serverLeft==boxLeft && serverWidth==boxWidth
+   && boxTop+boxHeight==serverTop && serverTop+boxHeight==550,"centered pair");
+  int before=writes;
+  Check(onBarClick(20,400) && creates==1 && moves==0 && writes==before && layoutReads==2,"same bar at another height");
+  revision++;syncSelectionLine();Check(writes==before,"unchanged geometry");
+  px=1;revision++;syncSelectionLine();Check(boxLeft==0,"left edge");
+  dpi=144;px=799;py=400;revision++;syncSelectionLine();
+  Check(boxLeft+boxWidth==800 && boxWidth==192 && serverLeft==boxLeft && serverWidth==boxWidth
+   && boxTop+boxHeight==serverTop && serverTop+boxHeight==350 && textWrites==2,"resize without reformatting");
+  px=800;revision++;syncSelectionLine();Check(!shown && !serverShown,"outside chart");
+  px=420;revision++;syncSelectionLine();Check(shown && serverShown && boxLeft+boxWidth/2==420 && timeCreates==2,"reuse after scroll");
+  projectFailed=true;revision++;syncSelectionLine();Check(!shown && !serverShown,"hide stale time on failed projection");
+  projectFailed=false;syncSelectionLine();Check(shown && serverShown && timeCreates==2,"retry");
+  Check(!selectionTime.noticeDeletion(objectPrefix,"other-SelectionTime"),"foreign time");
+  Check(selectionTime.noticeDeletion(objectPrefix,"owned-SelectionTime"),"repair time");
+  syncSelectionLine();Check(timeCreates==3 && creates==1,"repair only JST");
+  serverShown=false;serverCaption="";
+  Check(selectionTime.noticeDeletion(objectPrefix,serverName),"repair server time");
+  syncSelectionLine();Check(timeCreates==4 && creates==1 && serverShown && serverCaption=="SVR 12/29 01:05","repair only SVR");
+  panel.time=23*3600+55*60;syncSelectionLine();
+  Check(caption=="JST 12/30 06:55" && serverCaption=="SVR 12/29 23:55","JST crosses midnight");
+  panel.time=3900;syncSelectionLine();moves=0;
   clickedTime=4200;Check(!onBarClick(20,100) && panel.time==3900 && moves==0,"no adjacent fallback");
   clickedTime=7200;Check(onBarClick(20,100) && lineTime==7200 && moves==1 && strengthLoader.last==3900 && invalidated==3900,"missing row skips strength");
   marketContext.timeFrame=PERIOD_H1;
@@ -227,10 +314,10 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
   Check(selectionLine.noticeDeletion(objectPrefix,"owned-Selection"),"repair");
   syncSelectionLine();Check(creates==2,"single repair");
   panel.visible=false;syncSelectionLine();syncSelectionLine();
-  Check(lineTime==0 && deletes==1,"close removes line even if saved mode is retained");
+  Check(lineTime==0 && deletes==1 && timeDeletes==2 && !shown && !serverShown,"close removes line even if saved mode is retained");
   panel.visible=true;syncSelectionLine();Check(lineTime==3600 && creates==3,"reopen restores the line");
   panel.time=0;syncSelectionLine();syncSelectionLine();
-  Check(lineTime==0 && deletes==2,"return to live");
+  Check(lineTime==0 && deletes==2 && timeDeletes==4 && !shown && !serverShown,"return to live");
   const long anchor=864000;
   records=new[]{new M5ObservationSummary{barTime=anchor,id=1},
                 new M5ObservationSummary{barTime=anchor+300,id=2},
@@ -246,7 +333,7 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
    Check(onBarClick(20,100) && panel.time==anchor && lineTime==anchor && strengthLoader.last==0,"empty opening never uses a later observation");
   }
 marketContext.timeFrame=PERIOD_M5;records[0].id=1;panel.time=anchor+300;strengthLoader.last=0;
-Check(navigatePanel(-1) && strengthLoader.last==anchor,"previous refreshes selected row");
+Check(navigatePanel(-1) && strengthLoader.last==anchor && caption=="JST 01/08 07:00" && serverCaption=="SVR 01/08 00:00","previous refreshes selected row");
 strengthLoader.last=0;Check(!navigatePanel(1) && strengthLoader.last==0,"no next, no refresh");
   return "PASS";
  }

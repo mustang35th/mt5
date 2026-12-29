@@ -51,6 +51,10 @@ public:
             return key == "Selection";
         }
 
+        if (fromType == OBJ_EDIT && (key == "SelectionTime" || key == "SelectionTimeSvr")) {
+            return true;
+        }
+
         if (fromType == OBJ_LABEL && key == "Status") {
             return true;
         }

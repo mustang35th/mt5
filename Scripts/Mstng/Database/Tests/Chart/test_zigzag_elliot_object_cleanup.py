@@ -328,7 +328,7 @@ public class Fixture : Api {
 using System;
 using System.Collections.Generic;
 public class Api {
- public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4,OBJ_VLINE=6;
+ public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4,OBJ_VLINE=6,OBJ_EDIT=7;
  public static Dictionary<string,int> objects=new Dictionary<string,int>();
  public static List<string> indicators=new List<string>();
  public static int error,window,redraw,instanceReads,listReads,nameReads;
@@ -465,6 +465,13 @@ public class ZigZagElliotObjectCleanup:Api {
   Check(M5ObservationObjectName.matches(old+"Selection",OBJ_VLINE)
    && !M5ObservationObjectName.matches(old+"Selection",OBJ_LABEL)
    && !M5ObservationObjectName.matches(old+"SelectionNote",OBJ_VLINE),"only owned selection line");
+  Check(M5ObservationObjectName.matches(old+"SelectionTime",OBJ_EDIT)
+   && M5ObservationObjectName.matches(old+"SelectionTimeSvr",OBJ_EDIT)
+   && !M5ObservationObjectName.matches(old+"SelectionTimeSvr",OBJ_LABEL)
+   && !M5ObservationObjectName.matches(old+"SelectionTime",OBJ_LABEL)
+   && !M5ObservationObjectName.matches(old+"SelectionTimeNote",OBJ_EDIT),"only owned selection time");
+  objects[old+"SelectionTime"]=OBJ_EDIT;
+  objects[old+"SelectionTimeSvr"]=OBJ_EDIT;
   objects[old+"Selection"]=OBJ_VLINE;
   objects[old+"HoverBackground"]=OBJ_RECTANGLE_LABEL;
   objects[old+"HoverStrengthLongMediumCell3"]=OBJ_LABEL;

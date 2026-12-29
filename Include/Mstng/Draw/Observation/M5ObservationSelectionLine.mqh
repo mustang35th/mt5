@@ -59,6 +59,11 @@ public:
     }
 
     /**
+     * 日時欄には選択線と同じ足の開始時刻を渡す。
+     */
+    datetime getDrawnBar() { return this.drawnBar; }
+
+    /**
      * 選択中の手動削除だけを次回の再作成対象にする。
      */
     bool noticeDeletion(const string fromPrefix, const string fromName) {
