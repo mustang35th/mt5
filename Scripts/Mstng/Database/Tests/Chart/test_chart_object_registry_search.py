@@ -112,6 +112,12 @@ public class Fixture : MqlApi {
   if(!budget.allow(4))throw new Exception("first lookup");
   cost=500;for(int i=0;i<4;i++)Budget.find(0,"B",true);
   if(budget.allow(5))throw new Exception("cooldown");
+  Budget.setActive(false);Budget.setActive(true);
+  DrawChartObjectRegistry.behind=true;
+  var delayed=new Budget();
+  if(delayed.allow(10)||delayed.allow(3009)||!delayed.allow(3010))throw new Exception("background deadline");
+  DrawChartObjectRegistry.behind=false;
+  if(!delayed.allow(3011))throw new Exception("foreground recovers immediately");
   DrawChartObjectRegistry.registryMicros+=5000000;
   Budget.setActive(false);Budget.setActive(true);
   for(int i=0;i<4;i++)Budget.find(0,"B",true);

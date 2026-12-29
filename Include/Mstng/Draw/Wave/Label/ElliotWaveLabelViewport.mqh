@@ -90,6 +90,9 @@ public:
             && fromContext.loadChartWidth() && fromAnchor.pointX >= fromContext.chartWidth;
         if (fromUseViewport && outside) {
             this.rememberRight(fromTime);
+        } else if (fromUseViewport && fromAnchor.positioned && fromAnchor.pointX < 0) {
+            // 左端に一部見える場合も、より古いラベルの幅判定に実測したXの上限を使う。
+            this.rememberLeft(fromTime, fromAnchor.pointX);
         }
 
         return !outside;

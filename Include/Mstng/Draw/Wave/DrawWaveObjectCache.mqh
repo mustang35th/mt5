@@ -174,32 +174,42 @@ public:
     }
 
     /**
-     * 同じ順序で反映済みの波動文字だけを一括登録する。失敗時は通常の要求生成へ戻す。
+     * 照合済みの波動文字を一括登録する。先行波の表示数だけが変わった場合は物理名を割り当て直す。
      */
-    bool reuseTexts(const int fromStart, const int fromCount) {
-        int end = fromStart + fromCount;
-        if (this.requestFailed || fromStart != ArraySize(this.requested) || fromCount <= 0
-                || end > ArraySize(this.applied) || this.currentDpi <= 0) {
+    bool reuseTexts(const int fromStart, const int fromCount, const bool fromAllowShift = false) {
+        int offset = ArraySize(this.requested);
+        bool shifted = fromStart != offset;
+        if (this.requestFailed || (shifted && !fromAllowShift) || fromStart < 0 || fromCount <= 0
+                || fromCount > ArraySize(this.applied) - fromStart || this.currentDpi <= 0) {
             return false;
         }
 
+        int end = fromStart + fromCount;
         for (int i = fromStart; i < end; i++) {
             if (!this.applied[i].valid || this.applied[i].type != OBJ_TEXT
-                    || !this.slots.matchesText(this.applied[i].slot, i - fromStart) || this.applied[i].textDpi != this.currentDpi) {
+                    || (!shifted && !this.slots.matchesText(this.applied[i].slot, i - fromStart))
+                    || this.applied[i].textDpi != this.currentDpi) {
                 return false;
             }
         }
 
-        if (ArrayResize(this.requested, end, 128) != end) {
+        int size = offset + fromCount;
+        if (ArrayResize(this.requested, size, 128) != size) {
             return false;
         }
 
-        for (int i = fromStart; i < end; i++) {
-            this.requested[i] = this.applied[i];
-            this.requested[i].history = this.historyLabels;
+        for (int i = 0; i < fromCount; i++) {
+            int index = offset + i;
+            this.requested[index] = this.applied[fromStart + i];
+            this.requested[index].history = this.historyLabels;
+            if (shifted) {
+                this.slots.assign(this.requested, this.applied, index);
+            }
         }
 
-        this.slots.reserveTexts(fromCount);
+        if (!shifted) {
+            this.slots.reserveTexts(fromCount);
+        }
 
         return true;
     }

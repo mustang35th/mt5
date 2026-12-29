@@ -168,6 +168,9 @@ public class Axis:ChartViewApi {
      ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("one minute backup and overrides");
   deleteEvents=false;
   if(!due(false,3100,lastViewRevision))throw new Exception("no subscription restores normal interval");
+  deleteEvents=true;background=true;
+  if(due(false,60100,lastViewRevision)||!due(false,120100,lastViewRevision)||!due(true,101,lastViewRevision))throw new Exception("background backup");
+  background=false;
   deleteEvents=true;
   timeAxisUpdatePending=true;
   if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");

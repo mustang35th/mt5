@@ -272,7 +272,7 @@ class DrawWaveObjectCache {
  public int oldRequests;
  public void setHistoryLabels(bool old){history=old;}
  public int requestCount(){return count;}
- public bool reuseTexts(int first,int size){if(count!=first)return false;if(history)oldRequests+=size;count+=size;return true;}
+ public bool reuseTexts(int first,int size,bool allowShift){if(count!=first && !allowShift)return false;if(history)oldRequests+=size;count+=size;return true;}
 }
 class Positions {
  public bool failed;public bool hasConversionFailure(){return failed;}
@@ -374,7 +374,11 @@ public class Fixture {
   // A failed view may have overwritten the previous requests with a different layout of the same size.
   view="";clampVertical=!clampVertical;Draw("HL");
   view="normal";clampVertical=!clampVertical;Draw("HL");Draw("");
-  labelFrames.clear();clip=true;Draw("HL");Draw("");
+  labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";
+ higher.waveList[0].zigZagPointList[1].rate++;clip=true;setElliot(higher,"H",2,2,3,0,null);
+ clip=false;setElliot(lower,"L",0,0,1.5,1,null);
+ if(rebuilt!="H" || waveObjectCache.count!=5)throw new Exception("lower frame replays after shifted upper labels");
+ labelFrames.clear();clip=true;Draw("HL");Draw("");
   lower.waveList[0].zigZagPointList[1].rate++;Draw("L");Draw("");
   clip=false;view="revealed";Draw("HL");Draw("");
   failFrame="L";point.rate++;Draw("L");failFrame="";Draw("L");Draw("");

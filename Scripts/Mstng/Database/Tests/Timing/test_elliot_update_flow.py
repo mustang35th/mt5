@@ -234,7 +234,9 @@ public class Chart : Api {
  public void beginCorrection(ElliotAll original,ElliotAll corrected,string label){
   Check(original!=corrected,"paired waves");correctionBar=startBar;events.Add("select");
  }
- public void drawAll(ElliotAll value,bool fromReused=false){reused=fromReused;events.Add("draw");}
+ public bool recovery;
+ public void setRecoveryDrawing(bool enabled){recovery=enabled;}
+ public void drawAll(ElliotAll value,bool fromReused=false){reused=fromReused;if(recovery)events.Add("recoveryDraw");events.Add("draw");}
  public bool backgroundEnabled=true;
  public bool isEntryBackgroundEnabled(){return backgroundEnabled;}
  public void updateEntryBackground(long bar,ElliotEntryBackgroundResult result){events.Add("background");}
@@ -773,6 +775,7 @@ public class Fixture : Api {
  long pendingDrawBar;
  ulong pendingDrawTick,tick;
  new ulong GetTickCount64(){return tick;}
+ const int fallbackSuperseded=8,fallbackExpired=9,fallbackRecoveryTimer=10,fallbackRecoveryTick=11;
  const int fallbackQueued=1,fallbackDrawUs=2,fallbackDrawMaxUs=3,regularDrawUs=4,regularDrawMaxUs=5,fallbackFlushUs=6,fallbackFlushMaxUs=7;
  static class DrawWorkload {public static void recordCheck(int key){} public static void recordStatus(int a,int b,ulong us){}}
  DecisionTrace timingDiagnostics=new DecisionTrace();
@@ -902,8 +905,10 @@ public class Fixture : Api {
    test.tick=1000;test.flushFallbackDraw(false,1200);test.flushFallbackDraw(true,0);
    Check(events.FindAll(x=>x=="draw").Count==1 && events.FindAll(x=>x=="alert").Count==1
     && events.Contains("completeDraw") && events.Contains("select")==correction,"one delayed draw with correction");
+   Check(events.Contains("recoveryDraw") && !test.chartController.recovery,"tick recovery is scoped");
    test.pendingDrawBar=1200;test.pendingDrawTick=1000;events.Clear();test.flushFallbackDraw(true,0);
    Check(events.Contains("draw") && !events.Contains("alert"),"timer resumes immediately");
+   Check(events.Contains("recoveryDraw") && !test.chartController.recovery,"timer recovery is scoped");
    test.pendingDrawBar=1200;events.Clear();test.tick=2000;test.flushFallbackDraw(false,1260);
    Check(!events.Contains("draw") && test.pendingDrawBar==0,"expired display discarded");
    test.pendingDrawBar=1200;events.Clear();timeReads=0;test.execute(analysisTimer,true);test.flushFallbackDraw(true,0);

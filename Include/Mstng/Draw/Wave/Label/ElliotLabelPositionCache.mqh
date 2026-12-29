@@ -601,14 +601,27 @@ private:
      * キャッシュ検索を含めず、基準点の座標変換だけを計測する。
      */
     bool projectPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
-        // 上下限が不正な間は同じ描画内で成功した点だけを参照する。
-        // 画面情報を取得できない時も、同一描画内で成功した変換だけは別の時間足から利用できる。
-        bool local = !this.pointsReady && fromTime > 0;
+        // XとYは同じ描画で取得した時刻・価格から独立に参照する。画面未確定時は同一点のみ許可する。
+        bool local = fromTime > 0;
         if (local) {
+            int timeIndex = -1;
+            int priceIndex = -1;
             for (int i = 0; i < this.localCount; i++) {
-                if (this.localTimes[i] == fromTime && this.localPrices[i] == fromPrice) {
-                    fromX = this.localX[i];
-                    fromY = this.localY[i];
+                if (this.localTimes[i] == fromTime) {
+                    timeIndex = i;
+                }
+
+                if (this.localPrices[i] == fromPrice) {
+                    priceIndex = i;
+                }
+
+                if (timeIndex >= 0 && priceIndex >= 0 && (timeIndex == priceIndex || this.pointsReady)) {
+                    fromX = this.localX[timeIndex];
+                    fromY = this.localY[priceIndex];
+                    if (this.timing != NULL && timeIndex != priceIndex) {
+                        this.timing.labelCache.axisHits++;
+                    }
+
                     if (this.timing != NULL) {
                         this.timing.labelCache.pointHits++;
                     }

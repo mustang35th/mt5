@@ -90,24 +90,26 @@ public:
      * @param toFirstVisibleBar 同じ更新内の再計算にも使用する左端表示バー
      * @param toVisibleBars 同じ更新内の再計算にも使用する表示バー数
      * @param toChartHeight 同じ更新内の再計算にも使用するチャート高さ
-     * @param fromReusePrice 画面形状の一致時に、確認済みの上下限を再利用できる場合true。
+     * @param fromReusePrice 表示世代と分析足が一致し、照合済みの形状・上下限を再利用できる場合true。
      * @return 変化した場合true
      */
     bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight,
             ElliotFitScaleController &fromScale, const bool fromReusePrice = false) {
-        this.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
+        // 同じ足・表示世代・照合期限内なら、再分析でも前回の実測範囲で極値を再計算できる。
+        if (fromReusePrice && this.hasAppliedView() && this.lastFirstVisibleBar >= 0 && this.lastVisibleBars > 0) {
+            toFirstVisibleBar = this.lastFirstVisibleBar;
+            toVisibleBars = this.lastVisibleBars;
+            toChartHeight = this.lastChartHeight;
+            DrawWorkload::recordCheck(fitPriceSkip);
 
+            return false;
+        }
+
+        this.readGeometry(toFirstVisibleBar, toVisibleBars, toChartHeight);
         if (toFirstVisibleBar != this.lastFirstVisibleBar
                 || toVisibleBars != this.lastVisibleBars
                 || toChartHeight != this.lastChartHeight) {
             return true;
-        }
-
-        // 画面形状と分析足が同じ期間だけ、照合済みの上下限を使う。
-        if (fromReusePrice && this.hasAppliedView()) {
-            DrawWorkload::recordCheck(fitPriceSkip);
-
-            return false;
         }
 
         double priceMin = this.readPrice(CHART_PRICE_MIN, fitPriceMinUs, fitPriceMinMaxUs);

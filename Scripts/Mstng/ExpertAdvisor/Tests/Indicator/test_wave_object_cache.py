@@ -30,6 +30,7 @@ def with_check_schedule(source):
     shared = shared.replace("long fromChart,", "int fromChart,").replace(", workloadAuditFind)", ")")
     shared = shared.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::recordSyncDeferral();", "")
     shared = shared.replace("DrawWorkload::recordCheck(auditReducedTimers);", "")
+    shared = shared.replace("DrawWorkload::recordCheck(auditBackgroundDeferred);", "")
     shared = re.sub(r"DrawWorkload::recordAudit\w+\([^;]+\);", "", shared)
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
     notices = (DRAW / "Cache/DrawObjectDeletionNotice.mqh").read_text(encoding="utf-8-sig")
@@ -179,7 +180,7 @@ def fixture():
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
         ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\",int fromRightWidth=0)"),
-        ("requestCount", "int requestCount()"), ("reuseTexts", "bool reuseTexts(int fromStart,int fromCount)"),
+        ("requestCount", "int requestCount()"), ("reuseTexts", "bool reuseTexts(int fromStart,int fromCount,bool fromAllowShift=false)"),
         ("setHistoryLabels", "void setHistoryLabels(bool fromHistory)"),
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
@@ -259,7 +260,13 @@ class WaveObjectCacheTests(unittest.TestCase):
   chart.Remove(Name("H1"));order.Remove(Name("H1"));now+=60000;cache.begin();ResetCounts();
   Check(cache.reuseTexts(0,2) && cache.apply() && creates==2,"missing label recovered on replay");
   Ordered("H1","M5");
-  dpi++;cache.begin();Check(!cache.reuseTexts(0,2),"DPI");
+  cache.begin();Check(cache.reuseTexts(1,1,true) && cache.requested[0].slot==0 &&
+   cache.requested[0].sourceName=="M5" && cache.requested[0].tooltip=="tip" && cache.apply(),"shift left");
+  cache.begin();cache.addText("H1","MS Gothic",10,14,"upper",100,1);
+  Check(cache.reuseTexts(0,1,true) && cache.requested[1].slot==1 && cache.requested[1].sourceName=="M5"
+   && cache.apply(),"shift right");
+  Ordered("H1","M5");
+  dpi++;cache.begin();Check(!cache.reuseTexts(0,2,true),"DPI");
   return "OK";
  }
 }

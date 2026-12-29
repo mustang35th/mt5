@@ -57,6 +57,7 @@ public:
         this.bottomPrice = minimum;
         this.topPrice = maximum;
         this.rowStep = (maximum - minimum) / this.chartHeight;
+        this.sampleCount = 0;
         this.firstRow = this.chartHeight;
         this.lastRow = -1;
         this.scaleMatches = 0;
@@ -70,6 +71,10 @@ public:
      */
     void verifyRowPrice(const int fromRow, const double fromPrice, WaveDrawTiming *fromTiming = NULL) {
         if (this.scaleMatches < 0) {
+            if (this.measuredOnly) {
+                this.sampleRow(fromRow, fromPrice);
+            }
+
             return;
         }
 
@@ -85,6 +90,11 @@ public:
 
             this.scaleMatches = -1;
             this.measuredOnly = true;
+            this.sampleRow(fromRow, fromPrice);
+            if (fromTiming != NULL && MathAbs(fromPrice - expected) >= this.rowStep) {
+                fromTiming.labelCache.scaleDrift++;
+            }
+
             return;
         }
 
@@ -111,6 +121,14 @@ public:
      * 丸めの境界では演算順による1ポイントの差を避けるためMT5へ戻す。
      */
     bool calculateRowPrice(const int fromRow, double &fromPrice, WaveDrawTiming *fromTiming = NULL) {
+        if (this.measuredOnly && this.sampleCount >= 4 && this.interpolateMeasured(fromRow, fromPrice)) {
+            if (fromTiming != NULL) {
+                fromTiming.labelCache.measuredHits++;
+            }
+
+            return true;
+        }
+
         if (this.scaleMatches < 3 || fromRow < this.firstRow || fromRow > this.lastRow
                 || (this.lastRow - this.firstRow) * 4 < this.chartHeight) {
             if (fromTiming != NULL) {
@@ -140,6 +158,15 @@ public:
     }
 
 private:
+    /** 同一描画内で価格軸の不一致後に取得した行数。 */
+    int sampleCount;
+
+    /** 照合用の実測行。 */
+    int sampleRows[8];
+
+    /** 実測行に対応する価格。 */
+    double samplePrices[8];
+
     /** 描画開始時のメインチャート高さ。 */
     int chartHeight;
 
@@ -163,6 +190,82 @@ private:
 
     /** メイン窓の1ピクセル分の価格。 */
     double rowStep;
+
+    /**
+     * 標本は同じ描画内に限定する。行の上下関係と価格が矛盾した場合は実測に戻す。
+     */
+    void sampleRow(const int fromRow, const double fromPrice) {
+        for (int i = 0; i < this.sampleCount; i++) {
+            if (this.sampleRows[i] == fromRow) {
+                if (this.samplePrices[i] != fromPrice) {
+                    this.disable();
+                }
+
+                return;
+            }
+
+            if ((fromRow - this.sampleRows[i]) * (fromPrice - this.samplePrices[i]) > 0) {
+                this.disable();
+
+                return;
+            }
+        }
+
+        if (this.sampleCount < 8) {
+            this.sampleRows[this.sampleCount] = fromRow;
+            this.samplePrices[this.sampleCount] = fromPrice;
+            this.sampleCount++;
+        }
+    }
+
+    /**
+     * 同じ直線上の実測値に最大半ポイントの丸め誤差を見込む。
+     * 複数の行ペアで挟まれ、許容区間の両端が同じ価格に丸まる場合のみ採用する。
+     */
+    bool interpolateMeasured(const int fromRow, double &fromPrice) {
+        double lower = 0.0;
+        double upper = 0.0;
+        int pairs = 0;
+        double margin = _Point * 0.500001;
+        for (int i = 0; i < this.sampleCount; i++) {
+            for (int j = i + 1; j < this.sampleCount; j++) {
+                int span = this.sampleRows[j] - this.sampleRows[i];
+                if (MathAbs(span) * 4 < this.chartHeight) {
+                    continue;
+                }
+
+                double ratio = (double)(fromRow - this.sampleRows[i]) / span;
+                if (ratio <= 0.0 || ratio >= 1.0) {
+                    continue;
+                }
+
+                double price = this.samplePrices[i] + ratio * (this.samplePrices[j] - this.samplePrices[i]);
+                if (pairs == 0 || lower < price - margin) {
+                    lower = price - margin;
+                }
+
+                if (pairs == 0 || upper > price + margin) {
+                    upper = price + margin;
+                }
+
+                if (lower > upper) {
+                    this.disable();
+
+                    return false;
+                }
+
+                pairs++;
+            }
+        }
+
+        if (pairs < 2 || NormalizeDouble(lower, _Digits) != NormalizeDouble(upper, _Digits)) {
+            return false;
+        }
+
+        fromPrice = NormalizeDouble(lower, _Digits);
+
+        return true;
+    }
 };
 
 #endif // MSTNG_DRAW_ELLIOT_LABEL_PRICE_SCALE_MQH

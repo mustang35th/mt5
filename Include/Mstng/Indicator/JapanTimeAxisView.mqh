@@ -520,6 +520,9 @@ private:
             ulong interval = 10000;
             if (this.stableAxisChecks >= 6) {
                 interval = 60000;
+                if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+                    interval = 120000;
+                }
             } else if (this.stableAxisChecks >= 4) {
                 interval = 30000;
             } else if (this.stableAxisChecks >= 2) {

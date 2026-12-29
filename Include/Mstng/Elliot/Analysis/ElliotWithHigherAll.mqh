@@ -665,9 +665,15 @@ private:
 
         if (!fromSegment.matches(this.marketContext, this.isBuy, this.buySellLabel,
                 fromMotive, fromUptrend, fromMaxRounds, fromPoints)) {
-            DrawWorkload::recordCheck(segmentMiss);
+            fromSegment = this.segmentCache.findOtherSegment(this.marketContext, this.isBuy, this.buySellLabel,
+                    fromMotive, fromUptrend, fromMaxRounds, fromPoints);
+            if (fromSegment == NULL) {
+                DrawWorkload::recordCheck(segmentMiss);
 
-            return false;
+                return false;
+            }
+
+            DrawWorkload::recordCheck(segmentRelocated);
         }
 
         DrawWorkload::recordCheck(segmentHit);

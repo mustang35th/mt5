@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_AUDIT_BUDGET_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 
 /**
@@ -114,6 +115,13 @@ private:
         if (!active || (this.deferredAt > 0
                 && (fromNowMs < this.deferredAt || fromNowMs - this.deferredAt >= drawAuditDeferredRetryMs))) {
             return true;
+        }
+
+        // 同期待ちが続く背面チャートでは定期確認だけを延期する。上の再開期限と削除通知は優先する。
+        if (limitUs == drawAuditReducedUs && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            DrawWorkload::recordCheck(auditBackgroundDeferred);
+
+            return false;
         }
 
         return spentUs < limitUs && !DrawSyncTiming::waitReached(20000)

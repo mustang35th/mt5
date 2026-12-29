@@ -207,7 +207,8 @@ public:
                 layout.edgeLane,
                 fromTiming
             );
-            WaveDrawTiming::finishFrame(fromTiming, frameStart, higherIndex > 0);
+            WaveDrawTiming::finishFrame(fromTiming, frameStart, higherIndex > 0,
+                PeriodSeconds(elliot.marketContext.timeFrame) / 60);
         }
 
         if (fromIsElliotInfoVisible) {

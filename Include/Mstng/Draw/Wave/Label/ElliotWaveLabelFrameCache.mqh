@@ -216,7 +216,6 @@ public:
 
         this.lastMiss = waveReuseLayout;
         if (!this.frames[fromSlot].layout.matches(fromLayout)
-                || this.frames[fromSlot].start != fromObjects.requestCount()
                 || this.frames[fromSlot].textStart != fromTexts.position()) {
             return false;
         }
@@ -229,10 +228,13 @@ public:
 
         this.lastMiss = waveReuseRequest;
         int count = this.frames[fromSlot].count;
-        if (count > 0 && !fromObjects.reuseTexts(this.frames[fromSlot].start, count)) {
+        int start = fromObjects.requestCount();
+        if (count > 0 && !fromObjects.reuseTexts(this.frames[fromSlot].start, count, true)) {
             return false;
         }
 
+        // 非表示点も含む文字列の並びを照合した後、次回の参照先だけを更新する。
+        this.frames[fromSlot].start = start;
         fromTexts.skip(this.frames[fromSlot].wave.count - 1);
         this.frames[fromSlot].generation = this.generation;
         this.lastMiss = waveReuseHit;

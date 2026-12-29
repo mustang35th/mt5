@@ -281,6 +281,7 @@ public class Fixture {
   int scansBefore=waveScans;
   if(update(data,true,false,true)||DrawChartViewCache.reads!=priceReads||waveScans!=scansBefore+1)
     throw new Exception("shared price retains fresh wave scan");
+  if(DrawChartViewCache.geometryReads!=geometry)throw new Exception("fresh analysis uses verified geometry");
   if(update(data,false,true)||DrawChartViewCache.reads!=priceReads+2)throw new Exception("backup reads both chart bounds");
   int reads=rateReads,scans=waveScans;
   if(update(data,false,true)||rateReads!=reads||waveScans!=scans)throw new Exception("reused analysis skips rate and wave ranges");

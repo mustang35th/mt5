@@ -78,6 +78,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     panelHiddenCleanup,
     findMaxUs,
     auditReducedTimers,
+    auditBackgroundDeferred,
     auditFindMaxUs,
     pointCopyCalls,
     pointCopyCount,
@@ -214,6 +215,11 @@ enum ENUM_DRAW_CHECK_DETAIL {
     axisAuditRetained,
     idleTimeReused,
     idleTimeRejected,
+    fallbackRecoveryTimer,
+    fallbackRecoveryTick,
+    fallbackSuperseded,
+    fallbackExpired,
+    segmentRelocated,
     drawCheckDetailCount
 };
 

@@ -174,7 +174,11 @@ protected:
         }
 
         // 次の分析は同じ波動領域を書き換えるため、前回分は引き継がない。
-        this.pendingDrawBar = 0;
+        if (this.pendingDrawBar > 0) {
+            DrawWorkload::recordCheck(fallbackSuperseded);
+            this.pendingDrawBar = 0;
+        }
+
         this.analyzeAndDrawUpdate(update);
         if (update.outcome != analysisWavesDrawn) {
             this.handleAnalysisFailure(update, strengthBatch);
@@ -252,12 +256,23 @@ protected:
                 || (fromBar > 0 && fromBar != bar)
                 || iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0) != bar
                 || this.analysisController.getElliotAll() == NULL) {
+            DrawWorkload::recordCheck(fallbackExpired);
+
             return;
+        }
+
+        if (fromTimer) {
+            DrawWorkload::recordCheck(fallbackRecoveryTimer);
+        } else {
+            DrawWorkload::recordCheck(fallbackRecoveryTick);
         }
 
         ulong started = GetMicrosecondCount();
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
+        // 補完分析のスコープは終了済み。波動を先に描き、存在確認・補助線は復旧処理に引き継ぐ。
+        this.chartController.setRecoveryDrawing(true);
         this.chartController.drawAll(this.analysisController.getElliotAll(), false);
+        this.chartController.setRecoveryDrawing(false);
         this.recordWaveDuration(analysisCalculateFallback, started);
         this.completeAnalysisDraw(bar, strengthBatch);
         DrawWorkload::recordStatus(fallbackFlushUs, fallbackFlushMaxUs, GetMicrosecondCount() - started);

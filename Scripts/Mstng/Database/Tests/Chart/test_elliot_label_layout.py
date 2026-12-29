@@ -25,7 +25,7 @@ def label_cache_fixture():
     scale = (DRAW / "Wave/Label/ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("NULL", "null").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
     source = source.replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
-    scale = scale.replace("NULL", "null")
+    scale = scale.replace("NULL", "null").replace("MathAbs(", "Math.Abs(").replace("this.interpolateMeasured(fromRow, fromPrice)", "this.interpolateMeasured(fromRow, ref fromPrice)")
     rows = (DRAW / "Wave/Label/ElliotLabelRowPriceCache.mqh").read_text(encoding="utf-8-sig")
     row_methods = extracted_methods(rows, ("clear", "begin", "slotFor", "tryRowPrice", "store", "canReuseRow"))
     row_methods = row_methods.replace("ElliotLabelPriceScale ", "PriceScale ").replace("WaveDrawTiming *", "WaveDrawTiming ")
@@ -148,9 +148,14 @@ public class LabelPositions : Chart {
  public bool resolve(int fromX,int fromY,double fromPrice,bool fromReady,Conversion fromConversion,ref long toTime,ref int toX){
 ''' + right + r'''}
  }
+ public bool canCheckMeasured(){return priceScale.canCheckMeasured();}
  PriceScale priceScale=new PriceScale();
  class PriceScale {
  int chartHeight;
+ int sampleCount;
+ int[] sampleRows=new int[8]; double[] samplePrices=new double[8];
+ void sampleRow(int fromRow,double fromPrice){''' + method(scale,"sampleRow") + r'''}
+ bool interpolateMeasured(int fromRow,ref double fromPrice){''' + method(scale,"interpolateMeasured") + r'''}
  int scaleMatches,firstRow,lastRow;
  bool measuredOnly;
  public bool canCheckMeasured(){
@@ -662,6 +667,43 @@ public class Fixture : Chart {
   }
 ''')
 
+    def test_rebuild_price_bounds_and_share_axes(self):
+        self.run_layout(r'''
+ var cache=new LabelPositions{height=500};
+ var timing=new WaveDrawTiming();timing.begin(true);cache.begin(timing);
+ int x=0,y=0,idx=-1;projections=0;
+ cache.project(10,100,ref x,ref y,ref idx,5);
+ cache.project(20,200,ref x,ref y,ref idx,15);
+ Check(cache.project(10,200,ref x,ref y,ref idx,60) && x==10 && y==200 && projections==2 && timing.labelCache.axisHits==1,"measured axes");
+ axisTop=2.0132;axisStep=0.001637;
+ double value;inverse=0;
+ foreach(int row in new[]{10,410,50,350,270,40,460,80}){
+  cache.offsetPrice(-1,10,row,0,out value);
+ }
+ for(int row=90;row<=340;row++){
+  Check(cache.offsetPrice(-1,10,row,0,out value) && value==NormalizeDouble(axisTop-row*axisStep,3),"bounded interpolation "+row);
+ }
+ Check(timing.labelCache.measuredHits>0 && timing.labelCache.scaleDrift==1,"recovered rows");
+ axisStep=0;
+''')
+
+    def test_inconsistent_price_bounds_disable_interpolation(self):
+        self.run_layout(r'''
+ var cache=new LabelPositions{height=500};
+ var timing=new WaveDrawTiming();timing.begin(true);cache.begin(timing);
+ axisTop=2.0132;axisStep=0.001637;
+ double value;
+ foreach(int row in new[]{10,410,50,350}){
+  if(row==50){axisTop+=0.01;}
+  cache.offsetPrice(-1,10,row,0,out value);
+ }
+ Check(cache.canCheckMeasured(),"measured price scale");
+ inverse=0;
+ Check(cache.offsetPrice(-1,10,270,0,out value) && value==NormalizeDouble(axisTop-270*axisStep,3),"fallback");
+ Check(!cache.canCheckMeasured() && inverse==1,"inconsistent bounds stop interpolation");
+ axisStep=0;
+''')
+
     def test_previous_draw_measured_rows(self):
         self.run_layout(r'''
   var cache=new LabelPositions{height=500};
@@ -909,7 +951,7 @@ public class Fixture : Chart {
         program = r'''
 using System.Collections.Generic;
 public class Market {public int timeFrame=5;public string symbolName="USDJPY";}
-public class Elliot {public int index;public Elliot(int value){index=value;}}
+public class Elliot {public Market marketContext=new Market();public int index;public Elliot(int value){index=value;}}
 public class ElliotAll {
  public Market marketContext=new Market();public int missing=-1;
  public Elliot getElliot(int frame,int higher){return higher==missing ? null : new Elliot(higher);}
@@ -934,6 +976,7 @@ public class Fixture {
  public Logger logger=new Logger();public const string __FUNCTION__="draw";
  public List<string> events=new List<string>();
  public int higherTimeFrameDisplayCount=3;
+ public static int PeriodSeconds(int frame){return frame*60;}
  public void setLabel(){}public void setElliotTable(){}
  public static string IntegerToString(int value){return value.ToString();}
  public void setElliot(Elliot elliot,string name,int size,double up,double down,int lane,WaveDrawTiming timing){

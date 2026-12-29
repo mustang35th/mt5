@@ -153,6 +153,21 @@ struct WaveLabelCacheStats {
 
     /** 新規足で移動量を検証し引き継いだポイント数。 */
     int shiftedPoints;
+
+    /** 最も長くかかったラベル描画の時間足（分）。 */
+    int slowFrameMinutes;
+
+    /** 最も長くかかったラベル描画の所要時間（マイクロ秒）。 */
+    int slowFrameUs;
+
+    /** 実測した複数行から丸め後の価格を一意に確定できた回数。 */
+    int measuredHits;
+
+    /** 異なる波動点の実測X・Y座標を組み合わせた回数。 */
+    int axisHits;
+
+    /** 表示上下限の計算値と実測値が1画素以上ずれた回数。 */
+    int scaleDrift;
 };
 
 /**
@@ -235,7 +250,8 @@ public:
     /**
      * setElliotの所要時間を現在足と上位足に分け、処理別の内訳とは別に集計する。
      */
-    static void finishFrame(WaveDrawTiming *fromTiming, const ulong fromStart, const bool fromHigher) {
+    static void finishFrame(WaveDrawTiming *fromTiming, const ulong fromStart, const bool fromHigher,
+            const int fromMinutes = 0) {
         if (fromTiming == NULL) {
             return;
         }
@@ -243,6 +259,11 @@ public:
         ulong now = markLabel(fromTiming, waveLabelOther);
         if (now < fromStart) {
             return;
+        }
+
+        if (now - fromStart > (ulong)fromTiming.labelCache.slowFrameUs) {
+            fromTiming.labelCache.slowFrameUs = (int)(now - fromStart);
+            fromTiming.labelCache.slowFrameMinutes = fromMinutes;
         }
 
         if (fromHigher) {
@@ -423,14 +444,16 @@ private:
             return "";
         }
 
-        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d) LabelScale(row=%d milliPoints=%d milliPixels=%d shiftedPoints=%d)",
+        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d) LabelScale(row=%d milliPoints=%d milliPixels=%d shiftedPoints=%d) LabelPeak(minutes=%d elapsedUs=%d) LabelReuse(measured=%d axes=%d drift=%d)",
             this.peakCache.cold, this.peakCache.invalid, this.peakCache.view, this.peakCache.price,
             this.peakCache.first, this.peakCache.bar, this.peakCache.bars, this.peakCache.pointHits,
             this.peakCache.offsetHits, this.peakCache.rowHits, this.peakCache.scaleHits, this.peakCache.full,
             this.peakCache.projectFail, this.peakCache.inverseFail, this.peakCache.outside, this.peakCache.sample,
             this.peakCache.rounding, this.peakCache.disabled, this.peakCache.mismatch, this.peakCache.previousHits,
             this.peakCache.outsideX, this.peakCache.outsideY, this.peakCache.mismatchRow,
-            this.peakCache.mismatchMilliPoints, this.peakCache.mismatchMilliPixels, this.peakCache.shiftedPoints);
+            this.peakCache.mismatchMilliPoints, this.peakCache.mismatchMilliPixels, this.peakCache.shiftedPoints,
+            this.peakCache.slowFrameMinutes, this.peakCache.slowFrameUs,
+            this.peakCache.measuredHits, this.peakCache.axisHits, this.peakCache.scaleDrift);
     }
 };
 

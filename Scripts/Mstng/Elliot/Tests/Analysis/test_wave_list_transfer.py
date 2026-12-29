@@ -59,6 +59,7 @@ public class CArrayObj:Api {
  public List<Resource> items=new List<Resource>();bool own=true;public bool failAddArray;
  public bool FreeMode(){return own;}public void FreeMode(bool value){own=value;}
  public int Total(){return items.Count;}public Resource At(int i){return items[i];}
+ public bool Shift(int index,int delta){var item=items[index];items.RemoveAt(index);items.Insert(index+delta,item);return true;}
  public bool Add(Resource value){items.Add(value);return true;}
  public bool AddArray(CArrayObj source){if(failAddArray || source.Total()==0)return false;items.AddRange(source.items);return true;}
  public void Clear(){if(own)foreach(var item in items)if(item!=null)item.Dispose();items.Clear();}
@@ -216,9 +217,9 @@ public partial class Fixture:Api {
 using System;
 public class Fixture {
  static string calls;
- static bool hit;
+ static bool hit,otherHit;
  static int fail,collapse,changes,rounds;
- const string segmentHit="H",segmentMiss="M";
+ const string segmentHit="H",segmentMiss="M",segmentRelocated="R";
  bool isReanalyze=true,isBuy=true;string buySellLabel="BUY",marketContext="USDJPY";
  class DrawWorkload {public static void recordCheck(string key){calls+=key;}}
  class ZigZagElliotAnalysisProfile {public static int getHigherReanalyzeMaxRounds(){return rounds;}}
@@ -228,7 +229,11 @@ public class Fixture {
   public bool matches(string context,bool buy,string label,bool motive,bool up,int limit,ListData points){return hit;}
   public void store(string context,bool buy,string label,bool motive,bool up,int limit,ListData points,ListData result){calls+="S";}
  }
- class Cache {public ElliotSegmentSnapshot selectSegment(ListData p){calls+="Q";return new ElliotSegmentSnapshot();}}
+ class Cache {
+  public ElliotSegmentSnapshot findOtherSegment(string context,bool buy,string label,bool motive,bool up,int limit,ListData p){
+   if(otherHit){return new ElliotSegmentSnapshot();}return null;
+  }
+  public ElliotSegmentSnapshot selectSegment(ListData p){calls+="Q";return new ElliotSegmentSnapshot();}}
  Cache segmentCache=new Cache();
  class ElliotWithHigher {
   public ListData waveList=new ListData();int step;
@@ -259,6 +264,7 @@ public class Fixture {
   var x=new Fixture();rounds=3;fail=collapse=-1;changes=0;hit=true;
   x.Check("T",count:2);x.Check("QHP");x.Check("A1234P",latest:true);x.Check("A1234P",past:false);
   x.isReanalyze=false;x.Check("AP");x.isReanalyze=true;hit=false;
+  otherHit=true;x.Check("QRHP");otherHit=false;
   x.Check("QMA1234PS");changes=1;x.Check("QMA12341234PS");changes=99;x.Check("QMA123412341234PS");
   rounds=0;x.Check("QMAPS");rounds=3;
   for(int i=0;i<=4;i++){
@@ -276,13 +282,19 @@ public class Fixture {
         select = select.replace('NULL', 'null').replace('ZigZagPoint *point = ', 'ZigZagPoint point = (ZigZagPoint)')
         select = select.replace('ElliotSegmentSnapshot *entry', 'ElliotSegmentSnapshot entry')
         select = select.replace('delete entry;', 'entry.Dispose();')
+        search = method(code.replace('ElliotSegmentSnapshot *findOtherSegment', 'int findOtherSegment'), 'findOtherSegment')
+        search = search.replace('NULL', 'null').replace('ElliotSegmentSnapshot *candidate = ', 'ElliotSegmentSnapshot candidate = (ElliotSegmentSnapshot)')
         source = self.wave_fixture() + r'''
 public partial class Fixture {
- class ElliotSegmentSnapshot:Resource {}
+ class ElliotSegmentSnapshot:Resource {
+  public bool match;
+  public bool matches(MarketContext c,bool buy,string label,bool motive,bool up,int limit,CArrayObj p){return match;}
+ }
  class Cache {
   public int cursor;public CArrayObj entries=new CArrayObj();
   public void begin(){''' + analysis_body('ElliotSegmentCache','begin') + r'''}
-  public Resource selectSegment(CArrayObj fromPoints){''' + select + r'''}
+  public Resource findOtherSegment(MarketContext fromContext,bool fromBuy,string fromLabel,bool fromMotive,bool fromUptrend,int fromRounds,CArrayObj fromPoints){''' + search + r'''}
+ public Resource selectSegment(CArrayObj fromPoints){''' + select + r'''}
  }
  public static string Closed(){
   var c=new Cache();var p=new CArrayObj();p.Add(Point(1));p.Add(Point(2));c.begin();
@@ -292,6 +304,10 @@ public partial class Fixture {
   for(int i=1;i<4;i++)Check(c.selectSegment(p)!=null,"next");
   Check(c.selectSegment(p)==null && c.entries.Total()==4,"bounded");
   c.begin();Check(c.selectSegment(p)==first,"reuse");
+  var third=(ElliotSegmentSnapshot)c.entries.At(2);third.match=true;
+  Check(c.findOtherSegment(new MarketContext(),true,"B",true,true,3,p)==third,"relocated");
+  Check(c.entries.At(0)==third && c.selectSegment(p)==first,"stable order");
+  Check(c.findOtherSegment(new MarketContext(),true,"B",true,true,3,p)==null,"consumed only once");
   while(p.Total()<64)p.Add(Point(1));
   Check(c.selectSegment(p)!=null,"64 points");p.Add(Point(2));Check(c.selectSegment(p)==null,"65 points");
   c.entries.Clear();p.Clear();Check(Resource.created==Resource.deleted,"cleanup");return "PASS closed";

@@ -137,7 +137,7 @@ public class Fixture : Api {
    clock+=7000;WaveDrawTiming.markLabel(timing,waveLabelMeasure);
    clock+=8000;WaveDrawTiming.markLabel(timing,waveLabelRight);
    clock+=9000;WaveDrawTiming.markLabel(timing,waveLabelRegister);
-   clock+=1000;WaveDrawTiming.finishFrame(timing,start,i<2);
+   clock+=1000;WaveDrawTiming.finishFrame(timing,start,i<2,60-i);
   }
   clock+=4000;WaveDrawTiming.mark(timing,waveDrawElliot);
   clock+=900000;WaveDrawTiming.mark(timing,waveDrawHorizontal);
@@ -150,6 +150,7 @@ public class Fixture : Api {
   WaveDrawTiming.mark(timing,waveDrawElliot);
   string text=timing.takeLog();
   Check(text.Contains(" LabelOutside(outsideX=2 outsideY=3)"),"outside axes belong to peak");
+  Check(text.Contains(" LabelPeak(minutes=60 elapsedUs=45000)"),"slowest frame follows peak");
   Check(text.Contains(" LabelCache(") && text.Contains(" pointHits=7 "),"cache belongs to peak");
   Check(text.Contains("elliotMs=152.0 horizontalMs=900.0"),"outer phase");
   Check(text.Contains("ElliotLabelDetail(prepareMs=10.0 lookupMs=3.0 pointMs=6.0 textMs=9.0 parentMs=12.0 verticalMs=15.0 measureMs=21.0 rightMs=42.0 registerMs=27.0 otherMs=7.0 higherMs=90.0 currentMs=45.0)"),"nested phases");

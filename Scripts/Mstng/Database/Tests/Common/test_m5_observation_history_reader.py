@@ -501,6 +501,7 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
+    budget = budget.replace("DrawChartActivity::behind()", "behind").replace("DrawChartActivity::minimized()", "minimized")
     budget = budget.replace("DrawSyncTiming::pendingCommandCount()", "pendingWrites").replace("DrawSyncTiming::waitReached(20000)", "syncLimited")
     body += "public static ulong pendingWrites;public static bool syncLimited,minimized,behind;"
     budget = budget.replace("DrawWorkload::", "").replace("ENUM_DRAW_CHECK_DETAIL", "int")

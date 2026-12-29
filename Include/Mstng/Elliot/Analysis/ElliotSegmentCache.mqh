@@ -160,7 +160,7 @@ private:
 };
 
 /**
- * 時間足ごとに最大4区間を保持し、分析順で同じ位置だけを照合する。
+ * 時間足ごとに最大4区間を保持し、分析順で同じ位置を優先して照合する。
  */
 class ElliotSegmentCache {
 public:
@@ -204,6 +204,33 @@ public:
         }
 
         return this.entries.At(this.cursor++);
+    }
+
+    /**
+     * 同じ位置で不一致のときだけ、未使用の残り最大3区間を全項目で照合する。
+     * 一致した区間を今回の位置へ移し、後続区間との重複利用を防ぐ。
+     */
+    ElliotSegmentSnapshot *findOtherSegment(MarketContext &fromContext, bool fromBuy, string fromLabel,
+            bool fromMotive, bool fromUptrend, int fromRounds, CArrayObj &fromPoints) {
+        if (this.cursor <= 0) {
+            return NULL;
+        }
+
+        for (int i = this.cursor; i < this.entries.Total(); i++) {
+            ElliotSegmentSnapshot *candidate = this.entries.At(i);
+            if (candidate == NULL || !candidate.matches(fromContext, fromBuy, fromLabel,
+                    fromMotive, fromUptrend, fromRounds, fromPoints)) {
+                continue;
+            }
+
+            if (!this.entries.Shift(i, this.cursor - 1 - i)) {
+                return NULL;
+            }
+
+            return candidate;
+        }
+
+        return NULL;
     }
 
 private:
