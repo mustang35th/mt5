@@ -110,19 +110,14 @@ public:
      * 最新の判定比較を値コピーする。updateLiveと同じ更新区間で呼び、描画は最後にまとめる。
      */
     void updateLiveComparison(const ElliotPanelComparisonData &fromData) {
-        if (this.distributedChecks && this.dataState.liveComparisonEnabled
-                && ElliotPanelContent::sameComparison(this.dataState.liveComparison, fromData)
-                && (fromData.available || !this.controls.isManualComparison())) {
+        if (this.distributedChecks && this.dataState.canReuseLiveComparison(fromData, this.controls)) {
             return;
         }
 
         DrawWorkload::recordCheck(panelComparisonChanged);
-        if (this.dataState.updateLiveComparison(fromData, this.controls)) {
-            this.drawState.invalidateLayout();
-            this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
-        } else {
-            this.drawState.invalidateDraw();
-        }
+        bool reset = this.dataState.updateLiveComparison(fromData);
+        bool changed = reset && this.controls.selectLiveMode(ELLIOT_PANEL_ANALYSIS_CURRENT);
+        this.drawState.invalidateComparison(changed);
     }
 
     /**
@@ -137,12 +132,9 @@ public:
      */
     void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
         bool reset = this.dataState.updateSavedComparison(fromData, fromSelectionChanged);
-        if (reset && this.controls.savedCorrected != fromData.available) {
-            this.drawState.invalidateLayout();
-            this.controls.savedCorrected = fromData.available;
-        } else {
-            this.drawState.invalidateDraw();
-        }
+        bool corrected = ElliotPanelDisplayDataResolver::showsCorrected(fromData.available);
+        bool changed = reset && this.controls.selectSavedCorrection(corrected);
+        this.drawState.invalidateComparison(changed);
 
         if (this.controls.savedMode && this.controls.visible) {
             this.drawState.setPending(true);
@@ -526,10 +518,13 @@ public:
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
-        this.drawState.beginClick(click.switchesComparison());
         ENUM_ELLIOT_PANEL_ACTION action = click.applyButton(this.controls, this.panelWidth, this.dataState.savedData,
             this.hasSavedComparison(), this.dataState.savedComparison.available, this.dataState.liveComparisonEnabled,
             this.dataState.liveComparison.available, this.widthPreference);
+        if (action != ELLIOT_PANEL_ACTION_UNCHANGED) {
+            this.drawState.beginClick(click.switchesComparison());
+        }
+
         if (action != ELLIOT_PANEL_ACTION_NONE) {
             DrawWorkload::recordButtonWrites();
             if (!ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false)) {
@@ -762,7 +757,7 @@ private:
         } else {
             this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
                 this.dataState.liveComparisonEnabled, this.dataState.liveComparison,
-                !ElliotPanelDisplayDataResolver::showsOriginal(this.controls.liveAnalysisMode));
+                ElliotPanelDisplayDataResolver::showsCorrected(this.dataState.liveComparison.available, this.controls.liveAnalysisMode));
         }
 
         this.statistics.draw(fromData, fromLayout, this.controls, this.elements);

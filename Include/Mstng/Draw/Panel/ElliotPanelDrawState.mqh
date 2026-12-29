@@ -46,6 +46,17 @@ public:
     }
 
     /**
+     * 比較値の更新では描画だけを無効にし、選択の切替時は配置も再確認する。
+     */
+    void invalidateComparison(const bool fromSelectionChanged) {
+        if (fromSelectionChanged) {
+            this.invalidateLayout();
+        } else {
+            this.invalidateDraw();
+        }
+    }
+
+    /**
      * 補正切替だけの再描画では、直前の安定した表の同一行を再利用できる。
      */
     void beginClick(const bool fromComparison) {

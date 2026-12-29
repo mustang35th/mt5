@@ -23,16 +23,24 @@ public:
     }
 
     /**
+     * 現在・保存とも初期表示は補正後を優先し、元波動の指定と補正未取得時は除く。
+     */
+    static bool showsCorrected(const bool fromAvailable,
+            const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode = ELLIOT_PANEL_ANALYSIS_CURRENT) {
+        return fromAvailable && !showsOriginal(fromMode);
+    }
+
+    /**
      * 比較可能な足は補正後を優先し、「元」の選択中だけ判定時の元波動を返す。
      */
     static ElliotPanelData resolveLive(const ElliotPanelData &fromLive,
             const ElliotPanelComparisonData &fromComparison, const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode) {
-        if (fromComparison.available && showsOriginal(fromMode)) {
-            return fromComparison.original;
+        if (showsCorrected(fromComparison.available, fromMode)) {
+            return fromComparison.corrected;
         }
 
         if (fromComparison.available) {
-            return fromComparison.corrected;
+            return fromComparison.original;
         }
 
         return fromLive;
@@ -48,9 +56,10 @@ public:
             return fromSaved;
         }
 
+        bool corrected = fromCorrected && fromComparison.available;
         ElliotPanelData data;
         if (fromComparison.available) {
-            if (fromCorrected) {
+            if (corrected) {
                 data = fromComparison.corrected;
             } else {
                 data = fromComparison.original;
@@ -66,10 +75,10 @@ public:
         data.title = "保存：元";
         if (fromComparison.isDoubleCorrection()) {
             data.title = "検証：元波動";
-            if (fromCorrected && fromComparison.available) {
+            if (corrected) {
                 data.title = "検証：2足補正後";
             }
-        } else if (fromCorrected && fromComparison.available) {
+        } else if (corrected) {
             data.title = "保存：補正後";
         }
 

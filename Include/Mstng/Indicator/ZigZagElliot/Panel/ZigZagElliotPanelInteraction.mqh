@@ -34,6 +34,11 @@ public:
             M5ObservationDisplayController *fromObservations, ElliotChartController *fromChart) {
         if (fromPanel != NULL) {
             ENUM_ELLIOT_PANEL_ACTION action = fromPanel.onObjectClick(fromObjectName);
+            // 同じ比較ボタンの再選択も操作として扱い、復旧や保留描画がある時だけ同期する。
+            if (action == ELLIOT_PANEL_ACTION_UNCHANGED && !fromPanel.isDrawPending()) {
+                return true;
+            }
+
             if (action != ELLIOT_PANEL_ACTION_NONE) {
                 completePanelAction(action, fromPanel, fromDatabaseAlerts, fromObservations, fromChart);
 

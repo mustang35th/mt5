@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_PANEL_DATA_STATE_MQH
 #define MSTNG_ELLIOT_PANEL_DATA_STATE_MQH
 
+#include <Mstng\Draw\Panel\ElliotPanelContent.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
@@ -51,15 +52,23 @@ public:
     }
 
     /**
-     * 現在の比較結果を入れ替え、通常表示へ戻す必要があるかを返す。
+     * 表示内容が同じでも、補正を失って手動比較を解除する場合は更新を省略しない。
      */
-    bool updateLiveComparison(const ElliotPanelComparisonData &fromData, const ElliotPanelControls &fromControls) {
+    bool canReuseLiveComparison(const ElliotPanelComparisonData &fromData, const ElliotPanelControls &fromControls) {
+        return this.liveComparisonEnabled && (fromData.available || !fromControls.isManualComparison())
+            && ElliotPanelContent::sameComparison(this.liveComparison, fromData);
+    }
+
+    /**
+     * 現在の比較対象が変わった時と補正がない時は自動表示への復帰を要求する。
+     */
+    bool updateLiveComparison(const ElliotPanelComparisonData &fromData) {
         bool changed = this.liveComparison.barTime != fromData.barTime
             || this.liveComparison.symbolName != fromData.symbolName || this.liveComparison.timeFrame != fromData.timeFrame;
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
 
-        return (changed || !fromData.available) && fromControls.isManualComparison();
+        return changed || !fromData.available;
     }
 
     /**

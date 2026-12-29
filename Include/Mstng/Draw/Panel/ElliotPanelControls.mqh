@@ -19,7 +19,8 @@ enum ENUM_ELLIOT_PANEL_ACTION {
     ELLIOT_PANEL_ACTION_PREVIOUS,
     ELLIOT_PANEL_ACTION_NEXT,
     ELLIOT_PANEL_ACTION_CLOSED,
-    ELLIOT_PANEL_ACTION_ALTERNATE
+    ELLIOT_PANEL_ACTION_ALTERNATE,
+    ELLIOT_PANEL_ACTION_UNCHANGED
 };
 
 /**
@@ -107,6 +108,54 @@ public:
     }
 
     /**
+     * 自動表示と手動の補正後は表示値が同じでも、自動復帰の対象が異なる。
+     */
+    bool selectLiveMode(const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode) {
+        if (this.liveAnalysisMode == fromMode) {
+            return false;
+        }
+
+        this.liveAnalysisMode = fromMode;
+
+        return true;
+    }
+
+    /**
+     * 保存観測の初期選択と手動切替を反映し、表示が変わる場合だけtrueを返す。
+     */
+    bool selectSavedCorrection(const bool fromCorrected) {
+        if (this.savedCorrected == fromCorrected) {
+            return false;
+        }
+
+        this.savedCorrected = fromCorrected;
+
+        return true;
+    }
+
+    /**
+     * 保存パネルでは取得済みの補正のうち、表示していない側だけを選択できる。
+     */
+    bool canSelectSavedCorrection(const bool fromCorrected, const bool fromAvailable) const {
+        return this.savedMode && fromAvailable && this.savedCorrected != fromCorrected;
+    }
+
+    /**
+     * 現在パネルでは比較可能な時だけ手動選択でき、手動選択中だけ最新へ戻れる。
+     */
+    bool canSelectLiveMode(const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode, const bool fromAvailable) const {
+        if (this.savedMode) {
+            return false;
+        }
+
+        if (fromMode == ELLIOT_PANEL_ANALYSIS_CURRENT) {
+            return this.isManualComparison();
+        }
+
+        return fromAvailable;
+    }
+
+    /**
      * 保存表示を開始する。前後移動中は展開状態と移動条件を保持する。
      */
     void showSaved(const ElliotPanelData &fromData) {
@@ -119,7 +168,7 @@ public:
         }
 
         this.savedFilterOpen = false;
-        this.savedCorrected = false;
+        this.selectSavedCorrection(false);
         this.savedMode = true;
         this.visible = true;
     }
@@ -131,7 +180,7 @@ public:
         this.savedMode = false;
         this.savedFilterIndex = 0;
         this.savedFilterOpen = false;
-        this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
+        this.selectLiveMode(ELLIOT_PANEL_ANALYSIS_CURRENT);
         this.visible = true;
     }
 
@@ -183,6 +232,7 @@ public:
             const bool fromSavedAvailable, const bool fromLiveEnabled, const bool fromLiveAvailable,
             bool &fromRedraw) {
         fromRedraw = false;
+        bool filterWasOpen = this.savedFilterOpen;
         ENUM_ELLIOT_PANEL_ACTION action = this.handleSavedFilter(fromKey, fromPanelWidth,
             fromHasSavedComparison, fromRedraw);
         if (action != ELLIOT_PANEL_ACTION_NONE) {
@@ -195,12 +245,17 @@ public:
         }
 
         action = this.handleSavedComparison(fromKey, fromHasSavedComparison, fromSavedAvailable, fromRedraw);
-        if (action != ELLIOT_PANEL_ACTION_NONE) {
-            return action;
+        if (action == ELLIOT_PANEL_ACTION_NONE) {
+            action = this.handleLiveComparison(fromKey, fromLiveEnabled, fromLiveAvailable, fromRedraw);
         }
 
-        action = this.handleLiveComparison(fromKey, fromLiveEnabled, fromLiveAvailable, fromRedraw);
         if (action != ELLIOT_PANEL_ACTION_NONE) {
+            // 同じ選択でも移動条件のメニューを閉じた時は見出しを戻す。
+            fromRedraw = fromRedraw || filterWasOpen;
+            if (!fromRedraw) {
+                return ELLIOT_PANEL_ACTION_UNCHANGED;
+            }
+
             return action;
         }
 
@@ -253,7 +308,7 @@ private:
     ENUM_ELLIOT_PANEL_ACTION handleDisplayMode(const string fromKey,
             const ElliotPanelData &fromSavedData, bool &fromRedraw) {
         if (fromKey == "Close") {
-            this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
+            this.selectLiveMode(ELLIOT_PANEL_ANALYSIS_CURRENT);
             this.visible = false;
 
             return ELLIOT_PANEL_ACTION_CLOSED;
@@ -303,16 +358,16 @@ private:
      */
     ENUM_ELLIOT_PANEL_ACTION handleSavedComparison(const string fromKey,
             const bool fromHasSavedComparison, const bool fromSavedAvailable, bool &fromRedraw) {
-        if (fromKey == "SavedOriginal" || fromKey == "SavedComparison") {
-            if (fromHasSavedComparison && fromSavedAvailable) {
-                this.savedCorrected = fromKey == "SavedComparison";
-                fromRedraw = true;
-            }
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
+        if (fromKey != "SavedOriginal" && fromKey != "SavedComparison") {
+            return ELLIOT_PANEL_ACTION_NONE;
         }
 
-        return ELLIOT_PANEL_ACTION_NONE;
+        bool corrected = fromKey == "SavedComparison";
+        if (fromHasSavedComparison && this.canSelectSavedCorrection(corrected, fromSavedAvailable)) {
+            fromRedraw = this.selectSavedCorrection(corrected);
+        }
+
+        return ELLIOT_PANEL_ACTION_HANDLED;
     }
 
     /**
@@ -320,26 +375,20 @@ private:
      */
     ENUM_ELLIOT_PANEL_ACTION handleLiveComparison(const string fromKey,
             const bool fromLiveEnabled, const bool fromLiveAvailable, bool &fromRedraw) {
-        if (fromKey == "ComparisonOriginal"
-                || fromKey == "ComparisonCorrected"
-                || fromKey == "ComparisonLatest") {
-            if (!this.savedMode && fromLiveEnabled) {
-                if (fromKey == "ComparisonLatest") {
-                    this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
-                } else if (fromLiveAvailable) {
-                    this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_ORIGINAL;
-                    if (fromKey == "ComparisonCorrected") {
-                        this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CORRECTED;
-                    }
-                }
-
-                fromRedraw = true;
-            }
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
+        ENUM_ELLIOT_PANEL_ANALYSIS_MODE mode = ELLIOT_PANEL_ANALYSIS_CURRENT;
+        if (fromKey == "ComparisonOriginal") {
+            mode = ELLIOT_PANEL_ANALYSIS_ORIGINAL;
+        } else if (fromKey == "ComparisonCorrected") {
+            mode = ELLIOT_PANEL_ANALYSIS_CORRECTED;
+        } else if (fromKey != "ComparisonLatest") {
+            return ELLIOT_PANEL_ACTION_NONE;
         }
 
-        return ELLIOT_PANEL_ACTION_NONE;
+        if (fromLiveEnabled && this.canSelectLiveMode(mode, fromLiveAvailable)) {
+            fromRedraw = this.selectLiveMode(mode);
+        }
+
+        return ELLIOT_PANEL_ACTION_HANDLED;
     }
 
     /**

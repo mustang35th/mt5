@@ -1860,8 +1860,15 @@ public class EventFixture : MqlApi {
         panel.updateLiveComparison(pair);panel.showLive();ResetCounts();
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");
         Check(EventDependency.originalWaves && EventDependency.switches==1 && RedrawCalls==1,"original click synchronizes once");
+        ResetCounts();interactions=controller.savedInteractionCalls;
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");
-        Check(EventDependency.switches==1,"same choice preserves drawing");
+        Check(EventDependency.switches==1 && DrawPasses==0 && RedrawCalls==0,"same choice preserves panel and chart");
+        Check(controller.savedInteractionCalls==interactions+1,"same choice still extends idle deadline");
+        using(var batch=new ZigZagElliotDrawBatch(panel)){
+            panel.updateLive(Data("USDJPY"));
+            ZigZagElliotPanelInteraction.onObjectClick("Panel-ComparisonOriginal",panel,alerts,observations,alerts);
+        }
+        Check(DrawPasses==1 && RedrawCalls==1,"same choice does not drop pending work");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonLatest");
         Check(!EventDependency.originalWaves && EventDependency.switches==2,"latest restores corrected");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");

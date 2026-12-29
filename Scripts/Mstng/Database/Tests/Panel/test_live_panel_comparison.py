@@ -122,7 +122,12 @@ public class Fixture {
   Check(Objects["Panel-ComparisonOriginal"].texts[OBJPROP_TOOLTIP].Contains("補正前の波動をパネルとチャート"),"original explains its action");
   Check(Objects["Panel-ComparisonLatest"].texts[OBJPROP_TOOLTIP].Contains("すでに最新"),"disabled latest explains current state");
   Check(Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("SELL → BUY"),"correction provenance");
-  view.onObjectClick("Panel-ComparisonCorrected");Check(Text("Panel-Time")=="pair 100 corrected","select corrected snapshot");
+  ResetCounts();view.onObjectClick("Panel-ComparisonLatest");
+  Check(DrawPasses==0 && !view.isAutoReturnTarget(),"latest already automatic");
+  view.onObjectClick("Panel-ComparisonCorrected");
+  Check(DrawPasses==1 && view.isAutoReturnTarget() && Text("Panel-Time")=="pair 100 corrected","automatic to manual corrected");
+  view.onObjectClick("Panel-ComparisonCorrected");
+  Check(DrawPasses==1,"same manual correction skips drawing");
   Check(Text("Panel-StatisticsRemaining3")=="超過10.0p","threshold uses same corrected snapshot");
   Check(Objects["Panel-ComparisonLatest"].texts[OBJPROP_TOOLTIP].Contains("比較表示を終了"),"enabled latest explains its action");
   latest.headerTime="latest 140";view.updateLive(latest);pair.corrected.headerTime="mutated outside";

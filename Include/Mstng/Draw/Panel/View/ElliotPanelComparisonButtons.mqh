@@ -29,22 +29,23 @@ public:
         string correctedLabel = "補正後";
         if (ElliotPanelDisplayDataResolver::showsOriginal(fromControls.liveAnalysisMode)) {
             originalLabel = "[元]";
-        } else if (fromLive.available) {
+        } else if (ElliotPanelDisplayDataResolver::showsCorrected(fromLive.available, fromControls.liveAnalysisMode)) {
             correctedLabel = "[補正後]";
         }
 
         string originalTooltip = ElliotPanelMessage::getComparisonTooltip(true, fromLive);
         string correctedTooltip = ElliotPanelMessage::getComparisonTooltip(false, fromLive);
-        string latestTooltip = ElliotPanelMessage::getLatestTooltip(!fromControls.isManualComparison());
+        bool canReturn = fromControls.canSelectLiveMode(ELLIOT_PANEL_ANALYSIS_CURRENT, fromLive.available);
+        string latestTooltip = ElliotPanelMessage::getLatestTooltip(!canReturn);
 
         fromElements.drawButton("ComparisonOriginal", originalLabel, originalTooltip,
             fromLayout.getNavigationLeft(0), fromLayout.navigationTop,
-            fromLayout.navigationWidth, fromLive.available);
+            fromLayout.navigationWidth, fromControls.canSelectLiveMode(ELLIOT_PANEL_ANALYSIS_ORIGINAL, fromLive.available));
         fromElements.drawButton("ComparisonCorrected", correctedLabel, correctedTooltip,
             fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
-            fromLayout.navigationWidth, fromLive.available);
+            fromLayout.navigationWidth, fromControls.canSelectLiveMode(ELLIOT_PANEL_ANALYSIS_CORRECTED, fromLive.available));
         fromElements.drawButton("ComparisonLatest", "最新へ", latestTooltip,
-            fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, fromControls.isManualComparison());
+            fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, canReturn);
     }
 
     /**
@@ -60,9 +61,9 @@ public:
         string tooltip = ElliotPanelMessage::getSavedComparisonTooltip(fromSaved);
 
         fromElements.drawButton("SavedOriginal", "元波動", "保存時の元の波動を表示します。\n" + fromSaved.reason,
-            fromHeader.buttonLeft, fromHeader.buttonTop, 52, fromControls.savedCorrected && fromSaved.available);
+            fromHeader.buttonLeft, fromHeader.buttonTop, 52, fromControls.canSelectSavedCorrection(false, fromSaved.available));
         fromElements.drawButton("SavedComparison", comparisonLabel, tooltip, fromHeader.buttonLeft + 56, fromHeader.buttonTop, 52,
-            !fromControls.savedCorrected && fromSaved.available);
+            fromControls.canSelectSavedCorrection(true, fromSaved.available));
     }
 };
 

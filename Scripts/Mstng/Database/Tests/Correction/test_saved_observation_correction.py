@@ -475,7 +475,13 @@ public class Lookup {
   comparison.original.strength.enabled=false;comparison.corrected.strength.enabled=false;
   view.showSaved(saved);view.beginDrawBatch();view.updateSavedComparison(comparison);view.endDrawBatch();
   Check(Text("Panel-Title").Contains("保存：補正後") && Text("Panel-Row16385-ElliotMainWave")=="5","starts corrected");
+  ResetCounts();view.onObjectClick("Panel-SavedComparison");
+  Check(DrawPasses==0 && Number("Panel-SavedComparison",OBJPROP_STATE)==0,"same corrected choice just releases button");
+  view.onObjectClick("Panel-SavedFilter");ResetCounts();view.onObjectClick("Panel-SavedComparison");
+  Check(DrawPasses==1 && Objects.ContainsKey(PanelName("Metadata")),"same choice closes the open filter");
   view.onObjectClick(view.getObjectPrefix()+"SavedOriginal");
+  ResetCounts();view.onObjectClick("Panel-SavedOriginal");
+  Check(DrawPasses==0,"same original choice skips drawing");
   view.updateSaved(saved);view.updateSavedComparison(comparison);view.draw();
   Check(Text("Panel-Title").Contains("保存：元"),"same observation keeps manual original");
   Check(Text("Panel-Row16385-ElliotMainWave")=="1","original wave is rendered");
