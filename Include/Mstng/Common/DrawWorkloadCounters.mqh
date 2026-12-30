@@ -225,6 +225,30 @@ enum ENUM_DRAW_CHECK_DETAIL {
     fallbackLatencyUs,
     fallbackLatencyMaxUs,
     waveHistoryDeferred,
+    waveInputSame,
+    waveInputChanged,
+    waveInputUs,
+    waveInputMaxUs,
+    analysisM1Us,
+    analysisM1MaxUs,
+    analysisM5Us,
+    analysisM5MaxUs,
+    analysisM15Us,
+    analysisM15MaxUs,
+    analysisH1Us,
+    analysisH1MaxUs,
+    analysisH4Us,
+    analysisH4MaxUs,
+    analysisD1Us,
+    analysisD1MaxUs,
+    analysisW1Us,
+    analysisW1MaxUs,
+    analysisMN1Us,
+    analysisMN1MaxUs,
+    chartIntegerWaitUs,
+    chartIntegerWaitMaxUs,
+    chartDoubleWaitUs,
+    chartDoubleWaitMaxUs,
     drawCheckDetailCount
 };
 
@@ -232,7 +256,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
  * 通常タイマーの診断区間で集計する件数と累積マイクロ秒。遅延ピークの集計とは独立させる。
  */
 struct DrawWorkloadCounters {
-    /** 100ms以上かかった存在確認のうち最長の対象。 */
+    /** 50ms以上かかった存在確認のうち最長の対象。 */
     string slowFindObject;
 
     /** 価格範囲を再取得できなかった最初の画面条件。 */

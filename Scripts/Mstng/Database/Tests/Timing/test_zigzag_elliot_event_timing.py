@@ -269,11 +269,11 @@ public class Fixture : Api {
  public string Run(){
   var timing=new ZigZagElliotEventTiming();
   clock=0;timing.beginTimer(false);
-  clock=85000;timing.markTimer(timerSavedDisplay);
-  timing.record(elliotTimerEvent,0,99999,true);
-  Check(timing.takeLog(99999)=="","below 100ms stays quiet");
-  timing.record(elliotTimerEvent,100000,200000,true);
-  Check(timing.takeLog(200000).Contains("Timer(count=1 maxMs=100.0)"),"100ms event boundary");
+  clock=45000;timing.markTimer(timerSavedDisplay);
+  timing.record(elliotTimerEvent,0,49999,true);
+  Check(timing.takeLog(49999)=="","below 50ms stays quiet");
+  timing.record(elliotTimerEvent,150000,200000,true);
+  Check(timing.takeLog(200000).Contains("Timer(count=1 maxMs=50.0)"),"50ms event boundary");
   timing.reset();
   clock=1000000;timing.beginTimer(true);
   clock+=600000;timing.markTimer(timerSavedDisplay);
@@ -438,8 +438,8 @@ public class Fixture : Api {
   log=timing.takeLog(400);
   Check(!log.Contains("gapMs="),"clock rollback cannot underflow gap");
   timing.reset();
-  timing.record(elliotTimerEvent,1,100000,true);
-  timing.record(elliotClickEvent,200000,299999,false);
+  timing.record(elliotTimerEvent,50001,100000,true);
+  timing.record(elliotClickEvent,250000,299999,false);
   timing.record(elliotTimerEvent,5099999,5100000,true);
   Check(timing.takeLog(5100000)=="","below-threshold events and gaps are quiet");
   Check(ZigZagElliotEventTiming.chartEventType(CHARTEVENT_MOUSE_MOVE)==elliotMouseEvent,"mouse classification");
@@ -555,7 +555,7 @@ public class Fixture : Api {
  ZigZagElliotEventTiming eventTiming=new ZigZagElliotEventTiming();
  Logger logger=new Logger();
  public string Run(){
-  clock=100000;completeEventTiming(elliotTimerEvent,10000);
+  clock=100000;completeEventTiming(elliotTimerEvent,60000);
   clock=1200000;completeEventTiming(elliotCalculateEvent,200000);
   Check(logger.calls==1,"one slow calculation logs once");
   clock=6200000;completeEventTiming(elliotTimerEvent,6100000);

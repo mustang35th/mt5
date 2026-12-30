@@ -87,13 +87,13 @@ public class Fixture : Api {
   WaveDrawTiming.markLabel(null,waveLabelPoint);WaveDrawTiming.finishFrame(null,0,true);
   WaveDrawTiming.finishConversion(null,WaveDrawTiming.startConversion(null),false);
   Check(reads==0,"disabled clock");
-  Draw(false,99999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
+  Draw(false,49999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
   Check(!stats.record(stageTimerGap,4999999) && stats.record(stageTimerGap,5000000),"gap threshold");
-  Draw(false,100000);
-  Check(totals[0]==99999 && totals[1]==100000,"initial draw counted only once");
+  Draw(false,50000);
+  Check(totals[0]==49999 && totals[1]==50000,"initial draw counted only once");
   string first=stats.takeLog(0);
-  Check(first.Contains("WaveDraw(count=1 maxMs=100.0 ageMs=0)") && first.Contains("TimerGap(count=1 maxMs=5000.0"),"100ms boundary");
-  Check(timing.takeLog().Contains("path=redraw"),"100ms detail");
+  Check(first.Contains("WaveDraw(count=1 maxMs=50.0 ageMs=0)") && first.Contains("TimerGap(count=1 maxMs=5000.0"),"50ms boundary");
+  Check(timing.takeLog().Contains("path=redraw"),"50ms detail");
   Draw(true,1000000);
   Check(stats.takeLog(0).Contains("WaveDraw(count=1 maxMs=1000.0 ageMs=0)"),"threshold");
   string text=timing.takeLog();
@@ -357,9 +357,21 @@ public class Fixture {
  }
  class DrawElliot { public DrawElliot(bool simple,int count){} }
  class All {public int marketContext=1;}
+ const int waveInputSame=15,waveInputChanged=16,waveInputUs=17,waveInputMaxUs=18;
+ class DrawChartActivity {public static bool back;public static bool behind(){return back;}}
+ class Inputs {
+  bool valid;
+  public bool matchesAndCapture(All all,int higher){bool old=valid;valid=true;return old;}
+  public void invalidate(){valid=false;}
+  public bool isDebugOutputEnabled(){return false;}
+ }
+ Inputs logger=new Inputs(),waveInputs=new Inputs();
+ ulong GetMicrosecondCount(){return 0;}
  class DrawWorkload {
+  public static bool isActive(){return true;}
+  public static void recordStatus(int total,int peak,ulong elapsed){}
   public static int reason,records;
-  public static int[] details=new int[13];
+  public static int[] details=new int[19];
   public static void recordCheck(int value){
    if(value<=waveRenderZigZag || value==waveRenderLabels || value==waveLabelWait){records++;reason=value;}
    else details[value]++;
@@ -427,7 +439,7 @@ public class Fixture {
  int resolveWaveRender(ElliotDrawOptions fromOptions,int fromSource,bool fromRetryPending){''' + decision + r'''}
  Fixture chartInfo {get{return this;}}
  void drawCorrection(string status){}
- void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource,All fromWaves=null,string fromStatus=""){''' + draw.replace("NULL", "null") + r''' }
+ void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource,All fromWaves=null,string fromStatus=""){''' + draw.replace("NULL", "null").replace("WaveDrawSource ", "int ").replace("::", ".") + r''' }
  void Check(int reason,int source=waveSourceReuse){
   int previous=clock;
   drawAll(new All(),options,0,source);
@@ -444,6 +456,9 @@ public class Fixture {
   options.drawBackground=true;
   Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderSkipped);Check(waveRenderSkipped);
   if(zigZagDraw.checks!=2 || waveObjectCache.checks!=2)throw new Exception("audits lost");
+  DrawChartActivity.back=true;
+  Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderSkipped,waveSourceAnalysis);
+  DrawChartActivity.back=false;Check(waveRenderAnalysis,waveSourceAnalysis);
   Check(waveRenderChart,waveSourceChart);DrawChartViewCache.revision++;Check(waveRenderView);Check(waveRenderSkipped);
   labelCaches.points.stable=false;Check(waveRenderView);labelCaches.points.stable=true;
   labelCaches.readable=false;Check(waveRenderView);labelCaches.readable=true;
@@ -626,6 +641,72 @@ public class Fixture {
  }
 }'''
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_background_input_reuse_requires_matching_draw_data(self):
+        label = (DRAW / 'Wave/Label/ElliotWaveLabelTextCache.mqh').read_text(encoding='utf-8-sig')
+        cache = (DRAW / 'Wave/WaveDrawInputCache.mqh').read_text(encoding='utf-8-sig')
+        body = label[label.index('struct ElliotWaveLabelText {'):].split('};', 1)[0] + '}\n'
+        body += cache[cache.index('struct WaveDrawInputPoint'):cache.index('#endif')]
+        body = body.replace('string text;', '').replace('public:', '').replace('private:', '').replace('};', '}')
+        body = body.replace(') const {', ') {').replace('const ', '').replace('::', '.').replace('NULL', 'null')
+        body = body.replace('datetime ', 'long ').replace('ENUM_TIMEFRAMES ', 'int ')
+        body = re.sub(r'(Wave|ElliotAll|Elliot|ZigZagPoint) \*', r'\1 ', body)
+        body = re.sub(r'^    (?=(?:int|long|double|bool|void|string|ElliotWaveLabelText) )',
+                      '    public ', body, flags=re.M)
+        body = body.replace('CArrayObj &', 'CArrayObj ').replace('int &toPosition, bool &toSame',
+                            'ref int toPosition,ref bool toSame').replace(', previous, position, same)',
+                            ', previous, ref position, ref same)')
+        body = body.replace('WaveDrawInputPoint points[];', 'WaveDrawInputPoint[] points=new WaveDrawInputPoint[0];')
+        body = body.replace('ArraySize(this.points)', 'this.points.Length').replace('ArrayResize(this.points,', 'Resize(ref this.points,')
+        body = body.replace('= frame.waveList.At(j);', '= (Wave)frame.waveList.At(j);')
+        body = body.replace('= fromPoints.At(i);', '= (ZigZagPoint)fromPoints.At(i);')
+        source = r"""
+using System;
+public class Fixture {
+ const int _Period=1,PERIOD_MN1=8,elliotLabelTextCapacity=512;
+ const string _Symbol="USDJPY";
+ class Market {public int timeFrame=1,digits=3;public string symbolName=_Symbol,timeFrameLabel="M1";}
+ class CArrayObj:System.Collections.Generic.List<object> {
+  public int Total(){return Count;} public object At(int i){return this[i];}
+ }
+ class Wave {
+  public Market marketContext=new Market();public int index=0;public bool isConfirmed=false;
+  public string trendLabel="B";public CArrayObj zigZagPointList=new CArrayObj(),orgZigZagPointList=new CArrayObj();
+ }
+ class ZigZagPoint {
+  public Market marketContext=new Market();public Wave parentWave=new Wave();
+  public long barTime=1;public bool isPeak=true,isCorrect=false,isAddedPoint=false;
+  public int elliotIndex=1,subElliotIndex=0,orgElliotIndex=1;
+  public string elliotLabel="1",subElliotLabel=null,orgElliotLabel="1";
+  public double rate=1,pipsDiff=2,fibonacciPercent=3,fibonacciExpansionPercent=4;
+ }
+ class Price {public double high=3,low=1;}
+ class Elliot {
+  public Market marketContext=new Market();public long currentOhlcBarTime=1;
+  public Price currentOhlcInfo=new Price();public CArrayObj waveList=new CArrayObj();
+ }
+ class ElliotAll {
+  public Market marketContext=new Market();public Elliot elliotCurrent=new Elliot(),higher=new Elliot();
+  public Elliot getElliot(int tf,int i){return i==0?elliotCurrent:higher;}
+ }
+ class ElliotWaveFrameLayout {public static int resolveHigherCount(ElliotAll all,int count){return count;}}
+ static int Resize(ref WaveDrawInputPoint[] arr,int count,int reserve){Array.Resize(ref arr,count);return count;}
+""" + body + r"""
+ public static string Run(){
+  var c=new WaveDrawInputCache();var a=new ElliotAll();var w=new Wave();var h=new Wave();
+  a.elliotCurrent.waveList.Add(w);a.higher.waveList.Add(h);a.higher.marketContext.timeFrame=h.marketContext.timeFrame=2;
+  var p=new ZigZagPoint();var original=new ZigZagPoint();
+  w.zigZagPointList.Add(p);h.zigZagPointList.Add(new ZigZagPoint());h.orgZigZagPointList.Add(original);
+  Action changed=delegate{if(c.matchesAndCapture(a,1)||!c.matchesAndCapture(a,1))throw new Exception("stale reuse");};
+  changed();w.isConfirmed=true;changed();p.isCorrect=true;changed();p.parentWave.trendLabel="S";changed();
+  p.subElliotLabel="i";changed();original.rate++;changed();a.elliotCurrent.currentOhlcBarTime++;changed();
+  a.elliotCurrent.currentOhlcInfo.high++;changed();c.invalidate();changed();
+  while(w.zigZagPointList.Count<511)w.zigZagPointList.Add(p);
+  if(c.matchesAndCapture(a,1)||c.matchesAndCapture(a,1))throw new Exception("capacity");
+  w.zigZagPointList.RemoveAt(510);changed();return "PASS";
+ }
+}"""
+        self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))
 
     def test_production_phase_boundaries_and_flush(self):
         controller = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')

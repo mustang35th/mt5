@@ -324,7 +324,11 @@ public partial class Fixture {
   head.barTime=0;Check(c.selectLatest(p)==null && c.selectSegment(p)!=null,"latest time only");head.barTime=100;c.begin();
   var first=c.selectSegment(p);Check(first!=null,"first closed segment");
   for(int i=1;i<4;i++)Check(c.selectSegment(p)!=null,"next");
-  Check(c.selectSegment(p)==null && c.entries.Total()==4,"bounded");
+  var large=new CArrayObj();while(large.Total()<17)large.Add(Point(1));
+  Check(c.selectSegment(large)==null && c.cursor==4,"extra slot size limit");large.Clear();
+  while(p.Total()<16)p.Add(Point(1));
+  Check(c.selectSegment(p)!=null && c.selectSegment(p)!=null,"two extra short segments");
+  Check(c.selectSegment(p)==null && c.entries.Total()==6,"bounded");
   c.begin();Check(c.selectSegment(p)==first,"reuse");
   var third=(ElliotSegmentSnapshot)c.entries.At(2);third.match=true;
   Check(c.findOtherSegment(new MarketContext(),true,"B",true,true,3,p)==third,"relocated");
@@ -575,6 +579,9 @@ public class ElliotRecount:Worker {
    ((ZigZagPoint)wave.zigZagPointList.At(1)).elliotIndex=Constant.DELETE_FLG;
   }
  }
+ public static bool isDebugOutputEnabled;
+ public bool reuseUnchangedPoints(Wave fromWave){
+'''+analysis_body('ElliotRecount','reuseUnchangedPoints')+r'''}
  bool deleteZigZagPoint(Wave wave){
 '''+analysis_body('ElliotRecount','deleteZigZagPoint')+r'''}
 }
@@ -666,9 +673,19 @@ public partial class Fixture {
   return values;
  }
  public static string Stages(){
+  var worker=new ElliotRecount(new MarketContext());var w=new Wave();var p=Point(1);var q=Point(2);
+  p.parentWave=w;p.Prev(q);p.Next(q);w.zigZagPointList.Add(p);w.zigZagPointList.Add(q);
+  w.zigZagPointList.FreeMode(false);Check(!worker.reuseUnchangedPoints(w),"borrowed points");w.zigZagPointList.FreeMode(true);
+  q.elliotIndex=Constant.DELETE_FLG;Check(!worker.reuseUnchangedPoints(w) && p.parentWave==w,"fallback leaves links intact");
+  q.elliotIndex=2;int before=Resource.created;
+  Check(worker.reuseUnchangedPoints(w) && Resource.created==before && w.zigZagPointList.At(0)==p
+    && p.parentWave==null && p.prev==null && p.next==null,"reuse owned points and reset clone links");
+  w.Dispose();worker.Dispose();
   foreach(bool exclude in new[]{false,true}){
    ElliotRecount.exclude=exclude;
+   ElliotRecount.isDebugOutputEnabled=true;
    string copied=new Fixture().RunStages(true,0);
+   ElliotRecount.isDebugOutputEnabled=false;
    int removed=Convert.ToInt32(exclude);
    Check(DrawWorkload.calls==33 && DrawWorkload.points==120-3*removed,"legacy deep copies");
    Check(copied==new Fixture().RunStages(false,0),"all intermediate and final fields equal");

@@ -98,6 +98,7 @@ public:
         this.dueGroups = 0;
         this.lastTick = 0;
         this.slotTick = 0;
+        this.backgroundSlot = false;
         this.invalidateQuiet();
         this.nextGroup = 0;
         this.count = 0;
@@ -157,6 +158,7 @@ public:
         ulong now = GetTickCount64();
         ulong interval = this.resolveSlotInterval(fromCount, now);
         this.advanceSlots(now, interval);
+        this.backgroundSlot = interval == drawAuditBackgroundWaveSlotMs;
         bool restartHistory = this.dueGroups == this.groupCount || fromCount != this.count || !this.alternateHistory;
         this.lastTick = now;
         this.budget.reset();
@@ -249,6 +251,9 @@ private:
     /** 確認期限を迎えた最後の組の基準時刻（ミリ秒）。 */
     ulong slotTick;
 
+    /** 前回は背面の長い確認間隔を使ったか。 */
+    bool backgroundSlot;
+
     /** 前回確認時の画面変更・上下FITの通し番号。 */
     long viewRevision;
 
@@ -339,6 +344,13 @@ private:
         this.firstGroup = (this.firstGroup + this.dueGroups) % this.groupCount;
         ulong slots = (shifted - this.slotTick) / fromInterval;
         this.slotTick += slots * fromInterval;
+        // 背面の長い間隔から通常周期へ戻る時、静止中に省いた確認は遡らない。
+        // 未完了の確認位置・削除通知は維持し、前面復帰時は従来どおり追いつく。
+        if (this.backgroundSlot && this.alternateHistory && fromInterval < drawAuditBackgroundWaveSlotMs
+                && slots > 1 && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            slots = 1;
+        }
+
         if (slots >= (ulong)this.groupCount) {
             this.dueGroups = this.groupCount;
             this.firstGroup = (this.firstGroup + (int)(slots % (ulong)this.groupCount)) % this.groupCount;

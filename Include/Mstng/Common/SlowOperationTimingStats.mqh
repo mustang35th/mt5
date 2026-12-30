@@ -53,7 +53,7 @@ public:
     }
 
     /**
-     * 100ms以上の処理、または5秒以上のTimer間隔を保持する。
+     * 波動描画・分析は50ms、その他の処理は100ms、Timer間隔は5秒以上を保持する。
      * 閾値未満では時刻取得と文字列生成を行わない。
      *
      * @param fromStage 計測区間
@@ -69,6 +69,8 @@ public:
         ulong thresholdMicroseconds = 100000;
         if (fromStage == stageTimerGap) {
             thresholdMicroseconds = 5000000;
+        } else if (fromStage == stageWaveDraw || fromStage == stageElliotAnalysis) {
+            thresholdMicroseconds = 50000;
         }
 
         if (fromElapsedMicroseconds < thresholdMicroseconds) {

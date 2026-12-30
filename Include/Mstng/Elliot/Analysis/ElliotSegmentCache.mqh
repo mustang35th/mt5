@@ -160,7 +160,7 @@ private:
 };
 
 /**
- * 時間足ごとに最新1区間と過去最大4区間を別々に保持する。
+ * 時間足ごとに最新1区間と過去最大6区間（追加2区間は16点以内）を別々に保持する。
  */
 class ElliotSegmentCache {
 public:
@@ -187,8 +187,12 @@ public:
      * 確定足のみからなる短い区間に限定し、必要になった時だけ領域を確保する。
      */
     ElliotSegmentSnapshot *selectSegment(CArrayObj &fromPoints) {
-        const int maxSegments = 4;
-        if (this.cursor >= maxSegments || !this.acceptsPoints(fromPoints, false)) {
+        const int regularSegments = 4;
+        const int extraSegments = 2;
+        const int extraPointLimit = 16;
+        if (this.cursor >= regularSegments + extraSegments
+                || (this.cursor >= regularSegments && fromPoints.Total() > extraPointLimit)
+                || !this.acceptsPoints(fromPoints, false)) {
             return NULL;
         }
 
@@ -209,7 +213,7 @@ public:
     }
 
     /**
-     * 同じ位置で不一致のときだけ、未使用の残り最大3区間を全項目で照合する。
+     * 同じ位置で不一致のときだけ、未使用の残り最大5区間を全項目で照合する。
      * 一致した区間を今回の位置へ移し、後続区間との重複利用を防ぐ。
      */
     ElliotSegmentSnapshot *findOtherSegment(MarketContext &fromContext, bool fromBuy, string fromLabel,

@@ -1107,7 +1107,13 @@ private:
             if (timeFrameInfo.isElliotTarget) {
                 countTarget++;
                 
+                ulong frameStarted = 0;
+                if (DrawWorkload::isActive()) {
+                    frameStarted = GetMicrosecondCount();
+                }
+
                 Elliot *elliot = this.setElliot(timeFrameInfo.timeFrame, fromKeepPrices);
+                DrawWorkload::recordAnalysisFrame(timeFrameInfo.timeFrame, frameStarted);
                 
                 if (elliot == NULL) {
                     break;

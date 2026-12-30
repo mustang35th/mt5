@@ -152,7 +152,7 @@ private:
      * DELETEフラグが付いたポイントをWaveから除外する。
      *
      * @param wave 処理対象Wave
-     * @return 残存ポイントの複製と移管に成功した場合true。
+     * @return 残存ポイントを確定できた場合true。
      */
     bool deleteZigZagPoint(Wave *wave) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
@@ -162,6 +162,12 @@ private:
 
         if (isDebugOutputEnabled) {
             this.logger.debug(__FUNCTION__, StringFormat("wave.zigZagPointList.total = %d", total));
+        }
+
+        if (!isDebugOutputEnabled && this.reuseUnchangedPoints(wave)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+            return true;
         }
 
         CArrayObj zigZagPointList;
@@ -212,6 +218,33 @@ private:
         zigZagPointList.FreeMode(false);
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+        return true;
+    }
+
+    /**
+     * 削除不要でWaveが所有する点列だけを再利用し、cloneと同様に参照を外す。
+     * 復元用の元点列は別途複製済みなので変更しない。
+     */
+    bool reuseUnchangedPoints(Wave *fromWave) {
+        if (!fromWave.zigZagPointList.FreeMode()) {
+            return false;
+        }
+
+        int total = fromWave.zigZagPointList.Total();
+        for (int i = 0; i < total; i++) {
+            ZigZagPoint *point = fromWave.zigZagPointList.At(i);
+            if (CheckPointer(point) != POINTER_DYNAMIC || point.elliotIndex == Constant::DELETE_FLG) {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < total; i++) {
+            ZigZagPoint *point = fromWave.zigZagPointList.At(i);
+            point.parentWave = NULL;
+            point.Prev(NULL);
+            point.Next(NULL);
+        }
 
         return true;
     }

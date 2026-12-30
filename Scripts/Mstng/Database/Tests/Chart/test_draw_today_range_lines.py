@@ -58,7 +58,12 @@ public class Api {
  public class TodayRate {public double high=157.850,low=156.997,bid=157.525;public string highLabel="157.850",lowLabel="156.997";}
  public class RateUtil {public static double pipsToPrice(double value,MarketContext market){return value*market.pip;}}
  public class Util {public static bool isStrategyTester(){return false;}}
- public class DrawSyncTiming {public static int findObject(int id,string name){return objects.ContainsKey(name)?0:-1;}}
+ public class DrawSyncTiming {
+  public static bool slow;
+  public static int deferred;
+  public static bool waitReached(ulong limit){return slow && limit==20000;}
+  public static void recordSyncDeferral(){deferred++;}
+  public static int findObject(int id,string name){return objects.ContainsKey(name)?0:-1;}}
  public class Item {
   public int start,end,kind;public double price,other;
   public Dictionary<int,int> props=new Dictionary<int,int>();
@@ -126,7 +131,9 @@ public class Test : Api {
   Check(!DrawLayerOrder.take(),"no restore on price changes");
   fail=true;rate.low-=0.1;render();fail=false;render();Check(objects[l].price==rate.low,"retry");
   Check(DrawLayerOrder.take(),"retry restores order");
-  objects.Remove(hl);now+=10000;render();Check(objects.ContainsKey(hl),"repair");
+  now+=10000;DrawSyncTiming.slow=true;rate.low-=0.1;render();
+  Check(objects[l].price==rate.low && DrawSyncTiming.deferred==1,"only inspection deferred");
+  objects.Remove(hl);now+=1000;render();Check(objects.ContainsKey(hl),"repair even after another slow read");DrawSyncTiming.slow=false;
   Check(DrawLayerOrder.take(),"repair restores order");
   time=day-1;render();Check(objects.Count==1,"stale snapshot");
   time=day;render();rate.high=0;render();Check(objects.Count==1,"invalid quote");

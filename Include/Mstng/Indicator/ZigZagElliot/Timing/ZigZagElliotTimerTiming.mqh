@@ -29,7 +29,7 @@ enum ZigZagElliotTimerPhase {
 };
 
 /**
- * 診断区間内で100ms以上かかった全タイマーの処理時間を集計する。
+ * 診断区間内で50ms以上かかった全タイマーの処理時間を集計する。
  */
 class ZigZagElliotSlowTimerTotals {
 public:
@@ -146,7 +146,7 @@ public:
     }
 
     /**
-     * 100ms以上のタイマー全件を処理別に加算する。最大の1件とは別に保持する。
+     * 50ms以上のタイマー全件を処理別に加算する。最大の1件とは別に保持する。
      */
     void addSlowTimer() {
         if (!this.timerActive) {

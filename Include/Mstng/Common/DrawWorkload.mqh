@@ -37,7 +37,7 @@ public:
         }
 
         recordOperation(workloadAllFind, fromElapsed);
-        if (fromElapsed >= 100000) {
+        if (fromElapsed >= 50000) {
             totals.checkDetails[slowFindCount]++;
             if (fromElapsed > totals.checkDetails[findMaxUs]) {
                 totals.slowFindObject = fromName;
@@ -82,6 +82,27 @@ public:
      * 計測を無効にした通常処理で行ごとの時刻取得を避ける。
      */
     static bool isActive() { return active; }
+
+    /**
+     * 通常分析の時間足ごとの累計時間と最長時間を記録する。
+     */
+    static void recordAnalysisFrame(const ENUM_TIMEFRAMES fromFrame, const ulong fromStarted) {
+        if (!active) {
+            return;
+        }
+
+        ulong elapsed = GetMicrosecondCount() - fromStarted;
+        switch (fromFrame) {
+            case PERIOD_M1: recordStatus(analysisM1Us, analysisM1MaxUs, elapsed); break;
+            case PERIOD_M5: recordStatus(analysisM5Us, analysisM5MaxUs, elapsed); break;
+            case PERIOD_M15: recordStatus(analysisM15Us, analysisM15MaxUs, elapsed); break;
+            case PERIOD_H1: recordStatus(analysisH1Us, analysisH1MaxUs, elapsed); break;
+            case PERIOD_H4: recordStatus(analysisH4Us, analysisH4MaxUs, elapsed); break;
+            case PERIOD_D1: recordStatus(analysisD1Us, analysisD1MaxUs, elapsed); break;
+            case PERIOD_W1: recordStatus(analysisW1Us, analysisW1MaxUs, elapsed); break;
+            case PERIOD_MN1: recordStatus(analysisMN1Us, analysisMN1MaxUs, elapsed); break;
+        }
+    }
 
     /**
      * 必要本数が最大の試行について同じ時点の内訳を保持する。上限超過時も対象とする。

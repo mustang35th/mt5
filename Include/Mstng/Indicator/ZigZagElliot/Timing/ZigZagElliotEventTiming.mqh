@@ -101,7 +101,7 @@ public:
         }
 
         ulong elapsed = fromEnd - fromStart;
-        if (elapsed >= 100000) {
+        if (elapsed >= 50000) {
             this.slowCounts[fromType]++;
             if (fromType == elliotTimerEvent) {
                 this.timer.addSlowTimer();
@@ -131,7 +131,7 @@ public:
     }
 
     /**
-     * 100ms以上のイベント、または5秒以上の空白を最大60秒に1回まとめて報告する。
+     * 50ms以上のイベント、または5秒以上の空白を最大60秒に1回まとめて報告する。
      * gapの内訳は最大空白と同じ区間の値。イベント最大値と空白の内訳は合計しない。
      */
     string takeLog(const ulong fromNow) {
@@ -202,7 +202,7 @@ private:
     /** 通常タイマー間の空白計測。 */
     ZigZagElliotGapTiming gaps;
 
-    /** 出力待ちの100ms以上のイベント件数。 */
+    /** 出力待ちの50ms以上のイベント件数。 */
     ulong slowCounts[elliotEventTypeCount];
 
     /** 出力待ちのイベント最大時間。 */

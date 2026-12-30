@@ -93,6 +93,7 @@ public:
         this.daySymbol = "";
         this.cleared = true;
         this.nextCheck = 0;
+        this.checkDeferred = false;
         this.checkIndex = 0;
     }
 
@@ -184,6 +185,9 @@ private:
     /** 次に消失を確認する単調増加時刻。 */
     ulong nextCheck;
 
+    /** 同期取得が遅れた回に見送った存在確認を次回優先する。 */
+    bool checkDeferred;
+
     /** 線と文字を一つずつ確認する位置。 */
     int checkIndex;
 
@@ -261,6 +265,15 @@ private:
             return;
         }
 
+        // 同じタイマーで同期取得が重なった時だけ、確認位置を進めず1回見送る。
+        if (!this.checkDeferred && DrawSyncTiming::waitReached(20000)) {
+            this.checkDeferred = true;
+            DrawSyncTiming::recordSyncDeferral();
+
+            return;
+        }
+
+        this.checkDeferred = false;
         this.nextCheck = now + 10000;
         int index = this.checkIndex;
         this.checkIndex = (index + 1) % 4;

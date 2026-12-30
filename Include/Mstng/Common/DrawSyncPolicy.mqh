@@ -173,7 +173,6 @@ private:
         const ulong unchangedMs = 10000;
         const ulong stableMs = 20000;
         const ulong idleMs = 30000;
-        const ulong behindFirstMs = 15000;
         const ulong backgroundMs = 60000;
         const int stableChecks = 2;
 
@@ -182,10 +181,8 @@ private:
             interval = unchangedMs;
             if ((fromBehind || fromMinimized) && fromStableChecks >= stableChecks) {
                 interval = backgroundMs;
-            } else if (fromMinimized || fromStableChecks >= idleFitCheckLimit()) {
+            } else if (fromBehind || fromMinimized || fromStableChecks >= idleFitCheckLimit()) {
                 interval = idleMs;
-            } else if (fromBehind) {
-                interval = behindFirstMs;
             } else if (fromStableChecks >= stableChecks) {
                 interval = stableMs;
             }

@@ -93,9 +93,9 @@ public class Groups {
    || logName(findGroup(syncObservationStatus,"Saved-1"))!="statusFind"
    || logName(findGroup(syncAxis,"Time"))!="axisFind"
    || findGroup(99,"ZzePanel-1-Close")!=-1)throw new Exception("classification");
-  recordFind(syncWave,"WaveObject-3",100000,workloadAuditFind);
+  recordFind(syncWave,"WaveObject-3",50000,workloadAuditFind);
   recordFind(syncWave,"WaveObject-5",200000,workloadAuditFind);
-  recordFind(syncWave,"WaveObject-1",99999,workloadAuditFind);
+  recordFind(syncWave,"WaveObject-1",49999,workloadAuditFind);
   if(totals.slowFindObject!="WaveObject-5" || totals.checkDetails[slowFindCount]!=2)throw new Exception("slowest object");
   return "PASS";
  }

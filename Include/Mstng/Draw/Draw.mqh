@@ -11,6 +11,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Chart\DrawHorizontalLine.mqh>
 #include <Mstng\Draw\Chart\DrawRoundLines.mqh>
@@ -25,6 +26,7 @@
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelCaches.mqh>
+#include <Mstng\Draw\Wave\WaveDrawInputCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawRecoveryState.mqh>
 #include <Mstng\Draw\Wave\WaveDrawReuseState.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
@@ -148,7 +150,23 @@ public:
             this.elliotAll = fromWaves;
         }
 
-        this.renderWaves(fromOptions, fromSource, retryPending, fromTiming, __FUNCTION__);
+        WaveDrawSource source = fromSource;
+        if (fromSource == waveSourceAnalysis && !retryPending && !fromOptions.infoVisible && fromStatus == ""
+                && DrawWorkload::isActive() && DrawChartActivity::behind() && !this.logger.isDebugOutputEnabled()) {
+            ulong started = GetMicrosecondCount();
+            if (this.waveInputs.matchesAndCapture(this.elliotAll, fromOptions.higherTimeFrameCount)) {
+                source = waveSourceReuse;
+                DrawWorkload::recordCheck(waveInputSame);
+            } else {
+                DrawWorkload::recordCheck(waveInputChanged);
+            }
+
+            DrawWorkload::recordStatus(waveInputUs, waveInputMaxUs, GetMicrosecondCount() - started);
+        } else {
+            this.waveInputs.invalidate();
+        }
+
+        this.renderWaves(fromOptions, source, retryPending, fromTiming, __FUNCTION__);
         this.elliotAll = fromElliotAll;
         this.chartInfo.drawCorrection(fromStatus);
         WaveDrawTiming::mark(fromTiming, waveDrawApply);
@@ -410,6 +428,9 @@ private:
 
     /** 前回の波動描画の反映状態と表示条件。 */
     WaveDrawReuseState waveReuse;
+
+    /** 通常分析の波動入力を前回描画と比較する。 */
+    WaveDrawInputCache waveInputs;
 
     /** ラベルだけを再配置するとき、前回の反映値から水平線・FEの先頭を求める波動文字数。 */
     int waveLabelCount;

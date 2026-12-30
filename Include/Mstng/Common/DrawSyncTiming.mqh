@@ -275,7 +275,10 @@ public:
             const int fromWindow, long &toValue) {
         ulong before = begin();
         bool result = ChartGetInteger(fromChart, fromProperty, fromWindow, toValue);
-        record(syncChartInteger, before, (int)fromProperty);
+        ulong elapsed = record(syncChartInteger, before, (int)fromProperty);
+        if (enabled) {
+            DrawWorkload::recordStatus(chartIntegerWaitUs, chartIntegerWaitMaxUs, elapsed);
+        }
 
         return result;
     }
@@ -287,7 +290,10 @@ public:
             const int fromWindow, double &toValue) {
         ulong before = begin();
         bool result = ChartGetDouble(fromChart, fromProperty, fromWindow, toValue);
-        record(syncChartDouble, before, (int)fromProperty);
+        ulong elapsed = record(syncChartDouble, before, (int)fromProperty);
+        if (enabled) {
+            DrawWorkload::recordStatus(chartDoubleWaitUs, chartDoubleWaitMaxUs, elapsed);
+        }
 
         return result;
     }
