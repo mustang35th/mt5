@@ -15,6 +15,7 @@ def body(file, name, skip=0):
     if skip:
         source = re.sub(r'\bvoid ' + name + r'\s*\(', 'void ignored(', source, count=skip)
     source = re.sub(r'\b(Wave|ZigZagPoint)\s*\*\s*(?=(?:clone|getFromBarIndex)\()', 'int ', source)
+    source = source.replace('ElliotSegmentSnapshot *selectSegmentForAnalysis', 'int selectSegmentForAnalysis')
     text = method(source, name).replace('NULL', 'null').replace('::', '.')
     text = re.sub(r'\b(Wave|ZigZagPoint)\s*\*', r'\1 ', text)
     text = re.sub(r'\b(Wave|ZigZagPoint) (\w+) = ([\w.]+\.At\([^;]+\));', r'\1 \2 = (\1)\3;', text)
@@ -211,6 +212,7 @@ public partial class Fixture:Api {
             text = re.sub(r'if \(this\.logger\.isDebugOutputEnabled\(\)\) \{[^}]*\}', '', text)
             text = re.sub(r'(?:this\.logger\.error|LogUtil\.printMethod(?:Start|End))\([^;]*\);', '', text)
             text = text.replace('ElliotSegmentSnapshot *segment', 'ElliotSegmentSnapshot segment')
+            text = text.replace('reanalyzeSegment(fromAnalysis, changed)', 'reanalyzeSegment(fromAnalysis, ref changed)')
             return text.replace('ElliotWithHigher elliotWithHigher(', 'var elliotWithHigher=new ElliotWithHigher(')
 
         source = r'''
@@ -252,12 +254,14 @@ public class Fixture {
  bool addWavePoint2(ListData p,bool motive,bool up){calls+="T";return true;}
  bool getWaveWithHigher(ListData fromZigZagPointList,bool isMotive,bool isUptrend,bool isLatest,bool fromRegularSegment){
 ''' + production('getWaveWithHigher') + r'''}
+ ElliotSegmentSnapshot selectSegmentForAnalysis(ListData fromPoints,bool fromRegularSegment,bool fromLatest){
+''' + production('selectSegmentForAnalysis') + r'''}
  bool tryReuseSegment(ElliotSegmentSnapshot fromSegment,ListData fromPoints,bool fromMotive,bool fromUptrend,int fromMaxRounds,bool fromLatest){
 ''' + production('tryReuseSegment') + r'''}
  void storeSegment(ElliotSegmentSnapshot fromSegment,ListData fromPoints,bool fromMotive,bool fromUptrend,int fromMaxRounds,ListData fromWaves){
 ''' + production('storeSegment') + r'''}
  bool analyzeSegment(ElliotWithHigher fromAnalysis,int fromMaxRounds){''' + production('analyzeSegment') + r'''}
- bool reanalyzeSegment(ElliotWithHigher fromAnalysis,int fromMaxRounds){''' + production('reanalyzeSegment') + r'''}
+ bool reanalyzeSegment(ElliotWithHigher fromAnalysis,ref bool toChanged){''' + production('reanalyzeSegment') + r'''}
  void Check(string expected,bool latest=false,bool past=true,int count=3){
   calls="";bool ok=getWaveWithHigher(new ListData{count=count},true,true,latest,past);
   if(ok!=(fail<0)||calls!=expected)throw new Exception(expected+" got "+calls+" "+ok);
@@ -267,6 +271,7 @@ public class Fixture {
   x.Check("T",count:2);x.Check("QHP");x.Check("ULP",latest:true);x.Check("A1234P",latest:true,past:false);x.Check("A1234P",past:false);
   x.isReanalyze=false;x.Check("AP");x.isReanalyze=true;hit=false;
   otherHit=true;x.Check("UNA1234PS",latest:true);x.Check("QRHP");otherHit=false;
+  x.segmentCache=null;x.Check("A1234P");x.segmentCache=new Cache();
   waveCount=2;x.Check("QMA13PS");waveCount=3;
   x.Check("QMA1234PS");changes=1;x.Check("QMA12341234PS");changes=99;x.Check("QMA123412341234PS");
   rounds=0;x.Check("QMAPS");rounds=3;
@@ -282,9 +287,11 @@ public class Fixture {
     def test_only_bounded_closed_segments_are_eligible(self):
         code = (ELLIOT / 'Analysis/ElliotSegmentCache.mqh').read_text(encoding='utf-8-sig')
         latest = method(code.replace('ElliotSegmentSnapshot *selectLatest', 'int selectLatest'), 'selectLatest')
-        latest = latest.replace('NULL', 'null').replace('ZigZagPoint *point = ', 'ZigZagPoint point = (ZigZagPoint)')
+        latest = latest.replace('NULL', 'null')
+        eligible = method(code, 'acceptsPoints').replace('NULL', 'null')
+        eligible = eligible.replace('ZigZagPoint *point = ', 'ZigZagPoint point = (ZigZagPoint)')
         select = method(code.replace('ElliotSegmentSnapshot *selectSegment', 'int selectSegment'), 'selectSegment')
-        select = select.replace('NULL', 'null').replace('ZigZagPoint *point = ', 'ZigZagPoint point = (ZigZagPoint)')
+        select = select.replace('NULL', 'null')
         select = select.replace('ElliotSegmentSnapshot *entry', 'ElliotSegmentSnapshot entry')
         select = select.replace('delete entry;', 'entry.Dispose();')
         search = method(code.replace('ElliotSegmentSnapshot *findOtherSegment', 'int findOtherSegment'), 'findOtherSegment')
@@ -299,6 +306,7 @@ public partial class Fixture {
   public int cursor;public CArrayObj entries=new CArrayObj();
   public ElliotSegmentSnapshot latest=new ElliotSegmentSnapshot();
   bool MathIsValidNumber(double v){return !Double.IsNaN(v) && !Double.IsInfinity(v);}
+  bool acceptsPoints(CArrayObj fromPoints,bool fromLatest){''' + eligible + r'''}
   public Resource selectLatest(CArrayObj fromPoints){''' + latest + r'''}
   public void begin(){''' + analysis_body('ElliotSegmentCache','begin') + r'''}
   public Resource findOtherSegment(MarketContext fromContext,bool fromBuy,string fromLabel,bool fromMotive,bool fromUptrend,int fromRounds,CArrayObj fromPoints){''' + search + r'''}
@@ -312,6 +320,8 @@ public partial class Fixture {
   newest.barIndex=3;newest.barTime=300;var head=(ZigZagPoint)p.At(0);head.barIndex=0;
   Check(c.selectLatest(p)==c.latest && c.cursor==0 && c.entries.Total()==0,"dedicated latest entry");
   head.rate=Double.NaN;Check(c.selectLatest(p)==null,"invalid latest price");head.rate=1.0;head.barIndex=1;
+  head.barIndex=-1;Check(c.selectLatest(p)==null && c.selectSegment(p)==null,"invalid index");head.barIndex=1;
+  head.barTime=0;Check(c.selectLatest(p)==null && c.selectSegment(p)!=null,"latest time only");head.barTime=100;c.begin();
   var first=c.selectSegment(p);Check(first!=null,"first closed segment");
   for(int i=1;i<4;i++)Check(c.selectSegment(p)!=null,"next");
   Check(c.selectSegment(p)==null && c.entries.Total()==4,"bounded");
@@ -331,7 +341,9 @@ public partial class Fixture {
     def test_past_segment_requires_all_input_values_and_owns_its_result(self):
         owner = 'ElliotSegmentCache'
         higher = analysis_body('ElliotWithHigherAll', 'getWaveWithHigher')
-        self.assertIn('fromRegularSegment && this.isReanalyze', higher)
+        selection = analysis_body('ElliotWithHigherAll', 'selectSegmentForAnalysis')
+        self.assertIn('!fromRegularSegment || !this.isReanalyze || this.segmentCache == null', selection)
+        self.assertLess(higher.index('this.selectSegmentForAnalysis('), higher.index('this.tryReuseSegment('))
         self.assertLess(higher.index('this.tryReuseSegment('), higher.index('this.analyzeSegment('))
         self.assertLess(higher.index('this.appendSegment(elliotWithHigher.waveList)'), higher.index('this.storeSegment('))
         fields = 'public string symbolName,timeFrameLabel;public int timeFrame,digits;'

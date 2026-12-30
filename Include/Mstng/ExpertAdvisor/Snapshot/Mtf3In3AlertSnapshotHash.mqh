@@ -10,6 +10,47 @@
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshot.mqh>
 
 /**
+ * 保存内容の比較用に、入力順に計算した2つの値を保持する。
+ */
+class Mtf3In3AlertHashState {
+public:
+    /**
+     * スナップショット単位で計算を開始する。
+     */
+    Mtf3In3AlertHashState() {
+        this.hash1 = 2166136261;
+        this.hash2 = 5381;
+    }
+
+    /**
+     * 行境界に区切りを追加せず、前の行の計算結果を引き継ぐ。
+     */
+    void update(const string fromText) {
+        int length = StringLen(fromText);
+
+        for (int i = 0; i < length; i++) {
+            uint character = (uint)StringGetCharacter(fromText, i);
+            this.hash1 = (this.hash1 ^ character) * 16777619;
+            this.hash2 = ((this.hash2 << 5) + this.hash2) ^ character;
+        }
+    }
+
+    /**
+     * 保存用の16桁の文字列を返す。
+     */
+    string result() const {
+        return StringFormat("%08X%08X", this.hash1, this.hash2);
+    }
+
+private:
+    /** 乗算前に文字を反映する累積値 */
+    uint hash1;
+
+    /** シフト加算後に文字を反映する累積値 */
+    uint hash2;
+};
+
+/**
  * アラート保存時のスナップショットと補正前後の比較用ハッシュを既存の項目順で生成する。
  */
 class Mtf3In3AlertSnapshotHash {
@@ -152,41 +193,40 @@ public:
      */
     static string createComparisonHash(Mtf3In3AlertSnapshot &fromSnapshot) {
         // 連結済みの長い文字列を繰り返しコピーせず、従来の順序で行ごとに更新する。
-        uint hash1 = 2166136261;
-        uint hash2 = 5381;
+        Mtf3In3AlertHashState state;
         string sourceText = fromSnapshot.alert.snapshotHash;
         appendCorrectionHashValues(fromSnapshot.correction, sourceText);
-        updateHash(sourceText, hash1, hash2);
+        state.update(sourceText);
 
         for (int i = 0; i < ArraySize(fromSnapshot.timeFrames); i++) {
             sourceText = "";
             appendTimeFrameHashValues(fromSnapshot.timeFrames[i], sourceText);
-            updateHash(sourceText, hash1, hash2);
+            state.update(sourceText);
         }
 
         for (int i = 0; i < ArraySize(fromSnapshot.points); i++) {
             sourceText = "";
             appendPointHashValues(fromSnapshot.points[i], sourceText);
-            updateHash(sourceText, hash1, hash2);
+            state.update(sourceText);
         }
 
         sourceText = "";
         appendHashValue("CORRECTED", sourceText);
-        updateHash(sourceText, hash1, hash2);
+        state.update(sourceText);
 
         for (int i = 0; i < ArraySize(fromSnapshot.correctedTimeFrames); i++) {
             sourceText = "";
             appendTimeFrameHashValues(fromSnapshot.correctedTimeFrames[i], sourceText);
-            updateHash(sourceText, hash1, hash2);
+            state.update(sourceText);
         }
 
         for (int i = 0; i < ArraySize(fromSnapshot.correctedPoints); i++) {
             sourceText = "";
             appendPointHashValues(fromSnapshot.correctedPoints[i], sourceText);
-            updateHash(sourceText, hash1, hash2);
+            state.update(sourceText);
         }
 
-        return StringFormat("%08X%08X", hash1, hash2);
+        return state.result();
     }
 
 private:
@@ -196,24 +236,10 @@ private:
      * @return 16進16桁の内容ハッシュ（暗号学的用途ではない）
      */
     static string hashText(const string fromText) {
-        uint hash1 = 2166136261;
-        uint hash2 = 5381;
-        updateHash(fromText, hash1, hash2);
+        Mtf3In3AlertHashState state;
+        state.update(fromText);
 
-        return StringFormat("%08X%08X", hash1, hash2);
-    }
-
-    /**
-     * 行境界に区切りを追加せず、前の行の計算結果を引き継ぐ。
-     */
-    static void updateHash(const string fromText, uint &hash1, uint &hash2) {
-        int length = StringLen(fromText);
-
-        for (int i = 0; i < length; i++) {
-            uint character = (uint)StringGetCharacter(fromText, i);
-            hash1 = (hash1 ^ character) * 16777619;
-            hash2 = ((hash2 << 5) + hash2) ^ character;
-        }
+        return state.result();
     }
 
     /**

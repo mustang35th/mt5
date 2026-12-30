@@ -252,10 +252,17 @@ class PriceMovementStorageTests(unittest.TestCase):
     def test_snapshot_csv_and_comparison_hash_keep_legacy_order(self):
         from Common.test_m5_observation_history_reader import run_csharp
 
-        comparison = method(HASH, "createComparisonHash")
-        comparison = comparison.replace("updateHash(sourceText, hash1, hash2)", "updateHash(sourceText, ref hash1, ref hash2)")
-        comparison = comparison.replace(", sourceText);", ", ref sourceText);")
-        csv = re.sub(r"AlertSaveTiming \w+\(\w+\);", "", method(BUILDER, "buildAnalysisCsv"))
+        state = HASH[HASH.index("class Mtf3In3AlertHashState"):HASH.index("class Mtf3In3AlertSnapshotHash")]
+        state = state.replace("public:", "").replace("private:", "").replace("};", "}")
+        state = state.replace("    Mtf3In3AlertHashState()", "    public Mtf3In3AlertHashState()")
+        state = state.replace("void update(const string", "public void update(string")
+        state = state.replace("string result() const", "public string result()")
+
+        def with_state(name):
+            return method(HASH, name).replace("Mtf3In3AlertHashState state;", "var state=new Mtf3In3AlertHashState();")
+
+        comparison = with_state("createComparisonHash").replace(", sourceText);", ", ref sourceText);")
+        csv = method(BUILDER, "buildAnalysisCsv")
         fixture = r"""
 using System;
 public class Fixture {
@@ -277,7 +284,8 @@ public class Fixture {
  static void appendCorrectionHashValues(string v,ref string text){appendHashValue(v,ref text);}
  static void appendTimeFrameHashValues(string v,ref string text){appendHashValue(v,ref text);}
  static void appendPointHashValues(string v,ref string text){appendHashValue(v,ref text);}
- static void updateHash(string fromText,ref uint hash1,ref uint hash2){""" + method(HASH, "updateHash") + r"""}
+ """ + state + r"""
+ static string HashText(string fromText){""" + with_state("hashText") + r"""}
  static string Compare(Snapshot fromSnapshot){""" + comparison + r"""}
  static string Csv(Snapshot fromAnalysis,Row[] fromRows){""" + csv + r"""}
  public static string Run(){
@@ -293,7 +301,7 @@ public class Fixture {
    foreach(string v in s.correctedPoints)appendHashValue(v,ref all);
    uint a=2166136261,b=5381;
    foreach(char ch in all){a=(a^ch)*16777619;b=((b<<5)+b)^ch;}
-   if(Compare(s)!=StringFormat("",a,b))throw new Exception("hash mismatch");
+   if(Compare(s)!=StringFormat("",a,b) || HashText(all)!=StringFormat("",a,b))throw new Exception("hash mismatch");
    var rows=corrected?s.correctedTimeFrames:s.timeFrames;
    if(Csv(s,Array.ConvertAll(rows,v=>new Row{rawCsvText=v}))!="USDJPY,"+String.Concat(rows))
     throw new Exception("CSV mismatch");

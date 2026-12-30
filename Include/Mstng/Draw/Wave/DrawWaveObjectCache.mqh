@@ -200,9 +200,8 @@ public:
 
         for (int i = 0; i < fromCount; i++) {
             int index = offset + i;
-            this.requested[index] = this.applied[fromStart + i];
+            this.setRequest(index, this.applied[fromStart + i], !shifted);
             this.requested[index].history = this.historyLabels;
-            this.requested[index].reusedInPlace = !shifted;
             if (shifted) {
                 this.slots.assign(this.requested, this.applied, index);
             }
@@ -239,8 +238,7 @@ public:
 
         for (int i = fromStart; i < end; i++) {
             // 途中の種類が変わっても固定名の重複を避ける。
-            this.requested[offset] = this.applied[i];
-            this.requested[offset].reusedInPlace = false;
+            this.setRequest(offset, this.applied[i], false);
             this.slots.assign(this.requested, this.applied, offset);
             offset++;
         }
@@ -627,6 +625,14 @@ private:
     }
 
     /**
+     * 描画要求のコピー時に、同じ位置での再利用可否を今回の判定で上書きする。
+     */
+    void setRequest(const int fromIndex, const DrawWaveObjectValue &fromValue, const bool fromReusedInPlace) {
+        this.requested[fromIndex] = fromValue;
+        this.requested[fromIndex].reusedInPlace = fromReusedInPlace;
+    }
+
+    /**
      * 分析オブジェクトへの参照を持たず、表示値だけを保存する。
      */
     void add(DrawWaveObjectValue &fromValue) {
@@ -636,9 +642,8 @@ private:
             return;
         }
 
-        this.requested[count] = fromValue;
+        this.setRequest(count, fromValue, false);
         this.requested[count].valid = true;
-        this.requested[count].reusedInPlace = false;
         this.slots.assign(this.requested, this.applied, count);
         this.requested[count].history = this.historyLabels && fromValue.type == OBJ_TEXT;
     }

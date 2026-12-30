@@ -176,17 +176,8 @@ public:
      * 形成中の足は先頭に限り許可する。欠損や範囲外の入力は通常分析へ戻す。
      */
     ElliotSegmentSnapshot *selectLatest(CArrayObj &fromPoints) {
-        int count = fromPoints.Total();
-        if (count < 3 || count > 64) {
+        if (!this.acceptsPoints(fromPoints, true)) {
             return NULL;
-        }
-
-        for (int i = 0; i < count; i++) {
-            ZigZagPoint *point = fromPoints.At(i);
-            if (point == NULL || point.barIndex < 0 || (i > 0 && point.barIndex == 0)
-                    || point.barTime <= 0 || !MathIsValidNumber(point.rate)) {
-                return NULL;
-            }
         }
 
         return GetPointer(this.latest);
@@ -197,18 +188,8 @@ public:
      */
     ElliotSegmentSnapshot *selectSegment(CArrayObj &fromPoints) {
         const int maxSegments = 4;
-        const int minPoints = 3;
-        const int maxPoints = 64;
-        int count = fromPoints.Total();
-        if (this.cursor >= maxSegments || count < minPoints || count > maxPoints) {
+        if (this.cursor >= maxSegments || !this.acceptsPoints(fromPoints, false)) {
             return NULL;
-        }
-
-        for (int i = 0; i < count; i++) {
-            ZigZagPoint *point = fromPoints.At(i);
-            if (point == NULL || point.barIndex <= 0) {
-                return NULL;
-            }
         }
 
         if (this.cursor == this.entries.Total()) {
@@ -263,4 +244,29 @@ private:
 
     /** 次に比較する区間。 */
     int cursor;
+
+    /**
+     * 区間の点数と足位置を検査する。最新区間のみ先頭の形成中足を許し、時刻と価格も確認する。
+     */
+    bool acceptsPoints(CArrayObj &fromPoints, const bool fromLatest) {
+        const int minPoints = 3;
+        const int maxPoints = 64;
+        int count = fromPoints.Total();
+        if (count < minPoints || count > maxPoints) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            ZigZagPoint *point = fromPoints.At(i);
+            if (point == NULL || point.barIndex < 0 || (point.barIndex == 0 && (!fromLatest || i > 0))) {
+                return false;
+            }
+
+            if (fromLatest && (point.barTime <= 0 || !MathIsValidNumber(point.rate))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 };

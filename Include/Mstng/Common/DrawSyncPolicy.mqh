@@ -84,33 +84,17 @@ public:
     }
 
     /**
+     * 上下FITの確認間隔が最大になる安定回数を返す。
+     */
+    static int idleFitCheckLimit() { return 4; }
+
+    /**
      * 上下FITを端末別にずらして再確認する。安定時は前面で最大30秒、背面・最小化時は最大60秒まで延ばす。
      */
     static bool idleFitDue(const ulong fromNow, const ulong fromPrevious, const bool fromUnchanged = false,
             const int fromStableChecks = 0, const bool fromMinimized = false, const bool fromBehind = false) {
-        const ulong activeMs = 5000;
-        const ulong unchangedMs = 10000;
-        const ulong stableMs = 20000;
-        const ulong idleMs = 30000;
-        const ulong behindFirstMs = 15000;
-        const ulong backgroundMs = 60000;
         const ulong minimumGapMs = 1000;
-        const int stableChecks = 2;
-        const int idleChecks = 4;
-
-        ulong interval = activeMs;
-        if (fromUnchanged) {
-            interval = unchangedMs;
-            if ((fromBehind || fromMinimized) && fromStableChecks >= stableChecks) {
-                interval = backgroundMs;
-            } else if (fromMinimized || fromStableChecks >= idleChecks) {
-                interval = idleMs;
-            } else if (fromBehind) {
-                interval = behindFirstMs;
-            } else if (fromStableChecks >= stableChecks) {
-                interval = stableMs;
-            }
-        }
+        ulong interval = idleFitInterval(fromUnchanged, fromStableChecks, fromMinimized, fromBehind);
 
         if (fromNow < fromPrevious || fromNow - fromPrevious >= interval) {
             return true;
@@ -179,6 +163,36 @@ private:
 
     /** 通常版の分析枠を一巡する秒数。 */
     static ulong slotSeconds;
+
+    /**
+     * 表示状態と連続して変化がなかった回数から上下FITの確認間隔を決める。
+     */
+    static ulong idleFitInterval(const bool fromUnchanged, const int fromStableChecks,
+            const bool fromMinimized, const bool fromBehind) {
+        const ulong activeMs = 5000;
+        const ulong unchangedMs = 10000;
+        const ulong stableMs = 20000;
+        const ulong idleMs = 30000;
+        const ulong behindFirstMs = 15000;
+        const ulong backgroundMs = 60000;
+        const int stableChecks = 2;
+
+        ulong interval = activeMs;
+        if (fromUnchanged) {
+            interval = unchangedMs;
+            if ((fromBehind || fromMinimized) && fromStableChecks >= stableChecks) {
+                interval = backgroundMs;
+            } else if (fromMinimized || fromStableChecks >= idleFitCheckLimit()) {
+                interval = idleMs;
+            } else if (fromBehind) {
+                interval = behindFirstMs;
+            } else if (fromStableChecks >= stableChecks) {
+                interval = stableMs;
+            }
+        }
+
+        return interval;
+    }
 
     /**
      * 分析の担当秒を基準に、周期をまたぐ描画枠を判定する。

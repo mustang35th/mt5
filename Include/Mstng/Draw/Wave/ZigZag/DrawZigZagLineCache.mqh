@@ -202,12 +202,7 @@ public:
         for (int i = 0; i < retainedCount; i++) {
             if (this.sameLine(this.applied[i], this.requested[i])) {
                 // 表示が同じでも波動の割当や位置合わせ前の時刻が変われば再利用用の情報を更新する。
-                if (this.applied[i].waveIndex != this.requested[i].waveIndex
-                        || this.applied[i].lineIndex != this.requested[i].lineIndex
-                        || this.applied[i].sourceTimeFrom != this.requested[i].sourceTimeFrom
-                        || this.applied[i].sourceTimeTo != this.requested[i].sourceTimeTo
-                        || this.applied[i].sourcePrefix != this.requested[i].sourcePrefix
-                        || this.applied[i].sourceName != this.requested[i].sourceName) {
+                if (!this.sameSource(this.applied[i], this.requested[i])) {
                     this.applied[i] = this.requested[i];
                 }
 
@@ -313,6 +308,15 @@ private:
         return fromPrevious.timeFrom == fromNext.timeFrom && fromPrevious.priceFrom == fromNext.priceFrom
             && fromPrevious.timeTo == fromNext.timeTo && fromPrevious.priceTo == fromNext.priceTo
             && fromPrevious.lineColor == fromNext.lineColor && fromPrevious.width == fromNext.width;
+    }
+
+    /**
+     * 描画属性が一致した線について、再利用する元の波動と区間が同じか判定する。
+     */
+    bool sameSource(const DrawZigZagLineValue &fromPrevious, const DrawZigZagLineValue &fromNext) {
+        return fromPrevious.waveIndex == fromNext.waveIndex && fromPrevious.lineIndex == fromNext.lineIndex
+            && fromPrevious.sourceTimeFrom == fromNext.sourceTimeFrom && fromPrevious.sourceTimeTo == fromNext.sourceTimeTo
+            && fromPrevious.sourcePrefix == fromNext.sourcePrefix && fromPrevious.sourceName == fromNext.sourceName;
     }
 
     /**

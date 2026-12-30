@@ -202,7 +202,7 @@ private:
             return false;
         }
 
-        fromSnapshot.alert.elliotCsvText = buildAnalysisCsv(fromElliotAll, fromSnapshot.timeFrames);
+        fromSnapshot.alert.elliotCsvText = measureAnalysisCsv(fromElliotAll, fromSnapshot.timeFrames);
         fromSnapshot.alert.waveSummaryText = buildWaveSummaryText(
             fromSnapshot.timeFrames
         );
@@ -391,7 +391,7 @@ private:
             correction.correctedLossCutDiffJpy = fromJudgment.lossCut.diffJpy;
             correction.correctedReferencePointTime = fromJudgment.elliotCurrent.getLatestPoint2().barTime;
             correction.correctedAnalysisText = analysisText(fromJudgment);
-            correction.correctedElliotCsvText = buildAnalysisCsv(fromJudgment, fromSnapshot.correctedTimeFrames);
+            correction.correctedElliotCsvText = measureAnalysisCsv(fromJudgment, fromSnapshot.correctedTimeFrames);
         }
 
         fromSnapshot.correction = correction;
@@ -720,10 +720,18 @@ private:
     }
 
     /**
+     * 元分析・補正後ともに全時間足のCSV組み立て時間を計測する。
+     */
+    static string measureAnalysisCsv(ElliotAll *fromAnalysis, const ZigZagElliotAlertTimeFrameEntity &fromRows[]) {
+        AlertSaveTiming csvTiming(alertSaveBuildCsv);
+
+        return buildAnalysisCsv(fromAnalysis, fromRows);
+    }
+
+    /**
      * getCsv(true)と同じ上位足順に生成済みの明細を連結する。
      */
     static string buildAnalysisCsv(ElliotAll *fromAnalysis, const ZigZagElliotAlertTimeFrameEntity &fromRows[]) {
-        AlertSaveTiming csvTiming(alertSaveBuildCsv);
         string csv = fromAnalysis.getCsvPrefix(true);
         int count = ArraySize(fromRows);
         for (int i = 0; i < count; i++) {
@@ -731,6 +739,14 @@ private:
         }
 
         return normalizeText(csv);
+    }
+
+    /**
+     * 時間足のCSV生成から明細への格納までを計測する。
+     */
+    static void fillTimeFrameCsv(Elliot *fromElliot, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        AlertSaveTiming csvTiming(alertSaveBuildCsv);
+        fromEntity.rawCsvText = normalizeText(fromElliot.getCsv(true));
     }
 
     /**
@@ -844,10 +860,7 @@ private:
         ElliotOscillatorSnapshotBuilder::fillPrices(fromElliot, fromEntity);
         ElliotTimeFrameSnapshotBuilder::fillFibonacci(fromElliot, fromEntity);
         ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), true, fromEntity);
-        {
-            AlertSaveTiming csvTiming(alertSaveBuildCsv);
-            fromEntity.rawCsvText = normalizeText(fromElliot.getCsv(true));
-        }
+        fillTimeFrameCsv(fromElliot, fromEntity);
         fromEntity.createdAt = fromCreatedAt;
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 

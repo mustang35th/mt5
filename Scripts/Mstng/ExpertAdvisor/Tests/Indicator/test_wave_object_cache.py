@@ -186,6 +186,7 @@ def fixture():
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("reuseLines", "bool reuseLines(int fromStart)"),
+        ("setRequest", "void setRequest(int fromIndex,DrawWaveObjectValue fromValue,bool fromReusedInPlace)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"),
         ("apply", "bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckNormal)"),
         ("alignLayer", "bool alignLayer(int fromIndex,int fromOldCount)"),

@@ -96,13 +96,9 @@ public:
         this.fit.update(fromElliotAll, !fromReused || !sameBar, fromReused, reusePrice);
         this.analysisFitChecked = live && this.fit.hasUnchangedView() && fromElliotAll.elliotCurrent != NULL;
         // 分析が続いて待機処理に入らない間も、実際に画面を再照合した回だけ安定回数に含める。
-        if (!this.analysisFitChecked || !sameBar || this.idleRevision != DrawChartViewCache::getViewRevision()
-                || GetTickCount64() < this.idleTick) {
-            this.stableChecks = 0;
-        } else if (!reusePrice && this.stableChecks < 4) {
-            // 再分析後でも同一足・高安値と表示範囲を実際に照合できた回は安定判定に含める。
-            this.stableChecks++;
-        }
+        bool resetChecks = !this.analysisFitChecked || !sameBar || this.idleRevision != DrawChartViewCache::getViewRevision()
+            || GetTickCount64() < this.idleTick;
+        this.recordStableCheck(resetChecks, !reusePrice);
 
         if (this.analysisFitChecked) {
             this.verifiedBar = fromElliotAll.elliotCurrent.currentOhlcBarTime;
@@ -170,10 +166,9 @@ public:
         bool changed = this.updateView(fromElliotAll);
         if (changed) {
             DrawWorkload::recordCheck(fitIdleChanged);
-            this.stableChecks = 0;
-        } else if (this.fit.hasUnchangedView() && this.stableChecks < 4) {
-            this.stableChecks++;
         }
+
+        this.recordStableCheck(changed, !changed && this.fit.hasUnchangedView());
 
         return changed;
     }
@@ -260,6 +255,17 @@ private:
 
     /** 画面変更のない連続確認回数。 */
     int stableChecks;
+
+    /**
+     * 表示範囲が変われば安定回数を戻し、実際に照合した回だけ加算する。
+     */
+    void recordStableCheck(const bool fromReset, const bool fromChecked) {
+        if (fromReset) {
+            this.stableChecks = 0;
+        } else if (fromChecked && this.stableChecks < DrawSyncPolicy::idleFitCheckLimit()) {
+            this.stableChecks++;
+        }
+    }
 
     /**
      * 画面変更または定期確認期限まで、直近の上下限確認を共有する。

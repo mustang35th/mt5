@@ -80,6 +80,7 @@ public class Cache : Api {
             ('clear', 'void clear()'),
             ('deleteRange', 'bool deleteRange(int fromStart,int fromEnd)'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
+            ('sameSource', 'bool sameSource(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
             ('create', 'bool create(DrawZigZagLineValue fromLine)'),
             ('update', 'bool update(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
         ):
