@@ -191,7 +191,7 @@ def fixture():
         ("alignLayer", "bool alignLayer(int fromIndex,int fromOldCount)"),
         ("planDiff", "void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff)"),
         ("prepareAudit", "void prepareAudit(DrawWaveObjectDiff fromDiff)"),
-        ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount)"),
+        ("writeObjects", "bool writeObjects(int fromCount,int fromRetainedCount,bool fromStableSlots)"),
         ("matchesSuffix", "bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)"),
         ("deleteRange", "bool deleteRange(int fromStart,int fromEnd)"),
         ("needsRepair", "bool needsRepair()"),
@@ -439,7 +439,8 @@ class WaveObjectCacheTests(unittest.TestCase):
   Probe(cache,35000,true);Probe(cache,40000,false);Probe(cache,45000,true);
   var backlog=new Cache();now=0;Paint(backlog);
   Probe(backlog,7500,true,0);Probe(backlog,15000,true,1);
-  Probe(backlog,375000,true,2,3,4,5);Probe(backlog,375001,true,6,7);
+  Probe(backlog,104999,true);Probe(backlog,105000,true,2);
+  Probe(backlog,645000,true,3,4,5,6);Probe(backlog,645001,true,7,8);
   DrawChartActivity.background=false;
   Probe(cache,45001,true,2);
   Probe(cache,65000,false,3);

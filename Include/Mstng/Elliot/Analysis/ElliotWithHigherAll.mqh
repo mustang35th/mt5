@@ -143,7 +143,7 @@ public:
     }
 
 private:
-    /** 呼出元が保持する過去区間。 */
+    /** 呼出元が保持する時間足別の区間キャッシュ。 */
     ElliotSegmentCache *segmentCache;
 
     /** 再分析を実行する場合true。 */
@@ -388,7 +388,7 @@ private:
                             isMotive,
                             isUptrend,
                             isLatest,
-                            !isLatest
+                            true
                         )) {    // 波動分析
                         this.logger.error(__FUNCTION__, "getWaveWithHigher false");
                         LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
@@ -600,11 +600,11 @@ private:
      * @param isMotive true: 推進波、false: 修正波
      * @param isUptrend true: 上昇波、false: 下降波
      * @param isLatest 最新区間の場合true
-     * @param fromPastSegment 上位足の通常の過去区間だけを再利用対象とする
+     * @param fromRegularSegment 上位足から直接切り出した通常区間だけを再利用対象とする
      * @return Wave分析に成功した場合true
      */
     bool getWaveWithHigher(CArrayObj &fromZigZagPointList, bool isMotive, bool isUptrend, bool isLatest,
-            const bool fromPastSegment = false) {
+            const bool fromRegularSegment = false) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
         int total = fromZigZagPointList.Total();
@@ -629,11 +629,15 @@ private:
 
         int maxRounds = ZigZagElliotAnalysisProfile::getHigherReanalyzeMaxRounds();
         ElliotSegmentSnapshot *segment = NULL;
-        if (fromPastSegment && !isLatest && this.isReanalyze && this.segmentCache != NULL) {
-            segment = this.segmentCache.selectSegment(fromZigZagPointList);
+        if (fromRegularSegment && this.isReanalyze && this.segmentCache != NULL) {
+            if (isLatest) {
+                segment = this.segmentCache.selectLatest(fromZigZagPointList);
+            } else {
+                segment = this.segmentCache.selectSegment(fromZigZagPointList);
+            }
         }
 
-        if (this.tryReuseSegment(segment, fromZigZagPointList, isMotive, isUptrend, maxRounds)) {
+        if (this.tryReuseSegment(segment, fromZigZagPointList, isMotive, isUptrend, maxRounds, isLatest)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
             return true;
@@ -658,13 +662,19 @@ private:
      * 対象区間だけ照合を計測し、入力が一致した場合は保存済みWaveから今回の結果を作る。
      */
     bool tryReuseSegment(ElliotSegmentSnapshot *fromSegment, CArrayObj &fromPoints,
-            bool fromMotive, bool fromUptrend, int fromMaxRounds) {
+            bool fromMotive, bool fromUptrend, int fromMaxRounds, const bool fromLatest) {
         if (fromSegment == NULL) {
             return false;
         }
 
         if (!fromSegment.matches(this.marketContext, this.isBuy, this.buySellLabel,
                 fromMotive, fromUptrend, fromMaxRounds, fromPoints)) {
+            if (fromLatest) {
+                DrawWorkload::recordCheck(segmentLatestMiss);
+
+                return false;
+            }
+
             fromSegment = this.segmentCache.findOtherSegment(this.marketContext, this.isBuy, this.buySellLabel,
                     fromMotive, fromUptrend, fromMaxRounds, fromPoints);
             if (fromSegment == NULL) {
@@ -676,7 +686,12 @@ private:
             DrawWorkload::recordCheck(segmentRelocated);
         }
 
-        DrawWorkload::recordCheck(segmentHit);
+        if (fromLatest) {
+            DrawWorkload::recordCheck(segmentLatestHit);
+        } else {
+            DrawWorkload::recordCheck(segmentHit);
+        }
+
         this.appendSegment(fromSegment.waves);
 
         return true;
@@ -732,13 +747,17 @@ private:
                 break;
             }
 
-            if (!fromAnalysis.reanalyzeThreeWaveContinuation()) {
-                this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeThreeWaveContinuation false");
+            // 3波に満たない場合は走査対象がなく、作業用の波動・点列の複製も不要。
+            if (fromAnalysis.waveList.Total() >= 3) {
+                if (!fromAnalysis.reanalyzeThreeWaveContinuation()) {
+                    this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeThreeWaveContinuation false");
 
-                return false;
+                    return false;
+                }
+
+                changed = fromAnalysis.wasReanalysisPerformed() || changed;
             }
 
-            changed = fromAnalysis.wasReanalysisPerformed() || changed;
             if (fromAnalysis.waveList.Total() == 1) {
                 break;
             }
@@ -754,13 +773,17 @@ private:
                 break;
             }
 
-            if (!fromAnalysis.reanalyzeNarrowWaveRight()) {
-                this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeNarrowWaveRight false");
+            // 右側の探索範囲は1から波動数-2まで。左側の再分析後の件数で判断する。
+            if (fromAnalysis.waveList.Total() >= 3) {
+                if (!fromAnalysis.reanalyzeNarrowWaveRight()) {
+                    this.logger.error(__FUNCTION__, "elliotWithHigher.reanalyzeNarrowWaveRight false");
 
-                return false;
+                    return false;
+                }
+
+                changed = fromAnalysis.wasReanalysisPerformed() || changed;
             }
 
-            changed = fromAnalysis.wasReanalysisPerformed() || changed;
             if (fromAnalysis.waveList.Total() == 1 || !changed) {
                 break;
             }

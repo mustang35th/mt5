@@ -494,7 +494,7 @@ public:
     }
 
     /**
-     * デバッグ時は全区間の分析ログを残すため、過去区間の再利用を無効にする。
+     * デバッグ時は全区間の分析ログを残すため、区間の再利用を無効にする。
      */
     void enablePastSegmentReuse() {
         this.reusePastSegments = !this.logger.isDebugOutputEnabled();
@@ -529,10 +529,10 @@ public:
     }
     
 private:
-    /** 同じ時間足で繰り返し分析する通常チャートの過去区間。 */
+    /** 同じ時間足で繰り返し分析する通常チャートの最新・過去区間。 */
     ElliotSegmentCache segments;
 
-    /** 表示点の準備状態とは独立した、今回の過去区間再利用の許可。 */
+    /** 表示点の準備状態とは独立した、今回の区間再利用の許可。 */
     bool reusePastSegments;
 
     /** 水平線用の表示点列をまだ複製していない場合true。 */

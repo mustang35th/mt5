@@ -79,7 +79,7 @@ public:
     /** 通常チャートで水平線用の点列を描画時に初めて構築する場合true。 */
     bool deferHorizontalPoints;
 
-    /** 通常チャートの分析で確定した過去区間の再利用を許可する場合true。 */
+    /** 通常チャートの分析で入力が一致した波動区間の再利用を許可する場合true。 */
     bool reusePastSegments;
 
     /** 対象時間足すべてのElliott分析が成功した場合true。 */
@@ -555,18 +555,8 @@ public:
         bool isDetail,
         ENUM_TIMEFRAMES fromStartTimeFrame
     ) {
-        string csv = "";
-        
-        csv = StringFormat("%s,%s,", this.marketContext.symbolName, this.tradeTimeInfo.getCsvData());
-        
-        if (isDetail) {
-            csv += StringFormat("%s,%s,%s,", this.todayRate.bidLabel, this.todayRate.askLabel, this.todayRate.spreadLabel);
-            csv += StringFormat("%s,%s,%s,", this.todayRate.highLabel, this.todayRate.lowLabel, this.todayRate.diffLabel);
-            
-            csv += StringFormat("%s,", this.trendAlignDecision.getCsvData());
-            csv += StringFormat("%s,", this.higherStochasticMainOrderDecision.getCsvData());
-        }
-        
+        string csv = this.getCsvPrefix(isDetail);
+
         for (int i = this.elliotList.Total() - 1; i >= 0; i--) {
             Elliot *elliot = this.elliotList.At(i);
 
@@ -582,6 +572,23 @@ public:
         return csv;
     }
     
+    /**
+     * 時間足別の明細を連結する前のCSV共通項目を返す。
+     */
+    string getCsvPrefix(const bool isDetail) {
+        string csv = StringFormat("%s,%s,", this.marketContext.symbolName, this.tradeTimeInfo.getCsvData());
+
+        if (isDetail) {
+            csv += StringFormat("%s,%s,%s,", this.todayRate.bidLabel, this.todayRate.askLabel, this.todayRate.spreadLabel);
+            csv += StringFormat("%s,%s,%s,", this.todayRate.highLabel, this.todayRate.lowLabel, this.todayRate.diffLabel);
+
+            csv += StringFormat("%s,", this.trendAlignDecision.getCsvData());
+            csv += StringFormat("%s,", this.higherStochasticMainOrderDecision.getCsvData());
+        }
+
+        return csv;
+    }
+
     /**
      * 指定時間足のElliotを取得する。
      *

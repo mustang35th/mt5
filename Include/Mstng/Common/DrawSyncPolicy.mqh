@@ -92,6 +92,7 @@ public:
         const ulong unchangedMs = 10000;
         const ulong stableMs = 20000;
         const ulong idleMs = 30000;
+        const ulong behindFirstMs = 15000;
         const ulong backgroundMs = 60000;
         const ulong minimumGapMs = 1000;
         const int stableChecks = 2;
@@ -104,6 +105,8 @@ public:
                 interval = backgroundMs;
             } else if (fromMinimized || fromStableChecks >= idleChecks) {
                 interval = idleMs;
+            } else if (fromBehind) {
+                interval = behindFirstMs;
             } else if (fromStableChecks >= stableChecks) {
                 interval = stableMs;
             }

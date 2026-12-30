@@ -99,7 +99,8 @@ public:
         if (!this.analysisFitChecked || !sameBar || this.idleRevision != DrawChartViewCache::getViewRevision()
                 || GetTickCount64() < this.idleTick) {
             this.stableChecks = 0;
-        } else if (!reusePrice && fromReused && this.stableChecks < 4) {
+        } else if (!reusePrice && this.stableChecks < 4) {
+            // 再分析後でも同一足・高安値と表示範囲を実際に照合できた回は安定判定に含める。
             this.stableChecks++;
         }
 

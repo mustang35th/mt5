@@ -11,6 +11,7 @@
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
+#include <Mstng\Common\AlertSaveTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -98,7 +99,8 @@ public:
             if (correctedReferencePoint == NULL
                     || !buildTimeFramesAndPoints(
                         fromJudgmentElliotAll, correctedReferencePoint,
-                        fromSnapshot.alert.createdAt, fromSnapshot.correctedTimeFrames, fromSnapshot.correctedPoints
+                        fromSnapshot.alert.createdAt, fromSnapshot.correctedTimeFrames, fromSnapshot.correctedPoints,
+                        alertSaveCorrectedRows
                     ) || !isSignalReferenceValid(
                         correctedReferencePoint, fromSnapshot.correctedPoints
                     )) {
@@ -111,6 +113,7 @@ public:
             fromElliotAll, fromJudgmentElliotAll, fromResult,
             fromCorrectionTimeFrame, fromJudgmentAlertText, fromSnapshot
         );
+        AlertSaveTiming hashTiming(alertSaveComparisonHash);
         fromSnapshot.correction.comparisonHash = Mtf3In3AlertSnapshotHash::createComparisonHash(fromSnapshot);
 
         return true;
@@ -188,7 +191,8 @@ private:
             signalReferencePoint,
             createdAt,
             fromSnapshot.timeFrames,
-            fromSnapshot.points
+            fromSnapshot.points,
+            alertSaveOriginalRows
         ) || !isSignalReferenceValid(
             signalReferencePoint,
             fromSnapshot.points
@@ -198,9 +202,11 @@ private:
             return false;
         }
 
+        fromSnapshot.alert.elliotCsvText = buildAnalysisCsv(fromElliotAll, fromSnapshot.timeFrames);
         fromSnapshot.alert.waveSummaryText = buildWaveSummaryText(
             fromSnapshot.timeFrames
         );
+        AlertSaveTiming hashTiming(alertSaveSnapshotHash);
         fromSnapshot.alert.snapshotHash = Mtf3In3AlertSnapshotHash::createSnapshotHash(
             fromSnapshot.alert,
             fromSnapshot.timeFrames,
@@ -368,7 +374,7 @@ private:
         correction.originalLc15 = fromOriginal.lossCut.lc15;
         correction.originalLossCutDiffPips = fromOriginal.lossCut.diff;
         correction.originalLossCutDiffJpy = fromOriginal.lossCut.diffJpy;
-        correction.originalAnalysisText = normalizeText(fromOriginal.getText());
+        correction.originalAnalysisText = analysisText(fromOriginal);
         correction.createdAt = fromSnapshot.alert.createdAt;
         correction.createdAtText = fromSnapshot.alert.createdAtText;
         if (fromCorrectionTimeFrame != PERIOD_CURRENT) {
@@ -384,8 +390,8 @@ private:
             correction.correctedLossCutDiffPips = fromJudgment.lossCut.diff;
             correction.correctedLossCutDiffJpy = fromJudgment.lossCut.diffJpy;
             correction.correctedReferencePointTime = fromJudgment.elliotCurrent.getLatestPoint2().barTime;
-            correction.correctedAnalysisText = normalizeText(fromJudgment.getText());
-            correction.correctedElliotCsvText = normalizeText(fromJudgment.getCsv(true));
+            correction.correctedAnalysisText = analysisText(fromJudgment);
+            correction.correctedElliotCsvText = buildAnalysisCsv(fromJudgment, fromSnapshot.correctedTimeFrames);
         }
 
         fromSnapshot.correction = correction;
@@ -677,7 +683,16 @@ private:
     }
 
     /**
-     * アラートの件名・通貨強弱を含む本文と分析CSVを設定する。
+     * 元分析と補正後の分析本文の生成時間を記録する。
+     */
+    static string analysisText(ElliotAll *fromAnalysis) {
+        AlertSaveTiming textTiming(alertSaveAnalysisText);
+
+        return normalizeText(fromAnalysis.getText());
+    }
+
+    /**
+     * アラートの件名・通貨強弱を含む本文を設定する。
      */
     static void fillAlertMessage(
         ElliotAll *fromElliotAll,
@@ -702,9 +717,20 @@ private:
         }
 
         fromEntity.waveSummaryText = "";
-        fromEntity.elliotCsvText = normalizeText(
-            fromElliotAll.getCsv(true)
-        );
+    }
+
+    /**
+     * getCsv(true)と同じ上位足順に生成済みの明細を連結する。
+     */
+    static string buildAnalysisCsv(ElliotAll *fromAnalysis, const ZigZagElliotAlertTimeFrameEntity &fromRows[]) {
+        AlertSaveTiming csvTiming(alertSaveBuildCsv);
+        string csv = fromAnalysis.getCsvPrefix(true);
+        int count = ArraySize(fromRows);
+        for (int i = 0; i < count; i++) {
+            csv += fromRows[i].rawCsvText;
+        }
+
+        return normalizeText(csv);
     }
 
     /**
@@ -715,6 +741,7 @@ private:
      * @param fromCreatedAt レコード生成時刻
      * @param fromTimeFrames 時間足の生成先
      * @param fromPoints ポイントの生成先
+     * @param fromPart 元分析と補正後を分けて計測する区間（ポイント・CSV生成を含む）
      * @return 全時間足を生成できた場合true
      */
     static bool buildTimeFramesAndPoints(
@@ -722,8 +749,10 @@ private:
         ZigZagPoint *fromSignalReferencePoint,
         const datetime fromCreatedAt,
         ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[],
-        ZigZagElliotAlertPointEntity &fromPoints[]
+        ZigZagElliotAlertPointEntity &fromPoints[],
+        const ENUM_ALERT_SAVE_PART fromPart
     ) {
+        AlertSaveTiming rowTiming(fromPart);
         int timeFrameCount = fromElliotAll.elliotList.Total();
 
         if (timeFrameCount <= 0
@@ -750,8 +779,6 @@ private:
                 return false;
             }
 
-            ZigZagElliotAlertTimeFrameEntity timeFrameEntity;
-
             if (!buildTimeFrame(
                 elliot,
                 latestWave,
@@ -759,13 +786,12 @@ private:
                 timeFrameOrder,
                 fromElliotAll.marketContext.timeFrame,
                 fromCreatedAt,
-                timeFrameEntity
+                fromTimeFrames[timeFrameOrder]
             )) {
                 return false;
             }
 
-            fromTimeFrames[timeFrameOrder] = timeFrameEntity;
-
+            AlertSaveTiming pointTiming(alertSaveBuildPoints);
             if (!Mtf3In3AlertPointSnapshotBuilder::appendPoints(
                 elliot,
                 latestWave,
@@ -818,7 +844,10 @@ private:
         ElliotOscillatorSnapshotBuilder::fillPrices(fromElliot, fromEntity);
         ElliotTimeFrameSnapshotBuilder::fillFibonacci(fromElliot, fromEntity);
         ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), true, fromEntity);
-        fromEntity.rawCsvText = normalizeText(fromElliot.getCsv(true));
+        {
+            AlertSaveTiming csvTiming(alertSaveBuildCsv);
+            fromEntity.rawCsvText = normalizeText(fromElliot.getCsv(true));
+        }
         fromEntity.createdAt = fromCreatedAt;
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 

@@ -71,6 +71,9 @@ struct DrawWaveObjectValue {
     /** 時間足ごとの最新Waveを除く波動ラベルの場合true。 */
     bool history;
 
+    /** 今回の要求が同じ位置の反映済みラベルをそのまま使う場合true。 */
+    bool reusedInPlace;
+
     /** 全設定の送信に成功した場合true。 */
     bool valid;
 };

@@ -20,6 +20,13 @@ enum ENUM_ALERT_SAVE_PART {
     alertSaveCorrectedFrames,
     alertSaveCorrectedPoints,
     alertSaveCommit,
+    alertSaveOriginalRows,
+    alertSaveCorrectedRows,
+    alertSaveBuildPoints,
+    alertSaveAnalysisText,
+    alertSaveBuildCsv,
+    alertSaveSnapshotHash,
+    alertSaveComparisonHash,
     alertSavePartCount
 };
 
@@ -97,6 +104,13 @@ private:
             case alertSaveCorrectedFrames: return "alertCorrectedFrames";
             case alertSaveCorrectedPoints: return "alertCorrectedPoints";
             case alertSaveCommit: return "alertCommit";
+            case alertSaveOriginalRows: return "alertOriginalRows";
+            case alertSaveCorrectedRows: return "alertCorrectedRows";
+            case alertSaveBuildPoints: return "alertBuildPoints";
+            case alertSaveAnalysisText: return "alertAnalysisText";
+            case alertSaveBuildCsv: return "alertBuildCsv";
+            case alertSaveSnapshotHash: return "alertSnapshotHash";
+            case alertSaveComparisonHash: return "alertComparisonHash";
         }
 
         return "";

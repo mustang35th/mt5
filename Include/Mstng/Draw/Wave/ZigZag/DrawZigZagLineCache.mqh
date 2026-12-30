@@ -200,8 +200,21 @@ public:
 
         bool succeeded = true;
         for (int i = 0; i < retainedCount; i++) {
-            if (!this.sameLine(this.applied[i], this.requested[i])
-                    && !this.update(this.applied[i], this.requested[i])) {
+            if (this.sameLine(this.applied[i], this.requested[i])) {
+                // 表示が同じでも波動の割当や位置合わせ前の時刻が変われば再利用用の情報を更新する。
+                if (this.applied[i].waveIndex != this.requested[i].waveIndex
+                        || this.applied[i].lineIndex != this.requested[i].lineIndex
+                        || this.applied[i].sourceTimeFrom != this.requested[i].sourceTimeFrom
+                        || this.applied[i].sourceTimeTo != this.requested[i].sourceTimeTo
+                        || this.applied[i].sourcePrefix != this.requested[i].sourcePrefix
+                        || this.applied[i].sourceName != this.requested[i].sourceName) {
+                    this.applied[i] = this.requested[i];
+                }
+
+                continue;
+            }
+
+            if (!this.update(this.applied[i], this.requested[i])) {
                 this.applied[i].valid = false;
                 succeeded = false;
                 continue;

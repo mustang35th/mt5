@@ -220,6 +220,8 @@ enum ENUM_DRAW_CHECK_DETAIL {
     fallbackSuperseded,
     fallbackExpired,
     segmentRelocated,
+    segmentLatestHit,
+    segmentLatestMiss,
     fallbackLatencyUs,
     fallbackLatencyMaxUs,
     waveHistoryDeferred,

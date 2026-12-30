@@ -151,26 +151,42 @@ public:
      * DB採番値と保存時刻を除き、値が同じ再試行は同じハッシュにする。
      */
     static string createComparisonHash(Mtf3In3AlertSnapshot &fromSnapshot) {
+        // 連結済みの長い文字列を繰り返しコピーせず、従来の順序で行ごとに更新する。
+        uint hash1 = 2166136261;
+        uint hash2 = 5381;
         string sourceText = fromSnapshot.alert.snapshotHash;
         appendCorrectionHashValues(fromSnapshot.correction, sourceText);
+        updateHash(sourceText, hash1, hash2);
+
         for (int i = 0; i < ArraySize(fromSnapshot.timeFrames); i++) {
+            sourceText = "";
             appendTimeFrameHashValues(fromSnapshot.timeFrames[i], sourceText);
+            updateHash(sourceText, hash1, hash2);
         }
 
         for (int i = 0; i < ArraySize(fromSnapshot.points); i++) {
+            sourceText = "";
             appendPointHashValues(fromSnapshot.points[i], sourceText);
+            updateHash(sourceText, hash1, hash2);
         }
 
+        sourceText = "";
         appendHashValue("CORRECTED", sourceText);
+        updateHash(sourceText, hash1, hash2);
+
         for (int i = 0; i < ArraySize(fromSnapshot.correctedTimeFrames); i++) {
+            sourceText = "";
             appendTimeFrameHashValues(fromSnapshot.correctedTimeFrames[i], sourceText);
+            updateHash(sourceText, hash1, hash2);
         }
 
         for (int i = 0; i < ArraySize(fromSnapshot.correctedPoints); i++) {
+            sourceText = "";
             appendPointHashValues(fromSnapshot.correctedPoints[i], sourceText);
+            updateHash(sourceText, hash1, hash2);
         }
 
-        return hashText(sourceText);
+        return StringFormat("%08X%08X", hash1, hash2);
     }
 
 private:
@@ -182,6 +198,15 @@ private:
     static string hashText(const string fromText) {
         uint hash1 = 2166136261;
         uint hash2 = 5381;
+        updateHash(fromText, hash1, hash2);
+
+        return StringFormat("%08X%08X", hash1, hash2);
+    }
+
+    /**
+     * 行境界に区切りを追加せず、前の行の計算結果を引き継ぐ。
+     */
+    static void updateHash(const string fromText, uint &hash1, uint &hash2) {
         int length = StringLen(fromText);
 
         for (int i = 0; i < length; i++) {
@@ -189,8 +214,6 @@ private:
             hash1 = (hash1 ^ character) * 16777619;
             hash2 = ((hash2 << 5) + hash2) ^ character;
         }
-
-        return StringFormat("%08X%08X", hash1, hash2);
     }
 
     /**

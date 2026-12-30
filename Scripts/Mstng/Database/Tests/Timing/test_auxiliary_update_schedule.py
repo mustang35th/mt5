@@ -70,6 +70,8 @@ public class Fixture {
   Check(DrawSyncPolicy.getDisplayShift()==0,"tester reset");
   Check(!DrawSyncPolicy.idleFitDue(19999,0,true,2) && DrawSyncPolicy.idleFitDue(20000,0,true,2),"idle backoff");
   Check(!DrawSyncPolicy.idleFitDue(29999,0,true,4) && DrawSyncPolicy.idleFitDue(30000,0,true,4),"idle cap");
+  Check(!DrawSyncPolicy.idleFitDue(14999,0,true,1,false,true) && DrawSyncPolicy.idleFitDue(15000,0,true,1,false,true),"behind first check");
+  Check(DrawSyncPolicy.idleFitDue(10000,0,true,1),"foreground unchanged");
   Check(!DrawSyncPolicy.idleFitDue(59999,0,true,2,false,true) && DrawSyncPolicy.idleFitDue(60000,0,true,2,false,true),"stable behind");
   Check(DrawSyncPolicy.idleFitDue(5000,0,false,4,false,true),"unstable behind");
   Check(!DrawSyncPolicy.idleFitDue(25000,0,true,0,true) && DrawSyncPolicy.idleFitDue(1,2,true,4),"minimized and clock rollback");

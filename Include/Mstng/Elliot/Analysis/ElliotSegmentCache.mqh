@@ -125,7 +125,7 @@ private:
 };
 
 /**
- * 上位足で区切った過去区間の入力と再分析結果を所有する。
+ * 上位足で区切った区間の入力と再分析結果を所有する。
  * 保存したWaveを後続の再カウントや補正に直接渡さない。
  */
 class ElliotSegmentSnapshot : public CObject {
@@ -160,7 +160,7 @@ private:
 };
 
 /**
- * 時間足ごとに最大4区間を保持し、分析順で同じ位置を優先して照合する。
+ * 時間足ごとに最新1区間と過去最大4区間を別々に保持する。
  */
 class ElliotSegmentCache {
 public:
@@ -169,6 +169,27 @@ public:
      */
     void begin() {
         this.cursor = 0;
+    }
+
+    /**
+     * 最新区間は価格取得・一時補正後の点列を毎回照合し、過去区間と混用しない。
+     * 形成中の足は先頭に限り許可する。欠損や範囲外の入力は通常分析へ戻す。
+     */
+    ElliotSegmentSnapshot *selectLatest(CArrayObj &fromPoints) {
+        int count = fromPoints.Total();
+        if (count < 3 || count > 64) {
+            return NULL;
+        }
+
+        for (int i = 0; i < count; i++) {
+            ZigZagPoint *point = fromPoints.At(i);
+            if (point == NULL || point.barIndex < 0 || (i > 0 && point.barIndex == 0)
+                    || point.barTime <= 0 || !MathIsValidNumber(point.rate)) {
+                return NULL;
+            }
+        }
+
+        return GetPointer(this.latest);
     }
 
     /**
@@ -236,6 +257,9 @@ public:
 private:
     /** この時間足が所有する区間一覧。 */
     CArrayObj entries;
+
+    /** 最新区間専用。過去区間の位置検索には含めない。 */
+    ElliotSegmentSnapshot latest;
 
     /** 次に比較する区間。 */
     int cursor;

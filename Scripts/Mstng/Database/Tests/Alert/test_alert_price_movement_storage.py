@@ -249,6 +249,60 @@ def extracted_reader():
 
 
 class PriceMovementStorageTests(unittest.TestCase):
+    def test_snapshot_csv_and_comparison_hash_keep_legacy_order(self):
+        from Common.test_m5_observation_history_reader import run_csharp
+
+        comparison = method(HASH, "createComparisonHash")
+        comparison = comparison.replace("updateHash(sourceText, hash1, hash2)", "updateHash(sourceText, ref hash1, ref hash2)")
+        comparison = comparison.replace(", sourceText);", ", ref sourceText);")
+        csv = re.sub(r"AlertSaveTiming \w+\(\w+\);", "", method(BUILDER, "buildAnalysisCsv"))
+        fixture = r"""
+using System;
+public class Fixture {
+ class Snapshot {
+  public Snapshot alert {get{return this;}}
+  public string snapshotHash="元";
+  public string correction="補正:|";
+  public string[] timeFrames={"H1,","M5,"},points={"p1","p2"};
+  public string[] correctedTimeFrames={},correctedPoints={};
+  public string getCsvPrefix(bool detail){return detail?"USDJPY,":"";}
+ }
+ class Row {public string rawCsvText;}
+ static int ArraySize(Array values){return values.Length;}
+ static int StringLen(string v){return v.Length;}
+ static int StringGetCharacter(string v,int i){return v[i];}
+ static string StringFormat(string fmt,uint a,uint b){return a.ToString("X8")+b.ToString("X8");}
+ static string normalizeText(string v){return v;}
+ static void appendHashValue(string v,ref string text){text+="|"+v.Length+":"+v;}
+ static void appendCorrectionHashValues(string v,ref string text){appendHashValue(v,ref text);}
+ static void appendTimeFrameHashValues(string v,ref string text){appendHashValue(v,ref text);}
+ static void appendPointHashValues(string v,ref string text){appendHashValue(v,ref text);}
+ static void updateHash(string fromText,ref uint hash1,ref uint hash2){""" + method(HASH, "updateHash") + r"""}
+ static string Compare(Snapshot fromSnapshot){""" + comparison + r"""}
+ static string Csv(Snapshot fromAnalysis,Row[] fromRows){""" + csv + r"""}
+ public static string Run(){
+  var s=new Snapshot();
+  foreach(bool corrected in new[]{false,true}){
+   if(corrected){s.correctedTimeFrames=new[]{"H1c,","M5c,"};s.correctedPoints=new[]{"","訂正"};}
+   string all=s.snapshotHash;
+   appendHashValue(s.correction,ref all);
+   foreach(string v in s.timeFrames)appendHashValue(v,ref all);
+   foreach(string v in s.points)appendHashValue(v,ref all);
+   appendHashValue("CORRECTED",ref all);
+   foreach(string v in s.correctedTimeFrames)appendHashValue(v,ref all);
+   foreach(string v in s.correctedPoints)appendHashValue(v,ref all);
+   uint a=2166136261,b=5381;
+   foreach(char ch in all){a=(a^ch)*16777619;b=((b<<5)+b)^ch;}
+   if(Compare(s)!=StringFormat("",a,b))throw new Exception("hash mismatch");
+   var rows=corrected?s.correctedTimeFrames:s.timeFrames;
+   if(Csv(s,Array.ConvertAll(rows,v=>new Row{rawCsvText=v}))!="USDJPY,"+String.Concat(rows))
+    throw new Exception("CSV mismatch");
+  }
+  return "PASS";
+ }
+}"""
+        self.assertIn("PASS", run_csharp(fixture, "[Fixture]::Run()"))
+
     def setUp(self):
         self.connection = sqlite3.connect(":memory:", isolation_level=None)
         self.connection.execute("PRAGMA foreign_keys=ON")

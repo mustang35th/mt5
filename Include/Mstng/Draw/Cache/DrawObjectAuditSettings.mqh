@@ -62,7 +62,7 @@ const ulong drawAuditQuietWaveSlotMs = 20000;
 const ulong drawAuditIdleWaveSlotMs = 30000;
 
 /** 削除通知のある背面・最小化チャートで静止中の波動・線を確認する間隔（ミリ秒）。 */
-const ulong drawAuditBackgroundWaveSlotMs = 60000;
+const ulong drawAuditBackgroundWaveSlotMs = 90000;
 
 /** 削除通知のある静止時にパネルのボタン確認へ加える時間（ミリ秒）。 */
 const int drawAuditQuietPanelButtonMs = 15000;

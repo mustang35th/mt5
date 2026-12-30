@@ -202,6 +202,7 @@ public:
             int index = offset + i;
             this.requested[index] = this.applied[fromStart + i];
             this.requested[index].history = this.historyLabels;
+            this.requested[index].reusedInPlace = !shifted;
             if (shifted) {
                 this.slots.assign(this.requested, this.applied, index);
             }
@@ -239,6 +240,7 @@ public:
         for (int i = fromStart; i < end; i++) {
             // 途中の種類が変わっても固定名の重複を避ける。
             this.requested[offset] = this.applied[i];
+            this.requested[offset].reusedInPlace = false;
             this.slots.assign(this.requested, this.applied, offset);
             offset++;
         }
@@ -384,7 +386,7 @@ public:
             return false;
         }
 
-        bool succeeded = this.writeObjects(count, retainedCount);
+        bool succeeded = this.writeObjects(count, retainedCount, !diff.structureChanged);
         if (!succeeded) {
             this.checks.invalidateQuiet();
         }
@@ -564,7 +566,7 @@ private:
     /**
      * 照合済みの先頭を更新し、以降は順番に作成する。失敗した要素は次回作り直す。
      */
-    bool writeObjects(const int fromCount, const int fromRetainedCount) {
+    bool writeObjects(const int fromCount, const int fromRetainedCount, const bool fromStableSlots) {
         bool succeeded = true;
         for (int i = 0; i < fromCount; i++) {
             if (i >= fromRetainedCount) {
@@ -573,6 +575,11 @@ private:
                     this.applied[i].valid = false;
                     succeeded = false;
                 }
+                continue;
+            }
+
+            // 監査後も同じ位置に残ったラベルだけ、属性比較と文字列の再代入を省く。
+            if (fromStableSlots && this.requested[i].reusedInPlace) {
                 continue;
             }
 
@@ -631,6 +638,7 @@ private:
 
         this.requested[count] = fromValue;
         this.requested[count].valid = true;
+        this.requested[count].reusedInPlace = false;
         this.slots.assign(this.requested, this.applied, count);
         this.requested[count].history = this.historyLabels && fromValue.type == OBJ_TEXT;
     }
