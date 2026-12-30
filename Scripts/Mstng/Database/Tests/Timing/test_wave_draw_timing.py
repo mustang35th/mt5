@@ -664,6 +664,11 @@ public class Fixture {
 using System;
 public class Fixture {
  const int _Period=1,PERIOD_MN1=8,elliotLabelTextCapacity=512;
+ const int waveInputCold=1,waveInputBar=2,waveInputPrice=3,waveInputSize=4,waveInputPoint=5,waveInputInvalid=6;
+ static class DrawWorkload {
+  public static int last,calls;
+  public static void recordCheck(int reason){last=reason;calls++;}
+ }
  const string _Symbol="USDJPY";
  class Market {public int timeFrame=1,digits=3;public string symbolName=_Symbol,timeFrameLabel="M1";}
  class CArrayObj:System.Collections.Generic.List<object> {
@@ -698,11 +703,18 @@ public class Fixture {
   var p=new ZigZagPoint();var original=new ZigZagPoint();
   w.zigZagPointList.Add(p);h.zigZagPointList.Add(new ZigZagPoint());h.orgZigZagPointList.Add(original);
   Action changed=delegate{if(c.matchesAndCapture(a,1)||!c.matchesAndCapture(a,1))throw new Exception("stale reuse");};
-  changed();w.isConfirmed=true;changed();p.isCorrect=true;changed();p.parentWave.trendLabel="S";changed();
+  changed();if(DrawWorkload.last!=waveInputCold || DrawWorkload.calls!=1)throw new Exception("cold");
+  w.isConfirmed=true;changed();p.isCorrect=true;changed();p.parentWave.trendLabel="S";changed();
+  if(DrawWorkload.last!=waveInputPoint || DrawWorkload.calls!=4)throw new Exception("point");
   p.subElliotLabel="i";changed();original.rate++;changed();a.elliotCurrent.currentOhlcBarTime++;changed();
-  a.elliotCurrent.currentOhlcInfo.high++;changed();c.invalidate();changed();
+  if(DrawWorkload.last!=waveInputBar)throw new Exception("bar");
+  a.elliotCurrent.currentOhlcInfo.high++;changed();
+  if(DrawWorkload.last!=waveInputPrice)throw new Exception("price");
+  c.invalidate();changed();w.zigZagPointList.Add(p);changed();
+  if(DrawWorkload.last!=waveInputSize)throw new Exception("size");
   while(w.zigZagPointList.Count<511)w.zigZagPointList.Add(p);
   if(c.matchesAndCapture(a,1)||c.matchesAndCapture(a,1))throw new Exception("capacity");
+  if(DrawWorkload.last!=waveInputInvalid)throw new Exception("invalid");
   w.zigZagPointList.RemoveAt(510);changed();return "PASS";
  }
 }"""

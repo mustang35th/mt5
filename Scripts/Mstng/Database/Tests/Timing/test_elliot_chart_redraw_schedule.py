@@ -23,9 +23,12 @@ def schedule_fixture():
     state = state[state.index("class ElliotDisplayDeferralState"):state.rindex("};") + 1]
     state = state.replace("public:", "").replace("private:", "").replace("const bool", "bool")
     result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", state, flags=re.M) + "\n"
+    result += "public class ChangeApi {public static bool behind,minimized;public static ulong shift;}\n"
     for name in ("ElliotChartChangeSchedule", "ElliotRegularTimerSchedule"):
         part = (DIRECTORY / "Schedule" / (name + ".mqh")).read_text(encoding="utf-8-sig")
         part = part[part.index("class " + name):part.rindex("};") + 1]
+        part = part.replace("DrawChartActivity::behind()", "ChangeApi.behind").replace("DrawChartActivity::minimized()", "ChangeApi.minimized")
+        part = part.replace("DrawSyncPolicy::getDisplayShift()", "ChangeApi.shift")
         part = part.replace("public:", "").replace("private:", "").replace("const ulong", "ulong")
         result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", part, flags=re.M) + "\n"
     result += "public class ElliotChartRedrawSchedule {\n"
@@ -217,6 +220,18 @@ public class Fixture {
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
+  var delayed=new ElliotChartRedrawSchedule();
+  ChangeApi.behind=true;
+  for(ulong group=0;group<4;group++){
+   ChangeApi.shift=group*1000;
+   delayed.reset(0);delayed.request(900);delayed.request(950);
+   Check(delayed.takeTimerUpdate(1000),"regular timer unchanged");
+   ulong due=1000+group*100;
+   Check(!delayed.takeChartChange(due-1) && delayed.takeChartChange(due),"background group");
+  }
+  ChangeApi.behind=false;ChangeApi.minimized=true;
+  delayed.reset(0);delayed.request(100);Check(!delayed.takeChartChange(200),"minimized delay");
+  ChangeApi.minimized=false;Check(delayed.takeChartChange(200),"foreground resumes immediately");
   var both=new ElliotChartRedrawSchedule();both.reset(0);both.request(900);
   var tasks=new ElliotTimerTasks();
   Check(both.resolveTimerTasks(1000,true,tasks) && tasks.timerUpdateDue && tasks.chartChangeDue,"consume both at deadline");

@@ -60,7 +60,7 @@ private:
     static ENUM_DRAW_WORKLOAD_GROUP state;
 
     /**
-     * 前面の判定は診断用とし、背面でも通常の更新を維持する。
+     * 補助描画の分散と定期確認に使う。分析・判定の実行間隔は変えない。
      */
     static ENUM_DRAW_WORKLOAD_GROUP readState() {
         long value = 0;

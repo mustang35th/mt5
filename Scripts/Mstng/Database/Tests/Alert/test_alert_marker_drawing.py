@@ -23,6 +23,8 @@ def adapt(body):
     body = syntax(direct_view_reads(body))
     if "drawAudit" in body:
         body = resolve_audit_settings(body)
+    body = body.replace("DrawObjectAuditSchedule.hasDeleteEvents()", "DrawChartObjectRegistry.DrawObjectAuditSchedule.hasDeleteEvents()")
+    body = body.replace("DrawChartActivity.behind()", "DrawChartObjectRegistry.behind").replace("DrawChartActivity.minimized()", "DrawChartObjectRegistry.minimized")
     body = re.sub(r'\b(ENUM_OBJECT_PROPERTY_INTEGER|ENUM_TIMEFRAMES)\b', 'int', body)
     body = body.replace('GetPointer(this.entryObjects)', 'this.entryObjects')
     body = re.sub(r'Array(Resize|Free)\(([\w.]+)', r'Array\1(ref \2', body)
@@ -243,6 +245,13 @@ class AlertMarkerDrawingTests(unittest.TestCase):
  Check(entryFinds==4,"closed entry check expires");
  drawer.drawEntryLines(data,220,true,true);
  Check(entryFinds==6,"open bars are checked immediately");
+ DrawChartObjectRegistry.behind=true;
+ DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+ now=16000;drawer.drawEntryLines(data,500,true,true);Check(entryFinds==6,"background closed reuse");
+ now=16001;drawer.drawEntryLines(data,500,true,true);Check(entryFinds==8,"background expiry");
+ drawer.drawEntryLines(data,220,true,true);Check(entryFinds==10,"background forming bar");
+ DrawChartObjectRegistry.behind=false;
+ DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
  ObjectDelete(0,buy);DrawChartObjectRegistry.registryTick+=10000;drawer.drawEntryLines(data,220,true,true);
  Check(Objects.ContainsKey(buy) && Objects.ContainsKey("Saved-EntryLine-5SELL100"),"external deletion repaired");
  drawer.drawEntryLines(data,99,true,true);Check(Objects.Count==0,"rewind hides lines");

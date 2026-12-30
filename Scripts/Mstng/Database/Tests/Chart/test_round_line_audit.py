@@ -14,6 +14,8 @@ class RoundLineAuditTests(unittest.TestCase):
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawRoundLines.mqh').read_text(encoding='utf-8-sig')
         def adapt(name):
             body = resolve_audit_settings(method(src, name)).replace('RateUtil::', '').replace('DrawSyncTiming::', '')
+            body = body.replace("DrawObjectAuditSchedule::hasDeleteEvents()", "notified")
+            body = body.replace("DrawChartActivity::behind()", "behind").replace("DrawChartActivity::minimized()", "minimized")
             body = body.replace(", auditOtherDeferred)", ")")
             body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")
             body = body.replace("DrawRoundLineSettings settings = {};", "var settings = new DrawRoundLineSettings();")
@@ -34,9 +36,9 @@ public class Fixture {
  class Context {public string symbolName="USDJPY";public double getPoint(){return 1;}}
  Context marketContext=new Context();
  ulong now,cost,lastAuditUs;
- bool auditReady,limited,fail;
+ bool auditReady,limited,fail,notified=false,behind=false,minimized=false;
  bool allow(ulong tick){return !limited;}
- int linesEachSide=5,nextLine,chartId=0,lastDigits,lastMinorStepPips,lastMajorStepPips,checks,draws;
+ int linesEachSide=5,nextLine,pendingLineMask,chartId=0,lastDigits,lastMinorStepPips,lastMajorStepPips,checks,draws;
  double lastPoint,lastAnchorPrice,anchor=100;
  string[] lineObjectNames=new string[11];
  string lastSymbolName,missing;
@@ -77,6 +79,13 @@ public class Fixture {
  if(linesReady)throw new Exception("failed repair must invalidate the range");
  fail=false;int previous=draws;draw();
  if(!linesReady || draws!=previous+11)throw new Exception("full retry");
+ cost=0;behind=notified=true;int prior=checks;
+ now+=29999999;draw();if(checks!=prior)throw new Exception("background early");
+ now++;draw();if(checks!=prior+1)throw new Exception("single background check");
+ noticeDeletion(missing);draw();if(checks!=prior+2)throw new Exception("background repair");
+ noticeDeletion("105");noticeDeletion("105");noticeDeletion("99");draw();draw();draw();
+ if(checks!=prior+4||pendingLineMask!=0)throw new Exception("all deleted lines checked once");
+ notified=false;now+=1000000;draw();if(checks!=prior+6)throw new Exception("notification disabled");
  return "PASS";
  }
 }'''

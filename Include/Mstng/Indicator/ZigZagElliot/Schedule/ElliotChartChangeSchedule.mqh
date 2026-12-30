@@ -7,6 +7,8 @@
 #ifndef MSTNG_ELLIOT_CHART_CHANGE_SCHEDULE_MQH
 #define MSTNG_ELLIOT_CHART_CHANGE_SCHEDULE_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
@@ -49,14 +51,21 @@ public:
     }
 
     /**
-     * 連続操作中は3周期ごと、操作停止後は最後の要求から1周期で描画する。
+     * 前面では連続操作中は3周期ごとに描画し、背面の描画開始だけを最大3周期ずらす。
      */
     bool takeChartChange(const ulong fromNow) {
         if (!this.pending) {
             return false;
         }
 
-        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < (ulong)ZZE_CHART_CHANGE_MS) {
+        // 最初の要求からの待ち時間を端末・チャート別に分散し、連続通知でも期限は延ばさない。
+        ulong delay = (ulong)ZZE_CHART_CHANGE_MS;
+        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+            ulong group = (DrawSyncPolicy::getDisplayShift() / 1000) % 4;
+            delay += group * (ulong)ZZE_CHART_CHANGE_MS;
+        }
+
+        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < delay) {
             return false;
         }
 

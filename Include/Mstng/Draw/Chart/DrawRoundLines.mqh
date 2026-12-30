@@ -12,6 +12,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
@@ -89,7 +90,7 @@ public:
 
         for (int i = 0; i < ArraySize(this.lineObjectNames); i++) {
             if (this.lineObjectNames[i] == fromName) {
-                this.nextLine = i;
+                this.pendingLineMask |= 1 << i;
                 this.auditReady = false;
 
                 return;
@@ -122,6 +123,7 @@ public:
             return;
         }
 
+        this.pendingLineMask = 0;
         bool succeeded = true;
         for (int i = 0; i < lineCount; i++) {
             if (!this.drawLine(settings, i)) {
@@ -173,6 +175,9 @@ private:
 
     /** 価格帯が同じときに次に存在を確認する線。 */
     int nextLine;
+
+    /** 削除通知が届いた最大11本を、同じ線の重複をまとめて保持する。 */
+    int pendingLineMask;
 
     /** タイマー内の共有上限による延期状態。 */
     DrawAuditBudget auditBudget;
@@ -245,12 +250,19 @@ private:
      * 削除通知の先頭1件は優先し、共有上限で延期した線の順番は進めない。
      */
     void auditExistingLines(const DrawRoundLineSettings &fromSettings, const int fromCount, const ulong fromStarted) {
-        if (this.auditReady && fromStarted >= this.lastAuditUs && fromStarted - this.lastAuditUs < drawAuditRoundIntervalUs) {
+        ulong interval = drawAuditRoundIntervalUs;
+        int limit = drawAuditRoundChecks;
+        if (DrawObjectAuditSchedule::hasDeleteEvents() && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            interval = drawAuditRoundBackgroundUs;
+            limit = 1;
+        }
+
+        if (this.auditReady && fromStarted >= this.lastAuditUs && fromStarted - this.lastAuditUs < interval) {
             return;
         }
 
         bool succeeded = true;
-        for (int i = 0; i < drawAuditRoundChecks; i++) {
+        for (int i = 0; i < limit; i++) {
             if (i > 0 && GetMicrosecondCount() - fromStarted >= drawAuditBudgetUs) {
                 break;
             }
@@ -265,7 +277,18 @@ private:
             }
 
             int index = this.nextLine;
-            this.nextLine = (this.nextLine + 1) % fromCount;
+            if (this.pendingLineMask != 0) {
+                for (int j = 0; j < fromCount; j++) {
+                    if ((this.pendingLineMask & (1 << index)) != 0) {
+                        this.pendingLineMask &= ~(1 << index);
+                        break;
+                    }
+
+                    index = (index + 1) % fromCount;
+                }
+            }
+
+            this.nextLine = (index + 1) % fromCount;
             if (this.lineObjectNames[index] == ""
                     || DrawAuditBudget::find(this.chartId, this.lineObjectNames[index], periodic) == 0) {
                 continue;
@@ -302,7 +325,7 @@ private:
      */
     void acceptLineSettings(const DrawRoundLineSettings &fromSettings, const ulong fromStarted, const bool fromSucceeded) {
         this.lastAuditUs = fromStarted;
-        this.auditReady = fromSucceeded;
+        this.auditReady = fromSucceeded && this.pendingLineMask == 0;
         this.linesReady = fromSucceeded;
         if (!fromSucceeded) {
             return;
@@ -340,6 +363,7 @@ private:
         this.chartId = 0;
         this.linesReady = false;
         this.nextLine = 0;
+        this.pendingLineMask = 0;
         this.auditReady = false;
         this.lastAuditUs = 0;
         this.lastAnchorPrice = 0;

@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_LABEL_CHECK_SCHEDULE_MQH
 
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 
 /**
  * 情報欄の確認間隔と負荷制限を管理する。対象のグループや優先順は呼出元で選択する。
@@ -33,10 +34,14 @@ public:
     }
 
     /**
-     * 削除通知付きで安定した時刻・価格欄だけ、補完確認を通常の3倍の間隔にする。
+     * 削除通知付きで安定した時刻・価格欄だけ、補完確認の間隔を前面で3倍、背面で6倍にする。
      */
     static ulong valueInterval(const ulong fromDefault) {
         if (deleteEvents) {
+            if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+                return fromDefault * 6;
+            }
+
             return fromDefault * 3;
         }
 

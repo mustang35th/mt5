@@ -154,6 +154,18 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertLess(initialize.index("this.databaseSession.initialize("), initialize.index("this.initializeDatabase()"))
         self.assertIn("this.snapshotWriter.reset();", method(self.session, "releaseDatabase"))
 
+    def test_decision_trace_is_limited_to_first_completed_live_m1_judgment(self):
+        evaluate = compact(method(self.controller, "evaluateSignal"))
+        self.assertLess(evaluate.index("fromJudgment.capture("), evaluate.index("this.recordM1Decision("))
+        trace = compact(method(self.controller, "recordM1Decision"))
+        for guard in ("this.marketContext.timeFrame!=PERIOD_M1", "fromBar<=0", "fromBar==this.lastDecisionBar",
+                      "fromJudgment.pending", "Util::isStrategyTester()"):
+            self.assertLess(trace.index(guard), trace.index("return;"))
+        self.assertLess(trace.index("return;"), trace.index("this.lastDecisionBar=fromBar;"))
+        self.assertLess(trace.index("this.lastDecisionBar=fromBar;"), trace.index("this.logger.info("))
+        self.assertIn("M1_DECISION", method(self.controller, "recordM1Decision"))
+        self.assertIn("this.lastDecisionBar=0;", compact(method(self.controller, "initialize")))
+
     def test_gate_only_wraps_database_after_analysis_and_leaves_csv_outside(self):
         execute = method(self.controller, "executeWithResult")
         normalized = compact(execute)

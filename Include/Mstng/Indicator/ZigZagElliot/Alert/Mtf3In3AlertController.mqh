@@ -28,6 +28,7 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * MTF_3in3アラート判定、シグナル回数および検証CSVを管理するクラス。
@@ -66,6 +67,7 @@ public:
 
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
+        this.lastDecisionBar = 0;
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
@@ -245,6 +247,9 @@ private:
     /** 早期終了時に前回の補正待ちを再利用しないため、実行ごとに初期化する。 */
     ZigZagElliotAlertExecutionResult lastExecution;
 
+    /** 端末間照合用に判定を記録した直近のM1足。 */
+    datetime lastDecisionBar;
+
     /** M5テスター専用の補正検証記録。 */
     ZigZagElliotCorrectionRecorder correctionRecorder;
 
@@ -315,6 +320,25 @@ private:
 
         fromJudgment.capture(this.expertAdvisorMtf3In3);
         this.lastExecution.correctionPending = fromJudgment.pending;
+        this.recordM1Decision(fromElliotAll.elliotCurrent.currentOhlcBarTime, fromJudgment);
+    }
+
+    /**
+     * 同じ足の不成立理由も端末間で照合できるよう、補正待ちを除く最初の判定を記録する。
+     */
+    void recordM1Decision(const datetime fromBar, const ZigZagElliotJudgmentResult &fromJudgment) {
+        if (this.marketContext.timeFrame != PERIOD_M1 || fromBar <= 0 || fromBar == this.lastDecisionBar
+                || fromJudgment.pending || Util::isStrategyTester()) {
+            return;
+        }
+
+        this.lastDecisionBar = fromBar;
+        this.logger.info(__FUNCTION__, StringFormat(
+            "M1_DECISION barSrv=%I64d nowSrv=%I64d buy=%d step=%s correction=%s reject=%s signal=%d entryCount=%d alert=%d entry=%d result=%s",
+            (long)fromBar, (long)TimeCurrent(), (int)fromJudgment.result.isBuy,
+            EnumToString(this.expertAdvisorMtf3In3.getJudgeStep()), EnumToString(fromJudgment.correctionTimeFrame),
+            fromJudgment.rejectReason, fromJudgment.result.signalCount, fromJudgment.result.entryCount,
+            (int)fromJudgment.result.isAlert, (int)fromJudgment.result.isEntry, fromJudgment.result.entryResult));
     }
 
     /**

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ALERT_ENTRY_LINE_CHECK_CACHE_MQH
 #define MSTNG_ALERT_ENTRY_LINE_CHECK_CACHE_MQH
 
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 
 /**
@@ -27,8 +28,13 @@ public:
      * 時刻の逆行・期限切れ・配列更新の場合は今回の巡回から確認し直す。
      */
     void begin(const bool fromSameMarkers, const ulong fromNow) {
+        ulong interval = drawAuditEntryReuseMs;
+        if (DrawObjectAuditSchedule::hasDeleteEvents() && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            interval = drawAuditEntryBackgroundMs;
+        }
+
         this.reusable = fromSameMarkers && this.checkedAt > 0 && fromNow >= this.checkedAt
-            && fromNow - this.checkedAt < drawAuditEntryReuseMs;
+            && fromNow - this.checkedAt < interval;
         if (!this.reusable) {
             this.checkedAt = fromNow;
         }

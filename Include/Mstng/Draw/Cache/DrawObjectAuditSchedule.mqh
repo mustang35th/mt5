@@ -114,15 +114,16 @@ public:
     }
 
     /**
-     * 削除通知を受け取れる静止中のパネルだけ、ボタン・見出し・文字の追加間隔を延ばす。
+     * 削除通知を受け取れる静止中または背面のパネルだけ、ボタン・見出し・文字の追加間隔を延ばす。
      */
     int panelDelayMs(const int fromExtraMs, const bool fromQuiet) {
-        if (!deleteEvents || !fromQuiet) {
+        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        if (!deleteEvents || (!fromQuiet && !background)) {
             return fromExtraMs;
         }
 
         int multiplier = 1;
-        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+        if (background && fromQuiet) {
             multiplier = 2;
         }
 

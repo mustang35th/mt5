@@ -249,6 +249,12 @@ enum ENUM_DRAW_CHECK_DETAIL {
     chartIntegerWaitMaxUs,
     chartDoubleWaitUs,
     chartDoubleWaitMaxUs,
+    waveInputCold,
+    waveInputBar,
+    waveInputPrice,
+    waveInputSize,
+    waveInputPoint,
+    waveInputInvalid,
     drawCheckDetailCount
 };
 

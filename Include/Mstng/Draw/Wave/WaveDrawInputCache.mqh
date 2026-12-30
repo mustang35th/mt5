@@ -7,6 +7,7 @@
 #ifndef MSTNG_WAVE_DRAW_INPUT_CACHE_MQH
 #define MSTNG_WAVE_DRAW_INPUT_CACHE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Wave\ElliotWaveFrameLayout.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
 
@@ -91,11 +92,15 @@ public:
         Elliot *current = fromAll.elliotCurrent;
         if (current == NULL || current.currentOhlcBarTime <= 0 || fromAll.marketContext.symbolName != _Symbol
                 || fromAll.marketContext.timeFrame != _Period) {
+            DrawWorkload::recordCheck(waveInputInvalid);
+
             return false;
         }
 
-        bool same = previous > 0 && this.bar == current.currentOhlcBarTime
-            && this.high == current.currentOhlcInfo.high && this.low == current.currentOhlcInfo.low;
+        // 1回の不一致につき主因を1つだけ計上する。照合と次回用の記録は従来どおり行う。
+        bool sameBar = this.bar == current.currentOhlcBarTime;
+        bool samePrice = this.high == current.currentOhlcInfo.high && this.low == current.currentOhlcInfo.low;
+        bool same = previous > 0 && sameBar && samePrice;
         this.bar = current.currentOhlcBarTime;
         this.high = current.currentOhlcInfo.high;
         this.low = current.currentOhlcInfo.low;
@@ -111,17 +116,32 @@ public:
                 Wave *wave = frame.waveList.At(j);
                 if (wave == NULL || wave.index != j || wave.marketContext.timeFrame != frame.marketContext.timeFrame
                         || !this.capture(wave, wave.zigZagPointList, false, previous, position, same)) {
+                    DrawWorkload::recordCheck(waveInputInvalid);
+
                     return false;
                 }
 
                 if (i == 1 && frame.marketContext.timeFrame != PERIOD_MN1
                         && !this.capture(wave, wave.orgZigZagPointList, true, previous, position, same)) {
+                    DrawWorkload::recordCheck(waveInputInvalid);
+
                     return false;
                 }
             }
         }
 
         this.count = position;
+        if (previous == 0) {
+            DrawWorkload::recordCheck(waveInputCold);
+        } else if (!sameBar) {
+            DrawWorkload::recordCheck(waveInputBar);
+        } else if (!samePrice) {
+            DrawWorkload::recordCheck(waveInputPrice);
+        } else if (previous != position) {
+            DrawWorkload::recordCheck(waveInputSize);
+        } else if (!same) {
+            DrawWorkload::recordCheck(waveInputPoint);
+        }
 
         return same && previous == position;
     }

@@ -87,7 +87,8 @@ public class Api {
  public static ulong now=1000;
  public static int finds,writes,clockReads,skipped;
  public static bool allowCheck=true;
- public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
+ public class DrawChartActivity {public static bool back;public static bool behind(){return back;}public static bool minimized(){return false;}}
+public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
  public const int processingAnalysis=0,processingEma200=1,processingGmma=2,processingJapanTime=3,processingMetricCount=4;
  public const int clrNONE=-1,clrSilver=15,clrOrange=16,OBJPROP_BACK=11,OBJPROP_SELECTABLE=12,OBJPROP_SELECTED=13,OBJPROP_HIDDEN=14;
@@ -422,6 +423,9 @@ class ChartInfoTests(unittest.TestCase):
   Check(DrawLabelCheckSchedule.valueInterval(15000)==15000,"value fallback");
   DrawLabelCheckSchedule.setDeleteEvents(true);
   Check(DrawLabelCheckSchedule.valueInterval(15000)==45000 && DrawLabelCheckSchedule.valueInterval(30000)==90000,"stable label audit");
+ DrawChartActivity.back=true;
+ Check(DrawLabelCheckSchedule.valueInterval(15000)==90000 && DrawLabelCheckSchedule.valueInterval(30000)==180000,"stable background audit");
+ DrawChartActivity.back=false;
 """, ["DrawProcessingTime"]))
 
     def test_stable_interval_delete_notice_and_partial_hide(self):
