@@ -441,10 +441,10 @@ public class Fixture {
  void drawCorrection(string status){}
  void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource,All fromWaves=null,string fromStatus=""){''' + draw.replace("NULL", "null").replace("WaveDrawSource ", "int ").replace("::", ".") + r''' }
  void Check(int reason,int source=waveSourceReuse){
-  int previous=clock;
+  int previous=clock;bool pendingLine=!zigZagDraw.isDrawComplete();
   drawAll(new All(),options,0,source);
   if(recovery.pending)delayed++;
-  if(reason!=waveRenderSkipped && reason!=waveLabelWait && reason!=waveRenderLabels)lineDraws++;
+  if(reason!=waveRenderSkipped && reason!=waveLabelWait && (reason!=waveRenderLabels || pendingLine))lineDraws++;
   if(reason!=waveRenderSkipped && reason!=waveLabelWait && reason!=waveRenderZigZag)renders++;
   if(reason==waveRenderZigZag && !zigZagDraw.deferred)throw new Exception("duplicate line audit");
   if(DrawWorkload.reason!=reason || DrawWorkload.records!=clock || clock!=previous+1 ||
@@ -505,8 +505,9 @@ public class Fixture {
   waveObjectCache.stable=false;Check(waveRenderView);waveObjectCache.stable=true;
   Check(waveRenderChart,waveSourceChart);Check(waveRenderLabels);
   waveObjectCache.failed=true;Check(waveRenderLabels);waveObjectCache.failed=false;Check(waveRenderRetry);
-  zigZagDraw.unresolved=true;Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderRetry);
-  zigZagDraw.unresolved=false;Check(waveRenderRetry);Check(waveRenderLabels);
+  zigZagDraw.unresolved=true;Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderLabels);
+  labelCaches.waiting=true;Check(waveRenderZigZag);labelCaches.waiting=false;
+  zigZagDraw.unresolved=false;Check(waveRenderLabels);Check(waveRenderLabels);
   pendingLabels=false;labelCaches.pointsReady=true;Check(waveRenderLabels);Check(waveRenderSkipped);
   var live=new All();var corrected=new All();
   drawAll(live,options,0,waveSourceChart,corrected,"H4+H1");
@@ -665,6 +666,8 @@ using System;
 public class Fixture {
  const int _Period=1,PERIOD_MN1=8,elliotLabelTextCapacity=512;
  const int waveInputCold=1,waveInputBar=2,waveInputPrice=3,waveInputSize=4,waveInputPoint=5,waveInputInvalid=6;
+ const int waveInputContext=7,waveInputFrame=8,waveInputEmpty=9,waveInputCapacity=10,waveInputAllocation=11;
+ const int waveInputNullPoint=12,waveInputSparseIndex=13,waveInputNoOriginal=14;
  static class DrawWorkload {
   public static int last,calls;
   public static void recordCheck(int reason){last=reason;calls++;}
@@ -713,9 +716,16 @@ public class Fixture {
   c.invalidate();changed();w.zigZagPointList.Add(p);changed();
   if(DrawWorkload.last!=waveInputSize)throw new Exception("size");
   while(w.zigZagPointList.Count<511)w.zigZagPointList.Add(p);
+  changed();h.index=3;changed();
+  h.orgZigZagPointList.Clear();changed();h.orgZigZagPointList.Add(original);changed();
+  while(w.zigZagPointList.Count<1022)w.zigZagPointList.Add(p);
+  changed();w.zigZagPointList.Add(p);
   if(c.matchesAndCapture(a,1)||c.matchesAndCapture(a,1))throw new Exception("capacity");
   if(DrawWorkload.last!=waveInputInvalid)throw new Exception("invalid");
-  w.zigZagPointList.RemoveAt(510);changed();return "PASS";
+  w.zigZagPointList.RemoveAt(1022);changed();
+  w.zigZagPointList.Clear();if(c.matchesAndCapture(a,1))throw new Exception("missing regular points");
+  w.zigZagPointList.Add(null);if(c.matchesAndCapture(a,1))throw new Exception("missing point");
+  w.zigZagPointList.Add(p);w.zigZagPointList.RemoveAt(0);changed();return "PASS";
  }
 }"""
         self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))

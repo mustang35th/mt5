@@ -67,8 +67,8 @@ public:
      *
      * @return 今回の確認で欠落を検出した場合true。
      */
-    bool refreshExistingObjects(const bool fromDistributed = false) {
-        return this.auditObjects(fromDistributed);
+    bool refreshExistingObjects(const bool fromDistributed = false, const int fromExtraMs = 0) {
+        return this.auditObjects(fromDistributed, fromExtraMs);
     }
 
     /**
@@ -764,7 +764,7 @@ private:
     /**
      * 登録済みオブジェクトの欠落を調べる。保留分は同じ描画のensureで再確認しない。
      */
-    bool auditObjects(const bool fromDistributed) {
+    bool auditObjects(const bool fromDistributed, const int fromExtraMs) {
         int count = ArraySize(this.names);
         if (!this.cacheProperties || count == 0) {
             return false;
@@ -782,7 +782,7 @@ private:
         bool missing = false;
         for (int index = this.audit.nextIndex(); index >= 0; index = this.audit.nextIndex()) {
             if (!this.properties[index].existenceReady || this.audit.isFresh(index, now,
-                    this.properties[index].lastExistenceCheckTick)) {
+                    this.properties[index].lastExistenceCheckTick, fromExtraMs)) {
                 continue;
             }
 

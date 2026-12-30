@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_VISIBLE_RANGE_CACHE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 
 /**
  * メイン窓の先頭足と可視本数を組で管理する。
@@ -65,11 +66,16 @@ public:
     }
 
     /**
-     * 取得開始から15秒未満の組だけを次の描画へ引き継ぐ。参照では期限を延長しない。
+     * 取得開始から前面は15秒、背面は30秒未満の組だけを引き継ぐ。参照では期限を延長しない。
      */
     void retain(const ulong fromNow) {
+        ulong limit = 15000;
+        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+            limit = 30000;
+        }
+
         if (this.first < 0 || this.visible == 0 || this.seriesTime <= 0 || this.seriesCount <= 0
-                || fromNow < this.captured || fromNow - this.captured >= 15000) {
+                || fromNow < this.captured || fromNow - this.captured >= limit) {
             this.clear();
 
             return;

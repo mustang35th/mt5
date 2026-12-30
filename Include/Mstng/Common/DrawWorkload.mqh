@@ -75,6 +75,16 @@ public:
         if (active) {
             totals.calls[fromGroup]++;
             totals.waitUs[fromGroup] += fromElapsed;
+            // 同じ待ちを含む内訳グループは数えず、遅い呼び出しを種類ごとに数える。
+            if (fromElapsed >= 100000) {
+                if (fromGroup == workloadAllFind) {
+                    totals.checkDetails[slowFind100]++;
+                } else if (fromGroup == workloadWaveDraw) {
+                    totals.checkDetails[slowWaveDraw100]++;
+                } else if (fromGroup == workloadWaveAnalysis) {
+                    totals.checkDetails[slowAnalysis100]++;
+                }
+            }
         }
     }
 
@@ -82,6 +92,31 @@ public:
      * 計測を無効にした通常処理で行ごとの時刻取得を避ける。
      */
     static bool isActive() { return active; }
+
+    /**
+     * H1・H4の過去区間で保持対象外と照合不一致による再分析を区別する。
+     */
+    static void recordPastSegment(const ENUM_TIMEFRAMES fromFrame, const bool fromEligible, const bool fromReused) {
+        if (!active || (fromFrame != PERIOD_H1 && fromFrame != PERIOD_H4)) {
+            return;
+        }
+
+        if (fromFrame == PERIOD_H1) {
+            if (!fromEligible) {
+                recordCheck(pastH1Bypass);
+            } else if (fromReused) {
+                recordCheck(pastH1Hit);
+            } else {
+                recordCheck(pastH1Miss);
+            }
+        } else if (!fromEligible) {
+            recordCheck(pastH4Bypass);
+        } else if (fromReused) {
+            recordCheck(pastH4Hit);
+        } else {
+            recordCheck(pastH4Miss);
+        }
+    }
 
     /**
      * 通常分析の時間足ごとの累計時間と最長時間を記録する。
@@ -447,6 +482,14 @@ public:
         }
 
         totals.checkDetails[fromTotal] += fromElapsed;
+        if (fromElapsed >= 100000) {
+            if (fromTotal == chartIntegerWaitUs) {
+                totals.checkDetails[slowInteger100]++;
+            } else if (fromTotal == chartDoubleWaitUs) {
+                totals.checkDetails[slowDouble100]++;
+            }
+        }
+
         if (fromElapsed > totals.checkDetails[fromPeak]) {
             totals.checkDetails[fromPeak] = fromElapsed;
         }

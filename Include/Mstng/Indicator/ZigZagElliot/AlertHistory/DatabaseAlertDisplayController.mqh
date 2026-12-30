@@ -106,6 +106,16 @@ public:
     }
 
     /**
+     * この表示が所有する保存ENTRY線の削除だけを描画側へ伝える。
+     */
+    void noticeEntryDeletion(const string fromName) {
+        if (this.drawer != NULL && this.entryVerticalLineEnabled
+                && StringFind(fromName, this.objectPrefix + ElliotAlertObjectName::ENTRY) == 0) {
+            this.drawer.noticeEntryDeletion(fromName);
+        }
+    }
+
+    /**
      * 通常チャートの保存アラート読込を予約する。即時処理が必要な場合はfalseを返す。
      */
     bool deferUpdate(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {

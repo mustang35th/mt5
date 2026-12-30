@@ -153,6 +153,10 @@ public:
         string sides[] = {"BUY", "SELL"};
         for (int i = 0; i < ArraySize(sides); i++) {
             string key = ElliotAlertObjectName::lineKey(fromTimeFrame, sides[i], fromBarTime);
+            if (fromObjects != NULL && !fromObjects.containsName(fromPrefix + key)) {
+                continue;
+            }
+
             if (DrawSyncTiming::findObject(fromChartId, getPrefix() + key) >= 0) {
                 ObjectDelete(fromChartId, fromPrefix + key);
                 if (fromObjects != NULL) {

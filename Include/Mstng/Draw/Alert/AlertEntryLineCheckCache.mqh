@@ -36,6 +36,12 @@ public:
         this.reusable = fromSameMarkers && this.checkedAt > 0 && fromNow >= this.checkedAt
             && fromNow - this.checkedAt < interval;
         if (!this.reusable) {
+            if (!fromSameMarkers || this.checkedAt == 0 || fromNow < this.checkedAt) {
+                DrawWorkload::recordCheck(entryCheckRefresh);
+            } else {
+                DrawWorkload::recordCheck(entryCheckExpired);
+            }
+
             this.checkedAt = fromNow;
         }
     }
@@ -50,7 +56,15 @@ public:
 
         int seconds = PeriodSeconds(fromPeriod);
 
-        return seconds > 0 && fromBarTime + seconds <= fromKnownTime;
+        if (seconds <= 0 || fromBarTime + seconds > fromKnownTime) {
+            DrawWorkload::recordCheck(entryCheckForming);
+
+            return false;
+        }
+
+        DrawWorkload::recordCheck(entryCheckReuse);
+
+        return true;
     }
 
 private:

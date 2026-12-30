@@ -103,6 +103,16 @@ public:
     }
 
     /**
+     * 削除された保存線だけを次の描画で再確認する。
+     */
+    void noticeEntryDeletion(const string fromName) {
+        if (this.entryObjects.containsName(fromName)) {
+            this.entryObjects.invalidateObject(fromName);
+            this.entryChecks.invalidate();
+        }
+    }
+
+    /**
      * 保存済みENTRY縦線だけを再配置する。文字の表示可否や価格座標には依存しない。
      *
      * @param fromMarkers DBから取得した発生足・判定日時・方向。
@@ -137,7 +147,13 @@ public:
         }
 
         this.entryChecks.begin(fromSameMarkers, GetTickCount64());
-        this.entryObjects.refreshExistingObjects(true);
+        int extraMs = 0;
+        if (fromSameMarkers && this.entries.allClosed(fromKnownTime) && DrawObjectAuditSchedule::hasDeleteEvents()
+                && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            extraMs = 25000;
+        }
+
+        this.entryObjects.refreshExistingObjects(true, extraMs);
         MarketContext marketContext(ChartSymbol(this.chartId), (ENUM_TIMEFRAMES)ChartPeriod(this.chartId));
         for (int j = 0; j < this.entries.size(); j++) {
             int i = this.entries.pendingIndex(j);

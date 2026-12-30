@@ -212,6 +212,7 @@ public partial class Fixture:Api {
             text = re.sub(r'if \(this\.logger\.isDebugOutputEnabled\(\)\) \{[^}]*\}', '', text)
             text = re.sub(r'(?:this\.logger\.error|LogUtil\.printMethod(?:Start|End))\([^;]*\);', '', text)
             text = text.replace('ElliotSegmentSnapshot *segment', 'ElliotSegmentSnapshot segment')
+            text = text.replace('this.marketContext.timeFrame', '60')
             text = text.replace('reanalyzeSegment(fromAnalysis, changed)', 'reanalyzeSegment(fromAnalysis, ref changed)')
             return text.replace('ElliotWithHigher elliotWithHigher(', 'var elliotWithHigher=new ElliotWithHigher(')
 
@@ -223,7 +224,9 @@ public class Fixture {
  static int fail,collapse,changes,rounds;
  const string segmentHit="H",segmentMiss="M",segmentRelocated="R",segmentLatestHit="L",segmentLatestMiss="N";
  bool isReanalyze=true,isBuy=true;string buySellLabel="BUY",marketContext="USDJPY";
- class DrawWorkload {public static void recordCheck(string key){calls+=key;}}
+ class DrawWorkload {public static void recordCheck(string key){calls+=key;}
+  public static void recordPastSegment(int frame,bool eligible,bool reused){if(!eligible && reused)throw new Exception("invalid reuse");}
+ }
  class ZigZagElliotAnalysisProfile {public static int getHigherReanalyzeMaxRounds(){return rounds;}}
  static int waveCount=3;
  class ListData {public int count=waveCount;public int Total(){return count;}}
@@ -303,12 +306,14 @@ public partial class Fixture {
   public bool matches(MarketContext c,bool buy,string label,bool motive,bool up,int limit,CArrayObj p){return match;}
  }
  class Cache {
+  const int PERIOD_H1=60,PERIOD_H4=240;
+  bool extended;
   public int cursor;public CArrayObj entries=new CArrayObj();
   public ElliotSegmentSnapshot latest=new ElliotSegmentSnapshot();
   bool MathIsValidNumber(double v){return !Double.IsNaN(v) && !Double.IsInfinity(v);}
   bool acceptsPoints(CArrayObj fromPoints,bool fromLatest){''' + eligible + r'''}
   public Resource selectLatest(CArrayObj fromPoints){''' + latest + r'''}
-  public void begin(){''' + analysis_body('ElliotSegmentCache','begin') + r'''}
+  public void begin(int fromFrame=0){''' + analysis_body('ElliotSegmentCache','begin') + r'''}
   public Resource findOtherSegment(MarketContext fromContext,bool fromBuy,string fromLabel,bool fromMotive,bool fromUptrend,int fromRounds,CArrayObj fromPoints){''' + search + r'''}
  public Resource selectSegment(CArrayObj fromPoints){''' + select + r'''}
  }
@@ -337,6 +342,23 @@ public partial class Fixture {
   while(p.Total()<64)p.Add(Point(1));
   Check(c.selectSegment(p)!=null,"64 points");p.Add(Point(2));Check(c.selectSegment(p)==null,"65 points");
   Check(c.selectLatest(p)==null,"latest limit");c.latest.Dispose();
+  foreach(int tf in new[]{60,240,15}){
+   var extra=new Cache();extra.begin(tf);
+   for(int i=0;i<4;i++)Check(extra.selectSegment(p)==null,"long segment rejected");
+   var points=new CArrayObj();while(points.Total()<32)points.Add(Point(1));
+   for(int i=0;i<4;i++)Check(extra.selectSegment(points)!=null,"regular slots");
+   var top=(ZigZagPoint)points.At(0);top.barIndex=0;
+   Check(extra.selectSegment(points)==null,"no forming point in extended slots");top.barIndex=1;
+   points.Add(Point(1));Check(extra.selectSegment(points)==null,"extra slot bound");points.Clear();
+   while(points.Total()<32)points.Add(Point(1));
+   if(tf!=15){
+    for(int i=4;i<10;i++)Check(extra.selectSegment(points)!=null,"extended slots");
+    Check(extra.entries.Total()==10,"expanded only through tenth");
+    extra.begin(tf);for(int i=0;i<10;i++)Check(extra.selectSegment(points)==extra.entries.At(i),"same cached segment");
+   }
+   Check(extra.selectSegment(points)==null,"bounded or incompatible frame");
+   points.Clear();extra.latest.Dispose();extra.entries.Clear();
+  }
   c.entries.Clear();p.Clear();Check(Resource.created==Resource.deleted,"cleanup");return "PASS closed";
  }
 }'''
@@ -372,6 +394,20 @@ public partial class Fixture {
   public void store(''' + args + ',CArrayObj fromWaves){' + analysis_body(owner,'store') + r'''}
  }
  public static string Segment(){
+  foreach(int tf in new[]{60,240}){
+   var frame=new MarketContext{symbolName="GBPJPY",timeFrame=tf,digits=3,timeFrameLabel=tf==60?"H1":"H4"};
+   var input=new CArrayObj();for(int i=1;i<=32;i++)input.Add(Point(i));
+   var expanded=new Snapshot();var fresh=Make();var expected=new CArrayObj();
+   WaveUtil.copyWaveList(fresh,expected);
+   expanded.store(frame,true,"B",false,true,3,input,fresh);
+   Check(expanded.matches(frame,true,"B",false,true,3,input),"closed frame matches");
+   Check(String.Join(";",expanded.waves.items.Select(Values))==String.Join(";",expected.items.Select(Values)),
+       "cached frame agrees with original wave and point values");
+   Parents(expanded.waves);
+   ((ZigZagPoint)input.At(15)).rate+=0.01;
+   Check(!expanded.matches(frame,true,"B",false,true,3,input),"interior price forces reanalysis");
+   input.Clear();expanded.key.clear();expanded.waves.Clear();expected.Clear();fresh.Clear();
+  }
   var s=new Snapshot();var p=new CArrayObj();p.Add(Point(1));p.Add(Point(2));p.Add(Point(3));
   var c=new MarketContext{symbolName="GBPJPY",timeFrame=5,digits=3,timeFrameLabel="M5"};
   var result=Make();Check(!s.matches(c,true,"B",false,true,3,p),"cold");

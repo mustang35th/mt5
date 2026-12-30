@@ -22,6 +22,7 @@ def chart_view_fixture():
     view = view.replace("public:", "").replace("private:", "").replace("ENUM_CHART_PROPERTY_INTEGER", "int")
     view = view.replace("DrawSyncTiming::chartInteger", "ChartGetInteger")
     view = view.replace("DrawSyncTiming::recordRangeHit()", "rangeHits++")
+    view = view.replace("DrawChartActivity::behind()", "viewBehind").replace("DrawChartActivity::minimized()", "viewMinimized")
     view = syntax(view).replace("bool fromReuse, long fromValue", "bool fromReuse, out long fromValue")
     view = view.replace("fromProperty, 0, fromValue)", "fromProperty, 0, out fromValue)")
     view = re.sub(r"^    (?=(?:void |bool |DrawVisibleRangeCache\())", "    public ", view, flags=re.M)
@@ -44,6 +45,7 @@ public class ChartViewApi : MqlApi {
  public const int _Period=5;
  public static int integerCalls, doubleCalls, timeCalls, barCalls, rangeHits;
  public static ulong cacheTick;
+ public static bool viewBehind,viewMinimized;
  public static ulong GetTickCount64(){return cacheTick;}
  public static bool failed;
  public static double minimum=0.8;
@@ -267,6 +269,20 @@ public class Fixture : ChartViewApi {
   Check(integerCalls==18,"size refresh never extends range expiry");
   Width=841;cacheTick+=10100;
   using(var resize=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==841,"30s dimension expiry");}
+  viewBehind=true;DrawChartViewCache.invalidate();integerCalls=0;
+  using(var first=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);DrawChartViewCache.getInteger(0,4);}
+  cacheTick+=29999;
+  using(var reused=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);}
+  Check(integerCalls==2,"background range retained");
+  cacheTick++;
+  using(var dueBack=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);DrawChartViewCache.getInteger(0,4);}
+  Check(integerCalls==4,"bounded background reuse");
+  DrawChartViewCache.invalidate();
+  using(var moved=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);DrawChartViewCache.getInteger(0,4);}
+  Check(integerCalls==6,"scroll invalidation in background");
+  viewBehind=false;cacheTick+=15000;
+  using(var frontAgain=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);}
+  Check(integerCalls==7,"foreground uses shorter expiry");
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

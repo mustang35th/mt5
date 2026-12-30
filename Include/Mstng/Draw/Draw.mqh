@@ -525,7 +525,8 @@ private:
 
         DrawObjectCheckSchedule::beginPair();
         bool labelsOnly = reason == waveRenderLabels;
-        if (!labelsOnly) {
+        // ラベルと端点が同時に未確定なら両方を更新し、反映済みの水平線とFEは再利用する。
+        if (!labelsOnly || !this.zigZagDraw.isDrawComplete()) {
             this.zigZagDraw.draw(this.elliotAll, check != waveCheckNormal);
         }
 
@@ -568,11 +569,15 @@ private:
             return waveRenderRepair;
         }
 
+        if (reason == waveRenderLabels && !this.labelCaches.waitForRange()) {
+            return waveRenderLabels;
+        }
+
         if (!this.zigZagDraw.isDrawComplete()) {
             return waveRenderZigZag;
         }
 
-        if (reason == waveRenderLabels && this.labelCaches.waitForRange()) {
+        if (reason == waveRenderLabels) {
             return waveLabelWait;
         }
 

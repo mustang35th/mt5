@@ -23,6 +23,7 @@ def adapt(body):
     body = syntax(direct_view_reads(body))
     if "drawAudit" in body:
         body = resolve_audit_settings(body)
+    body = re.sub(r"DrawWorkload\.recordCheck\((entryCheck\w+)\);", r'checks.Add("\1");', body)
     body = body.replace("DrawObjectAuditSchedule.hasDeleteEvents()", "DrawChartObjectRegistry.DrawObjectAuditSchedule.hasDeleteEvents()")
     body = body.replace("DrawChartActivity.behind()", "DrawChartObjectRegistry.behind").replace("DrawChartActivity.minimized()", "DrawChartObjectRegistry.minimized")
     body = re.sub(r'\b(ENUM_OBJECT_PROPERTY_INTEGER|ENUM_TIMEFRAMES)\b', 'int', body)
@@ -73,7 +74,7 @@ public class MqlApi {
   OBJPROP_RAY=46,OBJPROP_RAY_LEFT=47,OBJPROP_RAY_RIGHT=48,STYLE_DOT=1,TIME_DATE=1,TIME_SECONDS=2,
   clrBlue=50,clrRed=51,clrDimGray=52;
  public static int MoveCalls,ViewOffset;
- public static int liveReads,liveFinds,entryFinds,projects;
+ public static int liveReads,liveFinds,entryFinds,savedFinds,projects;
  public static ulong now;
  public static bool failBounds;
  public static int PeriodSeconds(int period){return period*60;}
@@ -105,7 +106,7 @@ public class MqlApi {
  public static int ArrayBsearch(long[] values,long key){searches++;return Array.BinarySearch(values,key);}
  public static void ArrayInitialize(bool[] values,bool value){for(int i=0;i<values.Length;i++)values[i]=value;}
 ''')
-    api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'if(name.StartsWith("Live"))liveFinds++;if(name.StartsWith("Fixed-EntryLine"))entryFinds++;return Objects.ContainsKey(name) ? 0 : -1;')
+    api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'if(name.StartsWith("Live"))liveFinds++;if(name.StartsWith("Fixed-EntryLine"))entryFinds++;if(name.StartsWith("Saved-EntryLine"))savedFinds++;return Objects.ContainsKey(name) ? 0 : -1;')
     result = 'using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'+api+layer_order_fixture()+registry_fixture()+alert_names_fixture()+r'''
 public class Constant {public const string PREFIX_FIXED="Fixed-";}
 public class MarketContext {
@@ -141,6 +142,7 @@ public class AlertTooltipOverrideManager:MqlApi {
         result += 'public '+signature+'{'+adapt(method(overrides, name))+'}\n'
     result += r'''}
 public class Markers:MqlApi {
+ public static System.Collections.Generic.List<string> checks=new System.Collections.Generic.List<string>();
  AlertEntryLineCheckCache entryChecks=new AlertEntryLineCheckCache();
  static ulong GetTickCount64(){return now;}
 '''
@@ -149,10 +151,10 @@ public class Markers:MqlApi {
             'invalidate':'void invalidate()', 'begin':'void begin(bool fromSameMarkers,ulong fromNow)',
             'canReuse':'bool canReuse(long fromBarTime,int fromPeriod,long fromKnownTime)',
         }),
-        'AlertEntryCandidates': (' int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];', {
+        'AlertEntryCandidates': (' int entrySourceCount=-1,entryCount;long latestClose;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];', {
             'invalidate':'void invalidate()', 'clear':'void clear()',
             'begin':'bool begin(ZigZagElliotAlertHistoryMarker[] fromMarkers)', 'size':'int size()',
-            'pendingIndex':'int pendingIndex(int fromIndex)', 'markDrawn':'void markDrawn(int fromIndex)',
+            'allClosed':'bool allClosed(long fromKnownTime)', 'pendingIndex':'int pendingIndex(int fromIndex)', 'markDrawn':'void markDrawn(int fromIndex)',
             'prepareEntryCandidates': 'bool prepareEntryCandidates(ZigZagElliotAlertHistoryMarker[] fromMarkers)',
             'entryKey': 'long entryKey(ZigZagElliotAlertHistoryMarker fromMarker)',
         }),
@@ -196,6 +198,7 @@ public class Markers:MqlApi {
  Formatter tooltipFormatter=new Formatter();
 '''
     for name, signature in {
+        'noticeEntryDeletion': 'void noticeEntryDeletion(string fromName)',
         'finishEntryLines': 'void finishEntryLines()',
         'recordDrawResult': 'void recordDrawResult(bool fromSuccess)',
         'recordLabelResult': 'void recordLabelResult(bool fromSuccess)',
@@ -247,9 +250,19 @@ class AlertMarkerDrawingTests(unittest.TestCase):
  Check(entryFinds==6,"open bars are checked immediately");
  DrawChartObjectRegistry.behind=true;
  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
+ int priorSaved=savedFinds;
+ DrawChartObjectRegistry.registryTick+=10000;
  now=16000;drawer.drawEntryLines(data,500,true,true);Check(entryFinds==6,"background closed reuse");
+ Check(savedFinds==priorSaved,"skip backup checks for closed lines before 30s");
  now=16001;drawer.drawEntryLines(data,500,true,true);Check(entryFinds==8,"background expiry");
  drawer.drawEntryLines(data,220,true,true);Check(entryFinds==10,"background forming bar");
+ Check(savedFinds>priorSaved,"forming bar retains backup checks");
+ Check(Markers.checks.Contains("entryCheckForming") && Markers.checks.Contains("entryCheckReuse") &&
+       Markers.checks.Contains("entryCheckExpired") && Markers.checks.Contains("entryCheckRefresh"),"entry check reasons");
+ ObjectDelete(0,buy);drawer.noticeEntryDeletion(buy);drawer.drawEntryLines(data,500,true,true);
+ Check(Objects.ContainsKey(buy),"background deletion repaired before next audit");
+ int beforeMissing=entryFinds;drawer.removeLiveEntryDuplicates(5,200);
+ Check(entryFinds==beforeMissing,"unowned duplicates skip both lookups");
  DrawChartObjectRegistry.behind=false;
  DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
  ObjectDelete(0,buy);DrawChartObjectRegistry.registryTick+=10000;drawer.drawEntryLines(data,220,true,true);

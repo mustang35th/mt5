@@ -107,9 +107,13 @@ public:
     }
 
     /**
-     * 管理中の保存観測の状態欄が削除された場合、次の観測更新でまとめて復旧する。
+     * 保存ENTRY線と観測の状態欄の削除を各担当へ伝え、次の描画で復旧する。
      */
     void noticeObservationDeletion(const string fromName) {
+        if (this.hasAlerts()) {
+            this.databaseAlertDisplayController.noticeEntryDeletion(fromName);
+        }
+
         if (this.hasObservations() && this.m5ObservationDisplayController.noticeObservationDeletion(fromName)) {
             this.statusRestorePending = true;
         }

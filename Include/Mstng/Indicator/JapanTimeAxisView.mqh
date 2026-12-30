@@ -509,10 +509,15 @@ private:
     }
 
     /**
-     * 削除通知が有効なら10秒、安定後は20秒、30秒、60秒と巡回間隔を延ばす。画面変更・再試行時は待たせない。
+     * 背面で削除通知が有効なら、画面世代の変更だけでは補完巡回を追加しない。配置は毎回別途判定する。
      */
     bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
-        if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending || this.lastViewRevision != fromRevision) {
+        if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending) {
+            return true;
+        }
+
+        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        if (this.lastViewRevision != fromRevision && (!deleteEvents || !background)) {
             return true;
         }
 
@@ -520,7 +525,7 @@ private:
             ulong interval = 10000;
             if (this.stableAxisChecks >= 6) {
                 interval = 60000;
-                if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+                if (background) {
                     interval = 120000;
                 }
             } else if (this.stableAxisChecks >= 4) {

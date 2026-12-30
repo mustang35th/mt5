@@ -92,6 +92,7 @@ public:
         Elliot *current = fromAll.elliotCurrent;
         if (current == NULL || current.currentOhlcBarTime <= 0 || fromAll.marketContext.symbolName != _Symbol
                 || fromAll.marketContext.timeFrame != _Period) {
+            DrawWorkload::recordCheck(waveInputContext);
             DrawWorkload::recordCheck(waveInputInvalid);
 
             return false;
@@ -114,8 +115,19 @@ public:
 
             for (int j = 0; j < frame.waveList.Total(); j++) {
                 Wave *wave = frame.waveList.At(j);
-                if (wave == NULL || wave.index != j || wave.marketContext.timeFrame != frame.marketContext.timeFrame
-                        || !this.capture(wave, wave.zigZagPointList, false, previous, position, same)) {
+                if (wave == NULL || wave.marketContext.timeFrame != frame.marketContext.timeFrame) {
+                    DrawWorkload::recordCheck(waveInputFrame);
+                    DrawWorkload::recordCheck(waveInputInvalid);
+
+                    return false;
+                }
+
+                // 描画順は配列順、オブジェクト名は波動番号。番号は各点の照合項目にも含む。
+                if (wave.index != j) {
+                    DrawWorkload::recordCheck(waveInputSparseIndex);
+                }
+
+                if (!this.capture(wave, wave.zigZagPointList, false, previous, position, same)) {
                     DrawWorkload::recordCheck(waveInputInvalid);
 
                     return false;
@@ -169,14 +181,38 @@ private:
             int &toPosition, bool &toSame) {
         int total = fromPoints.Total();
         int required = toPosition + total;
-        if (total < 1 || required > elliotLabelTextCapacity || (required > ArraySize(this.points)
-                && ArrayResize(this.points, required, 64) != required)) {
+        // 上位足に補正前の点がなければ原線は描かれない。通常点は必須で、原線の増減は
+        // 次の通常点の種別または全体の点数の違いとして必ず検出する。
+        if (fromOriginal && total == 0) {
+            DrawWorkload::recordCheck(waveInputNoOriginal);
+
+            return true;
+        }
+
+        if (total < 1) {
+            DrawWorkload::recordCheck(waveInputEmpty);
+
+            return false;
+        }
+
+        // 表示文字列とは別に、通常点と補正前の点を合わせた照合用の領域を必要時だけ拡張する。
+        if (required > 2 * elliotLabelTextCapacity) {
+            DrawWorkload::recordCheck(waveInputCapacity);
+
+            return false;
+        }
+
+        if (required > ArraySize(this.points) && ArrayResize(this.points, required, 64) != required) {
+            DrawWorkload::recordCheck(waveInputAllocation);
+
             return false;
         }
 
         for (int i = 0; i < total; i++) {
             ZigZagPoint *point = fromPoints.At(i);
             if (point == NULL) {
+                DrawWorkload::recordCheck(waveInputNullPoint);
+
                 return false;
             }
 

@@ -52,14 +52,13 @@ public:
     }
 
     /**
-     * 存在確認の分散だけなら描画結果を保持し、端点とラベルが共に未完了なら両方を再描画する。
+     * 線の反映に成功した場合、端点とラベルが共に未完了でも水平線とFEを保持する。
      * ZigZag線だけの再描画に成功した場合は、前回の波動の表示条件を維持する。
      */
     void finishRender(const ElliotDrawOptions &fromOptions, const ENUM_DRAW_CHECK_DETAIL fromReason,
             const WaveDrawCompletion &fromResult, const bool fromCleanupPending, WaveDrawRecoveryState &fromRecovery) {
         bool reusable = fromResult.objectsApplied && fromResult.linesApplied && !fromCleanupPending
-            && (!fromRecovery.isPending() || fromRecovery.hasWaveCheck())
-            && (!fromResult.labelsPending || fromResult.linesComplete);
+            && (!fromRecovery.isPending() || fromRecovery.hasWaveCheck());
         if (!reusable || fromReason != waveRenderZigZag) {
             this.finish(fromOptions, reusable, fromResult.labelsPending);
         }

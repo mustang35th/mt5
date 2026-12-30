@@ -52,6 +52,13 @@ public:
     }
 
     /**
+     * 全ての候補が確定足に属するときだけ保存線の巡回を間引く。
+     */
+    bool allClosed(const datetime fromKnownTime) const {
+        return this.latestClose > 0 && this.latestClose <= fromKnownTime;
+    }
+
+    /**
      * 既に描画したグループは対象外とし、それ以外は保存配列の添字を返す。
      */
     int pendingIndex(const int fromIndex) const {
@@ -76,6 +83,9 @@ private:
     /** 有効な縦線候補の件数。 */
     int entryCount;
 
+    /** 最後に確定する候補の足終了時刻。時間足が不明なら-1。 */
+    datetime latestClose;
+
     /** 元の順序で保持した保存配列添字と重複グループの添字。 */
     int entryCandidates[][2];
 
@@ -95,10 +105,18 @@ private:
         }
 
         this.entryCount = 0;
+        this.latestClose = 0;
         for (int i = 0; i < count; i++) {
             if (fromMarkers[i].isEntry != 1 || fromMarkers[i].barTime <= 0 || fromMarkers[i].serverTime <= 0
                     || (fromMarkers[i].side != "BUY" && fromMarkers[i].side != "SELL")) {
                 continue;
+            }
+
+            int seconds = PeriodSeconds(fromMarkers[i].timeFrame);
+            if (seconds <= 0) {
+                this.latestClose = -1;
+            } else if (this.latestClose >= 0 && fromMarkers[i].barTime + seconds > this.latestClose) {
+                this.latestClose = fromMarkers[i].barTime + seconds;
             }
 
             this.entryCandidates[this.entryCount][0] = i;

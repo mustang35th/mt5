@@ -61,7 +61,7 @@ public:
      */
     void setSegmentCache(ElliotSegmentCache &fromCache) {
         this.segmentCache = GetPointer(fromCache);
-        this.segmentCache.begin();
+        this.segmentCache.begin(this.marketContext.timeFrame);
     }
 
     /**
@@ -629,7 +629,12 @@ private:
 
         int maxRounds = ZigZagElliotAnalysisProfile::getHigherReanalyzeMaxRounds();
         ElliotSegmentSnapshot *segment = this.selectSegmentForAnalysis(fromZigZagPointList, fromRegularSegment, isLatest);
-        if (this.tryReuseSegment(segment, fromZigZagPointList, isMotive, isUptrend, maxRounds, isLatest)) {
+        bool reused = this.tryReuseSegment(segment, fromZigZagPointList, isMotive, isUptrend, maxRounds, isLatest);
+        if (this.segmentCache != NULL && fromRegularSegment && !isLatest) {
+            DrawWorkload::recordPastSegment(this.marketContext.timeFrame, segment != NULL, reused);
+        }
+
+        if (reused) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
             return true;
