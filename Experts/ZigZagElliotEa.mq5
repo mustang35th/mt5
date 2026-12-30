@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 
 #property copyright "Copyright 2026, Mstng"
-#property version "1.00"
+#property version "1.01"
 #property strict
 #property description "ZigZagElliot M5・M15・H1自動選択 / チャート通貨・全28通貨"
 
@@ -34,7 +34,7 @@ input(name="通貨強弱の集計方式")
 CurrencyStrengthVoteWeightMode inpCurrencyStrengthVoteWeightMode = CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
 
 input group "M15・H1判定設定"
-input(name="上位足の方向補正（1足）") bool inpDirectionCorrectionEnabled = true;
+input(name="上位足の方向補正（最大2足）") bool inpDirectionCorrectionEnabled = true;
 
 input group "テスター設定"
 input(name="売買開始日時（サーバー時刻、0=制限なし）")

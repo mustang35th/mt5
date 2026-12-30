@@ -25,8 +25,9 @@ public:
      * M1と通常条件のM5・M15・H1は専用判定を使い、それ以外は共通の生成処理に渡す。
      * @return 呼び出し元が解放する判定インスタンス。生成失敗時はNULL。
      */
-    static ExpertAdvisorMTF_3in3 *create(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
-        return ZigZagElliotStrategyFactory::createIndicator(fromMarketContext, fromConfig, true);
+    static ExpertAdvisorMTF_3in3 *create(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig,
+            const bool fromIsDrawArrow = true) {
+        return ZigZagElliotStrategyFactory::createIndicator(fromMarketContext, fromConfig, fromIsDrawArrow);
     }
 
     /**
@@ -81,7 +82,7 @@ public:
 
 private:
     /**
-     * 通常版とMonitorの補正方式を生成時に揃える。EA用の時間足別生成には適用しない。
+     * 通常版・Monitor・統合EAの補正方式を生成時に揃える。単体EAの直接生成には適用しない。
      */
     static ExpertAdvisorMTF_3in3 *createIndicator(MarketContext &fromMarketContext,
             const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow) {
@@ -90,7 +91,7 @@ private:
             strategy = new ExpertAdvisorMtf3In3M1Indicator(
                 fromMarketContext, fromIsDrawArrow, fromConfig.m1DirectionCorrectionEnabled, false);
         } else {
-            strategy = ZigZagElliotStrategyFactory::createOtherTimeFrame(fromMarketContext, fromConfig);
+            strategy = ZigZagElliotStrategyFactory::createOtherTimeFrame(fromMarketContext, fromConfig, fromIsDrawArrow);
         }
 
         if (strategy != NULL && fromConfig.useIndicatorDirectionCorrection) {
@@ -104,21 +105,21 @@ private:
      * 通常版のM1以外の時間足に対応する判定を生成する。
      */
     static ExpertAdvisorMTF_3in3 *createOtherTimeFrame(MarketContext &fromMarketContext,
-            const ZigZagElliotConfig &fromConfig) {
+            const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow) {
         if (fromMarketContext.timeFrame == PERIOD_M5 && fromConfig.m5D1ToM5EntryPolicyEnabled) {
-            return ZigZagElliotStrategyFactory::createM5(fromMarketContext, true);
+            return ZigZagElliotStrategyFactory::createM5(fromMarketContext, fromIsDrawArrow);
         }
 
         if (fromMarketContext.timeFrame == PERIOD_M15 && fromConfig.m15D1ToM15EntryPolicyEnabled) {
-            return ZigZagElliotStrategyFactory::createM15(fromMarketContext, fromConfig, true);
+            return ZigZagElliotStrategyFactory::createM15(fromMarketContext, fromConfig, fromIsDrawArrow);
         }
 
         if (fromMarketContext.timeFrame == PERIOD_H1 && fromConfig.h1D1ToH1EntryPolicyEnabled) {
-            return ZigZagElliotStrategyFactory::createH1(fromMarketContext, fromConfig, true);
+            return ZigZagElliotStrategyFactory::createH1(fromMarketContext, fromConfig, fromIsDrawArrow);
         }
 
         ExpertAdvisorMtf3In3Config strategyConfig;
-        strategyConfig.isDrawArrow = true;
+        strategyConfig.isDrawArrow = fromIsDrawArrow;
         strategyConfig.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
         strategyConfig.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
         strategyConfig.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;

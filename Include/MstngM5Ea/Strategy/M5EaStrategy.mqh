@@ -33,6 +33,7 @@ public:
      */
     bool initialize(const M5EaConfig &fromConfig) {
         this.destroy();
+        this.useIndicatorDirectionCorrection = fromConfig.useIndicatorDirectionCorrection;
         this.currencyStrengthMinimumRankDifference = fromConfig.currencyStrengthMinimumRankDifference;
 
         if (this.currencyStrengthMinimumRankDifference < 1 || this.currencyStrengthMinimumRankDifference > 7
@@ -74,7 +75,7 @@ public:
      * @return Judgeを評価できた場合true。
      */
     bool evaluate(const int fromPreviousCount, M5EaStrategySnapshot &fromSnapshot) {
-        M5EaStrategyDecision decision(this.currencyStrengthMinimumRankDifference);
+        M5EaStrategyDecision decision(this.currencyStrengthMinimumRankDifference, this.useIndicatorDirectionCorrection);
 
         return this.evaluateSnapshot(fromPreviousCount, fromSnapshot, decision);
     }
@@ -126,6 +127,9 @@ private:
 
         return this.finishPreparation(prepared, fromSnapshot.reasonCode, fromForEntry);
     }
+
+    /** 統合EAの通常版補正を使う場合true。 */
+    bool useIndicatorDirectionCorrection;
 
     /** M5通貨強弱の取得とリソース管理。 */
     M5EaCurrencyStrengthLoader strengthLoader;

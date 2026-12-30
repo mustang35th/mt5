@@ -15,6 +15,7 @@
 #endif
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaH1RangeSnapshotBuilder.mqh>
+#include <MstngEaCommon\Strategy\EaIndicatorResultRecorder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
@@ -32,9 +33,10 @@ public:
     /**
      * M5までの時間足を判定と記録の対象にする。
      */
-    M5EaStrategyDecision(const int fromMinimumRankDifference = 4)
+    M5EaStrategyDecision(const int fromMinimumRankDifference = 4, const bool fromUseIndicator = false)
             : EaStrategySnapshotBuilder(PERIOD_M5) {
         this.configuredRankDifference = fromMinimumRankDifference;
+        this.useIndicator = fromUseIndicator;
     }
 
     /**
@@ -71,7 +73,12 @@ public:
         Mtf3In3M5Policy::apply(config, false, minimumRankDifference);
         ExpertAdvisorMTF_3in3 *strategy = ExpertAdvisorMtf3In3Factory::create(context, config);
 #else
-        ExpertAdvisorMTF_3in3 *strategy = EaIndicatorPolicy::create(context);
+        ExpertAdvisorMTF_3in3 *strategy = NULL;
+        if (this.useIndicator) {
+            strategy = EaIndicatorPolicy::create(context, true, fromElliotAll.isCurrencyStrengthEntryFilterEnabled);
+        } else {
+            strategy = EaIndicatorPolicy::create(context);
+        }
 #endif
         EaStrategyEvaluator evaluator(strategy);
         if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
@@ -93,7 +100,7 @@ public:
 #else
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "D1_DIRECTION_REQUIRED", "1");
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "DIRECTION_ALIGNMENT_MODE",
-            "D1_H4_H1_M15_ONE_CORRECTION");
+            M5EaConfig::getAlignmentMode(this.useIndicator));
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "EMA200_CONFIRMATION_MODE",
             M5EaConfig::getEma200ConfirmationMode());
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "D1_WAVE_DIRECTION_REQUIRED", "1");
@@ -108,6 +115,11 @@ public:
             EnumToString(fromSnapshot.correctionTimeFrame));
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
 #ifndef MSTNG_M5_D1_RELAXED_COMPARISON
+        if (this.useIndicator) {
+            EaIndicatorResultRecorder::recordCorrection(fromSnapshot.analysisSnapshotText,
+                fromSnapshot.correctionTimeFrame, judgment, judgmentRejectReason);
+        }
+
         if (fromSnapshot.isJudgmentAnalysisAvailable) {
             H1RangeWarning entryRange = strategy.getEntryH1Range();
             EaH1RangeSnapshotBuilder::appendH1Snapshot(fromSnapshot.analysisSnapshotText, judgment.getElliot(PERIOD_H1),
@@ -131,6 +143,9 @@ public:
     }
 
 private:
+    /** 通常版と共通の方向補正を使う場合true。 */
+    bool useIndicator;
+
     /** 比較検証用の通貨順位差。 */
     int configuredRankDifference;
 };

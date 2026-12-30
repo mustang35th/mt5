@@ -129,7 +129,7 @@ public class Fixture {
     public string Run() {
         var row=new Snapshot();
         foreach(bool available in new[]{true,false})
-        foreach(string reason in new[]{"","M5_REJECT"})
+        foreach(string reason in new[]{"","M5_REJECT","CORRECTION_DISABLED","H4_EMA200_UNMATCHED_OR_UNAVAILABLE"})
         foreach(bool judge in new[]{true,false})
         foreach(int count in new[]{0,1,2})
         foreach(bool entry in new[]{true,false}) {
@@ -155,8 +155,11 @@ public class Fixture {
             if frame == "H1":
                 self.assertLess(code.index(call + "true)"), code.index("this.getJudgeRejectReason(fromSnapshot)"))
             else:
-                suffix = ", judgmentRejectReason" if frame == "M5" else ""
-                self.assertIn(call + "fromSnapshot.isJudgmentAnalysisAvailable" + suffix + ");", code)
+                self.assertIn(call + "fromSnapshot.isJudgmentAnalysisAvailable, judgmentRejectReason);", code)
+                if frame == "M15":
+                    self.assertIn('string judgmentRejectReason = "";', code)
+                    self.assertIn("if (this.useIndicator) { judgmentRejectReason = strategy.getJudgmentAnalysisRejectReason(); }",
+                                  " ".join(code.split()))
 
     def test_ea_decisions_skip_only_unused_csv_text(self):
         base = (ROOT / "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh").read_text(encoding="utf-8-sig")

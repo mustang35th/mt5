@@ -88,9 +88,10 @@ public class ElliotAll {
 """ + guard + "}"
         self.assertIn("OK", run_csharp(source, "(New-Object ElliotAll).Run()"))
 
-    def test_correction_reuses_shells_and_replaces_inputs_and_parents(self):
+    @staticmethod
+    def correction_fixture():
+        """Production correction policy and wave pool, with simulated per-frame waves."""
         root = ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh'
-        owner = ROOT / 'Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1.mqh'
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -193,8 +194,12 @@ public class AlertCorrectionTimeFrame : Api {
             ('appendTarget', 'bool appendTarget(int fromCurrent,int fromFrame,bool fromAllowed,ref int fromFirst,ref int fromSecond)'),
         ):
             source += wrap(entry/'Mtf3In3DirectionCorrection.mqh', name, signature)
-        source += r'''
-}
+        return source + '}\n'
+
+    def test_correction_reuses_shells_and_replaces_inputs_and_parents(self):
+        entry = ROOT / 'Include/Mstng/ExpertAdvisor/Entry'
+        owner = entry.parent / 'Strategy/ExpertAdvisorMtf3In3M1.mqh'
+        source = self.correction_fixture() + r'''
 public class ExpertAdvisorMTF_3in3 {public static void resetStrategySpecificAnalysisOutcome(){}}
 public class Owner : Api {
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);public Logger logger=new Logger();
@@ -222,12 +227,13 @@ public class ExpertAdvisorMtf3In3M1Indicator : Owner {
  }
 }
 public class ZigZagElliotStrategyFactory : Api {
- static Owner createOtherTimeFrame(MarketContext context,Config config){throw new Exception("expected M1");}
+ static Owner createOtherTimeFrame(MarketContext context,Config config,bool draw){throw new Exception("expected M1");}
 '''
         for name in ('create', 'createM1', 'createIndicator'):
             args = 'MarketContext fromMarketContext,Config fromConfig'
-            if name != 'create':
-                args += ',bool fromIsDrawArrow'
+            args += ',bool fromIsDrawArrow'
+            if name == 'create':
+                args += '=true'
             source += wrap(factory, name, 'static Owner '+name+'('+args+')').replace('ExpertAdvisorMTF_3in3 *', 'Owner ')
         source += r'''
 }

@@ -16,7 +16,7 @@
 class EaIndicatorPolicy {
 public:
     /**
-     * M5は専用の固定条件を使う。異なる時間足はFactoryで拒否する。
+     * 従来のM5単体EAは専用の固定条件を使う。異なる時間足はFactoryで拒否する。
      */
     static ExpertAdvisorMTF_3in3 *create(MarketContext &fromContext) {
         return ZigZagElliotStrategyFactory::createM5(fromContext, false);
@@ -27,23 +27,21 @@ public:
      */
     static ExpertAdvisorMTF_3in3 *create(MarketContext &fromContext, const bool fromCorrection,
             const bool fromStrength) {
+        if (fromContext.timeFrame != PERIOD_M5 && fromContext.timeFrame != PERIOD_M15
+                && fromContext.timeFrame != PERIOD_H1) {
+            return NULL;
+        }
+
         ZigZagElliotConfig config;
+        config.useIndicatorDirectionCorrection = true;
         config.h1DirectionCorrectionEnabled = fromCorrection;
         config.m15H4MaxFibonacciExpansionPercent = 0.0;
         config.m15H1MaxFibonacciExpansionPercent = 0.0;
         config.currencyStrengthEnabled = fromStrength;
         config.currencyStrengthEntryFilterEnabled = fromStrength;
-        ZigZagElliotTimeFramePolicy::apply(config, fromContext.timeFrame, false, false, fromStrength, 1);
+        ZigZagElliotTimeFramePolicy::apply(config, fromContext.timeFrame, false, fromStrength, fromStrength, 1);
 
-        if (fromContext.timeFrame == PERIOD_M15) {
-            return ZigZagElliotStrategyFactory::createM15(fromContext, config, false);
-        }
-
-        if (fromContext.timeFrame == PERIOD_H1) {
-            return ZigZagElliotStrategyFactory::createH1(fromContext, config, false);
-        }
-
-        return NULL;
+        return ZigZagElliotStrategyFactory::create(fromContext, config, false);
     }
 };
 

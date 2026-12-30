@@ -86,6 +86,9 @@ struct M5EaSettings {
  */
 class M5EaConfig : public EaConfigInitializer {
 public:
+    /** 統合EAの新規判定のみ通常版と同じ最大2足補正を使う。 */
+    bool useIndicatorDirectionCorrection;
+
     /** 初期SLのZigZag基準点からの余白。 */
     double initialStopLossBufferPips;
 
@@ -120,6 +123,7 @@ public:
      * 保存先・口座情報を未取得にし、入力の初期値を保持する。
      */
     M5EaConfig() {
+        this.useIndicatorDirectionCorrection = false;
         M5EaSettings settings;
         this.copySettings(settings);
         this.resetRuntime("mstng-m5-ea.sqlite");
@@ -183,7 +187,8 @@ public:
             + "|EMA200_CONFIRMATION_MODE=H1_M15_M5_REQUIRED|EMA200_DISTANCE_REQUIRED=0"
             + "|MAIN_WAVE_CONDITION=M15_1_OR_3_AND_M5_1_OR_3|M5_WAVE3_MAX_FE_PERCENT=161.8"
 #else
-            + "|DIRECTION_ALIGNMENT_MODE=D1_H4_H1_M15_ONE_CORRECTION|D1_WAVE_DIRECTION_REQUIRED=1"
+            + "|DIRECTION_ALIGNMENT_MODE=" + getAlignmentMode(this.useIndicatorDirectionCorrection)
+            + "|D1_WAVE_DIRECTION_REQUIRED=1"
             + "|EMA200_CONFIRMATION_MODE=" + getEma200ConfirmationMode() + "|EMA200_DISTANCE_REQUIRED=0"
             + "|MAIN_WAVE_CONDITION=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5|M5_WAVE3_MAX_FE_PERCENT=NONE"
             + "|H1_RANGE_FILTER_MODE=" + getH1RangeFilterMode()
@@ -209,6 +214,17 @@ public:
         EaTextUtil::appendField(text, "CURRENCY_STRENGTH_DATABASE_FILE_NAME", this.currencyStrengthDatabaseFileName);
 
         return text;
+    }
+
+    /**
+     * Runと判定記録に同じ補正方式を残す。
+     */
+    static string getAlignmentMode(const bool fromUseIndicator) {
+        if (fromUseIndicator) {
+            return "D1_H4_H1_M15_UP_TO_TWO_CORRECTIONS_H4_H1_EMA200";
+        }
+
+        return "D1_H4_H1_M15_ONE_CORRECTION";
     }
 
     /**

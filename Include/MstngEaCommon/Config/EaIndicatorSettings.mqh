@@ -18,7 +18,7 @@ struct EaIndicatorSettings {
     /** 通常版ZigZagElliotの判定を選択する場合true。 */
     bool enabled;
 
-    /** M15・H1の上位足片足補正。 */
+    /** M15・H1の上位足最大2足補正。 */
     bool directionCorrectionEnabled;
 
     /** 順位差の増減は統合EAの判定対象外。 */
@@ -97,7 +97,7 @@ struct EaIndicatorSettings {
             strength = "LONG_MEDIUM_DIRECTION_ONLY";
         }
 
-        return "|ENTRY_POLICY=ZIGZAG_ELLIOT_V1|DIRECTION_ALIGNMENT_MODE=" + frames
+        return "|ENTRY_POLICY=ZIGZAG_ELLIOT_V2|CORRECTION_POLICY=UP_TO_TWO_H4_H1_EMA200|DIRECTION_ALIGNMENT_MODE=" + frames
             + "|ENTRY_WAVES=1,3,5|D1_WAVE_DIRECTION_REQUIRED=1|ZIGZAG_CONFIRMED_REQUIRED=1"
             + "|EMA200_CONFIRMATION_MODE=" + emaMode + "|H1_RANGE_FILTER_MODE=" + rangeMode
             + "|DIRECTION_CORRECTION_ENABLED=" + IntegerToString((int)this.directionCorrectionEnabled)

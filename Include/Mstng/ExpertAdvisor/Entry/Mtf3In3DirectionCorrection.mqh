@@ -12,11 +12,11 @@
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 
 /**
- * 通常版とM1 Monitorの元分析から、補正対象の上位足を最大2足まで確定する。
+ * 通常版・M1 Monitor・統合EAの元分析から、補正対象の上位足を最大2足まで確定する。
  */
 class Mtf3In3DirectionCorrection {
 public:
-    /** 通常版とM1 Monitorの対象時間足で有効。 */
+    /** 通常版・M1 Monitor・統合EAの対象時間足で有効。 */
     bool enabled;
 
     /** 補正できない場合の理由。 */

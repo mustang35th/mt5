@@ -97,7 +97,12 @@ public:
             EnumToString(fromSnapshot.correctionTimeFrame));
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
 
-        EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable);
+        string judgmentRejectReason = "";
+        if (this.useIndicator) {
+            judgmentRejectReason = strategy.getJudgmentAnalysisRejectReason();
+        }
+
+        EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable, judgmentRejectReason);
         if (this.useIndicator) {
             EaIndicatorResultRecorder::recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, judgment);
         }

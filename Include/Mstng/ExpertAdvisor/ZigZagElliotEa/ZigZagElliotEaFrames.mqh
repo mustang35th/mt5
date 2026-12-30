@@ -23,6 +23,7 @@ public:
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
         fromConfig.configureIntraday(this.config, fromSession, fromProtectionOnly);
+        this.config.useIndicatorDirectionCorrection = !fromProtectionOnly && fromConfig.indicator.enabled;
         M5EaSettings settings;
         fromConfig.configureM5(settings, fromProtectionOnly);
 

@@ -56,21 +56,25 @@ public class Compare : MqlApi {
     }
     public static void Run(){
         var m5=EaIndicatorPolicy.create(new MarketContext(PERIOD_M5));
-        if(m5==null || m5.Args.Length!=1 || (bool)m5.Args[0] || EaIndicatorPolicy.create(new MarketContext(PERIOD_H1))!=null)
+        if(m5==null || m5.correctionInitializations!=0 || m5.Args.Length!=1 || (bool)m5.Args[0] || EaIndicatorPolicy.create(new MarketContext(PERIOD_H1))!=null)
             throw new Exception("M5 factory");
-        foreach(int frame in new[]{PERIOD_H1,PERIOD_M15})
+        foreach(int frame in new[]{PERIOD_M5,PERIOD_H1,PERIOD_M15})
         foreach(bool correction in new[]{false,true})
         foreach(bool strength in new[]{false,true}){
             var market=new MarketContext(frame);
             var normal=ZigZagElliotStrategyFactory.create(market,settings(frame,correction,strength));
             var ea=EaIndicatorPolicy.create(market,correction,strength);
+            if(ea==null || ea.correctionInitializations!=1 || normal.correctionInitializations!=1)
+                throw new Exception("shared correction must be enabled exactly once");
+            if(frame==PERIOD_M5){
+                if(normal.GetType()!=ea.GetType() || !(bool)normal.Args[0] || (bool)ea.Args[0])
+                    throw new Exception("M5 strategy or drawing mismatch");
+                continue;
+            }
             if(normal.GetType()!=ea.GetType() || !(bool)normal.Args[1] || (bool)ea.Args[1])
                 throw new Exception("strategy or drawing mismatch");
             var left=normal.Args[0]; var right=ea.Args[0];
-            if(!((ExpertAdvisorMtf3In3Config)left).useIndicatorDirectionCorrection ||
-               ((ExpertAdvisorMtf3In3Config)right).useIndicatorDirectionCorrection)throw new Exception("indicator-only correction");
             foreach(var field in left.GetType().GetFields()){
-                if(field.Name=="useIndicatorDirectionCorrection")continue;
                 if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference")continue;
                 if(!Object.Equals(field.GetValue(left),field.GetValue(right)))throw new Exception(field.Name);
             }
@@ -193,6 +197,42 @@ public class Decision {
 """
         run_csharp(source, "[Decision]::Run()")
 
+    def test_correction_snapshot(self):
+        recorder = read(COMMON / "EaIndicatorResultRecorder.mqh")
+        body = method(recorder, "recordCorrection").replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
+        body = body.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")
+        append = method(read(COMMON.parent / "Runtime/EaTextUtil.mqh"), "appendField")
+        append = "int byteCount=System.Text.Encoding.UTF8.GetByteCount(fromValue); " + append[append.index("fromText +="):]
+        source = """
+using System;
+public class CorrectionRecord {
+    const int PERIOD_CURRENT=0;
+    class Analysis { public int secondCorrectionTimeFrame; }
+    static string EnumToString(int frame){return "PERIOD_"+frame;}
+    static string IntegerToString(int value){return value.ToString();}
+    static void appendField(ref string fromText,string fromName,string fromValue){""" + append + """}
+    static void record(ref string fromText,int fromFirst,Analysis fromSelected,string fromReason){""" + body + """}
+    static void verify(int first,Analysis selected,string reason,int second,string status){
+        string text="|CORRECTION_TIME_FRAME="+first;
+        record(ref text,first,selected,reason);
+        string frame=EnumToString(second);
+        if(text!="|CORRECTION_TIME_FRAME="+first+"|SECOND_CORRECTION_TIME_FRAME#"+frame.Length+"="+frame+
+            "|CORRECTION_STATUS#"+status.Length+"="+status+"|CORRECTION_REASON#"+reason.Length+"="+reason)
+            throw new Exception(text);
+    }
+    public static void Run(){
+        verify(0,new Analysis(),"",0,"NONE");
+        verify(1440,new Analysis(),"",0,"APPLIED");
+        verify(1440,new Analysis{secondCorrectionTimeFrame=240},"",240,"APPLIED");
+        verify(0,null,"",0,"UNAVAILABLE");
+        foreach(string reason in new[]{"CORRECTION_DISABLED","CORRECTION_LIMIT_EXCEEDED",
+                  "H4_EMA200_UNMATCHED_OR_UNAVAILABLE","H1_EMA200_UNMATCHED_OR_UNAVAILABLE","CORRECTION_ANALYSIS_FAILED"})
+            verify(0,null,reason,0,"REJECTED");
+    }
+}
+"""
+        run_csharp(source, "[CorrectionRecord]::Run()")
+
     def test_integrated_only_and_recorded_before_release(self):
         entry = read(ROOT / "Experts/ZigZagElliotEa.mq5")
         self.assertIn("config.indicator.enabled = true;", entry)
@@ -208,6 +248,14 @@ public class Decision {
         self.assertIn("this.indicatorSettings = fromConfig.indicator;",
                       read(INTEGRATED / "Controller/ZigZagElliotEaH1All.mqh"))
         self.assertIn("this.enabled = false;", read(COMMON.parent / "Config/EaIndicatorSettings.mqh"))
+        self.assertIn("this.config.useIndicatorDirectionCorrection = !fromProtectionOnly && fromConfig.indicator.enabled;", frames)
+        m5 = ROOT / "Include/MstngM5Ea/Strategy"
+        self.assertIn("fromConfig.useIndicatorDirectionCorrection", method(read(m5 / "M5EaStrategy.mqh"), "initialize"))
+        decision = method(read(m5 / "M5EaStrategyDecision.mqh"), "evaluate")
+        self.assertIn("EaIndicatorPolicy::create(context, true, fromElliotAll.isCurrencyStrengthEntryFilterEnabled)", decision)
+        self.assertLess(decision.index("EaIndicatorResultRecorder::recordCorrection("), decision.index("evaluator.release()"))
+        recorder = method(read(COMMON / "EaIndicatorResultRecorder.mqh"), "recordIndicatorResult")
+        self.assertLess(recorder.index("recordCorrection("), recorder.index("if (fromSelected == NULL)"))
         for frame in ("M15", "H1"):
             root = ROOT / f"Include/Mstng{frame}Ea"
             config = read(root / f"Config/{frame}EaConfig.mqh")

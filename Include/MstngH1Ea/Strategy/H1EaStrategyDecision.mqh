@@ -202,7 +202,7 @@ public:
             fromSnapshot.isEma200ConfirmationPassed = step == MTF3IN3_JUDGE_PASSED
                 || step == MTF3IN3_JUDGE_HIGHER_CONFIRMATION;
 
-            fromSnapshot.analysisSnapshotText = "|ENTRY_POLICY=ZIGZAG_ELLIOT_V1|H4_WAVE_FILTER=OFF";
+            fromSnapshot.analysisSnapshotText = "|ENTRY_POLICY=ZIGZAG_ELLIOT_V2|H4_WAVE_FILTER=OFF";
             EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
                 EnumToString(strategy.getCorrectionTimeFrame()));
             this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", selected);
@@ -225,7 +225,7 @@ private:
     /** 統合EAの通常版判定を選択する場合true。 */
     bool useIndicator;
 
-    /** D1・H4の片足補正を行う場合true。 */
+    /** D1・H4の最大2足補正を行う場合true。 */
     bool directionCorrectionEnabled;
 
     /**
