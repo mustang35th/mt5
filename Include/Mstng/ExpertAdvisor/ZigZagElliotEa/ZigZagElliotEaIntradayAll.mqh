@@ -72,17 +72,8 @@ public:
         }
 
         for (int i = 0; i < symbols.size(); i++) {
-            string symbol = symbols.nameAt(i);
-            if (!this.registerSymbol(i, symbol)) {
+            if (!this.initializeSymbol(i, symbols.nameAt(i), fromConfig)) {
                 return false;
-            }
-
-            if (!this.controllers[i].configure(symbol, fromConfig, this.sessionUid, false)) {
-                return this.fail("SYMBOL_CONFIGURATION_OR_LOCK_FAILED: " + symbol);
-            }
-
-            for (int j = 0; j < i; j++) {
-                this.controllers[j].processPersistencePreparation();
             }
         }
 
@@ -160,6 +151,25 @@ protected:
 private:
     /** 全通貨の分析時間と状態別件数の集計。 */
     ZigZagElliotEaIntradayMonitor monitor;
+
+    /**
+     * 登録と起動が成功するたびに、先に起動した銘柄の排他を更新する。
+     */
+    bool initializeSymbol(const int fromIndex, const string fromSymbol, const ZigZagElliotEaConfig &fromConfig) {
+        if (!this.registerSymbol(fromIndex, fromSymbol)) {
+            return false;
+        }
+
+        if (!this.controllers[fromIndex].configure(fromSymbol, fromConfig, this.sessionUid, false)) {
+            return this.fail("SYMBOL_CONFIGURATION_OR_LOCK_FAILED: " + fromSymbol);
+        }
+
+        for (int i = 0; i < fromIndex; i++) {
+            this.controllers[i].processPersistencePreparation();
+        }
+
+        return true;
+    }
 
     /**
      * 監視対象の状態を一度ずつ取得する。停止中は売買開始日時を参照しない。

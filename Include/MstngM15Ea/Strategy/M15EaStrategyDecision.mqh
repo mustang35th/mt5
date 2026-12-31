@@ -7,13 +7,10 @@
 #ifndef MSTNGM15EA_STRATEGY_DECISION_MQH
 #define MSTNGM15EA_STRATEGY_DECISION_MQH
 
-#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
-#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
-#include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaIndicatorResultRecorder.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
-#include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngM15Ea\Strategy\M15EaStrategySnapshot.mqh>
@@ -54,38 +51,22 @@ public:
             const bool fromDirectionCorrectionEnabled,
             const double fromH4MaxFibonacciExpansionPercent = 161.8,
             const double fromH1MaxFibonacciExpansionPercent = 161.8) {
-        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot)) {
+        EaStrategyDecisionPolicy policy(PERIOD_M15, this.useIndicator, fromDirectionCorrectionEnabled);
+        policy.h4Limit = fromH4MaxFibonacciExpansionPercent;
+        policy.h1Limit = fromH1MaxFibonacciExpansionPercent;
+
+        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot, policy.minimumRankDifference)) {
             return false;
         }
 
-        MarketContext context = fromElliotAll.marketContext;
-        SignalCount signalCount(context);
-        if (!EaStrategyDecisionValidator::restoreSignalCount(signalCount, fromPreviousCount, fromSnapshot)) {
+        SignalCount signalCount(fromElliotAll.marketContext);
+        EaStrategyEvaluator evaluator;
+        ExpertAdvisorMTF_3in3 *strategy = evaluator.evaluate(policy, fromElliotAll, signalCount, fromPreviousCount, fromSnapshot);
+        if (strategy == NULL) {
             return false;
         }
 
-        ExpertAdvisorMTF_3in3 *strategy = NULL;
-        if (this.useIndicator) {
-            strategy = EaIndicatorPolicy::create(context, fromDirectionCorrectionEnabled,
-                fromElliotAll.isCurrencyStrengthEntryFilterEnabled);
-        } else {
-            strategy = ExpertAdvisorMtf3In3Factory::create(
-                context, false, Mtf3In3H1Policy::getW1ConfirmationMode(),
-                Mtf3In3H1Policy::getDirectionAlignmentMode(),
-                Mtf3In3H1Policy::getEma200ConfirmationMode(),
-                fromDirectionCorrectionEnabled,
-                fromH4MaxFibonacciExpansionPercent, fromH1MaxFibonacciExpansionPercent
-            );
-        }
-
-        EaStrategyEvaluator evaluator(strategy);
-        if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
-            return false;
-        }
-
-        fromSnapshot.correctionTimeFrame = strategy.getCorrectionTimeFrame();
-        ElliotAll *judgment = strategy.getJudgmentElliotAll();
-        this.captureJudgmentPivot(judgment, fromSnapshot);
+        ElliotAll *judgment = this.captureJudgment(strategy, fromSnapshot);
 
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "DIRECTION_CORRECTION_ENABLED",
             IntegerToString((int)fromDirectionCorrectionEnabled));
@@ -93,9 +74,7 @@ public:
             EaTextUtil::snapshotNumber(fromH4MaxFibonacciExpansionPercent));
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "H1_MAX_FE_PERCENT",
             EaTextUtil::snapshotNumber(fromH1MaxFibonacciExpansionPercent));
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
-            EnumToString(fromSnapshot.correctionTimeFrame));
-        this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
+        this.appendJudgment(fromSnapshot.analysisSnapshotText, fromSnapshot.correctionTimeFrame, judgment);
 
         string judgmentRejectReason = "";
         if (this.useIndicator) {

@@ -13,6 +13,7 @@
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\Controller\ZigZagElliotEaSingle.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaFrames.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaIntradayAll.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaPeriods.mqh>
 
 /**
  * 対象通貨とチャート時間足から起動する戦略を1つ選ぶ。

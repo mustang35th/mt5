@@ -8,6 +8,8 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_HANDOVER_MQH
 
 #include <Mstng\Database\Dao\H1Ea\H1EaDbProfile.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfigMapper.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaPeriods.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaPrevious.mqh>
 #include <MstngEaCommon\Runtime\EaInstanceLock.mqh>
 #include <MstngM15Ea\Persistence\M15EaDbProfile.mqh>
@@ -140,12 +142,8 @@ private:
     bool restoreFrame(const int fromIndex, const ZigZagElliotEaConfig &fromConfig) {
         if (fromIndex == zigZagEaM5) {
             M5EaConfig identity;
-            identity.protectionOnly = true;
-            M5EaSettings settings;
-            settings.lotSize = fromConfig.trade.lotSize;
-            settings.maxInitialStopLossPips = fromConfig.trade.maxInitialStopLossPips;
 
-            return identity.initialize(this.symbol, settings)
+            return ZigZagElliotEaConfigMapper::initializeM5Protection(identity, this.symbol, fromConfig)
                 && this.restorePrevious(fromIndex, identity, M5EaDbProfile::trades(), fromConfig);
         }
 
@@ -170,9 +168,7 @@ private:
     template<typename Identity>
     bool restoreStandard(const int fromIndex, Identity &fromIdentity, const string fromTable,
             const ZigZagElliotEaConfig &fromConfig) {
-        fromIdentity.protectionOnly = true;
-
-        return fromIdentity.initialize(this.symbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips)
+        return ZigZagElliotEaConfigMapper::initializeProtection(fromIdentity, this.symbol, fromConfig)
             && this.restorePrevious(fromIndex, fromIdentity, fromTable, fromConfig);
     }
 

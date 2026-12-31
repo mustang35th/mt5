@@ -249,7 +249,9 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
 
     def test_m5_ea_uses_normal_strategy_without_arrows(self):
         source = (ROOT / "Include/MstngM5Ea/Strategy/M5EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("EaIndicatorPolicy::create(context)", method(source, "evaluate"))
+        self.assertIn("EaStrategyDecisionPolicy policy(PERIOD_M5, this.useIndicator)", method(source, "evaluate"))
+        routes = (ROOT / "Include/MstngEaCommon/Strategy/EaStrategyDecisionPolicy.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("EaIndicatorPolicy::create(fromContext)", routes)
         policy = (ROOT / "Include/MstngEaCommon/Strategy/EaIndicatorPolicy.mqh").read_text(encoding="utf-8-sig")
         call = re.search(r"ZigZagElliotStrategyFactory::createM5\(fromContext, false\)", policy)
         self.assertIsNotNone(call)

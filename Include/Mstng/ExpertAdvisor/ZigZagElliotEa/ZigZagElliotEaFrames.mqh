@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_EA_FRAMES_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_FRAMES_MQH
 
-#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfig.mqh>
+#include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfigMapper.mqh>
 #include <MstngH1Ea\H1EaController.mqh>
 #include <MstngM15Ea\M15EaController.mqh>
 #include <MstngM5Ea\M5EaController.mqh>
@@ -22,10 +22,8 @@ public:
      */
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
-        fromConfig.configureIntraday(this.config, fromSession, fromProtectionOnly);
-        this.config.useIndicatorDirectionCorrection = !fromProtectionOnly && fromConfig.indicator.enabled;
         M5EaSettings settings;
-        fromConfig.configureM5(settings, fromProtectionOnly);
+        ZigZagElliotEaConfigMapper::configureM5(fromConfig, this.config, settings, fromSession, fromProtectionOnly);
 
         return this.initialize(fromSymbol, settings);
     }
@@ -53,7 +51,7 @@ public:
      */
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
-        fromConfig.configureM15(this.config, fromSession, fromProtectionOnly);
+        ZigZagElliotEaConfigMapper::configureM15(fromConfig, this.config, fromSession, fromProtectionOnly);
 
         return this.initialize(fromSymbol, fromConfig.trade.lotSize, fromConfig.trade.maxInitialStopLossPips,
             fromConfig.trade.testerTradeStartTime, fromConfig.indicator.directionCorrectionEnabled, 0.0, 0.0);
@@ -83,7 +81,7 @@ public:
     bool configure(const string fromSymbol, const ZigZagElliotEaConfig &fromConfig,
             const string fromSession, const bool fromProtectionOnly) {
         this.config.protectionOnly = fromProtectionOnly;
-        fromConfig.configureH1(GetPointer(this), fromProtectionOnly);
+        ZigZagElliotEaConfigMapper::configureH1(fromConfig, GetPointer(this), fromProtectionOnly);
 
         return fromSession == "" && this.initialize(fromSymbol, fromConfig.trade.lotSize,
             fromConfig.trade.maxInitialStopLossPips, fromConfig.trade.testerTradeStartTime);

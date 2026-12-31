@@ -107,7 +107,10 @@ public class Fixture {
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
             strategy = path.read_text(encoding="utf-8-sig")
             self.assertIn(f": EaStrategySnapshotBuilder(PERIOD_{period})", strategy)
-            self.assertIn("this.captureJudgmentPivot(judgment, fromSnapshot);", method(strategy, "evaluate"))
+            self.assertIn("this.captureJudgment(strategy, fromSnapshot)", method(strategy, "evaluate"))
+            capture = method(BUILDER.replace("ElliotAll *captureJudgment(", "void captureJudgment("), "captureJudgment")
+            self.assertIn("this.captureJudgmentPivot(judgment, fromSnapshot);", capture)
+            self.assertIn("fromSnapshot.correctionTimeFrame = fromStrategy.getCorrectionTimeFrame();", capture)
             source += f"bool {period}(Data fromElliotAll,int fromBarTime,Snapshot fromSnapshot)" \
                       + "{" + body("prepare", strategy) + "}\n"
         return source
@@ -171,9 +174,12 @@ public class Fixture {
             with self.subTest(period=period):
                 path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
                 evaluate = method(path.read_text(encoding="utf-8-sig"), "evaluate")
-                self.assertIn("evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)", evaluate)
-                self.assertLess(evaluate.index("evaluator.analyze("), evaluate.index("evaluator.release();"))
+                self.assertIn("evaluator.evaluate(policy, fromElliotAll, signalCount, fromPreviousCount, fromSnapshot)", evaluate)
+                self.assertLess(evaluate.index("evaluator.evaluate("), evaluate.index("evaluator.release();"))
                 evaluator = (COMMON / "Strategy/EaStrategyEvaluator.mqh").read_text(encoding="utf-8-sig")
+                common = method(evaluator.replace("ExpertAdvisorMTF_3in3 *evaluate(", "void evaluate("), "evaluate")
+                self.assertLess(common.index("restoreSignalCount("), common.index("fromPolicy.create("))
+                self.assertLess(common.index("fromPolicy.create("), common.index("this.analyze("))
                 run = method(evaluator, "analyze")
                 self.assertIn("this.strategy.analyze(fromElliotAll, GetPointer(fromSignalCount), 1, EA_CSV_DISABLED);", run)
                 self.assertIn("fromSnapshot.alertResult = this.strategy.getAlertResult()", run)
@@ -249,13 +255,29 @@ public class Fixture {
             source += signature + "{" + body(name, checks) + "}\n"
         source += "bool validateDecision(Data fromElliotAll,int fromPreviousCount,Snapshot fromSnapshot," \
                   "int fromMinimumRankDifference=1){" + body("validateDecision").replace("EaStrategyDecisionValidator::", "") + "}\n"
+        evaluator = (COMMON / "Strategy/EaStrategyEvaluator.mqh").read_text(encoding="utf-8-sig")
+        run = body("evaluate", evaluator.replace("ExpertAdvisorMTF_3in3 *evaluate(", "void evaluate("))
+        restore = run[:run.index("this.release();")].replace("EaStrategyDecisionValidator::", "")
+        restore = restore.replace("fromSignalCount", "signalCount").replace("return null;", "return false;")
+        policy = (COMMON / "Strategy/EaStrategyDecisionPolicy.mqh").read_text(encoding="utf-8-sig")
+        source += """
+    class Policy {
+        public int minimumRankDifference,period;
+        public bool useIndicator,correction;
+        public double h4Limit,h1Limit;
+        public Policy(int fromPeriod,bool fromUseIndicator,bool fromCorrection=true){
+""" + body("EaStrategyDecisionPolicy", policy) + """
+        }
+    }
+    bool useIndicator=true,directionCorrectionEnabled=true,fromDirectionCorrectionEnabled=true;
+    double fromH4MaxFibonacciExpansionPercent=0,fromH1MaxFibonacciExpansionPercent=0;
+"""
         for period in ("M5", "M15", "H1"):
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
             code = body("evaluate", path.read_text(encoding="utf-8-sig"))
-            end = code.index("\n        }", code.index("::restoreSignalCount(")) + 10
-            code = code[:end].replace("EaStrategyDecisionValidator::", "")
-            code = code.replace("MarketContext context = fromElliotAll.marketContext;", "")
-            code = code.replace("SignalCount signalCount(context);", "var signalCount=new SignalCount();")
+            code = code[:code.index("EaStrategyEvaluator evaluator;")] + restore
+            code = code.replace("EaStrategyDecisionPolicy policy(", "var policy=new Policy(")
+            code = code.replace("SignalCount signalCount(fromElliotAll.marketContext);", "var signalCount=new SignalCount();")
             signature = "(Data fromElliotAll,int fromPreviousCount,Snapshot fromSnapshot,int fromMinimumRankDifference)"
             if period == "M5":
                 prefix, conditional = code.split("#ifdef MSTNG_M5_D1_RELAXED_COMPARISON")

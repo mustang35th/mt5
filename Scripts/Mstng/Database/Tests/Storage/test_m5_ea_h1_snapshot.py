@@ -16,6 +16,9 @@ BUILDER = (ROOT / "Include/MstngEaCommon/Strategy/EaH1RangeSnapshotBuilder.mqh")
 
 
 def snapshots():
+    recorder = (ROOT / "Include/MstngEaCommon/Strategy/EaIndicatorResultRecorder.mqh").read_text(encoding="utf-8-sig")
+    judgment = method(recorder, "recordJudgment").replace("EaTextUtil::appendField(", "appendField(ref ")
+    judgment = judgment.replace("(int)fromSnapshot.alertResult.isAlert", "Convert.ToInt32(fromSnapshot.alertResult.isAlert)")
     body = method(BUILDER, "appendH1Snapshot").replace("ZigZagPoint *", "Point ")
     body = body.replace("ElliotParentWaveData parent;", "Parent parent = new Parent();")
     body = body.replace("ElliotParentWaveCalculator::fill", "fill")
@@ -54,6 +57,13 @@ public class Writer {
  string number(double fromValue){''' + method(text, "snapshotNumber") + r'''}
  void appendField(ref string fromText,string fromName,string fromValue){''' + append + r'''}
  void write(ref string fromText,Point fromH1,bool fromEvaluated,Range fromRange){''' + body + r'''}
+ class Row {
+  public string reasonCode,analysisSnapshotText,entryResult;
+  public bool isAlert;
+  public Row alertResult {get{return this;}}
+ }
+ string EnumToString(string step){return step;}
+ void recordJudgment(Row fromSnapshot,string fromStep){''' + judgment + r'''}
  public string Run(int scenario){
   var point=new Point();var range=new Range();
   if(scenario==1){range.enabled=range.hasPips=false;point.subElliotIndex=0;point.subElliotLabel="";}
@@ -62,6 +72,12 @@ public class Writer {
   string data="M5_EA_ANALYSIS_V1";
   write(ref data, point, scenario!=1, range);
   appendField(ref data,"STRENGTH_ENABLED","1");
+  var row=new Row{analysisSnapshotText=data,reasonCode=scenario==1?"JUDGE_REJECTED":"STRATEGY_ENTRY",
+                  isAlert=scenario>=2,entryResult=scenario==1?"":"ENTRY"};
+  if(scenario!=0){
+   recordJudgment(row,scenario==1?"GMMA":"PASSED");
+   data=row.analysisSnapshotText;
+  }
   string record="M5_EA_DECISION_V1";
   appendField(ref record,"strategy_snapshot",data);
   return record;
@@ -75,6 +91,10 @@ class M5EaH1SnapshotTests(unittest.TestCase):
     def test_adopted_analysis_saved_before_strategy_release(self):
         evaluate = method(STRATEGY, "evaluate")
         self.assertIn("strategy.getEntryH1Range()", evaluate)
+        record = evaluate.index("EaIndicatorResultRecorder::recordJudgment(")
+        self.assertLess(evaluate.index("EaStrategyDecisionResult::apply("), record)
+        self.assertLess(record, evaluate.index("evaluator.release();"))
+        self.assertIn("if (this.useIndicator)", evaluate[evaluate.index("EaStrategyDecisionResult::apply("):record])
         self.assertIn("judgment.getElliot(PERIOD_H1)", evaluate)
         self.assertLess(evaluate.index("EaH1RangeSnapshotBuilder::appendH1Snapshot("), evaluate.index("evaluator.release();"))
         builder = (EA / "Runtime/M5EaDecisionBuilder.mqh").read_text(encoding="utf-8-sig")
@@ -101,6 +121,12 @@ class M5EaH1SnapshotTests(unittest.TestCase):
                 VALUES(1,'fixture','fixture',?,1,1,1,'SELL',?,?,?,?,1,?,?,?,?,100,?)""",
                        ((index + 1) * 300, "SELL" if entry else "SKIP", reason, evaluated, evaluated,
                         evaluated, entry, evaluated, 1.2 if entry else None, record))
+        rows = [row[0] for row in db.execute("SELECT analysis_snapshot_text FROM m5_ea_decisions ORDER BY bar_time")]
+        self.assertNotIn("|JUDGE_STEP#", rows[0])
+        self.assertTrue(rows[1].endswith("|JUDGE_STEP#4=GMMA|IS_ALERT#1=0|ENTRY_RESULT#0=|STRATEGY_REASON#14=JUDGE_REJECTED"))
+        for text in rows[2:]:
+            self.assertTrue(text.endswith("|JUDGE_STEP#6=PASSED|IS_ALERT#1=1|ENTRY_RESULT#5=ENTRY|STRATEGY_REASON#14=STRATEGY_ENTRY"))
+            self.assertEqual(text.count("|JUDGE_STEP#"), 1)
         docs = (ROOT / "Docs/ExpertAdvisor/MstngM5Ea.md").read_text(encoding="utf-8-sig")
         query = next(sql for sql in re.findall(r"```sql\n(.*?)```", docs, re.S) if "AS h1_snapshot" in sql)
         clear, unknown, skipped, warn = [row[-1] for row in db.execute(query)]

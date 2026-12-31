@@ -19,6 +19,8 @@
 
 通常EAは `m5_ea_decisions.analysis_snapshot_text` 内の `strategy_snapshot` に、補正を反映した採用分析のH1情報を保存します。BUY・SELLのほか、採用分析があるSKIPも対象です。採用分析がない場合は元分析で補いません。過去の行とD1緩和比較版には追加項目がありません。
 
+統合版 `ZigZagElliotEa` v1.02以降のM5では、戦略評価が完了したときに `strategy_snapshot` の末尾へ `JUDGE_STEP`、`IS_ALERT`、`ENTRY_RESULT`、`STRATEGY_REASON` を記録します。`STRATEGY_REASON` は発注前の戦略判定理由です。M5の従来の理由コードを維持し、単体EA・D1緩和比較版・既存行の形式は変更しません。
+
 | 項目 | 保存内容 |
 | --- | --- |
 | `H1_PARENT_INDEX` / `H1_PARENT_LABEL` | 最新点の親波番号とラベル |

@@ -42,6 +42,18 @@ public:
     }
 
     /**
+     * 各時間足で確定した判定理由を変更せず、共通の診断項目を追記する。
+     */
+    template<typename Snapshot>
+    static void recordJudgment(Snapshot &fromSnapshot, const Mtf3In3JudgeStep fromStep) {
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "JUDGE_STEP", EnumToString(fromStep));
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "IS_ALERT",
+            IntegerToString((int)fromSnapshot.alertResult.isAlert));
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "ENTRY_RESULT", fromSnapshot.alertResult.entryResult);
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "STRATEGY_REASON", fromSnapshot.reasonCode);
+    }
+
+    /**
      * M15・H1の通常版判定で使われた値を、採用分析の解放前に記録する。
      */
     template<typename Snapshot>
@@ -59,11 +71,7 @@ public:
             }
         }
 
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "JUDGE_STEP", EnumToString(step));
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "IS_ALERT",
-            IntegerToString((int)fromSnapshot.alertResult.isAlert));
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "ENTRY_RESULT", fromSnapshot.alertResult.entryResult);
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "STRATEGY_REASON", fromSnapshot.reasonCode);
+        recordJudgment(fromSnapshot, step);
         EaStrengthSnapshotBuilder::appendCurrencyStrengthSnapshot(fromSnapshot.analysisSnapshotText, fromSource);
         if (fromSelected == NULL) {
             return;

@@ -24,6 +24,7 @@ public:
         this.targetCount = 0;
         this.count = 0;
         this.pending = 0;
+        this.chartIndex = -1;
     }
 
     /**
@@ -55,15 +56,8 @@ public:
                 symbol = fromSymbols.nameAt(i);
             }
 
-            this.count++;
-            if (!this.handover[i].initialize(symbol, fromConfig)) {
-                fromLogger.error(fromMethod, "LOCK_OR_HANDOVER_FAILED: " + symbol);
+            if (!this.registerHandover(symbol, false, fromConfig, fromLogger, fromMethod)) {
                 return false;
-            }
-
-            if (this.handover[i].active()) {
-                this.pending++;
-                fromLogger.info(fromMethod, "ENTRY_SUSPENDED: " + symbol);
             }
         }
 
@@ -127,10 +121,8 @@ public:
      * 表示通貨の旧取引へTickを渡す。
      */
     void onTick() {
-        if (this.pending > 0) {
-            for (int i = 0; i < this.count; i++) {
-                this.handover[i].onTick();
-            }
+        if (this.pending > 0 && this.chartIndex >= 0) {
+            this.handover[this.chartIndex].onTick();
         }
     }
 
@@ -148,6 +140,10 @@ public:
             this.handover[index].maintain();
             if (!this.handover[index].active()) {
                 this.pending--;
+                if (index == this.chartIndex) {
+                    this.chartIndex = -1;
+                }
+
                 fromSymbol = this.handover[index].getSymbol();
                 if (index >= this.targetCount) {
                     this.handover[index].shutdown(REASON_CHARTCHANGE);
@@ -183,6 +179,7 @@ public:
         this.targetCount = 0;
         this.count = 0;
         this.pending = 0;
+        this.chartIndex = -1;
     }
 
 private:
@@ -201,6 +198,49 @@ private:
     /** 旧取引を管理中の銘柄数。 */
     int pending;
 
+    /** Tick転送先の添字。表示銘柄の保護がなければ-1。 */
+    int chartIndex;
+
+    /**
+     * 監視対象と保護専用銘柄を登録する。初期化の途中で失敗しても終了時に解放する。
+     */
+    bool registerHandover(const string fromSymbol, const bool fromProtectionOnly,
+            const ZigZagElliotEaConfig &fromConfig, Logger &fromLogger, const string fromMethod) {
+        int index = this.count;
+        this.count++;
+        if (!this.handover[index].initialize(fromSymbol, fromConfig, fromProtectionOnly)) {
+            string reason = "LOCK_OR_HANDOVER_FAILED: ";
+            if (fromProtectionOnly) {
+                reason = "PROTECTION_RESTORE_FAILED: ";
+            }
+
+            fromLogger.error(fromMethod, reason + fromSymbol);
+            return false;
+        }
+
+        if (!this.handover[index].active()) {
+            if (fromProtectionOnly) {
+                this.handover[index].shutdown(REASON_CHARTCHANGE);
+                this.count--;
+            }
+
+            return true;
+        }
+
+        this.pending++;
+        if (fromSymbol == _Symbol) {
+            this.chartIndex = index;
+        }
+
+        string message = "ENTRY_SUSPENDED: ";
+        if (fromProtectionOnly) {
+            message = "PROTECTION_ONLY: ";
+        }
+        fromLogger.info(fromMethod, message + fromSymbol);
+
+        return true;
+    }
+
     /**
      * 前回の対象から外れた銘柄は全時間足を照合し、未完了取引がある間だけ排他を維持する。
      */
@@ -212,21 +252,9 @@ private:
                 continue;
             }
 
-            int index = this.count;
-            this.count++;
-            if (!this.handover[index].initialize(symbol, fromConfig, true)) {
-                fromLogger.error(fromMethod, "PROTECTION_RESTORE_FAILED: " + symbol);
+            if (!this.registerHandover(symbol, true, fromConfig, fromLogger, fromMethod)) {
                 return false;
             }
-
-            if (!this.handover[index].active()) {
-                this.handover[index].shutdown(REASON_CHARTCHANGE);
-                this.count--;
-                continue;
-            }
-
-            this.pending++;
-            fromLogger.info(fromMethod, "PROTECTION_ONLY: " + symbol);
         }
 
         return true;

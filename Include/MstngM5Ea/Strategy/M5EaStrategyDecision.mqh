@@ -7,17 +7,11 @@
 #ifndef MSTNGM5EA_STRATEGY_DECISION_MQH
 #define MSTNGM5EA_STRATEGY_DECISION_MQH
 
-#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
-#include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
-#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
-#else
-#include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
-#endif
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaH1RangeSnapshotBuilder.mqh>
 #include <MstngEaCommon\Strategy\EaIndicatorResultRecorder.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
-#include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngEaCommon\Strategy\EaStrengthSnapshotBuilder.mqh>
@@ -54,41 +48,24 @@ public:
     bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount,
             M5EaStrategySnapshot &fromSnapshot,
             const int fromMinimumRankDifference) {
-        int minimumRankDifference = 1;
+        EaStrategyDecisionPolicy policy(PERIOD_M5, this.useIndicator);
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
-        minimumRankDifference = fromMinimumRankDifference;
+        policy.minimumRankDifference = fromMinimumRankDifference;
 #endif
-        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot, minimumRankDifference)) {
+
+        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot, policy.minimumRankDifference)) {
             return false;
         }
 
-        MarketContext context = fromElliotAll.marketContext;
-        SignalCount signalCount(context);
-        if (!EaStrategyDecisionValidator::restoreSignalCount(signalCount, fromPreviousCount, fromSnapshot)) {
+        SignalCount signalCount(fromElliotAll.marketContext);
+        EaStrategyEvaluator evaluator;
+        ExpertAdvisorMTF_3in3 *strategy = evaluator.evaluate(policy, fromElliotAll, signalCount, fromPreviousCount, fromSnapshot);
+        if (strategy == NULL) {
             return false;
         }
 
-#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
-        ExpertAdvisorMtf3In3Config config;
-        Mtf3In3M5Policy::apply(config, false, minimumRankDifference);
-        ExpertAdvisorMTF_3in3 *strategy = ExpertAdvisorMtf3In3Factory::create(context, config);
-#else
-        ExpertAdvisorMTF_3in3 *strategy = NULL;
-        if (this.useIndicator) {
-            strategy = EaIndicatorPolicy::create(context, true, fromElliotAll.isCurrencyStrengthEntryFilterEnabled);
-        } else {
-            strategy = EaIndicatorPolicy::create(context);
-        }
-#endif
-        EaStrategyEvaluator evaluator(strategy);
-        if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
-            return false;
-        }
-
-        fromSnapshot.correctionTimeFrame = strategy.getCorrectionTimeFrame();
+        ElliotAll *judgment = this.captureJudgment(strategy, fromSnapshot);
         string judgmentRejectReason = strategy.getJudgmentAnalysisRejectReason();
-        ElliotAll *judgment = strategy.getJudgmentElliotAll();
-        this.captureJudgmentPivot(judgment, fromSnapshot);
 
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "M5_D1_TO_M5_POLICY", "1");
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
@@ -110,10 +87,8 @@ public:
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "STRENGTH_CONDITION", "BOTH_DIRECTION_ONLY");
 #endif
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "MINIMUM_RANK_DIFFERENCE",
-            IntegerToString(minimumRankDifference));
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
-            EnumToString(fromSnapshot.correctionTimeFrame));
-        this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
+            IntegerToString(policy.minimumRankDifference));
+        this.appendJudgment(fromSnapshot.analysisSnapshotText, fromSnapshot.correctionTimeFrame, judgment);
 #ifndef MSTNG_M5_D1_RELAXED_COMPARISON
         if (this.useIndicator) {
             EaIndicatorResultRecorder::recordCorrection(fromSnapshot.analysisSnapshotText,
@@ -128,9 +103,13 @@ public:
 #endif
         EaStrengthSnapshotBuilder::appendCurrencyStrengthSnapshot(fromSnapshot.analysisSnapshotText, fromElliotAll);
 
-        evaluator.release();
-
         EaStrategyDecisionResult::apply(fromSnapshot, fromSnapshot.isJudgmentAnalysisAvailable, judgmentRejectReason);
+#ifndef MSTNG_M5_D1_RELAXED_COMPARISON
+        if (this.useIndicator) {
+            EaIndicatorResultRecorder::recordJudgment(fromSnapshot, strategy.getJudgeStep());
+        }
+#endif
+        evaluator.release();
 
         return true;
     }

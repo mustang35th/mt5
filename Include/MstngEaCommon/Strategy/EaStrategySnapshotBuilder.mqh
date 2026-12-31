@@ -8,6 +8,7 @@
 #define MSTNGEACOMMON_STRATEGY_EASTRATEGYSNAPSHOTBUILDER_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaAnalysisSnapshotBuilder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
@@ -95,6 +96,25 @@ protected:
         fromSnapshot.reasonCode = "NOT_EVALUATED";
 
         return true;
+    }
+
+    /**
+     * 分足EAの補正時間足とSL基準点を、同じ採用分析から取得する。
+     */
+    ElliotAll *captureJudgment(ExpertAdvisorMTF_3in3 *fromStrategy, EaStrategySnapshot &fromSnapshot) {
+        fromSnapshot.correctionTimeFrame = fromStrategy.getCorrectionTimeFrame();
+        ElliotAll *judgment = fromStrategy.getJudgmentElliotAll();
+        this.captureJudgmentPivot(judgment, fromSnapshot);
+
+        return judgment;
+    }
+
+    /**
+     * 採用分析の記録順を全時間足で統一する。
+     */
+    void appendJudgment(string &fromText, const ENUM_TIMEFRAMES fromCorrection, ElliotAll *fromSelected) {
+        EaTextUtil::appendField(fromText, "CORRECTION_TIME_FRAME", EnumToString(fromCorrection));
+        this.appendAnalysisSnapshot(fromText, "SELECTED", fromSelected);
     }
 
     /**

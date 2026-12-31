@@ -549,9 +549,12 @@ class EmaConfigurationWiringTests(unittest.TestCase):
             prepare,
         )
         self.assertIn("alignmentDecision.evaluate(Mtf3In3H1Policy::getDirectionAlignmentMode(),", prepare)
-        evaluate = re.sub(r"\s+", "", code_only(method(self.decision, "evaluate")))
+        self.assertIn("EaStrategyDecisionPolicy policy(PERIOD_H1, this.useIndicator, this.directionCorrectionEnabled)",
+                      method(self.decision, "evaluate"))
+        routes = (ROOT / "Include/MstngEaCommon/Strategy/EaStrategyDecisionPolicy.mqh").read_text(encoding="utf-8-sig")
+        evaluate = re.sub(r"\s+", "", code_only(routes[routes.index("if (this.period == PERIOD_H1)"):]))
         self.assertIn(
-            "ExpertAdvisorMtf3In3Factory::create(context,false,Mtf3In3H1Policy::getW1ConfirmationMode(),"
+            "ExpertAdvisorMtf3In3Factory::create(fromContext,false,Mtf3In3H1Policy::getW1ConfirmationMode(),"
             "Mtf3In3H1Policy::getDirectionAlignmentMode(),Mtf3In3H1Policy::getEma200ConfirmationMode())",
             evaluate,
         )

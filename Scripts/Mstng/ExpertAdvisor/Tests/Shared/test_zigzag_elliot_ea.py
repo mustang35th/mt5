@@ -168,7 +168,7 @@ public class ManagedWork {
         run_csharp(code, "[ManagedWork]::Run()")
 
     def test_period_mapping_and_input_groups(self):
-        cfg = source("Config")
+        cfg = source("Periods")
         slots = re.search(r"enum ZigZagElliotEaFrameIndex\s*\{([^}]+)\}", cfg)[1].split(",")
         values = ",".join(f"{name.strip()}={i}" for i, name in enumerate(slots))
         code = """
@@ -182,18 +182,54 @@ public class Periods {
     for(int i=0;i<frames.Length;i++){
         if(indexOf(frames[i])!=i || periodAt(i)!=frames[i])throw new System.Exception("index");
     }
-    if(indexOf(1)!=-1 || indexOf(0)!=-1)throw new System.Exception("unsupported");
+    if(indexOf(1)!=-1 || indexOf(0)!=-1 || periodAt(-1)!=0 || periodAt(3)!=0)throw new System.Exception("unsupported");
  }
 }
 """
         run_csharp(code, "[Periods]::Run()")
         expert = (ROOT / "Experts/ZigZagElliotEa.mq5").read_text(encoding="utf-8-sig")
+        cfg = source("ConfigMapper")
         for field in ("lotSize", "maxInitialStopLossPips", "testerTradeStartTime"):
             self.assertIn(f"config.trade.{field} = inp", expert)
-            self.assertIn(f"fromSettings.{field} = this.trade.{field};", cfg)
+            self.assertIn(f"fromSettings.{field} = fromConfig.trade.{field};", cfg)
         for field in re.findall(r"config.m5\.(\w+) =", expert):
-            self.assertIn(f"fromSettings.{field} = this.m5.{field};", cfg)
+            self.assertIn(f"fromSettings.{field} = fromConfig.m5.{field};", cfg)
         self.assertIn("fromSettings.currencyStrengthEnabled = false", cfg)
+
+    def test_intraday_startup_refreshes_only_previously_configured_symbols(self):
+        code = """
+public class IntradayStartup {
+    class Child {
+        public int visits;
+        public bool configure(string name,int failIndex,string session,bool protection){
+            return session=="parent" && !protection && name!="s"+failIndex;
+        }
+        public void processPersistencePreparation(){visits++;}
+    }
+    Child[] controllers=new Child[28];
+    string sessionUid="parent",error="";
+    bool registerSymbol(int i,string symbol){controllers[i]=new Child();return symbol=="s"+i;}
+    bool fail(string reason){error=reason;return false;}
+    bool initializeSymbol(int fromIndex,string fromSymbol,int fromConfig){
+""" + method(source("IntradayAll"), "initializeSymbol") + """
+    }
+    public static void Run(){
+        foreach(int limit in new int[]{0,8,28}){
+            var f=new IntradayStartup();
+            for(int i=0;i<28;i++){
+                bool ok=f.initializeSymbol(i,"s"+i,limit);
+                if(ok!=(i<limit))throw new System.Exception("configure");
+                if(!ok)break;
+            }
+            for(int i=0;i<limit;i++)
+                if(f.controllers[i].visits!=limit-1-i)throw new System.Exception("refresh");
+            if(limit<28 && f.error!="SYMBOL_CONFIGURATION_OR_LOCK_FAILED: s"+limit)
+                throw new System.Exception("failure");
+        }
+    }
+}
+"""
+        run_csharp(code, "[IntradayStartup]::Run()")
 
     def test_validated_symbols_reused_only_for_this_startup(self):
         source_text = (COMMON / "EaSymbolRegistry.mqh").read_text(encoding="utf-8-sig")
@@ -285,7 +321,7 @@ public class Registry {
         self.assertLess(query.index("DatabaseClose(handle)"), query.index("if (!success)"))
 
     def test_restores_only_previous_frames_and_skips_tester(self):
-        config = source("Config")
+        config = source("Periods")
         handover = source("Handover")
         initialize = "bool initialize(string fromSymbol, RestoreFrames fromConfig, bool fromProtectionOnly=false){" + method(handover, "initialize") + "}"
         initialize += "bool acquireSymbolLock(){" + method(handover, "acquireSymbolLock") + "}"
@@ -298,6 +334,12 @@ public class Registry {
         for frame in ("M5", "M15", "H1"):
             initialize = initialize.replace(frame + "EaConfig identity;", "var identity=new Identity();")
             initialize = initialize.replace(frame + "EaDbProfile::trades()", "PERIOD_" + frame)
+        mapper = source("ConfigMapper")
+        for name in ("initializeM5Protection", "initializeProtection"):
+            initialize += "bool " + name + "(Identity fromIdentity,string fromSymbol,RestoreFrames fromConfig){" \
+                          + method(mapper, name) + "}"
+        initialize += "void configureM5Trade(Settings fromSettings,RestoreFrames fromConfig){" + method(mapper, "configureM5Trade") + "}"
+        initialize = initialize.replace("ZigZagElliotEaConfigMapper::", "")
         initialize = initialize.replace("M5EaSettings settings;", "var settings=new Settings();")
         code = r"""
 using System;
@@ -309,10 +351,15 @@ public class RestoreFrames {
     int _Period,locks;
     bool tester;
     class Settings {public double lotSize=1,maxInitialStopLossPips=10;}
-    Settings trade=new Settings();
+    Settings trade=new Settings{lotSize=0.25,maxInitialStopLossPips=32};
     class Identity {
         public bool protectionOnly;
-        public bool initialize(string name,params object[] settings){return protectionOnly && name=="A";}
+        public bool initialize(string name,Settings settings){
+            return initialize(name,settings.lotSize,settings.maxInitialStopLossPips);
+        }
+        public bool initialize(string name,double lots,double maxSl){
+            return protectionOnly && name=="A" && lots==0.25 && maxSl==32;
+        }
     }
     class Slot {
         public int frame;
@@ -445,6 +492,32 @@ public class Protection {
 """
         run_csharp(code, "[Protection]::Run()")
 
+    def test_ticks_reach_only_chart_symbol_with_pending_protection(self):
+        tick = method(source("HandoverManager"), "onTick")
+        forward = method(source("Handover"), "onTick").replace("ArraySize(this.previous)", "this.previous.Length")
+        code = """
+public class TickRouting {
+    class Frame {public int visits; public void onTick(){visits++;}}
+    class Symbol {
+        public string symbol;
+        string _Symbol="B";
+        public Frame[] previous={new Frame(),new Frame(),new Frame()};
+        public void onTick(){""" + forward + """}
+    }
+    int chartIndex=1,pending;
+    Symbol[] handover={new Symbol{symbol="A"},new Symbol{symbol="B"},new Symbol{symbol="C"}};
+    void onTick(){""" + tick + """}
+    public static void Run(){
+        var f=new TickRouting();
+        f.onTick();f.pending=2;f.onTick();f.pending=0;f.onTick();
+        f.chartIndex=-1;f.pending=1;f.onTick();
+        foreach(var symbol in f.handover)foreach(var frame in symbol.previous)
+            if(frame.visits!=(symbol.symbol=="B"?1:0))throw new System.Exception("tick target");
+    }
+}
+"""
+        run_csharp(code, "[TickRouting]::Run()")
+
     def test_handover_retains_protection_during_db_failure_and_releases_each_symbol(self):
         previous = source("Previous")
         runtime = source("Runtime")
@@ -485,7 +558,7 @@ public class HandoverFixture {
         public void onTimer(){events+=".";}
     }
     Symbol[] handover={new Symbol{name="A"},new Symbol{name="B"}};
-    int count=2,pending=2,targetCount=2,saves;
+    int count=2,pending=2,targetCount=2,saves,chartIndex=1;
     bool saveScope(){saves++;return true;}
     HandoverFixture logger {get{return this;}}
     void error(string method,string message){throw new Exception(message);}
@@ -519,7 +592,7 @@ public class HandoverFixture {
         if(f.pending!=2 || a[2].active() || !b[0].active())throw new Exception("early release");
         a[0].work=false; b[0].readable=true;
         f.onTimer();
-        if(f.pending!=1 || !a[1].active() || a[0].active())throw new Exception("wrong symbol");
+        if(f.pending!=1 || f.chartIndex!=-1 || !a[1].active() || a[0].active())throw new Exception("wrong symbol");
         a[1].pending=false;
         f.onTimer(); f.onTimer();
         if(f.pending!=0 || f.current.events!=".B.A.." || a[1].visits!=3)throw new Exception("resume");
@@ -540,6 +613,14 @@ public class HandoverFixture {
         subset.onTimer(); subset.onTimer();
         if(subset.pending!=0 || outside.releases!=1 || subset.saves!=1 || subset.handover[0].releases!=0
            || subset.current.events!="A....")throw new Exception("excluded resume or lock");
+        var both=new HandoverFixture{targetCount=1};
+        foreach(var symbol in both.handover)foreach(var item in symbol.previous){
+            item.work=false; item.pending=false; item.readable=true;
+        }
+        both.onTimer();both.onTimer();
+        if(both.pending!=0 || both.current.events!="A.." || both.saves!=1
+           || both.handover[0].releases!=0 || both.handover[1].releases!=1)
+            throw new Exception("simultaneous completion");
         var g=new HandoverFixture();
         g.current=null;
         foreach(var symbol in g.handover)foreach(var item in symbol.previous){
@@ -682,12 +763,15 @@ public class Cleanup {
         public void shutdown(int reason){if(!held)throw new Exception("double release");held=false;releases++;}
     }
     Child[] handover=new Child[28];
-    int count,pending,targetCount;
+    int count,pending,targetCount,chartIndex=-1;
     string suspended="";
     void suspend(string symbol,bool state){if(!state)throw new Exception();suspended+=symbol+"|";}
     void applyEntrySuspension(Cleanup fromCurrent){""" + method(manager, "applyEntrySuspension") + r"""}
     bool isTarget(string fromSymbol){""" + method(manager, "isTarget") + r"""}
     bool saveScope(){""" + method(manager, "saveScope") + r"""}
+    bool registerHandover(string fromSymbol,bool fromProtectionOnly,int fromConfig,Cleanup fromLogger,string fromMethod){
+        """ + method(manager, "registerHandover") + r"""
+    }
     bool restoreExcluded(string[] fromPrevious,int fromConfig,Cleanup fromLogger,string fromMethod){""" + excluded + r"""}
     void error(string method,string message){}
     void info(string method,string message){}
@@ -706,11 +790,23 @@ public class Cleanup {
             var f=new Cleanup();
             if(f.initialize(28,fail)!=(fail==28) || f.pending!=fail)throw new Exception("startup");
             f.shutdown(8); f.shutdown(8);
-            if(f.count!=0 || f.pending!=0)throw new Exception("reset");
+            if(f.count!=0 || f.pending!=0 || f.chartIndex!=-1)throw new Exception("reset");
             for(int i=0;i<28;i++){
                 if(f.handover[i].releases!=(i<=fail?1:0))throw new Exception("release "+i);
             }
         }
+        var ticks=new Cleanup{_Symbol="s23"};
+        if(!ticks.initialize(28,99) || ticks.chartIndex!=23)throw new Exception("chart routing");
+        ticks.shutdown(3);
+        if(ticks.chartIndex!=-1)throw new Exception("stale routing");
+        ticks._Symbol="flat";
+        if(!ticks.initialize(1,99) || ticks.chartIndex!=-1 || !ticks.handover[0].held)
+            throw new Exception("inactive target");
+        ticks.shutdown(3);
+        ticks._Symbol="outside";
+        ticks.saved="flat|outside";
+        if(!ticks.initialize(28,99) || ticks.chartIndex!=28)throw new Exception("protected routing");
+        ticks.shutdown(3);
         var scope=new Cleanup{_Symbol="s0"};
         if(!scope.initialize(28,99) || !scope.saveScope())throw new Exception("start all");
         scope.shutdown(3);

@@ -11,11 +11,9 @@
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
-#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
-#include <MstngEaCommon\Strategy\EaIndicatorPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaIndicatorResultRecorder.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionPolicy.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyDecisionResult.mqh>
-#include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategyEvaluator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySource.mqh>
@@ -162,30 +160,16 @@ public:
         const int fromPreviousCount,
         H1EaStrategySnapshot &fromSnapshot
     ) {
-        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot)) {
+        EaStrategyDecisionPolicy policy(PERIOD_H1, this.useIndicator, this.directionCorrectionEnabled);
+
+        if (!this.validateDecision(fromElliotAll, fromPreviousCount, fromSnapshot, policy.minimumRankDifference)) {
             return false;
         }
 
-        MarketContext context = fromElliotAll.marketContext;
-        SignalCount signalCount(context);
-        if (!EaStrategyDecisionValidator::restoreSignalCount(signalCount, fromPreviousCount, fromSnapshot)) {
-            return false;
-        }
-
-        ExpertAdvisorMTF_3in3 *strategy = NULL;
-        if (this.useIndicator) {
-            strategy = EaIndicatorPolicy::create(context, this.directionCorrectionEnabled,
-                fromElliotAll.isCurrencyStrengthEntryFilterEnabled);
-        } else {
-            strategy = ExpertAdvisorMtf3In3Factory::create(
-                context, false, Mtf3In3H1Policy::getW1ConfirmationMode(),
-                Mtf3In3H1Policy::getDirectionAlignmentMode(),
-                Mtf3In3H1Policy::getEma200ConfirmationMode()
-            );
-        }
-
-        EaStrategyEvaluator evaluator(strategy);
-        if (!evaluator.analyze(fromElliotAll, signalCount, fromSnapshot)) {
+        SignalCount signalCount(fromElliotAll.marketContext);
+        EaStrategyEvaluator evaluator;
+        ExpertAdvisorMTF_3in3 *strategy = evaluator.evaluate(policy, fromElliotAll, signalCount, fromPreviousCount, fromSnapshot);
+        if (strategy == NULL) {
             return false;
         }
 
@@ -203,9 +187,7 @@ public:
                 || step == MTF3IN3_JUDGE_HIGHER_CONFIRMATION;
 
             fromSnapshot.analysisSnapshotText = "|ENTRY_POLICY=ZIGZAG_ELLIOT_V2|H4_WAVE_FILTER=OFF";
-            EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
-                EnumToString(strategy.getCorrectionTimeFrame()));
-            this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", selected);
+            this.appendJudgment(fromSnapshot.analysisSnapshotText, strategy.getCorrectionTimeFrame(), selected);
             EaIndicatorResultRecorder::recordIndicatorResult(fromSnapshot, strategy, fromElliotAll, selected);
 
             return true;

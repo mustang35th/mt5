@@ -177,6 +177,11 @@ public class Decision {
 """ + result + """
         result.entryResult=reason;
         var ea=new Row {alertResult=result};
+        var missing=new Row {alertResult=result};
+        apply(missing,false,"CORRECTION_ANALYSIS_FAILED");
+        if(missing.reasonCode!="CORRECTION_ANALYSIS_FAILED")throw new Exception("rejection lost");
+        apply(missing,false,"");
+        if(missing.reasonCode!="JUDGMENT_ANALYSIS_UNAVAILABLE")throw new Exception("fallback");
         apply(ea,true,"");
         bool first=judge && strength && previous==0;
         if(ea.isJudge!=(judge && strength) || result.isAlert!=first || ea.isSignalConsumed!=first
@@ -238,21 +243,27 @@ public class CorrectionRecord {
         self.assertIn("config.indicator.enabled = true;", entry)
         self.assertNotRegex(entry, r"inpH[14]Limit")
         frames = read(INTEGRATED / "ZigZagElliotEaFrames.mqh")
-        settings = read(INTEGRATED / "ZigZagElliotEaConfig.mqh")
-        self.assertIn("fromConfig.configureM15(this.config, fromSession, fromProtectionOnly)", frames)
-        self.assertIn("fromConfig.configureH1(GetPointer(this), fromProtectionOnly)", frames)
-        for name, call in (("configureM15", "fromTarget.indicator = this.indicator;"),
-                           ("configureH1", "fromTarget.setIndicatorSettings(this.indicator);")):
+        settings = read(INTEGRATED / "ZigZagElliotEaConfigMapper.mqh")
+        self.assertIn("ZigZagElliotEaConfigMapper::configureM15(fromConfig, this.config, fromSession, fromProtectionOnly)", frames)
+        self.assertIn("ZigZagElliotEaConfigMapper::configureH1(fromConfig, GetPointer(this), fromProtectionOnly)", frames)
+        for name, call in (("configureM15", "fromTarget.indicator = fromConfig.indicator;"),
+                           ("configureH1", "fromTarget.setIndicatorSettings(fromConfig.indicator);")):
             configure = method(settings, name)
             self.assertLess(configure.index("if (!fromProtectionOnly)"), configure.index(call))
         self.assertIn("this.indicatorSettings = fromConfig.indicator;",
                       read(INTEGRATED / "Controller/ZigZagElliotEaH1All.mqh"))
         self.assertIn("this.enabled = false;", read(COMMON.parent / "Config/EaIndicatorSettings.mqh"))
-        self.assertIn("this.config.useIndicatorDirectionCorrection = !fromProtectionOnly && fromConfig.indicator.enabled;", frames)
+        self.assertIn("ZigZagElliotEaConfigMapper::configureM5(fromConfig, this.config, settings, fromSession, fromProtectionOnly)", frames)
+        self.assertIn("fromTarget.useIndicatorDirectionCorrection = !fromProtectionOnly && fromConfig.indicator.enabled;", settings)
         m5 = ROOT / "Include/MstngM5Ea/Strategy"
         self.assertIn("fromConfig.useIndicatorDirectionCorrection", method(read(m5 / "M5EaStrategy.mqh"), "initialize"))
         decision = method(read(m5 / "M5EaStrategyDecision.mqh"), "evaluate")
-        self.assertIn("EaIndicatorPolicy::create(context, true, fromElliotAll.isCurrencyStrengthEntryFilterEnabled)", decision)
+        self.assertIn("EaStrategyDecisionPolicy policy(PERIOD_M5, this.useIndicator)", decision)
+        policy = read(COMMON / "EaStrategyDecisionPolicy.mqh")
+        self.assertIn("const bool fromCorrection = true", policy)
+        self.assertIn("EaIndicatorPolicy::create(fromContext, this.correction, fromStrength)", policy)
+        self.assertIn("fromPolicy.create(fromSignalCount.marketContext, fromElliotAll.isCurrencyStrengthEntryFilterEnabled)",
+                      read(COMMON / "EaStrategyEvaluator.mqh"))
         self.assertLess(decision.index("EaIndicatorResultRecorder::recordCorrection("), decision.index("evaluator.release()"))
         recorder = method(read(COMMON / "EaIndicatorResultRecorder.mqh"), "recordIndicatorResult")
         self.assertLess(recorder.index("recordCorrection("), recorder.index("if (fromSelected == NULL)"))
@@ -262,8 +273,9 @@ public class CorrectionRecord {
             self.assertIn(f"this.indicator.entryText(PERIOD_{frame})", config)
             decision = method(read(root / f"Strategy/{frame}EaStrategyDecision.mqh"), "evaluate")
             self.assertIn("if (this.useIndicator)", decision)
-            self.assertIn("EaIndicatorPolicy::create(", decision)
-            self.assertIn("ExpertAdvisorMtf3In3Factory::create(", decision)
+            self.assertIn(f"EaStrategyDecisionPolicy policy(PERIOD_{frame}, this.useIndicator,", decision)
+            self.assertIn(f"if (this.period == PERIOD_{frame})", policy)
+            self.assertIn("evaluator.evaluate(policy,", decision)
             self.assertLess(decision.index("EaIndicatorResultRecorder::recordIndicatorResult("), decision.index("evaluator.release()"))
         runtime = ROOT / "Include/MstngH1Ea/Runtime"
         seal = method(read(runtime / "H1EaDecisionBuilder.mqh"), "seal")
