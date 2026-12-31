@@ -15,6 +15,7 @@ if not __package__:
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods
 
 from Common import test_elliot_panel as panel_tests
+from Common.timeframe_mapping import frame_entity
 
 from Common.test_elliot_panel import (
     API, PANEL_SETUP, live_fixture, panel_data_fixture,
@@ -28,7 +29,7 @@ def saved_parent_fixture(alert=False):
     builder = "Mtf3In3AlertSnapshotBuilder" if alert else "ZigZagElliotObservationSnapshotBuilder"
     folder = "Alert" if alert else "Observation"
     entity = (ROOT / f"Include/Mstng/Database/Entity/{folder}/{name}.mqh").read_text(encoding="utf-8-sig")
-    fields = re.findall(r"^\s*(string|int|double|datetime) (parent\w+);", entity, re.M)
+    fields = re.findall(r"^\s*(string|int|double|datetime) (parent\w+);", frame_entity(entity), re.M)
     result = "public class ZigZagElliotObservationTimeFrameEntity {" + "".join(
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"
     source = (ROOT / f"Include/Mstng/ExpertAdvisor/Snapshot/{builder}.mqh").read_text(encoding="utf-8-sig")

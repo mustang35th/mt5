@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -297,71 +298,8 @@ private:
         bool &fromHasColumn,
         Logger &fromLogger
     ) {
-        fromHasColumn = false;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            fromDatabaseHandle,
-            "PRAGMA table_info(zigzag_elliot_observation_timeframes)"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-
-            if (!DatabaseRead(requestHandle)) {
-                int readErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                fromLogger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseRead failed. error=%d",
-                        readErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            string columnName = "";
-            ResetLastError();
-
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                fromLogger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseColumnText failed. error=%d",
-                        columnErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (columnName == fromColumnName) {
-                DatabaseFinalize(requestHandle);
-                fromHasColumn = true;
-
-                return true;
-            }
-        }
-
-        return false;
+        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+            fromColumnName, fromHasColumn, fromLogger);
     }
 };
 

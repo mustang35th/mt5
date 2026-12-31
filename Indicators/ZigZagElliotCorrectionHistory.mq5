@@ -4,19 +4,23 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#property version "1.02"
 #property description "M5の売買判定・観測専用の補正履歴を保存時の波動パネルで閲覧します。"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots 1
 #property indicator_type1 DRAW_NONE
 
+#include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliotCorrectionHistory\ZigZagElliotCorrectionHistoryController.mqh>
 #include <Mstng\Util\Util.mqh>
 
+#property version   ZIGZAG_ELLIOT_CORRECTION_HISTORY_VERSION
+
 input group "01. 補正検証DB"
 /** 通常版または全通貨観測で作成した補正DB。 */
-input(name="補正検証DBファイル名") string correctionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
+input(name="補正検証DBファイル名") string correctionDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
 /** 収集時と同じCommon設定。 */
 input(name="Commonフォルダを使用") bool correctionDatabaseCommon = true;
 /** 0は条件に合う最新Run。 */
@@ -24,9 +28,9 @@ input(name="Run ID（0=条件に一致する最新Run）") long correctionRunId 
 
 /** LIVE選択時は検証DBと分離して観測用補正DBを参照する。 */
 input(name="LIVE観測の補正DBを表示") bool correctionLive = false;
-input(name="LIVE補正DBファイル名") string correctionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
-input(name="LIVE補正DBの年別自動切替") bool correctionYearly = true;
-input(name="LIVE補正DBの年別開始年") int correctionFirstYear = 2027;
+input(name="LIVE補正DBファイル名") string correctionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;
+input(name="LIVE補正DBの年別自動切替") bool correctionYearly = ZZE_DATABASE_YEARLY;
+input(name="LIVE補正DBの年別開始年") int correctionFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 input group "02. 表示対象"
 /** Run IDが0の場合も収集種別で絞り込んでから最新Runを選択する。 */
@@ -47,18 +51,14 @@ ZigZagElliotCorrectionHistoryController *gCorrectionHistory = NULL;
 int OnInit() {
     string fileName = correctionDatabaseFileName;
     int firstYear = 0;
-    if (!Util::isStrategyTester()) {
-        if (correctionLive) {
-            fileName = correctionLiveFileName;
-        }
+    bool live = !Util::isStrategyTester();
+    if (live && correctionLive) {
+        fileName = correctionLiveFileName;
+    }
 
-        if (correctionYearly && (correctionLive || fileName == "mstng-zigzag-elliot-correction-live.sqlite")) {
-            if (!DatabaseYear::validStart(correctionFirstYear)) {
-                return INIT_PARAMETERS_INCORRECT;
-            }
-
-            firstYear = correctionFirstYear;
-        }
+    bool useYears = live && correctionYearly && (correctionLive || fileName == ZZE_DATABASE_CORRECTION_LIVE);
+    if (!DatabaseYear::configure(useYears, correctionFirstYear, firstYear)) {
+        return INIT_PARAMETERS_INCORRECT;
     }
 
     gCorrectionHistory = new ZigZagElliotCorrectionHistoryController();

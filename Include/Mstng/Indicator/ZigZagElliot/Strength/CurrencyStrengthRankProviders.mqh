@@ -10,11 +10,11 @@
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankQueryMode.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 現在順位と順位差履歴の取得先を所有し、片方の生成失敗時も他方を独立に管理する。
@@ -111,10 +111,8 @@ private:
      * 判定時刻以前の最新順位を取得するProviderを作成する。
      */
     bool createExecutionInfoProvider(const CurrencyStrengthReadSettings &fromSettings) {
-        this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
-            fromSettings.databaseFileName, fromSettings.databaseSplitByYear, fromSettings.databaseUseCommonFolder,
-            fromSettings.databaseProfile, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,
-            fromSettings.refreshSeconds, fromSettings.voteWeightMode);
+        this.executionInfoProvider = CurrencyStrengthProviderFactory::createExecution(
+            fromSettings, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE, false);
 
         return this.executionInfoProvider != NULL;
     }
@@ -124,10 +122,7 @@ private:
      */
     bool createGapDirectionProvider(const CurrencyStrengthReadSettings &fromSettings,
             const CurrencyStrengthPairInfo &fromPair) {
-        this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
-            fromSettings.databaseFileName, fromSettings.databaseSplitByYear, fromSettings.databaseUseCommonFolder,
-            fromSettings.databaseProfile, fromSettings.voteWeightMode, Util::isStrategyTester(),
-            fromPair.baseCurrency, fromPair.quoteCurrency, fromSettings.refreshSeconds, true);
+        this.gapDirectionProvider = CurrencyStrengthProviderFactory::createGap(fromSettings, fromPair, true);
 
         return this.gapDirectionProvider != NULL;
     }

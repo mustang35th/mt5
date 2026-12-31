@@ -25,7 +25,7 @@ def read(path):
 
 class ObservationPerformanceTest(unittest.TestCase):
     def test_cycle_includes_display_and_separates_writes(self):
-        control = read(IND / "Observation/H1/H1ElliotObservationAllController.mqh")
+        control = read(IND / "Observation/ElliotObservationAllControllerBase.mqh")
         control += read(IND / "Observation/H1/ObservationHistoryPreparation.mqh")
         control += read(IND / "Observation/H1/ObservationSnapshotWriter.mqh")
         control += read(IND / "Observation/H1/ObservationCorrectionWriter.mqh")
@@ -141,7 +141,7 @@ public struct Metrics {
 """, "[Row]::Check()")
 
     def test_analysis_lifetime_is_per_symbol_and_empty_while_in_use(self):
-        controller = read(IND / "Observation/H1/H1ElliotObservationAllController.mqh")
+        controller = read(IND / "Observation/ElliotObservationAllControllerBase.mqh")
         src = read(IND / "Observation/H1/ObservationSnapshotBuilder.mqh")
         methods = src[src.index("    ElliotAll *acquireAnalysis("):]
         methods = methods[:methods.index("\n    }", methods.index("    void recycleAnalysis(")) + 6]

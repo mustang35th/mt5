@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.50"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -14,10 +13,14 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
+
+#property version   ZIGZAG_ELLIOT_LIST_VERSION
 
 /**
  * ZigZag Elliott一覧の基準時間足モード。
@@ -73,7 +76,7 @@ input(name="DB保存を有効化") bool mtf3In3AlertDatabaseEnabled = false;
 
 /** 28通貨MTF_3in3 Alertデータベースファイル名。 */
 input(name="DBファイル名") string mtf3In3AlertDatabaseFileName =
-    "mstng-zigzag-elliot-alert.sqlite";
+    ZZE_DATABASE_ALERT;
 
 /** 28通貨MTF_3in3 Alert DBで共通フォルダを使用する場合true。 */
 input(name="Commonフォルダを使用（必須）")

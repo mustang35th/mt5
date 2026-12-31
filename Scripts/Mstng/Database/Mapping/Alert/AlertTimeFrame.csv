@@ -81,11 +81,11 @@ parentInfoStatus,string,parent_info_status,value,53,parent,親情報の状態。
 parentWaveIndex,int,parent_wave_index,parent,54,parent,親波番号。
 parentWaveLabel,string,parent_wave_label,parent,55,parent,親波ラベル。
 parentIsUptrend,int,parent_is_uptrend,parent,56,parent,親方向。上昇1、下降0、同値-1。
-parentPipsDiff,double,parent_pips_diff,parent,57,parent,アラート時点の親区間値幅pips。
+parentPipsDiff,double,parent_pips_diff,parent,57,parent,記録時点の親区間値幅pips。
 parentRatioStatus,string,parent_ratio_status,value,58,parent,比率の状態。NOT_APPLICABLE・UNAVAILABLE・AVAILABLE。
 parentRatioType,string,parent_ratio_type,ratioType,59,parent,親比率の種別FまたはFE。
 parentRatio,double,parent_ratio,ratio,60,parent,親比率%。
 parentStartTime,datetime,parent_start_time,parent,61,parent,親起点のサーバー時刻。
-parentEndTime,datetime,parent_end_time,parent,62,parent,アラート時点の親終点サーバー時刻。
+parentEndTime,datetime,parent_end_time,parent,62,parent,記録時点の親終点サーバー時刻。
 parentStartRate,double,parent_start_rate,parent,63,parent,親起点価格。
 parentEndRate,double,parent_end_rate,parent,64,parent,親終点価格。

@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.17"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -14,20 +13,25 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
+#property version   ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION
+
 input group "01 保存先（M5専用DB）"
 /** 観測データベースファイル名。H1・AlertのDBは指定しない。 */
-input string observationDatabaseFileName = "mstng-zigzag-elliot-m5-observation.sqlite";
+input string observationDatabaseFileName = ZZE_DATABASE_M5_OBSERVATION;
 /** 共通フォルダーへ保存する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
 /** LIVEの通常観測と補正の保存先を年別に切り替える。 */
-input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = true;
+input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = ZZE_DATABASE_YEARLY;
 /** サーバー暦年での切替開始年。 */
-input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = 2027;
+input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 input group "02 収集・再試行"
 /** LIVEで28通貨のM5境界を確認する間隔秒。 */
@@ -42,9 +46,9 @@ input group "03 TESTER"
 input datetime observationTesterSaveStartTime = 0;
 input group "04 補正保存先（常時収集）"
 /** LIVE補正DB。観測DB・TESTER補正DBとは分け、Common設定を共用する。 */
-input(name="LIVE補正DBファイル名") string observationCorrectionLiveDatabaseFileName = "mstng-zigzag-elliot-correction-live.sqlite";
+input(name="LIVE補正DBファイル名") string observationCorrectionLiveDatabaseFileName = ZZE_DATABASE_CORRECTION_LIVE;
 /** TESTER補正DB。既存SETの保存先指定を維持する。 */
-input(name="TESTER補正DBファイル名") string observationCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
+input(name="TESTER補正DBファイル名") string observationCorrectionDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
 
 input group "05 状態表示"
 /** 実行状態パネルを表示する場合true。 */
@@ -104,16 +108,13 @@ int OnInit() {
     }
 
     int firstYear = 0;
-    if (m5ObservationYearly && !Util::isStrategyTester()) {
-        if (!DatabaseYear::validStart(m5ObservationFirstYear)) {
-            Print("[ERROR] M5 Observation All invalid start year.");
-            delete gObservationController;
-            gObservationController = NULL;
+    if (!DatabaseYear::configure(m5ObservationYearly && !Util::isStrategyTester(),
+            m5ObservationFirstYear, firstYear)) {
+        Print("[ERROR] M5 Observation All invalid start year.");
+        delete gObservationController;
+        gObservationController = NULL;
 
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        firstYear = m5ObservationFirstYear;
+        return INIT_PARAMETERS_INCORRECT;
     }
 
     int initializeResult = gObservationController.initialize(

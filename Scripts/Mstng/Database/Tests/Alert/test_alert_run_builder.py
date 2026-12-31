@@ -13,29 +13,56 @@ from Storage.test_text_hash_util import hash_class, UTILITY
 
 
 class AlertRunBuilderTests(unittest.TestCase):
+    def test_indicators_use_their_own_version_and_shared_database_defaults(self):
+        base = ROOT / "Include/Mstng"
+        source = (base / "Elliot/Profile/ZigZagElliotVersion.mqh").read_text(encoding="utf-8-sig")
+        versions = dict(re.findall(r'^#define (\w+_VERSION) "(\d+\.\d+)"', source, re.M))
+        defaults = (base / "Database/ZigZagElliotDatabaseDefaults.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("#define ZZE_DATABASE_FIRST_YEAR 2027", defaults)
+        self.assertIn("#define ZZE_DATABASE_YEARLY true", defaults)
+        for suffix, kind in [("", "PROGRAM"), ("List", "LIST"), ("Monitor", "MONITOR"),
+                             ("M5ObservationAll", "M5_OBSERVATION"), ("H1ObservationAll", "H1_OBSERVATION"),
+                             ("AlertHistory", "ALERT_HISTORY"), ("CorrectionHistory", "CORRECTION_HISTORY")]:
+            with self.subTest(program=suffix):
+                text = (ROOT / f"Indicators/ZigZagElliot{suffix}.mq5").read_text(encoding="utf-8-sig")
+                macro = f"ZIGZAG_ELLIOT_{kind}_VERSION"
+                self.assertIn(macro, versions)
+                self.assertEqual(re.findall(r"^#property\s+version\s+(\S+)", text, re.M), [macro])
+                self.assertNotRegex(text, r'"mstng-zigzag-elliot-[^"]+\.sqlite"')
+                if suffix not in ("List", "Monitor"):
+                    self.assertIn("FirstYear = ZZE_DATABASE_FIRST_YEAR;", text)
+                    self.assertIn("Yearly = ZZE_DATABASE_YEARLY;", text)
+
     def test_modes_version_priority_hash_and_reused_entity(self):
         base = ROOT / "Include/Mstng"
         builder = (base / "Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
-        config = (base / "Indicator/ZigZagElliot/ZigZagElliotConfig.mqh").read_text(encoding="utf-8-sig")
+        config = (base / "Elliot/Profile/ZigZagElliotVersion.mqh").read_text(encoding="utf-8-sig")
         indicator = (ROOT / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
         macro = "ZIGZAG_ELLIOT_PROGRAM_VERSION"
         self.assertEqual(re.findall(r"^#property\s+version\s+(\S+)", indicator, re.M), [macro])
         program_version, = re.findall(r'^#define\s+' + macro + r'\s+"(\d+\.\d+)"', config, re.M)
         self.assertIn("fromRun.programVersion = " + macro + ";", builder)
         builder = builder.replace(macro, '"' + program_version + '"')
+        list_version, = re.findall(r'^#define ZIGZAG_ELLIOT_LIST_VERSION "(\d+\.\d+)"', config, re.M)
+        builder = builder.replace("ZIGZAG_ELLIOT_LIST_VERSION", '"' + list_version + '"')
+        listing = (ROOT / "Indicators/ZigZagElliotList.mq5").read_text(encoding="utf-8-sig")
+        self.assertRegex(listing, r"#property\s+version\s+ZIGZAG_ELLIOT_LIST_VERSION\b")
+        all_run = (base / "Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertAllRun.mqh").read_text(encoding="utf-8-sig")
+        all_body = syntax(method(all_run, "setDatabaseRun")).replace("ZIGZAG_ELLIOT_LIST_VERSION", '"' + list_version + '"')
+        shared = (base / "Indicator/ZigZagElliot/Alert/Save/ZigZagElliotRunBuilder.mqh").read_text(encoding="utf-8-sig")
         entity = (base / "Database/Entity/Alert/ZigZagElliotAlertRunEntity.mqh").read_text(encoding="utf-8-sig")
         fields = re.findall(r"^\s*(string|int|long|datetime)\s+(\w+);", entity, re.M)
         declaration = "public class Run {" + "".join(
             "public " + ("long" if kind == "datetime" else kind) + " " + name + ";"
             for kind, name in fields) + "}\n"
         version = (base / "Indicator/ZigZagElliot/Alert/Policy/Mtf3In3StrategyVersion.mqh").read_text(encoding="utf-8-sig")
-        def helpers(source):
+        def helpers(source, all_methods=False):
             result = ""
-            for kind, name, params in re.findall(r"static (string|void) (\w+)\(([^)]*)\)", source.split("private:")[1]):
+            for kind, name, params in re.findall(r"static (string|void) (\w+)\(([^)]*)\)", source if all_methods else source.split("private:")[1]):
                 params = params.replace("const ", "").replace("&", "").replace("ENUM_TIMEFRAMES", "int")
                 params = params.replace("ZigZagElliotConfig", "Config").replace("ZigZagElliotAlertRunEntity", "Run")
                 params = params.replace("datetime", "long")
-                result += f"static {kind} {name}({params}){{" + syntax(method(source, name)) + "}\n"
+                result += f"public static {kind} {name}({params}){{" + syntax(method(source, name)) + "}\n"
             return result
 
         resolve = syntax(method(version, "resolve"))
@@ -79,10 +106,21 @@ public class Mtf3In3StrategyVersion:MqlApi {
  public static string resolve(Config fromConfig,int fromTimeFrame){
 ''' + resolve + r'''}
 }
+public class ZigZagElliotRunBuilder:MqlApi {
+''' + helpers(shared, True) + r''' }
 public class Builder:MqlApi {
 ''' + helpers(builder) + r'''
  public static void build(Config fromConfig,int fromTimeFrame,long fromEffectiveSaveStartTime,Run fromRun){
 ''' + body + r'''}}
+public class ListRun:MqlApi {
+ public Run databaseRun=new Run{id=123,savedAlertCount=9};
+ public class Window {public long testerStartTime=70,testerExpectedLastH1BarTime=7200;}
+ Window settings=new Window();
+ int PeriodSeconds(int frame){if(frame!=PERIOD_H1)throw new Exception("frame");return 3600;}
+ string createInputText(){return "List|28";}
+ public void build(){
+''' + all_body + r'''}
+}
 public class Fixture:MqlApi {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
@@ -129,11 +167,18 @@ public class Fixture:MqlApi {
   config.h1H4WaveRestrictionEnabled=false;config.m15CurrencyEma200DistanceEnabled=true;
   config.m15LongMediumCurrencyStrengthEnabled=true;config.m15D1ToM15EntryPolicyEnabled=true;
   Check(Mtf3In3StrategyVersion.resolve(config,PERIOD_M15)=="MTF3IN3_M15_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V48","M15 priority");
+  program="ZigZagElliotList";Builder.build(config,PERIOD_H1,0,run);
+  Check(run.programVersion=="EXPECTED_LIST","List chart Run version");
+  var listing=new ListRun();listing.build();run=listing.databaseRun;
+  Check(run.programName==program && run.programVersion=="EXPECTED_LIST" && run.sourceMode=="TESTER","List all version");
+  Check(run.testerFrom==70 && run.testerTo==10800 && run.testerModel=="1_MINUTE_OHLC","List tester window");
+  Check(run.status=="RUNNING" && run.id==0 && run.savedAlertCount==0 && run.strategyVersion=="MTF3IN3_V6","List status");
+  Check(run.inputText=="List|28" && run.inputHash==TextHashUtil.createFnv1a64(run.inputText),"List hash");
   return "PASS";
  }
 }
 '''
-        fixture = fixture.replace("EXPECTED_VERSION", program_version)
+        fixture = fixture.replace("EXPECTED_VERSION", program_version).replace("EXPECTED_LIST", list_version)
         self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
 
 

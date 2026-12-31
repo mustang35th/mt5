@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | `Indicators/ZigZagElliotH1ObservationAll.mq5` |
-| プログラムバージョン | `1.07` |
+| プログラムバージョン | `1.08` |
 | 役割 | 全28通貨のH1新規足時点におけるElliott分析結果を時系列保存する |
 | 基準時間足 | H1 |
 | 保存時間足 | MN1、W1、D1、H4、H1 |
@@ -63,7 +63,8 @@ SQLite
 | コンポーネント | 主な責務 |
 |---|---|
 | `ZigZagElliotH1ObservationAll.mq5` | 入力値、MT5イベント、状態パネルの生成と破棄 |
-| `H1ElliotObservationAllController` | 28通貨の巡回、事前分析・保存・状態更新の実行順序 |
+| `H1ElliotObservationAllController` | H1観測の初期設定 |
+| [ElliotObservationAllControllerBase](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationAllControllerBase.mqh) | M5・H1共通の28通貨の巡回、事前分析・保存・状態更新の実行順序 |
 | [ObservationCycleController](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationCycleController.mqh) | 巡回開始時の実行元と書込権の確認、TESTER保存開始時の再巡回判定、保存前の実行元再確認 |
 | [ObservationControllerLifecycle](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationControllerLifecycle.mqh) | 通貨一覧・分析ハンドルの生成と解放、LIVEタイマーの開始と停止 |
 | [ObservationSymbolProcessor](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSymbolProcessor.mqh) | 通貨ごとの初回準備、待機・事前分析・保存対象分析の選択 |
@@ -351,7 +352,7 @@ LIVEおよびTESTERで最初のSnapshotへ成功した後は、次のH1へ移る
 | Run `strategy_version` | `H1_OBSERVATION_ALL_V5` |
 | Run `schema_version` | `6` |
 
-ここでいう`schema_version = 6`は、本インジケーターが作成するRun行のメタデータです。共有DBのAlert Runや、物理DB全体の世代を表す値ではありません。物理DBには全体を一括判定する`PRAGMA user_version`などを使用していません。現行Runの`program_version`は`1.07`です。
+ここでいう`schema_version = 6`は、本インジケーターが作成するRun行のメタデータです。共有DBのAlert Runや、物理DB全体の世代を表す値ではありません。物理DBには全体を一括判定する`PRAGMA user_version`などを使用していません。現行Runの`program_version`は`1.08`です。
 
 計算式へ影響するStochastic、GMMA、ATR、EMA200、ZigZag、Elliott再分析などの設定は、固定順序のCanonical TextとSHA-256 `analysis_input_hash`としてRunへ保存します。
 

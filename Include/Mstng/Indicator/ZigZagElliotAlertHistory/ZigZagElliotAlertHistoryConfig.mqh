@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONFIG_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONFIG_MQH
 
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
+
 /**
  * 履歴チャートで表示する上位足数。
  */
@@ -69,7 +71,7 @@ public:
      * 既定の検索条件を初期化する。
      */
     ZigZagElliotAlertHistoryConfig() {
-        this.databaseFileName = "mstng-zigzag-elliot-alert.sqlite";
+        this.databaseFileName = ZZE_DATABASE_ALERT;
         this.firstYear = 0;
         this.useCommonFolder = true;
         this.runId = 0;

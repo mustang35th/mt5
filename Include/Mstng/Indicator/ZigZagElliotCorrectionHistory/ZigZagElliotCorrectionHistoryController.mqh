@@ -8,6 +8,7 @@
 #define MSTNG_CORRECTION_HISTORY_CONTROLLER_MQH
 
 #include <Mstng\Common\ElliotCorrectionState.mqh>
+#include <Mstng\Database\DatabaseYearReadState.mqh>
 #include <Mstng\Database\DatabaseYearSearch.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -57,8 +58,7 @@ public:
         this.fileName = fromFileName;
         this.common = fromCommon;
         this.firstYear = fromFirstYear;
-        this.selectedYear = -1;
-        this.nextYearCheck = 0;
+        this.yearState.reset();
         this.runFilter = fromRunId;
         this.startTime = fromStart;
         this.endTime = fromEnd;
@@ -95,7 +95,7 @@ public:
             previousId = this.items[this.selected].id;
         }
 
-        int previousYear = this.selectedYear;
+        int previousYear = this.yearState.selectedYear;
         if (!this.loadYearIndex()) {
             ArrayFree(this.items);
             this.selectedRun = 0;
@@ -119,7 +119,7 @@ public:
         if (ArraySize(this.items) > 0) {
             int target = 0;
             for (int i = 0; i < ArraySize(this.items); i++) {
-                if (this.selectedYear == previousYear && this.items[i].id == previousId) {
+                if (this.yearState.selectedYear == previousYear && this.items[i].id == previousId) {
                     target = i;
                     break;
                 }
@@ -144,12 +144,8 @@ public:
             return;
         }
 
-        if (this.firstYear > 0 && this.runFilter == 0 && this.endTime == 0
-                && GetTickCount64() >= this.nextYearCheck) {
-            this.nextYearCheck = GetTickCount64() + 60000;
-            if (DatabaseYear::resolve(TimeCurrent(), this.firstYear) > this.selectedYear) {
-                this.reload();
-            }
+        if (this.yearState.shouldReload(this.firstYear, this.runFilter, this.endTime)) {
+            this.reload();
         }
 
         if (this.navigationPending) {
@@ -248,11 +244,8 @@ private:
     /** LIVE分割開始年。0は固定DB。 */
     int firstYear;
 
-    /** 現在開いている年。 */
-    int selectedYear;
-
-    /** 新年側の対象Runの再確認期限。 */
-    ulong nextYearCheck;
+    /** 選択中の保存年と再検索期限。 */
+    DatabaseYearReadState yearState;
 
     /** 読取専用DB。 */
     ZigZagElliotCorrectionDatabase database;
@@ -338,15 +331,12 @@ private:
     bool loadYearIndex() {
         DatabaseYearSearch search;
         search.initialize(this.firstYear, this.startTime, this.endTime, this.runFilter,
-            this.selectedYear, TimeCurrent());
+            this.yearState.selectedYear, TimeCurrent());
         this.database.close();
         bool opened = false;
-        for (int year = search.next(); year >= 0; year = search.next()) {
-            string path = DatabaseYear::path(this.fileName, year);
-            if (this.firstYear > 0 && !DatabaseYear::exists(path, this.common)) {
-                continue;
-            }
-
+        string path = "";
+        int year = search.nextFile(this.fileName, this.common, path);
+        while (year >= 0) {
             if (!this.database.openReader(path, this.common)
                     || !this.database.loadIndex(this.symbolName, this.runFilter, this.startTime,
                         this.endTime, this.appliedOnly, this.items, this.selectedRun, this.sourceFilter)) {
@@ -354,10 +344,12 @@ private:
             }
 
             opened = true;
-            this.selectedYear = year;
+            this.yearState.selectedYear = year;
             if (ArraySize(this.items) > 0) {
                 break;
             }
+
+            year = search.nextFile(this.fileName, this.common, path);
         }
 
         return opened;
@@ -445,8 +437,8 @@ private:
                 data.hint += " / " + this.record.entryResult;
             }
         }
-        if (this.selectedYear > 0) {
-            data.metadata = IntegerToString(this.selectedYear) + " / " + data.metadata;
+        if (this.yearState.selectedYear > 0) {
+            data.metadata = IntegerToString(this.yearState.selectedYear) + " / " + data.metadata;
         }
 
         this.panel.showSaved(data);

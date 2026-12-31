@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor/Tests"))
 from Shared.test_h1_ea_tester_warmup_contract import code_only, method
 from Alert.test_alert_mappers import resolve_columns
+from Common.timeframe_mapping import frame_bindings
 
 
 def source(relative):
@@ -93,7 +94,8 @@ def migrate(connection, table, fail_after=None):
     if all(name in columns(connection, table) for name, _ in additions):
         return
     lock = re.search(r'"UPDATE " \+ fromTableName \+ "[^"\n]+"', method(MIGRATION, "execute"))[0]
-    alter = method(MIGRATION, "ensureColumn")
+    assert "ZigZagElliotColumnMigration::ensureColumn(" in method(MIGRATION, "ensureColumn")
+    alter = method(source("Database/Dao/Migration/ZigZagElliotColumnMigration.mqh"), "ensureColumn")
     alter = alter[alter.index('string sql ='):alter.index('ResetLastError();', alter.index('string sql ='))]
     connection.execute("BEGIN")
     try:
@@ -145,7 +147,7 @@ def insert_current(connection, table, sample, parent=None):
     sql = f"INSERT INTO {table} ({fields}) VALUES ({parameters})"
     column_names = re.search(r"\(([^)]+)\) VALUES", sql)[1].replace(" ", "").split(",")
     bind_fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)",
-                             method(MAPPER, "bindEntity"))
+                             frame_bindings(method(MAPPER, "bindEntity")))
     types = columns(connection, table)
     entity = {field: "" if types[column] == "TEXT" else 0
               for field, column in zip(bind_fields, column_names, strict=True)}

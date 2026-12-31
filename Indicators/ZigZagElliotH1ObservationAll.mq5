@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.07"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -14,20 +13,25 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
+#property version   ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION
+
 /** 観測データベースファイル名。 */
 input string observationDatabaseFileName =
-    "mstng-zigzag-elliot-alert.sqlite";
+    ZZE_DATABASE_ALERT;
 
 /** 観測データベースで共通フォルダを使用する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
 
 /** Alert DBと同じ開始年にする。 */
-input(name="H1観測DBの年別自動切替（LIVE）") bool observationYearly = true;
-input(name="H1観測DBの年別開始年") int observationFirstYear = 2027;
+input(name="H1観測DBの年別自動切替（LIVE）") bool observationYearly = ZZE_DATABASE_YEARLY;
+input(name="H1観測DBの年別開始年") int observationFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 /** 28通貨のH1境界を確認する間隔秒。 */
 input int observationTimerSeconds = 2;
@@ -84,12 +88,9 @@ int OnInit() {
     }
 
     int firstYear = 0;
-    if (observationYearly && !Util::isStrategyTester()) {
-        if (!DatabaseYear::validStart(observationFirstYear)) {
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        firstYear = observationFirstYear;
+    if (!DatabaseYear::configure(observationYearly && !Util::isStrategyTester(),
+            observationFirstYear, firstYear)) {
+        return INIT_PARAMETERS_INCORRECT;
     }
 
     gObservationController = new H1ElliotObservationAllController();

@@ -30,11 +30,11 @@ class AlertMappingGenerationTests(unittest.TestCase):
 
     def test_checked_in_sources_match_generation(self):
         self.assertEqual(gen.generate(check=True), [])
-        self.assertEqual(len(gen.render()), 10)
+        self.assertEqual(len(gen.render()), 12)
 
     def test_fresh_generation_and_read_only_drift_check(self):
         files = gen.generate(False, self.spec, self.output)
-        self.assertEqual(len(files), 10)
+        self.assertEqual(len(files), 12)
         for relative in files:
             data = (self.output / relative).read_bytes()
             self.assertTrue(data.startswith(b"\xef\xbb\xbf"))

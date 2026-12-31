@@ -1,4 +1,4 @@
-"""Run the shared text hash and List adapter on compatibility vectors.
+"""Run the shared text hash and Run writer on compatibility vectors.
 
 Production MQL method bodies run through the existing C# adapter. Only the
 string APIs and unchecked 64-bit arithmetic are supplied; this does not run MT5.
@@ -16,7 +16,6 @@ from Common.test_m5_observation_history_reader import ROOT, code_only, method, r
 
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
-CONTROLLERS = ("Mtf3In3AlertAllRun",)
 UTILITY = ROOT / "Include/Mstng/Util/TextHashUtil.mqh"
 VECTORS = (
     ("", "14695981039346656037"),
@@ -40,7 +39,7 @@ def hash_class(source, class_name, method_name, static=False):
     )
 
 
-def fixture(utility, controllers):
+def fixture(utility, builder):
     source = r'''
 using System;
 using System.Globalization;
@@ -54,13 +53,17 @@ public class MqlApi {
 }
 '''
     source += hash_class(utility, "TextHashUtil", "createFnv1a64", static=True)
-    for name, controller in controllers.items():
-        source += hash_class(controller, name, "createTextHash")
-    source += r'''
+    source += '''
 public class HashFixture {
+    string inputText,inputHash;
+    void applyInputSettings(string fromInputText, HashFixture fromRun) {
+''' + method(builder, 'applyInputSettings').replace('::', '.') + '''
+    }
     public static string Run(string text) {
-        return TextHashUtil.createFnv1a64(text) + "|"
-            + new Mtf3In3AlertAllRun().createTextHash(text);
+        var run=new HashFixture();
+        run.applyInputSettings(text, run);
+        if (run.inputText!=text) throw new Exception("Input changed");
+        return TextHashUtil.createFnv1a64(text) + "|" + run.inputHash;
     }
 }
 '''
@@ -70,16 +73,13 @@ public class HashFixture {
 class TextHashUtilTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.controllers = {
-            name: (DIRECTORY / "Alert/Save" / (name + ".mqh")).read_text(encoding="utf-8-sig")
-            for name in CONTROLLERS
-        }
+        cls.builder = (DIRECTORY / "Alert/Save/ZigZagElliotRunBuilder.mqh").read_text(encoding="utf-8-sig")
         utility = UTILITY.read_text(encoding="utf-8-sig")
         script = r'''
 $inputs = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'input.json') -Raw | ConvertFrom-Json
 foreach ($inputText in $inputs) { [HashFixture]::Run([string]$inputText) }
 '''
-        output = run_csharp(fixture(utility, cls.controllers), script,
+        output = run_csharp(fixture(utility, cls.builder), script,
                             [text for text, expected in VECTORS])
         cls.results = [line.split("|") for line in output.splitlines() if line.strip()]
         if len(cls.results) != len(VECTORS):
@@ -106,16 +106,15 @@ foreach ($inputText in $inputs) { [HashFixture]::Run([string]$inputText) }
         for index, (text, expected) in enumerate(VECTORS):
             with self.subTest(vector=index):
                 self.assertEqual(self.results[index], [expected] * 2)
-        builder = (DIRECTORY / "Alert/Save/Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("applyInputSettings(inputText, fromRun);", method(builder, "build"))
-        self.assertIn("fromRun.inputHash = TextHashUtil::createFnv1a64(fromInputText);", method(builder, "applyInputSettings"))
-        for name, source in self.controllers.items():
-            with self.subTest(controller=name):
-                self.assertIn("#include <Mstng\\Util\\TextHashUtil.mqh>", source)
-                wrapper = re.sub(r"\s+", "", code_only(method(source, "createTextHash")))
-                self.assertEqual(wrapper, "returnTextHashUtil::createFnv1a64(fromText);")
-                self.assertIn("this.databaseRun.inputHash=this.createTextHash(inputText);",
-                              re.sub(r"\s+", "", code_only(source)))
+        self.assertIn("applyInputSettings(fromInputText, fromRun);", method(self.builder, "initialize"))
+        for path, name in [("Alert/Save/Mtf3In3AlertRunBuilder.mqh", "build"),
+                           ("Alert/Save/Mtf3In3AlertAllRun.mqh", "setDatabaseRun"),
+                           ("Observation/H1/ObservationRunBuilder.mqh", "setDatabaseRun")]:
+            with self.subTest(path=path):
+                source = (DIRECTORY / path).read_text(encoding="utf-8-sig")
+                run = re.sub(r"\s+", "", code_only(method(source, name)))
+                self.assertRegex(run, r"ZigZagElliotRunBuilder::initialize\([^;]+,inputText\);")
+                self.assertNotIn(".inputHash=", run)
 
 
 if __name__ == "__main__":

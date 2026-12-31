@@ -183,7 +183,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
-        cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
+        cls.source = read("Indicator/ZigZagElliot/Observation/ElliotObservationAllControllerBase.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationCaptureController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationCycleController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
@@ -228,13 +228,16 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, fromLogger)", resources)
         golden = {
             "string createInputText(": "1409058a87f3bfa2777d6c90b124a31a7074daaa0f06cdd012ba021d6b3b476c",
-            "string createTextHash(": "8a395b492fab2b66b6584351ff5e2b16fef6d33be616c5469595b8f811b18ae3",
+            "string createFnv1a64(": "8a395b492fab2b66b6584351ff5e2b16fef6d33be616c5469595b8f811b18ae3",
             "string resolveSymbolName(": "6e21922208effd4b6a52dadc6babd69e310b505c1b76b3800fabc8eb330effba",
             "bool resolveTargetSymbols(": "3b5f118bf4dacd0d2ee7589830f4beb3d11e2ed69a58c9f40f06b265b7c973d1",
         }
         for signature, expected in golden.items():
             with self.subTest(signature=signature):
-                actual = body(resolver if "resolve" in signature else self.source, signature)
+                source = resolver if "resolve" in signature else self.source
+                if signature == "string createFnv1a64(":
+                    source = read("Util/TextHashUtil.mqh")
+                actual = body(source, signature)
                 if signature == "bool resolveTargetSymbols(":
                     # 比較元のH1実装と同じ名前に揃え、選択順や失敗時の処理もハッシュで検証する。
                     actual = (actual.replace("fromSymbols", "this.symbolNameInfoAll")
@@ -322,11 +325,14 @@ class ObservationCollectorContractTest(unittest.TestCase):
             self.assertEqual(result[4]["captures"], [period, 4 * period, 3 * period])
 
     def test_fixed_profile_is_per_instance_and_m5_wrapper_is_thin(self):
-        self.assertIn("fromAnchorTimeFrame = PERIOD_H1", self.source)
+        h1 = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
+        self.assertIn("fromAnchorTimeFrame = PERIOD_H1", h1)
+        self.assertIn("ElliotObservationAllControllerBase(fromAnchorTimeFrame)", h1)
+        self.assertNotIn("void execute", h1)
         self.assertIn(": observationProfile(fromAnchorTimeFrame)", self.source)
         self.assertNotRegex(self.source, r"static\s+ZigZagElliotObservationProfile")
         wrapper = read("Indicator/ZigZagElliot/Observation/M5ElliotObservationAllController.mqh")
-        self.assertIn("H1ElliotObservationAllController(PERIOD_M5)", wrapper)
+        self.assertIn("ElliotObservationAllControllerBase(PERIOD_M5)", wrapper)
         self.assertNotIn("void execute", wrapper)
 
     def test_profile_drives_anchor_series_warmup_and_hash(self):

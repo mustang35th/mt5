@@ -10,7 +10,6 @@
 // 表示優先度はH1親波P50未満、P50以上、比較不能の順。同区分はspread/P50、同点は直前表示を優先する。
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link "https://www.mql5.com"
-#property version "1.47"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots 1
@@ -18,12 +17,15 @@
 #property indicator_label1 "MonitorHidden"
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorController.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
+
+#property version   ZIGZAG_ELLIOT_MONITOR_VERSION
 
 input group "01. 通貨ペア・M1監視"
 input(name="起動時の監視対象") ENUM_ZIGZAG_MONITOR_TARGET monitorTargetMode = ZIGZAG_MONITOR_TARGET_GMO;

@@ -20,10 +20,10 @@
 #include <Mstng\Database\Query\AlertCorrectionValidator.mqh>
 #include <Mstng\Database\Query\AlertMarkerMapper.mqh>
 #include <Mstng\Database\Query\AlertMarkerSqlBuilder.mqh>
+#include <Mstng\Database\Query\ZigZagElliotHistoryQuery.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
-#include <Mstng\Log\Logger.mqh>
 
 /**
  * アラートマーカーの抽出条件と前回の差分読込位置。
@@ -104,10 +104,10 @@ public:
     /**
      * 未接続状態を初期化する。
      */
-    ZigZagElliotAlertHistoryReader() {
+    ZigZagElliotAlertHistoryReader()
+        : historyQuery("Alert DB", "alert", "DBの列情報を確認できません。") {
         this.database = NULL;
         this.clearAlertColumnCache();
-        this.logger.setLevel(LOG_INFO);
     }
 
     /**
@@ -122,21 +122,9 @@ public:
      */
     bool open(const string fromFileName, const bool fromUseCommonFolder, string &fromError) {
         this.close();
-        fromError = "";
+        this.database = this.historyQuery.open(fromFileName, fromUseCommonFolder, fromError);
 
-        if (fromFileName == "") {
-            fromError = "Alert DBファイル名が指定されていません。";
-            return false;
-        }
-
-        this.database = new SqliteDatabase(fromFileName, fromUseCommonFolder);
-        if (this.database == NULL || !this.database.openReadOnly()) {
-            fromError = "Alert DBを読み取り専用で開けません。";
-            this.close();
-            return false;
-        }
-
-        return true;
+        return this.database != NULL;
     }
 
     /**
@@ -568,8 +556,8 @@ private:
     /** 所有する読取専用接続。 */
     SqliteDatabase *database;
 
-    /** 内部DB診断用ロガー。 */
-    Logger logger;
+    /** 履歴照会とエラー通知。 */
+    ZigZagElliotHistoryQuery historyQuery;
 
     /** この接続で最後に確認したスキーマ番号。未確認は-1。 */
     long alertColumnSchemaVersion;
@@ -799,42 +787,21 @@ private:
      * 内部エラーはログへ記録し、画面には短い理由を返す。
      */
     void databaseError(const string fromOperation, string &fromError) {
-        int errorCode = GetLastError();
-        this.logger.error(__FUNCTION__, StringFormat("alert history read failed. operation=%s error=%d", fromOperation, errorCode));
-        fromError = "Alert DBの読み取りに失敗しました。";
+        this.historyQuery.databaseError(fromOperation, fromError);
     }
 
     /**
      * 固定SQLを準備する。
      */
     int prepare(const string fromSql, string &fromError) {
-        ResetLastError();
-        int request = DatabasePrepare(this.database.getHandle(), fromSql);
-        if (request == INVALID_HANDLE) {
-            this.databaseError("prepare", fromError);
-        }
-
-        return request;
+        return this.historyQuery.prepare(this.database.getHandle(), fromSql, fromError);
     }
 
     /**
      * 行終端と実際の読取失敗を区別する。
      */
     bool readNext(const int fromRequest, bool &fromHasRow, string &fromError) {
-        ResetLastError();
-        fromHasRow = DatabaseRead(fromRequest);
-        if (fromHasRow) {
-            return true;
-        }
-
-        int errorCode = GetLastError();
-        if (errorCode == ERR_DATABASE_NO_MORE_DATA) {
-            return true;
-        }
-
-        this.databaseError("read next", fromError);
-
-        return false;
+        return this.historyQuery.readNext(fromRequest, fromHasRow, fromError);
     }
 
     /**
@@ -887,35 +854,7 @@ private:
             return true;
         }
 
-        fromColumns = ",";
-
-        int request = this.prepare("PRAGMA table_info(" + fromTable + ")", fromError);
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool success = true;
-        bool hasRow = false;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
-
-            string columnName = "";
-            if (!this.readTextValue(request, 1, columnName)) {
-                fromError = "DBの列情報を確認できません。";
-                success = false;
-                break;
-            }
-
-            fromColumns += columnName + ",";
-        }
-
-        DatabaseFinalize(request);
+        bool success = this.historyQuery.tableColumns(this.database.getHandle(), fromTable, fromColumns, fromError);
         if (success && useCache && fromColumns != ",") {
             this.alertColumns = fromColumns;
         }

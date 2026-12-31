@@ -62,6 +62,20 @@ public:
         return result;
     }
 
+    /**
+     * 年別検索では存在するファイルだけを返す。固定DBのエラーは従来どおりReaderへ委ねる。
+     */
+    int nextFile(const string fromBaseFile, const bool fromCommon, string &fromPath) {
+        for (int year = this.next(); year >= 0; year = this.next()) {
+            fromPath = DatabaseYear::path(fromBaseFile, year);
+            if (this.first == 0 || DatabaseYear::exists(fromPath, fromCommon)) {
+                return year;
+            }
+        }
+
+        return -1;
+    }
+
 private:
     /** 分割開始年。 */
     int first;

@@ -8,8 +8,8 @@
 #define MSTNG_EA_CURRENCY_STRENGTH_LOADER_MQH
 
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
-#include <Mstng\Util\Util.mqh>
 #include <MstngEaCommon\Strategy\EaStrengthBarPolicy.mqh>
 
 /**
@@ -51,11 +51,10 @@ public:
             return true;
         }
 
-        this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
-            fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-            fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-            CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE, 15,
-            fromConfig.currencyStrengthVoteWeightMode);
+        CurrencyStrengthReadSettings settings;
+        settings.initializeWithInterval(fromConfig, 15);
+        this.executionInfoProvider = CurrencyStrengthProviderFactory::createExecution(
+            settings, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE, false);
         if (this.executionInfoProvider == NULL) {
             fromError = "CURRENCY_STRENGTH_PROVIDER_UNAVAILABLE";
 
@@ -63,19 +62,15 @@ public:
         }
 
         if (this.longMediumGapDirectionEnabled) {
-            string baseCurrency = SymbolInfoString(fromSymbol, SYMBOL_CURRENCY_BASE);
-            string quoteCurrency = SymbolInfoString(fromSymbol, SYMBOL_CURRENCY_PROFIT);
-            if (baseCurrency == "" || quoteCurrency == "") {
+            CurrencyStrengthPairInfo pair;
+            pair.load(fromSymbol);
+            if (!pair.hasBoth()) {
                 fromError = "CURRENCY_STRENGTH_CURRENCY_UNAVAILABLE";
 
                 return false;
             }
 
-            this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
-                fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-                fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-                fromConfig.currencyStrengthVoteWeightMode, Util::isStrategyTester(),
-                baseCurrency, quoteCurrency, 15);
+            this.gapDirectionProvider = CurrencyStrengthProviderFactory::createGap(settings, pair, false);
             if (this.gapDirectionProvider == NULL) {
                 fromError = "CURRENCY_STRENGTH_GAP_PROVIDER_UNAVAILABLE";
 

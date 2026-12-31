@@ -11,14 +11,13 @@
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
-#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllWindow.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\ZigZagElliotRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\TextHashUtil.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 全通貨共通のRunとDB接続を所有し、進捗・完了・失敗を記録する。
@@ -326,51 +325,21 @@ private:
      * Builds metadata for the common 28-symbol Run.
      */
     void setDatabaseRun() {
-        ZeroMemory(this.databaseRun);
         datetime localTime = TimeLocal();
         datetime marketTime = TimeCurrent();
         string inputText = this.createInputText();
-        this.databaseRun.runUid = StringFormat(
-            "%s_%I64u_%I64d",
-            TimeUtil::formatYyyymmddhhmiss(localTime),
-            GetTickCount64(),
-            ChartID()
-        );
-        this.databaseRun.schemaVersion = 10;
-        this.databaseRun.sourceMode = "TESTER";
-        this.databaseRun.source = "ZIGZAG_ELLIOT";
-        this.databaseRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
-        this.databaseRun.programVersion = "1.34";
-        this.databaseRun.strategy = "MTF_3in3";
+
+        ZigZagElliotRunBuilder::initialize(this.databaseRun, localTime, marketTime, true, inputText);
+        ZigZagElliotRunBuilder::applyAlertProfile(this.databaseRun);
+        this.databaseRun.programVersion = ZIGZAG_ELLIOT_LIST_VERSION;
         this.databaseRun.strategyVersion = "MTF3IN3_V6";
-        this.databaseRun.analysisVersion =
-            ZigZagElliotAnalysisProfile::getAnalysisVersion();
-        this.databaseRun.analysisInputText =
-            ZigZagElliotAnalysisProfile::createCanonicalText();
-        this.databaseRun.analysisInputHash =
-            ZigZagElliotAnalysisProfile::createHash();
-        this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        this.databaseRun.sourceLogin =
-            (long)AccountInfoInteger(ACCOUNT_LOGIN);
-        this.databaseRun.sourceChartId = ChartID();
-        this.databaseRun.terminalBuild =
-            (int)TerminalInfoInteger(TERMINAL_BUILD);
+
         this.databaseRun.testerFrom = this.settings.testerStartTime;
         this.databaseRun.testerTo =
             this.settings.testerExpectedLastH1BarTime
                 + PeriodSeconds(PERIOD_H1);
         this.databaseRun.testerModel = "1_MINUTE_OHLC";
-        this.databaseRun.inputText = inputText;
-        this.databaseRun.inputHash = this.createTextHash(inputText);
-        this.databaseRun.startedAt = localTime;
-        this.databaseRun.startedAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        this.databaseRun.marketStartedAt = marketTime;
-        this.databaseRun.marketStartedAtText =
-            TimeUtil::formatYyyymmddhhmiss(marketTime);
-        this.databaseRun.createdAt = localTime;
-        this.databaseRun.createdAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
+
         this.databaseRun.status = "RUNNING";
         this.databaseRun.evaluationStartedAt = 0;
         this.databaseRun.lastCompletedH1BarTime = 0;
@@ -470,16 +439,6 @@ private:
         return persistenceService.updateRunExecutionProgress(
             this.databaseRun
         );
-    }
-
-    /**
-     * Creates an FNV-1a hash for execution settings.
-     *
-     * @param fromText Source text.
-     * @return Unsigned 64-bit decimal text.
-     */
-    string createTextHash(const string fromText) {
-        return TextHashUtil::createFnv1a64(fromText);
     }
 };
 

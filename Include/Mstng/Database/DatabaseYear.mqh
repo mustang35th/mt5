@@ -20,6 +20,24 @@ public:
     }
 
     /**
+     * 年別切替を使用しない場合は従来の保存先（0）を選択する。
+     */
+    static bool configure(const bool fromEnabled, const int fromFirst, int &fromResolved) {
+        fromResolved = 0;
+        if (!fromEnabled) {
+            return true;
+        }
+
+        if (!validStart(fromFirst)) {
+            return false;
+        }
+
+        fromResolved = fromFirst;
+
+        return true;
+    }
+
+    /**
      * 端末時計やJSTへ変換せず、対象足の開始時刻から保存先を決定する。
      */
     static int resolve(const datetime fromBar, const int fromStart) {

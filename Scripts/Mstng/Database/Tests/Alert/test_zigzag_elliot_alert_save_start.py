@@ -98,6 +98,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
             "period": "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertSavePeriod.mqh",
             "writer": "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertSnapshotWriter.mqh",
             "run_input": "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunInputBuilder.mqh",
+            "common_run": "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/ZigZagElliotRunBuilder.mqh",
             "run_builder": "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunBuilder.mqh",
             "main": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh",
             "lifecycle": "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotChartLifecycle.mqh",
@@ -255,15 +256,17 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertGreaterEqual(input_text.count("formatDatabaseSaveStartTime("), 2)
         run = compact(method(self.run_builder, "build"))
         self.assertIn("stringinputText=Mtf3In3AlertRunInputBuilder::createInputText(fromConfig,fromTimeFrame,fromEffectiveSaveStartTime);", run)
-        self.assertIn("applyInputSettings(inputText,fromRun);", run)
-        inputs = compact(method(self.run_builder, "applyInputSettings"))
+        self.assertIn("ZigZagElliotRunBuilder::initialize(fromRun,localTime,marketTime,Util::isStrategyTester(),inputText);", run)
+        common = compact(method(self.common_run, "initialize"))
+        self.assertIn("applyInputSettings(fromInputText,fromRun);", common)
+        inputs = compact(method(self.common_run, "applyInputSettings"))
         self.assertIn("fromRun.inputText=fromInputText;", inputs)
         self.assertIn("fromRun.inputHash=TextHashUtil::createFnv1a64(fromInputText);", inputs)
-        self.assertIn("applyEnvironment(fromRun);", run)
-        self.assertIn("fromRun.testerFrom=0;", compact(method(self.run_builder, "applyEnvironment")))
-        self.assertIn("applyAnalysisProfile(fromRun);", run)
+        self.assertIn("applyEnvironment(fromRun);", common)
+        self.assertIn("fromRun.testerFrom=0;", compact(method(self.common_run, "applyEnvironment")))
+        self.assertIn("ZigZagElliotRunBuilder::applyAlertProfile(fromRun);", run)
         self.assertIn("fromRun.analysisInputHash=ZigZagElliotAnalysisProfile::createHash();",
-                      compact(method(self.run_builder, "applyAnalysisProfile")))
+                      compact(method(self.common_run, "applyAlertProfile")))
         formatter = method(self.writer, "formatDatabaseSaveStartTime")
         self.assertIn('return "0";', formatter)
         self.assertIn("TIME_DATE | TIME_SECONDS", formatter)

@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
+#include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 
 /** 時間足INSERTで区別するバインド列の組み合わせ数。 */
@@ -154,108 +155,43 @@ public:
 
         // 同じバインド列の組み合わせで再利用し、未設定の列はSQL NULLのまま残す。
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.alertId)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.timeFrame)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.timeFrameText)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.timeFrameOrder)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isCurrentTimeFrame)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isBuy);
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.alertId);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.buySellLabel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.waveCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.latestWaveIndex)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isWaveConfirmed)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isWaveMotive)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isWaveUptrend);
+            isBound = ZigZagElliotTimeFrameMapper::bindTimeFrame(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.waveTrendLabel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.previousLastElliotLabel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.pointCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.latestElliotIndex)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.latestElliotLabel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.latestSubElliotIndex);
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isCurrentTimeFrame);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.latestSubElliotLabel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.previousOpen)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.previousHigh)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.previousLow)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.previousClose)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.currentOpen);
+            isBound = ZigZagElliotTimeFrameMapper::bindWave(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.currentHigh)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.currentLow)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.currentClose)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isFiboExpansionAvailable)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.fe618Price)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.fe1000Price);
+            isBound = ZigZagElliotTimeFrameMapper::bindPrices(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.fe1272Price)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.fe1618Price)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.fe2000Price)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.distanceToFe2000Pips)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.oscillatorCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isOscillatorBuy);
+            isBound = ZigZagElliotTimeFrameMapper::bindExpansion(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticMainOrder)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticMainOrderText)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticMainDirectionText)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticShortCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticShortMain)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticShortSignal);
+            isBound = ZigZagElliotTimeFrameMapper::bindOscillators(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticMiddleCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticMiddleMain)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticMiddleSignal)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticLongCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticLongMain)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.stochasticLongSignal);
+            isBound = ZigZagElliotTimeFrameMapper::bindTrend(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.gmmaTrendCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.gmmaCrossCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema30)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema60)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema30Ema60DiffPips)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.atr14Pips);
+            isBound = ZigZagElliotTimeFrameMapper::bindPriceMovement(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isPriceMovementValid)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementLevel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementAverageRangePips)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementReferenceAtrPips)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementActivityRatio)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isPriceMovementSpreadValid);
+            isBound = ZigZagElliotTimeFrameMapper::bindEma200(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementRangeSpreadRatio)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementReferenceBarTime)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200Close1)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200Shift1)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200Compare)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200SlopePips);
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.rawCsvText);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.ema200CloseDiffPips)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200ClosePosition)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200SlopeDirection)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200UpCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200DownCount)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.ema200TrendCount);
+            isBound = ZigZagElliotTimeFrameMapper::bindCreatedAt(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isEma200Buy)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.isEma200Sell)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.rawCsvText)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.createdAtText)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
         }
         if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
             isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex)

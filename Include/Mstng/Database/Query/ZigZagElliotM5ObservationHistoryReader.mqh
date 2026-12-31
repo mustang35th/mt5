@@ -17,9 +17,9 @@
 #include <Mstng\Database\Query\M5ObservationRecordBuffer.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordReader.mqh>
 #include <Mstng\Database\Query\M5ObservationSchemaInspector.mqh>
+#include <Mstng\Database\Query\ZigZagElliotHistoryQuery.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
-#include <Mstng\Log\Logger.mqh>
 
 /**
  * 一覧と詳細の列構成を指定する。
@@ -59,12 +59,12 @@ public:
     /**
      * 未接続状態を初期化する。
      */
-    ZigZagElliotM5ObservationHistoryReader() {
+    ZigZagElliotM5ObservationHistoryReader()
+        : historyQuery("M5観測DB", "M5 observation", "M5観測DBの列情報が不正です。") {
         this.navigationSeconds = 0;
         this.database = NULL;
         this.clearQueryCache();
         this.resetQueryTiming();
-        this.logger.setLevel(LOG_INFO);
     }
 
     /**
@@ -89,22 +89,9 @@ public:
      */
     bool open(const string fromFileName, const bool fromUseCommonFolder, string &fromError) {
         this.close();
-        fromError = "";
-        if (fromFileName == "") {
-            fromError = "M5観測DBファイル名が指定されていません。";
+        this.database = this.historyQuery.open(fromFileName, fromUseCommonFolder, fromError);
 
-            return false;
-        }
-
-        this.database = new SqliteDatabase(fromFileName, fromUseCommonFolder);
-        if (this.database == NULL || !this.database.openReadOnly()) {
-            fromError = "M5観測DBを読み取り専用で開けません。";
-            this.close();
-
-            return false;
-        }
-
-        return true;
+        return this.database != NULL;
     }
 
     /**
@@ -262,8 +249,8 @@ private:
     /** 読み取り専用接続。 */
     SqliteDatabase *database;
 
-    /** 読取失敗の診断ロガー。 */
-    Logger logger;
+    /** 履歴照会とエラー通知。 */
+    ZigZagElliotHistoryQuery historyQuery;
 
     /** Run選択の所要時間。 */
     ulong runMicroseconds;
@@ -654,77 +641,28 @@ private:
      * 内部エラーをログへ記録し、画面へ短い理由を返す。
      */
     void databaseError(const string fromOperation, string &fromError) {
-        int errorCode = GetLastError();
-        this.logger.error(__FUNCTION__, StringFormat("M5 observation history read failed. operation=%s error=%d", fromOperation, errorCode));
-        fromError = "M5観測DBの読み取りに失敗しました。";
+        this.historyQuery.databaseError(fromOperation, fromError);
     }
 
     /**
      * 固定SQLを準備する。
      */
     int prepare(const string fromSql, string &fromError) {
-        ResetLastError();
-        int request = DatabasePrepare(this.database.getHandle(), fromSql);
-        if (request == INVALID_HANDLE) {
-            this.databaseError("prepare", fromError);
-        }
-
-        return request;
+        return this.historyQuery.prepare(this.database.getHandle(), fromSql, fromError);
     }
 
     /**
      * 行終端とDB読取失敗を区別する。
      */
     bool readNext(const int fromRequest, bool &fromHasRow, string &fromError) {
-        ResetLastError();
-        fromHasRow = DatabaseRead(fromRequest);
-        if (fromHasRow) {
-            return true;
-        }
-
-        if (GetLastError() == ERR_DATABASE_NO_MORE_DATA) {
-            return true;
-        }
-
-        this.databaseError("read next", fromError);
-
-        return false;
+        return this.historyQuery.readNext(fromRequest, fromHasRow, fromError);
     }
 
     /**
      * 固定テーブル名の列一覧を読み取る。存在しない場合はカンマだけを返す。
      */
     bool tableColumns(const string fromTable, string &fromColumns, string &fromError) {
-        fromColumns = ",";
-        int request = this.prepare("PRAGMA table_info(" + fromTable + ")", fromError);
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool success = true;
-        bool hasRow = false;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
-
-            string name = "";
-            if (!M5ObservationColumnReader::readTextValue(request, 1, name)) {
-                fromError = "M5観測DBの列情報が不正です。";
-                success = false;
-                break;
-            }
-
-            fromColumns += name + ",";
-        }
-
-        DatabaseFinalize(request);
-
-        return success;
+        return this.historyQuery.tableColumns(this.database.getHandle(), fromTable, fromColumns, fromError);
     }
 };
 

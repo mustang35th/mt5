@@ -16,6 +16,8 @@ TESTS_DIR = str(Path(__file__).resolve().parents[2])
 if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
+from Common.timeframe_mapping import frame_bindings
+
 ROOT = Path(__file__).resolve().parents[6]
 DAO = ROOT / "Include/Mstng/Database/Dao"
 GUARD = ROOT / "Include/Mstng/Database/Service/ZigZagElliotObservationDatabaseGuard.mqh"
@@ -225,7 +227,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
     def test_timeframe_insert_columns_match_binding_order_for_h1_and_m5(self):
         dao = source(DAO / "Observation/ZigZagElliotObservationTimeFrameDao.mqh")
         prefix = dao.split("string buildInsertSql() {", 1)[1].split("return SqliteInsertBuilder::", 1)[0]
-        bindings = dao.split("bool bindEntity(", 1)[1].split("int getInsertParameterCount()", 1)[0]
+        bindings = frame_bindings(dao.split("bool bindEntity(", 1)[1].split("int getInsertParameterCount()", 1)[0])
         fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)", bindings)
         bound_columns = [re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", field).lower() for field in fields]
         for m5, count in ((False, 87), (True, 108)):

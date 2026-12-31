@@ -13,16 +13,17 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[6]
-CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh"
+CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationAllControllerBase.mqh"
+ENGINE = CONTROLLER.parent / "H1"
 
 
 def read_writer_source():
     source = CONTROLLER.read_text(encoding="utf-8-sig")
-    source += "\n" + (CONTROLLER.parent / "ObservationCycleController.mqh").read_text(encoding="utf-8-sig")
-    source += "\n" + (CONTROLLER.parent / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
-    source += "\n" + (CONTROLLER.parent / "ObservationSymbolState.mqh").read_text(encoding="utf-8-sig")
-    source += "\n" + (CONTROLLER.parent / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
-    source += "\n" + (CONTROLLER.parent / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (ENGINE / "ObservationCycleController.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (ENGINE / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (ENGINE / "ObservationSymbolState.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (ENGINE / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (ENGINE / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
     return source
 
 

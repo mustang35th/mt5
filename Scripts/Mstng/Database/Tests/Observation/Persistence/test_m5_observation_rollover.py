@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
 OBS = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation"
-CTRL = OBS / "H1/H1ElliotObservationAllController.mqh"
+CTRL = OBS / "ElliotObservationAllControllerBase.mqh"
 
 
 def method(path, name, args):
@@ -125,6 +125,40 @@ assert.deepEqual(years(0,midnight),[0,-1,-1,-1]);
 assert.deepEqual(years(midnight,0,7),[2027,-1,-1,-1]);
 assert.deepEqual(years(0,0,7,0),[0,-1,-1,-1]);
 assert.deepEqual(years(0,0,0,-1,0),[0,-1,-1,-1]);
+""")
+
+    def test_history_refresh_deadline_and_missing_year(self):
+        database = ROOT / "Include/Mstng/Database"
+        state = database / "DatabaseYearReadState.mqh"
+        search = database / "DatabaseYearSearch.mqh"
+        methods = method(search, "initialize", "fromFirst,fromStart,fromEnd,fromRun,fromPinned,fromNow")
+        methods += method(search, "next", "")
+        methods += method(search, "nextFile", "fromBaseFile,fromCommon,fromPath").replace("fromPath =", "fromPath.value =").replace(
+            "exists(fromPath,", "exists(fromPath.value,")
+        checks = method(state, "reset", "") + method(state, "shouldReload", "fromFirst,fromRun,fromEnd,fromEditing=false")
+        configure = method(database / "DatabaseYear.mqh", "configure", "fromEnabled,fromFirst,fromResolved")
+        configure = configure.replace("fromResolved =", "fromResolved.value =").replace("!validStart(", "!this.validStart(")
+        run_fixture("class Search {\n" + methods + "}\nclass State {\n" + checks + "}\nclass Y extends DatabaseYear {static " + configure + r"""
+}
+let tick=10, server=midnight;
+const GetTickCount64=()=>tick,TimeCurrent=()=>server;
+const resolved={};
+assert(Y.configure(false,0,resolved));assert.equal(resolved.value,0);
+assert(!Y.configure(true,1969,resolved));assert(!Y.configure(true,3001,resolved));
+assert(Y.configure(true,2027,resolved));assert.equal(resolved.value,2027);
+const state=new State();state.reset();state.selectedYear=0;
+assert(!state.shouldReload(0,0,0));assert(!state.shouldReload(2027,5,0));
+assert(!state.shouldReload(2027,0,midnight));assert(!state.shouldReload(2027,0,0,true));
+assert(state.shouldReload(2027,0,0));tick+=59999;assert(!state.shouldReload(2027,0,0));
+tick++;assert(state.shouldReload(2027,0,0));state.selectedYear=2027;
+tick+=60000;assert(!state.shouldReload(2027,0,0));
+const path={},search=new Search();
+DatabaseYear.exists=(file,common)=>common && file==='2027\\a';
+search.initialize(2027,0,0,0,-1,Date.UTC(2028,0,1)/1000);
+assert.equal(search.nextFile('a',true,path),2027);assert.equal(path.value,'2027\\a');
+assert.equal(search.nextFile('a',true,path),-1);
+search.initialize(0,0,0,0,-1,midnight);
+assert.equal(search.nextFile('a',false,path),0);assert.equal(path.value,'a');
 """)
 
     def test_alert_pending_snapshot_stays_in_previous_database(self):

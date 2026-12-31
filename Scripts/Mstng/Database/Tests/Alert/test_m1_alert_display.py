@@ -12,6 +12,7 @@ if not __package__:
 
 from Alert.test_alert_marker_drawing import alert_names_fixture
 from Common.test_elliot_panel import syntax
+from Common.timeframe_mapping import frame_entity
 from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
@@ -229,6 +230,8 @@ public class Fixture {
         source = "using System;\n"
         for entity in ("ZigZagElliotAlertEntity", "ZigZagElliotAlertTimeFrameEntity", "ZigZagElliotAlertPointEntity"):
             text = (BASE / f"Database/Entity/Alert/{entity}.mqh").read_text(encoding="utf-8-sig")
+            if entity == "ZigZagElliotAlertTimeFrameEntity":
+                text = frame_entity(text)
             fields = re.findall(r"^\s*(long|int|double|bool|string|datetime)\s+(\w+);", text, re.M)
             source += "public class " + entity + " {" + "".join(
                 "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind, name in fields) + "}\n"

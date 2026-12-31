@@ -46,6 +46,14 @@ class JpyColumnCacheTests(unittest.TestCase):
             ('close', 'void close()'),
         ):
             body = method(source, name).replace('NULL', 'null')
+            if name == 'tableColumns':
+                query = (ROOT / 'Include/Mstng/Database/Query/ZigZagElliotHistoryQuery.mqh').read_text(encoding='utf-8-sig')
+                scan = method(query, 'tableColumns').replace('this.prepare(fromHandle, ', 'this.prepare(')
+                scan = scan.replace('SqliteColumnReader::', 'this.').replace('this.columnError', '"column error"')
+                scan = re.sub(r', (name|hasRow|fromError)(?=[,)])', r', ref \1', scan)
+                methods += 'bool scanColumns(string fromTable,ref string fromColumns,ref string fromError){' + scan + '}\n'
+                body = body.replace('this.historyQuery.tableColumns(this.database.getHandle(), fromTable, fromColumns,',
+                                    'this.scanColumns(fromTable, ref fromColumns,')
             body = body.replace('delete this.database;', 'this.database.Dispose();')
             body = re.sub(r'(?<=[,(])\s*(fromError|hasRow|schemaVersion|columnName)(?=\s*[,\)])', r' ref \1', body)
             methods += 'public ' + signature + '{' + body + '}\n'

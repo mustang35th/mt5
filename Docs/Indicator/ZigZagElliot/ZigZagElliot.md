@@ -1,5 +1,12 @@
 # ZigZagElliot
 
+## v4.25 版番号・保存設定・通貨強弱の共通化
+
+- 7本のインジケーターの版番号は [ZigZagElliotVersion.mqh](../../../Include/Mstng/Elliot/Profile/ZigZagElliotVersion.mqh)、DBの既定名・分割開始年・自動切替の既定値は [ZigZagElliotDatabaseDefaults.mqh](../../../Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh) で管理します。各チャートの入力名と保存先は維持します。
+- 通常版、List版、H1・M5観測版のRunで実行元、日時、入力文字列とハッシュを共通化しました。観測専用の分析設定とList全通貨版のテスター期間を維持します。
+- アラート履歴と補正履歴は年別DBの存在確認・再検索間隔を共有します。アラート履歴で未保存のメモがある間は切替を保留します。
+- 通貨強弱の取得先を同じ処理で生成します。MonitorはM5時刻の完全一致、通常版とEAは指定時刻以前の最新順位を検索します。取得後の時刻照合と売買条件は各呼出元で維持します。
+
 ## v4.24 LIVEアラートの年別切替
 
 - `alertYearly=true`、`alertFirstYear=2027` が既定です。判定対象足のサーバー開始時刻を使い、2026年までは従来のファイル、2027年以降は `YYYY\入力ファイル名` に保存します。年別フォルダを含めたファイル名を手動で指定するときは自動切替をOFFにします。TESTER・List版は固定です。

@@ -46,8 +46,16 @@ class ObservationIndicatorContractTest(unittest.TestCase):
         self.assertIn("gLastObservationFallback = 0;", body(self.indicator, "void OnTimer("))
 
     def test_dedicated_database_and_collection_defaults(self):
+        defaults = (ROOT / "Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh").read_text(encoding="utf-8-sig")
+        for name, key, filename in (
+            ("observationDatabaseFileName", "ZZE_DATABASE_M5_OBSERVATION", "mstng-zigzag-elliot-m5-observation.sqlite"),
+            ("observationCorrectionLiveDatabaseFileName", "ZZE_DATABASE_CORRECTION_LIVE", "mstng-zigzag-elliot-correction-live.sqlite"),
+            ("observationCorrectionDatabaseFileName", "ZZE_DATABASE_CORRECTION_TEST", "mstng-zigzag-elliot-correction-test.sqlite"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(f'string {name} = {key};', self.indicator)
+                self.assertIn(f'#define {key} "{filename}"', defaults)
         expected = {
-            "observationDatabaseFileName": '"mstng-zigzag-elliot-m5-observation.sqlite"',
             "observationDatabaseUseCommonFolder": "true",
             "observationTimerSeconds": "2",
             "observationDatabaseRetrySeconds": "15",
@@ -59,8 +67,6 @@ class ObservationIndicatorContractTest(unittest.TestCase):
                 self.assertRegex(self.indicator, rf"input\s+\w+\s+{name}\s*=\s*{re.escape(value)};")
         self.assertEqual(self.indicator.count("input group"), 5)
         self.assertNotIn('observationCorrectionEnabled', self.indicator)
-        self.assertIn('observationCorrectionLiveDatabaseFileName = "mstng-zigzag-elliot-correction-live.sqlite"', self.indicator)
-        self.assertIn('observationCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite"', self.indicator)
         self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')
 
     def test_rejects_optimization_and_upper_tester_before_controller(self):

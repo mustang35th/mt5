@@ -10,6 +10,7 @@
 #ifndef MSTNG_ZZE_OBSERVATION_PARENT_WAVE_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_PARENT_WAVE_MIGRATION_MQH
 
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -132,58 +133,8 @@ private:
         const string fromColumnDefinition,
         Logger &fromLogger
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromTableName,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger)) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE " + fromTableName + " ADD COLUMN ";
-        sql += fromColumnName + " " + fromColumnDefinition;
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Parent wave column added. table=" + fromTableName
-                    + " column=" + fromColumnName
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromTableName,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. table=%s column=%s error=%d",
-                fromTableName,
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
+            fromColumnName, fromColumnDefinition, "Parent wave", fromLogger);
     }
 
     /**
@@ -203,67 +154,8 @@ private:
         bool &fromHasColumn,
         Logger &fromLogger
     ) {
-        fromHasColumn = false;
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            fromDatabaseHandle,
-            "PRAGMA table_info(" + fromTableName + ")"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-
-            if (!DatabaseRead(requestHandle)) {
-                int readErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                fromLogger.error(
-                    __FUNCTION__,
-                    StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-                );
-
-                return false;
-            }
-
-            string columnName = "";
-            ResetLastError();
-
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                fromLogger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseColumnText failed. error=%d",
-                        columnErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (columnName == fromColumnName) {
-                DatabaseFinalize(requestHandle);
-                fromHasColumn = true;
-
-                return true;
-            }
-        }
-
-        return false;
+        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, fromTableName,
+            fromColumnName, fromHasColumn, fromLogger);
     }
 };
 

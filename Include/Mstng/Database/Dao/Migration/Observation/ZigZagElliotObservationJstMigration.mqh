@@ -11,6 +11,7 @@
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_JST_MIGRATION_MQH
 
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -402,77 +403,8 @@ private:
         bool &fromHasColumn,
         Logger &fromLogger
     ) {
-        fromHasColumn = false;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            fromDatabaseHandle,
-            "PRAGMA table_info(" + fromTableName + ")"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabasePrepare failed. table=%s error=%d",
-                    fromTableName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-
-            if (!DatabaseRead(requestHandle)) {
-                int readErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode != ERR_DATABASE_NO_MORE_DATA) {
-                    fromLogger.error(
-                        __FUNCTION__,
-                        StringFormat(
-                            "DatabaseRead failed. table=%s error=%d",
-                            fromTableName,
-                            readErrorCode
-                        )
-                    );
-
-                    return false;
-                }
-
-                return true;
-            }
-
-            string columnName = "";
-            ResetLastError();
-
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                fromLogger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseColumnText failed. table=%s error=%d",
-                        fromTableName,
-                        columnErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (columnName == fromColumnName) {
-                DatabaseFinalize(requestHandle);
-                fromHasColumn = true;
-
-                return true;
-            }
-        }
-
-        return false;
+        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, fromTableName,
+            fromColumnName, fromHasColumn, fromLogger, true);
     }
 
     /**

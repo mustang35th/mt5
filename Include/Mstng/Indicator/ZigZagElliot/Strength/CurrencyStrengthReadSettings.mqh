@@ -35,12 +35,20 @@ struct CurrencyStrengthReadSettings {
      * 通常版の設定からDB参照に必要な項目を取り出す。
      */
     void initialize(const ZigZagElliotConfig &fromConfig) {
+        this.initializeWithInterval(fromConfig, fromConfig.currencyStrengthRefreshSeconds);
+    }
+
+    /**
+     * DB設定を共有し、EAなど取得間隔が固定の呼出元は秒数を明示する。
+     */
+    template<typename Settings>
+    void initializeWithInterval(const Settings &fromConfig, const int fromRefreshSeconds) {
         this.databaseFileName = fromConfig.currencyStrengthDatabaseFileName;
         this.databaseSplitByYear = fromConfig.currencyStrengthDatabaseSplitByYear;
         this.databaseUseCommonFolder = fromConfig.currencyStrengthDatabaseUseCommonFolder;
         this.databaseProfile = fromConfig.currencyStrengthDatabaseProfile;
         this.voteWeightMode = fromConfig.currencyStrengthVoteWeightMode;
-        this.refreshSeconds = fromConfig.currencyStrengthRefreshSeconds;
+        this.refreshSeconds = fromRefreshSeconds;
     }
 };
 

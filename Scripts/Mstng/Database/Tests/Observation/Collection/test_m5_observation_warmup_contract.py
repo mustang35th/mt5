@@ -15,7 +15,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[6]
-CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh"
+CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationAllControllerBase.mqh"
+ENGINE = CONTROLLER.parent / "H1"
 HISTORY = ROOT / "Include/Mstng/Util/ElliotHistoryPreparation.mqh"
 
 
@@ -133,12 +134,12 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationCycleController.mqh").read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationSymbolProcessor.mqh").read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterPreflight.mqh").read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterSaveGate.mqh").read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationRunBuilder.mqh").read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (ENGINE / "ObservationCycleController.mqh").read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (ENGINE / "ObservationSymbolProcessor.mqh").read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (ENGINE / "ObservationTesterPreflight.mqh").read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (ENGINE / "ObservationTesterSaveGate.mqh").read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (ENGINE / "ObservationRunBuilder.mqh").read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (ENGINE / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig")
         cls.history = HISTORY.read_text(encoding="utf-8-sig")
 
     def test_h1_event_paths_unchanged(self):
@@ -175,7 +176,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
                         preflight.index("if (!saveStartReached"))
         self.assertNotIn("fromSymbols.analysisReadyFlags[fromIndex] = true", preflight)
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
-        builder = (CONTROLLER.parent / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+        builder = (ENGINE / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
         capture = body(builder, "*build(")
         analyze = body(builder, "bool analyze(")
         self.assertIn("return false;", body(analyze, "if (!elliotAll.isAnalysisSucceeded"))
@@ -267,7 +268,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
 
     def test_history_status_refresh_is_read_only_and_independent_from_gate(self):
         self.assertIn("ObservationStatusBuilder::refreshSymbols(", body(self.source, "void refreshStatus()"))
-        builder = (CONTROLLER.parent / "ObservationStatusBuilder.mqh").read_text(encoding="utf-8-sig")
+        builder = (ENGINE / "ObservationStatusBuilder.mqh").read_text(encoding="utf-8-sig")
         refresh = body(builder, "static void refreshSymbols(")
         self.assertIn("fromStatus.historyReadyCount = 0", refresh)
         self.assertIn("fromStatus.symbolHistoryReady[i] = fromHistory.isReady(i)", refresh)
@@ -286,7 +287,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertIn("ElliotHistoryPreparation historyPreparations[28]", self.preparation)
         clear = body(self.preparation, "void clearStateArrays()")
         self.assertIn("this.historyPreparations[i].reset()", clear)
-        for signature in ("H1ElliotObservationAllController(", "void destroy()"):
+        for signature in ("ElliotObservationAllControllerBase(", "void destroy()"):
             self.assertIn("this.history.clearStateArrays()", body(self.source, signature))
         reset = body(self.history, "void reset()")
         for initial in ("this.checked = false", "this.ready = false", "this.lastCheckTick = 0",
@@ -314,11 +315,11 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertNotIn("drainSnapshotQueue", early)
 
     def test_warmup_clock_and_activity_reset_at_construction_and_destruction(self):
-        for signature in ("H1ElliotObservationAllController(", "void destroy()"):
+        for signature in ("ElliotObservationAllControllerBase(", "void destroy()"):
             method = body(self.source, signature)
             with self.subTest(signature=signature):
                 self.assertIn("this.testerGate.reset()", method)
-        reset = body((CONTROLLER.parent / "ObservationTesterSaveGate.mqh").read_text(encoding="utf-8-sig"), "void reset()")
+        reset = body((ENGINE / "ObservationTesterSaveGate.mqh").read_text(encoding="utf-8-sig"), "void reset()")
         self.assertIn("this.lastTesterWarmupTime = 0", reset)
         self.assertIn("this.testerWarmupActive = false", reset)
 
@@ -504,11 +505,11 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertLess(execute.index("this.executing = false"), execute.rindex("this.reportCycle()"))
 
     def test_progress_clock_and_text_reset_at_construction_and_destruction(self):
-        for signature in ("H1ElliotObservationAllController(", "void destroy()"):
+        for signature in ("ElliotObservationAllControllerBase(", "void destroy()"):
             method = body(self.source, signature)
             with self.subTest(signature=signature):
                 self.assertIn("this.testerProgress.reset()", method)
-        reset = body((CONTROLLER.parent / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig"), "void reset()")
+        reset = body((ENGINE / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig"), "void reset()")
         self.assertIn('this.lastM5TesterProgressText = ""', reset)
         self.assertIn("this.lastM5TesterProgressTime = 0", reset)
 
@@ -624,11 +625,12 @@ class ObservationWarmupContractTest(unittest.TestCase):
         for profile in ("H1", "M5"):
             with self.subTest(profile=profile):
                 indicator = (ROOT / f"Indicators/ZigZagElliot{profile}ObservationAll.mq5").read_text(encoding="utf-8-sig")
-                version = re.search(r'#property version\s+"([^"]+)"', indicator).group(1)
+                version = f"ZIGZAG_ELLIOT_{profile}_OBSERVATION_VERSION"
+                self.assertRegex(indicator, r"#property version\s+" + version + r"\b")
                 branch = run.split("if (fromProfile.isM5())", 1)[0]
                 if profile == "M5":
                     branch = body(run, "if (fromProfile.isM5())")
-                self.assertIn(f'fromRun.programVersion = "{version}"', branch)
+                self.assertIn(f"fromRun.programVersion = {version};", branch)
 
     def test_new_diagnostics_do_not_trade_persist_or_rewrite_gate(self):
         for signature in ("bool shouldSkipM5TesterWarmup(", "bool isM5AnalysisSeriesReady(",

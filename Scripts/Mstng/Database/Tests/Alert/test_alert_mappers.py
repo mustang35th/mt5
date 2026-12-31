@@ -2,6 +2,12 @@
 from pathlib import Path
 import re
 import unittest
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Common.timeframe_mapping import frame_bindings
 
 DB = Path(__file__).resolve().parents[5] / "Include/Mstng/Database"
 SHAPES = {"Run": (33, 13), "": (79, 29), "TimeFrame": (89, 65),
@@ -47,7 +53,7 @@ class AlertMapperTests(unittest.TestCase):
                 names = columns(method(source, "getInsertColumns"))
                 args = re.findall(
                     r"DatabaseBind\(\s*fromRequestHandle,\s*(index\+\+|\d+),\s*(?:\(long\))?fromEntity\.(\w+)\s*\)",
-                    method(source, "bindEntity"),
+                    frame_bindings(method(source, "bindEntity")),
                 )
                 self.assertEqual(len(names), count)
                 self.assertEqual([field_name(n) for n in names], [field_name(n) for _, n in args])

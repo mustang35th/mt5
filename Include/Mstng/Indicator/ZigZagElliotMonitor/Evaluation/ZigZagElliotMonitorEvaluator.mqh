@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorAnalysisReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorAnalysisRunner.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationGuard.mqh>
@@ -46,16 +47,10 @@ public:
         }
 
         this.config = fromConfig;
-        this.sharedStrengthProvider = new CurrencyStrengthExecutionInfoProvider(
-            fromConfig.entryConfig.currencyStrengthDatabaseFileName,
-            fromConfig.entryConfig.currencyStrengthDatabaseSplitByYear,
-            fromConfig.entryConfig.currencyStrengthDatabaseUseCommonFolder,
-            fromConfig.entryConfig.currencyStrengthDatabaseProfile,
-            CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT,
-            fromConfig.entryConfig.currencyStrengthRefreshSeconds,
-            fromConfig.entryConfig.currencyStrengthVoteWeightMode,
-            true
-        );
+        CurrencyStrengthReadSettings settings;
+        settings.initialize(fromConfig.entryConfig);
+        this.sharedStrengthProvider = CurrencyStrengthProviderFactory::createExecution(
+            settings, CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT, true);
         if (this.sharedStrengthProvider == NULL) {
             return false;
         }

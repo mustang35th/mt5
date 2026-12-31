@@ -196,7 +196,10 @@
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -225,11 +228,11 @@ input(name="DB保存を有効化") bool mtf3In3AlertDatabaseEnabled = true;
 
 /** MTF_3in3アラートデータベースファイル名。 */
 input(name="Alert DBファイル名") string mtf3In3AlertDatabaseFileName =
-    "mstng-zigzag-elliot-alert.sqlite";
+    ZZE_DATABASE_ALERT;
 
 /** H1観測と共通の保存先をサーバー暦年で分割する。 */
-input(name="Alert DBの年別自動切替（LIVE）") bool alertYearly = true;
-input(name="Alert DBの年別開始年") int alertFirstYear = 2027;
+input(name="Alert DBの年別自動切替（LIVE）") bool alertYearly = ZZE_DATABASE_YEARLY;
+input(name="Alert DBの年別開始年") int alertFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 /** MTF_3in3アラートデータベースで共通フォルダを使用する場合true。 */
 input(name="Commonフォルダを使用")
@@ -244,7 +247,7 @@ input(name="M5テスター補正検証を保存") bool correctionHistoryEnabled 
 
 /** TESTERの補正収集・保存観測比較の専用DB。既存SETと入力名を共用する。 */
 input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFileName =
-    "mstng-zigzag-elliot-correction-test.sqlite";
+    ZZE_DATABASE_CORRECTION_TEST;
 
 input group "03. H1・M15・M1エントリー追加条件"
 
@@ -403,7 +406,7 @@ input(name="M5観測の保存波動を表示") bool m5ObservationDisplayEnabled 
 
 /** 読み取り専用で参照するM5観測DB。 */
 input(name="M5観測DBファイル名") string m5ObservationDisplayFileName =
-    "mstng-zigzag-elliot-m5-observation.sqlite";
+    ZZE_DATABASE_M5_OBSERVATION;
 
 /** M5観測DBで共通フォルダを使用する場合true。 */
 input(name="M5観測DBのCommonフォルダを使用") bool m5ObservationDisplayUseCommonFolder = true;
@@ -415,17 +418,17 @@ input(name="TESTERのM5記録を表示（通常チャート）") bool m5Observat
 input(name="M5観測Run ID（0=最新Run）") long m5ObservationDisplayRunId = 0;
 
 /** LIVE保存観測の年別参照。 */
-input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = true;
+input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = ZZE_DATABASE_YEARLY;
 
 /** サーバー暦年での切替開始年。 */
-input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = 2027;
+input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 /** 年別開始年前の既存DBを参照する。 */
 input(name="M5観測の旧DBを参照") bool m5ObservationReadLegacy = true;
 
 /** LIVEの保存観測に紐づく補正DB。閲覧時はM5観測DBのCommon設定を使う。 */
 input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFileName =
-    "mstng-zigzag-elliot-correction-live.sqlite";
+    ZZE_DATABASE_CORRECTION_LIVE;
 
 /** ZigZagElliot全体制御。 */
 ZigZagElliotController *gController = NULL;
@@ -581,13 +584,10 @@ int OnInit() {
     ZigZagElliotConfig config;
     applyInputSettings(config);
     config.h1RangeWarningMode = rangeMode;
-    if (alertYearly && !Util::isStrategyTester()
-            && (config.mtf3In3AlertDatabaseEnabled || config.databaseAlertDisplayEnabled)) {
-        if (!DatabaseYear::validStart(alertFirstYear)) {
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        config.alertFirstYear = alertFirstYear;
+    bool useAlertYears = alertYearly && !Util::isStrategyTester()
+        && (config.mtf3In3AlertDatabaseEnabled || config.databaseAlertDisplayEnabled);
+    if (!DatabaseYear::configure(useAlertYears, alertFirstYear, config.alertFirstYear)) {
+        return INIT_PARAMETERS_INCORRECT;
     }
 
     MarketContext marketContext(_Symbol, _Period);

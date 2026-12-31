@@ -82,6 +82,28 @@ def symbol(key, field):
     return f"ZZE_ALERT_{TABLES[key][0]}_COL_{field.column.upper()}"
 
 
+FRAME_GROUPS = (
+    ("TimeFrame", "timeFrame", "timeFrameOrder", 3, "時間足"),
+    ("Wave", "isBuy", "latestSubElliotLabel", 14, "波動"),
+    ("Prices", "previousOpen", "currentClose", 8, "前足と現在足の四本値"),
+    ("Expansion", "isFiboExpansionAvailable", "distanceToFe2000Pips", 7, "フィボナッチ拡張"),
+    ("Oscillators", "oscillatorCount", "stochasticLongSignal", 14, "オシレーター"),
+    ("Trend", "gmmaTrendCount", "atr14Pips", 6, "GMMA・EMA・ATR"),
+    ("PriceMovement", "isPriceMovementValid", "priceMovementReferenceBarTime", 8, "値動き"),
+    ("Ema200", "ema200Close1", "isEma200Sell", 12, "EMA200"),
+    ("CreatedAt", "createdAt", "createdAtText", 2, "作成日時"),
+)
+
+# 親波のNULL判定と対象足の判定は保存先ごとに異なるため、共通バインドには含めない。
+def frame_groups(fields):
+    names = [f.field for f in fields]
+    for name, first, last, count, label in FRAME_GROUPS:
+        block = fields[names.index(first):names.index(last) + 1]
+        if len(block) != count or any(f.bind != "value" for f in block):
+            raise ValueError(f"AlertTimeFrame: check observation binding order for {name}")
+        yield name, block, label
+
+
 def header(key, kind):
     name = f"ZigZagElliot{key}{kind}.mqh"
     guard_key = re.sub(r"([a-z])([A-Z])", r"\1_\2", key).upper()
@@ -91,7 +113,8 @@ def header(key, kind):
     lines = ["//+" + "-" * 66 + "+"]
     for text in (name, "Copyright 2026, MetaQuotes Ltd.", "https://www.mql5.com"):
         lines.append(f"//|{text:>65} |")
-    lines += [lines[0], "", f"// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/{key}.csv",
+    spec = "AlertTimeFrame" if key == "TimeFrame" else key
+    lines += [lines[0], "", f"// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/{spec}.csv",
               "// generate_alert_mappings.py で再生成する。", ""]
     if kind == "Entity" and key != "AlertCorrection":
         lines += ['#property copyright "Copyright 2026, MetaQuotes Ltd."', '#property link      "https://www.mql5.com"', ""]
@@ -99,12 +122,29 @@ def header(key, kind):
     return lines, guard
 
 
+def shared_frame_fields(fields):
+    names = {f.field for _, block, _ in frame_groups(fields) for f in block}
+    names.update(f.field for f in fields if f.reader == "parent")
+    return names | {"id"}
+
+
 def entity(key, fields):
     lines, guard = header(key, "Entity")
     if key == "Alert":
         lines += [r"#include <Mstng\Common\H1RangeWarning.mqh>", ""]
-    _, label, note = TABLES[key]
-    lines += ["/**", f" * {label}のデータベースレコード。", " * " + note, " */", f"struct ZigZagElliot{key}Entity {{"]
+    base = ""
+    if key == "AlertTimeFrame":
+        lines += [r"#include <Mstng\Database\Entity\ZigZagElliotTimeFrameEntity.mqh>", ""]
+        base = " : public ZigZagElliotTimeFrameEntity"
+        common = shared_frame_fields(fields)
+        fields = [f for f in fields if f.field not in common]
+    if key == "TimeFrame":
+        label, note = "アラート・観測共通の時間足", "保存列の順序は各Mapper・DAOで指定する。"
+        common = shared_frame_fields(fields)
+        fields = [f for f in fields if f.field in common]
+    else:
+        _, label, note = TABLES[key]
+    lines += ["/**", f" * {label}のデータベースレコード。", " * " + note, " */", f"struct ZigZagElliot{key}Entity{base} {{"]
     for f in fields:
         lines += [f"    /** {f.comment} */", f"    {f.type} {f.field};", ""]
     return "\n".join(lines[:-1] + ["};", "", "#endif // " + guard, ""])
@@ -130,13 +170,35 @@ def binding_slot(entity_name, modes):
     return lines + ["", "        return slot;", "    }", ""]
 
 
+def frame_mapper(fields):
+    lines, guard = header("TimeFrame", "Mapper")
+    lines += [r"#include <Mstng\Database\Entity\ZigZagElliotTimeFrameEntity.mqh>", "",
+              "/**", " * 保存先の列順に合わせ、共通の時間足項目をグループ単位でバインドする。",
+              " */", "class ZigZagElliotTimeFrameMapper {", "public:"]
+    for name, block, label in frame_groups(fields):
+        lines += ["    /**", f"     * {label}を保存し、次の列へ進める。", "     */",
+                  f"    static bool bind{name}(const int fromRequestHandle, int &index,",
+                  "            const ZigZagElliotTimeFrameEntity &fromEntity) {"]
+        calls = [f"DatabaseBind(fromRequestHandle, index++, fromEntity.{f.field})" for f in block]
+        lines += ["        return " + "\n            && ".join(calls) + ";", "    }", ""]
+    return "\n".join(lines[:-1] + ["};", "", "#endif // " + guard, ""])
+
+
 def binding(entity_name, fields):
     lines = ["    /**", "     * 保存列と同じ順にバインドする。", "     */",
              "    static bool bindEntity(", "        const int fromRequestHandle,",
              f"        {entity_name} &fromEntity", "    ) {", "        int index = 0;", "        bool isBound = true;"]
     if any(f.bind in CONDITIONS for f in fields):
         lines += ["", "        // 同じバインド列の組み合わせで再利用し、未設定の列はSQL NULLのまま残す。"]
-    for mode, group in groupby(fields, key=lambda f: f.bind):
+    shared = {}
+    if entity_name == "ZigZagElliotAlertTimeFrameEntity":
+        shared = {f.field: name for name, block, _ in frame_groups(fields) for f in block}
+    for mode, group in groupby(fields, key=lambda f: shared.get(f.field, f.bind)):
+        if mode in shared.values():
+            lines += ["        if (isBound) {",
+                      f"            isBound = ZigZagElliotTimeFrameMapper::bind{mode}(fromRequestHandle, index, fromEntity);",
+                      "        }"]
+            continue
         batch = list(group)
         condition = CONDITIONS.get(mode)
         for start in range(0, len(batch), 6):
@@ -166,6 +228,7 @@ def mapper(key, fields, directory=SPECS):
     lines += [r"#include <Mstng\Database\Core\SqliteColumnReader.mqh>",
               rf"#include <Mstng\Database\Entity\Alert\{prefix}Entity.mqh>"]
     if key == "AlertTimeFrame":
+        lines.append(r"#include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>")
         lines.append(r"#include <Mstng\Oscillator\PriceMovementInfo.mqh>")
         modes = list(dict.fromkeys(f.bind for f in written if f.bind in CONDITIONS))
         lines += ["", "/** 時間足INSERTで区別するバインド列の組み合わせ数。 */",
@@ -222,6 +285,9 @@ def render(directory=SPECS):
         for kind, text in (("Entity", entity(key, fields)), ("Mapper", mapper(key, fields, directory))):
             path = Path(kind) / "Alert" / f"ZigZagElliot{key}{kind}.mqh"
             outputs[path] = text.replace("\n", "\r\n").encode("utf-8-sig")
+    frames = load_fields("AlertTimeFrame", directory)
+    for kind, text in (("Entity", entity("TimeFrame", frames)), ("Mapper", frame_mapper(frames))):
+        outputs[Path(kind) / f"ZigZagElliotTimeFrame{kind}.mqh"] = text.replace("\n", "\r\n").encode("utf-8-sig")
     return outputs
 
 

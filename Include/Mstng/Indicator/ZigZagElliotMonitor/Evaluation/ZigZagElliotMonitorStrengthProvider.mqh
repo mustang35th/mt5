@@ -9,9 +9,9 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 1通貨の現在順位と、参考表示用の両期間の増減を既存の取得方式で読み取る。
@@ -45,36 +45,23 @@ public:
             CurrencyStrengthExecutionInfoProvider *fromSharedProvider = NULL) {
         this.close();
         this.marketContext = fromMarketContext;
-        string baseCurrency = SymbolInfoString(fromMarketContext.symbolName, SYMBOL_CURRENCY_BASE);
-        string quoteCurrency = SymbolInfoString(fromMarketContext.symbolName, SYMBOL_CURRENCY_PROFIT);
-        if (fromMarketContext.symbolName == "" || baseCurrency == "" || quoteCurrency == ""
-                || baseCurrency == quoteCurrency || fromConfig.currencyStrengthDatabaseFileName == "") {
+        CurrencyStrengthPairInfo pair;
+        pair.load(fromMarketContext.symbolName);
+        if (fromMarketContext.symbolName == "" || !pair.isDistinctPair()
+                || fromConfig.currencyStrengthDatabaseFileName == "") {
             return false;
         }
 
+        CurrencyStrengthReadSettings settings;
+        settings.initialize(fromConfig);
         this.executionProvider = fromSharedProvider;
         this.ownsExecutionProvider = fromSharedProvider == NULL;
         if (this.ownsExecutionProvider) {
-            this.executionProvider = new CurrencyStrengthExecutionInfoProvider(
-                fromConfig.currencyStrengthDatabaseFileName,
-                fromConfig.currencyStrengthDatabaseSplitByYear,
-                fromConfig.currencyStrengthDatabaseUseCommonFolder,
-                fromConfig.currencyStrengthDatabaseProfile,
-                CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT,
-                fromConfig.currencyStrengthRefreshSeconds,
-                fromConfig.currencyStrengthVoteWeightMode
-            );
+            this.executionProvider = CurrencyStrengthProviderFactory::createExecution(
+                settings, CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT, false);
         }
 
-        this.gapProvider = new CurrencyStrengthRankGapDirectionProvider(
-            fromConfig.currencyStrengthDatabaseFileName,
-            fromConfig.currencyStrengthDatabaseSplitByYear,
-            fromConfig.currencyStrengthDatabaseUseCommonFolder,
-            fromConfig.currencyStrengthDatabaseProfile,
-            fromConfig.currencyStrengthVoteWeightMode,
-            Util::isStrategyTester(), baseCurrency, quoteCurrency,
-            fromConfig.currencyStrengthRefreshSeconds
-        );
+        this.gapProvider = CurrencyStrengthProviderFactory::createGap(settings, pair, false);
         if (this.executionProvider == NULL) {
             this.close();
 

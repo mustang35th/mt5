@@ -11,6 +11,7 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
@@ -19,9 +20,6 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotHigherTimeFrameDisplayCount.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
-
-/** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.24"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -347,12 +345,12 @@ private:
     void initializeDatabaseDefaults() {
         this.mtf3In3AlertDatabaseEnabled = false;
         this.mtf3In3AlertDatabaseFileName =
-            "mstng-zigzag-elliot-alert.sqlite";
+            ZZE_DATABASE_ALERT;
         this.alertFirstYear = 0;
         this.mtf3In3AlertDatabaseUseCommonFolder = true;
         this.mtf3In3AlertTesterSaveStartTime = 0;
         this.correctionHistoryEnabled = false;
-        this.correctionHistoryDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
+        this.correctionHistoryDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
         this.databaseAlertDisplayEnabled = false;
         this.databaseAlertDisplayRunId = 0;
         this.databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;
@@ -366,14 +364,14 @@ private:
      */
     void initializeObservationDefaults() {
         this.m5ObservationDisplayEnabled = false;
-        this.m5ObservationDisplayFileName = "mstng-zigzag-elliot-m5-observation.sqlite";
+        this.m5ObservationDisplayFileName = ZZE_DATABASE_M5_OBSERVATION;
         this.m5ObservationDisplayUseCommonFolder = true;
         this.m5ObservationDisplayTesterData = false;
         this.m5ObservationDisplayRunId = 0;
-        this.m5ObservationYearly = true;
-        this.m5ObservationFirstYear = 2027;
+        this.m5ObservationYearly = ZZE_DATABASE_YEARLY;
+        this.m5ObservationFirstYear = ZZE_DATABASE_FIRST_YEAR;
         this.m5ObservationReadLegacy = true;
-        this.m5ObservationCorrectionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
+        this.m5ObservationCorrectionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;
     }
 
     /**

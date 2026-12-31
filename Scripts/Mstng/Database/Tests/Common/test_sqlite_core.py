@@ -7,6 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Common.timeframe_mapping import frame_bindings
 from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
 
@@ -102,6 +103,78 @@ public class Checks : Api {
 
 
 class SqliteCoreTests(unittest.TestCase):
+    def test_history_columns_and_migration_handle_errors_and_concurrent_add(self):
+        db = ROOT / "Include/Mstng/Database"
+        history = (db / "Query/ZigZagElliotHistoryQuery.mqh").read_text(encoding="utf-8-sig")
+        migration = (db / "Dao/Migration/ZigZagElliotColumnMigration.mqh").read_text(encoding="utf-8-sig")
+
+        def adapt(source, name):
+            body = method(source, name).replace("__FUNCTION__", f'"{name}"').replace("::", ".")
+            return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure)(?=[,)])",
+                          r", ref \1", body)
+
+        code = r"""
+using System;
+public class Logger {
+ public string errors="";
+ public void error(string name,string text){errors+=text;}
+ public void info(string name,string text){}
+}
+public class ColumnFixture {
+ const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99;
+ static int error,opened,closed,row,mode,alters;
+ static bool present;
+ Logger logger=new Logger();
+ string label="DB",logName="history",columnError="invalid";
+ static void ResetLastError(){error=0;}
+ static int GetLastError(){return error;}
+ static string StringFormat(string fmt,params object[] args){return fmt+string.Join(" ",args);}
+ static int DatabasePrepare(int handle,string sql){row=0;if(mode==1){error=10;return -1;}return ++opened;}
+ static void DatabaseFinalize(int req){closed++;error=0;}
+ static bool DatabaseRead(int req){
+  if(mode==2){error=20;return false;}
+  if(row++==0 && present)return true;
+  error=99;return false;
+ }
+ static bool DatabaseColumnText(int req,int col,ref string text){text="col";error=30;return mode!=3;}
+ static class SqliteColumnReader {
+  public static bool readTextValue(int req,int col,ref string text){return DatabaseColumnText(req,col,ref text);}
+ }
+ static bool DatabaseExecute(int db,string sql){
+  if(sql!="ALTER TABLE frames ADD COLUMN col INTEGER")throw new Exception(sql);
+  alters++;present=mode!=5;error=40;return mode==0;
+ }
+ void databaseError(string fromOperation,ref string fromError){""" + adapt(history,"databaseError") + r"""}
+ int prepare(int fromHandle,string fromSql,ref string fromError){""" + adapt(history,"prepare") + r"""}
+ bool readNext(int fromRequest,ref bool fromHasRow,ref string fromError){""" + adapt(history,"readNext") + r"""}
+ bool tableColumns(int fromHandle,string fromTable,ref string fromColumns,ref string fromError){
+ """ + adapt(history,"tableColumns") + r"""}
+ static bool hasColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,ref bool fromHasColumn,
+  Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasColumn") + r"""}
+ static bool ensureColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,
+  string fromColumnDefinition,string fromLogLabel,Logger fromLogger){""" + adapt(migration,"ensureColumn") + r"""}
+ static void Check(bool ok){if(!ok || opened!=closed)throw new Exception("mode "+mode+" handles "+opened+"/"+closed);}
+ public string Run(){
+  string names="",reason="";
+  for(mode=0;mode<=3;mode++){
+   present=true;reason="";
+   Check(tableColumns(1,"frames",ref names,ref reason)==(mode==0));
+   if(mode==0){Check(names==",col,");}else{Check(reason!="");}
+   Check(ensureColumn(1,"frames","col","INTEGER","label",logger)==(mode==0) && alters==0);
+  }
+  mode=0;present=false;
+  Check(tableColumns(1,"frames",ref names,ref reason) && names==",");
+  Check(ensureColumn(1,"frames","col","INTEGER","label",logger) && alters==1);
+  mode=4;present=false;
+  Check(ensureColumn(1,"frames","col","INTEGER","label",logger) && alters==2);
+  mode=5;present=false;
+  Check(!ensureColumn(1,"frames","col","INTEGER","label",logger) && logger.errors.Contains("40"));
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "(New-Object ColumnFixture).Run()"))
+
     def test_alert_lookup_rebinds_key_after_hits_misses_and_errors(self):
         path = ROOT / "Include/Mstng/Database/Dao/Alert/ZigZagElliotAlertDao.mqh"
         lookup = method(path.read_text(encoding="utf-8-sig"), "findByNaturalKey")
@@ -145,7 +218,7 @@ public class Lookup : Api {
         db = ROOT / "Include/Mstng/Database"
         dao = (db / "Dao/Alert/ZigZagElliotAlertTimeFrameDao.mqh").read_text(encoding="utf-8-sig")
         mapper = (db / "Mapper/Alert/ZigZagElliotAlertTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
-        bind = method(mapper, "bindEntity")
+        bind = frame_bindings(method(mapper, "bindEntity"))
         fields = re.findall(r"index\+\+, fromEntity\.(\w+)\)", bind)
         self.assertIn("insertRequests[ZZE_ALERT_TF_BINDING_COUNT]", dao)
         self.assertIn("#define ZZE_ALERT_TF_BINDING_COUNT 8", mapper)

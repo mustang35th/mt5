@@ -361,11 +361,12 @@ public class HistoryStore:MqlApi {
  public bool load(long id,ref ZigZagElliotCorrectionRecord record){if(!rows.ContainsKey(id)){record=new ZigZagElliotCorrectionRecord();return false;}record=Clone(rows[id]);return true;}
 }
 public class HistoryLogger {public void error(string name,string text){}}
+public class HistoryYear {public int selectedYear=2027;}
 public class HistoryView:MqlApi {
  public DrawElliotPanel panel=new DrawElliotPanel(0,"HistoryPanel-");public HistoryStore database=new HistoryStore();
  public HistoryIndex[] items=new[]{new HistoryIndex{id=1,barTime=300},new HistoryIndex{id=2,barTime=600},new HistoryIndex{id=3,barTime=900}};
  public ZigZagElliotCorrectionRecord record=new ZigZagElliotCorrectionRecord();public int selected=-1;public bool corrected=true,recordReady;
- public string prefix="History-",symbolName="USDJPY",message="";long selectedRun=7,chartId=0;int selectedYear=2027;public bool initialized=true,chartDirty,navigationPending;public int navigationAttempts;
+ public string prefix="History-",symbolName="USDJPY",message="";long selectedRun=7,chartId=0;readonly HistoryYear yearState=new HistoryYear();public bool initialized=true,chartDirty,navigationPending;public int navigationAttempts;
  const string __FUNCTION__="history";const int TIME_DATE=1,TIME_SECONDS=2;public const int CHARTEVENT_CHART_CHANGE=2,CHARTEVENT_OBJECT_CLICK=1;
  HistoryLogger logger=new HistoryLogger();static string TimeToString(long value,int flags){return value.ToString();}
  void navigate(){navigationPending=false;}void drawControls(){}bool reload(){return true;}

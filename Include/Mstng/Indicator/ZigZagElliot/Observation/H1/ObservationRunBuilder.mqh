@@ -9,12 +9,12 @@
 
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
-#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\ZigZagElliotRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 起動時の設定と実行元からH1・M5のRun情報および比較用入力文字列を生成する。
@@ -33,60 +33,25 @@ public:
         const bool fromTester,
         const datetime fromStartTime
     ) {
-        ZeroMemory(fromRun);
         datetime localTime = TimeLocal();
         datetime marketTime = TimeCurrent();
         string inputText = createInputText(
             fromSettings, fromProfile, fromSymbols, fromCorrection, fromStartTime
         );
 
-        fromRun.runUid = StringFormat(
-            "%s_%I64u_%I64d",
-            TimeUtil::formatYyyymmddhhmiss(localTime),
-            GetTickCount64(),
-            ChartID()
-        );
+        ZigZagElliotRunBuilder::initialize(fromRun, localTime, marketTime, fromTester, inputText);
         fromRun.schemaVersion = fromProfile.getSchemaVersion();
-        fromRun.sourceMode = "LIVE";
-
-        if (fromTester) {
-            fromRun.sourceMode = "TESTER";
-        }
-
-        fromRun.source = "ZIGZAG_ELLIOT";
-        fromRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
-        fromRun.programVersion = "1.07";
+        fromRun.programVersion = ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION;
         if (fromProfile.isM5()) {
-            fromRun.programVersion = "1.17";
+            fromRun.programVersion = ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION;
         }
+
         fromRun.strategy = fromProfile.getStrategy();
         fromRun.strategyVersion = fromProfile.getStrategyVersion();
-        fromRun.analysisVersion =
-            ZigZagElliotAnalysisProfile::getAnalysisVersion();
         fromRun.analysisInputText =
             fromProfile.createCanonicalText();
         fromRun.analysisInputHash =
             fromProfile.createHash();
-        fromRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        fromRun.sourceLogin =
-            (long)AccountInfoInteger(ACCOUNT_LOGIN);
-        fromRun.sourceChartId = ChartID();
-        fromRun.terminalBuild =
-            (int)TerminalInfoInteger(TERMINAL_BUILD);
-        fromRun.testerFrom = 0;
-        fromRun.testerTo = 0;
-        fromRun.testerModel = "";
-        fromRun.inputText = inputText;
-        fromRun.inputHash = createTextHash(inputText);
-        fromRun.startedAt = localTime;
-        fromRun.startedAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        fromRun.marketStartedAt = marketTime;
-        fromRun.marketStartedAtText =
-            TimeUtil::formatYyyymmddhhmiss(marketTime);
-        fromRun.createdAt = localTime;
-        fromRun.createdAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
     }
 
 private:
@@ -130,23 +95,6 @@ private:
         }
 
         return inputText;
-    }
-
-    /**
-     * 文字列から比較用FNV-1aハッシュを生成する。
-     *
-     * @param fromText 対象文字列
-     * @return 符号なし64bit整数の10進文字列
-     */
-    static string createTextHash(const string fromText) {
-        ulong hashValue = 14695981039346656037;
-
-        for (int i = 0; i < StringLen(fromText); i++) {
-            hashValue ^= (ulong)StringGetCharacter(fromText, i);
-            hashValue *= 1099511628211;
-        }
-
-        return StringFormat("%I64u", hashValue);
     }
 };
 

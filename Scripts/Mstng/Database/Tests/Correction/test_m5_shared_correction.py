@@ -15,7 +15,8 @@ from Common.test_correction_history import CorrectionHistoryTests, DATABASE, sql
 
 BASE = ROOT / 'Include/Mstng'
 COMMON = BASE / 'ExpertAdvisor/Entry/M5DirectionCorrection.mqh'
-COLLECTOR = BASE / 'Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh'
+COLLECTOR = BASE / 'Indicator/ZigZagElliot/Observation/ElliotObservationAllControllerBase.mqh'
+ENGINE = COLLECTOR.parent / "H1"
 
 
 class SharedCorrectionTests(unittest.TestCase):
@@ -181,8 +182,8 @@ public class Shared:Api {
         self.assertIn('M5CorrectionRecordBuilder::applyObservation(item.record, result)', helper)
         self.assertIn('fromRecord.entryResult = "OBSERVATION_ONLY"', resolve_result_codes(method(builder, 'applyObservation')))
         self.assertNotIn('applyJudgment(', helper)
-        collector = (COLLECTOR.parent / "ObservationCaptureController.mqh").read_text(encoding="utf-8-sig")
-        builder = (COLLECTOR.parent / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+        collector = (ENGINE / "ObservationCaptureController.mqh").read_text(encoding="utf-8-sig")
+        builder = (ENGINE / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
         collect = method(collector, 'capturePendingObservation')
         build = body(builder, '*build(')
         capture = body(builder, '*freezeSnapshot(')
@@ -192,11 +193,11 @@ public class Shared:Api {
         self.assertLess(collect.index('this.snapshotBuilder.build('), collect.index('this.writer.enqueue(queueItem)'))
         self.assertIn('iTime(item.record.symbolName, PERIOD_M5, 0) != item.record.barTime', helper)
         self.assertIn('元観測は保存します', helper)
-        writer = (COLLECTOR.parent / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
+        writer = (ENGINE / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
         save = method(writer, 'drainSnapshotQueue')
         self.assertNotIn('M5DirectionCorrection::analyze', save)
         self.assertNotIn('this.correctionCapture.save(', save)
-        corrections = (COLLECTOR.parent / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
+        corrections = (ENGINE / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
         correction = method(corrections, 'drainCorrectionQueue')
         verify = method(corrections, 'verifyCorrectionSource')
         self.assertIn('compareStoredSnapshot(', verify)

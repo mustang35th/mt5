@@ -2,6 +2,8 @@
 
 [Alert](Alert/) の5つのCSVから、[Entity](../../../../Include/Mstng/Database/Entity/Alert/) と [Mapper](../../../../Include/Mstng/Database/Mapper/Alert/) を生成します。Pythonは開発時だけ使用します。MT5の実行中に定義ファイルを読み込む処理はありません。
 
+[AlertTimeFrame.csv](Alert/AlertTimeFrame.csv) は、アラートと観測が継承する[時間足の共通Entity](../../../../Include/Mstng/Database/Entity/ZigZagElliotTimeFrameEntity.mqh) と [共通Mapper](../../../../Include/Mstng/Database/Mapper/ZigZagElliotTimeFrameMapper.mqh) の生成にも使用します。生成対象は合計12ファイルです。
+
 ## 変更手順
 
 1. 対象のCSVを編集します。通常分析と補正後分析の時間足・ポイントは同じ定義を使用します。
@@ -21,9 +23,17 @@
    python -B -m unittest discover -s Scripts/Mstng/Database/Tests/Common -p test_sqlite_insert_builder.py
    ```
 
+## 観測と共有する時間足項目
+
+生成スクリプトの `FRAME_GROUPS` は、両方の保存先で同じ順序となる9グループを定義します。共通項目の追加・並べ替え時は、[観測DAO](../../../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh) のINSERT列順と、M5・H1それぞれの保存対象も確認してください。親波は未設定時のNULL条件が異なるためバインドを分けています。
+
+```powershell
+python -B -m unittest discover -s Scripts/Mstng/Database/Tests/Observation/Persistence -p test_m5_observation_guard_contract.py
+```
+
 ## CSVの読み方
 
-CSVの行順がEntityの宣言順です。`bind` が `skip` の行を除いた順序でINSERT列とバインド処理を生成します。SELECTの順序は独立しています。
+各Entityの中ではCSVの行順が宣言順です。時間足は共通項目とアラート固有項目を分けて宣言します。`bind` が `skip` の行を除いた順序でINSERT列とバインド処理を生成します。SELECTの順序は独立しています。
 
 | 項目 | 意味 |
 |---|---|

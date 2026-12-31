@@ -23,6 +23,7 @@ def panel_text_fixture():
 def read_settings_fixture():
     source = (DIRECTORY / 'Strength/CurrencyStrengthReadSettings.mqh').read_text(encoding='utf-8-sig')
     body = syntax(source.split('struct CurrencyStrengthReadSettings {')[1].split('};')[0])
+    body = body.replace('template<typename Settings>', '').replace('Settings fromConfig', 'ZigZagElliotConfig fromConfig')
     body = re.sub(r'CurrencyStrength(RankDatabaseProfile|VoteWeightMode)', 'int', body)
     body = re.sub(r'^    (void|bool|string|int) ', r'    public \1 ', body, flags=re.M)
     return 'public class CurrencyStrengthReadSettings {' + body + '}\n'
@@ -476,6 +477,29 @@ public class Fixture {
 }'''
         self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
 
+    def test_monitor_and_ea_keep_their_provider_policies(self):
+        monitor = DIRECTORY.parent / 'ZigZagElliotMonitor/Evaluation'
+        ea = ROOT / 'Include/MstngEaCommon/Strategy/EaCurrencyStrengthLoader.mqh'
+
+        def initialize(path):
+            source = path.read_text(encoding='utf-8-sig')
+            return re.sub(r'\s+', '', method(source, 'initialize'))
+
+        shared = initialize(monitor / 'ZigZagElliotMonitorEvaluator.mqh')
+        symbol = initialize(monitor / 'ZigZagElliotMonitorStrengthProvider.mqh')
+        trading = initialize(ea)
+        exact = 'CurrencyStrengthProviderFactory::createExecution(settings,CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT,'
+        self.assertIn(exact + 'true);', shared)
+        self.assertIn('this.ownsExecutionProvider=fromSharedProvider==NULL;', symbol)
+        self.assertIn('if(this.ownsExecutionProvider){this.executionProvider=' + exact + 'false);', symbol)
+        self.assertIn('!pair.isDistinctPair()', symbol)
+        self.assertIn('settings.initializeWithInterval(fromConfig,15);', trading)
+        self.assertIn('!pair.hasBoth()', trading)
+        self.assertIn('CurrencyStrengthProviderFactory::createExecution(settings,'
+                      'CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,false);', trading)
+        for source in (symbol, trading):
+            self.assertIn('CurrencyStrengthProviderFactory::createGap(settings,pair,false);', source)
+
     def test_provider_settings_and_independent_allocation_errors(self):
         providers = (DIRECTORY / 'Strength/CurrencyStrengthRankProviders.mqh').read_text(encoding='utf-8-sig')
         program = r'''
@@ -502,7 +526,8 @@ public class Fixture {
  void error(string name,string message){if(name!="createProvider")throw new Exception(name);errors++;}
  static string StringFormat(string format,params object[] args){return format;}
  static class Util {public static bool isStrategyTester(){return true;}}
- Fixture Ranks(string file,bool split,bool common,int profile,int query,int seconds,int weight){
+ Fixture Ranks(string file,bool split,bool common,int profile,int query,int seconds,int weight,bool share){
+  if(share)throw new Exception("normal ranks must be independent");
   if(file!="ranks" || !split || common || profile!=3 || query!=42 || seconds!=15 || weight!=7)throw new Exception("rank settings");
   rankCalls++;if(failRanks)return null;return this;
  }
@@ -512,6 +537,13 @@ public class Fixture {
  }
 '''
         program += read_settings_fixture() + pair_fixture()
+        factory = (DIRECTORY / 'Strength/CurrencyStrengthProviderFactory.mqh').read_text(encoding='utf-8-sig')
+        factory = re.sub(r'CurrencyStrength(?:ExecutionInfo|RankGapDirection)Provider \*create', 'void create', factory)
+        for name, params in [('createExecution', 'int fromMode,bool fromShareRanks'),
+                             ('createGap', 'CurrencyStrengthPairInfo fromPair,bool fromRecentFirst')]:
+            body = syntax(method(factory, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
+            body = body.replace('new CurrencyStrengthRankGapDirectionProvider(', 'Gap(')
+            program += 'Fixture ' + name + '(CurrencyStrengthReadSettings fromSettings,' + params + '){' + body + '}'
         signatures = {
             'createProvider': 'void createProvider(bool fromEnabled, CurrencyStrengthReadSettings fromSettings, '
                               'CurrencyStrengthPairInfo fromPair, Fixture fromRequirements, Fixture fromLogger)',
@@ -521,8 +553,7 @@ public class Fixture {
             'release': 'void release()',
         }
         for name, signature in signatures.items():
-            body = syntax(method(providers, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
-            body = body.replace('new CurrencyStrengthRankGapDirectionProvider(', 'Gap(')
+            body = syntax(method(providers, name)).replace('CurrencyStrengthProviderFactory.', '')
             program += signature + '{' + body + '}'
         program += r'''
  void Verify(int ranks,int gaps,int failures){

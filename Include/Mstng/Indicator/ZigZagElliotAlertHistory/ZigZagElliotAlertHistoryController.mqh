@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
+#include <Mstng\Database\DatabaseYearReadState.mqh>
 #include <Mstng\Database\DatabaseYearSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Draw\Alert\DrawHistoryPanelStack.mqh>
@@ -85,8 +86,7 @@ public:
      */
     int initialize(const ZigZagElliotAlertHistoryConfig &fromConfig) {
         this.config = fromConfig;
-        this.selectedYear = -1;
-        this.nextYearCheck = 0;
+        this.yearState.reset();
         this.filter.reset(this.config.entryOnly);
         this.chartId = ChartID();
         this.symbolName = ChartSymbol(this.chartId);
@@ -486,12 +486,8 @@ public:
      * 非同期で取得される価格履歴を再確認し、必要な場合だけ描画する。
      */
     void onTimer() {
-        if (this.config.firstYear > 0 && this.config.runId == 0 && this.endTime == 0
-                && GetTickCount64() >= this.nextYearCheck && !this.review.isDirty()) {
-            this.nextYearCheck = GetTickCount64() + 60000;
-            if (DatabaseYear::resolve(TimeCurrent(), this.config.firstYear) > this.selectedYear) {
-                this.reload();
-            }
+        if (this.yearState.shouldReload(this.config.firstYear, this.config.runId, this.endTime, this.review.isDirty())) {
+            this.reload();
         }
 
         if (this.historyPending) {
@@ -658,11 +654,8 @@ private:
     /** 読み取り専用Reader。 */
     ZigZagElliotAlertHistoryReader reader;
 
-    /** 開いているDBの年。旧DBは0。 */
-    int selectedYear;
-
-    /** 新年側の対象Runの再確認期限。 */
-    ulong nextYearCheck;
+    /** 選択中の保存年と再検索期限。 */
+    DatabaseYearReadState yearState;
 
     /** 選択した保存分析。 */
     ZigZagElliotAlertHistorySnapshot snapshot;
@@ -779,7 +772,7 @@ private:
         this.drawer.clear();
         this.markerDrawer.clear();
 
-        int previousYear = this.selectedYear;
+        int previousYear = this.yearState.selectedYear;
         if (!this.loadYearMarkers()) {
             ArrayFree(this.alertIds);
             ArrayFree(this.allMarkers);
@@ -802,7 +795,7 @@ private:
             }
         }
 
-        if (this.selectedYear != previousYear) {
+        if (this.yearState.selectedYear != previousYear) {
             previousId = 0;
         }
 
@@ -816,19 +809,16 @@ private:
         DatabaseYearSearch search;
         int pinned = -1;
         if (this.startTime == 0 && this.endTime == 0) {
-            pinned = this.selectedYear;
+            pinned = this.yearState.selectedYear;
         }
 
         search.initialize(this.config.firstYear, this.startTime, this.endTime, this.config.runId,
             pinned, TimeCurrent());
         string opened = "";
         this.loadError = "検索期間のAlert DBが見つかりません。";
-        for (int year = search.next(); year >= 0; year = search.next()) {
-            string path = DatabaseYear::path(this.config.databaseFileName, year);
-            if (this.config.firstYear > 0 && !DatabaseYear::exists(path, this.config.useCommonFolder)) {
-                continue;
-            }
-
+        string path = "";
+        int year = search.nextFile(this.config.databaseFileName, this.config.useCommonFolder, path);
+        while (year >= 0) {
             if (!this.reader.open(path, this.config.useCommonFolder, this.loadError)
                     || !this.reader.selectMarkers(this.symbolName, this.config.runId,
                         this.startTime, this.endTime, this.config.entryOnly,
@@ -837,10 +827,12 @@ private:
             }
 
             opened = path;
-            this.selectedYear = year;
+            this.yearState.selectedYear = year;
             if (ArraySize(this.alertIds) > 0) {
                 break;
             }
+
+            year = search.nextFile(this.config.databaseFileName, this.config.useCommonFolder, path);
         }
 
         if (opened == "") {
@@ -1769,8 +1761,8 @@ private:
         this.button("Jump", "移動", jumpX, panelTop + 180, 48, true, false);
 
         string runText = this.symbolName + " M5 | Run " + IntegerToString(this.resolvedRunId);
-        if (this.selectedYear > 0) {
-            runText += " / " + IntegerToString(this.selectedYear);
+        if (this.yearState.selectedYear > 0) {
+            runText += " / " + IntegerToString(this.yearState.selectedYear);
         }
         if (this.snapshotLoaded) {
             runText += " | " + this.snapshot.run.sourceMode;
