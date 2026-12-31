@@ -203,11 +203,7 @@ protected:
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
-        if (this.correctedElliotAll != NULL) {
-            this.correctedElliotAll.resetForAnalysis();
-        }
-
-        this.correctedTimeFrame = PERIOD_CURRENT;
+        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
         this.judgmentAnalysisRejectReason = "";
     }
 
@@ -504,17 +500,13 @@ protected:
             return chartAlertText;
         }
 
-        if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
-            chartAlertText += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
-        } else if (this.isD1ToM5EntryPolicyEnabled) {
-            chartAlertText += " [" + TimeUtil::convertTimeFrameToString(this.correctedTimeFrame) + "補正]";
-        } else if (this.correctedTimeFrame == PERIOD_H1) {
-            chartAlertText += " [H1C]";
-        } else if (this.correctedTimeFrame == PERIOD_H4) {
-            chartAlertText += " [H4C]";
+        if (this.elliotAll.secondCorrectionTimeFrame == PERIOD_CURRENT && !this.isD1ToM5EntryPolicyEnabled
+                && this.correctedTimeFrame != PERIOD_H1 && this.correctedTimeFrame != PERIOD_H4) {
+            return chartAlertText;
         }
 
-        return chartAlertText;
+        return chartAlertText + AlertCorrectionTimeFrame::chartSuffix(this.correctedTimeFrame,
+            this.elliotAll.secondCorrectionTimeFrame, !this.isD1ToM5EntryPolicyEnabled);
     }
 
     /**
@@ -523,20 +515,8 @@ protected:
      * 送信設定と共通情報は元分析を使用し、分析結果の所有権は移動しない。
      */
     virtual void sendAlertMail() override {
-        ElliotAll *sourceAnalysis = this.getSourceElliotAll();
-        if (this.correctedElliotAll != NULL
-                && this.elliotAll == this.correctedElliotAll) {
-            Mail::sendMail(
-                sourceAnalysis,
-                this.isSendMail,
-                this.elliotAll,
-                this.correctedTimeFrame,
-                this.getChartAlertText()
-            );
-            return;
-        }
-
-        Mail::sendMail(sourceAnalysis, this.isSendMail);
+        bool corrected = this.correctedElliotAll != NULL && this.elliotAll == this.correctedElliotAll;
+        this.sendJudgmentAlertMail(corrected, this.correctedTimeFrame);
     }
 
 private:

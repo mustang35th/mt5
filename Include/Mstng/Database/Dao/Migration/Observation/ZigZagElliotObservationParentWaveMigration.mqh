@@ -75,6 +75,16 @@ public:
             "REAL",
             "REAL"
         };
+        bool complete = false;
+        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, fromTableName,
+                columnNames, complete, logger)) {
+            return false;
+        }
+
+        if (complete) {
+            return true;
+        }
+
         bool started = false;
         for (int i = 0; i < ArraySize(columnNames); i++) {
             if (isAlert && !started) {

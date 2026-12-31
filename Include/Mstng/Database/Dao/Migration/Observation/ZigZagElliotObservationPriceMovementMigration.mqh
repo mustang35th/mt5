@@ -49,6 +49,16 @@ public:
             return false;
         }
 
+        bool complete = false;
+        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, tableName,
+                columnNames, complete, logger)) {
+            return false;
+        }
+
+        if (complete) {
+            return true;
+        }
+
         for (int i = 0; i < ArraySize(columnNames); i++) {
             if (!ensureColumn(
                     fromDatabaseHandle,

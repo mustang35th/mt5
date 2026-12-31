@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotAlertDecisionColumns.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -39,8 +40,16 @@ public:
             return false;
         }
 
+        string columnNames[];
+        string columnDefinitions[];
+        if (!ZigZagElliotAlertDecisionColumns::loadH1(columnNames, columnDefinitions)) {
+            logger.error(__FUNCTION__, "Alert H1 direction alignment columns unavailable.");
+            return false;
+        }
+
         bool complete = false;
-        if (!hasAllColumns(fromDatabaseHandle, complete, logger)) {
+        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
+                columnNames, complete, logger)) {
             return false;
         }
 
@@ -65,7 +74,8 @@ public:
             return false;
         }
 
-        if (!ensureColumns(fromDatabaseHandle, logger)
+        if (!ZigZagElliotAlertDecisionColumns::ensureColumns(fromDatabaseHandle, columnNames,
+                columnDefinitions, "Alert H1 direction alignment", logger)
                 || !ensureCurrentConstraints(fromDatabaseHandle, logger)) {
             SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
@@ -95,129 +105,6 @@ private:
     }
 
     /**
-     * H1方向一致モード列の現行定義を生成する。
-     *
-     * @param fromColumnName 定義へ使用する列名。
-     * @return 列定義。
-     */
-    static string createModeColumnDefinition(const string fromColumnName) {
-        string definition = "TEXT NOT NULL DEFAULT 'D1_TO_H1' CHECK(";
-        definition += fromColumnName + " IN (";
-        definition += "'D1_TO_H1', 'MN1_TO_H1_OBSERVE', ";
-        definition += "'MN1_TO_H1_REQUIRED', ";
-        definition += "'W1_TO_H1_WITH_MN1_OR_EMA200_REQUIRED', ";
-        definition += "'INVALID'))";
-
-        return definition;
-    }
-
-    /**
-     * H1方向一致状態列の現行定義を生成する。
-     *
-     * @param fromColumnName 定義へ使用する列名。
-     * @return 列定義。
-     */
-    static string createStateColumnDefinition(const string fromColumnName) {
-        string definition = "TEXT NOT NULL DEFAULT 'NOT_EVALUATED' CHECK(";
-        definition += fromColumnName + " IN (";
-        definition += "'NOT_EVALUATED', 'NOT_APPLICABLE', 'D1_TO_H1', ";
-        definition += "'FULL_BUY', 'FULL_SELL', 'MN1_MISMATCH', ";
-        definition += "'W1_MISMATCH', 'MN1_W1_MISMATCH', ";
-        definition += "'EMA200_FALLBACK_BUY', 'EMA200_FALLBACK_SELL', ";
-        definition += "'MN1_EMA200_MISMATCH', 'UNAVAILABLE', 'INVALID'))";
-
-        return definition;
-    }
-
-    /**
-     * H1方向一致診断列を追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     * @return 全列の追加または存在確認に成功した場合true。
-     */
-    static bool ensureColumns(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "h1_direction_alignment_mode",
-                createModeColumnDefinition(
-                    "h1_direction_alignment_mode"
-                ),
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "h1_direction_alignment_state",
-                createStateColumnDefinition(
-                    "h1_direction_alignment_state"
-                ),
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_h1_direction_alignment_available",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_h1_direction_alignment_valid",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "h1_direction_alignment_direction",
-                "TEXT NOT NULL DEFAULT 'NONE' "
-                    + "CHECK(h1_direction_alignment_direction IN ("
-                    + "'BUY', 'SELL', 'NONE'))",
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_h1_mn1_direction_matched",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_h1_w1_direction_matched",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        return ensureBooleanColumn(
-            fromDatabaseHandle,
-            "is_h1_direction_alignment_passed",
-            0,
-            fromLogger
-        );
-    }
-
-    /**
      * H1方向一致モードと状態のCHECK制約を現行定義へ移行する。
      *
      * @param fromDatabaseHandle SQLiteデータベースハンドル。
@@ -242,7 +129,7 @@ private:
                     fromDatabaseHandle,
                     "h1_direction_alignment_mode",
                     "h1_direction_alignment_mode_v5",
-                    createModeColumnDefinition(
+                    ZigZagElliotAlertDecisionColumns::createModeColumnDefinition(
                         "h1_direction_alignment_mode_v5"
                     ),
                     fromLogger
@@ -266,7 +153,7 @@ private:
                     fromDatabaseHandle,
                     "h1_direction_alignment_state",
                     "h1_direction_alignment_state_v5",
-                    createStateColumnDefinition(
+                    ZigZagElliotAlertDecisionColumns::createStateColumnDefinition(
                         "h1_direction_alignment_state_v5"
                     ),
                     fromLogger
@@ -482,73 +369,6 @@ private:
         DatabaseFinalize(requestHandle);
 
         return true;
-    }
-
-    /**
-     * 指定した真偽値列を追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 列名。
-     * @param fromDefaultValue 既定値。
-     * @param fromLogger ロガー。
-     * @return 追加または存在確認に成功した場合true。
-     */
-    static bool ensureBooleanColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        const int fromDefaultValue,
-        Logger &fromLogger
-    ) {
-        string definition = ZigZagElliotColumnMigration::booleanDefinition(fromColumnName, fromDefaultValue);
-
-        return ensureColumn(fromDatabaseHandle, fromColumnName, definition, fromLogger);
-    }
-
-    /**
-     * 指定列が存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 列名。
-     * @param fromColumnDefinition 列定義。
-     * @param fromLogger ロガー。
-     * @return 追加または存在確認に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alerts",
-            fromColumnName, fromColumnDefinition, "Alert H1 direction alignment", fromLogger);
-    }
-
-    /**
-     * 全H1方向一致診断列が存在するか判定する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     * @param fromComplete 全列が存在する場合trueを設定する。
-     * @return 検査に成功した場合true。
-     */
-    static bool hasAllColumns(
-        const int fromDatabaseHandle,
-        bool &fromComplete,
-        Logger &fromLogger
-    ) {
-        string columns[8] = {
-            "h1_direction_alignment_mode",
-            "h1_direction_alignment_state",
-            "is_h1_direction_alignment_available",
-            "is_h1_direction_alignment_valid",
-            "h1_direction_alignment_direction",
-            "is_h1_mn1_direction_matched",
-            "is_h1_w1_direction_matched",
-            "is_h1_direction_alignment_passed"
-        };
-
-        return ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
-            columns, fromComplete, fromLogger);
     }
 
     /**

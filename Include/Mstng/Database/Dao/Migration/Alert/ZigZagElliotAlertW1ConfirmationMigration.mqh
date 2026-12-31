@@ -11,6 +11,7 @@
 #define MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotAlertDecisionColumns.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -37,8 +38,16 @@ public:
             return false;
         }
 
+        string columnNames[];
+        string columnDefinitions[];
+        if (!ZigZagElliotAlertDecisionColumns::loadW1(columnNames, columnDefinitions)) {
+            logger.error(__FUNCTION__, "Alert W1 confirmation columns unavailable.");
+            return false;
+        }
+
         bool complete = false;
-        if (!hasAllColumns(fromDatabaseHandle, complete, logger)) {
+        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
+                columnNames, complete, logger)) {
             return false;
         }
 
@@ -51,171 +60,14 @@ public:
             return false;
         }
 
-        if (!ensureColumns(fromDatabaseHandle, logger)) {
+        if (!ZigZagElliotAlertDecisionColumns::ensureColumns(fromDatabaseHandle, columnNames,
+                columnDefinitions, "Alert W1 confirmation", logger)) {
             SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
 
         return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
-    }
-
-private:
-    /**
-     * W1確認診断列を追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     * @return 全列の追加または存在確認に成功した場合true。
-     */
-    static bool ensureColumns(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "w1_confirmation_mode",
-                "TEXT NOT NULL DEFAULT 'OFF' CHECK(w1_confirmation_mode IN ("
-                    + "'OFF', 'OBSERVE_ONLY', 'DIRECTION_OR_EMA200', "
-                    + "'DIRECTION_AND_EMA200'))",
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "w1_confirmation_state",
-                "TEXT NOT NULL DEFAULT 'NOT_EVALUATED' "
-                    + "CHECK(w1_confirmation_state IN ("
-                    + "'NOT_EVALUATED', 'NOT_APPLICABLE', 'OFF', "
-                    + "'UNAVAILABLE', 'INVALID', 'STRONG', "
-                    + "'DIRECTION_ONLY', 'EMA_CONFLICT', 'EMA_ONLY', "
-                    + "'REJECT_NONE', 'REJECT'))",
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_w1_confirmation_available",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_w1_confirmation_valid",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_w1_direction_matched",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "w1_ema200_direction",
-                "TEXT NOT NULL DEFAULT 'NONE' "
-                    + "CHECK(w1_ema200_direction IN ('BUY', 'SELL', 'NONE'))",
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (!ensureBooleanColumn(
-                fromDatabaseHandle,
-                "is_w1_ema200_matched",
-                0,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        return ensureBooleanColumn(
-            fromDatabaseHandle,
-            "is_w1_confirmation_passed",
-            1,
-            fromLogger
-        );
-    }
-
-    /**
-     * 指定した真偽値列を追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 列名。
-     * @param fromDefaultValue 既定値。
-     * @param fromLogger ロガー。
-     * @return 追加または存在確認に成功した場合true。
-     */
-    static bool ensureBooleanColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        const int fromDefaultValue,
-        Logger &fromLogger
-    ) {
-        string definition = ZigZagElliotColumnMigration::booleanDefinition(fromColumnName, fromDefaultValue);
-
-        return ensureColumn(fromDatabaseHandle, fromColumnName, definition, fromLogger);
-    }
-
-    /**
-     * 指定列が存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 列名。
-     * @param fromColumnDefinition 列定義。
-     * @param fromLogger ロガー。
-     * @return 追加または存在確認に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alerts",
-            fromColumnName, fromColumnDefinition, "Alert W1 confirmation", fromLogger);
-    }
-
-    /**
-     * 全W1確認診断列が存在するか判定する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     * @param fromComplete 全列が存在する場合trueを設定する。
-     * @return 検査に成功した場合true。
-     */
-    static bool hasAllColumns(
-        const int fromDatabaseHandle,
-        bool &fromComplete,
-        Logger &fromLogger
-    ) {
-        string columns[8] = {
-            "w1_confirmation_mode",
-            "w1_confirmation_state",
-            "is_w1_confirmation_available",
-            "is_w1_confirmation_valid",
-            "is_w1_direction_matched",
-            "w1_ema200_direction",
-            "is_w1_ema200_matched",
-            "is_w1_confirmation_passed"
-        };
-
-        return ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
-            columns, fromComplete, fromLogger);
     }
 };
 

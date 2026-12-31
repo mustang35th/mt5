@@ -13,6 +13,20 @@ def frame_ddl(body):
         part = columns.split("static void " + match[1] + "(string &fromSql) {", 1)[1].split("\n    }", 1)[0]
         return part.strip().replace("fromSql +=", "sql +=")
 
+    def expand_group(match):
+        owner = match[1]
+        source = (DB / f"Dao/Migration/{owner}.mqh").read_text(encoding="utf-8-sig")
+
+        def values(name):
+            entries = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", source)[1]
+            return re.findall(r'"([^"]+)"', entries)
+
+        return "\n".join(f'sql += "{name} {definition},";' for name, definition in
+                         zip(values("columnNames"), values("columnDefinitions"), strict=True))
+
+    body = re.sub(r"if \(!(ZigZagElliot(?:PointDetail|PriceMovement)Columns)::load\(columnNames, columnDefinitions\)\)"
+                  r" \{[^}]*\}\s*ZigZagElliotColumnMigration::appendDefinitions\(sql, columnNames, columnDefinitions\);",
+                  expand_group, body)
     return re.sub(r"ZigZagElliotTimeFrameColumns::(\w+)\(sql\);", expand, body)
 
 

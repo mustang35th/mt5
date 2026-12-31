@@ -159,6 +159,15 @@ public:
     }
 
     /**
+     * 列数を検証済みの追加列一覧を、同じ順序で新規テーブル定義に反映する。
+     */
+    static void appendDefinitions(string &fromSql, const string &fromNames[], const string &fromDefinitions[]) {
+        for (int i = 0; i < ArraySize(fromNames); i++) {
+            fromSql += fromNames[i] + " " + fromDefinitions[i] + ",";
+        }
+    }
+
+    /**
      * 0と1だけを許可する真偽列の定義を返す。
      */
     static string booleanDefinition(const string fromColumnName, const int fromDefaultValue) {

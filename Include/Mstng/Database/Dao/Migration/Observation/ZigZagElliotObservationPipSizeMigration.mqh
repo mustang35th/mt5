@@ -11,6 +11,7 @@
 #define MSTNG_ZZE_OBSERVATION_PIP_SIZE_MIGRATION_MQH
 
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -196,49 +197,10 @@ private:
         string sql = "SELECT COUNT(*) FROM zigzag_elliot_observations ";
         sql += "WHERE pip_size IS NULL OR pip_size <= 0";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
         long invalidCount = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, invalidCount)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
+        if (!SqliteLookup::readCount(fromDatabaseHandle, sql, invalidCount, fromLogger, __FUNCTION__)) {
             return false;
         }
-
-        DatabaseFinalize(requestHandle);
 
         fromIsComplete = invalidCount == 0;
 

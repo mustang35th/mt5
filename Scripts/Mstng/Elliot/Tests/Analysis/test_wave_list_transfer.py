@@ -81,6 +81,10 @@ public class Fixture {
 
     def test_narrow_wave_points_preserve_endpoints_and_traversal_order(self):
         base = 'Reanalysis/ElliotReanalysisNarrowWaveBase.mqh'
+        narrow = body(base, 'isNarrowWave')
+        narrow = narrow[narrow.index('bool isNarrowWave = false;'):narrow.rindex('if (isDebugOutputEnabled)')]
+        narrow = re.sub(r'Wave wave = [^;]+;', '', narrow)
+        narrow = narrow.replace('CArrayObj *points = &(wave.zigZagPointList);', 'var points = wave.zigZagPointList;')
         points = body(base, 'buildReanalysisPoints')
         points = points.replace('CArrayObj *points = &(fromWaveCurrent.zigZagPointList);',
                                 'var points = fromWaveCurrent.zigZagPointList;')
@@ -107,11 +111,26 @@ public class Points {
     }
     bool fromRightSide;
     bool isBetweenHighAndLow(double high,double low,double rate){''' + body('Analysis/ElliotBase.mqh', 'isBetweenHighAndLow') + r'''}
+    bool Narrow(Wave wave,double high,double low){''' + narrow + r'''return isNarrowWave;}
     void Build(Wave fromWaveCurrent,double fromHigh,double fromLow,CArrayObj fromResult){''' + points + r'''}
     public static void Run(){
         var owner=new Points();
         foreach(bool right in new[]{false,true}){
             owner.fromRightSide=right;
+            for(int count=0;count<=8;count++){
+                for(int mask=0;mask<(1<<count);mask++){
+                    var sample=new Wave();
+                    var rates=sample.zigZagPointList;
+                    for(int i=0;i<count;i++)rates.Add(new ZigZagPoint{rate=(mask>>i)&1});
+                    bool match=false;
+                    if(right){
+                        for(int i=count-2;i>1;i--)match|=rates[i].rate==1 && rates[i-1].rate==1;
+                    }else{
+                        for(int i=0;i<count-2;i++)match|=rates[i].rate==1 && rates[i+1].rate==1;
+                    }
+                    if(owner.Narrow(sample,2,0)!=match)throw new Exception("narrow pair boundary");
+                }
+            }
             for(int count=2;count<=8;count++){
                 for(int mask=0;mask<Math.Pow(5,count-2);mask++){
                     var wave=new Wave();

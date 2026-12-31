@@ -111,11 +111,7 @@ protected:
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
         this.correctionPreparationPending = false;
-        if (this.correctedElliotAll != NULL) {
-            this.correctedElliotAll.resetForAnalysis();
-        }
-
-        this.correctedTimeFrame = PERIOD_CURRENT;
+        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
     }
 
     /**
@@ -298,13 +294,8 @@ protected:
             return "";
         }
 
-        if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
-            text += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
-        } else {
-            text += " [" + TimeUtil::convertTimeFrameToString(this.correctedTimeFrame) + "補正]";
-        }
-
-        return text;
+        return text + AlertCorrectionTimeFrame::chartSuffix(this.correctedTimeFrame,
+            this.elliotAll.secondCorrectionTimeFrame, false);
     }
 
 private:

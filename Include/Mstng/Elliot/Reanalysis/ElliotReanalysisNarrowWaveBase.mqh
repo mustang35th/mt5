@@ -98,6 +98,52 @@ protected:
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
     }
 
+    /**
+     * 左右それぞれの走査範囲に、基準値幅内の隣接2点があるか確認する。
+     */
+    bool isNarrowWave(int waveIndex, double high, double low) {
+        LogUtil::printMethodStart(this.logger, __FUNCTION__);
+
+        bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
+
+        if (isDebugOutputEnabled) {
+            this.logger.debug(__FUNCTION__, StringFormat("waveIndex = %d", waveIndex));
+        }
+
+        bool isNarrowWave = false;
+
+        Wave *wave = this.waveList.At(waveIndex);
+        CArrayObj *points = &(wave.zigZagPointList);
+        int count = points.Total();
+
+        // 左は先頭から末尾を除外、右は末尾の1つ手前から先頭を除外して走査する。
+        int index = 0;
+        int step = 1;
+        if (this.fromRightSide) {
+            index = count - 2;
+            step = -1;
+        }
+
+        while ((step > 0 && index < count - 2) || (step < 0 && index > 1)) {
+            ZigZagPoint *point = points.At(index);
+            ZigZagPoint *adjacent = points.At(index + step);
+            if (this.isBetweenHighAndLow(high, low, point.rate)
+                    && this.isBetweenHighAndLow(high, low, adjacent.rate)) {
+                isNarrowWave = true;
+                break;
+            }
+
+            index += step;
+        }
+
+        if (isDebugOutputEnabled) {
+            this.logger.debug(__FUNCTION__, StringFormat("isNarrowWave = %s", (string)isNarrowWave));
+        }
+        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+        return isNarrowWave;
+    }
+
 private:
     /** 直前の分析処理で再分析を試行した場合true。 */
     bool reanalysisPerformed;

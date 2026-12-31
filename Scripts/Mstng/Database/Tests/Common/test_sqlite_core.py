@@ -370,6 +370,8 @@ public class Points : Api {
         helpers = re.sub(r"    static (int|bool) ", r"    public static \1 ", helpers)
         helpers = helpers.replace("__FUNCTION__", '"lookup"').replace("::", ".")
         helpers = helpers.replace("Logger &", "Logger ").replace("bool &", "ref bool ").replace("long &", "ref long ")
+        helpers = helpers.replace("readFirst(handle, true, hasRow,", "readFirst(handle, true, ref hasRow,")
+        helpers = helpers.replace("DatabaseColumnLong(handle, 0, count)", "DatabaseColumnLong(handle, 0, ref count)")
         helpers = helpers.replace("IntegerToString(fromTimeoutMilliseconds)", "fromTimeoutMilliseconds.ToString()")
         helpers = helpers.replace("                actualTimeout,\n                fromLogger", "                ref actualTimeout,\n                fromLogger")
         helpers = re.sub(r"(\b0,\s+)fromTimeoutMilliseconds\s*\)", r"\1ref fromTimeoutMilliseconds)", helpers)
@@ -408,6 +410,16 @@ public class DbCases : Api {
         readError=ERR_DATABASE_NO_MORE_DATA;
         Check(SqliteExecutor.executeBoundInsert(request,true,log,"dao","insert",false),"single insert");
         Check(request.getHandle()==INVALID_HANDLE && closes==8 && resets==0,"single use");
+        long count=-1;
+        Check(!SqliteLookup.readCount(1,"count",ref count,log,"dao") && closes==9 && count==0,"no count row");
+        readError=0;
+        failColumn=true;
+        Check(!SqliteLookup.readCount(1,"count",ref count,log,"dao") && closes==10 && count==0,"invalid count");
+        failColumn=false;
+        rowId=0;
+        Check(SqliteLookup.readCount(1,"count",ref count,log,"dao") && closes==11 && count==0,"zero count");
+        rowId=123;
+        Check(SqliteLookup.readCount(1,"count",ref count,log,"dao") && closes==12 && count==123,"positive count");
     }
 }
 """

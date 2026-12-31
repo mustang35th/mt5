@@ -3731,18 +3731,7 @@ private:
      * @return 年月日と時分秒を表す文字列。
      */
     string formatTitleTime(datetime fromDatetime) {
-        MqlDateTime dateTime;
-        TimeToStruct(fromDatetime, dateTime);
-
-        return StringFormat(
-            "%04d.%02d.%02d %02d:%02d:%02d",
-            dateTime.year,
-            dateTime.mon,
-            dateTime.day,
-            dateTime.hour,
-            dateTime.min,
-            dateTime.sec
-        );
+        return TimeUtil::formatPanelDateTime(fromDatetime, true);
     }
 
     /**

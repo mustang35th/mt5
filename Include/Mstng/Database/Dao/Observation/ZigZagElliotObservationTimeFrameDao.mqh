@@ -19,6 +19,8 @@
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPointDetailsMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPreviousMotiveSubMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPriceMovementMigration.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotPointDetailColumns.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotTimeFrameColumns.mqh>
 #include <Mstng\Database\Entity\Observation\ZigZagElliotObservationTimeFrameEntity.mqh>
 #include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>
@@ -80,25 +82,15 @@ public:
         sql += "latest_point_is_added INTEGER ";
         sql += "CHECK(latest_point_is_added IS NULL ";
         sql += "OR latest_point_is_added IN (0, 1)),";
-        sql += "latest_point_bar_index INTEGER,";
-        sql += "latest_point_time_next INTEGER,";
-        sql += "latest_point_wave_bars_from_start INTEGER,";
-        sql += "latest_point_is_peak INTEGER ";
-        sql += "CHECK(latest_point_is_peak IS NULL ";
-        sql += "OR latest_point_is_peak IN (0, 1)),";
-        sql += "latest_point_pips_diff REAL,";
-        sql += "latest_point_fibonacci_percent REAL,";
-        sql += "latest_point_fibo_depth_zone INTEGER,";
-        sql += "latest_point_fibo_depth_zone_label TEXT,";
-        sql += "latest_point_fibonacci_expansion_percent REAL,";
-        sql += "latest_point_is_elliot_alphabet INTEGER ";
-        sql += "CHECK(latest_point_is_elliot_alphabet IS NULL ";
-        sql += "OR latest_point_is_elliot_alphabet IN (0, 1)),";
-        sql += "latest_point_org_elliot_index INTEGER,";
-        sql += "latest_point_org_elliot_label TEXT,";
-        sql += "latest_point_is_correct INTEGER ";
-        sql += "CHECK(latest_point_is_correct IS NULL ";
-        sql += "OR latest_point_is_correct IN (0, 1)),";
+        string columnNames[];
+        string columnDefinitions[];
+        if (!ZigZagElliotPointDetailColumns::load(columnNames, columnDefinitions)) {
+            this.logger.error(__FUNCTION__, "ZigZagElliotPointDetailColumns::load failed.");
+            return false;
+        }
+
+        ZigZagElliotColumnMigration::appendDefinitions(sql, columnNames, columnDefinitions);
+
         ZigZagElliotTimeFrameColumns::appendIndicators(sql);
         ZigZagElliotTimeFrameColumns::appendEma200(sql);
         sql += "created_at INTEGER NOT NULL,";

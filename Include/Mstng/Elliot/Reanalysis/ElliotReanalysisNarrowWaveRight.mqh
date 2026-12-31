@@ -143,49 +143,4 @@ private:
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
     }
-
-    /**
-     * 対象Waveに右隣Waveの値幅内で連続する2ポイントがあるか判定する。
-     *
-     * 右隣Wave終端の高値と安値の内側に、対象Wave内の隣接ポイントが
-     * 2つ続けて入る場合に狭い波動とみなす。
-     *
-     * @param waveIndex 判定対象Wave位置
-     * @param high 基準高値
-     * @param low 基準安値
-     * @return 値幅内に連続2ポイントがある場合true
-     */
-    bool isNarrowWave(int waveIndex, double high, double low) {
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
-
-        if (isDebugOutputEnabled) {
-            this.logger.debug(__FUNCTION__, StringFormat("waveIndex = %d", waveIndex));
-        }
-
-        bool isNarrowWave = false;
-
-        Wave *wave = this.waveList.At(waveIndex);
-        CArrayObj *fromZigZagPointList = &(wave.zigZagPointList);
-
-        for (int i = fromZigZagPointList.Total() - 2; i > 1; i--) {
-            ZigZagPoint *zigZagPoint = fromZigZagPointList.At(i);
-            ZigZagPoint *zigZagPointBefore = fromZigZagPointList.At(i - 1);
-
-            if (this.isBetweenHighAndLow(high, low, zigZagPoint.rate)
-                    && this.isBetweenHighAndLow(high, low, zigZagPointBefore.rate)) {
-                isNarrowWave = true;
-                break;
-            }
-        }
-
-        if (isDebugOutputEnabled) {
-            this.logger.debug(__FUNCTION__, StringFormat("isNarrowWave = %s", (string)isNarrowWave));
-        }
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-
-        return isNarrowWave;
-    }
-
 };

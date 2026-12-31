@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotPointDetailColumns.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -39,7 +40,10 @@ public:
 
         string columnNames[];
         string columnDefinitions[];
-        initializeColumns(columnNames, columnDefinitions);
+        if (!ZigZagElliotPointDetailColumns::load(columnNames, columnDefinitions)) {
+            logger.error(__FUNCTION__, "Point detail columns unavailable.");
+            return false;
+        }
         bool hasAllColumnsValue = false;
 
         if (!hasAllColumns(
@@ -77,61 +81,6 @@ public:
     }
 
 private:
-    /**
-     * 追加対象の列名と列定義を初期化する。
-     *
-     * @param fromColumnNames 列名配列。
-     * @param fromColumnDefinitions 列定義配列。
-     */
-    static void initializeColumns(
-        string &fromColumnNames[],
-        string &fromColumnDefinitions[]
-    ) {
-        ArrayResize(fromColumnNames, 13);
-        ArrayResize(fromColumnDefinitions, 13);
-        fromColumnNames[0] = "latest_point_bar_index";
-        fromColumnDefinitions[0] = "INTEGER";
-        fromColumnNames[1] = "latest_point_time_next";
-        fromColumnDefinitions[1] = "INTEGER";
-        fromColumnNames[2] = "latest_point_wave_bars_from_start";
-        fromColumnDefinitions[2] =
-            "INTEGER";
-        fromColumnNames[3] = "latest_point_is_peak";
-        fromColumnDefinitions[3] =
-            "INTEGER "
-            + "CHECK(latest_point_is_peak IS NULL "
-            + "OR latest_point_is_peak IN (0, 1))";
-        fromColumnNames[4] = "latest_point_pips_diff";
-        fromColumnDefinitions[4] = "REAL";
-        fromColumnNames[5] = "latest_point_fibonacci_percent";
-        fromColumnDefinitions[5] =
-            "REAL";
-        fromColumnNames[6] = "latest_point_fibo_depth_zone";
-        fromColumnDefinitions[6] = "INTEGER";
-        fromColumnNames[7] = "latest_point_fibo_depth_zone_label";
-        fromColumnDefinitions[7] =
-            "TEXT";
-        fromColumnNames[8] = "latest_point_fibonacci_expansion_percent";
-        fromColumnDefinitions[8] =
-            "REAL";
-        fromColumnNames[9] = "latest_point_is_elliot_alphabet";
-        fromColumnDefinitions[9] =
-            "INTEGER "
-            + "CHECK(latest_point_is_elliot_alphabet IS NULL "
-            + "OR latest_point_is_elliot_alphabet IN (0, 1))";
-        fromColumnNames[10] = "latest_point_org_elliot_index";
-        fromColumnDefinitions[10] =
-            "INTEGER";
-        fromColumnNames[11] = "latest_point_org_elliot_label";
-        fromColumnDefinitions[11] =
-            "TEXT";
-        fromColumnNames[12] = "latest_point_is_correct";
-        fromColumnDefinitions[12] =
-            "INTEGER "
-            + "CHECK(latest_point_is_correct IS NULL "
-            + "OR latest_point_is_correct IN (0, 1))";
-    }
-
     /**
      * 全対象列が存在するか確認する。
      *

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_OBSERVATION_PREVIOUS_MOTIVE_SUB_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_PREVIOUS_MOTIVE_SUB_MIGRATION_MQH
 
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -32,7 +33,8 @@ public:
         }
 
         bool hasColumn = false;
-        if (!readColumn(fromDatabaseHandle, hasColumn, logger)) {
+        if (!ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+                "previous_motive_sub_elliot_index", hasColumn, logger)) {
             return false;
         }
 
@@ -54,57 +56,6 @@ public:
         logger.info(__FUNCTION__, "M5 previous motive sub Elliott column added; historical rows remain NULL.");
 
         return true;
-    }
-
-private:
-    /**
-     * 対象列の存在を読み取りだけで検査する。
-     *
-     * @param fromDatabaseHandle データベースハンドル。
-     * @param fromHasColumn 列がある場合trueを設定する。
-     * @param fromLogger ロガー。
-     * @return 検査に成功した場合true。
-     */
-    static bool readColumn(const int fromDatabaseHandle, bool &fromHasColumn, Logger &fromLogger) {
-        fromHasColumn = false;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, "PRAGMA table_info(zigzag_elliot_observation_timeframes)");
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(__FUNCTION__, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-            if (!DatabaseRead(requestHandle)) {
-                int readError = GetLastError();
-                DatabaseFinalize(requestHandle);
-                if (readError == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                fromLogger.error(__FUNCTION__, StringFormat("DatabaseRead failed. error=%d", readError));
-                return false;
-            }
-
-            string columnName = "";
-            ResetLastError();
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnError = GetLastError();
-                DatabaseFinalize(requestHandle);
-                fromLogger.error(__FUNCTION__, StringFormat("DatabaseColumnText failed. error=%d", columnError));
-                return false;
-            }
-
-            if (columnName == "previous_motive_sub_elliot_index") {
-                fromHasColumn = true;
-                DatabaseFinalize(requestHandle);
-                return true;
-            }
-        }
-
-        return false;
     }
 };
 

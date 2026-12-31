@@ -63,6 +63,38 @@ public:
     }
 
     /**
+     * COUNT(*) の単一結果を読み取る。取得失敗や行なしを件数0と区別する。
+     */
+    static bool readCount(const int fromDatabase, const string fromSql, long &fromCount,
+            Logger &fromLogger, const string fromMethodName) {
+        fromCount = 0;
+        int handle = prepare(fromDatabase, fromSql, fromLogger, fromMethodName);
+        if (handle == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool hasRow = false;
+        if (!readFirst(handle, true, hasRow, fromLogger, fromMethodName)) {
+            return false;
+        }
+
+        if (!hasRow) {
+            fromLogger.error(fromMethodName, "COUNT(*) returned no row.");
+            return false;
+        }
+
+        long count = 0;
+        bool success = DatabaseColumnLong(handle, 0, count);
+        if (!finish(handle, success, fromLogger, fromMethodName, "DatabaseColumnLong")) {
+            return false;
+        }
+
+        fromCount = count;
+
+        return true;
+    }
+
+    /**
      * 解放前にエラーを退避してから検索を終了する。
      */
     static bool finish(const int fromHandle, const bool fromSuccess, Logger &fromLogger,

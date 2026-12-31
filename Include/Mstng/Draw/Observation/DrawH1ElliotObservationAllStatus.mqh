@@ -14,6 +14,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObject.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
+#include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -1224,29 +1225,7 @@ private:
             return "-";
         }
 
-        MqlDateTime dateTime;
-        TimeToStruct(fromDatetime, dateTime);
-
-        if (fromIncludeSeconds) {
-            return StringFormat(
-                "%04d.%02d.%02d %02d:%02d:%02d",
-                dateTime.year,
-                dateTime.mon,
-                dateTime.day,
-                dateTime.hour,
-                dateTime.min,
-                dateTime.sec
-            );
-        }
-
-        return StringFormat(
-            "%04d.%02d.%02d %02d:%02d",
-            dateTime.year,
-            dateTime.mon,
-            dateTime.day,
-            dateTime.hour,
-            dateTime.min
-        );
+        return TimeUtil::formatPanelDateTime(fromDatetime, fromIncludeSeconds);
     }
 
     /**

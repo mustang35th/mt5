@@ -28,9 +28,9 @@ def wrap(path, name, signature):
     body = body.replace('static int supportedTimeFrames[]', 'int[] supportedTimeFrames')
     body = body.replace('Mtf3In3HigherTimeFrameDecision decision;', 'var decision=new Mtf3In3HigherTimeFrameDecision();')
     body = body.replace('fromAllowed, first, second)', 'fromAllowed, ref first, ref second)')
+    body = body.replace('prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame)',
+                        'prepareForAnalysis(this.correctedElliotAll, ref this.correctedTimeFrame)')
     body = body.replace('this.correctedElliotAll, this.correctedTimeFrame);', 'ref this.correctedElliotAll, ref this.correctedTimeFrame);')
-    body = body.replace('ElliotCorrectionResources.reset(this.correctedElliotAll, this.correctedTimeFrame)',
-                        'ElliotCorrectionResources.reset(ref this.correctedElliotAll, ref this.correctedTimeFrame)')
     body = body.replace('release(fromCorrected);', 'release(ref fromCorrected);')
     return 'public ' + signature + '{' + body + '}\n'
 
@@ -214,8 +214,14 @@ public class AlertCorrectionTimeFrame : Api {
         owner = entry.parent / 'Strategy/ExpertAdvisorMtf3In3M1.mqh'
         shared = entry / 'ElliotCorrectionResources.mqh'
         source = self.correction_fixture() + 'public class ElliotCorrectionResources : Api {'
+        source += wrap(shared, 'prepareForAnalysis', 'static void prepareForAnalysis(ElliotAll fromCorrected, ref int fromTimeFrame)')
         source += wrap(shared, 'release', 'static void release(ref ElliotAll fromCorrected)')
         source += wrap(shared, 'reset', 'static void reset(ref ElliotAll fromCorrected, ref int fromTimeFrame)')
+        executor = entry / 'ElliotDirectionCorrectionExecutor.mqh'
+        source += '} public class ElliotDirectionCorrectionExecutor : Api {'
+        source += wrap(executor, 'isSourceValid', 'static bool isSourceValid(ElliotAll fromOriginal, MarketContext fromMarketContext, int fromExpected)')
+        source += wrap(executor, 'execute', 'static bool execute(ElliotAll fromOriginal, MarketContext fromMarketContext, int fromTarget, bool fromIsBuy, ref ElliotAll fromCorrected, ref int fromTimeFrame)').replace(
+            'reset(fromCorrected, fromTimeFrame)', 'reset(ref fromCorrected, ref fromTimeFrame)')
         source += r'''
 }
 public class ExpertAdvisorMTF_3in3 {public static void resetStrategySpecificAnalysisOutcome(){}}
@@ -367,6 +373,22 @@ public class Fixture : Api {
    Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_MN1,true) && corrected.elliotCurrent==null,"unsupported correction clears prior result");
    var other=Original(frame,"GBPJPY");Check(corrected.analyzeWithDirectionCorrection(other,PERIOD_D1,true) && corrected.contextChanges==1,"market switch rebuilds pool");
    corrected.Dispose();original.Dispose();other.Dispose();
+  }
+  foreach(int tf in new[]{PERIOD_M15,PERIOD_H1}){
+   var input=Original(tf);
+   var context=input.marketContext;
+   Check(ElliotDirectionCorrectionExecutor.isSourceValid(input,context,tf),"same market");
+   Check(!ElliotDirectionCorrectionExecutor.isSourceValid(input,new MarketContext("GBPJPY",tf),tf),"different symbol");
+   Check(!ElliotDirectionCorrectionExecutor.isSourceValid(input,context,PERIOD_M5),"different timeframe");
+   ElliotAll work=null;int target=PERIOD_CURRENT;
+   Check(ElliotDirectionCorrectionExecutor.execute(input,context,PERIOD_D1,true,ref work,ref target) && target==PERIOD_D1,"first run");
+   var allocated=work;
+   Check(ElliotDirectionCorrectionExecutor.execute(input,context,PERIOD_H4,false,ref work,ref target) && target==PERIOD_H4 && work==allocated,"reuse");
+   failFrame=PERIOD_H1;
+   Check(!ElliotDirectionCorrectionExecutor.execute(input,context,PERIOD_D1,true,ref work,ref target) && work==null && allocated.disposed && target==PERIOD_CURRENT,"release on failure");
+   failFrame=0;
+   Check(ElliotDirectionCorrectionExecutor.execute(input,context,PERIOD_D1,true,ref work,ref target),"recover");
+   work.Dispose();input.Dispose();
   }
   var owner=new Owner();var first=Original(PERIOD_M1);owner.resetStrategySpecificAnalysisOutcome();
   var saved=owner.selectJudgmentElliotAll(first);Check(saved!=null,"owner first correction");

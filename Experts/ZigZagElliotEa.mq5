@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 
 #property copyright "Copyright 2026, Mstng"
-#property version "1.05"
+#property version "1.06"
 #property strict
 #property description "ZigZagElliot M5・M15・H1自動選択 / チャート通貨・全28通貨"
 

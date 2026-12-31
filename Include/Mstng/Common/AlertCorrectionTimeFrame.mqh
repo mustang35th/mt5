@@ -55,6 +55,21 @@ public:
     }
 
     /**
+     * 2足補正は履歴の復元にも使う表記、1足補正は各判定の表示形式で返す。
+     */
+    static string chartSuffix(const int fromFirst, const int fromSecond, const bool fromCompact) {
+        if (fromSecond != PERIOD_CURRENT) {
+            return pairSuffix(fromFirst, fromSecond);
+        }
+
+        if (fromCompact) {
+            return " [" + label(fromFirst) + "C]";
+        }
+
+        return " [" + label(fromFirst) + "補正]";
+    }
+
+    /**
      * 旧記録は1足扱い。上位側と末尾が一致する組のみを復元し、方向差は明細で別途検査する。
      */
     static ENUM_TIMEFRAMES secondFromText(const int fromCurrent, const int fromFirst, const string fromText) {

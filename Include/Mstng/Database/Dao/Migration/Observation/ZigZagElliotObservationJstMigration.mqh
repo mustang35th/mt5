@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -405,49 +406,10 @@ private:
         string sql = "SELECT COUNT(*) FROM sqlite_master ";
         sql += "WHERE type = 'index' AND name = '" + fromIndexName + "'";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
         long indexCount = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, indexCount)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
+        if (!SqliteLookup::readCount(fromDatabaseHandle, sql, indexCount, fromLogger, __FUNCTION__)) {
             return false;
         }
-
-        DatabaseFinalize(requestHandle);
 
         fromHasIndex = indexCount == 1;
 
@@ -592,65 +554,12 @@ private:
         long &fromMissingCount,
         Logger &fromLogger
     ) {
-        fromMissingCount = 0;
-
         string sql = "SELECT COUNT(*) FROM " + fromTableName;
         sql += " WHERE " + fromJstTimeColumnName + " <= 0";
         sql += " OR " + fromJstTimeTextColumnName + " = ''";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabasePrepare failed. table=%s error=%d",
-                    fromTableName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseRead failed. table=%s error=%d",
-                    fromTableName,
-                    readErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromMissingCount)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. table=%s error=%d",
-                    fromTableName,
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return SqliteLookup::readCount(fromDatabaseHandle, sql, fromMissingCount,
+            fromLogger, __FUNCTION__ + " table=" + fromTableName);
     }
 
     /**

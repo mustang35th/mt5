@@ -15,6 +15,8 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertPriceMovementMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotPriceMovementColumns.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotTimeFrameColumns.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertTimeFrameMapper.mqh>
@@ -69,17 +71,15 @@ public:
         sql += "point_count INTEGER NOT NULL,";
         ZigZagElliotTimeFrameColumns::appendLatestWave(sql);
         ZigZagElliotTimeFrameColumns::appendIndicators(sql);
-        sql += "is_price_movement_valid INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_price_movement_valid IN (0, 1)),";
-        sql += "price_movement_level INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(price_movement_level IN (0, 1, 2, 3)),";
-        sql += "price_movement_average_range_pips REAL NOT NULL DEFAULT 0,";
-        sql += "price_movement_reference_atr_pips REAL NOT NULL DEFAULT 0,";
-        sql += "price_movement_activity_ratio REAL NOT NULL DEFAULT 0,";
-        sql += "is_price_movement_spread_valid INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_price_movement_spread_valid IN (0, 1)),";
-        sql += "price_movement_range_spread_ratio REAL NOT NULL DEFAULT 0,";
-        sql += "price_movement_reference_bar_time INTEGER NOT NULL DEFAULT 0,";
+        string columnNames[];
+        string columnDefinitions[];
+        if (!ZigZagElliotPriceMovementColumns::load(columnNames, columnDefinitions)) {
+            this.logger.error(__FUNCTION__, "ZigZagElliotPriceMovementColumns::load failed.");
+            return false;
+        }
+
+        ZigZagElliotColumnMigration::appendDefinitions(sql, columnNames, columnDefinitions);
+
         ZigZagElliotTimeFrameColumns::appendEma200(sql);
         sql += "raw_csv_text TEXT NOT NULL,";
         sql += "created_at INTEGER NOT NULL,";

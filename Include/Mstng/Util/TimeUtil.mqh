@@ -23,7 +23,18 @@ public:
             return "";
         }
 
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+        return formatPanelDateTime(fromDateTime, true);
+    }
+
+    /**
+     * 年月日と時分をドット区切りの日付で表示する。未記録時の扱いは呼び出し側で決める。
+     */
+    static string formatPanelDateTime(const datetime fromDateTime, const bool fromIncludeSeconds) {
+        if (fromIncludeSeconds) {
+            return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+        }
+
+        return TimeToString(fromDateTime, TIME_DATE | TIME_MINUTES);
     }
 
     /**

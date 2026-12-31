@@ -15,6 +15,8 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertH1DirectionAlignmentMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertW1ConfirmationMigration.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotAlertDecisionColumns.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertMapper.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
@@ -82,51 +84,21 @@ public:
         sql += "max_close_ema200_diff_pips REAL NOT NULL,";
         sql += "is_ema200_distance_within INTEGER NOT NULL ";
         sql += "CHECK(is_ema200_distance_within IN (0, 1)),";
-        sql += "w1_confirmation_mode TEXT NOT NULL DEFAULT 'OFF' ";
-        sql += "CHECK(w1_confirmation_mode IN ('OFF', 'OBSERVE_ONLY',";
-        sql += " 'DIRECTION_OR_EMA200', 'DIRECTION_AND_EMA200')),";
-        sql += "w1_confirmation_state TEXT NOT NULL DEFAULT 'NOT_EVALUATED' ";
-        sql += "CHECK(w1_confirmation_state IN ('NOT_EVALUATED',";
-        sql += " 'NOT_APPLICABLE', 'OFF', 'UNAVAILABLE', 'INVALID',";
-        sql += " 'STRONG', 'DIRECTION_ONLY', 'EMA_CONFLICT', 'EMA_ONLY',";
-        sql += " 'REJECT_NONE', 'REJECT')),";
-        sql += "is_w1_confirmation_available INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_w1_confirmation_available IN (0, 1)),";
-        sql += "is_w1_confirmation_valid INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_w1_confirmation_valid IN (0, 1)),";
-        sql += "is_w1_direction_matched INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_w1_direction_matched IN (0, 1)),";
-        sql += "w1_ema200_direction TEXT NOT NULL DEFAULT 'NONE' ";
-        sql += "CHECK(w1_ema200_direction IN ('BUY', 'SELL', 'NONE')),";
-        sql += "is_w1_ema200_matched INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_w1_ema200_matched IN (0, 1)),";
-        sql += "is_w1_confirmation_passed INTEGER NOT NULL DEFAULT 1 ";
-        sql += "CHECK(is_w1_confirmation_passed IN (0, 1)),";
-        sql += "h1_direction_alignment_mode TEXT NOT NULL ";
-        sql += "DEFAULT 'D1_TO_H1' CHECK(h1_direction_alignment_mode IN (";
-        sql += "'D1_TO_H1', 'MN1_TO_H1_OBSERVE',";
-        sql += " 'MN1_TO_H1_REQUIRED',";
-        sql += " 'W1_TO_H1_WITH_MN1_OR_EMA200_REQUIRED', 'INVALID')),";
-        sql += "h1_direction_alignment_state TEXT NOT NULL ";
-        sql += "DEFAULT 'NOT_EVALUATED' CHECK(h1_direction_alignment_state IN (";
-        sql += "'NOT_EVALUATED', 'NOT_APPLICABLE', 'D1_TO_H1',";
-        sql += " 'FULL_BUY', 'FULL_SELL', 'MN1_MISMATCH', 'W1_MISMATCH',";
-        sql += " 'MN1_W1_MISMATCH', 'EMA200_FALLBACK_BUY',";
-        sql += " 'EMA200_FALLBACK_SELL', 'MN1_EMA200_MISMATCH',";
-        sql += " 'UNAVAILABLE', 'INVALID')),";
-        sql += "is_h1_direction_alignment_available INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_h1_direction_alignment_available IN (0, 1)),";
-        sql += "is_h1_direction_alignment_valid INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_h1_direction_alignment_valid IN (0, 1)),";
-        sql += "h1_direction_alignment_direction TEXT NOT NULL DEFAULT 'NONE' ";
-        sql += "CHECK(h1_direction_alignment_direction IN (";
-        sql += "'BUY', 'SELL', 'NONE')),";
-        sql += "is_h1_mn1_direction_matched INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_h1_mn1_direction_matched IN (0, 1)),";
-        sql += "is_h1_w1_direction_matched INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_h1_w1_direction_matched IN (0, 1)),";
-        sql += "is_h1_direction_alignment_passed INTEGER NOT NULL DEFAULT 0 ";
-        sql += "CHECK(is_h1_direction_alignment_passed IN (0, 1)),";
+        string columnNames[];
+        string columnDefinitions[];
+        if (!ZigZagElliotAlertDecisionColumns::loadW1(columnNames, columnDefinitions)) {
+            this.logger.error(__FUNCTION__, "ZigZagElliotAlertDecisionColumns::loadW1 failed.");
+            return false;
+        }
+
+        ZigZagElliotColumnMigration::appendDefinitions(sql, columnNames, columnDefinitions);
+        if (!ZigZagElliotAlertDecisionColumns::loadH1(columnNames, columnDefinitions)) {
+            this.logger.error(__FUNCTION__, "ZigZagElliotAlertDecisionColumns::loadH1 failed.");
+            return false;
+        }
+
+        ZigZagElliotColumnMigration::appendDefinitions(sql, columnNames, columnDefinitions);
+
         sql += "spread_pips REAL NOT NULL,";
         sql += "is_currency_strength_enabled INTEGER NOT NULL ";
         sql += "CHECK(is_currency_strength_enabled IN (0, 1)),";

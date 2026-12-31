@@ -11,6 +11,7 @@
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M15_MQH
 
 #include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotDirectionCorrectionExecutor.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
@@ -186,11 +187,7 @@ protected:
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
-        if (this.correctedElliotAll != NULL) {
-            this.correctedElliotAll.resetForAnalysis();
-        }
-
-        this.correctedTimeFrame = PERIOD_CURRENT;
+        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
     }
 
     /**
@@ -205,10 +202,7 @@ protected:
                 this.correctedElliotAll, this.correctedTimeFrame);
         }
 
-        if (this.marketContext.timeFrame != PERIOD_M15
-                || fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
-                || fromOriginal.marketContext.timeFrame != PERIOD_M15
-                || fromOriginal.marketContext.symbolName != this.marketContext.symbolName) {
+        if (!ElliotDirectionCorrectionExecutor::isSourceValid(fromOriginal, this.marketContext, PERIOD_M15)) {
             return NULL;
         }
 
@@ -252,19 +246,11 @@ protected:
             return NULL;
         }
 
-        if (this.correctedElliotAll == NULL) {
-            this.correctedElliotAll = new ElliotAll(this.marketContext);
-        }
-
-        if (this.correctedElliotAll == NULL
-                || !this.correctedElliotAll.analyzeWithDirectionCorrection(
-                    fromOriginal, correctionTimeFrame, originalM15.isBuy)) {
+        if (!ElliotDirectionCorrectionExecutor::execute(fromOriginal, this.marketContext,
+                correctionTimeFrame, originalM15.isBuy, this.correctedElliotAll, this.correctedTimeFrame)) {
             this.logger.error(__FUNCTION__, "M15 corrected analysis failed");
-            this.releaseCorrectedElliotAll();
             return NULL;
         }
-
-        this.correctedTimeFrame = correctionTimeFrame;
 
         return this.correctedElliotAll;
     }
@@ -436,11 +422,8 @@ protected:
         string chartAlertText = this.getThreeTimeFrameAlertText(this.elliotAll, true);
         ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
         if (chartAlertText != "" && correctionTimeFrame != PERIOD_CURRENT) {
-            if (this.elliotAll.secondCorrectionTimeFrame != PERIOD_CURRENT) {
-                chartAlertText += AlertCorrectionTimeFrame::pairSuffix(this.correctedTimeFrame, this.elliotAll.secondCorrectionTimeFrame);
-            } else {
-                chartAlertText += " [" + TimeUtil::convertTimeFrameToString(correctionTimeFrame) + "C]";
-            }
+            chartAlertText += AlertCorrectionTimeFrame::chartSuffix(correctionTimeFrame,
+                this.elliotAll.secondCorrectionTimeFrame, true);
         }
 
         return chartAlertText;
@@ -450,15 +433,8 @@ protected:
      * 補正採用時は画面と同じ件名、および補正前後の6時間足分析をメールへ渡す。
      */
     virtual void sendAlertMail() override {
-        ElliotAll *sourceAnalysis = this.getSourceElliotAll();
         ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
-        if (correctionTimeFrame != PERIOD_CURRENT) {
-            Mail::sendMail(sourceAnalysis, this.isSendMail, this.elliotAll,
-                correctionTimeFrame, this.getChartAlertText());
-            return;
-        }
-
-        Mail::sendMail(sourceAnalysis, this.isSendMail);
+        this.sendJudgmentAlertMail(correctionTimeFrame != PERIOD_CURRENT, correctionTimeFrame);
     }
 
 private:

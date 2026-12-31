@@ -321,6 +321,20 @@ protected:
     H1W1ConfirmationResult w1ConfirmationResult;
 
     /**
+     * 各時間足が判定した補正の有無に従い、補正時だけ判定後の分析を添付する。
+     */
+    void sendJudgmentAlertMail(const bool fromCorrected, const ENUM_TIMEFRAMES fromCorrectionTimeFrame) {
+        ElliotAll *sourceAnalysis = this.getSourceElliotAll();
+        if (fromCorrected) {
+            Mail::sendMail(sourceAnalysis, this.isSendMail, this.elliotAll,
+                fromCorrectionTimeFrame, this.getChartAlertText());
+            return;
+        }
+
+        Mail::sendMail(sourceAnalysis, this.isSendMail);
+    }
+
+    /**
      * W1確認診断を今回の分析用の未判定状態へ初期化する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
