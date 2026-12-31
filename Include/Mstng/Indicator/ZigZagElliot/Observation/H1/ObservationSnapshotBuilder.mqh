@@ -284,8 +284,7 @@ private:
             }
             ulong analysisStart = GetMicrosecondCount();
             elliotAll.analyze(quoteTick);
-            this.cycleTiming.analysisUs += GetMicrosecondCount() - analysisStart;
-            this.cycleTiming.analyses++;
+            this.cycleTiming.recordAnalysis(symbolName, GetMicrosecondCount() - analysisStart);
         } else {
             elliotAll.analyze();
         }
@@ -414,7 +413,7 @@ private:
         if (this.correctionCapture.isEnabled()) {
             ulong correctionStart = GetMicrosecondCount();
             queueItem.correction = this.correctionCapture.capture(elliotAll, (long)analysisElapsed);
-            this.cycleTiming.correctionUs += GetMicrosecondCount() - correctionStart;
+            this.cycleTiming.recordCorrection(symbolName, GetMicrosecondCount() - correctionStart);
             if (queueItem.correction == NULL) {
                 fromStatus.correction.captureFailures++;
                 this.logger.error(__FUNCTION__, "Correction snapshot allocation failed; original observation is retained");

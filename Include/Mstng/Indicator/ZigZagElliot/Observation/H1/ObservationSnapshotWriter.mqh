@@ -51,9 +51,10 @@ public:
     }
 
     /**
-     * FIFO先頭からSnapshotを直列保存する。
+     * FIFO先頭からSnapshotを保存する。M5は最大28件ずつまとめる。
      *
-     * 1件でも失敗した場合は順序を維持して停止し、DB接続を再初期化する。
+     * 単件保存にも失敗した場合は順序を維持して停止し、DB接続を再初期化する。
+     * @param fromLimit 終了時の処理件数上限。0は全件。
      */
     void drainSnapshotQueue(
         ObservationDatabaseSession &fromDatabase,
@@ -63,7 +64,8 @@ public:
         Logger &fromLogger,
         H1ElliotObservationAllStatus &fromStatus,
         ObservationCorrectionWriter &fromCorrections,
-        const bool fromM5
+        const bool fromM5,
+        const int fromLimit = 0
     ) {
         if (this.snapshotQueue.Total() == 0
                 || !fromDatabase.databaseReady
@@ -77,7 +79,27 @@ public:
             return;
         }
 
-        while (this.snapshotQueue.Total() > 0) {
+        int remaining = this.snapshotQueue.Total();
+        if (fromLimit > 0 && remaining > fromLimit) {
+            remaining = fromLimit;
+        }
+
+        int batchRemaining = 0;
+        while (this.snapshotQueue.Total() > 0 && remaining > 0) {
+            if (fromM5 && batchRemaining == 0 && remaining > 1) {
+                batchRemaining = remaining;
+                if (batchRemaining > 28) {
+                    batchRemaining = 28;
+                }
+
+                this.trySaveM5Batch(fromDatabase, fromTiming, batchRemaining);
+            }
+
+            remaining--;
+            if (batchRemaining > 0) {
+                batchRemaining--;
+            }
+
             H1ElliotObservationQueueItem *queueItem =
                 this.snapshotQueue.At(0);
 
@@ -131,6 +153,41 @@ public:
 private:
     /** Snapshotの所有権を持つ先入れ先出しキュー。 */
     CArrayObj snapshotQueue;
+
+    /**
+     * 先頭の未保存分だけをまとめ、コミット成功後に保存済みへ切り替える。
+     * 確保・保存失敗時は従来の単件保存で先頭から障害箇所まで処理する。
+     */
+    void trySaveM5Batch(ObservationDatabaseSession &fromDatabase, M5ObservationCycleTiming &fromTiming,
+            const int fromCount) {
+        ZigZagElliotObservationSnapshot *items[];
+        if (ArrayResize(items, fromCount) != fromCount) {
+            return;
+        }
+
+        for (int i = 0; i < fromCount; i++) {
+            H1ElliotObservationQueueItem *item = this.snapshotQueue.At(i);
+            if (item == NULL || item.observationSaved) {
+                return;
+            }
+
+            items[i] = GetPointer(item.snapshot);
+        }
+
+        ulong started = GetMicrosecondCount();
+        bool saved = fromDatabase.observationPersistenceService.saveM5Batch(items, fromDatabase.databaseRun.id);
+        fromTiming.saveUs += GetMicrosecondCount() - started;
+        if (!saved) {
+            fromTiming.batchFailures++;
+            return;
+        }
+
+        fromTiming.saves += fromCount;
+        for (int i = 0; i < fromCount; i++) {
+            H1ElliotObservationQueueItem *item = this.snapshotQueue.At(i);
+            item.observationSaved = true;
+        }
+    }
 
     /**
      * 未保存の通常観測のみ現在のRunで保存する。M5は取得品質を含むSnapshotを渡す。

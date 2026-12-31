@@ -37,25 +37,28 @@ def body(source, signature):
 
 def execute_drain(source, *, is_m5, save_results, correction_results=None, resume=False,
                   snapshot_match=1, capacity=672, add_failure=False, append_after_failure=False,
-                  frozen_records=None, same_symbol=False):
+                  frozen_records=None, same_symbol=False, batch=False, limit=0):
     methods = {}
     for signature in (
-        "void drainSnapshotQueue(", "bool saveObservation(", "void scheduleSnapshotRetry(",
+        "void drainSnapshotQueue(", "void trySaveM5Batch(", "bool saveObservation(", "void scheduleSnapshotRetry(",
         "void markSaved(", "void markSaveRetry(",
         "bool retainCorrectionSnapshot(", "void drainCorrectionQueue(", "int verifyCorrectionSource(",
         "bool saveCorrection(", "void scheduleCorrectionRetry(",
     ):
         name = signature.split()[1][:-1]
         parameters = source.split(signature, 1)[1].split(")", 1)[0]
-        arguments = [param.split()[-1].lstrip("*&") for param in parameters.split(",")]
+        arguments = [param.split("=")[0].split()[-1].lstrip("*&") for param in parameters.split(",")]
         code = re.sub(
             r"\b(?:datetime|ulong|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
             r"let \1 =", body(source, signature).replace("ObservationLogFormat::", "this."),
         )
+        code = code.replace("ZigZagElliotObservationSnapshot *items[];", "let items = [];")
         methods[name] = {"arguments": arguments, "code": code}
     harness = r"""
 const scenario = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 globalThis.NULL = null;
+globalThis.ArrayResize = (items, count) => items.length = count;
+globalThis.GetPointer = item => item;
 let now = 1000;
 globalThis.TimeLocal = () => now;
 let microseconds=0;
@@ -90,7 +93,7 @@ function dispose(item) {
     destroyed.push(item.anchorBarTime);
 }
 const controller = {
-    cycleTiming:{saveUs:0,saves:0,verifyUs:0,correctionSaveUs:0,correctionSaves:0},
+    cycleTiming:{batchFailures:0,saveUs:0,saves:0,verifyUs:0,correctionSaveUs:0,correctionSaves:0},
     status: {correction:{saved:0,saveFailures:0,verificationFailures:0,skipped:0,captureFailures:0,waitReason:''}},
     snapshotQueue: {
         Total: () => items.length,
@@ -131,6 +134,12 @@ const controller = {
         this.databaseReady = false;
     },
     observationPersistenceService: {
+        saveM5Batch(rows, runId) {
+            if (!scenario.batch) return false;
+            if (rows.length > 28) throw new Error('batch size');
+            for (const row of rows) row.observation.runId = runId;
+            return true;
+        },
         compareStoredSnapshot() {
             const value=Array.isArray(scenario.snapshotMatch)?scenario.snapshotMatch[comparisons]:scenario.snapshotMatch;
             comparisons++;return value;
@@ -157,7 +166,7 @@ for (const [name, method] of Object.entries(scenario.methods)) {
 }
 function drain() {
     controller.drainSnapshotQueue(controller, controller, controller.cycleTiming, controller,
-        controller.logger, controller.status, controller, scenario.isM5);
+        controller.logger, controller.status, controller, scenario.isM5, scenario.limit);
     controller.drainCorrectionQueue(controller, controller.cycleTiming, controller,
         controller.logger, controller.status, controller.correctionCapture);
 }
@@ -208,7 +217,7 @@ process.stdout.write(JSON.stringify({
                           "isM5": is_m5, "saveResults": save_results,
                           "correctionResults": correction_results, "resume": resume, "snapshotMatch": snapshot_match,
                           "capacity":capacity, "addFailure":add_failure, "appendAfterFailure":append_after_failure,
-                          "frozenRecords":frozen_records, "sameSymbol":same_symbol}),
+                          "frozenRecords":frozen_records, "sameSymbol":same_symbol, "batch":batch, "limit":limit}),
         text=True, encoding="utf-8", capture_output=True, timeout=10, check=True,
     )
     return json.loads(completed.stdout)
@@ -218,6 +227,88 @@ class ObservationWriterContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = read_writer_source()
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_shutdown_only_drains_owned_live_queues_until_blocked(self):
+        code = body(self.source, "void flushPendingOnShutdown(")
+        code = code.replace("ulong started", "let started").replace("int pending", "let pending")
+        code = code.replace("int corrections", "let corrections")
+        harness = """
+        function run(mode) {
+          let calls=[], pending=30, corrections=1, clock=0;
+          const GetTickCount64=()=>clock;
+          const controller={
+            initialized:true, testerMode:mode==='tester', observationProfile:{isM5:()=>mode!=='h1'},
+            testerGate:{isPersistenceAllowed:()=>true},
+            database:{databaseReady:true, ensureExecutionSource:()=>mode!=='changed',
+              ensureWriterLock:()=>mode!=='other', tryReconnectDatabaseIfDue(){calls.push('open');}},
+            correctionWriter:{pendingCount:()=>corrections, allowShutdownRetry(){calls.push('retry');},
+              drainCorrectionQueue(){calls.push('fix');if(mode!=='failed')corrections=0;
+                if(mode==='slow')clock=1000;}},
+            writer:{pendingCount:()=>pending, drainSnapshotQueue(...args){
+              let take=Math.min(pending,args[args.length-1]);calls.push(take);
+              if(mode!=='failed'){pending-=take;corrections+=take;}
+              if(calls.length>12)throw Error('loop');}},
+            flush(){""" + code + """}
+          };
+          controller.flush();
+          return calls;
+        }
+        console.log(JSON.stringify(['tester','h1','changed','other','failed','slow','ok'].map(run)));
+        """
+        result = json.loads(subprocess.check_output(["node", "-e", harness], timeout=10))
+        self.assertEqual(result[:4], [[], [], [], []])
+        self.assertEqual(result[4], ['open', 'retry', 'fix', 28])
+        self.assertEqual(result[5], ['open', 'retry', 'fix'])
+        self.assertEqual(result[6], ['open', 'retry', 'fix', 28, 'fix', 2, 'fix', 0])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_batch_failure_clears_assigned_ids_before_retry(self):
+        src = (ROOT / "Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh")
+        code = body(src.read_text(encoding="utf-8-sig"), "bool saveM5Batch(")
+        code = re.sub(r"\b(?:int|bool|ZigZagElliotObservationSnapshot) \*?", "let ", code)
+        code = code.replace("SqliteTransaction::", "this.")
+        harness = """
+        const NULL=null, __FUNCTION__='batch', ArraySize=items=>items.length;
+        function execute(mode) {
+          let inserted=[], rollback=0, commits=0, attempt=0;
+          const service={
+            observationProfile:{isM5:()=>true},isReady:()=>true,begin:()=>true,
+            saveSnapshotInternal(row,frames,has,metrics) {
+              row.id=++attempt;
+              frames[0].observationId=row.id;
+              if (attempt===1) row.runId=44;
+              else metrics.observationId=row.id;
+              return mode!=='row' || attempt!==2;
+            },
+            commitTransaction(){commits++;return mode!=='commit';},
+            rollbackTransaction(){rollback++;},
+            recordSavedObservation(row){if(!commits) throw Error('premature log');inserted.push(row.id);},
+            clearSnapshotIds(row,frames){row.id=frames[0].observationId=0;},
+            batch(fromItems,fromRunId){""" + code + """}
+          };
+          const items=[1,2].map(()=>({observation:{},timeFrames:[{}],hasCaptureMetrics:true,captureMetrics:{}}));
+          const success=service.batch(items,7);
+          return [success,commits,rollback,inserted,items.map(i=>[i.observation.id,i.observation.runId,
+             i.captureMetrics.observationId,i.timeFrames[0].observationId])];
+        }
+        console.log(JSON.stringify(['row','commit','ok'].map(execute)));
+        """
+        failed, refused, saved = json.loads(subprocess.check_output(["node", "-e", harness], timeout=10))
+        cleared = [[0, 7, 0, 0]] * 2
+        self.assertEqual(failed, [False, 0, 1, [], cleared])
+        self.assertEqual(refused, [False, 1, 1, [], cleared])
+        self.assertEqual(saved, [True, 1, 0, [2], [[1, 44, 0, 1], [2, 7, 2, 2]]])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_batch_commit_transfers_only_committed_prefix_once(self):
+        result = execute_drain(self.source, is_m5=True, save_results=[2452]*29,
+                               correction_results=[True]*29, batch=True, limit=28)
+        self.assertEqual(result["savedCount"], 28)
+        self.assertEqual(result["requestedRuns"], [])
+        self.assertEqual(result["corrected"], list(range(28)))
+        self.assertEqual([item["anchorBarTime"] for item in result["remaining"]], [128])
+        self.assertFalse(result["remaining"][0]["observationSaved"])
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_correction_failure_keeps_frozen_head_and_does_not_resave_original(self):
@@ -241,7 +332,7 @@ class ObservationWriterContractTest(unittest.TestCase):
         self.assertEqual(retried["beforeRetry"], {"comparisons": 1, "attempts": 1, "queued": 1})
         self.assertEqual(retried["corrected"], [0, 0])
         self.assertEqual(retried["timing"], {
-            "saves": 1, "saveUs": 1, "verifyUs": 1, "correctionSaves": 2, "correctionSaveUs": 2,
+            "batchFailures": 0, "saves": 1, "saveUs": 1, "verifyUs": 1, "correctionSaves": 2, "correctionSaveUs": 2,
         })
         self.assertEqual(retried["remaining"], [])
         self.assertEqual(retried["correctionRemaining"], [])

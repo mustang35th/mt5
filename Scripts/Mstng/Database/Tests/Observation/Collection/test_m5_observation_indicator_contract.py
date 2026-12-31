@@ -1,5 +1,8 @@
 """M5 indicator input and status-display contracts (not a visual/runtime test)."""
+import json
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -21,6 +24,26 @@ class ObservationIndicatorContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.indicator = (ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5").read_text(encoding="utf-8-sig")
         cls.draw = (ROOT / "Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_live_timer_fallback_has_threshold_and_rate_limit(self):
+        source = body(self.indicator, "bool shouldRunObservationFallback(")
+        source = source.replace("ulong interval", "let interval").replace("(ulong)", "")
+        harness = """
+        let gLastObservationTimer = 1000, gLastObservationFallback = 0, observationTimerSeconds = 2;
+        let logs = 0;
+        function PrintFormat() { logs++; }
+        function due(fromNow) {""" + source + """}
+        const result = [6999,7000,7001,8999,9000].map(due);
+        gLastObservationTimer = 9100;
+        gLastObservationFallback = 0;
+        result.push(due(15100), logs);
+        console.log(JSON.stringify(result));
+        """
+        self.assertEqual(json.loads(subprocess.check_output(["node", "-e", harness], timeout=10)),
+                         [False, True, False, False, True, True, 2])
+        self.assertIn("else if (shouldRunObservationFallback(", body(self.indicator, "int OnCalculate("))
+        self.assertIn("gLastObservationFallback = 0;", body(self.indicator, "void OnTimer("))
 
     def test_dedicated_database_and_collection_defaults(self):
         expected = {

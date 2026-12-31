@@ -35,6 +35,15 @@ protected:
     /** 表示対象の銘柄とチャート時間足。 */
     MarketContext marketContext;
 
+    /** 年別参照を開始する年。0は固定DB。 */
+    int firstYear;
+
+    /** 詳細読込用に接続中の年。0は旧DB。 */
+    int selectedYear;
+
+    /** 一覧に複数の保存先が含まれる場合true。 */
+    bool mixedYears;
+
     /** 起動時に固定する表示設定。 */
     ZigZagElliotConfig config;
 
@@ -72,6 +81,9 @@ protected:
      * 参照元が未確定の状態で、最初の正常読込を待つ。
      */
     M5ObservationDisplayRead() {
+        this.firstYear = 0;
+        this.selectedYear = 0;
+        this.mixedYears = false;
         this.sourceLogin = 0;
         this.recordCounts.reset();
         this.status = M5ObservationDisplayStatus::waiting();
@@ -84,6 +96,10 @@ protected:
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
         this.sourceMode = ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData);
+        this.firstYear = 0;
+        if (this.config.m5ObservationYearly && !ZigZagElliotDisplaySource::isTesterMode(this.sourceMode)) {
+            this.firstYear = this.config.m5ObservationFirstYear;
+        }
         this.readState.setRunId(this.config.m5ObservationDisplayRunId);
         this.captureObservationAccount();
     }
@@ -93,6 +109,7 @@ protected:
      */
     void prepareReadSource(M5ObservationReadSource &fromSource) {
         fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+        fromSource.selectYear(this.selectedYear);
     }
 
     /**
@@ -122,7 +139,13 @@ protected:
             return false;
         }
 
-        bool reset = sourceChanged || fromRefresh.clockRewound;
+        int year = M5ObservationYear::resolve(fromRefresh.selectedBar, this.firstYear);
+        bool mixed = M5ObservationYear::resolve(fromRefresh.startTime, this.firstYear)
+            != M5ObservationYear::resolve(fromRefresh.endTime - 1, this.firstYear);
+        bool reset = sourceChanged || fromRefresh.clockRewound || this.selectedYear != year
+            || mixed || this.mixedYears;
+        this.selectedYear = year;
+        this.mixedYears = mixed;
         if (reset) {
             this.resetSource();
         }
@@ -167,6 +190,87 @@ protected:
         }
 
         return true;
+    }
+
+    /**
+     * 年境界を含む表示では年ごとに全件読込し、時刻順で一覧だけを連結する。
+     * 詳細・補正パネル用の接続は選択年に固定する。
+     */
+    bool readYearRanges(M5ObservationRefresh &fromRefresh, M5ObservationSummary &fromSaved[], string &fromError) {
+        datetime start = fromRefresh.startTime;
+        fromRefresh.readStartTime = start;
+        fromRefresh.reused = false;
+        while (start < fromRefresh.endTime && start <= fromRefresh.knownTime) {
+            int year = M5ObservationYear::resolve(start, this.firstYear);
+            datetime end = M5ObservationYear::endOfRange(year, this.firstYear, fromRefresh.endTime);
+            if (year < 0 || end <= start) {
+                return false;
+            }
+
+            M5ObservationRefresh part = fromRefresh;
+            part.startTime = start;
+            part.endTime = end;
+            part.incrementalStart = 0;
+            part.reuseRange.clear();
+            part.rangeInvalidated = true;
+            start = end;
+            if (year == 0 && !this.config.m5ObservationReadLegacy) {
+                continue;
+            }
+
+            M5ObservationReadSource source;
+            source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+            source.selectYear(year);
+            M5ObservationSummary rows[];
+            if (year == this.selectedYear) {
+                if (!this.readObservations(source, part, rows, fromError)) {
+                    return false;
+                }
+
+                M5ObservationCorrectionUpdater::applyToDisplayIfDue(source, part, this.readState,
+                    this.correctionSummaries, rows, this.updateTiming);
+                fromRefresh.selectedRunId = part.selectedRunId;
+                fromRefresh.dataVersion = part.dataVersion;
+                fromRefresh.maxId = part.maxId;
+            } else if (!this.readAdjacentYear(source, part, rows)) {
+                continue;
+            }
+
+            int offset = ArraySize(fromSaved);
+            int count = ArraySize(rows);
+            if (ArrayResize(fromSaved, offset + count) != offset + count) {
+                return false;
+            }
+
+            for (int i = 0; i < count; i++) {
+                fromSaved[offset + i] = rows[i];
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 隣接年のDBが未作成・読込不可でも選択年の表示は継続する。
+     */
+    bool readAdjacentYear(const M5ObservationReadSource &fromSource, M5ObservationRefresh &fromPart,
+            M5ObservationSummary &fromRows[]) {
+        ZigZagElliotM5ObservationHistoryReader otherReader;
+        M5ObservationCorrectionSummaryReader otherCorrections;
+        M5ObservationReadState otherState;
+        otherReader.setNavigationSeconds(MathMax(M5_BAR_SECONDS, fromPart.displaySeconds));
+        otherState.setRunId(fromSource.runId);
+        string error = "";
+        bool success = M5ObservationDataLoader::read(fromSource, otherReader, otherCorrections,
+            otherState, this.updateTiming, fromPart, fromRows, error);
+        if (success) {
+            M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromPart, otherState,
+                otherCorrections, fromRows, this.updateTiming);
+        }
+
+        M5ObservationDataLoader::closeConnections(otherReader, otherCorrections, otherState);
+
+        return success;
     }
 
     /**

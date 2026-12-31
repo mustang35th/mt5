@@ -107,7 +107,7 @@ public:
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(
-                    "Skipped %s observations detected. symbol=%s previous=%s current=%s gaps=%d",
+                    "Skipped %s observations detected. symbol=%s previous=%s current=%s gaps=%d cause=BAR_SKIPPED",
                     ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
                     this.symbols.symbolNames[fromIndex],
                     ObservationLogFormat::formatDateTime(previousBarTime),
@@ -122,11 +122,14 @@ public:
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(
-                    "%s observation gap detected. symbol=%s pending=%s current=%s",
+                    "%s observation gap detected. symbol=%s pending=%s current=%s cause=PENDING_EXPIRED status=%s retries=%d detail=%s",
                     ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
                     this.symbols.symbolNames[fromIndex],
                     ObservationLogFormat::formatDateTime(pendingBarTime),
-                    ObservationLogFormat::formatDateTime(fromCurrentAnchorBarTime)
+                    ObservationLogFormat::formatDateTime(fromCurrentAnchorBarTime),
+                    this.symbols.symbolStatusCodes[fromIndex],
+                    this.symbols.symbolRetryCounts[fromIndex],
+                    this.symbols.symbolMessages[fromIndex]
                 )
             );
             this.symbols.setSymbolStatus(

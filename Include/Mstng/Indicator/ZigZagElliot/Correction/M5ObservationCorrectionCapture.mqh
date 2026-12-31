@@ -125,6 +125,10 @@ public:
             item.record.corrected.clear();
         }
 
+        if (item.record.state == ElliotCorrectionState::APPLIED && result.analysis != NULL) {
+            M5CorrectionRecordBuilder::completeObservationParents(result.analysis, item.record.corrected);
+        }
+
         item.hasDoubleCorrection = isDouble;
         if (isDouble) {
             M5CorrectionRecordBuilder::freezeDouble(item.record, item.doubleCorrection, result,

@@ -37,6 +37,13 @@ public:
     int pendingCount() { return this.correctionQueue.Total(); }
 
     /**
+     * 終了時の最終保存だけ再試行待ちを解除する。
+     */
+    void allowShutdownRetry() {
+        this.nextCorrectionRetryTime = 0;
+    }
+
+    /**
      * @return 保存待ちに追加できなかった補正件数。
      */
     int droppedCount() const { return this.correctionDroppedCount; }

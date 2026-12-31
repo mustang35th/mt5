@@ -109,10 +109,29 @@ public:
             return false;
         }
 
+        datetime switchedBar = 0;
         int index = this.drawer.navigationTarget(this.records, fromDirection);
+        if (index >= 0 && index < ArraySize(this.records) && this.mixedYears) {
+            datetime target = this.records[index].barTime;
+            if (M5ObservationYear::resolve(target, this.firstYear) != this.selectedYear) {
+                this.updateTiming.begin(GetMicrosecondCount(), false);
+                if (!this.loadObservations(target)) {
+                    return this.finishBarClick(target, false);
+                }
+
+                switchedBar = target;
+                index = M5ObservationBarSelection::findBar(this.records, this.marketContext.timeFrame, target);
+                this.savedCorrection.invalidate();
+            }
+        }
+
         bool changed = this.selectRecord(index);
         if (changed) {
             this.redrawSelection(index);
+        }
+
+        if (switchedBar > 0) {
+            return this.finishBarClick(switchedBar, changed);
         }
 
         return changed;
@@ -346,6 +365,8 @@ private:
      */
     bool validateSettings(const ENUM_TIMEFRAMES fromTimeFrame, const ZigZagElliotConfig &fromConfig) {
         return ZigZagElliotConfig::supportsM5ObservationDisplay(fromTimeFrame)
+            && (!fromConfig.m5ObservationYearly || fromConfig.m5ObservationDisplayTesterData
+                || Util::isStrategyTester() || M5ObservationYear::validStart(fromConfig.m5ObservationFirstYear))
             && fromConfig.m5ObservationDisplayFileName != "" && fromConfig.m5ObservationDisplayRunId >= 0;
     }
 
@@ -449,7 +470,20 @@ private:
 
         M5ObservationSummary saved[];
         string error = "";
-        if (!this.readObservations(source, refresh, saved, error)) {
+        if (this.firstYear > 0 && this.selectedYear == 0 && !this.config.m5ObservationReadLegacy) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DATABASE, "旧DBの参照は無効です");
+
+            return false;
+        }
+
+        bool success = false;
+        if (this.mixedYears) {
+            success = this.readYearRanges(refresh, saved, error);
+        } else {
+            success = this.readObservations(source, refresh, saved, error);
+        }
+
+        if (!success) {
             this.recoverDisplay(M5_OBSERVATION_WAIT_DATABASE, error);
 
             return false;

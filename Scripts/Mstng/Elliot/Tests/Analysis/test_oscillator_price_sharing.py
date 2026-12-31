@@ -157,6 +157,8 @@ public class Elliot : Api {
  Ohlc currentOhlcInfo=new Ohlc(),previousOhlcInfo=new Ohlc();long currentOhlcBarTime,previousOhlcBarTime;
  ZigZagPriceData observationPrices=new ZigZagPriceData();
  ZigZagPriceData GetPointer(ZigZagPriceData data){return data;}
+ int deferred;
+ void deferHorizontalPointList(){deferred++;}
  bool analyzeWaves(Elliot higher,ZigZagPriceData prices){return true;}
 '''
         source += wrap(elliot, 'int copyAnalysisRates(bool fromUseMovement,ref MqlRates[] fromRates)')
@@ -179,7 +181,8 @@ public class Elliot : Api {
   }
   Reset();Check(reader.oscillator.update(reader.marketContext,pool) && copies=="1/4 "
     && barReads==2 && headReads==2 && closeCopies==1 && reader.oscillator.emaClose==101,"standalone close");
-  Reset();Check(reader.analyze(null,pool,true) && copies=="0/5 ","combined request");
+  Reset();Check(reader.deferred==0 && reader.analyze(null,pool,true) && copies=="0/5 ","combined request");
+  Check(reader.deferred==1,"M5 observation skips display point copies");
   Check(closeCopies==0 && reader.oscillator.emaClose==101,"EMA200 uses only the previous close");
   Check(stages==6 && barReads==2 && headReads==1,"one opening and closing history read");
   Check(reader.currentOhlcBarTime==2000 && reader.previousOhlcBarTime==1700 && result.referenceBarTime==1700,"OHLC shifts");

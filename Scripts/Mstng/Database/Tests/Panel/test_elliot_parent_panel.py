@@ -33,11 +33,12 @@ def saved_parent_fixture(alert=False):
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"
     source = (ROOT / f"Include/Mstng/ExpertAdvisor/Snapshot/{builder}.mqh").read_text(encoding="utf-8-sig")
     flag = "true" if alert else "fromProfile.isM5()"
-    call = f"ElliotTimeFrameSnapshotBuilder::fillWave(fromElliot, fromLatestWave, fromLatestPoint, fromTimeFrameOrder, {flag}, fromEntity);"
+    optional = "" if alert else ", fromProfile.isM5()"
+    call = f"ElliotTimeFrameSnapshotBuilder::fillWave(fromElliot, fromLatestWave, fromLatestPoint, fromTimeFrameOrder, {flag}, fromEntity{optional});"
     if call not in " ".join(source.split()):
         raise AssertionError(f"Incorrect parent capture mode in {builder}")
     frame = (ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
-    if "if (fromSaveParent) { ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);" not in " ".join(frame.split()):
+    if "if (fromSaveParent) { ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity, fromAllowAddedEnd);" not in " ".join(frame.split()):
         raise AssertionError(f"Missing shared parent capture in {builder}")
     shared = (ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotParentWaveSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
     body = extracted_methods(shared, ("fillParentWave",))
@@ -118,6 +119,11 @@ public class ParentFixture {
         ElliotPanelParentAdapter.fillAt(wave,7,row,true);
         Check(row.hasParentWave && row.parentWaveIndex==3 && row.parentIsUptrend==0 && row.parentInfoStatus=="AVAILABLE","same-bar added low");
         Check(Near(row.parentPipsDiff,72) && row.hasParentRatio && Near(row.parentRatio,72),"use full parent and FE reference");
+        var observed=new ZigZagElliotObservationTimeFrameEntity();
+        SavedParent.fillParentWave(wave,wave.point,observed);
+        Check(observed.parentInfoStatus=="UNAVAILABLE","default capture stays strict");
+        SavedParent.fillParentWave(wave,wave.point,observed,true);
+        Check(observed.parentInfoStatus=="AVAILABLE" && Near(observed.parentPipsDiff,72),"M5 observation recovers added low");
         wave.point.rate=172.765;ElliotPanelParentAdapter.fillAt(wave,7,row,true);
         Check(Near(row.parentPipsDiff,73.5) && Near(row.parentEndRate,172.765) && row.parentEndTime==previous.barTime,"new low replaces endpoint only");
         wave.point.isAddedPoint=false;ElliotPanelParentAdapter.fillAt(wave,7,row,true);

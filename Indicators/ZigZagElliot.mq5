@@ -410,6 +410,15 @@ input(name="TESTERのM5記録を表示（通常チャート）") bool m5Observat
 /** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
 input(name="M5観測Run ID（0=最新Run）") long m5ObservationDisplayRunId = 0;
 
+/** LIVE保存観測の年別参照。 */
+input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = true;
+
+/** サーバー暦年での切替開始年。 */
+input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = 2027;
+
+/** 年別開始年前の既存DBを参照する。 */
+input(name="M5観測の旧DBを参照") bool m5ObservationReadLegacy = true;
+
 /** LIVEの保存観測に紐づく補正DB。閲覧時はM5観測DBのCommon設定を使う。 */
 input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFileName =
     "mstng-zigzag-elliot-correction-live.sqlite";
@@ -468,6 +477,9 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.m5ObservationDisplayUseCommonFolder = m5ObservationDisplayUseCommonFolder;
     fromConfig.m5ObservationDisplayTesterData = m5ObservationDisplayTesterData;
     fromConfig.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
+    fromConfig.m5ObservationYearly = m5ObservationYearly;
+    fromConfig.m5ObservationFirstYear = m5ObservationFirstYear;
+    fromConfig.m5ObservationReadLegacy = m5ObservationReadLegacy;
     fromConfig.m5ObservationCorrectionLiveFileName = m5ObservationCorrectionLiveFileName;
 }
 

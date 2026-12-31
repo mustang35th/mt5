@@ -175,6 +175,8 @@ public:
         
         ZigZagPriceData *prices = NULL;
         if (fromKeepPrices) {
+            // M5観測はWaveの点を直接参照し、水平線描画用の複製を必要としない。
+            this.deferHorizontalPointList();
             this.observationPrices.beginObservation(rates[0], rates[1]);
             prices = GetPointer(this.observationPrices);
         }
@@ -228,7 +230,12 @@ public:
         this.isBuy = fromIsBuy;
         this.buySellLabel = Constant::getBuySell(fromIsBuy);
 
-        bool isSucceeded = this.analyzeWaves(fromHigher, fromOriginal.getObservationPrices());
+        ZigZagPriceData *prices = fromOriginal.getObservationPrices();
+        if (prices != NULL && fromOriginal.horizontalPointsPending) {
+            this.deferHorizontalPointList();
+        }
+
+        bool isSucceeded = this.analyzeWaves(fromHigher, prices);
         if (isSucceeded && (this.getLatestWave() == NULL || this.getLatestPoint() == NULL)) {
             this.logger.error(__FUNCTION__, "corrected wave result is incomplete.");
             isSucceeded = false;

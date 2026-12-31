@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.22"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.23"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -107,6 +107,15 @@ public:
 
     /** 表示するM5観測Run。0は一致する最新Runへ読込ごとに追従する。 */
     long m5ObservationDisplayRunId;
+
+    /** LIVE保存観測をサーバー年別に参照する。 */
+    bool m5ObservationYearly;
+
+    /** 年別フォルダーを使用する最初の年。 */
+    int m5ObservationFirstYear;
+
+    /** 年別化前の直下DBを参照する。 */
+    bool m5ObservationReadLegacy;
 
     /** 通常版とM1 Monitorで実測EMA200に基づく最大2足の補正ルールを使用する。 */
     bool useIndicatorDirectionCorrection;
@@ -357,6 +366,9 @@ private:
         this.m5ObservationDisplayUseCommonFolder = true;
         this.m5ObservationDisplayTesterData = false;
         this.m5ObservationDisplayRunId = 0;
+        this.m5ObservationYearly = true;
+        this.m5ObservationFirstYear = 2027;
+        this.m5ObservationReadLegacy = true;
         this.m5ObservationCorrectionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
     }
 

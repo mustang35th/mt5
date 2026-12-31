@@ -407,7 +407,7 @@ Check(plan.readStartTime==3900,"do not extend before requested range");
 using System;
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1,digits=5;}
-public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
+public class Config {public bool m5ObservationReadLegacy=true;public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionSummaryReader {
  public static int checks;
  public int rowCount,closes;public long appliedStart,appliedEnd;public bool kept,hourlyRead;
@@ -520,6 +520,14 @@ public class Fixture {
  bool viewKept;
  Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  M5ObservationCorrectionSummaryReader savedCorrection=new M5ObservationCorrectionSummaryReader();
+ int firstYear=0,selectedYear=0;bool mixedYears=false;
+ class M5ObservationYear {
+  public static int resolve(long bar,int start){if(start!=0)throw new Exception("single DB fixture");return 0;}
+  public static string path(string file,int year){if(year!=0)throw new Exception("unexpected year");return file;}
+ }
+ bool readYearRanges(M5ObservationRefresh refresh,M5ObservationSummary[] rows,string error){
+  throw new Exception("single DB must not read adjacent databases");
+ }
  M5ObservationCorrectionSummaryReader correctionSummaries=new M5ObservationCorrectionSummaryReader();
  Reader reader=new Reader();
  M5ObservationSummary[] records=new M5ObservationSummary[0];int draws;static int resizes,failResizeAt,swaps,failSwapAt;
@@ -603,6 +611,7 @@ public class Fixture {
         read_source = (DISPLAY.parents[1] / 'Read/M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
         fields = re.findall(r'^\s*(string|long|bool) (\w+);', read_source, re.M)
         fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields)
+        fixture += 'public void selectYear(int fromYear){' + method(read_source, 'selectYear').replace('::', '.') + '}'
         fixture += 'public void prepare(Config fromConfig,string fromSymbol,string fromMode,string fromServer){' + method(read_source, 'prepare') + '}'
         fixture += 'public bool isTesterMode(){' + method(read_source, 'isTesterMode').replace('::', '.') + '}}\n'
         updater = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')

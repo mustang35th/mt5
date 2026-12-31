@@ -22,7 +22,8 @@ public:
      */
     template<typename TimeFrameEntity>
     static void fillWave(Elliot *fromElliot, Wave *fromLatestWave, ZigZagPoint *fromLatestPoint,
-            const int fromTimeFrameOrder, const bool fromSaveParent, TimeFrameEntity &fromEntity) {
+            const int fromTimeFrameOrder, const bool fromSaveParent, TimeFrameEntity &fromEntity,
+            const bool fromAllowAddedEnd = false) {
         fromEntity.timeFrame = (int)fromElliot.marketContext.timeFrame;
         fromEntity.timeFrameText = ElliotSnapshotValue::normalizeText(
             fromElliot.marketContext.timeFrameLabel
@@ -56,7 +57,8 @@ public:
         );
 
         if (fromSaveParent) {
-            ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
+            ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity,
+                fromAllowAddedEnd);
         }
     }
 

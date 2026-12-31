@@ -35,7 +35,14 @@ class ObservationPerformanceTest(unittest.TestCase):
         self.assertLess(indicator.index("gObservationStatusView.draw("), indicator.index("finishM5Cycle("))
         for name in ("history", "analysis", "snapshot", "correction", "save", "verify", "correctionSave"):
             timer = "fromTiming" if name in ("history", "save", "verify", "correctionSave") else "this.cycleTiming"
-            self.assertIn(f"{timer}.{name}Us += GetMicrosecondCount() - {name}Start;", control)
+            if name in ("analysis", "correction"):
+                self.assertIn(f"{timer}.record{name.title()}(symbolName, GetMicrosecondCount() - {name}Start);", control)
+                self.assertIn(f"this.{name}Us += fromElapsed;", timing)
+                self.assertIn(f"fromElapsed > this.max{name.title()}Us", timing)
+                self.assertIn(f"this.max{name.title()}Us = 0;", timing)
+                self.assertIn(f"max{name.title()}Ms=", timing)
+            else:
+                self.assertIn(f"{timer}.{name}Us += GetMicrosecondCount() - {name}Start;", control)
             self.assertIn(f"this.{name}Us = 0;", timing)
             self.assertIn(name + "Ms=", timing)
         self.assertIn("elapsed < 500000", timing)

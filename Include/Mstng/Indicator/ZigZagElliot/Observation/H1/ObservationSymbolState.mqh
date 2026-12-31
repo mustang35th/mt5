@@ -193,7 +193,11 @@ public:
             this.symbolQueuedCounts[index]--;
         }
 
-        this.lastSavedAnchorBarTimes[index] = fromBarTime;
+        // 前年分の再試行が新年の保存より後に完了しても、最新時刻は戻さない。
+        if (fromBarTime > this.lastSavedAnchorBarTimes[index]) {
+            this.lastSavedAnchorBarTimes[index] = fromBarTime;
+        }
+
         this.symbolRetryCounts[index] = 0;
         if (this.symbolQueuedCounts[index] > 0) {
             this.setSymbolStatus(index, "DB", "後続Snapshotを保存待ち");

@@ -251,6 +251,9 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
     else Check(strength.barTime==0,"no previous strength on missing observation");
 }
  int loads;
+ bool mixedYears=false;
+ int firstYear=2027,selectedYear=2027;
+ class M5ObservationYear { public static int resolve(long bar,int year){return 0;} }
  bool discardInvalidSelection(){return false;}
  bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
  void redraw(){syncSelectionLine();}
@@ -334,6 +337,8 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
   }
 marketContext.timeFrame=PERIOD_M5;records[0].id=1;panel.time=anchor+300;strengthLoader.last=0;
 Check(navigatePanel(-1) && strengthLoader.last==anchor && caption=="JST 01/08 07:00" && serverCaption=="SVR 01/08 00:00","previous refreshes selected row");
+mixedYears=true;clickedTime=anchor;panel.time=anchor+300;int beforeYear=loads;
+Check(navigatePanel(-1) && loads==beforeYear+1 && panel.time==anchor && !updateTiming.active,"year change reloads and closes timing");
 strengthLoader.last=0;Check(!navigatePanel(1) && strengthLoader.last==0,"no next, no refresh");
   return "PASS";
  }

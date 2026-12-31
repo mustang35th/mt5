@@ -87,10 +87,6 @@ public:
         fromDouble.originalPanel = "";
         fromDouble.correctedPanel = "";
 
-        if (fromRecord.state == ElliotCorrectionState::APPLIED && fromResult.analysis != NULL) {
-            completeDoubleParents(fromResult.analysis, fromRecord.corrected);
-        }
-
         if (fromRecord.state == ElliotCorrectionState::APPLIED
                 && (fromRecord.original.symbolName != fromRecord.symbolName
                     || fromRecord.corrected.symbolName != fromRecord.symbolName
@@ -110,11 +106,10 @@ public:
         M5CorrectionOutcome::apply(fromRecord, ElliotCorrectionState::NOT_APPLICABLE, false, true, "", "");
     }
 
-private:
     /**
-     * 2足補正後の追加点で親波を取得できなかった副次波のみ、同じ分析結果で再確認する。
+     * 観測専用の1足・2足補正後の追加点で親波を取得できなかった副次波のみ、同じ分析結果で再確認する。
      */
-    static void completeDoubleParents(ElliotAll *fromAnalysis, ElliotPanelData &fromPanel) {
+    static void completeObservationParents(ElliotAll *fromAnalysis, ElliotPanelData &fromPanel) {
         for (int i = 0; i < fromPanel.rowCount; i++) {
             if (fromPanel.frames[i].row.hasParentWave || fromPanel.frames[i].row.isAdded != 1
                     || StringLen(fromPanel.frames[i].row.subWave) == 0) {

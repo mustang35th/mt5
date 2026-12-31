@@ -152,6 +152,58 @@ public:
     }
 
     /**
+     * 同じRunのM5観測を最大1巡分まとめる。失敗時は全件を単件再試行可能に戻す。
+     */
+    bool saveM5Batch(ZigZagElliotObservationSnapshot *&fromItems[], const long fromRunId) {
+        int count = ArraySize(fromItems);
+        if (!this.isReady(__FUNCTION__) || !this.observationProfile.isM5()
+                || count < 2 || count > 28 || fromRunId <= 0) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (fromItems[i] == NULL || !fromItems[i].hasCaptureMetrics) {
+                return false;
+            }
+        }
+
+        if (!SqliteTransaction::begin(this.databaseHandle, this.logger, __FUNCTION__)) {
+            return false;
+        }
+
+        bool success = true;
+        for (int i = 0; i < count; i++) {
+            ZigZagElliotObservationSnapshot *item = fromItems[i];
+            item.observation.runId = fromRunId;
+            item.captureMetrics.observationId = 0;
+            if (!this.saveSnapshotInternal(item.observation, item.timeFrames, true, item.captureMetrics, true)) {
+                success = false;
+                break;
+            }
+        }
+
+        if (!success || !this.commitTransaction(__FUNCTION__)) {
+            this.rollbackTransaction(__FUNCTION__);
+            for (int i = 0; i < count; i++) {
+                this.clearSnapshotIds(fromItems[i].observation, fromItems[i].timeFrames);
+                fromItems[i].observation.runId = fromRunId;
+                fromItems[i].captureMetrics.observationId = 0;
+            }
+
+            return false;
+        }
+
+        // 競合で既存行を採用した場合は取得品質を挿入していない。
+        for (int i = 0; i < count; i++) {
+            if (fromItems[i].captureMetrics.observationId > 0) {
+                this.recordSavedObservation(fromItems[i].observation);
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 補正との関連付け前に、保存済み観測が固定した元分析と同じか確認する。
      * @return 一致1、不一致0、読込失敗-1。
      */
@@ -259,13 +311,15 @@ private:
      * @param fromTimeFrameEntities 時間足別分析一覧。
      * @param fromHasCaptureMetrics 品質行を保持する場合true。
      * @param fromCaptureMetrics Snapshot生成時に固定した取得品質。
+     * @param fromBatch 一括保存側でトランザクションと保存ログを管理する場合true。
      * @return 保存または既存行取得に成功した場合true。
      */
     bool saveSnapshotInternal(
         ZigZagElliotObservationEntity &fromObservationEntity,
         ZigZagElliotObservationTimeFrameEntity &fromTimeFrameEntities[],
         const bool fromHasCaptureMetrics,
-        ZigZagElliotObservationCaptureMetricsEntity &fromCaptureMetrics
+        ZigZagElliotObservationCaptureMetricsEntity &fromCaptureMetrics,
+        const bool fromBatch = false
     ) {
         if (!this.isReady(__FUNCTION__)) {
             return false;
@@ -291,7 +345,7 @@ private:
             return false;
         }
 
-        if (!SqliteTransaction::begin(this.databaseHandle, this.logger, __FUNCTION__)) {
+        if (!fromBatch && !SqliteTransaction::begin(this.databaseHandle, this.logger, __FUNCTION__)) {
             return false;
         }
 
@@ -302,11 +356,9 @@ private:
         );
 
         if (!isSaved) {
-            this.rollbackAndClear(
-                __FUNCTION__,
-                fromObservationEntity,
-                fromTimeFrameEntities
-            );
+            if (!fromBatch) {
+                this.rollbackAndClear(__FUNCTION__, fromObservationEntity, fromTimeFrameEntities);
+            }
 
             return false;
         }
@@ -327,11 +379,9 @@ private:
                     __FUNCTION__,
                     "conflicted observation was not found."
                 );
-                this.rollbackAndClear(
-                    __FUNCTION__,
-                    fromObservationEntity,
-                    fromTimeFrameEntities
-                );
+                if (!fromBatch) {
+                    this.rollbackAndClear(__FUNCTION__, fromObservationEntity, fromTimeFrameEntities);
+                }
 
                 return false;
             }
@@ -353,12 +403,8 @@ private:
                 );
             }
 
-            if (!this.commitTransaction(__FUNCTION__)) {
-                this.rollbackAndClear(
-                    __FUNCTION__,
-                    fromObservationEntity,
-                    fromTimeFrameEntities
-                );
+            if (!fromBatch && !this.commitTransaction(__FUNCTION__)) {
+                this.rollbackAndClear(__FUNCTION__, fromObservationEntity, fromTimeFrameEntities);
 
                 return false;
             }
@@ -386,26 +432,20 @@ private:
         }
 
         if (!isSaved) {
-            this.rollbackAndClear(
-                __FUNCTION__,
-                fromObservationEntity,
-                fromTimeFrameEntities
-            );
+            if (!fromBatch) {
+                this.rollbackAndClear(__FUNCTION__, fromObservationEntity, fromTimeFrameEntities);
+            }
 
             return false;
         }
 
-        if (!this.commitTransaction(__FUNCTION__)) {
-            this.rollbackAndClear(
-                __FUNCTION__,
-                fromObservationEntity,
-                fromTimeFrameEntities
-            );
+        if (!fromBatch && !this.commitTransaction(__FUNCTION__)) {
+            this.rollbackAndClear(__FUNCTION__, fromObservationEntity, fromTimeFrameEntities);
 
             return false;
         }
 
-        if (this.observationProfile.isM5()) {
+        if (!fromBatch && this.observationProfile.isM5()) {
             this.recordSavedObservation(fromObservationEntity);
         } else {
             this.logger.info(

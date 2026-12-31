@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.15"
+#property version   "1.17"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -24,6 +24,10 @@ input group "01 保存先（M5専用DB）"
 input string observationDatabaseFileName = "mstng-zigzag-elliot-m5-observation.sqlite";
 /** 共通フォルダーへ保存する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
+/** LIVEの通常観測と補正の保存先を年別に切り替える。 */
+input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = true;
+/** サーバー暦年での切替開始年。 */
+input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = 2027;
 
 input group "02 収集・再試行"
 /** LIVEで28通貨のM5境界を確認する間隔秒。 */
@@ -60,6 +64,12 @@ double gHiddenBuffer[];
 M5ElliotObservationAllController *gObservationController = NULL;
 /** H1と共通の状態パネル。M5では品質表示を有効にする。 */
 DrawH1ElliotObservationAllStatus *gObservationStatusView = NULL;
+
+/** 最後にタイマーを受信した単調時刻（ミリ秒）。 */
+ulong gLastObservationTimer = 0;
+
+/** 遅延中の代替巡回時刻。通常タイマーで解除する。 */
+ulong gLastObservationFallback = 0;
 /** 状態表示失敗を出力済みの場合true。 */
 bool gStatusDrawErrorLogged = false;
 
@@ -93,6 +103,19 @@ int OnInit() {
         return INIT_FAILED;
     }
 
+    int firstYear = 0;
+    if (m5ObservationYearly && !Util::isStrategyTester()) {
+        if (!M5ObservationYear::validStart(m5ObservationFirstYear)) {
+            Print("[ERROR] M5 Observation All invalid start year.");
+            delete gObservationController;
+            gObservationController = NULL;
+
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
+        firstYear = m5ObservationFirstYear;
+    }
+
     int initializeResult = gObservationController.initialize(
         observationDatabaseFileName,
         observationDatabaseUseCommonFolder,
@@ -101,7 +124,8 @@ int OnInit() {
         observationTesterSaveStartTime,
         observationQueueCapacity,
         true,
-        correctionDatabase
+        correctionDatabase,
+        firstYear
     );
     if (initializeResult != INIT_SUCCEEDED) {
         Print("[ERROR] M5 Observation All initialization failed. ",
@@ -126,9 +150,12 @@ int OnInit() {
         return INIT_FAILED;
     }
 
+    gLastObservationTimer = GetTickCount64();
+    gLastObservationFallback = 0;
     gObservationStatusView.setVisible(statusPanelVisible);
     updateStatusPanel();
     IndicatorSetString(INDICATOR_SHORTNAME, "ZigZag Elliott M5 Observation ALL");
+
     return INIT_SUCCEEDED;
 }
 
@@ -149,7 +176,7 @@ void OnDeinit(const int fromReason) {
 }
 
 /**
- * TESTERの価格更新を収集処理へ通知する。LIVEはタイマーで処理する。
+ * TESTERの価格更新を通知し、LIVEではタイマー遅延時だけ巡回を補う。
  *
  * @param fromRatesTotal 全バー数。
  * @param fromPrevCalculated 前回計算済みバー数。
@@ -181,6 +208,9 @@ int OnCalculate(
     int calculated = gObservationController.onCalculate(fromRatesTotal);
     if (Util::isStrategyTester()) {
         updateStatusPanel();
+    } else if (shouldRunObservationFallback(GetTickCount64())) {
+        gObservationController.onTimer();
+        updateStatusPanel();
     }
     return calculated;
 }
@@ -193,6 +223,8 @@ void OnTimer() {
     if (gObservationController == NULL) {
         return;
     }
+    gLastObservationTimer = GetTickCount64();
+    gLastObservationFallback = 0;
     gObservationController.onTimer();
     updateStatusPanel();
     IndicatorMemoryTiming::recordTimer(eventStarted);
@@ -216,4 +248,25 @@ void updateStatusPanel() {
         Print("[ERROR] M5 Observation All status panel draw failed.");
         gStatusDrawErrorLogged = true;
     }
+}
+
+/**
+ * タイマーが3周期届かない場合だけ、気配更新から最大1周期に1回巡回する。
+ * 既存の基準足判定と保存待ち管理をそのまま使用する。
+ */
+bool shouldRunObservationFallback(const ulong fromNow) {
+    ulong interval = (ulong)observationTimerSeconds * 1000;
+    if (interval == 0 || fromNow - gLastObservationTimer < interval * 3
+            || (gLastObservationFallback != 0 && fromNow - gLastObservationFallback < interval)) {
+        return false;
+    }
+
+    if (gLastObservationFallback == 0) {
+        PrintFormat("[INFO] M5_OBS_TIMER_GAP elapsedMs=%I64u fallback=OnCalculate",
+            fromNow - gLastObservationTimer);
+    }
+
+    gLastObservationFallback = fromNow;
+
+    return true;
 }

@@ -39,6 +39,9 @@ public:
     /** 観測保存の試行件数。 */
     int saves;
 
+    /** 一括保存から単件保存へ戻した回数。 */
+    int batchFailures;
+
     /** 補正保存の試行件数。 */
     int correctionSaves;
 
@@ -63,9 +66,37 @@ public:
         this.saveUs = 0;
         this.verifyUs = 0;
         this.correctionSaveUs = 0;
+        this.maxAnalysisUs = 0;
+        this.maxCorrectionUs = 0;
+        this.analysisSymbol = "-";
+        this.correctionSymbol = "-";
         this.analyses = 0;
         this.saves = 0;
+        this.batchFailures = 0;
         this.correctionSaves = 0;
+    }
+
+    /**
+     * 通常分析の合計と最長処理銘柄を記録する。
+     */
+    void recordAnalysis(const string fromSymbol, const ulong fromElapsed) {
+        this.analysisUs += fromElapsed;
+        this.analyses++;
+        if (fromElapsed > this.maxAnalysisUs) {
+            this.maxAnalysisUs = fromElapsed;
+            this.analysisSymbol = fromSymbol;
+        }
+    }
+
+    /**
+     * 補正の合計と最長処理銘柄を記録する。
+     */
+    void recordCorrection(const string fromSymbol, const ulong fromElapsed) {
+        this.correctionUs += fromElapsed;
+        if (fromElapsed > this.maxCorrectionUs) {
+            this.maxCorrectionUs = fromElapsed;
+            this.correctionSymbol = fromSymbol;
+        }
     }
 
     /**
@@ -88,14 +119,29 @@ public:
 
         return StringFormat("M5_OBS_CYCLE analyses=%d saves=%d correctionSaves=%d "
             "historyMs=%.3f analysisMs=%.3f snapshotMs=%.3f correctionMs=%.3f saveMs=%.3f "
-            "verifyMs=%.3f correctionSaveMs=%.3f displayMs=%.3f totalMs=%.3f",
+            "verifyMs=%.3f correctionSaveMs=%.3f displayMs=%.3f totalMs=%.3f "
+            "analysisSymbol=%s maxAnalysisMs=%.3f correctionSymbol=%s maxCorrectionMs=%.3f batchFailures=%d",
             this.analyses, this.saves, this.correctionSaves, this.historyUs / 1000.0,
             this.analysisUs / 1000.0, this.snapshotUs / 1000.0, this.correctionUs / 1000.0,
             this.saveUs / 1000.0, this.verifyUs / 1000.0, this.correctionSaveUs / 1000.0,
-            (now - fromDisplayStart) / 1000.0, elapsed / 1000.0);
+            (now - fromDisplayStart) / 1000.0, elapsed / 1000.0,
+            this.analysisSymbol, this.maxAnalysisUs / 1000.0, this.correctionSymbol, this.maxCorrectionUs / 1000.0,
+            this.batchFailures);
     }
 
 private:
+    /** 最長の通常分析時間（マイクロ秒）。 */
+    ulong maxAnalysisUs;
+
+    /** 最長の補正時間（マイクロ秒）。 */
+    ulong maxCorrectionUs;
+
+    /** 通常分析に最も時間を要した銘柄。 */
+    string analysisSymbol;
+
+    /** 補正に最も時間を要した銘柄。 */
+    string correctionSymbol;
+
     /** 巡回の計測中。 */
     bool active;
 

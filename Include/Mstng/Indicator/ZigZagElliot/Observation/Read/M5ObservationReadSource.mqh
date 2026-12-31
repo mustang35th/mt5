@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_READ_SOURCE_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationYear.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
@@ -34,6 +35,14 @@ struct M5ObservationReadSource {
 
     /** 同じモードの補正DBのファイル名。 */
     string correctionFile;
+
+    /**
+     * 観測の紐付け照合と補正読込で同じ年を使用する。
+     */
+    void selectYear(const int fromYear) {
+        this.fileName = M5ObservationYear::path(this.fileName, fromYear);
+        this.correctionFile = M5ObservationYear::path(this.correctionFile, fromYear);
+    }
 
     /**
      * 一覧と選択中の観測で、同じモードの観測DBと補正DBを参照する。

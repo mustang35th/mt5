@@ -25,10 +25,10 @@ CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationC
 def capture_scenarios(scenarios):
     source = body(CAPTURE.read_text(encoding='utf-8-sig'), 'M5ObservationCorrectionItem *capture(')
     builder = CAPTURE.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
-    parents = body(builder, 'static void completeDoubleParents(').replace('(ENUM_TIMEFRAMES)', '')
+    parents = body(builder, 'static void completeObservationParents(').replace('(ENUM_TIMEFRAMES)', '')
     parents = re.sub(r'\b(?:int |Elliot \*|Wave \*)(\w+) =', r'let \1 =', parents)
-    source = 'function completeDoubleParents(fromAnalysis,fromPanel){' + parents + '}\n' + source
-    source = ('const M5CorrectionRecordBuilder={initialize(fromOriginal,fromRecord){'
+    source = 'function completeObservationParents(fromAnalysis,fromPanel){' + parents + '}\n' + source
+    source = ('const M5CorrectionRecordBuilder={completeObservationParents,initialize(fromOriginal,fromRecord){'
               + body(builder, 'static void initialize(') + '},applyObservation(fromRecord,fromResult){'
               + body(builder, 'static void applyObservation(')
               + '},freezeDouble(fromRecord,fromDouble,fromResult,fromLowerDirection){'
@@ -132,12 +132,13 @@ process.stdout.write(JSON.stringify(outputs));
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js required')
 class CorrectionBoundaryTests(unittest.TestCase):
-    def test_only_missing_added_subwave_in_double_corrected_panel_is_completed_before_encoding(self):
+    def test_only_missing_added_subwave_in_both_corrected_panels_is_completed_before_encoding(self):
         single, double = capture_scenarios([dict(state='REQUIRED', double=flag) for flag in (False, True)])
         trial = double['item']['doubleCorrection']
         original = json.loads(trial['originalPanel'])['frames']
         corrected = json.loads(trial['correctedPanel'])['frames']
-        self.assertEqual(single['item']['record']['corrected']['frames'], original)
+        self.assertEqual(single['item']['record']['corrected']['frames'], corrected)
+        self.assertEqual(single['item']['record']['original']['frames'], original)
         self.assertFalse(original[4]['row']['hasParentWave'])
         self.assertEqual([i for i in range(7) if original[i] != corrected[i]], [4])
         self.assertTrue(corrected[4]['row']['hasParentWave'])

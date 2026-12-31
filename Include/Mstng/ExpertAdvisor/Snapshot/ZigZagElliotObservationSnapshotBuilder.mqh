@@ -507,7 +507,7 @@ private:
         );
 
         ElliotTimeFrameSnapshotBuilder::fillWave(fromElliot, fromLatestWave, fromLatestPoint,
-            fromTimeFrameOrder, fromProfile.isM5(), fromEntity);
+            fromTimeFrameOrder, fromProfile.isM5(), fromEntity, fromProfile.isM5());
         if (fromProfile.isM5()) {
             fromEntity.previousMotiveSubElliotIndex = fromLatestWave.getPreviousMotiveSubElliotIndex();
         }

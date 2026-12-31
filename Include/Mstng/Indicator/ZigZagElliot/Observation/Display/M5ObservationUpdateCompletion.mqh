@@ -24,8 +24,12 @@ protected:
      */
     void completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const bool fromUpdateInPlace, DrawZigZagElliotM5Observations *fromDrawer) {
-        M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
-            this.correctionSummaries, this.records, this.updateTiming);
+        // 年またぎの一覧では各年の読込時にその年の補正DBと照合済み。
+        if (!this.mixedYears) {
+            M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
+                this.correctionSummaries, this.records, this.updateTiming);
+        }
+
         if (fromRefresh.reused) {
             return;
         }

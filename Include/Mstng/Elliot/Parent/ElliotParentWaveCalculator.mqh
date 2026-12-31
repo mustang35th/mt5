@@ -35,7 +35,7 @@ public:
      * @param fromWave 分析済みのWave
      * @param fromEndPosition 親区間の終点位置
      * @param fromRow 親情報の反映先
-     * @param fromAllowAddedEnd 2足補正の保存時だけ、同一足内の末尾の追加点を許可する。
+     * @param fromAllowAddedEnd M5観測とその補正の保存時に、同一足内の末尾の追加点を許可する。
      */
     static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotParentWaveData &fromRow,
             const bool fromAllowAddedEnd = false) {

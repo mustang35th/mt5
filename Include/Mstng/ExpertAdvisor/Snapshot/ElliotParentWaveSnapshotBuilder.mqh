@@ -20,7 +20,7 @@ public:
      */
     template<typename TimeFrameEntity>
     static void fillParentWave(Wave *fromWave, ZigZagPoint *fromPoint,
-            TimeFrameEntity &fromEntity) {
+            TimeFrameEntity &fromEntity, const bool fromAllowAddedEnd = false) {
         fromEntity.parentInfoStatus = "NOT_APPLICABLE";
         fromEntity.parentRatioStatus = "NOT_APPLICABLE";
         if (StringLen(fromPoint.subElliotLabel) == 0) {
@@ -31,6 +31,10 @@ public:
         fromEntity.parentRatioStatus = "UNAVAILABLE";
         ElliotParentWaveData parent;
         ElliotParentWaveCalculator::fill(fromWave, parent);
+        if (!parent.hasParentWave && fromAllowAddedEnd && fromPoint.isAddedPoint && fromWave != NULL) {
+            ElliotParentWaveCalculator::fillAt(fromWave, fromWave.zigZagPointList.Total() - 1, parent, true);
+        }
+
         if (!parent.hasParentWave) {
             return;
         }
