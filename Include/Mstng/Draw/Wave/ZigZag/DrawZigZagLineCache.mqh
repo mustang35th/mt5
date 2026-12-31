@@ -206,13 +206,11 @@ public:
         for (int i = 0; i < retainedCount; i++) {
             if (this.applied[i].missing) {
                 this.applied[i] = this.requested[i];
-                if (this.create(this.requested[i])) {
+                if (this.checks.recordRestore(this.create(this.requested[i]))) {
                     DrawWorkload::recordCheck(zigZagCreates);
-                    DrawWorkload::recordCheck(waveEventRestored);
                 } else {
                     this.applied[i].valid = false;
                     succeeded = false;
-                    DrawWorkload::recordCheck(waveEventRestoreFailed);
                 }
 
                 continue;

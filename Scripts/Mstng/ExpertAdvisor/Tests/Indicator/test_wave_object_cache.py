@@ -22,7 +22,9 @@ def with_check_schedule(source):
     schedule = schedule.replace("workloadAuditFind", "1").replace("workloadRepairFind", "2")
     schedule = schedule.replace(".name, fromPurpose)", ".name)")
     schedule = schedule.replace(".name, 2)", ".name)")
-    schedule = schedule.replace("DrawSyncTiming::chartInteger(0, CHART_EVENT_OBJECT_DELETE, 0, enabled)", "Subscription.read(out enabled)")
+    subscription = (DRAW / "Cache/DrawObjectSubscription.mqh").read_text(encoding="utf-8-sig")
+    subscription = subscription.replace("DrawWorkload::recordCheck(waveEventFallback);", "")
+    subscription = subscription.replace("DrawSyncTiming::chartInteger(0, CHART_EVENT_OBJECT_DELETE, 0, enabled)", "Subscription.read(out enabled)")
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     schedule = schedule.replace("auditOtherDeferred", "1")
@@ -46,7 +48,9 @@ def with_check_schedule(source):
 """
     body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(notices, "DrawObjectDeletionNotice")
     body += class_fixture(shared, "DrawAuditBudget")
+    body += class_fixture(subscription, "DrawObjectSubscription")
     body += class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = body.replace("static DrawObjectSubscription subscription;", "static DrawObjectSubscription subscription=new DrawObjectSubscription();")
     body = body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
     body = body.replace("ArraySize(this.names)", "this.names.Length").replace(
         "string names[16];", 'string[] names=new string[]{' + ','.join(['""']*16) + '};')
@@ -260,7 +264,9 @@ class WaveObjectCacheTests(unittest.TestCase):
  public static string Run(){
   var cache=new Cache();now=1;Subscription.available=Subscription.enabled=true;
   DrawObjectCheckSchedule.setDeleteEvents(true);Check(Draw(cache),"initial");ResetCounts();
+  Check(!DrawObjectCheckSchedule.canSkipBackgroundAudit(),"not yet verified");
   for(int i=0;i<120;i++){now+=1000;Check(!Probe(cache),"unchanged");}
+  Check(DrawObjectCheckSchedule.canSkipBackgroundAudit(),"verified");
   Check(finds==0 && Subscription.reads==2,"no periodic lookup");
   foreach(string key in new[]{"Wave","Line","FE"}){
    ResetCounts();string name=Name(key);string expected=chart[name].Snapshot();
@@ -288,7 +294,9 @@ class WaveObjectCacheTests(unittest.TestCase):
    Check(finds-before<=24,"budget");
   }
   Check(chart.Count==40 && creates==12 && deletes==0 && !DrawObjectCheckSchedule.hasPendingDeletion(),"overflow");
-  Subscription.enabled=false;now+=60000;ResetCounts();Probe(cache);now+=15000;Probe(cache);
+  Subscription.enabled=false;now+=60000;ResetCounts();
+  Check(!DrawObjectCheckSchedule.canSkipBackgroundAudit(),"expired");Probe(cache);now+=15000;Probe(cache);
+  Check(!DrawObjectCheckSchedule.canSkipBackgroundAudit(),"disabled");
   Check(finds>0,"lost subscription resumes audit");
   chart.Remove(Name("L35"));order.Remove(Name("L35"));
   Subscription.enabled=true;now+=60000;Check(Probe(cache),"catch up on reactivation");

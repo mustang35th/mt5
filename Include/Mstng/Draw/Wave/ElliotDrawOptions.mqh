@@ -15,7 +15,8 @@
 enum WaveDrawSource {
     waveSourceChart,
     waveSourceAnalysis,
-    waveSourceReuse
+    waveSourceReuse,
+    waveSourceRepair
 };
 
 /**

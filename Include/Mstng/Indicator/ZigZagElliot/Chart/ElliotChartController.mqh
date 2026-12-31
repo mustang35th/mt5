@@ -424,7 +424,6 @@ public:
                 return false;
             }
 
-            DrawWorkload::recordCheck(waveManualReset);
             this.draw.resetWaveDrawing();
             this.redraw(fromElliotAll);
 
@@ -458,12 +457,13 @@ public:
         ulong started = GetMicrosecondCount();
         bool changed = this.verticalFit.updateIdle(this.waveSelection.resolve(fromElliotAll), this.buttons, this.logger);
         DrawWorkload::recordStatus(statusFitUs, statusFitMaxUs, GetMicrosecondCount() - started);
-        if (!changed && !this.draw.resumeDrawing(fromElliotAll)) {
+        WaveDrawSource source = waveSourceChart;
+        if (!changed && !this.draw.resumeDrawing(fromElliotAll, source)) {
             return false;
         }
 
         started = GetMicrosecondCount();
-        this.redraw(fromElliotAll);
+        this.redraw(fromElliotAll, source);
         DrawWorkload::recordStatus(statusRedrawUs, statusRedrawMaxUs, GetMicrosecondCount() - started);
 
         return true;
@@ -635,7 +635,7 @@ private:
      * 分析後の全体描画とチャート操作による再描画を同じ区間で計測する。
      *
      * @param fromElliotAll Elliott分析結果
-     * @param fromSource チャート操作、通常分析、分析再利用のいずれか
+     * @param fromSource チャート操作、通常分析、分析再利用、照合済みの復元のいずれか
      * @param fromAnalysisReused 価格と履歴を照合して通常分析を再利用した場合true。補正表示とは区別する。
      */
     void redraw(ElliotAll *fromElliotAll, const WaveDrawSource fromSource = waveSourceChart,
@@ -647,7 +647,7 @@ private:
         }
 
         ElliotAll *waves = this.waveSelection.resolve(fromElliotAll);
-        bool afterAnalysis = source != waveSourceChart;
+        bool afterAnalysis = source == waveSourceAnalysis || source == waveSourceReuse;
         WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(afterAnalysis);
         if (afterAnalysis) {
             this.verticalFit.updateAfterAnalysis(waves, this.buttons, this.logger, reused);

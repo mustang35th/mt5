@@ -7,6 +7,9 @@
 #ifndef MSTNG_DRAW_OBJECT_AUDIT_SETTINGS_MQH
 #define MSTNG_DRAW_OBJECT_AUDIT_SETTINGS_MQH
 
+/** 削除通知の購読状態を再確認する間隔（ミリ秒）。 */
+const ulong drawAuditSubscriptionMs = 60000;
+
 /** 波動・ZigZagの合計、または各巡回に使う時間の目安（マイクロ秒）。 */
 const ulong drawAuditBudgetUs = 5000;
 

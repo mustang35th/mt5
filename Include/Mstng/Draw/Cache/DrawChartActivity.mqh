@@ -7,9 +7,9 @@
 #ifndef MSTNG_DRAW_CHART_ACTIVITY_MQH
 #define MSTNG_DRAW_CHART_ACTIVITY_MQH
 
-#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartVisibility.mqh>
+#include <Mstng\Draw\Cache\DrawRegularWaveQueue.mqh>
 
 /**
  * 波動とパネルの描画保留を管理し、表示状態別の処理時間を記録する。
@@ -55,11 +55,7 @@ public:
             return false;
         }
 
-        regularBar = fromBar;
-        regularTick = GetTickCount64();
-        // 通常の1秒タイマーで1～3回後に分かれるよう、端末とチャートの組ごとに割り当てる。
-        regularDelay = 250 + (DrawSyncPolicy::getDisplayShift() % 3) * 1000;
-        DrawWorkload::recordCheck(regularDrawQueued);
+        regular.schedule(fromBar);
 
         return true;
     }
@@ -68,45 +64,21 @@ public:
      * 新しい分析または描画で置き換わった予約を破棄する。
      */
     static void cancelRegular() {
-        if (regularBar > 0) {
-            regularBar = 0;
-            DrawWorkload::recordCheck(regularDrawMerged);
-        }
+        regular.cancel(true);
     }
 
     /**
      * 前面では期限を待たず、非表示に移った場合は既存の復元要求に合流する。
      */
     static bool takeRegular() {
-        if (regularBar <= 0) {
-            return false;
-        }
-
-        if (visibility.canDefer()) {
-            regularBar = 0;
+        if (regular.isPending() && visibility.canDefer()) {
+            regular.cancel(false);
             deferWaveDraw();
 
             return false;
         }
 
-        ulong now = GetTickCount64();
-        if (behind() && now >= regularTick && now - regularTick < regularDelay) {
-            return false;
-        }
-
-        datetime bar = regularBar;
-        regularBar = 0;
-        if (iTime(_Symbol, _Period, 0) != bar) {
-            DrawWorkload::recordCheck(regularDrawExpired);
-
-            return false;
-        }
-
-        if (now >= regularTick) {
-            DrawWorkload::recordStatus(regularDrawWaitUs, regularDrawWaitMaxUs, (now - regularTick) * 1000);
-        }
-
-        return true;
+        return regular.take(behind());
     }
 
     /**
@@ -236,14 +208,8 @@ private:
     /** 前面復帰時にパネルを更新する要求。 */
     static bool panelPending;
 
-    /** 通常描画を予約した判定済みM1足。 */
-    static datetime regularBar;
-
-    /** 通常描画の予約時刻（ミリ秒）。 */
-    static ulong regularTick;
-
-    /** 通常描画を分散する待ち時間（ミリ秒）。 */
-    static ulong regularDelay;
+    /** 背面窓に対する判定済みM1足の描画予約。 */
+    static DrawRegularWaveQueue regular;
 
     /** 初回の復帰検出時刻。未計測時は0。 */
     static ulong restoreStartedUs;
@@ -269,9 +235,7 @@ private:
 };
 
 DrawChartVisibility DrawChartActivity::visibility;
-datetime DrawChartActivity::regularBar = 0;
-ulong DrawChartActivity::regularTick = 0;
-ulong DrawChartActivity::regularDelay = 0;
+DrawRegularWaveQueue DrawChartActivity::regular;
 bool DrawChartActivity::wavesPending = false;
 bool DrawChartActivity::panelPending = false;
 ulong DrawChartActivity::restoreStartedUs = 0;

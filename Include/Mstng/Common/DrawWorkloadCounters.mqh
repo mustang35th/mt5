@@ -314,6 +314,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     regularDrawWaitMaxUs,
     regularDrawMerged,
     backgroundReuseSkip,
+    // 削除通知の購読・欠落検出・部分復元。
     waveEventOnlyPass,
     waveEventFallback,
     waveEventNotice,
@@ -321,6 +322,7 @@ enum ENUM_DRAW_CHECK_DETAIL {
     waveEventMissing,
     waveEventRestored,
     waveEventRestoreFailed,
+    // 所有する波動オブジェクトの一括復旧。
     waveManualReset,
     waveFailureReset,
     drawCheckDetailCount

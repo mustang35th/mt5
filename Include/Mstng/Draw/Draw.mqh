@@ -28,6 +28,7 @@
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelCaches.mqh>
 #include <Mstng\Draw\Wave\WaveDrawInputCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawRecoveryState.mqh>
+#include <Mstng\Draw\Wave\WaveDrawResetPolicy.mqh>
 #include <Mstng\Draw\Wave\WaveDrawReuseState.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 #include <Mstng\Draw\Wave\ZigZag\DrawZigZag.mqh>
@@ -56,9 +57,6 @@ public:
      */
     Draw() {
         this.logger.setLevel(LOG_INFO);
-        this.waveWriteFailures = 0;
-        this.nextWaveReset = 0;
-        this.backgroundAuditSkipped = false;
         this.temporaryCleanupPending = true;
         this.recovery.reset();
         this.roundLinesDraw = NULL;
@@ -123,7 +121,7 @@ public:
      * @param fromElliotAll Elliot解析結果
      * @param fromOptions 波動と背景の表示設定
      * @param fromTiming 通常チャートの描画計測先。無効時はNULL
-     * @param fromSource チャート操作、通常分析、分析再利用のいずれか
+     * @param fromSource チャート操作、通常分析、分析再利用、照合済みの復元のいずれか
      * @param fromWaves 判定時の比較用波動。時刻や価格には最新分析を使用する。
      * @param fromStatus 通貨名の横に表示する補正状態。
      */
@@ -337,9 +335,14 @@ public:
      * この描画が所有するZigZag線と波動要素だけを再構築する。
      * 手描き・パネル・アラート・分析結果には触れない。
      */
-    void resetWaveDrawing() {
-        this.waveWriteFailures = 0;
-        this.backgroundAuditSkipped = false;
+    void resetWaveDrawing(const bool fromAutomatic = false) {
+        if (fromAutomatic) {
+            DrawWorkload::recordCheck(waveFailureReset);
+        } else {
+            DrawWorkload::recordCheck(waveManualReset);
+        }
+
+        this.waveReset.clearFailures();
         this.waveInputs.invalidate();
         this.waveReuse.invalidate();
         this.labelCaches.clear();
@@ -396,15 +399,23 @@ public:
     }
 
     /**
-     * 待機中に消失確認、次に補助表示を更新する。消失した場合は全体描画へ戻す。
+     * 待機中に消失確認、次に補助表示を更新する。照合結果は直後の描画だけに渡す。
+     * @param toSource 欠落確認済みの場合は部分復元、履歴待ちの場合は通常のチャート描画
      */
-    bool resumeDrawing(ElliotAll *fromElliotAll) {
+    bool resumeDrawing(ElliotAll *fromElliotAll, WaveDrawSource &toSource) {
+        toSource = waveSourceChart;
         if (fromElliotAll == NULL || !fromElliotAll.isAnalysisSucceeded) {
             return false;
         }
 
         if (!this.recovery.isPending()) {
-            return DrawObjectCheckSchedule::hasPendingDeletion() && this.needsWaveRepair(true);
+            if (!DrawObjectCheckSchedule::hasPendingDeletion() || !this.needsWaveRepair(true)) {
+                return false;
+            }
+
+            toSource = waveSourceRepair;
+
+            return true;
         }
 
         ulong started = GetMicrosecondCount();
@@ -415,6 +426,7 @@ public:
         if (this.recovery.takeWaveCheck()) {
             bool repair = this.needsWaveRepair();
             if (repair) {
+                toSource = waveSourceRepair;
                 this.waveReuse.invalidate();
             }
 
@@ -433,6 +445,15 @@ public:
         DrawWorkload::recordStatus(statusTodayUs, statusTodayMaxUs, GetMicrosecondCount() - started);
 
         return false;
+    }
+
+    /**
+     * 描画経路を受け取らない呼出元向けに、再描画の要否を返す。
+     */
+    bool resumeDrawing(ElliotAll *fromElliotAll) {
+        WaveDrawSource source;
+
+        return this.resumeDrawing(fromElliotAll, source);
     }
 
 private:
@@ -460,14 +481,8 @@ private:
     /** 通常分析の波動入力を前回描画と比較する。 */
     WaveDrawInputCache waveInputs;
 
-    /** 線または波動の反映が連続して失敗した回数。端点の履歴待ちは含めない。 */
-    int waveWriteFailures;
-
-    /** 自動復旧を再び許可する端末時刻（ミリ秒）。 */
-    ulong nextWaveReset;
-
-    /** 背面で前回の定期照合を省いた場合は次回必ず照合する。 */
-    bool backgroundAuditSkipped;
+    /** 波動書込の連続失敗と自動復旧の待機期限。 */
+    WaveDrawResetPolicy waveReset;
 
     /** ラベルだけを再配置するとき、前回の反映値から水平線・FEの先頭を求める波動文字数。 */
     int waveLabelCount;
@@ -537,10 +552,8 @@ private:
     void renderWaves(const ElliotDrawOptions &fromOptions, const WaveDrawSource fromSource,
             const bool fromRetryPending, WaveDrawTiming *fromTiming, const string fromMethod) {
         // 一過性の失敗は通常の差分再試行に任せ、失敗が続いた場合だけ次の描画で再構築する。
-        if (this.waveWriteFailures >= 3 && GetTickCount64() >= this.nextWaveReset) {
-            this.nextWaveReset = GetTickCount64() + 60000;
-            this.resetWaveDrawing();
-            DrawWorkload::recordCheck(waveFailureReset);
+        if (this.waveReset.takeAutomatic()) {
+            this.resetWaveDrawing(true);
         }
 
         ENUM_DRAW_CHECK_DETAIL reason = this.resolveWaveRender(fromOptions, fromSource, fromRetryPending);
@@ -567,7 +580,10 @@ private:
             check = waveCheckDeferred;
         }
 
-        DrawObjectCheckSchedule::beginPair();
+        if (check != waveCheckDone) {
+            DrawObjectCheckSchedule::beginPair();
+        }
+
         bool labelsOnly = reason == waveRenderLabels;
         // ラベルと端点が同時に未確定なら両方を更新し、反映済みの水平線とFEは再利用する。
         if (!labelsOnly || !this.zigZagDraw.isDrawComplete()) {
@@ -585,7 +601,10 @@ private:
             completion.objectsApplied = this.drawWaveObjects(drawElliot, fromOptions, fromTiming, fromMethod, check,
                 labelsOnly, completion.labelsPending, writeFailed);
         }
-        DrawObjectCheckSchedule::endPair();
+
+        if (check != waveCheckDone) {
+            DrawObjectCheckSchedule::endPair();
+        }
 
         completion.linesApplied = this.zigZagDraw.hasAppliedLines();
         completion.linesComplete = this.zigZagDraw.isDrawComplete();
@@ -596,12 +615,7 @@ private:
             }
         }
 
-        if (completion.linesApplied && !writeFailed) {
-            this.waveWriteFailures = 0;
-        } else {
-            this.waveWriteFailures++;
-        }
-
+        this.waveReset.recordResult(completion.linesApplied && !writeFailed);
         this.waveReuse.finishRender(fromOptions, reason, completion, this.temporaryCleanupPending, this.recovery);
     }
 
@@ -612,16 +626,14 @@ private:
             const bool fromRetryPending) {
         ENUM_DRAW_CHECK_DETAIL reason = this.waveReuse.evaluate(fromSource, fromOptions,
             fromRetryPending || this.recovery.isPending(), this.waveObjectCache, this.labelCaches);
-        // 削除通知のない安定した背面だけ、同じ内容の定期照合を最大1回飛ばす。
-        if (reason == waveRenderSkipped && !this.backgroundAuditSkipped && DrawChartActivity::behind()
+        // 購読確認の有効期限内で、未処理の通知がない背面だけ照合を省く。
+        if (reason == waveRenderSkipped && DrawChartActivity::behind()
                 && this.zigZagDraw.isDrawComplete() && DrawObjectCheckSchedule::canSkipBackgroundAudit()) {
-            this.backgroundAuditSkipped = true;
             DrawWorkload::recordCheck(backgroundReuseSkip);
 
             return reason;
         }
 
-        this.backgroundAuditSkipped = false;
         if (reason != waveRenderSkipped && reason != waveRenderLabels) {
             return reason;
         }
@@ -736,7 +748,10 @@ private:
 
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
-        DrawObjectCheckSchedule::beginWaves();
+        if (fromCheck != waveCheckDone) {
+            DrawObjectCheckSchedule::beginWaves();
+        }
+
         bool applied = this.waveObjectCache.apply(fromCheck);
         if (!applied) {
             toWriteFailed = true;

@@ -128,6 +128,7 @@ public class Fixture {
  static string deleted,created,updated,fail;
  class Audit {
   public int limit=100;public bool invalidated;
+  public bool recordRestore(bool created){return created;}
   public void invalidateQuiet(){invalidated=true;}
   public int audit(Item[] data,int count){return Math.Min(limit,count);}
  }

@@ -572,14 +572,14 @@ private:
             bool restore = i < fromRetainedCount && this.applied[i].missing;
             if (i >= fromRetainedCount || restore) {
                 this.applied[i] = this.requested[i];
-                if (!DrawWaveObjectWriter::create(this.requested[i])) {
+                bool created = DrawWaveObjectWriter::create(this.requested[i]);
+                if (restore) {
+                    this.checks.recordRestore(created);
+                }
+
+                if (!created) {
                     this.applied[i].valid = false;
                     succeeded = false;
-                    if (restore) {
-                        DrawWorkload::recordCheck(waveEventRestoreFailed);
-                    }
-                } else if (restore) {
-                    DrawWorkload::recordCheck(waveEventRestored);
                 }
 
                 continue;

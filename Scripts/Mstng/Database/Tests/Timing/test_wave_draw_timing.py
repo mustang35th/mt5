@@ -277,7 +277,7 @@ public class Fixture {
         chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         options = (DRAW / 'Wave/ElliotDrawOptions.mqh').read_text(encoding='utf-8-sig')
         sources = re.search(r'enum WaveDrawSource\s*\{([^}]+)\}', options)[1].split(',')
-        self.assertEqual([s.strip() for s in sources], ['waveSourceChart', 'waveSourceAnalysis', 'waveSourceReuse'])
+        self.assertEqual([s.strip() for s in sources], ['waveSourceChart', 'waveSourceAnalysis', 'waveSourceReuse', 'waveSourceRepair'])
         self.assertIn('const WaveDrawSource fromSource = waveSourceChart', chart)
         entry = method(chart, 'drawAll').replace('WaveDrawSource source', 'int source')
         redraw = method(chart, 'redraw')
@@ -290,7 +290,7 @@ public class Fixture {
         fit = fit.replace('WaveDrawTiming *timing', 'int timing').replace('WaveDrawTiming::mark', 'mark')
         source = r'''
 public class Fixture {
- const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4;
+ const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4,waveSourceRepair=5;
  int last,updates,marks,buttons=0,logger=0;bool fitReused,pending,background,success=true;
  Fixture chartTiming,verticalFit;
  Fixture waveSelection {get{return this;}}
@@ -304,11 +304,11 @@ public class Fixture {
  void redraw(int fromElliotAll,int fromSource,bool fromAnalysisReused=false){
   last=fromSource;
 ''' + fit + r'''
-  if(timing!=(source==waveSourceChart?0:1))throw new System.Exception("timing path");
+  if(timing!=(source==waveSourceChart||source==waveSourceRepair?0:1))throw new System.Exception("timing path");
  }
  public string Run(){
   chartTiming=verticalFit=this;
-  redraw(1,waveSourceChart);
+  redraw(1,waveSourceChart);redraw(1,waveSourceRepair);
   if(updates!=0 || marks!=0)throw new System.Exception("chart must not repeat FIT");
   drawAll(1,false);
   if(last!=waveSourceAnalysis || updates!=1 || marks!=1 || fitReused)throw new System.Exception("analysis");
@@ -355,7 +355,7 @@ public class Fixture {
         source = r'''
 using System;
 public class Fixture {
- const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3;
+ const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveSourceRepair=4;
  const int waveCheckNormal=1,waveCheckDeferred=2,waveCheckDone=3;
  const int waveRenderChart=1,waveRenderAnalysis=2,waveRenderView=3,waveRenderRetry=4,waveRenderRepair=5,waveRenderSkipped=6;
  const int waveLabelWait=14,waveRenderLabels=13,waveRenderZigZag=7,waveRetryTable=8,waveRetryPending=9,waveRetryIncomplete=10,waveIncompleteZigZag=11,waveEndpointPending=12;
@@ -368,11 +368,13 @@ public class Fixture {
  class DrawElliot { public DrawElliot(bool simple,int count){} }
  class All {public int marketContext=1;}
  const int waveInputSame=15,waveInputChanged=16,waveInputUs=17,waveInputMaxUs=18,backgroundReuseSkip=19;
- bool backgroundAuditSkipped;
- int waveWriteFailures;ulong nextWaveReset,tick=1;
- const int waveFailureReset=20;
- ulong GetTickCount64(){return tick;}
- void resetWaveDrawing(){''' + method(owner,'resetWaveDrawing') + r'''}
+ ''' + '\n'.join(re.findall(r'^const .*;', (DRAW / 'Wave/WaveDrawResetPolicy.mqh').read_text(encoding='utf-8-sig'), re.M)) + csharp_class(
+            DRAW / 'Wave/WaveDrawResetPolicy.mqh', 'WaveDrawResetPolicy').replace(' : Api', '') + r'''
+ WaveDrawResetPolicy waveReset=new WaveDrawResetPolicy();
+ static ulong tick=1;
+ const int waveFailureReset=20,waveManualReset=21;
+ static ulong GetTickCount64(){return tick;}
+ void resetWaveDrawing(bool fromAutomatic=false){''' + method(owner,'resetWaveDrawing').replace('::','.') + r'''}
  class DrawChartActivity {public static bool back;public static bool behind(){return back;}}
  class Inputs {
   bool valid;
@@ -386,7 +388,7 @@ public class Fixture {
   public static bool isActive(){return true;}
   public static void recordStatus(int total,int peak,ulong elapsed){}
   public static int reason,records;
-  public static int[] details=new int[21];
+  public static int[] details=new int[22];
   public static void recordCheck(int value){
    if(value<=waveRenderZigZag || value==waveRenderLabels || value==waveLabelWait){records++;reason=value;}
    else details[value]++;
@@ -449,7 +451,7 @@ public class Fixture {
   if(labelsOnly!=(DrawWorkload.reason==waveRenderLabels))throw new Exception("label pass");
   int expected=DrawWorkload.reason==waveRenderRepair||labelsOnly?waveCheckDone:recovery.pending?waveCheckDeferred:waveCheckNormal;
   if(mode!=expected || (!labelsOnly && zigZagDraw.deferred!=(mode!=waveCheckNormal)))throw new Exception("wrong audit mode");
-  if(caller!="drawAll" || DrawObjectCheckSchedule.depth!=1)throw new Exception("caller or budget");
+  if(caller!="drawAll" || DrawObjectCheckSchedule.depth!=(mode==waveCheckDone?0:1))throw new Exception("caller or budget");
   waveObjectCache.missing=false;return !waveObjectCache.failed;
  }
  void renderWaves(ElliotDrawOptions fromOptions,int fromSource,bool fromRetryPending,int fromTiming,string fromMethod){
@@ -482,10 +484,12 @@ public class Fixture {
   if(zigZagDraw.checks!=2 || waveObjectCache.checks!=2 || DrawWorkload.details[backgroundReuseSkip]!=1)
    throw new Exception("unchanged background");
   Check(waveRenderSkipped,waveSourceAnalysis);
-  if(zigZagDraw.checks!=3 || waveObjectCache.checks!=3)throw new Exception("consecutive skips");
+  if(zigZagDraw.checks!=2 || waveObjectCache.checks!=2 || DrawWorkload.details[backgroundReuseSkip]!=2)throw new Exception("verified background");
   DrawObjectCheckSchedule.safe=false;
   Check(waveRenderSkipped,waveSourceAnalysis);
-  if(zigZagDraw.checks!=4 || waveObjectCache.checks!=4)throw new Exception("pending deletion skipped");
+  if(zigZagDraw.checks!=3 || waveObjectCache.checks!=3)throw new Exception("pending deletion skipped");
+  zigZagDraw.missing=true;Check(waveRenderRepair,waveSourceRepair);
+  if(zigZagDraw.checks!=3 || waveObjectCache.checks!=3)throw new Exception("repeated idle audit");
   DrawObjectCheckSchedule.safe=true;
   DrawChartActivity.back=false;Check(waveRenderAnalysis,waveSourceAnalysis);
   Check(waveRenderChart,waveSourceChart);DrawChartViewCache.revision++;Check(waveRenderView);Check(waveRenderSkipped);
@@ -555,7 +559,11 @@ public class Fixture {
   for(int i=0;i<6;i++)drawAll(live,options,0,waveSourceAnalysis);
   if(waveObjectCache.clears!=1 || zigZagDraw.clears!=1)throw new Exception("reset guard");
   tick+=60000;waveObjectCache.failed=false;drawAll(live,options,0,waveSourceAnalysis);
-  if(waveObjectCache.clears!=2 || waveWriteFailures!=0)throw new Exception("reset done");
+  if(waveObjectCache.clears!=2 || DrawWorkload.details[waveFailureReset]!=2)throw new Exception("reset done");
+  resetWaveDrawing();
+  waveObjectCache.failed=true;
+  for(int i=0;i<4;i++)drawAll(live,options,0,waveSourceAnalysis);
+  if(waveObjectCache.clears!=3 || DrawWorkload.details[waveManualReset]!=1)throw new Exception("manual reset preserves cooldown");
   return "PASS";
  }
 }'''
@@ -572,7 +580,7 @@ public class Fixture {
 using System;
 public class Fixture {
  const int waveIncompleteObjects=1,waveIncompleteLabels=2,waveIncompleteHorizontal=4;
- const int waveCheckDeferred=2,waveHistoryDeferred=8;
+ const int waveCheckDeferred=2,waveHistoryDeferred=8,waveCheckDone=3;
  int waveLabelCount,elliotAll=1;
  class Recovery {public bool pending;public void deferHistory(){pending=true;}}
  Recovery recovery=new Recovery();
@@ -649,6 +657,8 @@ public class Fixture {
  const int statusWaveUs=1,statusWaveMaxUs=2,statusRoundUs=3,statusRoundMaxUs=4,statusTodayUs=5,statusTodayMaxUs=6;
  ulong GetMicrosecondCount(){return 1;}
  static class DrawWorkload { public static void recordStatus(int part,int peak,ulong elapsed){} }
+ const int waveSourceChart=1,waveSourceRepair=4;
+ int toSource;
  bool notices;
  bool needsWaveRepair(bool fromIdle=false){''' + re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '')) + r'''}
  class Reuse { public int invalidations; public void invalidate(){invalidations++;} }
@@ -664,7 +674,7 @@ public class Fixture {
  bool resumeDrawing(ElliotAll fromElliotAll){''' + resume.replace('DrawObjectCheckSchedule::hasPendingDeletion()', 'notices') + r'''}
  public string Run(){
   var data=new ElliotAll();notices=true;waveObjectCache.missing=true;
-  if(!resumeDrawing(data))throw new Exception("idle repair");
+  if(!resumeDrawing(data)||toSource!=waveSourceRepair)throw new Exception("idle repair");
   notices=false;waveObjectCache.missing=false;waveObjectCache.checks=zigZagDraw.checks=0;
   recovery.setDelayed(true);temporaryCleanupPending=true;prepareRecovery();
   if(recovery.isPending())throw new Exception("first drawing");
@@ -674,14 +684,14 @@ public class Fixture {
   prepareRecovery();prepareRecovery();resumeDrawing(data);
   if(recovery.isPending()||waveObjectCache.checks!=1)throw new Exception("consecutive delays");
   prepareRecovery();zigZagDraw.missing=true;
-  if(!resumeDrawing(data)||waveObjectCache.checks!=2||waveReuse.invalidations!=1)throw new Exception("line missing and waves still audited");
+  if(!resumeDrawing(data)||toSource!=waveSourceRepair||waveObjectCache.checks!=2||waveReuse.invalidations!=1)throw new Exception("line missing and waves still audited");
   zigZagDraw.missing=false;prepareRecovery();
   prepareRecovery();waveObjectCache.missing=true;
   if(!resumeDrawing(data)||waveReuse.invalidations!=2)throw new Exception("missing object requests full redraw");
   recovery.setDelayed(false);prepareRecovery();resumeDrawing(data);
   if(lines!=1||prices!=1||recovery.hasWaveCheck())throw new Exception("new draw cancels pending");
  recovery.deferHistory();
- if(resumeDrawing(null)||!resumeDrawing(data)||!recovery.hasDeferredHistory())throw new Exception("retry labels first");
+ if(resumeDrawing(null)||!resumeDrawing(data)||toSource!=waveSourceChart||!recovery.hasDeferredHistory())throw new Exception("retry labels first");
  recovery.setDelayed(true);prepareRecovery();
  if(recovery.isPending()||resumeDrawing(data))throw new Exception("next redraw is unbounded and supersedes history");
   return "PASS";

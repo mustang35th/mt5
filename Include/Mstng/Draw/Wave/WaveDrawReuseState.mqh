@@ -92,6 +92,10 @@ public:
      */
     ENUM_DRAW_CHECK_DETAIL evaluate(const WaveDrawSource fromSource, const ElliotDrawOptions &fromOptions,
             const bool fromRetryPending, const DrawWaveObjectCache &fromObjects, ElliotWaveLabelCaches &fromLabels) const {
+        if (fromSource == waveSourceRepair) {
+            return waveRenderRepair;
+        }
+
         if (fromSource == waveSourceChart) {
             return waveRenderChart;
         }

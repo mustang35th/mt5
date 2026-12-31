@@ -25,6 +25,14 @@ class AlertDisplayTimingTests(unittest.TestCase):
         for key, value in re.findall(r'^const ulong (drawActivity\w+) = (\d+);', chart, re.M):
             view = view.replace(key, value)
         read = view + '\n static DrawChartVisibility visibility=new DrawChartVisibility();'
+        queue = (STATS.parent.parent / 'Draw/Cache/DrawRegularWaveQueue.mqh').read_text(encoding='utf-8-sig')
+        body = queue[queue.index('class DrawRegularWaveQueue'):queue.rindex('};') + 1]
+        body = body.replace('public:', '').replace('private:', '').replace('const ', '').replace('datetime ', 'long ')
+        body = re.sub(r'^    (?=(?:void|bool) )', '    public ', body, flags=re.M)
+        for key, value in re.findall(r'^const ulong (regularWave\w+) = (\d+);', queue, re.M):
+            body = body.replace(key, value)
+        read += '\n' + body.replace('DrawWorkload::', '').replace('DrawSyncPolicy::', '')
+        read += '\n static DrawRegularWaveQueue regular=new DrawRegularWaveQueue();'
         for name, signature in [
             ('pollDisplay', 'ulong pollDisplay(ulong fromNow)'), ('noticeInteraction', 'void noticeInteraction()'),
             ('queueRegular', 'bool queueRegular(long fromBar)'), ('takeRegular', 'bool takeRegular()'),
@@ -46,8 +54,8 @@ public class Fixture {
  const int backgroundWaveSkip=0,backgroundFitSkip=1,backgroundPanelSkip=2,frontRestoreCount=3,frontRestoreUs=4,frontRestoreMaxUs=5;
  const int backgroundVisibleWave=6,unknownDisplayWave=7;
  const int regularDrawQueued=8,regularDrawMerged=9,regularDrawExpired=10,regularDrawWaitUs=11,regularDrawWaitMaxUs=12;
- static long regularBar,bar=1200;
- static ulong regularTick,regularDelay,shift;
+ static long bar=1200;
+ static ulong shift;
  const int _Symbol=1,_Period=1;
  static long iTime(int symbol,int frame,int index){return bar;}
  static ulong getDisplayShift(){return shift;}
@@ -107,7 +115,7 @@ public class Fixture {
   queueRegular(bar);now+=3000;bar+=60;if(takeRegular()||metrics[10]!=1)throw new Exception("stale");
   queueRegular(bar);noticeInteraction();if(!takeRegular())throw new Exception("foreground");
   mode=3;pollDisplay(now);queueRegular(bar);mode=1;now+=5000;pollDisplay(now);
-  if(takeRegular()||queueRegular(bar))throw new Exception("minimized");
+  if(takeRegular()||queueRegular(bar)||metrics[9]!=1)throw new Exception("minimized");
   noticeInteraction();if(!needsWaves())throw new Exception("restore queued");wavesDrawn(true);finishDisplay();
   mode=4;now=2;pollDisplay(now);recordTimer(1.25);if(last!=4||isBackground()||deferIdleFit())throw new Exception("unknown");
   return "PASS";

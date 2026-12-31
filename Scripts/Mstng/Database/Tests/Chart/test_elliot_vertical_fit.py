@@ -434,14 +434,15 @@ public class Chart:Api {
  ElliotAll resolve(ElliotAll live){return live;}
  const int statusFitUs=1,statusFitMaxUs=2,statusRedrawUs=3,statusRedrawMaxUs=4;
  ulong GetMicrosecondCount(){return 1;}
- class Drawing {public bool resumeDrawing(ElliotAll data){return false;}}
+ const int waveSourceChart=1;
+ class Drawing {public bool resumeDrawing(ElliotAll data,int source){return false;}}
  Drawing draw=new Drawing();
  ElliotVerticalFitController verticalFit=new ElliotVerticalFitController();
  Logger logger=new Logger();DrawElliotButtons buttons=new DrawElliotButtons();
- int redraws;void redraw(ElliotAll data){redraws++;}
+ int redraws;void redraw(ElliotAll data,int source=waveSourceChart){redraws++;}
 '''
         for name in ('updateIdle', 'syncVerticalFitButtonState'):
-            fixture += 'bool ' + name + '(ElliotAll fromElliotAll){' + method(chart, name).replace('::','.') + '}\n'
+            fixture += 'bool ' + name + '(ElliotAll fromElliotAll){' + method(chart, name).replace('::','.').replace('WaveDrawSource source', 'int source') + '}\n'
         fixture += r'''
  public string Run(){
   var data=new ElliotAll();
