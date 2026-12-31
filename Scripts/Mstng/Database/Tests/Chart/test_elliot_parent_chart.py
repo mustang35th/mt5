@@ -117,11 +117,12 @@ using System.Linq;
 public class Fixture {
  ''' + modes + r'''
  class DrawWaveObjectDiff {''' + fields + r'''}
- struct Item {public string name,sourceName;public int type,slot;public bool valid,history;}
+ struct Item {public string name,sourceName;public int type,slot;public bool valid,history,reusedInPlace;}
  // 差分計画に与える仮想名はこのテストで直接指定する。
  class Slots {public void assign(Item[] requested,Item[] applied,int index){}}
  Slots slots=new Slots();
  Item[] applied,requested;
+ void setRequest(int fromIndex,Item fromValue,bool fromReusedInPlace){''' + method(cache,'setRequest') + r'''}
  bool reuseLines(int fromStart){''' + reuse + r'''}
  bool requestFailed=false;
  static string deleted,created,updated,fail;
@@ -151,7 +152,7 @@ public class Fixture {
  bool alignLayer(int fromIndex,int fromOldCount){''' + adapt(method(cache, 'alignLayer')).replace('DrawWaveObjectValue ', 'Item ').replace('MathMin(', 'Math.Min(') + r'''}
  void planDiff(int fromOldCount,int fromCount,DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'planDiff')) + r'''}
  void prepareAudit(DrawWaveObjectDiff fromDiff){''' + adapt(method(cache, 'prepareAudit')) + r'''}
- bool writeObjects(int fromCount,int fromRetainedCount){''' + adapt(method(cache, 'writeObjects')) + r'''}
+ bool writeObjects(int fromCount,int fromRetainedCount,bool fromStableSlots){''' + adapt(method(cache, 'writeObjects')) + r'''}
  bool matchesSuffix(int fromStart,int fromCount,int fromRemoved){''' + adapt(method(cache, 'matchesSuffix')) + r'''}
  bool deleteRange(int fromStart,int fromEnd){''' + adapt(method(cache, 'deleteRange')) + r'''}
  bool apply(WaveObjectCheckMode fromCheck=WaveObjectCheckMode.waveCheckDeferred){''' + body + r'''}

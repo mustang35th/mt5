@@ -12,6 +12,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -110,6 +111,10 @@ public:
         const int fromMouseX = 0,
         const int fromMouseY = 0
     ) {
+        if (fromId == CHARTEVENT_CLICK || fromId == CHARTEVENT_OBJECT_CLICK || fromId == CHARTEVENT_OBJECT_DRAG) {
+            DrawChartActivity::noticeInteraction();
+        }
+
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         switch (fromId) {
             case CHARTEVENT_CHART_CHANGE:
@@ -260,6 +265,7 @@ public:
             return;
         }
 
+        ulong restoreStarted = DrawChartActivity::pollDisplay(measurement.entryTick);
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
         ElliotTimerBudgetScope budgetScope(tasks.timerUpdateDue);
@@ -270,6 +276,8 @@ public:
             this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));
         }
+
+        DrawChartActivity::finishDisplay(restoreStarted);
     }
 
     /**

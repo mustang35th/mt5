@@ -221,6 +221,11 @@ public class MqlApi {
     public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
     public static int Width=1400,Height=800;
     public const int panelHiddenCleanup=1,panelDirty=2,panelResized=3,panelAuditDue=4,panelRowRetained=5,panelLiveChanged=6,panelComparisonChanged=7,panelClockChanged=8,panelLiveRetained=9,panelReplaceFront=10,panelReplaceMissing=11;
+    public static class DrawChartActivity {
+        public static bool background;
+        public static bool deferPanel(){return background;}
+        public static void noticeInteraction(){background=false;}
+    }
     public class DrawWorkload {
         public static int builds,skips,buttons,cleanups;
         public static int retained,liveRetained;
@@ -1635,6 +1640,14 @@ public class LayoutFixture : MqlApi {
             Check(timing.phases=="panel view ","empty batch has no redraw duration");
         }
         Check(DrawPasses==0 && RedrawCalls==0,"an event without changes performs no rendering");
+        DrawChartActivity.background=true;
+        panel.beginDrawBatch();data.frames[6].row.mainWave="6";panel.updateLive(data);panel.draw();panel.endDrawBatch(true);
+        panel.beginDrawBatch();data.frames[6].row.mainWave="7";panel.updateLive(data);panel.draw();panel.endDrawBatch(true);
+        Check(DrawPasses==0 && panel.hasDrawRequest(),"background holds latest panel");
+        DrawChartActivity.background=false;
+        panel.beginDrawBatch();panel.endDrawBatch(true);
+        Check(DrawPasses==1 && Text("Panel-Row5-ElliotMainWave")=="7","foreground flushes latest panel once");
+        ResetCounts();
         DrawChartRedrawBatch.request(0);
         Check(RedrawCalls==1,"standalone request draws immediately");
         ResetCounts();

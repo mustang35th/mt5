@@ -107,6 +107,11 @@ public:
     bool isFresh(const int fromIndex, const ulong fromNow, const ulong fromLast, const int fromExtraMs = 0) {
         ulong interval = (ulong)(drawAuditNormalMs + fromExtraMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
         if (deleteEvents && fromExtraMs >= drawAuditQuietPanelButtonMs && fromLast > 0) {
+            // 安定した保存線とパネルは背面だけ再照合を延ばす。形成中の線は通常間隔を維持する。
+            if ((DrawChartActivity::behind() || DrawChartActivity::minimized()) && interval < 60000) {
+                interval = 60000;
+            }
+
             return !DrawSyncPolicy::auditDue(fromNow, fromLast, interval, 2);
         }
 

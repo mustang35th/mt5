@@ -462,7 +462,12 @@ class WaveObjectCacheTests(unittest.TestCase):
   var resumed=new Cache();now=0;Paint(resumed);
   Probe(resumed,7500,true,0);Probe(resumed,15000,true,1);Probe(resumed,45000,true);
   DrawChartViewCache.revision++;
-  Probe(resumed,75000,true,2);Probe(resumed,82500,true,3);
+  Probe(resumed,75000,true);Probe(resumed,82500,true);
+  Probe(resumed,105000,true,2);
+  DrawObjectCheckSchedule.noticeDeletion(Name("Q9"),true);
+  Probe(resumed,105001,true,9);
+  DrawChartActivity.background=false;
+  Probe(resumed,112500,true,3);
   return "OK";
  }
 }

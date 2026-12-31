@@ -23,12 +23,13 @@ def schedule_fixture():
     state = state[state.index("class ElliotDisplayDeferralState"):state.rindex("};") + 1]
     state = state.replace("public:", "").replace("private:", "").replace("const bool", "bool")
     result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", state, flags=re.M) + "\n"
-    result += "public class ChangeApi {public static bool behind,minimized;public static ulong shift;}\n"
+    result += "public class ChangeApi {public static int waits;public static bool behind,minimized;public static ulong shift;}\n"
     for name in ("ElliotChartChangeSchedule", "ElliotRegularTimerSchedule"):
         part = (DIRECTORY / "Schedule" / (name + ".mqh")).read_text(encoding="utf-8-sig")
         part = part[part.index("class " + name):part.rindex("};") + 1]
         part = part.replace("DrawChartActivity::behind()", "ChangeApi.behind").replace("DrawChartActivity::minimized()", "ChangeApi.minimized")
         part = part.replace("DrawSyncPolicy::getDisplayShift()", "ChangeApi.shift")
+        part = part.replace("DrawWorkload::recordCheck(recoveryDrawWait);", "ChangeApi.waits++;")
         part = part.replace("public:", "").replace("private:", "").replace("const ulong", "ulong")
         result += re.sub(r"^    (?=(?:bool|void) \w+\()", "    public ", part, flags=re.M) + "\n"
     result += "public class ElliotChartRedrawSchedule {\n"
@@ -61,6 +62,7 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         change = method(chart, "onChartChange").replace("DrawWorkload::recordViewSame();", "").replace(
             "DrawWorkload::recordViewMoved();", "").replace(declaration, create_view).replace(
             "DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);", "")
+        change = change.replace("DrawChartActivity::deferWaves(false)", "background")
         change = re.sub(r"ElliotUpdateDetailScope \w+\([^;]+\);", "", change)
         redraw = method(chart, "redraw")
         after_draw = redraw[redraw.index(declaration):redraw.index("WaveDrawTiming::mark(timing, waveDrawView)")].replace(
@@ -90,6 +92,7 @@ public class ElliotChartViewState {
  }
 }
 public class Chart {
+ public bool background;
  public string symbolName="USDJPY";public int timeFrame=5;
  public Chart marketContext,ema200Indicator,verticalFit;
  Chart waveSelection {get{return this;}}
@@ -229,7 +232,20 @@ public class Fixture {
    ulong due=1000+group*100;
    Check(!delayed.takeChartChange(due-1) && delayed.takeChartChange(due),"background group");
   }
-  ChangeApi.behind=false;ChangeApi.minimized=true;
+  for(ulong group=0;group<4;group++){
+   ChangeApi.shift=group*1000;
+   delayed.reset(0);delayed.request(100);
+   Check(delayed.takeTimerUpdate(5100),"analysis still due");
+   Check(delayed.takeChartChange(5100)==(group==0),"expired background slots restart once");
+   if(group==0)continue;
+   delayed.request(5150);
+   Check(!delayed.takeChartChange(5099+group*100) && delayed.takeChartChange(5100+group*100),"bounded recovery");
+  }
+  Check(ChangeApi.waits==3,"one wait per delayed chart");
+  delayed.reset(0);delayed.request(100);
+  Check(!delayed.takeChartChange(5100),"last slot pending");
+  ChangeApi.behind=false;Check(delayed.takeChartChange(5101),"foreground bypasses recovery delay");
+  ChangeApi.minimized=true;
   delayed.reset(0);delayed.request(100);Check(!delayed.takeChartChange(200),"minimized delay");
   ChangeApi.minimized=false;Check(delayed.takeChartChange(200),"foreground resumes immediately");
   var both=new ElliotChartRedrawSchedule();both.reset(0);both.request(900);
@@ -413,7 +429,9 @@ public class Dependency : Api {
  }
  public void updateTimingStatus(Stats stats,int seconds,ulong tick){trace+="label ";elapsed+=11;}
  public bool updateIdle(object data){trace+="idle ";elapsed+=7;return redrawOnIdle;}
- public object getElliotAll(){return null;}
+ public Dependency current;
+ public bool isAnalysisSucceeded;
+ public Dependency getElliotAll(){return current;}
  public bool redrawView=true;
  public int strengthStarts,strengthEnds,forceRedraws;
  public int waveDraws,holds,commits,rollbacks;
@@ -422,6 +440,7 @@ public class Dependency : Api {
  public void holdChartResult(){holds++;}
  public void finishChartResult(bool drawn){if(drawn)commits++;else rollbacks++;}
  public void redrawDeferredWaves(object data){waveDraws++;}
+ public void drawAll(object data){waveDraws++;Controller.DrawChartActivity.pending=false;}
  public bool onChartChange(object data,bool defer){trace+="waves ";viewCalls++;lastView=position;if(redrawView&&!defer)waveDraws++;return redrawView;}
  public void reposition(){trace+="position ";}
  public bool retained,createdMarkers;
@@ -447,6 +466,12 @@ public class Band : Api {
 ''' + band_methods + r'''
 }
 public class Controller : Api {
+ public static class DrawChartActivity {
+  public static bool pending=false;
+  public static ulong pollDisplay(ulong tick){return 0;}
+  public static bool needsWaves(){return pending;}
+  public static void finishDisplay(ulong started){}
+ }
 ''' + plan + r'''
  const string __FUNCTION__="updateM5ObservationDisplay";
  Dependency logger=new Dependency();
@@ -633,6 +658,8 @@ public class Controller : Api {
                 body = re.sub(r"(using\(var statusBatch=[^;]+);", r"\1) {", body) + "}"
             if name == "executeTimerUpdate":
                 body = body.replace("ElliotTimerDisplayPlan plan;", "var plan=new ElliotTimerDisplayPlan();")
+                body = body.replace("ElliotAll *latest", "var latest")
+                body = re.sub(r"ZigZagElliotChartEventController::completeRedraw\([^;]+\);", "this.completeRedraw();", body)
             if name in ("finishTimerUpdate", "updateTimerAuxiliaryDisplays"):
                 body = resolve_update_intervals(body)
                 # Preserve the runtime arguments. The remaining controller fields are bound above.
@@ -777,6 +804,13 @@ public class Fixture : Api {
    view.completeRedraw();
    Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
   }
+  var restore=new Controller();restore.drawSuccess=false;Controller.DrawChartActivity.pending=true;
+  restore.analysisController.current=new Dependency();
+  now=1000;restore.onTimer();
+  Check(restore.chartController.waveDraws==0 && Controller.DrawChartActivity.pending,"failed analysis remains pending");
+  restore.analysisController.current=new Dependency{isAnalysisSucceeded=true};
+  now=2000;restore.onTimer();now=3000;restore.onTimer();
+  Check(restore.chartController.waveDraws==1 && !Controller.DrawChartActivity.pending,"one restore after success");
   var same=new Controller();same.m5ObservationDisplayController.retained=true;
   same.chartController.redrawView=false;trace="";same.processChartChange();
   Check(trace=="saved band position waves alerts ","unchanged view keeps fixed objects");

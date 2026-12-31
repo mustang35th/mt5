@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_CHART_CHANGE_SCHEDULE_MQH
 
 #include <Mstng\Common\DrawSyncPolicy.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
@@ -21,6 +22,7 @@ public:
      */
     void reset(const ulong fromNow) {
         this.pending = false;
+        this.recoveryStart = 0;
         this.pendingSince = fromNow;
         this.lastRequest = fromNow;
         this.lastFlush = 0;
@@ -37,6 +39,7 @@ public:
 
         if (!this.pending) {
             this.pendingSince = fromNow;
+            this.recoveryStart = 0;
         }
 
         this.lastRequest = fromNow;
@@ -62,7 +65,21 @@ public:
         ulong delay = (ulong)ZZE_CHART_CHANGE_MS;
         if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
             ulong group = (DrawSyncPolicy::getDisplayShift() / 1000) % 4;
-            delay += group * (ulong)ZZE_CHART_CHANGE_MS;
+            ulong offset = group * (ulong)ZZE_CHART_CHANGE_MS;
+            delay += offset;
+
+            // 長い停止で全枠が期限切れになった時だけ、復帰時刻から一度だけ分散し直す。
+            if (offset > 0 && fromNow >= this.pendingSince
+                    && fromNow - this.pendingSince >= (ulong)ZZE_CALCULATE_FALLBACK_MS) {
+                if (this.recoveryStart == 0) {
+                    this.recoveryStart = fromNow;
+                    DrawWorkload::recordCheck(recoveryDrawWait);
+                }
+
+                if (fromNow >= this.recoveryStart && fromNow - this.recoveryStart < offset) {
+                    return false;
+                }
+            }
         }
 
         if (fromNow >= this.pendingSince && fromNow - this.pendingSince < delay) {
@@ -88,6 +105,9 @@ private:
 
     /** 今回まとめる先頭要求の時刻。 */
     ulong pendingSince;
+
+    /** 停止から復帰した時刻。連続した変更要求では延長しない。 */
+    ulong recoveryStart;
 
     /** 最後の画面変更要求の時刻。 */
     ulong lastRequest;

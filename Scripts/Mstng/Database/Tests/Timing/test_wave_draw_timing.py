@@ -249,7 +249,7 @@ public class Fixture {
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         redraw = method(chart, 'redraw')
         self.assertLess(redraw.index('this.displaySettings.buildDrawOptions(options, this.panelDisplay,'),
-                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing, fromSource, waves, this.waveSelection.status(waves));'))
+                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing, source, waves, this.waveSelection.status(waves));'))
         init = method(chart, 'initialize')
         self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
@@ -281,12 +281,13 @@ public class Fixture {
         self.assertIn('const WaveDrawSource fromSource = waveSourceChart', chart)
         entry = method(chart, 'drawAll').replace('WaveDrawSource source', 'int source')
         redraw = method(chart, 'redraw')
-        fit = redraw[redraw.index('bool afterAnalysis'):redraw.index('ElliotDrawOptions options;')]
+        fit = redraw[redraw.index('WaveDrawSource source'):redraw.index('ElliotDrawOptions options;')]
+        fit = fit.replace('WaveDrawSource source', 'int source').replace('DrawChartActivity::needsWaves()', 'pending')
         fit = fit.replace('WaveDrawTiming *timing', 'int timing').replace('WaveDrawTiming::mark', 'mark')
         source = r'''
 public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4;
- int last,updates,marks,buttons=0,logger=0;bool fitReused;
+ int last,updates,marks,buttons=0,logger=0;bool fitReused,pending;
  Fixture chartTiming,verticalFit;
  Fixture waveSelection {get{return this;}}
  int barTime;
@@ -299,7 +300,7 @@ public class Fixture {
   int waves=fromElliotAll;
   last=fromSource;
 ''' + fit + r'''
-  if(timing!=(fromSource==waveSourceChart?0:1))throw new System.Exception("timing path");
+  if(timing!=(source==waveSourceChart?0:1))throw new System.Exception("timing path");
  }
  public string Run(){
   chartTiming=verticalFit=this;
@@ -311,6 +312,8 @@ public class Fixture {
   if(last!=waveSourceReuse || updates!=2 || marks!=2 || !fitReused)throw new System.Exception("reuse");
   barTime=1200;drawAll(1,false);
   if(last!=waveSourceReuse || updates!=3 || fitReused)throw new System.Exception("fixed judgment waves alone cannot skip FIT");
+  pending=true;drawAll(1,true);
+  if(updates!=4 || fitReused)throw new System.Exception("restore needs fresh FIT");
   return "PASS";
  }
 }'''

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_TIMER_EXECUTOR_MQH
 #define MSTNG_ELLIOT_TIMER_EXECUTOR_MQH
 
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartLifecycle.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
@@ -61,6 +62,16 @@ protected:
         // 新規足の判定を優先し、保存待ちは通常更新の最後に最大1件だけ再試行する。
         if (this.alertController != NULL) {
             this.alertController.retryPendingSnapshotIfDue();
+        }
+
+        // 判定と保存を先に済ませ、通常経路で描画されなかった場合だけ最新の波動を復元する。
+        if (DrawChartActivity::needsWaves() && this.analysisController != NULL) {
+            ElliotAll *latest = this.analysisController.getElliotAll();
+            if (latest != NULL && latest.isAnalysisSucceeded) {
+                this.chartController.drawAll(latest);
+                ZigZagElliotChartEventController::completeRedraw(this.chartController, this.currencyStrengthController,
+                    this.savedDisplays, this.elliotPanel);
+            }
         }
 
         this.finishTimerUpdate(fromMeasurement, plan, processingBatch, fromDrawBatch);

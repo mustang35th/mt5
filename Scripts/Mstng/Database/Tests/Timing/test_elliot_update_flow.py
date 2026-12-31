@@ -786,6 +786,10 @@ public class Fixture : Api {
  long pendingDrawBar;
  ulong pendingDrawTick,tick;
  long ChartID(){return 16;}
+ static class DrawSyncPolicy {
+  public static ulong shift;
+  public static ulong getDisplayShift(){return shift;}
+ }
  static class DrawChartActivity {
   public static bool background;
   public static bool behind(){return background;}
@@ -932,6 +936,12 @@ public class Fixture : Api {
    Check(test.pendingDrawBar==1200 && !events.Contains("draw"),"background spread");
    test.tick=2478;test.flushFallbackDraw(true,0);test.flushFallbackDraw(true,0);
    Check(test.pendingDrawBar==0 && events.FindAll(x=>x=="draw").Count==1,"bounded recovery");
+   DrawSyncPolicy.shift=1;test.pendingDrawBar=1200;test.pendingDrawTick=2500;events.Clear();
+   test.tick=2649;test.flushFallbackDraw(true,0);
+   Check(test.pendingDrawBar==1200 && !events.Contains("draw"),"terminal offset lower bound");
+   test.tick=2650;test.flushFallbackDraw(true,0);
+   Check(test.pendingDrawBar==0 && events.Contains("draw"),"same chart on another terminal resumes in its own slot");
+   DrawSyncPolicy.shift=0;
    DrawChartActivity.background=false;
    test.pendingDrawBar=1200;events.Clear();test.tick=2000;test.flushFallbackDraw(false,1260);
    Check(!events.Contains("draw") && test.pendingDrawBar==0,"expired display discarded");

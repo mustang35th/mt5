@@ -282,6 +282,9 @@ private:
     /** 通常チャートで表示設定を再利用する場合true。 */
     static bool reuseSize;
 
+    /** 背面から前面へ戻る最初の描画では表示条件を取り直す。 */
+    static bool lastBackground;
+
     /** 表示設定の確認を開始した時刻（ミリ秒）。 */
     static ulong sizeTick;
 
@@ -316,7 +319,7 @@ private:
     static int count;
 
     /**
-     * 可視範囲は最長15秒、幅・高さは最長30秒、その他の設定は最長5秒だけ引き継ぐ。
+     * 幅・高さと背面の固定モードは最長30秒、その他の設定は最長5秒だけ引き継ぐ。
      */
     static void retainSettings() {
         if (!reuseSize) {
@@ -327,6 +330,12 @@ private:
             return;
         }
 
+        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        if (lastBackground && !background) {
+            invalidate();
+        }
+
+        lastBackground = background;
         ulong now = GetTickCount64();
         bool refreshDimensions = now < sizeTick || now < dimensionTick || now - dimensionTick >= 30000;
         if ((integerCount == 0 && doubleCount == 0 && visibleRange.isEmpty())
@@ -335,7 +344,7 @@ private:
                 integerCount = 0;
                 dimensionTick = now;
             } else {
-                retainDimensions();
+                retainDimensions(background);
             }
 
             doubleCount = 0;
@@ -356,12 +365,18 @@ private:
     }
 
     /**
-     * 画面変更通知がない間は、縮尺や固定モードと別に幅・高さを保持する。
+     * 背面の固定モードは幅・高さと同じ期限で保持し、途中の参照で期限を延長しない。
      */
-    static void retainDimensions() {
+    static void retainDimensions(const bool fromBackground) {
         int kept = 0;
         for (int i = 0; i < integerCount; i++) {
-            if (integerKeys[i] == CHART_WIDTH_IN_PIXELS || integerKeys[i] == CHART_HEIGHT_IN_PIXELS) {
+            bool fixedMode = fromBackground && (integerKeys[i] == CHART_SCALEFIX
+                || integerKeys[i] == CHART_SCALEFIX_11 || integerKeys[i] == CHART_SCALE_PT_PER_BAR);
+            if (fixedMode) {
+                DrawWorkload::recordCheck(fitModeReuse);
+            }
+
+            if (fixedMode || integerKeys[i] == CHART_WIDTH_IN_PIXELS || integerKeys[i] == CHART_HEIGHT_IN_PIXELS) {
                 integerKeys[kept] = integerKeys[i];
                 integerValues[kept] = integerValues[i];
                 kept++;
@@ -413,6 +428,7 @@ long DrawChartViewCache::priceRetryRevision = 0;
 long DrawChartViewCache::viewRevision = 0;
 long DrawChartViewCache::rangeRevision = 0;
 bool DrawChartViewCache::reuseSize = false;
+bool DrawChartViewCache::lastBackground = false;
 ulong DrawChartViewCache::sizeTick = 0;
 ulong DrawChartViewCache::dimensionTick = 0;
 DrawVisibleRangeCache DrawChartViewCache::visibleRange;

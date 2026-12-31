@@ -16,10 +16,26 @@ class AlertDisplayTimingTests(unittest.TestCase):
         unit = (STATS.parent.parent / 'Draw/Cache/DrawChartActivity.mqh').read_text(encoding='utf-8-sig')
         sample = method(unit, 'recordTimer').replace('DrawWorkload::', '')
         read = method(unit.replace('ENUM_DRAW_WORKLOAD_GROUP', 'int'), 'readState').replace(', 0, value)', ', 0, out value)')
+        for name, signature in [
+            ('pollDisplay', 'ulong pollDisplay(ulong fromNow)'), ('noticeInteraction', 'void noticeInteraction()'),
+            ('deferWaves', 'bool deferWaves(bool fromFitOnly)'), ('deferPanel', 'bool deferPanel()'),
+            ('needsWaves', 'bool needsWaves()'), ('wavesDrawn', 'void wavesDrawn()'),
+            ('finishDisplay', 'void finishDisplay(ulong fromStarted)')]:
+            body = method(unit, name).replace('DrawWorkload::', '').replace(', 0, maximized)', ', 0, out maximized)')
+            read += '}\n static ' + signature + '{' + body
+        read = read.replace('DrawSyncTiming::chartInteger', 'ChartGetInteger')
         program = r'''
 using System;
 public class Fixture {
- const int CHART_IS_MINIMIZED=1,CHART_BRING_TO_TOP=2;
+ const int CHART_IS_MINIMIZED=1,CHART_BRING_TO_TOP=2,CHART_IS_MAXIMIZED=5;
+ static bool deferred,wavesPending,panelPending;
+ static bool behind(){return state==3;}
+ static bool minimized(){return state==1;}
+ const int backgroundWaveSkip=0,backgroundFitSkip=1,backgroundPanelSkip=2,frontRestoreCount=3,frontRestoreUs=4,frontRestoreMaxUs=5;
+ static int[] metrics=new int[6];
+ static void recordCheck(int key){metrics[key]++;}
+ static void recordStatus(int key,int peak,ulong us){metrics[key]+=(int)us;}
+ static ulong GetMicrosecondCount(){return now*1000;}
  const int workloadTimerMinimized=1,workloadTimerTop=2,workloadTimerBehind=3,workloadTimerUnknown=4;
  static ulong now=1,sampled;static int state=4,reads,mode=2,last;
  static ulong GetTickCount64(){return now;}
@@ -32,11 +48,19 @@ public class Fixture {
  static int readState(){''' + read + r'''}
  static void recordTimer(double fromMilliseconds){''' + sample + r'''}
  public static string Run(){
-  recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("top");
-  mode=1;now+=14999;recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("cached");
-  now++;recordTimer(1.25);if(last!=1||reads!=3)throw new Exception("minimized");
-  mode=3;now+=15000;recordTimer(1.25);if(last!=3)throw new Exception("behind");
-  mode=4;now=2;recordTimer(1.25);if(last!=4)throw new Exception("unknown");
+  pollDisplay(now);recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("top");
+  mode=1;now+=4999;pollDisplay(now);recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("cached");
+  now++;pollDisplay(now);recordTimer(1.25);if(last!=1||reads!=3||!deferWaves(true))throw new Exception("minimized");
+  mode=5;now+=1000;pollDisplay(now);recordTimer(1.25);
+  if(last!=3||!deferWaves(false)||!deferPanel()||!deferPanel()||needsWaves())throw new Exception("behind");
+  mode=2;now+=1000;ulong start=pollDisplay(now);
+  if(start==0||!needsWaves()||deferPanel())throw new Exception("restore");
+  wavesDrawn();now+=2;finishDisplay(start);
+  if(pollDisplay(now)!=0||metrics[0]!=1||metrics[1]!=2||metrics[2]!=1||metrics[3]!=1||metrics[4]!=2000)
+    throw new Exception("once");
+  mode=3;now+=5000;pollDisplay(now);if(deferWaves(false))throw new Exception("tiled");
+  mode=1;now+=5000;pollDisplay(now);noticeInteraction();if(deferPanel())throw new Exception("click");
+  mode=4;now=2;pollDisplay(now);recordTimer(1.25);if(last!=4||deferWaves(true))throw new Exception("unknown");
   return "PASS";
  }
 }'''
@@ -167,6 +191,8 @@ using System;
 public class Fixture {
  static class DrawWorkload {
   public static ulong waits,audit,repair;
+  public static int[] checks=new int[2];
+  public static void recordCheck(int key){checks[key]++;}
   public static void recordFind(int group,string name,ulong us,int purpose){
    waits+=us;
    if(purpose==workloadAuditFind)audit+=us;
@@ -175,6 +201,7 @@ public class Fixture {
   public static void reset(bool active){waits=0;}
   public static void recordOutside(){}
  }
+ const int syncWait100=0,syncWait500=1;
  static bool enabled;static ulong now=10;
  static DrawSyncBudget budget=new DrawSyncBudget();
  struct DrawSyncSample {public ulong calls,totalUs,maxUs,propertyWrites;public int peakProperty;}
@@ -220,6 +247,10 @@ public class Fixture {
  static int findObject(long fromChart,string fromName,int fromPurpose=workloadGroupCount){''' + method(src, 'findObject') + r'''}
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
+  reset(true);
+  now=600000;record(syncFindObject,500001);record(syncFindObject,500000);record(syncChartInteger,100000);
+  if(DrawWorkload.checks[0]!=2 || DrawWorkload.checks[1]!=1)throw new Exception("sync wait thresholds");
+  now=10;reset(false);reads=0;
   for(int slot=0;slot<5;slot++){
    DrawSyncPolicy.setAnalysisSlot(slot,5);
    for(int second=0;second<5;second++){

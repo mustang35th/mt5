@@ -278,6 +278,20 @@ enum ENUM_DRAW_CHECK_DETAIL {
     pastH4Bypass,
     pastH4Miss,
     pastH4Hit,
+    syncWait100,
+    syncWait500,
+    fitModeReads,
+    fitModeUs,
+    fitModeMaxUs,
+    fitModeReuse,
+    roundAuditSkip,
+    backgroundWaveSkip,
+    backgroundPanelSkip,
+    backgroundFitSkip,
+    frontRestoreUs,
+    frontRestoreMaxUs,
+    frontRestoreCount,
+    recoveryDrawWait,
     drawCheckDetailCount
 };
 

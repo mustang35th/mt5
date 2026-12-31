@@ -124,7 +124,7 @@ public class Axis {
         source = "using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n" + API + chart_view_fixture() + draw_sync_policy_fixture() + r'''
 public class Axis:ChartViewApi {
  static bool background;
- static class DrawChartActivity {public static bool behind(){return background;}public static bool minimized(){return false;}}
+ new static class DrawChartActivity {public static bool behind(){return background;}public static bool minimized(){return false;}}
  class Market {public string symbolName=_Symbol;public int timeFrame=_Period;}
  Market marketContext=new Market();
  bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false,deleteEvents;

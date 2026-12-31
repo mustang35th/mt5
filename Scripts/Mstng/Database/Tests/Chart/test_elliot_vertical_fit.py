@@ -379,7 +379,7 @@ public class Api {
  public static bool tester,visual,button,missing,failRead;
  public const int MQL_VISUAL_MODE=1,OBJPROP_STATE=2;
  public const int fitIdleChecked=1,fitIdleSkipped=2,fitIdleChanged=3,fitViewReuse=4,fitSharedChecks=5;
- public static class DrawChartActivity {public static bool behind(){return false;}public static bool minimized(){return false;}}
+ public static class DrawChartActivity {public static bool skip;public static bool deferWaves(bool idle){return skip && idle;}public static bool behind(){return false;}public static bool minimized(){return false;}}
  public class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){} public static int[] checks=new int[6];public static void recordCheck(int index){checks[index]++;}}
  public const string __FUNCTION__="fit";
  public static int ObjectFind(int chart,string name){if(missing)return -1;return 0;}
@@ -441,7 +441,7 @@ public class Chart:Api {
  int redraws;void redraw(ElliotAll data){redraws++;}
 '''
         for name in ('updateIdle', 'syncVerticalFitButtonState'):
-            fixture += 'bool ' + name + '(ElliotAll fromElliotAll){' + method(chart, name).replace('DrawWorkload::','DrawWorkload.') + '}\n'
+            fixture += 'bool ' + name + '(ElliotAll fromElliotAll){' + method(chart, name).replace('::','.') + '}\n'
         fixture += r'''
  public string Run(){
   var data=new ElliotAll();
@@ -455,6 +455,9 @@ public class Chart:Api {
   verticalFit.updateAfterAnalysis(data,buttons,logger);
   Check(fit.attempts==1 && !button && !verticalFit.updateView(data) && fit.attempts==1,"view does not retry initial fit");
   fit.failEnable=false;
+  DrawChartActivity.skip=true;
+  Check(!updateIdle(data) && fit.attempts==1,"background waits for foreground");
+  DrawChartActivity.skip=false;
   Check(updateIdle(data) && fit.attempts==2 && button && redraws==1 && fit.views==1,"retry once on idle");
   Check(!updateIdle(data) && !syncVerticalFitButtonState(data) && redraws==1,"unchanged view and button");
   now=4999;Check(!updateIdle(data) && fit.views==2,"stable idle skips view reads");

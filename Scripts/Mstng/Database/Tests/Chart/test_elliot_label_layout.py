@@ -142,7 +142,8 @@ public class LabelPositions : Chart {
 ''' + wrapper + r'''}
  class RightCache:Chart {
  public void clear(){''' + method(right_cache, "clear") + r'''}
- int rightCount,drawStart,mainHeight;
+ int rightCount,mainHeight;
+ bool canShareRow(int fromRow,int fromY){''' + method(right_cache, "canShareRow") + r'''}
  public void beginDraw(int fromHeight){''' + method(right_cache, "beginDraw") + r'''}
  int[] rightTargets=new int[32],rightRows=new int[32],rightPositions=new int[32];
  long[] rightTimes=new long[32];
@@ -862,17 +863,18 @@ public class Fixture : Chart {
     && inverse==2 && projections==2,"same view reuses right edge across draws");
   for(int i=0;i<6;i++){
    cache.beginFrame();
-   Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos) && cache.hasConversionFailure(),"retry failed row");
+   Check(cache.resolveRightPosition(848,251,100,ref time,ref pos) && pos==848,"same view shares interior across draws");
+   Check(!cache.resolveRightPosition(848,0,100,ref time,ref pos) && cache.hasConversionFailure(),"retry failed boundary");
   }
   Check(cache.resolveRightPosition(848,250,100,ref time,ref pos) && inverse==4 && projections==2,
     "two attempts per draw and no eviction of other verified targets");
   cache.begin();
   failInverse=false;subwindow=1;
-  Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos) && inverse==5,"subwindow rejected after reset");
+  Check(!cache.resolveRightPosition(848,0,100,ref time,ref pos) && inverse==5,"subwindow rejected after reset");
   subwindow=0;fail=true;
-  Check(!cache.resolveRightPosition(848,251,100,ref time,ref pos),"reprojection failure not cached");
+  Check(!cache.resolveRightPosition(848,0,100,ref time,ref pos),"reprojection failure not cached");
   fail=false;
-  Check(cache.resolveRightPosition(848,251,100,ref time,ref pos) && time==848 && pos==848,"retry");
+  Check(cache.resolveRightPosition(848,0,100,ref time,ref pos) && time==848 && pos==848,"retry");
   foreach(Action change in new Action[]{()=>cache.points.settings[0]++,()=>cache.points.prices[2]+=1,
      ()=>cache.width++,()=>cache.height++,()=>cache.count++,()=>cache.latest+=300,()=>cache.clear(),
      ()=>cache.points.failRead=true,()=>cache.points.failRead=true,()=>cache.points.failRead=false}){

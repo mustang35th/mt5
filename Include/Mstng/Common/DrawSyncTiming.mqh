@@ -278,6 +278,11 @@ public:
         ulong elapsed = record(syncChartInteger, before, (int)fromProperty);
         if (enabled) {
             DrawWorkload::recordStatus(chartIntegerWaitUs, chartIntegerWaitMaxUs, elapsed);
+            if (fromProperty == CHART_SCALEFIX || fromProperty == CHART_SCALEFIX_11
+                    || fromProperty == CHART_SCALE_PT_PER_BAR) {
+                DrawWorkload::recordCheck(fitModeReads);
+                DrawWorkload::recordStatus(fitModeUs, fitModeMaxUs, elapsed);
+            }
         }
 
         return result;
@@ -364,7 +369,16 @@ private:
             return 0;
         }
 
-        return now - fromBefore;
+        // API単位で数え、描画全体や内訳との二重集計を避ける。
+        ulong elapsed = now - fromBefore;
+        if (elapsed >= 100000) {
+            DrawWorkload::recordCheck(syncWait100);
+            if (elapsed >= 500000) {
+                DrawWorkload::recordCheck(syncWait500);
+            }
+        }
+
+        return elapsed;
     }
 };
 

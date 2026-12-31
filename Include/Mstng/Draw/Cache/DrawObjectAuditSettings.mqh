@@ -31,9 +31,6 @@ const ulong drawAuditRoundIntervalUs = 1000000;
 /** 節目線の巡回1回で確認する本数。 */
 const int drawAuditRoundChecks = 2;
 
-/** 削除通知を受け取れる背面で節目線を1本ずつ確認する間隔（マイクロ秒）。 */
-const ulong drawAuditRoundBackgroundUs = 30000000;
-
 /** 確定足で通常ENTRY線がなかった結果を再利用する時間（ミリ秒）。 */
 const ulong drawAuditEntryReuseMs = 1000;
 

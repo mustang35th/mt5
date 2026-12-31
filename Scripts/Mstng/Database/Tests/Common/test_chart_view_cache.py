@@ -35,6 +35,8 @@ def chart_view_fixture():
     source = source.replace('long &fromValue', 'out long fromValue').replace('double &fromValue', 'out double fromValue')
     source = re.sub(r', fromWindow, (value|fromValue)\)', r', fromWindow, out \1)', source)
     source = source.replace('ArraySize(integerKeys)', 'integerKeys.Length').replace('ArraySize(doubleKeys)', 'doubleKeys.Length')
+    source = source.replace("DrawChartActivity::behind()", "viewBehind").replace("DrawChartActivity::minimized()", "viewMinimized")
+    source = source.replace("DrawWorkload::recordCheck(fitModeReuse)", "modeRetained++")
     body = scoped_class_fixture(source, 'DrawChartViewCache')
     body = body.replace('    static double getDouble(', '    public static double getDouble(')
     return view + body.replace(': MqlApi, IDisposable', ': ChartViewApi, IDisposable') + r'''
@@ -43,7 +45,7 @@ public class ChartViewApi : MqlApi {
     CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11,CHART_SCALEFIX=12,CHART_FIXED_MIN=13,CHART_FIXED_MAX=14;
  public const string _Symbol="USDCHF";
  public const int _Period=5;
- public static int integerCalls, doubleCalls, timeCalls, barCalls, rangeHits;
+ public static int integerCalls, doubleCalls, timeCalls, barCalls, rangeHits, modeRetained;
  public static ulong cacheTick;
  public static bool viewBehind,viewMinimized;
  public static ulong GetTickCount64(){return cacheTick;}
@@ -283,6 +285,17 @@ public class Fixture : ChartViewApi {
   viewBehind=false;cacheTick+=15000;
   using(var frontAgain=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);}
   Check(integerCalls==7,"foreground uses shorter expiry");
+  DrawChartViewCache.invalidate();integerCalls=modeRetained=0;viewBehind=true;
+  using(var initialMode=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
+  cacheTick+=5000;
+  using(var backMode=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
+  Check(integerCalls==1 && modeRetained==1,"reuse fixed mode in background");
+  cacheTick+=25000;
+  using(var expiredMode=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
+  Check(integerCalls==2,"fixed mode expiry not extended");
+  viewBehind=false;
+  using(var frontMode=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
+  Check(integerCalls==3,"recheck fixed mode on return");
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

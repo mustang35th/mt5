@@ -16,6 +16,7 @@ class RoundLineAuditTests(unittest.TestCase):
             body = resolve_audit_settings(method(src, name)).replace('RateUtil::', '').replace('DrawSyncTiming::', '')
             body = body.replace("DrawObjectAuditSchedule::hasDeleteEvents()", "notified")
             body = body.replace("DrawChartActivity::behind()", "behind").replace("DrawChartActivity::minimized()", "minimized")
+            body = body.replace("DrawWorkload::recordCheck(roundAuditSkip)", "skips++")
             body = body.replace(", auditOtherDeferred)", ")")
             body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")
             body = body.replace("DrawRoundLineSettings settings = {};", "var settings = new DrawRoundLineSettings();")
@@ -42,6 +43,7 @@ public class Fixture {
  double lastPoint,lastAnchorPrice,anchor=100;
  string[] lineObjectNames=new string[11];
  string lastSymbolName,missing;
+ int skips;
  bool linesReady;
  ulong GetMicrosecondCount(){return now;}
  bool getLineSteps(ref int minor,ref int major){minor=1;major=5;return true;}
@@ -81,11 +83,13 @@ public class Fixture {
  if(!linesReady || draws!=previous+11)throw new Exception("full retry");
  cost=0;behind=notified=true;int prior=checks;
  now+=29999999;draw();if(checks!=prior)throw new Exception("background early");
- now++;draw();if(checks!=prior+1)throw new Exception("single background check");
- noticeDeletion(missing);draw();if(checks!=prior+2)throw new Exception("background repair");
+ now+=300000000;draw();if(checks!=prior||skips!=2)throw new Exception("background periodic deferred");
+ behind=false;draw();if(checks!=prior+2)throw new Exception("foreground catches up");
+ prior=checks;minimized=true;
+ noticeDeletion(missing);draw();if(checks!=prior+1)throw new Exception("background repair");
  noticeDeletion("105");noticeDeletion("105");noticeDeletion("99");draw();draw();draw();
- if(checks!=prior+4||pendingLineMask!=0)throw new Exception("all deleted lines checked once");
- notified=false;now+=1000000;draw();if(checks!=prior+6)throw new Exception("notification disabled");
+ if(checks!=prior+3||pendingLineMask!=0)throw new Exception("all deleted lines checked once");
+ notified=false;now+=1000000;draw();if(checks!=prior+5)throw new Exception("notification disabled");
  return "PASS";
  }
 }'''

@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_ELLIOT_ANALYSIS_EXECUTOR_MQH
 #define MSTNG_INDICATOR_ELLIOT_ANALYSIS_EXECUTOR_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\JpyPipConversion.mqh>
 #include <Mstng\Common\MarketContext.mqh>
@@ -239,7 +240,7 @@ protected:
     }
 
     /**
-     * 前面の復帰描画を優先し、背面はチャートごとに分散する。ティックの代替描画は1秒以上待つ。
+     * 前面の復帰描画を優先し、背面は端末とチャートごとに分散する。ティックの代替描画は1秒以上待つ。
      */
     void flushFallbackDraw(const bool fromTimer, const datetime fromBar) {
         if (this.pendingDrawBar <= 0) {
@@ -249,7 +250,8 @@ protected:
         ulong now = GetTickCount64();
         ulong delay = 0;
         if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
-            delay = 150 + (ulong)(ChartID() % 17) * 83;
+            ulong group = ((ulong)(ChartID() % 17) + DrawSyncPolicy::getDisplayShift()) % 17;
+            delay = 150 + group * 83;
         }
 
         if (!fromTimer && delay < 1000) {

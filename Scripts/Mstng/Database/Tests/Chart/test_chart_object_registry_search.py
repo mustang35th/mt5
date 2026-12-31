@@ -194,11 +194,13 @@ public class Fixture : MqlApi {
   var schedule=new DrawChartObjectRegistry.DrawObjectAuditSchedule();
   int normal=schedule.panelDelayMs(0,true);
   DrawChartObjectRegistry.behind=true;
+  Check(schedule.isFresh(0,41000,1000,25000) && !schedule.isFresh(0,41000,1000,0),"background stable only");
   Check(normal>0 && schedule.panelDelayMs(0,true)==2*normal && schedule.panelDelayMs(0,false)==normal,"background panel intervals");
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(false);
   Check(schedule.panelDelayMs(0,true)==0 && schedule.panelDelayMs(0,false)==0,"background without notifications");
   DrawChartObjectRegistry.DrawObjectAuditSchedule.setDeleteEvents(true);
   DrawChartObjectRegistry.behind=false;
+  Check(!schedule.isFresh(0,41000,1000,25000),"due immediately in front");
   Check(schedule.panelDelayMs(0,true)==normal && schedule.panelDelayMs(0,false)==0,"panel back in front");
   Paint();
   for(int step=0;step<8;step++){

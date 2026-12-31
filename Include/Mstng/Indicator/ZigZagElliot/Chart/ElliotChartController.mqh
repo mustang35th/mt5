@@ -18,6 +18,7 @@
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Draw.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -344,6 +345,10 @@ public:
      * @return 表示変更による再描画が必要だった場合true。保留分を含む。
      */
     bool onChartChange(ElliotAll *fromElliotAll, const bool fromDeferRedraw = false) {
+        if (DrawChartActivity::deferWaves(false)) {
+            return false;
+        }
+
         ElliotChartViewState view;
         bool horizontalChanged;
         {
@@ -433,6 +438,10 @@ public:
      * @return 全体を再描画した場合true
      */
     bool updateIdle(ElliotAll *fromElliotAll) {
+        if (DrawChartActivity::deferWaves(true)) {
+            return false;
+        }
+
         ulong started = GetMicrosecondCount();
         bool changed = this.verticalFit.updateIdle(this.waveSelection.resolve(fromElliotAll), this.buttons, this.logger);
         DrawWorkload::recordStatus(statusFitUs, statusFitMaxUs, GetMicrosecondCount() - started);
@@ -596,22 +605,33 @@ private:
      */
     void redraw(ElliotAll *fromElliotAll, const WaveDrawSource fromSource = waveSourceChart,
             const bool fromAnalysisReused = false) {
-        if (fromElliotAll == NULL) {
+        if (fromElliotAll == NULL || (DrawChartActivity::needsWaves() && !fromElliotAll.isAnalysisSucceeded)) {
+            return;
+        }
+
+        if (DrawChartActivity::deferWaves(false)) {
             return;
         }
 
         ElliotAll *waves = this.waveSelection.resolve(fromElliotAll);
-        bool afterAnalysis = fromSource != waveSourceChart;
+        WaveDrawSource source = fromSource;
+        bool reused = fromAnalysisReused;
+        if (DrawChartActivity::needsWaves()) {
+            source = waveSourceAnalysis;
+            reused = false;
+        }
+
+        bool afterAnalysis = source != waveSourceChart;
         WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(afterAnalysis);
         if (afterAnalysis) {
-            this.verticalFit.updateAfterAnalysis(waves, this.buttons, this.logger, fromAnalysisReused);
+            this.verticalFit.updateAfterAnalysis(waves, this.buttons, this.logger, reused);
             WaveDrawTiming::mark(timing, waveDrawFit);
         }
 
         ElliotDrawOptions options;
         this.displaySettings.buildDrawOptions(options, this.panelDisplay,
             this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());
-        this.draw.drawAll(fromElliotAll, options, timing, fromSource, waves, this.waveSelection.status(waves));
+        this.draw.drawAll(fromElliotAll, options, timing, source, waves, this.waveSelection.status(waves));
 
         ElliotChartViewState view;
         if (view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame, this.lastHorizontalView)) {
@@ -620,6 +640,7 @@ private:
 
         WaveDrawTiming::mark(timing, waveDrawView);
         this.chartTiming.completeWaveDrawTiming(timing);
+        DrawChartActivity::wavesDrawn();
     }
 };
 

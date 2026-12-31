@@ -250,15 +250,20 @@ private:
      * 削除通知の先頭1件は優先し、共有上限で延期した線の順番は進めない。
      */
     void auditExistingLines(const DrawRoundLineSettings &fromSettings, const int fromCount, const ulong fromStarted) {
-        ulong interval = drawAuditRoundIntervalUs;
-        int limit = drawAuditRoundChecks;
-        if (DrawObjectAuditSchedule::hasDeleteEvents() && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
-            interval = drawAuditRoundBackgroundUs;
-            limit = 1;
+        if (this.auditReady && fromStarted >= this.lastAuditUs && fromStarted - this.lastAuditUs < drawAuditRoundIntervalUs) {
+            return;
         }
 
-        if (this.auditReady && fromStarted >= this.lastAuditUs && fromStarted - this.lastAuditUs < interval) {
-            return;
+        // 背面では通知された線だけを復元する。巡回位置と期限は前面に戻るまで維持する。
+        int limit = drawAuditRoundChecks;
+        if (DrawObjectAuditSchedule::hasDeleteEvents() && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+            if (this.pendingLineMask == 0) {
+                DrawWorkload::recordCheck(roundAuditSkip);
+
+                return;
+            }
+
+            limit = 1;
         }
 
         bool succeeded = true;

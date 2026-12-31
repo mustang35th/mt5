@@ -285,7 +285,10 @@ private:
     ulong resolveSlotInterval(const int fromCount, const ulong fromNow) {
         long revision = DrawChartViewCache::getViewRevision();
         this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
-        this.quietEligible = this.alternateHistory && this.viewRevision == revision && this.count == fromCount
+        // 背面の表示範囲変更だけではオブジェクトは消えない。削除通知・確認失敗は従来どおり優先する。
+        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        bool keepAudit = this.viewRevision == revision || (background && this.viewRevision >= 0 && this.quietReady);
+        this.quietEligible = this.alternateHistory && keepAudit && this.count == fromCount
             && fromNow >= this.lastTick && !deletions.pending(checkingWaves);
         this.viewRevision = revision;
         if (!this.quietEligible) {
@@ -296,8 +299,8 @@ private:
             return DrawObjectCheckBudget::slotMillis(fromCount);
         }
 
-        // 背面では分析に伴う確認も静止時と同じ周期にする。削除通知と表示変更は上で除外済み。
-        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+        // 背面では分析に伴う確認も静止時と同じ周期にする。削除通知と件数変更は上で除外済み。
+        if (background) {
             return drawAuditBackgroundWaveSlotMs;
         }
 

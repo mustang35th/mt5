@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelClickHandler.mqh>
@@ -380,7 +381,12 @@ public:
      * 最外の更新区間で描画を反映する。削除通知だけならタイマーまで待つ。
      */
     bool endDrawBatch(const bool fromTimer = false) {
-        if (this.drawState.endBatch()) {
+        bool requested = this.drawState.endBatch();
+        if ((requested || (fromTimer && this.deletions.isPending())) && DrawChartActivity::deferPanel()) {
+            return true;
+        }
+
+        if (requested) {
             return this.draw();
         }
 

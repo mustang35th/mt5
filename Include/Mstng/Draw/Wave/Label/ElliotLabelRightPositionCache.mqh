@@ -21,15 +21,13 @@ public:
      */
     void clear() {
         this.rightCount = 0;
-        this.drawStart = 0;
         this.mainHeight = 0;
     }
 
     /**
-     * 行をまたぐ共有はこの描画で検証したメイン窓内の座標に限定する。
+     * 表示範囲と価格系列が同じ間はメイン窓の内側で行をまたいで共有する。
      */
     void beginDraw(const int fromHeight) {
-        this.drawStart = this.rightCount;
         this.mainHeight = fromHeight;
     }
 
@@ -40,15 +38,13 @@ public:
      */
     bool resolve(const int fromX, const int fromY, const double fromPrice,
             const bool fromReady, ElliotLabelConversionState &fromConversion, datetime &toTime, int &toX) {
-        bool interior = fromY > 0 && fromY < this.mainHeight - 1;
         int count = 0;
         if (fromReady) {
             count = this.rightCount;
         }
 
         for (int i = 0; i < count; i++) {
-            if (this.rightTargets[i] == fromX && (this.rightRows[i] == fromY
-                    || (interior && i >= this.drawStart && this.rightRows[i] > 0 && this.rightRows[i] < this.mainHeight - 1))) {
+            if (this.rightTargets[i] == fromX && this.canShareRow(this.rightRows[i], fromY)) {
                 toTime = this.rightTimes[i];
                 toX = this.rightPositions[i];
 
@@ -72,8 +68,7 @@ public:
         // 異なる文字幅の補正先が同じ時刻に丸められた場合は、確認済みのX座標を使う。
         bool verified = false;
         for (int i = 0; i < count; i++) {
-            if (this.rightTimes[i] == toTime && (this.rightRows[i] == fromY
-                    || (interior && i >= this.drawStart && this.rightRows[i] > 0 && this.rightRows[i] < this.mainHeight - 1))) {
+            if (this.rightTimes[i] == toTime && this.canShareRow(this.rightRows[i], fromY)) {
                 toX = this.rightPositions[i];
                 verified = true;
                 break;
@@ -96,9 +91,6 @@ public:
     }
 
 private:
-    /** 今回の描画で検証した先頭位置 */
-    int drawStart;
-
     /** メイン窓の高さ */
     int mainHeight;
 
@@ -116,6 +108,14 @@ private:
 
     /** 再投影して確認した列。 */
     int rightPositions[32];
+
+    /**
+     * 上下端や窓外は同じ行で確認した位置だけを使う。
+     */
+    bool canShareRow(const int fromRow, const int fromY) {
+        return fromRow == fromY || (fromRow > 0 && fromRow < this.mainHeight - 1
+            && fromY > 0 && fromY < this.mainHeight - 1);
+    }
 };
 
 #endif // MSTNG_ELLIOT_LABEL_RIGHT_POSITION_CACHE_MQH
