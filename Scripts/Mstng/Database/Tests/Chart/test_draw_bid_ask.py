@@ -48,7 +48,7 @@ public class Api {
  public static bool blocked,background,notified;
  public class DrawObjectAuditSchedule {public static bool hasDeleteEvents(){return notified;}}
  public struct DrawAuditBudget {public bool allow(ulong now,int part){return !blocked;}}
- public class DrawChartActivity {public static bool behind(){return background;} public static bool minimized(){return false;}}
+ public class DrawChartActivity {public static bool isBackground(){return background;} public static bool minimized(){return false;}}
  public class MarketContext { public int digits=2;public string symbolName="A"; }
  public class MqlTick { public double bid,ask; }
  public class Constant { public const string PREFIX="P",PREFIX_FIXED="F"; }

@@ -86,7 +86,7 @@ public:
      */
     void beginScheduled(const bool fromQuiet) {
         this.scheduledRemaining = 0;
-        if (fromQuiet && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+        if (fromQuiet && DrawChartActivity::isBackground()) {
             this.scheduledRemaining = drawAuditBackgroundChecks;
         }
     }

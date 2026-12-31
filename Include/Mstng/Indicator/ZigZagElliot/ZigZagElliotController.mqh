@@ -265,7 +265,7 @@ public:
             return;
         }
 
-        ulong restoreStarted = DrawChartActivity::pollDisplay(measurement.entryTick);
+        DrawChartActivity::pollDisplay(measurement.entryTick);
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
         ElliotTimerBudgetScope budgetScope(tasks.timerUpdateDue);
@@ -276,8 +276,6 @@ public:
             this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));
         }
-
-        DrawChartActivity::finishDisplay(restoreStarted);
     }
 
     /**
@@ -285,6 +283,7 @@ public:
      * この診断ログの生成と出力だけは別区間として、次のTimer間隔へ対応付ける。
      */
     void completeEventTiming(const ZigZagElliotEventType fromType, const ulong fromStarted) {
+        DrawChartActivity::finishDisplay();
         ElliotUpdateDiagnostics::completeEventTiming(fromType, fromStarted, this.timerMode,
             this.normalTimerEvent, this.eventTiming, this.logger, __FUNCTION__);
     }

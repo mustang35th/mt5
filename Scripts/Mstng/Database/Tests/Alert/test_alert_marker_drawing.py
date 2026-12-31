@@ -25,7 +25,7 @@ def adapt(body):
         body = resolve_audit_settings(body)
     body = re.sub(r"DrawWorkload\.recordCheck\((entryCheck\w+)\);", r'checks.Add("\1");', body)
     body = body.replace("DrawObjectAuditSchedule.hasDeleteEvents()", "DrawChartObjectRegistry.DrawObjectAuditSchedule.hasDeleteEvents()")
-    body = body.replace("DrawChartActivity.behind()", "DrawChartObjectRegistry.behind").replace("DrawChartActivity.minimized()", "DrawChartObjectRegistry.minimized")
+    body = body.replace("DrawChartActivity.isBackground()", "(DrawChartObjectRegistry.behind || DrawChartObjectRegistry.minimized)")
     body = re.sub(r'\b(ENUM_OBJECT_PROPERTY_INTEGER|ENUM_TIMEFRAMES)\b', 'int', body)
     body = body.replace('GetPointer(this.entryObjects)', 'this.entryObjects')
     body = re.sub(r'Array(Resize|Free)\(([\w.]+)', r'Array\1(ref \2', body)

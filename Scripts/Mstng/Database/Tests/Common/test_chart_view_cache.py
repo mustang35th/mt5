@@ -22,7 +22,7 @@ def chart_view_fixture():
     view = view.replace("public:", "").replace("private:", "").replace("ENUM_CHART_PROPERTY_INTEGER", "int")
     view = view.replace("DrawSyncTiming::chartInteger", "ChartGetInteger")
     view = view.replace("DrawSyncTiming::recordRangeHit()", "rangeHits++")
-    view = view.replace("DrawChartActivity::behind()", "viewBehind").replace("DrawChartActivity::minimized()", "viewMinimized")
+    view = view.replace("DrawChartActivity::isBackground()", "(viewBehind || viewMinimized)")
     view = syntax(view).replace("bool fromReuse, long fromValue", "bool fromReuse, out long fromValue")
     view = view.replace("fromProperty, 0, fromValue)", "fromProperty, 0, out fromValue)")
     view = re.sub(r"^    (?=(?:void |bool |DrawVisibleRangeCache\())", "    public ", view, flags=re.M)
@@ -35,8 +35,10 @@ def chart_view_fixture():
     source = source.replace('long &fromValue', 'out long fromValue').replace('double &fromValue', 'out double fromValue')
     source = re.sub(r', fromWindow, (value|fromValue)\)', r', fromWindow, out \1)', source)
     source = source.replace('ArraySize(integerKeys)', 'integerKeys.Length').replace('ArraySize(doubleKeys)', 'doubleKeys.Length')
-    source = source.replace("DrawChartActivity::behind()", "viewBehind").replace("DrawChartActivity::minimized()", "viewMinimized")
+    source = source.replace("DrawChartActivity::isBackground()", "(viewBehind || viewMinimized)")
     source = source.replace("DrawWorkload::recordCheck(fitModeReuse)", "modeRetained++")
+    for key, value in re.findall(r'^const ulong (drawView\w+) = (\d+);', source, re.M):
+        source = source.replace(key, value)
     body = scoped_class_fixture(source, 'DrawChartViewCache')
     body = body.replace('    static double getDouble(', '    public static double getDouble(')
     return view + body.replace(': MqlApi, IDisposable', ': ChartViewApi, IDisposable') + r'''

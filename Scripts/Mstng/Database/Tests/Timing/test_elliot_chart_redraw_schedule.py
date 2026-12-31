@@ -27,7 +27,7 @@ def schedule_fixture():
     for name in ("ElliotChartChangeSchedule", "ElliotRegularTimerSchedule"):
         part = (DIRECTORY / "Schedule" / (name + ".mqh")).read_text(encoding="utf-8-sig")
         part = part[part.index("class " + name):part.rindex("};") + 1]
-        part = part.replace("DrawChartActivity::behind()", "ChangeApi.behind").replace("DrawChartActivity::minimized()", "ChangeApi.minimized")
+        part = part.replace("DrawChartActivity::isBackground()", "(ChangeApi.behind || ChangeApi.minimized)")
         part = part.replace("DrawSyncPolicy::getDisplayShift()", "ChangeApi.shift")
         part = part.replace("DrawWorkload::recordCheck(recoveryDrawWait);", "ChangeApi.waits++;")
         part = part.replace("public:", "").replace("private:", "").replace("const ulong", "ulong")
@@ -62,7 +62,7 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         change = method(chart, "onChartChange").replace("DrawWorkload::recordViewSame();", "").replace(
             "DrawWorkload::recordViewMoved();", "").replace(declaration, create_view).replace(
             "DrawSyncTiming::recordViewChange(view.valid, horizontalChanged, verticalChanged);", "")
-        change = change.replace("DrawChartActivity::deferWaves(false)", "background")
+        change = change.replace("DrawChartActivity::deferWaveDraw()", "background")
         change = re.sub(r"ElliotUpdateDetailScope \w+\([^;]+\);", "", change)
         redraw = method(chart, "redraw")
         after_draw = redraw[redraw.index(declaration):redraw.index("WaveDrawTiming::mark(timing, waveDrawView)")].replace(
@@ -470,7 +470,6 @@ public class Controller : Api {
   public static bool pending=false;
   public static ulong pollDisplay(ulong tick){return 0;}
   public static bool needsWaves(){return pending;}
-  public static void finishDisplay(ulong started){}
  }
 ''' + plan + r'''
  const string __FUNCTION__="updateM5ObservationDisplay";
@@ -621,6 +620,7 @@ public class Controller : Api {
             ("completeRedraw", "void completeRedraw()"),
             ("updateTimerContent", "void updateTimerContent(ElliotTimerMeasurement fromMeasurement,ElliotTimerTasks fromTasks,ElliotTimerDisplayPlan fromPlan)"),
             ("updateTimerAnalysisAndAlerts", "void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan)"),
+            ("restorePendingWaves", "void restorePendingWaves()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ElliotTimerMeasurement fromMeasurement,ZigZagElliotDrawBatch fromDrawBatch,ElliotTimerTasks fromTasks)"),
             ("finishTimerUpdate", "void finishTimerUpdate(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan,ZigZagElliotProcessingBatch fromBatch,ZigZagElliotDrawBatch fromDrawBatch)"),
             ("updateTimerAuxiliaryDisplays", "ulong updateTimerAuxiliaryDisplays(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan)"),
@@ -658,6 +658,7 @@ public class Controller : Api {
                 body = re.sub(r"(using\(var statusBatch=[^;]+);", r"\1) {", body) + "}"
             if name == "executeTimerUpdate":
                 body = body.replace("ElliotTimerDisplayPlan plan;", "var plan=new ElliotTimerDisplayPlan();")
+            if name == "restorePendingWaves":
                 body = body.replace("ElliotAll *latest", "var latest")
                 body = re.sub(r"ZigZagElliotChartEventController::completeRedraw\([^;]+\);", "this.completeRedraw();", body)
             if name in ("finishTimerUpdate", "updateTimerAuxiliaryDisplays"):

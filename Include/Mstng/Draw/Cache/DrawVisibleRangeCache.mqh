@@ -70,7 +70,7 @@ public:
      */
     void retain(const ulong fromNow) {
         ulong limit = 15000;
-        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+        if (DrawChartActivity::isBackground()) {
             limit = 30000;
         }
 

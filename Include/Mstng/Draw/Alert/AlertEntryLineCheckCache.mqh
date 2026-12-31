@@ -29,7 +29,7 @@ public:
      */
     void begin(const bool fromSameMarkers, const ulong fromNow) {
         ulong interval = drawAuditEntryReuseMs;
-        if (DrawObjectAuditSchedule::hasDeleteEvents() && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+        if (DrawObjectAuditSchedule::hasDeleteEvents() && DrawChartActivity::isBackground()) {
             interval = drawAuditEntryBackgroundMs;
         }
 

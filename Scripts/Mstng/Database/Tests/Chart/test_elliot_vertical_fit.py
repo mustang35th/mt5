@@ -379,7 +379,7 @@ public class Api {
  public static bool tester,visual,button,missing,failRead;
  public const int MQL_VISUAL_MODE=1,OBJPROP_STATE=2;
  public const int fitIdleChecked=1,fitIdleSkipped=2,fitIdleChanged=3,fitViewReuse=4,fitSharedChecks=5;
- public static class DrawChartActivity {public static bool skip;public static bool deferWaves(bool idle){return skip && idle;}public static bool behind(){return false;}public static bool minimized(){return false;}}
+ public static class DrawChartActivity {public static bool skip;public static bool deferIdleFit(){return skip;}public static bool behind(){return false;}public static bool minimized(){return false;}}
  public class DrawWorkload {public static void recordStatus(int part,int peak,ulong elapsed){} public static int[] checks=new int[6];public static void recordCheck(int index){checks[index]++;}}
  public const string __FUNCTION__="fit";
  public static int ObjectFind(int chart,string name){if(missing)return -1;return 0;}

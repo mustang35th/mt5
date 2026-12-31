@@ -372,6 +372,13 @@ public:
     }
 
     /**
+     * 前面復帰の計測用に、ラベルとZigZagの端点を含む描画の完了を確認する。
+     */
+    bool isWaveDrawComplete() const {
+        return this.waveReuse.isComplete() && this.zigZagDraw.isDrawComplete();
+    }
+
+    /**
      * 待機中に消失確認、次に補助表示を更新する。消失した場合は全体描画へ戻す。
      */
     bool resumeDrawing(ElliotAll *fromElliotAll) {

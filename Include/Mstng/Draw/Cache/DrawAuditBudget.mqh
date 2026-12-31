@@ -118,7 +118,7 @@ private:
         }
 
         // 同期待ちが続く背面チャートでは定期確認だけを延期する。上の再開期限と削除通知は優先する。
-        if (limitUs == drawAuditReducedUs && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+        if (limitUs == drawAuditReducedUs && DrawChartActivity::isBackground()) {
             DrawWorkload::recordCheck(auditBackgroundDeferred);
 
             return false;

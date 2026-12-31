@@ -37,6 +37,9 @@ const ulong drawAuditEntryReuseMs = 1000;
 /** 背面で確定足の通常ENTRY線の照合結果を再利用する上限（ミリ秒）。 */
 const ulong drawAuditEntryBackgroundMs = 15000;
 
+/** 削除通知を利用できる背面の安定した表示を確認する最短間隔（ミリ秒）。 */
+const ulong drawAuditStableBackgroundMs = 60000;
+
 /** 安定時の波動パネルのボタン確認に加える時間（ミリ秒）。 */
 const int drawAuditPanelButtonMs = 5000;
 

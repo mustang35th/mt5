@@ -345,7 +345,7 @@ public:
      * @return 表示変更による再描画が必要だった場合true。保留分を含む。
      */
     bool onChartChange(ElliotAll *fromElliotAll, const bool fromDeferRedraw = false) {
-        if (DrawChartActivity::deferWaves(false)) {
+        if (DrawChartActivity::deferWaveDraw()) {
             return false;
         }
 
@@ -438,7 +438,7 @@ public:
      * @return 全体を再描画した場合true
      */
     bool updateIdle(ElliotAll *fromElliotAll) {
-        if (DrawChartActivity::deferWaves(true)) {
+        if (DrawChartActivity::deferIdleFit()) {
             return false;
         }
 
@@ -597,6 +597,28 @@ private:
     }
 
     /**
+     * 背面では要求だけを残す。前面復帰時は成功結果を使い、座標や上下FITの再利用を解除する。
+     */
+    bool prepareWaveDraw(ElliotAll *fromLive, WaveDrawSource &toSource, bool &toReused) {
+        if (fromLive == NULL || DrawChartActivity::deferWaveDraw()) {
+            return false;
+        }
+
+        if (!DrawChartActivity::needsWaves()) {
+            return true;
+        }
+
+        if (!fromLive.isAnalysisSucceeded) {
+            return false;
+        }
+
+        toSource = waveSourceAnalysis;
+        toReused = false;
+
+        return true;
+    }
+
+    /**
      * 分析後の全体描画とチャート操作による再描画を同じ区間で計測する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -605,22 +627,13 @@ private:
      */
     void redraw(ElliotAll *fromElliotAll, const WaveDrawSource fromSource = waveSourceChart,
             const bool fromAnalysisReused = false) {
-        if (fromElliotAll == NULL || (DrawChartActivity::needsWaves() && !fromElliotAll.isAnalysisSucceeded)) {
-            return;
-        }
-
-        if (DrawChartActivity::deferWaves(false)) {
+        WaveDrawSource source = fromSource;
+        bool reused = fromAnalysisReused;
+        if (!this.prepareWaveDraw(fromElliotAll, source, reused)) {
             return;
         }
 
         ElliotAll *waves = this.waveSelection.resolve(fromElliotAll);
-        WaveDrawSource source = fromSource;
-        bool reused = fromAnalysisReused;
-        if (DrawChartActivity::needsWaves()) {
-            source = waveSourceAnalysis;
-            reused = false;
-        }
-
         bool afterAnalysis = source != waveSourceChart;
         WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(afterAnalysis);
         if (afterAnalysis) {
@@ -640,7 +653,7 @@ private:
 
         WaveDrawTiming::mark(timing, waveDrawView);
         this.chartTiming.completeWaveDrawTiming(timing);
-        DrawChartActivity::wavesDrawn();
+        DrawChartActivity::wavesDrawn(this.draw.isWaveDrawComplete());
     }
 };
 

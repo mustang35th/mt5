@@ -249,7 +249,7 @@ protected:
 
         ulong now = GetTickCount64();
         ulong delay = 0;
-        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+        if (DrawChartActivity::isBackground()) {
             ulong group = ((ulong)(ChartID() % 17) + DrawSyncPolicy::getDisplayShift()) % 17;
             delay = 150 + group * 83;
         }

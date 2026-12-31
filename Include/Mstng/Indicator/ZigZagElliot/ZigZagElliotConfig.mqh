@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.18"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.19"
 
 /**
  * 通常チャートへ表示する保存Runの対象。

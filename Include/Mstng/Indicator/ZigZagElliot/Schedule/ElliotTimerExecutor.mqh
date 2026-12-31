@@ -64,16 +64,7 @@ protected:
             this.alertController.retryPendingSnapshotIfDue();
         }
 
-        // 判定と保存を先に済ませ、通常経路で描画されなかった場合だけ最新の波動を復元する。
-        if (DrawChartActivity::needsWaves() && this.analysisController != NULL) {
-            ElliotAll *latest = this.analysisController.getElliotAll();
-            if (latest != NULL && latest.isAnalysisSucceeded) {
-                this.chartController.drawAll(latest);
-                ZigZagElliotChartEventController::completeRedraw(this.chartController, this.currencyStrengthController,
-                    this.savedDisplays, this.elliotPanel);
-            }
-        }
-
+        this.restorePendingWaves();
         this.finishTimerUpdate(fromMeasurement, plan, processingBatch, fromDrawBatch);
     }
 
@@ -99,6 +90,24 @@ protected:
     }
 
 private:
+    /**
+     * 判定と保存の後、通常経路で描画されなかった波動だけを最新の成功結果から復元する。
+     */
+    void restorePendingWaves() {
+        if (!DrawChartActivity::needsWaves() || this.analysisController == NULL) {
+            return;
+        }
+
+        ElliotAll *latest = this.analysisController.getElliotAll();
+        if (latest == NULL || !latest.isAnalysisSucceeded) {
+            return;
+        }
+
+        this.chartController.drawAll(latest);
+        ZigZagElliotChartEventController::completeRedraw(this.chartController, this.currencyStrengthController,
+            this.savedDisplays, this.elliotPanel);
+    }
+
     /**
      * 分析予定に達した未処理足を保存表示より先に判定する。再試行の間隔は変えない。
      * 画面変更と重なる場合は失敗時に直前の波動を復帰し、同じ波動を二度描かない。

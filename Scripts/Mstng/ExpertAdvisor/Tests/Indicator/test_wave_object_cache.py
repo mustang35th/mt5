@@ -53,7 +53,7 @@ def with_check_schedule(source):
     settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
     view = "public static class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}\n"
-    view += "public static class DrawChartActivity {public static bool background;public static bool behind(){return background;}public static bool minimized(){return false;}}\n"
+    view += "public static class DrawChartActivity {public static bool background;public static bool isBackground(){return background;}public static bool minimized(){return false;}}\n"
     return source + view + draw_sync_policy_fixture() + layer_order_fixture() + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
 
 

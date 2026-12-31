@@ -1,0 +1,110 @@
+﻿//+------------------------------------------------------------------+
+//|                                          DrawChartVisibility.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_CHART_VISIBILITY_MQH
+#define MSTNG_DRAW_CHART_VISIBILITY_MQH
+
+#include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkloadGroup.mqh>
+
+/** 通常の表示状態の再取得間隔（ミリ秒）。 */
+const ulong drawActivityPollMs = 5000;
+
+/** 描画保留中の前面復帰の確認間隔（ミリ秒）。 */
+const ulong drawActivityResumePollMs = 750;
+
+/**
+ * チャートの表示状態を取得し、背面でも並列表示される窓と描画を保留できる窓を区別する。
+ */
+class DrawChartVisibility {
+public:
+    /**
+     * 初回取得までは描画を許可する。
+     */
+    DrawChartVisibility() {
+        this.reset();
+    }
+
+    /**
+     * 操作直後は再取得するまで過去の背面判定を使わない。
+     */
+    void reset() {
+        this.sampled = 0;
+        this.state = workloadTimerUnknown;
+        this.deferred = false;
+    }
+
+    /**
+     * 保留中だけ取得間隔を短縮する。時刻が巻き戻った場合も再取得する。
+     */
+    void refresh(const ulong fromNow) {
+        ulong interval = drawActivityPollMs;
+        if (this.deferred) {
+            interval = drawActivityResumePollMs;
+        }
+
+        if (this.sampled > 0 && fromNow >= this.sampled && fromNow - this.sampled < interval) {
+            return;
+        }
+
+        this.sampled = fromNow;
+        this.state = this.readState();
+        long maximized = 0;
+        this.deferred = this.state == workloadTimerMinimized
+            || (this.isBehind() && DrawSyncTiming::chartInteger(0, CHART_IS_MAXIMIZED, 0, maximized) && maximized != 0);
+    }
+
+    /**
+     * タイマーの計測区分を返す。
+     */
+    ENUM_DRAW_WORKLOAD_GROUP getState() const { return this.state; }
+
+    /**
+     * 最小化を除き、背面と確認できた窓かを返す。
+     */
+    bool isBehind() const { return this.sampled > 0 && this.state == workloadTimerBehind; }
+
+    /**
+     * 最小化または最大化表示中の背面と確認できた場合だけ保留する。
+     */
+    bool canDefer() const { return this.deferred; }
+
+private:
+    /** 前回の確認時刻（ミリ秒）。 */
+    ulong sampled;
+
+    /** 直近の表示状態。 */
+    ENUM_DRAW_WORKLOAD_GROUP state;
+
+    /** 描画を保留できる場合true。 */
+    bool deferred;
+
+    /**
+     * 補助描画の分散と定期確認に使う。分析・判定の実行間隔は変えない。
+     */
+    ENUM_DRAW_WORKLOAD_GROUP readState() {
+        long value = 0;
+        if (!DrawSyncTiming::chartInteger(0, CHART_IS_MINIMIZED, 0, value)) {
+            return workloadTimerUnknown;
+        }
+
+        if (value != 0) {
+            return workloadTimerMinimized;
+        }
+
+        if (!DrawSyncTiming::chartInteger(0, CHART_BRING_TO_TOP, 0, value)) {
+            return workloadTimerUnknown;
+        }
+
+        if (value != 0) {
+            return workloadTimerTop;
+        }
+
+        return workloadTimerBehind;
+    }
+};
+
+#endif // MSTNG_DRAW_CHART_VISIBILITY_MQH

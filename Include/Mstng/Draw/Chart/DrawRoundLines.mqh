@@ -256,7 +256,7 @@ private:
 
         // 背面では通知された線だけを復元する。巡回位置と期限は前面に戻るまで維持する。
         int limit = drawAuditRoundChecks;
-        if (DrawObjectAuditSchedule::hasDeleteEvents() && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+        if (DrawObjectAuditSchedule::hasDeleteEvents() && DrawChartActivity::isBackground()) {
             if (this.pendingLineMask == 0) {
                 DrawWorkload::recordCheck(roundAuditSkip);
 

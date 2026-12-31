@@ -282,12 +282,16 @@ public class Fixture {
         entry = method(chart, 'drawAll').replace('WaveDrawSource source', 'int source')
         redraw = method(chart, 'redraw')
         fit = redraw[redraw.index('WaveDrawSource source'):redraw.index('ElliotDrawOptions options;')]
-        fit = fit.replace('WaveDrawSource source', 'int source').replace('DrawChartActivity::needsWaves()', 'pending')
+        prepare = method(chart, 'prepareWaveDraw').replace('DrawChartActivity::needsWaves()', 'pending')
+        prepare = prepare.replace('DrawChartActivity::deferWaveDraw()', 'background')
+        prepare = prepare.replace('fromLive == NULL', 'fromLive == 0').replace('fromLive.isAnalysisSucceeded', 'success')
+        fit = fit.replace('WaveDrawSource source', 'int source').replace('fromElliotAll, source, reused)', 'fromElliotAll, ref source, ref reused)')
+        fit = fit.replace('ElliotAll *waves = this.waveSelection.resolve(fromElliotAll);', 'int waves=fromElliotAll;')
         fit = fit.replace('WaveDrawTiming *timing', 'int timing').replace('WaveDrawTiming::mark', 'mark')
         source = r'''
 public class Fixture {
  const int waveSourceChart=1,waveSourceAnalysis=2,waveSourceReuse=3,waveDrawFit=4;
- int last,updates,marks,buttons=0,logger=0;bool fitReused,pending;
+ int last,updates,marks,buttons=0,logger=0;bool fitReused,pending,background,success=true;
  Fixture chartTiming,verticalFit;
  Fixture waveSelection {get{return this;}}
  int barTime;
@@ -296,8 +300,8 @@ public class Fixture {
  void mark(int timing,int phase){if(timing==1 && phase==waveDrawFit)marks++;}
  void updateAfterAnalysis(int data,int control,int log,bool reused=false){updates++;fitReused=reused;}
  void drawAll(int fromElliotAll,bool fromReused){''' + entry + r'''}
+ bool prepareWaveDraw(int fromLive,ref int toSource,ref bool toReused){''' + prepare + r'''}
  void redraw(int fromElliotAll,int fromSource,bool fromAnalysisReused=false){
-  int waves=fromElliotAll;
   last=fromSource;
 ''' + fit + r'''
   if(timing!=(source==waveSourceChart?0:1))throw new System.Exception("timing path");
@@ -312,7 +316,10 @@ public class Fixture {
   if(last!=waveSourceReuse || updates!=2 || marks!=2 || !fitReused)throw new System.Exception("reuse");
   barTime=1200;drawAll(1,false);
   if(last!=waveSourceReuse || updates!=3 || fitReused)throw new System.Exception("fixed judgment waves alone cannot skip FIT");
-  pending=true;drawAll(1,true);
+  background=true;drawAll(1,false);
+  pending=true;background=false;success=false;drawAll(1,true);
+  if(updates!=3)throw new System.Exception("background or failed analysis should wait");
+  success=true;drawAll(1,true);
   if(updates!=4 || fitReused)throw new System.Exception("restore needs fresh FIT");
   return "PASS";
  }
@@ -442,6 +449,7 @@ public class Fixture {
  int resolveWaveRender(ElliotDrawOptions fromOptions,int fromSource,bool fromRetryPending){''' + decision + r'''}
  Fixture chartInfo {get{return this;}}
  void drawCorrection(string status){}
+ bool isWaveDrawComplete(){''' + method(owner, 'isWaveDrawComplete') + r'''}
  void drawAll(All fromElliotAll,ElliotDrawOptions fromOptions,int fromTiming,int fromSource,All fromWaves=null,string fromStatus=""){''' + draw.replace("NULL", "null").replace("WaveDrawSource ", "int ").replace("::", ".") + r''' }
  void Check(int reason,int source=waveSourceReuse){
   int previous=clock;bool pendingLine=!zigZagDraw.isDrawComplete();
@@ -474,7 +482,9 @@ public class Fixture {
   options.infoVisible=true;Check(waveRenderRetry);options.infoVisible=false;Check(waveRenderRetry);
   invalidateWaveObject("Wave");Check(waveRenderRetry);Check(waveRenderSkipped);
   zigZagDraw.missing=true;Check(waveRenderRepair);waveObjectCache.missing=true;Check(waveRenderRepair);
-  waveObjectCache.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);waveObjectCache.failed=false;Check(waveRenderRetry);
+  waveObjectCache.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);
+  if(isWaveDrawComplete())throw new Exception("failed wave");
+  waveObjectCache.failed=false;Check(waveRenderRetry);
   zigZagDraw.failed=true;Check(waveRenderAnalysis,waveSourceAnalysis);zigZagDraw.failed=false;Check(waveRenderRetry);
   Check(waveRenderSkipped);recovery.pending=true;Check(waveRenderRetry);
   if(DrawWorkload.details[waveRetryTable]!=1 || DrawWorkload.details[waveRetryPending]!=2 ||
@@ -484,6 +494,7 @@ public class Fixture {
   Check(waveRenderAnalysis,waveSourceAnalysis);
   int checks=waveObjectCache.checks;
   Check(waveRenderZigZag);Check(waveRenderZigZag);
+  if(isWaveDrawComplete())throw new Exception("unresolved endpoints");
   if(waveObjectCache.checks!=checks+2 || DrawWorkload.details[waveEndpointPending]!=3)
    throw new Exception("endpoint retries must audit both caches");
   waveObjectCache.missing=true;Check(waveRenderRepair);
@@ -494,6 +505,7 @@ public class Fixture {
   zigZagDraw.failed=true;Check(waveRenderZigZag);
   zigZagDraw.failed=false;zigZagDraw.unresolved=false;Check(waveRenderRetry);Check(waveRenderSkipped);
   pendingLabels=true;labelCaches.pointsReady=false;Check(waveRenderAnalysis,waveSourceAnalysis);
+  if(isWaveDrawComplete())throw new Exception("pending label");
   int before=zigZagDraw.checks;checks=waveObjectCache.checks;
   Check(waveRenderLabels);Check(waveRenderLabels);
   if(zigZagDraw.checks!=before+2 || waveObjectCache.checks!=checks+2)throw new Exception("label pass lost audits");
@@ -512,6 +524,7 @@ public class Fixture {
   labelCaches.waiting=true;Check(waveRenderZigZag);labelCaches.waiting=false;
   zigZagDraw.unresolved=false;Check(waveRenderLabels);Check(waveRenderLabels);
   pendingLabels=false;labelCaches.pointsReady=true;Check(waveRenderLabels);Check(waveRenderSkipped);
+  if(!isWaveDrawComplete())throw new Exception("restored");
   var live=new All();var corrected=new All();
   drawAll(live,options,0,waveSourceChart,corrected,"H4+H1");
   int lines=zigZagDraw.draws,objects=waveObjectCache.draws,initial=clock;

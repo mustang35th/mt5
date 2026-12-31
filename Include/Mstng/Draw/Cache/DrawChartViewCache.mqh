@@ -10,6 +10,12 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawVisibleRangeCache.mqh>
 
+/** 幅・高さと背面の固定モードの再取得間隔（ミリ秒）。 */
+const ulong drawViewDimensionsMs = 30000;
+
+/** 通常の表示設定の再取得間隔（ミリ秒）。 */
+const ulong drawViewSettingsMs = 5000;
+
 /**
  * 自チャートのメイン窓で取得した情報を描画中に共有する。通常版ではサイズ・縮尺・右余白設定と短時間の可視範囲を引き継ぐ。
  * 入れ子は同じ値を参照する。取得失敗時は次の参照で取り直す。
@@ -330,16 +336,16 @@ private:
             return;
         }
 
-        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        bool background = DrawChartActivity::isBackground();
         if (lastBackground && !background) {
             invalidate();
         }
 
         lastBackground = background;
         ulong now = GetTickCount64();
-        bool refreshDimensions = now < sizeTick || now < dimensionTick || now - dimensionTick >= 30000;
+        bool refreshDimensions = now < sizeTick || now < dimensionTick || now - dimensionTick >= drawViewDimensionsMs;
         if ((integerCount == 0 && doubleCount == 0 && visibleRange.isEmpty())
-                || refreshDimensions || now - sizeTick >= 5000) {
+                || refreshDimensions || now - sizeTick >= drawViewSettingsMs) {
             if (refreshDimensions) {
                 integerCount = 0;
                 dimensionTick = now;
@@ -370,13 +376,12 @@ private:
     static void retainDimensions(const bool fromBackground) {
         int kept = 0;
         for (int i = 0; i < integerCount; i++) {
-            bool fixedMode = fromBackground && (integerKeys[i] == CHART_SCALEFIX
-                || integerKeys[i] == CHART_SCALEFIX_11 || integerKeys[i] == CHART_SCALE_PT_PER_BAR);
+            bool fixedMode = fromBackground && isFixedMode(integerKeys[i]);
             if (fixedMode) {
                 DrawWorkload::recordCheck(fitModeReuse);
             }
 
-            if (fixedMode || integerKeys[i] == CHART_WIDTH_IN_PIXELS || integerKeys[i] == CHART_HEIGHT_IN_PIXELS) {
+            if (fixedMode || isDimension(integerKeys[i])) {
                 integerKeys[kept] = integerKeys[i];
                 integerValues[kept] = integerValues[i];
                 kept++;
@@ -413,12 +418,25 @@ private:
      * サイズ未確定の値を次の参照まで残さない。
      */
     static bool isValidInteger(const ENUM_CHART_PROPERTY_INTEGER fromProperty, const long fromValue) {
-        if (fromProperty == CHART_WIDTH_IN_PIXELS || fromProperty == CHART_HEIGHT_IN_PIXELS) {
+        if (isDimension(fromProperty)) {
             return fromValue > 0;
         }
 
-        return fromProperty == CHART_SCALE || fromProperty == CHART_SHIFT
-            || fromProperty == CHART_SCALEFIX || fromProperty == CHART_SCALEFIX_11 || fromProperty == CHART_SCALE_PT_PER_BAR;
+        return fromProperty == CHART_SCALE || fromProperty == CHART_SHIFT || isFixedMode(fromProperty);
+    }
+
+    /**
+     * 表示領域の幅・高さに該当するかを返す。
+     */
+    static bool isDimension(const ENUM_CHART_PROPERTY_INTEGER fromProperty) {
+        return fromProperty == CHART_WIDTH_IN_PIXELS || fromProperty == CHART_HEIGHT_IN_PIXELS;
+    }
+
+    /**
+     * 上下FITが参照する価格軸の固定モードに該当するかを返す。
+     */
+    static bool isFixedMode(const ENUM_CHART_PROPERTY_INTEGER fromProperty) {
+        return fromProperty == CHART_SCALEFIX || fromProperty == CHART_SCALEFIX_11 || fromProperty == CHART_SCALE_PT_PER_BAR;
     }
 };
 

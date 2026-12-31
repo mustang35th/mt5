@@ -7,11 +7,11 @@
 #ifndef MSTNG_DRAW_CHART_ACTIVITY_MQH
 #define MSTNG_DRAW_CHART_ACTIVITY_MQH
 
-#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Draw\Cache\DrawChartVisibility.mqh>
 
 /**
- * 通常タイマーの表示状態を標本化する。取得不能時は描画を抑制しない。
+ * 波動とパネルの描画保留を管理し、表示状態別の処理時間を記録する。
  */
 class DrawChartActivity {
 public:
@@ -23,7 +23,7 @@ public:
             return;
         }
 
-        DrawWorkload::recordOperation(state, (ulong)MathRound(fromMilliseconds * 1000.0));
+        DrawWorkload::recordOperation(visibility.getState(), (ulong)MathRound(fromMilliseconds * 1000.0));
     }
 
     /**
@@ -31,36 +31,35 @@ public:
      * 並べて表示できる通常サイズの窓や取得失敗時は描画を続ける。
      */
     static ulong pollDisplay(const ulong fromNow) {
-        if (sampled == 0 || fromNow < sampled || fromNow - sampled >= 5000
-                || (deferred && fromNow - sampled >= 750)) {
-            sampled = fromNow;
-            state = readState();
-            long maximized = 0;
-            deferred = minimized() || (behind() && DrawSyncTiming::chartInteger(0, CHART_IS_MAXIMIZED, 0, maximized)
-                && maximized != 0);
-        }
+        visibility.refresh(fromNow);
+        beginRestore();
 
-        if (!deferred && (wavesPending || panelPending)) {
-            return GetMicrosecondCount();
-        }
-
-        return 0;
+        return restoreStartedUs;
     }
 
     /**
      * クリック直後は前回の背面判定を使わず、次のタイマーで再確認する。
      */
     static void noticeInteraction() {
-        sampled = 0;
-        state = workloadTimerUnknown;
-        deferred = false;
+        visibility.reset();
+        beginRestore();
     }
+
+    /**
+     * 波動の再描画と上下FITの更新をまとめて保留する。
+     */
+    static bool deferWaveDraw() { return deferWaves(false); }
+
+    /**
+     * 待機中の上下FIT確認を保留する。
+     */
+    static bool deferIdleFit() { return deferWaves(true); }
 
     /**
      * 波動・上下FITの復帰には分析結果への参照を保持せず、要求だけを残す。
      */
     static bool deferWaves(const bool fromFitOnly) {
-        if (!deferred) {
+        if (!visibility.canDefer()) {
             return false;
         }
 
@@ -77,60 +76,88 @@ public:
      * パネルの現在・保存データは更新し、画面への反映だけを保留する。
      */
     static bool deferPanel() {
-        // 保留中はティックのたびに同じ要求を重複計上しない。
-        if (deferred && !panelPending) {
-            DrawWorkload::recordCheck(backgroundPanelSkip);
+        if (!visibility.canDefer()) {
+            return false;
         }
 
-        panelPending = deferred;
+        // 保留中はティックのたびに同じ要求を重複計上しない。
+        if (!panelPending) {
+            DrawWorkload::recordCheck(backgroundPanelSkip);
+            panelPending = true;
+        }
 
-        return deferred;
+        return true;
+    }
+
+    /**
+     * 失敗したバッチと削除通知の照合途中は、復帰の完了に含めない。
+     */
+    static void panelDrawn(const bool fromComplete) {
+        if (restoreStartedUs != 0 || panelPending) {
+            panelPending = !fromComplete;
+        }
     }
 
     /**
      * 前面で分析描画が済んでいない場合だけ復元する。
      */
-    static bool needsWaves() { return wavesPending && !deferred; }
+    static bool needsWaves() { return wavesPending && !visibility.canDefer(); }
 
     /**
      * 通常の分析描画で復元できた場合も追加描画を省く。
      */
-    static void wavesDrawn() { wavesPending = false; }
+    static void wavesDrawn(const bool fromComplete = true) {
+        wavesPending = false;
+        // 再試行は既存の描画処理に任せ、計測だけ継続する。
+        waveRestoreIncomplete = restoreStartedUs != 0 && !fromComplete;
+    }
 
     /**
      * 復帰検出から描画バッチ確定までを記録する。
      */
-    static void finishDisplay(const ulong fromStarted) {
-        if (fromStarted != 0 && !wavesPending && !panelPending) {
-            DrawWorkload::recordCheck(frontRestoreCount);
-            DrawWorkload::recordStatus(frontRestoreUs, frontRestoreMaxUs, GetMicrosecondCount() - fromStarted);
+    static void finishDisplay() {
+        if (restoreStartedUs == 0 || wavesPending || waveRestoreIncomplete || panelPending) {
+            return;
         }
+
+        ulong finished = GetMicrosecondCount();
+        if (finished >= restoreStartedUs) {
+            DrawWorkload::recordCheck(frontRestoreCount);
+            DrawWorkload::recordStatus(frontRestoreUs, frontRestoreMaxUs, finished - restoreStartedUs);
+        }
+
+        restoreStartedUs = 0;
     }
 
     /**
      * 最小化を確認できた場合だけ補完確認の間隔を延長する。
      */
-    static bool minimized() { return state == workloadTimerMinimized; }
+    static bool minimized() { return visibility.getState() == workloadTimerMinimized; }
 
     /**
      * 定期取得済みのチャート状態で背面と確認できた場合だけtrue。
      */
-    static bool behind() { return sampled > 0 && state == workloadTimerBehind; }
+    static bool behind() { return visibility.isBehind(); }
+
+    /**
+     * 補助処理を分散できる背面・最小化状態。並列表示中の窓も含む。
+     */
+    static bool isBackground() { return behind() || minimized(); }
 
     /**
      * 取得済みの表示状態だけを使い、未判定の描画は全体集計だけに残す。
      */
     static void recordWave(const ulong fromElapsed) {
-        if (state == workloadTimerTop) {
+        if (visibility.getState() == workloadTimerTop) {
             DrawWorkload::recordOperation(workloadWaveFront, fromElapsed);
-        } else if (behind() || minimized()) {
+        } else if (isBackground()) {
             DrawWorkload::recordOperation(workloadWaveBackground, fromElapsed);
         }
     }
 
 private:
-    /** 背面または最小化を確認し、描画を保留できる状態。 */
-    static bool deferred;
+    /** チャートの表示状態。 */
+    static DrawChartVisibility visibility;
 
     /** 前面復帰時に波動と上下FITを更新する要求。 */
     static bool wavesPending;
@@ -138,41 +165,33 @@ private:
     /** 前面復帰時にパネルを更新する要求。 */
     static bool panelPending;
 
-    /** 前回確認時刻。 */
-    static ulong sampled;
+    /** 初回の復帰検出時刻。未計測時は0。 */
+    static ulong restoreStartedUs;
 
-    /** 直近の表示状態。 */
-    static ENUM_DRAW_WORKLOAD_GROUP state;
+    /** 端点やラベルなどの再試行を待つ計測用の状態。 */
+    static bool waveRestoreIncomplete;
 
     /**
-     * 補助描画の分散と定期確認に使う。分析・判定の実行間隔は変えない。
+     * 同じ復帰の再試行では開始時刻を保ち、再び背面に隠れたら計測を破棄する。
      */
-    static ENUM_DRAW_WORKLOAD_GROUP readState() {
-        long value = 0;
-        if (!DrawSyncTiming::chartInteger(0, CHART_IS_MINIMIZED, 0, value)) {
-            return workloadTimerUnknown;
+    static void beginRestore() {
+        if (visibility.canDefer()) {
+            restoreStartedUs = 0;
+            waveRestoreIncomplete = false;
+
+            return;
         }
 
-        if (value != 0) {
-            return workloadTimerMinimized;
+        if (restoreStartedUs == 0 && (wavesPending || panelPending)) {
+            restoreStartedUs = GetMicrosecondCount();
         }
-
-        if (!DrawSyncTiming::chartInteger(0, CHART_BRING_TO_TOP, 0, value)) {
-            return workloadTimerUnknown;
-        }
-
-        if (value != 0) {
-            return workloadTimerTop;
-        }
-
-        return workloadTimerBehind;
     }
 };
 
-bool DrawChartActivity::deferred = false;
+DrawChartVisibility DrawChartActivity::visibility;
 bool DrawChartActivity::wavesPending = false;
 bool DrawChartActivity::panelPending = false;
-ulong DrawChartActivity::sampled = 0;
-ENUM_DRAW_WORKLOAD_GROUP DrawChartActivity::state = workloadTimerUnknown;
+ulong DrawChartActivity::restoreStartedUs = 0;
+bool DrawChartActivity::waveRestoreIncomplete = false;
 
-#endif
+#endif // MSTNG_DRAW_CHART_ACTIVITY_MQH

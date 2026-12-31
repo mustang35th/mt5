@@ -149,7 +149,7 @@ public:
         this.entryChecks.begin(fromSameMarkers, GetTickCount64());
         int extraMs = 0;
         if (fromSameMarkers && this.entries.allClosed(fromKnownTime) && DrawObjectAuditSchedule::hasDeleteEvents()
-                && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+                && DrawChartActivity::isBackground()) {
             extraMs = 25000;
         }
 

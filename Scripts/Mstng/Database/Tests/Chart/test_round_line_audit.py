@@ -15,7 +15,7 @@ class RoundLineAuditTests(unittest.TestCase):
         def adapt(name):
             body = resolve_audit_settings(method(src, name)).replace('RateUtil::', '').replace('DrawSyncTiming::', '')
             body = body.replace("DrawObjectAuditSchedule::hasDeleteEvents()", "notified")
-            body = body.replace("DrawChartActivity::behind()", "behind").replace("DrawChartActivity::minimized()", "minimized")
+            body = body.replace("DrawChartActivity::isBackground()", "(behind || minimized)")
             body = body.replace("DrawWorkload::recordCheck(roundAuditSkip)", "skips++")
             body = body.replace(", auditOtherDeferred)", ")")
             body = body.replace("DrawAuditBudget::find", "findObject").replace("this.auditBudget.allow", "allow")

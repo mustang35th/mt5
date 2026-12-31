@@ -224,6 +224,8 @@ public class MqlApi {
     public static class DrawChartActivity {
         public static bool background;
         public static bool deferPanel(){return background;}
+        public static bool complete;
+        public static void panelDrawn(bool success){complete=success;}
         public static void noticeInteraction(){background=false;}
     }
     public class DrawWorkload {
@@ -1591,9 +1593,9 @@ public class LayoutFixture : MqlApi {
             Check(Timer(panel) && panel.isDrawPending() && !panel.hasDrawRequest() && DrawPasses==0 && Events.Count==i,"resume one slow probe per timer");
         }
         FailName="Panel-Close";
-        Check(!Timer(panel) && panel.hasDrawRequest() && RedrawCalls==0,"failed repair remains pending");
+        Check(!Timer(panel) && !DrawChartActivity.complete && panel.hasDrawRequest() && RedrawCalls==0,"failed repair remains pending");
         FailName="";
-        Check(Timer(panel) && !panel.isDrawPending() && Objects.ContainsKey("Panel-Close") && RedrawCalls==1,"retry restores button");
+        Check(Timer(panel) && DrawChartActivity.complete && !panel.isDrawPending() && Objects.ContainsKey("Panel-Close") && RedrawCalls==1,"retry restores button");
         panel.noticePanelDeletion("Panel-Title");panel.setVisible(false);ResetCounts();
         Check(Timer(panel) && !panel.isDrawPending() && Events.Count==0 && Objects.Count==0,"hide cancels queued work");
         panel.setDistributedChecks(false);panel.setVisible(true);

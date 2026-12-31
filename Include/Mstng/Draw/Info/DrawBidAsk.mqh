@@ -324,7 +324,7 @@ private:
         if (this.remainingRepairChecks > 0) {
             interval = 1000;
         } else if (this.timerChecks) {
-            bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+            bool background = DrawChartActivity::isBackground();
             if (DrawObjectAuditSchedule::hasDeleteEvents()) {
                 interval = 30000;
                 if (background) {

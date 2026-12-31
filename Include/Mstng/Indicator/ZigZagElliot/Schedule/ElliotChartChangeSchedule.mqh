@@ -61,28 +61,13 @@ public:
             return false;
         }
 
-        // 最初の要求からの待ち時間を端末・チャート別に分散し、連続通知でも期限は延ばさない。
-        ulong delay = (ulong)ZZE_CHART_CHANGE_MS;
-        if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
-            ulong group = (DrawSyncPolicy::getDisplayShift() / 1000) % 4;
-            ulong offset = group * (ulong)ZZE_CHART_CHANGE_MS;
-            delay += offset;
-
-            // 長い停止で全枠が期限切れになった時だけ、復帰時刻から一度だけ分散し直す。
-            if (offset > 0 && fromNow >= this.pendingSince
-                    && fromNow - this.pendingSince >= (ulong)ZZE_CALCULATE_FALLBACK_MS) {
-                if (this.recoveryStart == 0) {
-                    this.recoveryStart = fromNow;
-                    DrawWorkload::recordCheck(recoveryDrawWait);
-                }
-
-                if (fromNow >= this.recoveryStart && fromNow - this.recoveryStart < offset) {
-                    return false;
-                }
-            }
+        ulong offset = this.backgroundOffset();
+        ulong delay = (ulong)ZZE_CHART_CHANGE_MS + offset;
+        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < delay) {
+            return false;
         }
 
-        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < delay) {
+        if (this.waitForRecovery(fromNow, offset)) {
             return false;
         }
 
@@ -114,6 +99,36 @@ private:
 
     /** 前回描画を取り出した時刻。未実行時は0。 */
     ulong lastFlush;
+
+    /**
+     * 最初の要求からの待ち時間を端末・チャート別に分散する。前面は追加で待たない。
+     */
+    ulong backgroundOffset() {
+        if (!DrawChartActivity::isBackground()) {
+            return 0;
+        }
+
+        ulong group = (DrawSyncPolicy::getDisplayShift() / 1000) % ZZE_CHART_CHANGE_GROUPS;
+
+        return group * (ulong)ZZE_CHART_CHANGE_MS;
+    }
+
+    /**
+     * 全枠が期限切れになった場合だけ復帰時刻から分散し直す。連続通知でも起点は変えない。
+     */
+    bool waitForRecovery(const ulong fromNow, const ulong fromOffset) {
+        if (fromOffset == 0 || fromNow < this.pendingSince
+                || fromNow - this.pendingSince < (ulong)ZZE_CALCULATE_FALLBACK_MS) {
+            return false;
+        }
+
+        if (this.recoveryStart == 0) {
+            this.recoveryStart = fromNow;
+            DrawWorkload::recordCheck(recoveryDrawWait);
+        }
+
+        return fromNow >= this.recoveryStart && fromNow - this.recoveryStart < fromOffset;
+    }
 };
 
 #endif // MSTNG_ELLIOT_CHART_CHANGE_SCHEDULE_MQH

@@ -108,8 +108,8 @@ public:
         ulong interval = (ulong)(drawAuditNormalMs + fromExtraMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
         if (deleteEvents && fromExtraMs >= drawAuditQuietPanelButtonMs && fromLast > 0) {
             // 安定した保存線とパネルは背面だけ再照合を延ばす。形成中の線は通常間隔を維持する。
-            if ((DrawChartActivity::behind() || DrawChartActivity::minimized()) && interval < 60000) {
-                interval = 60000;
+            if (DrawChartActivity::isBackground() && interval < drawAuditStableBackgroundMs) {
+                interval = drawAuditStableBackgroundMs;
             }
 
             return !DrawSyncPolicy::auditDue(fromNow, fromLast, interval, 2);
@@ -122,7 +122,7 @@ public:
      * 削除通知を受け取れる静止中または背面のパネルだけ、ボタン・見出し・文字の追加間隔を延ばす。
      */
     int panelDelayMs(const int fromExtraMs, const bool fromQuiet) {
-        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        bool background = DrawChartActivity::isBackground();
         if (!deleteEvents || (!fromQuiet && !background)) {
             return fromExtraMs;
         }

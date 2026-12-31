@@ -382,19 +382,18 @@ public:
      */
     bool endDrawBatch(const bool fromTimer = false) {
         bool requested = this.drawState.endBatch();
-        if ((requested || (fromTimer && this.deletions.isPending())) && DrawChartActivity::deferPanel()) {
+        if (!requested && (!fromTimer || !this.deletions.isPending())) {
             return true;
         }
 
-        if (requested) {
-            return this.draw();
+        if (DrawChartActivity::deferPanel()) {
+            return true;
         }
 
-        if (fromTimer && this.deletions.isPending()) {
-            return this.draw(true);
-        }
+        bool succeeded = this.draw(!requested);
+        DrawChartActivity::panelDrawn(succeeded && !this.isDrawPending());
 
-        return true;
+        return succeeded;
     }
 
     /**

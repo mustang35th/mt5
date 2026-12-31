@@ -286,7 +286,7 @@ private:
         long revision = DrawChartViewCache::getViewRevision();
         this.alternateHistory = deleteEvents && DrawObjectCheckBudget::isPaired();
         // 背面の表示範囲変更だけではオブジェクトは消えない。削除通知・確認失敗は従来どおり優先する。
-        bool background = DrawChartActivity::behind() || DrawChartActivity::minimized();
+        bool background = DrawChartActivity::isBackground();
         bool keepAudit = this.viewRevision == revision || (background && this.viewRevision >= 0 && this.quietReady);
         this.quietEligible = this.alternateHistory && keepAudit && this.count == fromCount
             && fromNow >= this.lastTick && !deletions.pending(checkingWaves);
@@ -350,7 +350,7 @@ private:
         // 背面の長い間隔から通常周期へ戻る時、静止中に省いた確認は遡らない。
         // 未完了の確認位置・削除通知は維持し、前面復帰時は従来どおり追いつく。
         if (this.backgroundSlot && this.alternateHistory && fromInterval < drawAuditBackgroundWaveSlotMs
-                && slots > 1 && (DrawChartActivity::behind() || DrawChartActivity::minimized())) {
+                && slots > 1 && DrawChartActivity::isBackground()) {
             slots = 1;
         }
 

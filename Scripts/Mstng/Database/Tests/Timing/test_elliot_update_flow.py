@@ -792,7 +792,7 @@ public class Fixture : Api {
  }
  static class DrawChartActivity {
   public static bool background;
-  public static bool behind(){return background;}
+  public static bool isBackground(){return background;}
   public static bool minimized(){return false;}
  }
  new ulong GetTickCount64(){return tick;}

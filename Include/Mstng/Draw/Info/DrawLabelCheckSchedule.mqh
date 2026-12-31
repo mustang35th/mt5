@@ -38,7 +38,7 @@ public:
      */
     static ulong valueInterval(const ulong fromDefault) {
         if (deleteEvents) {
-            if (DrawChartActivity::behind() || DrawChartActivity::minimized()) {
+            if (DrawChartActivity::isBackground()) {
                 return fromDefault * 6;
             }
 

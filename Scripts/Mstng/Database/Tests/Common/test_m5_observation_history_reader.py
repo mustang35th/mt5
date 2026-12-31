@@ -492,7 +492,7 @@ def registry_fixture(base="MqlApi"):
     schedule = re.sub(r"^    (?=(?:void|bool|int) \w+\()", "    public ", schedule, flags=re.M)
     schedule = schedule.replace("static void setDeleteEvents", "public static void setDeleteEvents")
     schedule = schedule.replace("static bool hasDeleteEvents", "public static bool hasDeleteEvents")
-    schedule = schedule.replace("DrawChartActivity::behind()", "behind").replace("DrawChartActivity::minimized()", "minimized")
+    schedule = schedule.replace("DrawChartActivity::isBackground()", "(behind || minimized)")
     schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit").replace("::", ".")
     body = "public " + schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
@@ -501,7 +501,7 @@ def registry_fixture(base="MqlApi"):
     budget = budget.replace("public:", "").replace("private:", "").replace("const ", "").replace(") const {", ") {")
     budget = re.sub(r"^    (?=(?:static )?(?:(?:void|bool|int) \w+|DrawAuditBudget)\()", "    public ", budget, flags=re.M)
     budget = resolve_audit_settings(budget)
-    budget = budget.replace("DrawChartActivity::behind()", "behind").replace("DrawChartActivity::minimized()", "minimized")
+    budget = budget.replace("DrawChartActivity::isBackground()", "(behind || minimized)")
     budget = budget.replace("DrawSyncTiming::pendingCommandCount()", "pendingWrites").replace("DrawSyncTiming::waitReached(20000)", "syncLimited")
     body += "public static ulong pendingWrites;public static bool syncLimited,minimized,behind;"
     budget = budget.replace("DrawWorkload::", "").replace("ENUM_DRAW_CHECK_DETAIL", "int")

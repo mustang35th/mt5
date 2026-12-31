@@ -15,29 +15,39 @@ class AlertDisplayTimingTests(unittest.TestCase):
     def test_timer_display_state_sampling(self):
         unit = (STATS.parent.parent / 'Draw/Cache/DrawChartActivity.mqh').read_text(encoding='utf-8-sig')
         sample = method(unit, 'recordTimer').replace('DrawWorkload::', '')
-        read = method(unit.replace('ENUM_DRAW_WORKLOAD_GROUP', 'int'), 'readState').replace(', 0, value)', ', 0, out value)')
+        chart = (STATS.parent.parent / 'Draw/Cache/DrawChartVisibility.mqh').read_text(encoding='utf-8-sig')
+        view = chart[chart.index('class DrawChartVisibility'):chart.rindex('};') + 1]
+        view = view.replace("public:", "").replace("private:", "").replace("ENUM_DRAW_WORKLOAD_GROUP", "int")
+        view = view.replace(") const {", ") {").replace("const ulong", "ulong")
+        view = re.sub(r"^    (?=(?:void |int |bool |DrawChartVisibility\())", "    public ", view, flags=re.M)
+        view = view.replace('DrawSyncTiming::chartInteger', 'ChartGetInteger')
+        view = view.replace(', 0, value)', ', 0, out value)').replace(', 0, maximized)', ', 0, out maximized)')
+        for key, value in re.findall(r'^const ulong (drawActivity\w+) = (\d+);', chart, re.M):
+            view = view.replace(key, value)
+        read = view + '\n static DrawChartVisibility visibility=new DrawChartVisibility();'
         for name, signature in [
             ('pollDisplay', 'ulong pollDisplay(ulong fromNow)'), ('noticeInteraction', 'void noticeInteraction()'),
-            ('deferWaves', 'bool deferWaves(bool fromFitOnly)'), ('deferPanel', 'bool deferPanel()'),
-            ('needsWaves', 'bool needsWaves()'), ('wavesDrawn', 'void wavesDrawn()'),
-            ('finishDisplay', 'void finishDisplay(ulong fromStarted)')]:
-            body = method(unit, name).replace('DrawWorkload::', '').replace(', 0, maximized)', ', 0, out maximized)')
-            read += '}\n static ' + signature + '{' + body
-        read = read.replace('DrawSyncTiming::chartInteger', 'ChartGetInteger')
+            ('behind', 'bool behind()'), ('minimized', 'bool minimized()'),
+            ('isBackground', 'bool isBackground()'), ('deferIdleFit', 'bool deferIdleFit()'),
+            ('deferWaveDraw', 'bool deferWaveDraw()'), ('deferWaves', 'bool deferWaves(bool fromFitOnly)'), ('deferPanel', 'bool deferPanel()'),
+            ('needsWaves', 'bool needsWaves()'), ('wavesDrawn', 'void wavesDrawn(bool fromComplete)'),
+            ('panelDrawn', 'void panelDrawn(bool fromComplete)'), ('beginRestore', 'void beginRestore()'),
+            ('finishDisplay', 'void finishDisplay()')]:
+            body = method(unit, name).replace('DrawWorkload::', '')
+            read += '\n static ' + signature + '{' + body + '}'
         program = r'''
 using System;
 public class Fixture {
  const int CHART_IS_MINIMIZED=1,CHART_BRING_TO_TOP=2,CHART_IS_MAXIMIZED=5;
- static bool deferred,wavesPending,panelPending;
- static bool behind(){return state==3;}
- static bool minimized(){return state==1;}
+ static bool wavesPending,panelPending,waveRestoreIncomplete;
+ static ulong restoreStartedUs;
  const int backgroundWaveSkip=0,backgroundFitSkip=1,backgroundPanelSkip=2,frontRestoreCount=3,frontRestoreUs=4,frontRestoreMaxUs=5;
  static int[] metrics=new int[6];
  static void recordCheck(int key){metrics[key]++;}
  static void recordStatus(int key,int peak,ulong us){metrics[key]+=(int)us;}
  static ulong GetMicrosecondCount(){return now*1000;}
  const int workloadTimerMinimized=1,workloadTimerTop=2,workloadTimerBehind=3,workloadTimerUnknown=4;
- static ulong now=1,sampled;static int state=4,reads,mode=2,last;
+ static ulong now=1;static int reads,mode=2,last;
  static ulong GetTickCount64(){return now;}
  static bool isActive(){return true;}
  static double MathRound(double value){return Math.Round(value);}
@@ -45,22 +55,36 @@ public class Fixture {
   reads++;value=key==mode?1:0;return mode!=4;
  }
  static void recordOperation(int group,ulong elapsed){if(elapsed!=1250)throw new Exception("time");last=group;}
- static int readState(){''' + read + r'''}
+''' + read + r'''
  static void recordTimer(double fromMilliseconds){''' + sample + r'''}
  public static string Run(){
   pollDisplay(now);recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("top");
   mode=1;now+=4999;pollDisplay(now);recordTimer(1.25);if(last!=2||reads!=2)throw new Exception("cached");
-  now++;pollDisplay(now);recordTimer(1.25);if(last!=1||reads!=3||!deferWaves(true))throw new Exception("minimized");
-  mode=5;now+=1000;pollDisplay(now);recordTimer(1.25);
-  if(last!=3||!deferWaves(false)||!deferPanel()||!deferPanel()||needsWaves())throw new Exception("behind");
+  now++;pollDisplay(now);recordTimer(1.25);if(last!=1||reads!=3||!deferIdleFit())throw new Exception("minimized");
+  mode=5;now+=749;pollDisplay(now);if(reads!=3)throw new Exception("deferred cache");
+  now++;pollDisplay(now);recordTimer(1.25);
+  if(last!=3||!isBackground()||!deferWaveDraw()||!deferPanel()||!deferPanel()||needsWaves())throw new Exception("behind");
   mode=2;now+=1000;ulong start=pollDisplay(now);
   if(start==0||!needsWaves()||deferPanel())throw new Exception("restore");
-  wavesDrawn();now+=2;finishDisplay(start);
+  wavesDrawn(false);panelDrawn(false);now++;finishDisplay();
+  if(needsWaves()||pollDisplay(now)!=start||metrics[3]!=0)throw new Exception("failed batch");
+  wavesDrawn(true);finishDisplay();
+  if(metrics[3]!=0||deferPanel())throw new Exception("panel still pending");
+  panelDrawn(true);now++;finishDisplay();finishDisplay();
   if(pollDisplay(now)!=0||metrics[0]!=1||metrics[1]!=2||metrics[2]!=1||metrics[3]!=1||metrics[4]!=2000)
     throw new Exception("once");
-  mode=3;now+=5000;pollDisplay(now);if(deferWaves(false))throw new Exception("tiled");
+  mode=3;now+=5000;pollDisplay(now);if(!isBackground()||deferWaveDraw())throw new Exception("tiled");
   mode=1;now+=5000;pollDisplay(now);noticeInteraction();if(deferPanel())throw new Exception("click");
-  mode=4;now=2;pollDisplay(now);recordTimer(1.25);if(last!=4||deferWaves(true))throw new Exception("unknown");
+  mode=1;now+=5000;pollDisplay(now);deferPanel();noticeInteraction();
+  panelDrawn(true);now+=3;finishDisplay();
+  if(metrics[3]!=2||metrics[4]!=5000)throw new Exception("click restored panel");
+  pollDisplay(now);deferWaveDraw();noticeInteraction();wavesDrawn(false);now++;finishDisplay();
+  if(metrics[3]!=2||needsWaves())throw new Exception("label retry");
+  now++;pollDisplay(now);finishDisplay();
+  if(restoreStartedUs!=0||metrics[3]!=2)throw new Exception("interrupted");
+  deferWaveDraw();mode=2;now+=1000;pollDisplay(now);wavesDrawn(true);now++;finishDisplay();
+  if(metrics[3]!=3||metrics[4]!=6000)throw new Exception("new restore");
+  mode=4;now=2;pollDisplay(now);recordTimer(1.25);if(last!=4||isBackground()||deferIdleFit())throw new Exception("unknown");
   return "PASS";
  }
 }'''

@@ -10,6 +10,9 @@
 /** 画面変更をまとめる時間と高速タイマーの周期（ミリ秒）。 */
 const int ZZE_CHART_CHANGE_MS = 100;
 
+/** 背面の画面変更を高速タイマーの周期ごとに分散する組数。 */
+const int ZZE_CHART_CHANGE_GROUPS = 4;
+
 /** 通常タイマーの更新周期と代替タイマーの間隔（秒）。 */
 const int ZZE_TIMER_SECONDS = 1;
 

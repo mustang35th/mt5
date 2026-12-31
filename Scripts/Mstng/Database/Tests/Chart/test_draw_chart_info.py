@@ -87,7 +87,7 @@ public class Api {
  public static ulong now=1000;
  public static int finds,writes,clockReads,skipped;
  public static bool allowCheck=true;
- public class DrawChartActivity {public static bool back;public static bool behind(){return back;}public static bool minimized(){return false;}}
+ public class DrawChartActivity {public static bool back;public static bool isBackground(){return back;}public static bool minimized(){return false;}}
 public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
  public const int processingAnalysis=0,processingEma200=1,processingGmma=2,processingJapanTime=3,processingMetricCount=4;
