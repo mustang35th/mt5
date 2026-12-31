@@ -22,6 +22,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
@@ -91,6 +92,7 @@ public:
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.connectElliotPanel();
         this.showWaitingPanel();
+        this.versionLabel.initialize(this.timerMode, this.logger);
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
@@ -125,6 +127,7 @@ public:
                 }
                 break;
             case CHARTEVENT_OBJECT_DELETE:
+                this.versionLabel.restoreIfDeleted(fromObjectName, this.logger);
                 ZigZagElliotChartEventController::processObjectDelete(fromObjectName, this.savedDisplays,
                     this.elliotPanel, this.chartController, this.currencyStrengthController);
                 break;
@@ -356,6 +359,9 @@ protected:
     }
 
 private:
+    /** 稼働中のプログラム版を示す固定ラベル。 */
+    ZigZagElliotVersionLabel versionLabel;
+
     /** パネルを閉じたクリックのX座標。 */
     int closeClickX;
 
