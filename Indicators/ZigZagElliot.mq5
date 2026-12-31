@@ -227,6 +227,10 @@ input(name="DB保存を有効化") bool mtf3In3AlertDatabaseEnabled = true;
 input(name="Alert DBファイル名") string mtf3In3AlertDatabaseFileName =
     "mstng-zigzag-elliot-alert.sqlite";
 
+/** H1観測と共通の保存先をサーバー暦年で分割する。 */
+input(name="Alert DBの年別自動切替（LIVE）") bool alertYearly = true;
+input(name="Alert DBの年別開始年") int alertFirstYear = 2027;
+
 /** MTF_3in3アラートデータベースで共通フォルダを使用する場合true。 */
 input(name="Commonフォルダを使用")
 bool mtf3In3AlertDatabaseUseCommonFolder = true;
@@ -577,6 +581,14 @@ int OnInit() {
     ZigZagElliotConfig config;
     applyInputSettings(config);
     config.h1RangeWarningMode = rangeMode;
+    if (alertYearly && !Util::isStrategyTester()
+            && (config.mtf3In3AlertDatabaseEnabled || config.databaseAlertDisplayEnabled)) {
+        if (!DatabaseYear::validStart(alertFirstYear)) {
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
+        config.alertFirstYear = alertFirstYear;
+    }
 
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();

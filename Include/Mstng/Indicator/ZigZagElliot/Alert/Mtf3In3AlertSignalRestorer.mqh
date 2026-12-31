@@ -9,8 +9,11 @@
 
 #include <Arrays\ArrayString.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertDao.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Service\ZigZagElliotAlertPersistenceService.mqh>
+#include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 
@@ -30,11 +33,22 @@ enum ENUM_ALERT_RESTORE_ACTION {
 class Mtf3In3AlertSignalRestorer {
 public:
     /**
+     * 過年度の照合に使う元の保存先。照合済みの起点は年をまたいでも保持する。
+     */
+    void configureYear(const string fromFile, const bool fromCommon, const int fromFirst, const int fromYear) {
+        this.baseFile = fromFile;
+        this.common = fromCommon;
+        this.firstYear = fromFirst;
+        this.year = fromYear;
+    }
+
+    /**
      * コントローラーの破棄・再初期化時に照合済みの記録を消去する。
      * DB接続の再試行だけでは消去しない。
      */
     void reset() {
         this.checkedSignalKeys.Clear();
+        this.year = 0;
     }
 
     /**
@@ -83,6 +97,13 @@ public:
             return false;
         }
 
+        if (this.year > 0 && !this.includePrevious(fromMarketContext, fromRun,
+                fromReferenceTime, fromIsBuy, savedCount)) {
+            fromLogger.error(__FUNCTION__, "previous alert history lookup failed; alert judgment deferred");
+
+            return false;
+        }
+
         if (savedCount > 0 && !fromSignalCount.restoreCount(
                 fromReferenceTime, fromIsBuy, savedCount)) {
             fromLogger.error(__FUNCTION__, "signal count restore failed; alert judgment deferred");
@@ -95,6 +116,56 @@ public:
 private:
     /** DB照合と復元を完了した起点・方向。回数を繰り返し巻き戻さない。 */
     CArrayString checkedSignalKeys;
+
+    /** 年別化前の入力名。 */
+    string baseFile;
+
+    /** 共通フォルダーを使う場合true。 */
+    bool common;
+
+    /** 分割開始年。 */
+    int firstYear;
+
+    /** 現在の保存先年。 */
+    int year;
+
+    /**
+     * 起点から前年までの同一方向の累計最大値を照合する。過年度DBは読取専用。
+     */
+    bool includePrevious(const MarketContext &fromMarket, const ZigZagElliotAlertRunEntity &fromRun,
+            const datetime fromReference, const bool fromIsBuy, int &fromCount) {
+        int first = DatabaseYear::resolve(fromReference, this.firstYear);
+        if (first < 0) {
+            return false;
+        }
+
+        for (int yearIndex = first; yearIndex < this.year; yearIndex++) {
+            string fileName = DatabaseYear::path(this.baseFile, yearIndex);
+            if (yearIndex == 0) {
+                yearIndex = this.firstYear - 1;
+            }
+
+            if (!DatabaseYear::exists(fileName, this.common)) {
+                continue;
+            }
+
+            SqliteDatabase previous(fileName, this.common);
+            if (!previous.openReadOnly()) {
+                return false;
+            }
+
+            ZigZagElliotAlertDao dao(previous.getHandle());
+            int saved = 0;
+            if (!dao.loadAlertSignalCount(fromRun.sourceServer, fromRun.sourceLogin,
+                    fromMarket.symbolName, fromMarket.timeFrame, fromReference, fromIsBuy, TimeCurrent(), saved)) {
+                return false;
+            }
+
+            fromCount = MathMax(fromCount, saved);
+        }
+
+        return true;
+    }
 
     /**
      * 0件でも照合済みに登録し、登録に成功した正の復元回数だけをログに残す。

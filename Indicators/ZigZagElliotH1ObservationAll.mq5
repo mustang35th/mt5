@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.06"
+#property version   "1.07"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -24,6 +24,10 @@ input string observationDatabaseFileName =
 
 /** 観測データベースで共通フォルダを使用する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
+
+/** Alert DBと同じ開始年にする。 */
+input(name="H1観測DBの年別自動切替（LIVE）") bool observationYearly = true;
+input(name="H1観測DBの年別開始年") int observationFirstYear = 2027;
 
 /** 28通貨のH1境界を確認する間隔秒。 */
 input int observationTimerSeconds = 2;
@@ -79,6 +83,15 @@ int OnInit() {
         return INIT_PARAMETERS_INCORRECT;
     }
 
+    int firstYear = 0;
+    if (observationYearly && !Util::isStrategyTester()) {
+        if (!DatabaseYear::validStart(observationFirstYear)) {
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
+        firstYear = observationFirstYear;
+    }
+
     gObservationController = new H1ElliotObservationAllController();
 
     if (gObservationController == NULL) {
@@ -91,7 +104,7 @@ int OnInit() {
         observationTimerSeconds,
         observationDatabaseRetrySeconds,
         observationTesterSaveStartTime,
-        observationQueueCapacity
+        observationQueueCapacity, false, "", firstYear
     );
 
     if (initializeResult != INIT_SUCCEEDED) {

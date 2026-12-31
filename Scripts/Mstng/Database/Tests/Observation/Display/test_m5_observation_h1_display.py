@@ -253,7 +253,7 @@ int navigationTarget(M5ObservationSummary[] rows,int direction){return direction
  int loads;
  bool mixedYears=false;
  int firstYear=2027,selectedYear=2027;
- class M5ObservationYear { public static int resolve(long bar,int year){return 0;} }
+ class DatabaseYear { public static int resolve(long bar,int year){return 0;} }
  bool discardInvalidSelection(){return false;}
  bool loadObservations(long bar){loads++;return bar==clickedTime/PeriodSeconds(marketContext.timeFrame)*PeriodSeconds(marketContext.timeFrame);}
  void redraw(){syncSelectionLine();}

@@ -32,6 +32,9 @@ public:
     /** Alert DBファイル名。 */
     string databaseFileName;
 
+    /** 分割開始年。0は固定DB。 */
+    int firstYear;
+
     /** CommonフォルダのDBを読む場合true。 */
     bool useCommonFolder;
 
@@ -67,6 +70,7 @@ public:
      */
     ZigZagElliotAlertHistoryConfig() {
         this.databaseFileName = "mstng-zigzag-elliot-alert.sqlite";
+        this.firstYear = 0;
         this.useCommonFolder = true;
         this.runId = 0;
         this.startDate = 0;

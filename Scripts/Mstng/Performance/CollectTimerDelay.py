@@ -45,6 +45,18 @@ def journal(path, offsets):
             yield parts[2], parts[3], parts[4]
 
 
+def alert_files(base, first_year):
+    """Include late writes to older DBs without using the PC clock as the server year."""
+    if base.is_file():
+        yield 0, base
+    if first_year:
+        for directory in sorted(base.parent.glob("[0-9][0-9][0-9][0-9]")):
+            year = int(directory.name)
+            path = directory / base.name
+            if first_year <= year <= 3000 and path.is_file():
+                yield year, path
+
+
 def read_alerts(path, after):
     """Use an ID range on a read-only connection. Never read account credentials or payloads."""
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
@@ -63,7 +75,7 @@ def read_alerts(path, after):
 
 
 class Summary:
-    def __init__(self):
+    def __init__(self, first_year=2027, after_ids=None):
         self.charts = defaultdict(Counter)
         self.expiry_reasons = defaultdict(Counter)
         self.last = {}
@@ -72,7 +84,11 @@ class Summary:
         self.saved = Counter()
         self.mail = Counter()
         self.offsets = {}
-        self.db_id = None
+        self.first_year = first_year
+        self.db_ids = dict(after_ids or {})
+        self.baselines = self.db_ids.copy()
+        self.discovered = set()
+        self.polled = False
         self.db_error = "not initialized"
         self.db_since = None
 
@@ -141,15 +157,31 @@ class Summary:
         return key, kind, values
 
     def update_db(self):
-        try:
-            self.db_id, rows = read_alerts(DATABASE, self.db_id)
-            if self.db_since is None:
-                self.db_since = datetime.now().isoformat()
-            self.db_error = None
+        errors = []
+        files = dict(alert_files(DATABASE, self.first_year))
+        if not files:
+            errors.append("Alert DB not found")
+        for year in (self.discovered | self.db_ids.keys()) - files.keys():
+            errors.append(f"{year}: Alert DB unavailable")
+        for year, path in files.items():
+            # Files present on the first poll start at MAX(id). A newly created DB starts at 1.
+            if year not in self.discovered and self.polled:
+                self.db_ids.setdefault(year, 0)
+            self.discovered.add(year)
+            try:
+                top, rows = read_alerts(path, self.db_ids.get(year))
+            except (sqlite3.Error, ValueError) as error:
+                errors.append(f"{year}: {error}")
+                continue
+
+            self.baselines.setdefault(year, self.db_ids.get(year, top))
+            self.db_ids[year] = top
             for _, chart, symbol, frame, bar, side in rows:
                 self.saved[chart, symbol, frame, bar, side] += 1
-        except (sqlite3.Error, ValueError) as error:
-            self.db_error = str(error)
+        self.polled = True
+        if self.db_since is None:
+            self.db_since = datetime.now().isoformat()
+        self.db_error = " / ".join(errors) or None
 
     def report(self):
         charts = {}
@@ -163,21 +195,23 @@ class Summary:
             charts[key] = metrics
         duplicates = {str(key): n for key, n in self.saved.items() if key[:3] in self.chart_ids and n > 1}
         return dict(charts=charts, probes=self.probes, dbError=self.db_error, dbSince=self.db_since,
+                    dbBaselines=self.baselines, dbLastIds=self.db_ids,
                     savedAlerts=sum(n for k, n in self.saved.items() if k[:3] in self.chart_ids),
                     duplicateDbCandidates=duplicates, mailRequests=sum(self.mail.values()),
                     duplicateMailCandidates={str(k): n for k, n in self.mail.items() if n > 1})
 
 
-def collect(out, start, end, control, after_id=None):
+def collect(out, start, end, control, after_id=None, first_year=2027, after_ids=None):
     sources = {"Codex": ROOT / "Logs"}
     if control:
         sources["Control"] = control
-    stats = Summary()
+    cursors = dict(after_ids or {})
     if after_id is not None:
-        stats.db_id = after_id
+        cursors[0] = after_id
+    stats = Summary(first_year, cursors)
+    if cursors:
         stats.db_since = start.isoformat()
     stats.update_db()
-    baseline = stats.db_id
     errors = {}
     next_day = start.date()
     while True:
@@ -214,12 +248,10 @@ def collect(out, start, end, control, after_id=None):
                 writer.writerows(batch)
         if now <= end:
             stats.update_db()
-            if baseline is None:
-                baseline = stats.db_id
         # 読取対象の最終時刻は固定し、MT5がログをファイルに反映するまで待つ。
         finished = now >= end + timedelta(seconds=120) or (out/"STOP").exists()
         output = dict(start=start.isoformat(), end=end.isoformat(), updated=now.isoformat(),
-                      finished=finished, errors=errors, dbBaseline=baseline, **stats.report())
+                      finished=finished, errors=errors, dbBaseline=stats.baselines.get(0), **stats.report())
         tmp = out/"summary.tmp"
         tmp.write_text(json.dumps(output, indent=2, ensure_ascii=False), encoding="utf-8")
         for attempt in range(5):
@@ -241,12 +273,20 @@ if __name__ == "__main__":
     parser.add_argument("--control", type=Path)
     parser.add_argument("--start", type=datetime.fromisoformat)
     parser.add_argument("--after-id", type=int)
+    parser.add_argument("--first-year", type=int, default=2027, help="First server year in a subfolder, 0 for fixed DB")
+    parser.add_argument("--after-year", type=int, nargs=2, action="append", metavar=("YEAR", "ID"),
+                        help="Resume an annual DB after ID, repeat for each annual DB")
     parser.add_argument("--seconds", type=int, default=72*3600)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if (args.output/"summary.json").exists() or any(args.output.glob("events-*.csv")):
         parser.error("Use a new measurement directory.")
-    if bool(args.start) != (args.after_id is not None):
-        parser.error("--start and --after-id must be specified together")
+    if args.first_year != 0 and not 1970 <= args.first_year <= 3000:
+        parser.error("--first-year must be 0 or 1970..3000")
+    cursors = dict(args.after_year or [])
+    if any(not args.first_year or not args.first_year <= y <= 3000 or n < 0 for y, n in cursors.items()):
+        parser.error("invalid --after-year")
+    if bool(args.start) != (args.after_id is not None or bool(cursors)):
+        parser.error("--start requires --after-id or --after-year and vice versa")
     begin = args.start or datetime.now()
-    collect(args.output, begin, begin+timedelta(seconds=args.seconds), args.control, args.after_id)
+    collect(args.output, begin, begin+timedelta(seconds=args.seconds), args.control, args.after_id, args.first_year, cursors)

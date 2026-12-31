@@ -89,14 +89,20 @@ public:
      */
     bool loadAndShow(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const int fromIndex,
             ZigZagElliotAlertHistoryReader &fromReader, DrawElliotPanel *fromPanel,
-            MarketContext &fromMarketContext, string &fromError) {
+            MarketContext &fromMarketContext, string &fromError, const long fromLocalId = 0) {
         ZigZagElliotAlertHistorySnapshot snapshot;
-        bool success = fromReader.loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, fromError);
+        long alertId = fromLocalId;
+        if (alertId == 0) {
+            alertId = fromMarkers[fromIndex].alertId;
+        }
+
+        bool success = fromReader.loadSnapshot(alertId, snapshot, fromError);
         if (!success) {
             return false;
         }
 
         ElliotPanelAlertAdapter::build(snapshot, false, fromMarketContext.digits, this.savedPanelData);
+        this.savedPanelData.savedAlertId = fromMarkers[fromIndex].alertId;
         this.savedPanelData.allowLive = true;
         this.savedPanelData.title = "M1保存エントリー / " + fromMarketContext.symbolName;
         this.savedPanelData.hint = "前・次：検索対象のM1エントリー / 行選択で詳細 / 現在：最新値へ戻る";

@@ -19,8 +19,11 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         alert = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert"
         controller = (alert / "Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
         session = (alert / "Save/Mtf3In3AlertDatabaseSession.mqh").read_text(encoding="utf-8-sig")
-        self.assertEqual(method(controller, "retryPendingSnapshotIfDue").strip(),
-                         "this.databaseSession.retryPendingSnapshotIfDue(this.testerProgress);")
+        retry = method(controller, "retryPendingSnapshotIfDue")
+        self.assertEqual(retry.count("this.databaseSession.retryPendingSnapshotIfDue(this.testerProgress);"), 1)
+        self.assertIn("session == this.databaseSession", retry)
+        self.assertLess(retry.index("session.retryPendingSnapshotIfDue("), retry.index("if (!session.hasPending())"))
+        self.assertLess(retry.index("if (!session.hasPending())"), retry.index("this.yearSessions.Delete(i)"))
         self.assertEqual("".join(method(session, "retryPendingSnapshotIfDue").split()),
                          "if(this.isReady()){this.snapshotWriter.retryPendingSnapshotIfDue("
                          "this.databaseRun,this.databaseContext,fromProgress);}")

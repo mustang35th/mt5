@@ -3,9 +3,10 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.25"
+#property version   "1.26"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -13,6 +14,7 @@
 
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryController.mqh>
+#include <Mstng\Util\Util.mqh>
 
 input group "01. Alert DB"
 
@@ -20,6 +22,10 @@ input group "01. Alert DB"
 input(name="Alert DBファイル名") string alertDatabaseFileName = "mstng-zigzag-elliot-alert.sqlite";
 /** CommonフォルダのDBを利用する場合true。 */
 input(name="Commonフォルダを使用") bool alertDatabaseUseCommonFolder = true;
+
+/** 通常版Alertと共通の年別設定。 */
+input(name="Alert DBの年別自動切替（LIVE）") bool alertYearly = true;
+input(name="Alert DBの年別開始年") int alertFirstYear = 2027;
 
 input group "02. アラート選択"
 
@@ -56,6 +62,14 @@ int OnInit() {
     ZigZagElliotAlertHistoryConfig config;
     config.databaseFileName = alertDatabaseFileName;
     config.useCommonFolder = alertDatabaseUseCommonFolder;
+    if (alertYearly && !Util::isStrategyTester()) {
+        if (!DatabaseYear::validStart(alertFirstYear)) {
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
+        config.firstYear = alertFirstYear;
+    }
+
     config.runId = alertRunId;
     config.startDate = alertStartDate;
     config.endDate = alertEndDate;

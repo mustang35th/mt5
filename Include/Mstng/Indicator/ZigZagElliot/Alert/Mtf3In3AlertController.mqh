@@ -10,7 +10,9 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 
+#include <Arrays\ArrayObj.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertOutput.mqh>
@@ -39,6 +41,7 @@ public:
      * 保持リソースを初期化する。
      */
     Mtf3In3AlertController() {
+        this.databaseSession = GetPointer(this.fixedSession);
         this.testerProgress = NULL;
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
@@ -96,7 +99,11 @@ public:
 
         this.expertAdvisorMtf3In3.setH1RangeWarningPreparationEnabled(true);
         this.databaseSession.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
-        this.initializeDatabase();
+        this.baseFile = this.config.mtf3In3AlertDatabaseFileName;
+        if (this.config.alertFirstYear == 0) {
+            this.initializeDatabase();
+        }
+
         this.correctionRecorder.initialize(this.config, this.marketContext);
 
         return true;
@@ -112,6 +119,17 @@ public:
      */
     void retryPendingSnapshotIfDue() {
         this.databaseSession.retryPendingSnapshotIfDue(this.testerProgress);
+        for (int i = this.yearSessions.Total() - 1; i >= 0; i--) {
+            Mtf3In3AlertDatabaseSession *session = this.yearSessions.At(i);
+            if (session == this.databaseSession) {
+                continue;
+            }
+
+            session.retryPendingSnapshotIfDue(this.testerProgress);
+            if (!session.hasPending()) {
+                this.yearSessions.Delete(i);
+            }
+        }
     }
 
     /**
@@ -188,6 +206,14 @@ public:
     ZigZagElliotAlertExecutionResult executeWithResult(ElliotAll *fromElliotAll, const bool fromShowEntryBackground) {
         ZeroMemory(this.lastExecution);
         this.comparisonState.clear();
+        if (this.config.alertFirstYear > 0 && this.config.mtf3In3AlertDatabaseEnabled
+                && this.canAnalyze(fromElliotAll)
+                && !this.selectYear(fromElliotAll.elliotCurrent.currentOhlcBarTime)) {
+            this.lastExecution.signalRestorePending = true;
+
+            return this.lastExecution;
+        }
+
         if (!this.prepareSignal(fromElliotAll)) {
             return this.lastExecution;
         }
@@ -226,7 +252,9 @@ public:
         this.correctionRecorder.close();
         this.comparisonState.reset();
         this.testerProgress = NULL;
+        this.databaseSession = GetPointer(this.fixedSession);
         this.databaseSession.releaseDatabase();
+        this.yearSessions.Clear();
         this.signalRestorer.reset();
         Mtf3In3AlertDisplay::clearEntryLines();
 
@@ -278,7 +306,65 @@ private:
     ZigZagElliotConfig config;
 
     /** 通常版アラートの接続・Run・保存期間。 */
-    Mtf3In3AlertDatabaseSession databaseSession;
+    Mtf3In3AlertDatabaseSession *databaseSession;
+
+    /** テスターと固定DB用の接続。 */
+    Mtf3In3AlertDatabaseSession fixedSession;
+
+    /** 保存待ちのある過年度と現年度の接続を所有する。 */
+    CArrayObj yearSessions;
+
+    /** 年を付ける前の入力ファイル名。 */
+    string baseFile;
+
+    /**
+     * 判定前に対象足の保存先を確定し、Runと保存待ちを年ごとに隔離する。
+     */
+    bool selectYear(const datetime fromBar) {
+        int year = DatabaseYear::resolve(fromBar, this.config.alertFirstYear);
+        if (year < 0) {
+            return false;
+        }
+
+        if (this.databaseSession.year == year) {
+            return true;
+        }
+
+        Mtf3In3AlertDatabaseSession *selected = NULL;
+        for (int i = 0; i < this.yearSessions.Total(); i++) {
+            Mtf3In3AlertDatabaseSession *candidate = this.yearSessions.At(i);
+            if (candidate.year == year) {
+                selected = candidate;
+                break;
+            }
+        }
+
+        if (selected == NULL) {
+            selected = new Mtf3In3AlertDatabaseSession();
+            if (selected == NULL) {
+                return false;
+            }
+
+            if (!this.yearSessions.Add(selected)) {
+                delete selected;
+
+                return false;
+            }
+
+            selected.year = year;
+            selected.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
+        }
+
+        this.databaseSession = selected;
+        this.config.mtf3In3AlertDatabaseFileName = DatabaseYear::path(this.baseFile, year);
+        this.signalRestorer.configureYear(this.baseFile, this.config.mtf3In3AlertDatabaseUseCommonFolder,
+            this.config.alertFirstYear, year);
+        DatabaseYear::prepareFolder(year, this.config.mtf3In3AlertDatabaseUseCommonFolder);
+        this.logger.info(__FUNCTION__, "ALERT_DB_YEAR file=" + this.config.mtf3In3AlertDatabaseFileName);
+        this.initializeDatabase();
+
+        return true;
+    }
 
     /**
      * 判定に必要な分析結果を確認し、補正前の起点・方向で通知回数を復元する。

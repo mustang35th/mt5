@@ -22,12 +22,13 @@
  * 通常版アラートの接続と保存済みRunを一組で管理する。
  * シグナル回数の照合履歴は再接続をまたぐため、呼出元が保持する。
  */
-class Mtf3In3AlertDatabaseSession {
+class Mtf3In3AlertDatabaseSession : public CObject {
 public:
     /**
      * 未接続の状態で開始する。
      */
     Mtf3In3AlertDatabaseSession() {
+        this.year = -1;
         this.databaseContext = NULL;
         this.nextOpenTick = 0;
         ZeroMemory(this.databaseRun);
@@ -97,7 +98,7 @@ public:
     }
 
     /**
-     * 通常チャートのM1・M15で再接続の期限を迎えたら、今回の保存判定前に一度だけ試行する。
+     * 通常チャートで再接続の期限を迎えたら、今回の保存判定前に一度だけ試行する。
      * 接続できなくてもシグナルの表示・通知は継続する。
      */
     void retryLiveOpenIfDue(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
@@ -207,6 +208,14 @@ public:
             && (fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_H1);
     }
 
+    /** この接続で保存する年。固定DBでは未設定。 */
+    int year;
+
+    /**
+     * 切替後も再試行が必要な場合true。
+     */
+    bool hasPending() const { return this.snapshotWriter.hasPending(); }
+
 private:
     /** 接続・Run登録失敗後の再試行可能時刻（ミリ秒）。予約なしは0。 */
     ulong nextOpenTick;
@@ -221,11 +230,12 @@ private:
     Mtf3In3AlertSnapshotWriter snapshotWriter;
 
     /**
-     * 失敗した接続を解放し、回数復元で接続し直すM5・H1とは別にM1・M15の再試行を予約する。
+     * 失敗した接続を解放する。年別DBでは回数照合済みのM5・H1も保存接続を再試行する。
      */
     void handleOpenFailure(const ENUM_TIMEFRAMES fromTimeFrame) {
         this.releaseDatabase();
-        if ((fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M15) && !Util::isStrategyTester()) {
+        if ((fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M15 || this.year > 0)
+                && !Util::isStrategyTester()) {
             this.nextOpenTick = GetTickCount64() + 30000;
         }
     }

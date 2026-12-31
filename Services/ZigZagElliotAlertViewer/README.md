@@ -137,7 +137,11 @@ https://steelers.tail9d1d2a.ts.net/
 
 Viewer自体にユーザー認証はありません。Tailscale ACLで閲覧端末を制限し、インターネット公開用のFunnelは使用しないでください。
 
-既定では次のDBを参照します。
+起動時に既定のアラート・H1観測DBと `start-m5-viewer.cmd` の標準LIVE M5観測DBについて、それぞれ2027年以降で該当ファイルがある最新の年フォルダを選びます。該当ファイルがない場合は従来の場所を参照します。IDの取り違えを防ぐため、起動中は各DBを固定します。年越し後に新年分を表示するには新年のDB作成後にViewerを再起動してください。
+
+- `--db-year 2027` で特定の年、`--first-year 0` で元のファイルを選択します。分割開始年より前の指定は元のファイルを参照します。
+- `--open-source-mode TESTER` の起動や明示的な `--database` の指定は固定です。M5の任意ファイルは `--m5-database` で直接指定できます。
+- アラート・H1観測の分割開始前のファイルは次の場所です。
 
 ```text
 %APPDATA%\MetaQuotes\Terminal\Common\Files\mstng-zigzag-elliot-alert.sqlite

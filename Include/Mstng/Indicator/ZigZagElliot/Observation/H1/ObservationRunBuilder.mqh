@@ -55,7 +55,7 @@ public:
 
         fromRun.source = "ZIGZAG_ELLIOT";
         fromRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
-        fromRun.programVersion = "1.06";
+        fromRun.programVersion = "1.07";
         if (fromProfile.isM5()) {
             fromRun.programVersion = "1.17";
         }

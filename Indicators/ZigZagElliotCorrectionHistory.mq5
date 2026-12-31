@@ -1,7 +1,10 @@
 ﻿//+------------------------------------------------------------------+
-//|                               ZigZagElliotCorrectionHistory.mq5   |
+//|                                ZigZagElliotCorrectionHistory.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
-#property version "1.01"
+
+#property version "1.02"
 #property description "M5の売買判定・観測専用の補正履歴を保存時の波動パネルで閲覧します。"
 #property indicator_chart_window
 #property indicator_buffers 1
@@ -9,6 +12,7 @@
 #property indicator_type1 DRAW_NONE
 
 #include <Mstng\Indicator\ZigZagElliotCorrectionHistory\ZigZagElliotCorrectionHistoryController.mqh>
+#include <Mstng\Util\Util.mqh>
 
 input group "01. 補正検証DB"
 /** 通常版または全通貨観測で作成した補正DB。 */
@@ -17,6 +21,12 @@ input(name="補正検証DBファイル名") string correctionDatabaseFileName = 
 input(name="Commonフォルダを使用") bool correctionDatabaseCommon = true;
 /** 0は条件に合う最新Run。 */
 input(name="Run ID（0=条件に一致する最新Run）") long correctionRunId = 0;
+
+/** LIVE選択時は検証DBと分離して観測用補正DBを参照する。 */
+input(name="LIVE観測の補正DBを表示") bool correctionLive = false;
+input(name="LIVE補正DBファイル名") string correctionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
+input(name="LIVE補正DBの年別自動切替") bool correctionYearly = true;
+input(name="LIVE補正DBの年別開始年") int correctionFirstYear = 2027;
 
 input group "02. 表示対象"
 /** Run IDが0の場合も収集種別で絞り込んでから最新Runを選択する。 */
@@ -35,10 +45,26 @@ ZigZagElliotCorrectionHistoryController *gCorrectionHistory = NULL;
  * 閲覧用接続とパネルを準備する。
  */
 int OnInit() {
+    string fileName = correctionDatabaseFileName;
+    int firstYear = 0;
+    if (!Util::isStrategyTester()) {
+        if (correctionLive) {
+            fileName = correctionLiveFileName;
+        }
+
+        if (correctionYearly && (correctionLive || fileName == "mstng-zigzag-elliot-correction-live.sqlite")) {
+            if (!DatabaseYear::validStart(correctionFirstYear)) {
+                return INIT_PARAMETERS_INCORRECT;
+            }
+
+            firstYear = correctionFirstYear;
+        }
+    }
+
     gCorrectionHistory = new ZigZagElliotCorrectionHistoryController();
-    if (gCorrectionHistory == NULL || !gCorrectionHistory.initialize(correctionDatabaseFileName,
+    if (gCorrectionHistory == NULL || !gCorrectionHistory.initialize(fileName,
             correctionDatabaseCommon, correctionRunId, correctionStartTime, correctionEndTime,
-            correctionAppliedOnly, correctionSource)) {
+            correctionAppliedOnly, correctionSource, firstYear)) {
         return INIT_FAILED;
     }
     if (!EventSetTimer(1)) {

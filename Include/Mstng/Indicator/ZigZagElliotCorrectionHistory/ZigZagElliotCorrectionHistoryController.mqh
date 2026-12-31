@@ -8,6 +8,7 @@
 #define MSTNG_CORRECTION_HISTORY_CONTROLLER_MQH
 
 #include <Mstng\Common\ElliotCorrectionState.mqh>
+#include <Mstng\Database\DatabaseYearSearch.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
@@ -48,10 +49,16 @@ public:
      */
     bool initialize(const string fromFileName, const bool fromCommon, const long fromRunId,
             const datetime fromStart, const datetime fromEnd, const bool fromAppliedOnly,
-            const ZigZagElliotCorrectionSource fromSource = ELLIOT_CORRECTION_SOURCE_ALL) {
+            const ZigZagElliotCorrectionSource fromSource = ELLIOT_CORRECTION_SOURCE_ALL,
+            const int fromFirstYear = 0) {
         this.chartId = ChartID();
         this.symbolName = _Symbol;
         this.chartTimeFrame = (ENUM_TIMEFRAMES)_Period;
+        this.fileName = fromFileName;
+        this.common = fromCommon;
+        this.firstYear = fromFirstYear;
+        this.selectedYear = -1;
+        this.nextYearCheck = 0;
         this.runFilter = fromRunId;
         this.startTime = fromStart;
         this.endTime = fromEnd;
@@ -61,7 +68,7 @@ public:
         this.prefix = "CorrectionHistory-" + IntegerToString((long)GetTickCount64()) + "-";
         this.logger.setLevel(LOG_INFO);
         if (fromRunId < 0 || (fromEnd > 0 && fromStart >= fromEnd)
-                || !this.database.openReader(fromFileName, fromCommon)) {
+                || fromFileName == "") {
             this.logger.error(__FUNCTION__, "補正検証DBを開けません。ファイル名・Common設定・表示期間を確認してください。");
             return false;
         }
@@ -87,8 +94,11 @@ public:
         if (this.selected >= 0 && this.selected < ArraySize(this.items)) {
             previousId = this.items[this.selected].id;
         }
-        if (!this.database.loadIndex(this.symbolName, this.runFilter, this.startTime,
-                this.endTime, this.appliedOnly, this.items, this.selectedRun, this.sourceFilter)) {
+
+        int previousYear = this.selectedYear;
+        if (!this.loadYearIndex()) {
+            ArrayFree(this.items);
+            this.selectedRun = 0;
             this.selected = -1;
             this.recordReady = false;
             this.navigationPending = false;
@@ -109,7 +119,7 @@ public:
         if (ArraySize(this.items) > 0) {
             int target = 0;
             for (int i = 0; i < ArraySize(this.items); i++) {
-                if (this.items[i].id == previousId) {
+                if (this.selectedYear == previousYear && this.items[i].id == previousId) {
                     target = i;
                     break;
                 }
@@ -132,6 +142,14 @@ public:
     void onTimer() {
         if (!this.initialized) {
             return;
+        }
+
+        if (this.firstYear > 0 && this.runFilter == 0 && this.endTime == 0
+                && GetTickCount64() >= this.nextYearCheck) {
+            this.nextYearCheck = GetTickCount64() + 60000;
+            if (DatabaseYear::resolve(TimeCurrent(), this.firstYear) > this.selectedYear) {
+                this.reload();
+            }
         }
 
         if (this.navigationPending) {
@@ -221,6 +239,21 @@ public:
     }
 
 private:
+    /** 年を含めない相対ファイル名。 */
+    string fileName;
+
+    /** 共通フォルダーを使用する場合true。 */
+    bool common;
+
+    /** LIVE分割開始年。0は固定DB。 */
+    int firstYear;
+
+    /** 現在開いている年。 */
+    int selectedYear;
+
+    /** 新年側の対象Runの再確認期限。 */
+    ulong nextYearCheck;
+
     /** 読取専用DB。 */
     ZigZagElliotCorrectionDatabase database;
 
@@ -298,6 +331,37 @@ private:
 
     /** 閲覧エラーのロガー。 */
     Logger logger;
+
+    /**
+     * 再読込時に保存先を解決し直し、詳細も同じDBから取得する。
+     */
+    bool loadYearIndex() {
+        DatabaseYearSearch search;
+        search.initialize(this.firstYear, this.startTime, this.endTime, this.runFilter,
+            this.selectedYear, TimeCurrent());
+        this.database.close();
+        bool opened = false;
+        for (int year = search.next(); year >= 0; year = search.next()) {
+            string path = DatabaseYear::path(this.fileName, year);
+            if (this.firstYear > 0 && !DatabaseYear::exists(path, this.common)) {
+                continue;
+            }
+
+            if (!this.database.openReader(path, this.common)
+                    || !this.database.loadIndex(this.symbolName, this.runFilter, this.startTime,
+                        this.endTime, this.appliedOnly, this.items, this.selectedRun, this.sourceFilter)) {
+                return false;
+            }
+
+            opened = true;
+            this.selectedYear = year;
+            if (ArraySize(this.items) > 0) {
+                break;
+            }
+        }
+
+        return opened;
+    }
 
     /**
      * 一件だけ読み込み、失敗時は以前の比較値を表示しない。
@@ -381,6 +445,10 @@ private:
                 data.hint += " / " + this.record.entryResult;
             }
         }
+        if (this.selectedYear > 0) {
+            data.metadata = IntegerToString(this.selectedYear) + " / " + data.metadata;
+        }
+
         this.panel.showSaved(data);
     }
 

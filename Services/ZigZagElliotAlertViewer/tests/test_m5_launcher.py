@@ -24,6 +24,24 @@ class InitialTabTest(unittest.TestCase):
         self.assertIsNone(arguments.open_tab)
         self.assertIsNone(arguments.open_source_mode)
 
+    def test_server_year_resolution_is_scoped_to_default_live_files(self):
+        with tempfile.TemporaryDirectory() as directory, patch("sys.argv", ["app.py"]):
+            options = app.parse_arguments()
+            base = Path(directory) / app.DEFAULT_DATABASE_NAME
+            base.touch()
+            for folder in ("2026", "2027", "2028", "backup"):
+                (base.parent / folder).mkdir()
+                (base.parent / folder / base.name).touch()
+            self.assertEqual("2028", app.live_database_path(base, options).parent.name)
+            options.db_year = 2027
+            self.assertEqual("2027", app.live_database_path(base, options).parent.name)
+            options.db_year = 2026
+            self.assertEqual(base, app.live_database_path(base, options))
+            options.db_year = 2029
+            self.assertFalse(app.live_database_path(base, options).exists())
+            options.open_source_mode = "TESTER"
+            self.assertEqual(base, app.live_database_path(base, options))
+
     def test_currency_strength_options_and_defaults(self):
         with patch("sys.argv", ["app.py"]):
             arguments = app.parse_arguments()

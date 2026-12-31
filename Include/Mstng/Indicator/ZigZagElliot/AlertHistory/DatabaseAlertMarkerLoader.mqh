@@ -10,12 +10,13 @@
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
-#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertYearReader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 
 /**
  * 保存アラートの一覧・詳細で使用する検索設定と一覧の抽出範囲。
@@ -115,14 +116,16 @@ public:
         fromResult.markersUnchanged = false;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
         AlertDisplayTiming::mark(fromTiming, alertDisplayOther);
-        bool connected = fromSession.ensureReader(fromConfig, fromResult.error);
-        AlertDisplayTiming::mark(fromTiming, alertDisplayConnection);
-
         bool loaded = false;
-        if (connected) {
+        if (fromConfig.firstYear > 0 && fromRequest.sourceMode == "LIVE") {
+            loaded = DatabaseAlertYearReader::read(fromSession, fromConfig, fromRequest, fromResult,
+                loadedMarkers, fromTiming);
+        } else if (fromSession.ensureReader(fromConfig, fromResult.error)) {
+            AlertDisplayTiming::mark(fromTiming, alertDisplayConnection);
             loaded = fromSession.getReader().readMarkerChanges(fromRequest, fromResult, loadedMarkers, fromTiming);
-            AlertDisplayTiming::mark(fromTiming, alertDisplayQuery);
         }
+
+        AlertDisplayTiming::mark(fromTiming, alertDisplayQuery);
         if (!loaded) {
             DatabaseAlertMarkerLoader::closeReader(fromSession, fromState);
 

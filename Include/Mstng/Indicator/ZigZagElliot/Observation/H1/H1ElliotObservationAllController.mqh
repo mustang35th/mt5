@@ -15,7 +15,6 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\H1\M5ObservationYearStore.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationBarBoundary.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCaptureController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationControllerLifecycle.mqh>
@@ -33,6 +32,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterSaveGate.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationYearStore.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
@@ -100,7 +100,7 @@ public:
      * @param fromQueueCapacity 保存待ちSnapshot最大数
      * @param fromCorrectionEnabled M5補正前後を収集する場合true。M5入口では常時true。
      * @param fromCorrectionDatabaseFileName 補正前後の専用DBファイル名
-     * @param fromFirstYear LIVEのM5観測を年別化する開始年。0は固定DB。
+     * @param fromFirstYear LIVEのH1・M5観測を年別化する開始年。0は固定DB。
      * @return 初期化結果
      */
     int initialize(
@@ -125,8 +125,8 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
-        if (this.observationProfile.isM5() && !this.testerMode && fromFirstYear != 0) {
-            if (!M5ObservationYear::validStart(fromFirstYear)) {
+        if (!this.testerMode && fromFirstYear != 0) {
+            if (!DatabaseYear::validStart(fromFirstYear)) {
                 this.status.message = "年別DBの開始年が不正です";
 
                 return INIT_PARAMETERS_INCORRECT;
@@ -541,16 +541,16 @@ private:
     }
 
     /**
-     * 銘柄ごとのM5開始時刻で収集先を選ぶ。新年の気配がまだ届かない銘柄を先送りしない。
+     * 銘柄ごとの基準足開始時刻で収集先を選ぶ。新年の気配がまだ届かない銘柄を先送りしない。
      */
     void captureByYear(const int fromIndex) {
         datetime bar = this.symbols.pendingAnalysisAnchorBarTimes[fromIndex];
-        int year = M5ObservationYear::resolve(bar, this.firstYear);
+        int year = DatabaseYear::resolve(bar, this.firstYear);
         if (year < 0) {
             return;
         }
 
-        M5ObservationYearStore *store = this.getYearStore(year);
+        ObservationYearStore *store = this.getYearStore(year);
         if (store == NULL || !store.ensureOwner()) {
             this.symbols.setSymbolStatus(fromIndex, "ERR", "年別DBの保存先を準備できません");
 
@@ -563,10 +563,10 @@ private:
     /**
      * 同じ年は再接続時も同じRunとFIFOを使用する。
      */
-    M5ObservationYearStore *getYearStore(const int fromYear) {
+    ObservationYearStore *getYearStore(const int fromYear) {
         int index = 0;
         for (; index < this.yearStores.Total(); index++) {
-            M5ObservationYearStore *existing = this.yearStores.At(index);
+            ObservationYearStore *existing = this.yearStores.At(index);
             if (existing.year == fromYear) {
                 return existing;
             }
@@ -576,7 +576,7 @@ private:
             }
         }
 
-        M5ObservationYearStore *store = new M5ObservationYearStore();
+        ObservationYearStore *store = new ObservationYearStore();
         if (store == NULL) {
             return NULL;
         }
@@ -584,7 +584,7 @@ private:
         store.initialize(fromYear, this.settings, this.observationProfile, this.symbols,
             this.correctionCapture, this.logger);
         store.capture.configure(this.processor, this.symbols, this.boundary, this.snapshotBuilder, store.writer,
-            store.database, this.status, this.settings.queueCapacity, true);
+            store.database, this.status, this.settings.queueCapacity, this.observationProfile.isM5());
         if (!this.yearStores.Insert(store, index)) {
             delete store;
 
@@ -606,16 +606,20 @@ private:
         }
 
         this.executing = true;
-        this.cycleTiming.begin();
+        if (this.observationProfile.isM5()) {
+            this.cycleTiming.begin();
+        }
+
         ulong started = GetTickCount64();
         this.processSymbols();
         int latest = this.yearStores.Total() - 1;
         for (int i = latest; i >= 0; i--) {
-            M5ObservationYearStore *store = this.yearStores.At(i);
+            ObservationYearStore *store = this.yearStores.At(i);
             store.drain(this.symbols, this.cycleTiming, this.logger, this.status, i != latest);
             if (i != latest && store.empty()) {
                 this.retiredDrops += store.corrections.droppedCount();
-                this.logger.info(__FUNCTION__, StringFormat("M5_OBS_YEAR closed year=%d", store.year));
+                this.logger.info(__FUNCTION__, StringFormat("%s_OBS_YEAR closed year=%d",
+                    this.symbols.anchorTimeFrameText, store.year));
                 this.yearStores.Delete(i);
             }
         }
@@ -631,7 +635,7 @@ private:
     void finishYearStores() {
         ulong started = GetTickCount64();
         for (int i = this.yearStores.Total() - 1; i >= 0; i--) {
-            M5ObservationYearStore *store = this.yearStores.At(i);
+            ObservationYearStore *store = this.yearStores.At(i);
             store.finish(started, this.symbols, this.cycleTiming, this.logger, this.status);
         }
 
@@ -651,13 +655,13 @@ private:
         int count = this.yearStores.Total();
         if (count == 0) {
             if (this.database.lastDatabaseMessage == "") {
-                this.status.message = "初回M5観測待ち";
+                this.status.message = "初回" + this.symbols.anchorTimeFrameText + "観測待ち";
             }
 
             return;
         }
 
-        M5ObservationYearStore *latest = this.yearStores.At(count - 1);
+        ObservationYearStore *latest = this.yearStores.At(count - 1);
         this.status.isWriterActive = latest.database.isWriterActive() && !this.database.databaseRejected;
         this.status.isDatabaseConnected = latest.database.databaseReady;
         this.status.runId = latest.database.databaseRun.id;
@@ -672,7 +676,7 @@ private:
         this.status.correction.capacity = this.status.queueCapacity;
         datetime lastSaved = 0;
         for (int i = 0; i < count; i++) {
-            M5ObservationYearStore *store = this.yearStores.At(i);
+            ObservationYearStore *store = this.yearStores.At(i);
             this.status.queueSize += store.writer.pendingCount();
             this.status.correction.queued += store.corrections.pendingCount();
             this.status.correction.dropped += store.corrections.droppedCount();

@@ -78,6 +78,10 @@ public class ZigZagElliotAlertPersistenceService:Api {
 }
 public class Context {public ZigZagElliotAlertPersistenceService service=new ZigZagElliotAlertPersistenceService();public ZigZagElliotAlertPersistenceService getPersistenceService(){return service;}}
 public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
+ int year=0;
+ bool includePrevious(MarketContext market,ZigZagElliotAlertRunEntity run,long time,bool side,int saved){
+  throw new Exception("fixed file must not touch prior years");
+ }
 '''
         fixture += helper + '\n}\npublic class Fixture:Api {\n'
         fixture += r'''
@@ -160,7 +164,7 @@ using System;
 public class Session {
  const int MQL_OPTIMIZATION=1,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
  static bool optimizing,tester;static int failure,opens,closes,saves,expectedFrame=PERIOD_M5;
- static ulong tick;ulong nextOpenTick;
+ static ulong tick;ulong nextOpenTick;int year=-1;
  static ulong GetTickCount64(){return tick;}
  class Util {public static bool isStrategyTester(){return tester;}}
  static bool MQLInfoInteger(int key){return optimizing;}
@@ -265,6 +269,10 @@ public class Session {
   }
   CheckNoRetry(PERIOD_M5,true,false,false);
   CheckNoRetry(PERIOD_H1,true,false,false);
+  year=2027;
+  CheckRecovery(PERIOD_M5);
+  CheckRecovery(PERIOD_H1);
+  year=-1;
   return "PASS";
  }
 }'''

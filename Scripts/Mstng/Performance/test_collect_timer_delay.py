@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from CollectTimerDelay import Summary, journal, read_alerts
 
@@ -93,6 +94,42 @@ class TimingTest(unittest.TestCase):
             self.assertEqual(read_alerts(file, None), (4, []))
             self.assertEqual(read_alerts(file, 1), (4, [(2, 12, "GBPUSD", "M1", 160, "BUY")]))
             self.assertEqual(read_alerts(file, 4), (4, []))
+
+    def test_yearly_cursors_include_new_file_and_late_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "alerts.sqlite"
+            annual = base.parent / "2027" / base.name
+            annual.parent.mkdir()
+
+            def insert(path, alert_id, bar):
+                db = sqlite3.connect(path)
+                try:
+                    db.executescript("""
+                        CREATE TABLE IF NOT EXISTS zigzag_elliot_alert_runs(id PRIMARY KEY,source_chart_id,source_mode,program_name);
+                        CREATE TABLE IF NOT EXISTS zigzag_elliot_alerts(id,run_id,symbol_name,time_frame_text,current_bar_time,side,is_alert);
+                        INSERT OR IGNORE INTO zigzag_elliot_alert_runs VALUES(1,12,'LIVE','ZigZagElliot');
+                    """)
+                    db.execute("INSERT INTO zigzag_elliot_alerts VALUES(?,1,'GBPUSD','M1',?,'BUY',1)", (alert_id, bar))
+                    db.commit()
+                finally:
+                    db.close()
+
+            with patch("CollectTimerDelay.DATABASE", base):
+                insert(base, 1, 100)
+                self.stats.update_db()
+                insert(annual, 1, 220)
+                insert(base, 2, 160)
+                self.stats.update_db()
+                self.stats.update_db()
+                self.assertEqual(self.stats.db_ids, {0: 2, 2027: 1})
+                self.assertEqual(self.stats.baselines, {0: 1, 2027: 0})
+                self.assertEqual(sum(self.stats.saved.values()), 2)
+                resumed = Summary(after_ids={0: 2, 2027: 0})
+                resumed.update_db()
+                self.assertEqual(sum(resumed.saved.values()), 1)
+                fixed = Summary(first_year=0)
+                fixed.update_db()
+                self.assertEqual(fixed.db_ids, {0: 2})
 
     def test_split_journal_line(self):
         with tempfile.TemporaryDirectory() as directory:

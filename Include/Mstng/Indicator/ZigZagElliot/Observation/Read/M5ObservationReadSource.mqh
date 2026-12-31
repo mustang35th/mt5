@@ -7,8 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_SOURCE_MQH
 #define MSTNG_M5_OBSERVATION_READ_SOURCE_MQH
 
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationYear.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
@@ -40,8 +40,8 @@ struct M5ObservationReadSource {
      * 観測の紐付け照合と補正読込で同じ年を使用する。
      */
     void selectYear(const int fromYear) {
-        this.fileName = M5ObservationYear::path(this.fileName, fromYear);
-        this.correctionFile = M5ObservationYear::path(this.correctionFile, fromYear);
+        this.fileName = DatabaseYear::path(this.fileName, fromYear);
+        this.correctionFile = DatabaseYear::path(this.correctionFile, fromYear);
     }
 
     /**

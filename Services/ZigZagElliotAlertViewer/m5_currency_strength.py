@@ -45,7 +45,10 @@ class M5CurrencyStrengthReader:
             database_path = self.database_path
             if database_path is None and self.directory is not None:
                 year = datetime.fromtimestamp(target, timezone.utc).year
-                database_path = self.directory / f"mstng-currency-strength-{year}.sqlite"
+                directory = self.directory
+                if directory.name == str(year) and observation.get("source_mode") == "LIVE":
+                    directory = directory.parent
+                database_path = directory / f"mstng-currency-strength-{year}.sqlite"
             if database_path is None:
                 return result
             result["databaseName"] = database_path.name

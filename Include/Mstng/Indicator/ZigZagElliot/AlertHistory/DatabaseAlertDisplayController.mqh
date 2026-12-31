@@ -15,14 +15,14 @@
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -92,6 +92,9 @@ public:
             return false;
         }
 
+        this.search.config.firstYear = fromConfig.alertFirstYear;
+        this.session.pinnedYear = -1;
+        this.session.rangeYear = -1;
         this.objectPrefix = ElliotAlertObjectName::DB_PREFIX + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotAlertMarkers(ChartID(), this.objectPrefix);
 
@@ -340,9 +343,17 @@ private:
      */
     bool showMarker(const int fromIndex) {
         string error = "";
-        if (!this.session.ensureReader(this.search.config, error)
-                || !this.savedPanel.loadAndShow(this.markers, fromIndex, this.session.getReader(),
-                    this.panel, this.marketContext, error)) {
+        long localId = this.markers[fromIndex].alertId;
+        bool connected = false;
+        if (this.search.config.firstYear > 0 && this.search.sourceMode == "LIVE") {
+            connected = DatabaseAlertYearReader::openDetail(this.session, this.search.config, localId, error);
+            localId = DatabaseAlertYearReader::localId(localId);
+        } else {
+            connected = this.session.ensureReader(this.search.config, error);
+        }
+
+        if (!connected || !this.savedPanel.loadAndShow(this.markers, fromIndex, this.session.getReader(),
+                this.panel, this.marketContext, error, localId)) {
             this.closeReader();
             this.reportError(error);
 

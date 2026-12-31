@@ -20,6 +20,8 @@ public:
      * 初回読込まで接続しない。
      */
     DatabaseAlertReaderSession() {
+        this.pinnedYear = -1;
+        this.rangeYear = -1;
         this.readerConnected = false;
         this.lastError = "";
     }
@@ -29,10 +31,11 @@ public:
      */
     bool ensureReader(const ZigZagElliotAlertHistoryConfig &fromConfig, string &fromError) {
         fromError = "";
-        if (this.readerConnected) {
+        if (this.readerConnected && this.openFile == fromConfig.databaseFileName) {
             return true;
         }
 
+        this.openFile = fromConfig.databaseFileName;
         this.readerConnected = this.reader.open(fromConfig.databaseFileName, fromConfig.useCommonFolder, fromError);
 
         return this.readerConnected;
@@ -77,7 +80,16 @@ public:
         }
     }
 
+    /** 指定Runの初回選択年。 */
+    int pinnedYear;
+
+    /** 差分照合を行った最新の対象年。 */
+    int rangeYear;
+
 private:
+    /** 接続済みのDBファイル名。 */
+    string openFile;
+
     /** 一覧・詳細で再利用する読取専用接続。トランザクションは各読込内で終了する。 */
     ZigZagElliotAlertHistoryReader reader;
 

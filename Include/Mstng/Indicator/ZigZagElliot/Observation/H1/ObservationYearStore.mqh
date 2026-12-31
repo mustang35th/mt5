@@ -1,24 +1,24 @@
 ﻿//+------------------------------------------------------------------+
-//|                                       M5ObservationYearStore.mqh |
+//|                                         ObservationYearStore.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_M5_OBSERVATION_YEAR_STORE_MQH
-#define MSTNG_M5_OBSERVATION_YEAR_STORE_MQH
+#ifndef MSTNG_OBSERVATION_YEAR_STORE_MQH
+#define MSTNG_OBSERVATION_YEAR_STORE_MQH
 
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCaptureController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSnapshotWriter.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationYear.mqh>
 
 /**
  * LIVEの保存先ごとにRun・ロック・通常と補正のFIFOを所有する。
  * 分析器と銘柄ごとの基準足は年をまたいでもControllerで共有する。
  */
-class M5ObservationYearStore : public CObject {
+class ObservationYearStore : public CObject {
 public:
     /** 保存先年。開始年前は0。 */
     int year;
@@ -42,19 +42,12 @@ public:
             ZigZagElliotObservationProfile &fromProfile, ObservationSymbolState &fromSymbols,
             M5ObservationCorrectionCapture &fromCorrection, Logger &fromLogger) {
         this.year = fromYear;
+        this.isM5 = fromProfile.isM5();
         this.settings = fromSettings;
-        this.settings.databaseFileName = M5ObservationYear::path(fromSettings.databaseFileName, fromYear);
+        this.settings.databaseFileName = DatabaseYear::path(fromSettings.databaseFileName, fromYear);
         this.saver.configure(fromCorrection.isEnabled(),
-            M5ObservationYear::path(fromCorrection.getFileName(), fromYear), fromSettings.databaseUseCommonFolder);
-        // 排他ファイルとSQLiteの両方が使用する年別フォルダーを先に用意する。
-        if (fromYear > 0) {
-            int flags = 0;
-            if (fromSettings.databaseUseCommonFolder) {
-                flags = FILE_COMMON;
-            }
-
-            FolderCreate(IntegerToString(fromYear), flags);
-        }
+            DatabaseYear::path(fromCorrection.getFileName(), fromYear), fromSettings.databaseUseCommonFolder);
+        DatabaseYear::prepareFolder(fromYear, fromSettings.databaseUseCommonFolder);
 
         this.writer.clear();
         this.corrections.clear();
@@ -62,14 +55,14 @@ public:
         ObservationRunBuilder::setDatabaseRun(this.database.databaseRun, this.settings,
             fromProfile, fromSymbols, this.saver, false, 0);
         this.database.databaseRun.runUid += "_Y" + IntegerToString(fromYear);
-        fromLogger.info(__FUNCTION__, StringFormat("M5_OBS_YEAR year=%d observation=%s correction=%s",
-            fromYear, this.settings.databaseFileName, this.saver.getFileName()));
+        fromLogger.info(__FUNCTION__, StringFormat("%s_OBS_YEAR year=%d observation=%s correction=%s",
+            fromSymbols.anchorTimeFrameText, fromYear, this.settings.databaseFileName, this.saver.getFileName()));
     }
 
     /**
      * 補正DBを先に閉じ、通常DBのロックを最後に解放する。
      */
-    ~M5ObservationYearStore() {
+    ~ObservationYearStore() {
         this.saver.close();
         this.database.close();
     }
@@ -119,7 +112,7 @@ public:
         }
 
         this.writer.drainSnapshotQueue(this.database, fromSymbols, fromTiming, this.settings,
-            fromLogger, fromStatus, this.corrections, true, limit);
+            fromLogger, fromStatus, this.corrections, this.isM5, limit);
         this.corrections.drainCorrectionQueue(this.database, fromTiming, this.settings,
             fromLogger, fromStatus, this.saver);
     }
@@ -147,7 +140,7 @@ public:
                 }
 
                 this.writer.drainSnapshotQueue(this.database, fromSymbols, fromTiming, this.settings,
-                    fromLogger, fromStatus, this.corrections, true, 28);
+                    fromLogger, fromStatus, this.corrections, this.isM5, 28);
                 if (pending == this.writer.pendingCount() && queued == this.corrections.pendingCount()) {
                     break;
                 }
@@ -155,12 +148,15 @@ public:
         }
 
         if (!this.empty()) {
-            fromLogger.error(__FUNCTION__, StringFormat("M5_OBS_YEAR unsaved year=%d observations=%d corrections=%d",
-                this.year, this.writer.pendingCount(), this.corrections.pendingCount()));
+            fromLogger.error(__FUNCTION__, StringFormat("%s_OBS_YEAR unsaved year=%d observations=%d corrections=%d",
+                fromSymbols.anchorTimeFrameText, this.year, this.writer.pendingCount(), this.corrections.pendingCount()));
         }
     }
 
 private:
+    /** M5のみ一括保存・補正を使用する。 */
+    bool isM5;
+
     /** 年別パスを設定した接続設定。 */
     ObservationRunSettings settings;
 
@@ -168,4 +164,4 @@ private:
     M5ObservationCorrectionCapture saver;
 };
 
-#endif // MSTNG_M5_OBSERVATION_YEAR_STORE_MQH
+#endif // MSTNG_OBSERVATION_YEAR_STORE_MQH

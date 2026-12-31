@@ -196,11 +196,35 @@ class IncrementalRuntimeTests(unittest.TestCase):
         load = syntax(method(display_tests.PANEL, "loadAndShow"))
         navigation = syntax(method(display_tests.PANEL, "applyNavigation"))
         adjacent = syntax(method(display_tests.PANEL, "findAdjacentMarkerIndex"))
-        load = load.replace("loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, fromError)", "loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, ref fromError)")
-        show = show.replace("this.panel, this.marketContext, error)", "this.panel, this.marketContext, ref error)")
-        show += "} bool loadAndShow(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,Reader fromReader,Panel fromPanel,Context fromMarketContext,ref string fromError){" + load
+        load = load.replace("loadSnapshot(alertId, snapshot, fromError)", "loadSnapshot(alertId, snapshot, ref fromError)")
+        show = show.replace("this.panel, this.marketContext, error, localId)", "this.panel, this.marketContext, ref error, localId)")
+        show += "} bool loadAndShow(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,Reader fromReader,Panel fromPanel,Context fromMarketContext,ref string fromError,long fromLocalId){" + load
         show = show.replace("ZigZagElliotAlertHistorySnapshot snapshot;", "ZigZagElliotAlertHistorySnapshot snapshot=new ZigZagElliotAlertHistorySnapshot();")
         show = show.replace("ensureReader(this.search.config, error)", "ensureReader(this.search.config, ref error)").replace("snapshot, error)", "snapshot, ref error)")
+        show = show.replace("localId, error)", "localId, ref error)")
+        update = update.replace("loadedMarkers, fromTiming);", "ref loadedMarkers, fromTiming);").replace("ref ref ", "ref ")
+        annual_source = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertYearReader.mqh').read_text(encoding="utf-8-sig")
+        annual = ""
+        for name, signature in (
+            ("read", "bool read(Session fromSession, Config fromConfig, AlertMarkerReadRequest fromRequest, AlertMarkerReadResult fromResult, ref ZigZagElliotAlertHistoryMarker[] fromRows, AlertDisplayTiming fromTiming)"),
+            ("prepend", "bool prepend(int fromYear, ZigZagElliotAlertHistoryMarker[] fromRows,ref ZigZagElliotAlertHistoryMarker[] fromOutput)"),
+            ("localId", "long localId(long fromKey)"),
+            ("openDetail", "bool openDetail(Session fromSession,Config fromConfig,long fromKey,ref string fromError)"),
+        ):
+            body = syntax(method(annual_source, name))
+            body = body.replace("DatabaseYearSearch search;", "var search=new DatabaseYearSearch();")
+            body = body.replace("ZigZagElliotAlertHistoryConfig config = fromConfig;", "Config config=new Config();")
+            body = body.replace("DatabaseYear.path(config.databaseFileName,", "DatabaseYear.path(fromConfig.databaseFileName,")
+            body = body.replace("ZigZagElliotAlertHistoryMarker rows[];", "ZigZagElliotAlertHistoryMarker[] rows=null;")
+            body = body.replace("AlertMarkerReadResult result;", "var result=new AlertMarkerReadResult();")
+            body = body.replace("AlertMarkerReadRequest part = request;", "var part=request.copy();")
+            body = body.replace("fromResult = result;", "fromResult.readStart=result.readStart;fromResult.maxId=result.maxId;fromResult.schemaVersion=result.schemaVersion;fromResult.resolvedRunId=result.resolvedRunId;")
+            body = body.replace("ZeroMemory(fromResult);", "").replace("MathMin", "Math.Min").replace("MathMax", "Math.Max")
+            body = body.replace("config, fromResult.error)", "config, ref fromResult.error)").replace("config, fromError)", "config, ref fromError)")
+            body = body.replace("part, result, rows,", "part, result, ref rows,").replace("year, rows, fromRows)", "year, rows, ref fromRows)")
+            body = body.replace("ArrayResize(fromOutput,", "ArrayResize(ref fromOutput,")
+            annual += signature + "{" + body + "}\n"
+        types = types.replace("class AlertMarkerReadRequest {", "class AlertMarkerReadRequest {public AlertMarkerReadRequest copy(){return (AlertMarkerReadRequest)MemberwiseClone();}")
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
         merge = merge_body()
         count = syntax(method(UPDATER, "countUnavailableMarkers"))
@@ -208,7 +232,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
 using System;
 public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public bool available=true;}
 public class Context {public string symbolName="USDJPY";public int timeFrame=60,digits=3;}
-public class Config {public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
+public class Config {public int firstYear;public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
 public class AlertDisplayTiming {
  public static void mark(AlertDisplayTiming timing,int phase){}
 }
@@ -226,13 +250,19 @@ public class Reader {
  public int opens,closes,snapshots;public bool connected,failOpen,failSnapshot;
  public int calls;public bool fail;public long refresh,requestedRun,previousKnown;public long maximum=1;
  public ZigZagElliotAlertHistoryMarker[] rows=new ZigZagElliotAlertHistoryMarker[0];
- public bool open(string file,bool common,ref string error){opens++;connected=!failOpen;return connected;}
+ public string path;public long localId;
+ public bool open(string file,bool common,ref string error){path=file;opens++;connected=!failOpen;return connected;}
  public void close(){if(connected)closes++;connected=false;}
- public bool loadSnapshot(long id,ZigZagElliotAlertHistorySnapshot snapshot,ref string error){if(!connected)throw new Exception("closed snapshot");snapshots++;snapshot.id=id;return !failSnapshot;}
+ public bool loadSnapshot(long id,ZigZagElliotAlertHistorySnapshot snapshot,ref string error){if(!connected)throw new Exception("closed snapshot");snapshots++;localId=id;snapshot.id=id;return !failSnapshot;}
  public bool selectMarkerChanges(string symbol,long run,long start,long end,bool entry,string mode,string server,
   long known,int frame,bool all,long tail,long oldKnown,long oldMax,long oldSchema,
   ref long selected,ref ZigZagElliotAlertHistoryMarker[] output,ref long readStart,ref long max,ref long schema,ref string error,AlertDisplayTiming timing){
   if(!connected)throw new Exception("closed marker read");calls++;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
+  if(symbol=="YEAR"){
+   long bar=path=="db"?900:1100;
+   if(bar<start || bar>=end)throw new Exception("wrong year range");
+   output=new[]{new ZigZagElliotAlertHistoryMarker{alertId=7,barTime=bar}};
+  }
   readStart=tail;max=maximum;schema=3;if(fail)error="failed";return !fail;
  }
 }
@@ -241,7 +271,20 @@ public class PanelData {public long savedAlertId;public bool allowLive,canPrevio
 public class Panel {public long selected;public void showSaved(PanelData data){selected=data.savedAlertId;}}
 public class ElliotPanelAlertAdapter {public static void build(ZigZagElliotAlertHistorySnapshot snapshot,bool value,int digits,PanelData data){data.savedAlertId=snapshot.id;}}
 public class Fixture {
+ class DatabaseYearSearch {
+  int value;
+  public void initialize(int first,long start,long end,long run,int pinned,long known){value=end>1000?2027:0;}
+  public int next(){int current=value;value=current==2027?0:-1;return current;}
+ }
+ class DatabaseYear {
+  public static long endOfRange(int year,int first,long end){return year==2027?end:Math.Min(1000,end);}
+  public static string path(string db,int year){return year==0?db:year+"/"+db;}
+  public static bool exists(string db,bool common){return true;}
+ }
+ Fixture DatabaseAlertYearReader {get{return this;}}
+ ''' + annual + r'''
  class Session {
+  public string openFile;public int rangeYear=-1,pinnedYear=-1;
   public Reader reader=new Reader();public bool readerConnected;public string lastError="";
   public bool ensureReader(Config fromConfig,ref string fromError){''' + ensure + r'''}
   public Reader getReader(){''' + method(session,"getReader").replace("GetPointer(this.reader)","this.reader") + r'''}
@@ -343,6 +386,18 @@ public class Fixture {
   Check(markers.Length==1 && markers[0].alertId==6 && markerReadState.lastUnavailableCount==1,"unchanged prefix retained");
   return "PASS";
  }
+ public string RunYear(){
+  marketContext.symbolName="YEAR";search.config.firstYear=2027;search.allRuns=true;
+  update(960,999,"A");
+  Check(markers.Length==1 && markers[0].alertId==7,"legacy marker");
+  update(1140,1150,"A");
+  Check(markers.Length==2 && markers[0].alertId==7 && markers[1].alertId!=7,"year-specific marker IDs");
+  Check(showMarker(1) && reader.path=="2027/db" && reader.localId==7 && panel.selected==markers[1].alertId,"new year detail");
+  Check(showMarker(0) && reader.path=="db" && reader.localId==7 && panel.selected==7,"prior year detail");
+  update(1200,1250,"A");
+  Check(reader.path=="2027/db" && reader.refresh==1080 && markers.Length==2,"incremental after switching detail");
+  return "PASS year";
+ }
  public string RunConnection(){
   reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=10,barTime=100},
     new ZigZagElliotAlertHistoryMarker{alertId=11,barTime=160,available=false},
@@ -370,7 +425,8 @@ public class Fixture {
  }
 }
 '''
-        result = run_csharp(source + types + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection()")
+        result = run_csharp(source + types + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection(); (New-Object Fixture).RunYear()")
+        self.assertIn("PASS year", result)
         self.assertIn("PASS connection", result)
 
     def test_scheduled_reads_coalesce_and_recover_after_busy_timers(self):

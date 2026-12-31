@@ -460,6 +460,22 @@ def default_database_path() -> Path:
     )
 
 
+def live_database_path(base: Path, options: argparse.Namespace) -> Path:
+    """Resolve one LIVE file at startup so detail IDs stay bound to their original DB."""
+    year = getattr(options, "db_year", None)
+    first = getattr(options, "first_year", 2027)
+    if getattr(options, "open_source_mode", None) == "TESTER" or not first:
+        return base
+    if year is not None:
+        if year < first:
+            return base
+        return base.parent / str(year) / base.name
+    for folder in sorted(base.parent.glob("[0-9][0-9][0-9][0-9]"), reverse=True):
+        if first <= int(folder.name) <= 3000 and (folder / base.name).is_file():
+            return folder / base.name
+    return base
+
+
 def database_uri(database_path: Path) -> str:
     """Build a SQLAlchemy SQLite read-only URI with Windows drive syntax."""
 
@@ -3927,6 +3943,9 @@ def parse_arguments() -> argparse.Namespace:
         default=os.environ.get("ZIGZAG_ELLIOT_ALERT_DB"),
         help="SQLite database path (default: MetaTrader Common Files)",
     )
+    parser.add_argument("--db-year", type=int, help="Server year for default LIVE files (default: latest existing)")
+    parser.add_argument("--first-year", type=int, default=2027, help="First split year, 0 for fixed paths")
+    parser.add_argument("--yearly-m5", action="store_true", help="Resolve annual files for the standard LIVE M5 launcher")
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument(
         "--m5-database",
@@ -3963,7 +3982,12 @@ def parse_arguments() -> argparse.Namespace:
         "--open-source-mode", choices=("LIVE", "TESTER"), default=None,
         help="initial browser source mode (default: each tab's existing selection)",
     )
-    return parser.parse_args()
+    arguments = parser.parse_args()
+    if arguments.first_year != 0 and not 1970 <= arguments.first_year <= 3000:
+        parser.error("--first-year must be 0 or 1970..3000")
+    if arguments.db_year is not None and not 1970 <= arguments.db_year <= 3000:
+        parser.error("--db-year must be 1970..3000")
+    return arguments
 
 
 def main() -> int:
@@ -3981,7 +4005,7 @@ def main() -> int:
     health: dict[str, Any] | None = None
     primary_database_error = ""
     try:
-        database_path = Path(arguments.database) if arguments.database else default_database_path()
+        database_path = Path(arguments.database) if arguments.database else live_database_path(default_database_path(), arguments)
         if not database_path.is_file():
             raise RuntimeError(f"Database was not found: {database_path}")
         database = AlertDatabase(database_path)
@@ -3995,8 +4019,12 @@ def main() -> int:
 
     m5_database: M5ObservationDatabase | None = None
     try:
+        m5_path = Path(arguments.m5_database) if arguments.m5_database else None
+        if m5_path and getattr(arguments, "yearly_m5", False):
+            if m5_path == default_database_path().with_name("mstng-zigzag-elliot-m5-observation.sqlite"):
+                m5_path = live_database_path(m5_path, arguments)
         m5_database = M5ObservationDatabase(
-            Path(arguments.m5_database) if arguments.m5_database else None,
+            m5_path,
             currency_strength_database=(Path(arguments.currency_strength_database)
                                         if arguments.currency_strength_database else None),
             currency_strength_calculation=arguments.currency_strength_calculation,

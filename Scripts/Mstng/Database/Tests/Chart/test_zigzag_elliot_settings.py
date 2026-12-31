@@ -133,9 +133,12 @@ public class Fixture {
  static bool observations(int fromTimeFrame){
 ''' + method(config, 'supportsM5ObservationDisplay') + r'''
  }
- class Settings {public string m5ObservationDisplayFileName;public long m5ObservationDisplayRunId;}
+ class Settings {public string m5ObservationDisplayFileName;public long m5ObservationDisplayRunId;
+ public bool m5ObservationYearly=true,m5ObservationDisplayTesterData=false;public int m5ObservationFirstYear=2027;}
+ class Util { public static bool isStrategyTester(){return false;} }
+ class DatabaseYear { public static bool validStart(int year){return year>=1970 && year<=3000;} }
  static bool valid(int fromTimeFrame,Settings fromConfig){
-''' + validate + r'''
+''' + validate.replace('::', '.') + r'''
  }
  public static string Run(){
   foreach(int frame in new[]{0,1,2,5,15,30,16385,16388,16408,32769,49153}){

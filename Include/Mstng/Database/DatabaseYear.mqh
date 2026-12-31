@@ -1,16 +1,16 @@
 ﻿//+------------------------------------------------------------------+
-//|                                            M5ObservationYear.mqh |
+//|                                                 DatabaseYear.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_M5_OBSERVATION_YEAR_MQH
-#define MSTNG_M5_OBSERVATION_YEAR_MQH
+#ifndef MSTNG_DATABASE_YEAR_MQH
+#define MSTNG_DATABASE_YEAR_MQH
 
 /**
- * M5観測・補正・保存パネルで共用するサーバー暦年。0は従来の保存先。
+ * 観測・補正・アラートと各履歴画面で共用するサーバー暦年。0は従来の保存先。
  */
-class M5ObservationYear {
+class DatabaseYear {
 public:
     /**
      * 有効な開始年を確認する。
@@ -69,6 +69,34 @@ public:
 
         return MathMin(StructToTime(next), fromEnd);
     }
+
+    /**
+     * 書込時に年別フォルダーを用意する。作成済みの場合も後続のDB接続で利用可否を判定する。
+     */
+    static void prepareFolder(const int fromYear, const bool fromCommon) {
+        if (fromYear <= 0) {
+            return;
+        }
+
+        int flags = 0;
+        if (fromCommon) {
+            flags = FILE_COMMON;
+        }
+
+        FolderCreate(IntegerToString(fromYear), flags);
+    }
+
+    /**
+     * Common区分を含めて読込対象の存在を確認する。
+     */
+    static bool exists(const string fromFile, const bool fromCommon) {
+        int flags = 0;
+        if (fromCommon) {
+            flags = FILE_COMMON;
+        }
+
+        return FileIsExist(fromFile, flags);
+    }
 };
 
-#endif // MSTNG_M5_OBSERVATION_YEAR_MQH
+#endif // MSTNG_DATABASE_YEAR_MQH

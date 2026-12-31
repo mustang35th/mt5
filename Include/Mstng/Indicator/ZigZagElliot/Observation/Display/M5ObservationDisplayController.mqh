@@ -113,7 +113,7 @@ public:
         int index = this.drawer.navigationTarget(this.records, fromDirection);
         if (index >= 0 && index < ArraySize(this.records) && this.mixedYears) {
             datetime target = this.records[index].barTime;
-            if (M5ObservationYear::resolve(target, this.firstYear) != this.selectedYear) {
+            if (DatabaseYear::resolve(target, this.firstYear) != this.selectedYear) {
                 this.updateTiming.begin(GetMicrosecondCount(), false);
                 if (!this.loadObservations(target)) {
                     return this.finishBarClick(target, false);
@@ -366,7 +366,7 @@ private:
     bool validateSettings(const ENUM_TIMEFRAMES fromTimeFrame, const ZigZagElliotConfig &fromConfig) {
         return ZigZagElliotConfig::supportsM5ObservationDisplay(fromTimeFrame)
             && (!fromConfig.m5ObservationYearly || fromConfig.m5ObservationDisplayTesterData
-                || Util::isStrategyTester() || M5ObservationYear::validStart(fromConfig.m5ObservationFirstYear))
+                || Util::isStrategyTester() || DatabaseYear::validStart(fromConfig.m5ObservationFirstYear))
             && fromConfig.m5ObservationDisplayFileName != "" && fromConfig.m5ObservationDisplayRunId >= 0;
     }
 

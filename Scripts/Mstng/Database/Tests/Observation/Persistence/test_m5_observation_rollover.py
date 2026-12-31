@@ -16,7 +16,7 @@ def method(path, name, args):
     match = re.search(r"^    (?:static )?\w+ \*?" + name + r"\([^)]*\) \{", source, re.M)
     body = source[match.end():].split("\n    }", 1)[0]
     body = body.replace("delete store;", "store = null;").replace("::", ".").replace("MqlDateTime ", "let ")
-    body = re.sub(r"\b(?:int|bool|datetime|ulong|M5ObservationYearStore) \*?(\w+) =", r"let \1 =", body)
+    body = re.sub(r"\b(?:int|bool|datetime|ulong|ObservationYearStore) \*?(\w+) =", r"let \1 =", body)
     body = body.replace("M5ObservationRefresh part = fromRefresh;", "let part = {...fromRefresh};")
     body = body.replace("M5ObservationReadSource source;", "let source = new M5ObservationReadSource();")
     body = body.replace("M5ObservationSummary rows[];", "let rows = [];")
@@ -24,14 +24,14 @@ def method(path, name, args):
 
 
 def run_fixture(script):
-    calendar = OBS / "M5ObservationYear.mqh"
+    calendar = ROOT / "Include/Mstng/Database/DatabaseYear.mqh"
     js = """
 const assert=require('node:assert/strict'),NULL=null,__FUNCTION__='year';
 const TimeToStruct=(seconds,parts)=>{parts.year=new Date(seconds*1000).getUTCFullYear();return true};
 const StructToTime=parts=>Date.UTC(parts.year,parts.mon-1,parts.day)/1000;
 const MathMin=Math.min,IntegerToString=String,ArraySize=a=>a.length,ArrayResize=(a,n)=>a.length=n;
 const midnight=Date.UTC(2027,0,1)/1000;
-class M5ObservationYear {
+class DatabaseYear {
 """
     for name, args in [("validStart", "fromYear"), ("resolve", "fromBar,fromStart"),
                        ("endOfRange", "fromYear,fromStart,fromEnd"), ("path", "fromFile,fromYear")]:
@@ -46,7 +46,7 @@ class M5ObservationYear {
 class ObservationRolloverTest(unittest.TestCase):
     def test_calendar(self):
         run_fixture(r"""
-const Y=M5ObservationYear;
+const Y=DatabaseYear;
 assert.equal(Y.resolve(midnight-300,2027),0);
 assert.equal(Y.resolve(midnight,2027),2027);
 assert.equal(Y.resolve(midnight,0),0);
@@ -64,7 +64,7 @@ assert.equal(Y.validStart(0),false);
         run_fixture("""
 const int=Math.trunc,log=[],stores=[],GetTickCount64=()=>1,StringFormat=()=>'',events=[];
 let frozen=true;
-class M5ObservationYearStore {
+class ObservationYearStore {
  constructor(){this.writer=[];this.corrections={droppedCount:()=>0};this.capture={configure(){},
    capturePendingObservation:i=>this.writer.push(i)}}
  initialize(year){this.year=year;}
@@ -79,7 +79,7 @@ class M5ObservationYearStore {
 }
 class Controller {
  constructor(){
- this.firstYear=2027;this.retiredDrops=0;this.settings={queueCapacity:28};
+ this.observationProfile={isM5:()=>true};this.firstYear=2027;this.retiredDrops=0;this.settings={queueCapacity:28};
  this.yearStores={Total:()=>stores.length,At:i=>stores[i],Insert:(s,i)=>stores.splice(i,0,s),
    Delete:i=>events.push(['closed',stores.splice(i,1)[0].year])};
  this.database={ensureExecutionSource:()=>true};this.testerGate={isPersistenceAllowed:()=>true};
@@ -100,6 +100,105 @@ frozen=false;ctrl.executeYearly();
 assert.deepEqual(log[2],[0,1]);
 assert.deepEqual(events.at(-1),['closed',0]);
 assert.equal(stores[0].year,2027);
+stores.length=0;log.length=0;
+let h1=new Controller();
+h1.observationProfile.isM5=()=>false;
+h1.symbols.pendingAnalysisAnchorBarTimes=[midnight-3600,midnight];
+h1.executeYearly();
+assert.deepEqual(log,[[2027,1],[0,0]]);
+""")
+
+    def test_history_search_and_pinned_run(self):
+        source = ROOT / "Include/Mstng/Database/DatabaseYearSearch.mqh"
+        methods = method(source, "initialize", "fromFirst,fromStart,fromEnd,fromRun,fromPinned,fromNow")
+        methods += method(source, "next", "")
+        run_fixture("class Search {\n" + methods + """
+}
+const years=(start=0,end=0,run=0,pinned=-1,first=2027)=>{
+ const cursor=new Search();
+ cursor.initialize(first,start,end,run,pinned,Date.UTC(2028,0,2)/1000);
+ return Array.from({length:4},()=>cursor.next());
+};
+assert.deepEqual(years(),[2028,2027,0,-1]);
+assert.deepEqual(years(midnight),[2028,2027,-1,-1]);
+assert.deepEqual(years(0,midnight),[0,-1,-1,-1]);
+assert.deepEqual(years(midnight,0,7),[2027,-1,-1,-1]);
+assert.deepEqual(years(0,0,7,0),[0,-1,-1,-1]);
+assert.deepEqual(years(0,0,0,-1,0),[0,-1,-1,-1]);
+""")
+
+    def test_alert_pending_snapshot_stays_in_previous_database(self):
+        source = OBS.parent / "Alert/Mtf3In3AlertController.mqh"
+        methods = method(source, "selectYear", "fromBar") + method(source, "retryPendingSnapshotIfDue", "")
+        methods = methods.replace("Mtf3In3AlertDatabaseSession *", "let ").replace("delete selected;", "selected=null;")
+        run_fixture("""
+const sessions=[],retries=[];
+DatabaseYear.prepareFolder=()=>{};
+class Mtf3In3AlertDatabaseSession {
+ initialize(){this.pending=true}
+ retryPendingSnapshotIfDue(){retries.push(this.year)}
+ hasPending(){return this.pending}
+}
+class Controller {
+ constructor(){
+  this.databaseSession={year:-1};this.config={alertFirstYear:2027};this.baseFile='a.sqlite';
+  this.logger={info(){}};this.signalRestorer={configureYear(){}};
+  this.yearSessions={Total:()=>sessions.length,At:i=>sessions[i],Add:s=>sessions.push(s),Delete:i=>sessions.splice(i,1)};
+ }
+ initializeDatabase(){this.databaseSession.file=this.config.mtf3In3AlertDatabaseFileName}
+""" + methods + r"""
+}
+const ctrl=new Controller();
+assert(ctrl.selectYear(midnight-300));
+assert(ctrl.selectYear(midnight));
+assert.deepEqual(sessions.map(s=>s.file),['a.sqlite','2027\\a.sqlite']);
+ctrl.retryPendingSnapshotIfDue();
+assert.deepEqual(retries,[2027,0]);
+assert.equal(sessions.length,2);
+sessions[0].pending=false;
+ctrl.retryPendingSnapshotIfDue();
+assert.deepEqual(sessions.map(s=>s.year),[2027]);
+assert.equal(ctrl.databaseSession,sessions[0]);
+""")
+
+    def test_signal_count_across_years_and_read_failure(self):
+        source = OBS.parent / "Alert/Mtf3In3AlertSignalRestorer.mqh"
+        code = method(source, "includePrevious", "fromMarket,fromRun,fromReference,fromIsBuy,fromCount")
+        code = code.replace("string fileName =", "let fileName =").replace("SqliteDatabase previous(",
+            "let previous=new SqliteDatabase(").replace("ZigZagElliotAlertDao dao(", "let dao=new ZigZagElliotAlertDao(")
+        code = code.replace("let saved = 0;", "let saved = {};")
+        code = code.replace("fromCount = MathMax(fromCount, saved)",
+                            "fromCount.value = MathMax(fromCount.value, saved.value)")
+        run_fixture(r"""
+const files=new Map([['a',5],['2027\\a',3]]),opened=[],MathMax=Math.max,TimeCurrent=()=>midnight+1;
+DatabaseYear.exists=name=>files.has(name);
+class SqliteDatabase {
+ constructor(name){this.name=name}
+ openReadOnly(){opened.push(this.name);return files.get(this.name)>=0}
+ getHandle(){return this.name}
+}
+class ZigZagElliotAlertDao {
+ constructor(name){this.name=name}
+ loadAlertSignalCount(server,login,symbol,frame,reference,side,now,out){
+  assert.deepEqual([server,login,symbol,frame,side],['s',2,'USDJPY',5,true]);
+  out.value=files.get(this.name);return true;
+ }
+}
+class Restorer {
+ constructor(){this.baseFile='a';this.firstYear=2027;this.year=2028}
+""" + code + r"""
+}
+const restorer=new Restorer(),count={value:2};
+const check=time=>restorer.includePrevious({symbolName:'USDJPY',timeFrame:5},{sourceServer:'s',sourceLogin:2},time,true,count);
+assert(check(midnight-300));
+assert.deepEqual(opened,['a','2027\\a']);
+assert.equal(count.value,5);
+opened.length=0;files.set('2027\\a',-1);
+assert(!check(midnight));
+assert.deepEqual(opened,['2027\\a']);
+files.delete('2027\\a');
+assert(check(midnight));
+assert.equal(count.value,5);
 """)
 
     def test_display_routes_selected_and_adjacent_years(self):

@@ -139,9 +139,9 @@ protected:
             return false;
         }
 
-        int year = M5ObservationYear::resolve(fromRefresh.selectedBar, this.firstYear);
-        bool mixed = M5ObservationYear::resolve(fromRefresh.startTime, this.firstYear)
-            != M5ObservationYear::resolve(fromRefresh.endTime - 1, this.firstYear);
+        int year = DatabaseYear::resolve(fromRefresh.selectedBar, this.firstYear);
+        bool mixed = DatabaseYear::resolve(fromRefresh.startTime, this.firstYear)
+            != DatabaseYear::resolve(fromRefresh.endTime - 1, this.firstYear);
         bool reset = sourceChanged || fromRefresh.clockRewound || this.selectedYear != year
             || mixed || this.mixedYears;
         this.selectedYear = year;
@@ -201,8 +201,8 @@ protected:
         fromRefresh.readStartTime = start;
         fromRefresh.reused = false;
         while (start < fromRefresh.endTime && start <= fromRefresh.knownTime) {
-            int year = M5ObservationYear::resolve(start, this.firstYear);
-            datetime end = M5ObservationYear::endOfRange(year, this.firstYear, fromRefresh.endTime);
+            int year = DatabaseYear::resolve(start, this.firstYear);
+            datetime end = DatabaseYear::endOfRange(year, this.firstYear, fromRefresh.endTime);
             if (year < 0 || end <= start) {
                 return false;
             }

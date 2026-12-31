@@ -1,5 +1,11 @@
 # ZigZagElliot タイマー遅延と補完の計測
 
+## 年をまたぐ計測
+
+`CollectTimerDelay.py` は従来のAlert DBと `2027` 以降の年別DBを確認し、ファイル別に最終IDを管理します。計測中に追加された年のDBや前年への遅延保存も対象です。`--first-year 0` で従来のファイルだけに限定できます。
+
+再開時は `--start` とともに、元のDBには `--after-id`、各年には `--after-year 年 最終ID` を指定します。例は `--start 2027-01-01T00:00:00 --after-id 850 --after-year 2027 12` です。年ごとに `--after-year` を追加できます。
+
 ## 2026年12月15日の計測
 
 作業用MT5-Codexで、GBPUSD M1のZigZagElliotと同じチャートに100msと1秒の計測指標を追加した。比較用に同端末のUSDJPY M5（通貨強弱表示あり）にも100msを追加した。通常版の分析試行はGBPUSD・EURUSD・USDCHFのM1とUSDJPY H1で記録する。

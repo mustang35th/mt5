@@ -66,7 +66,7 @@ JPY換算のレート・銘柄・取得時刻は親の `jpy_conversion_*` を共
 | `mtf3In3AlertDatabaseUseCommonFolder` | `true` | Commonフォルダを使用する場合true |
 | `mtf3In3AlertTesterSaveStartTime` | `0` | 通常版v1.45のテスター専用保存開始日時。Server時刻、0は制限なし |
 
-Commonフォルダ使用時の保存先は次のとおりです。
+Commonフォルダ使用時の分割開始前の保存先は次のとおりです。
 
 ```text
 %APPDATA%\MetaQuotes\Terminal\Common\Files\mstng-zigzag-elliot-alert.sqlite
@@ -74,7 +74,7 @@ Commonフォルダ使用時の保存先は次のとおりです。
 
 ストラテジーテスターでDBを有効にする場合はCommonフォルダを使用します。通常チャートではCommonフォルダを無効にすると、対象ターミナルの`MQL5\Files`へ保存します。
 
-第1段階では年別ファイル名へ変換せず、指定した1ファイルを使用します。
+通常版v4.24ではLIVEの `alertYearly=true`、`alertFirstYear=2027` が既定です。サーバー足の開始時刻が2027年以降なら `Common\Files\YYYY\mstng-zigzag-elliot-alert.sqlite` に保存します。H1観測は `observationYearly`・`observationFirstYear` を合わせてください。年別切替OFF・TESTER・List版は従来の指定ファイルを使います。ファイルをまたぐ参照には保存年とローカルIDの両方が必要です。既存DBの分割移行や削除は行いません。
 
 ## 4. テーブル関係
 

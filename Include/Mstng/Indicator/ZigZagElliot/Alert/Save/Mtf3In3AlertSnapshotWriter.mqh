@@ -222,6 +222,11 @@ public:
         return TimeToString(fromSaveStartTime, TIME_DATE | TIME_SECONDS);
     }
 
+    /**
+     * 年切替後も元の接続で再試行する必要があるか返す。
+     */
+    bool hasPending() const { return this.pendingCount > 0; }
+
 private:
     /** 通常チャートで保存に失敗した生成済みスナップショットだけを所有する。 */
     Mtf3In3AlertSnapshot *pendingSnapshots[16];

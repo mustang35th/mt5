@@ -521,7 +521,7 @@ public class Fixture {
  Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  M5ObservationCorrectionSummaryReader savedCorrection=new M5ObservationCorrectionSummaryReader();
  int firstYear=0,selectedYear=0;bool mixedYears=false;
- class M5ObservationYear {
+ class DatabaseYear {
   public static int resolve(long bar,int start){if(start!=0)throw new Exception("single DB fixture");return 0;}
   public static string path(string file,int year){if(year!=0)throw new Exception("unexpected year");return file;}
  }

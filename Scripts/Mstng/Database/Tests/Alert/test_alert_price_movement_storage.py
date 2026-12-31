@@ -345,7 +345,9 @@ public class Fixture {
         values = method(source("Draw/Panel/Adapter/ElliotPanelParentAdapter.mqh"), "fillValues")
         frame = source("ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh")
         self.assertIn("fromTimeFrameOrder, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
-        self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(frame, "fillWave"))
+        self.assertIn("fillParentWave(fromLatestWave,fromLatestPoint,fromEntity,fromAllowAddedEnd);",
+                      "".join(method(frame, "fillWave").split()))
+        self.assertIn("const bool fromAllowAddedEnd = false", frame)
         self.assertIn("readParentWave(fromRequest, fromEntity);", method(MAPPER, "readEntity"))
         self.assertIn("fromData.showParentWave = true;", method(adapter, "build"))
         read = method(MAPPER, "readParentWave")

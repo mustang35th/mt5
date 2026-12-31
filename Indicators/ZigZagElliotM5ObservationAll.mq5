@@ -105,7 +105,7 @@ int OnInit() {
 
     int firstYear = 0;
     if (m5ObservationYearly && !Util::isStrategyTester()) {
-        if (!M5ObservationYear::validStart(m5ObservationFirstYear)) {
+        if (!DatabaseYear::validStart(m5ObservationFirstYear)) {
             Print("[ERROR] M5 Observation All invalid start year.");
             delete gObservationController;
             gObservationController = NULL;

@@ -21,7 +21,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /** 通常版のインジケーターと新規アラートRunで共有するプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.23"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.24"
 
 /**
  * 通常チャートへ表示する保存Runの対象。
@@ -59,6 +59,9 @@ public:
 
     /** MTF_3in3アラートデータベースファイル名。 */
     string mtf3In3AlertDatabaseFileName;
+
+    /** LIVEのAlert DB分割開始年。0は固定DB。 */
+    int alertFirstYear;
 
     /** MTF_3in3アラートデータベースで共通フォルダを使用する場合true。 */
     bool mtf3In3AlertDatabaseUseCommonFolder;
@@ -345,6 +348,7 @@ private:
         this.mtf3In3AlertDatabaseEnabled = false;
         this.mtf3In3AlertDatabaseFileName =
             "mstng-zigzag-elliot-alert.sqlite";
+        this.alertFirstYear = 0;
         this.mtf3In3AlertDatabaseUseCommonFolder = true;
         this.mtf3In3AlertTesterSaveStartTime = 0;
         this.correctionHistoryEnabled = false;
