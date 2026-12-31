@@ -39,6 +39,12 @@ public:
         this.fontName = "MS Gothic";
         this.titleFontSize = 15;
         this.bodyFontSize = 15;
+        if (DrawZigZagElliotInfoLayout::isCompact()) {
+            // 同順位の「USD1位」「JPY1位」を左右に並べる。
+            this.titleFontSize = 13;
+            this.bodyFontSize = 12;
+        }
+
         this.headerColor = C'180,180,180';
         this.mutedColor = C'130,130,130';
         this.warningColor = clrGold;

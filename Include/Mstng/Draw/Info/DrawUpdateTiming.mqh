@@ -102,7 +102,8 @@ public:
         }
 
         fromLabels.update(infoExecTime, "execTime", clrWhite,
-            DrawZigZagElliotInfoLayout::getTimeFontSize(), text, 0, 224, tooltip, ANCHOR_LEFT_UPPER, this.timingEnabled);
+            DrawZigZagElliotInfoLayout::getTimeFontSize(), text, 0,
+            DrawZigZagElliotInfoLayout::getExecutionTop(), tooltip, ANCHOR_LEFT_UPPER, this.timingEnabled);
     }
 
 private:

@@ -27,8 +27,8 @@ public:
      * 分析時に確定した表示文字を利用し、当日レートの再取得を避ける。
      */
     void draw(DrawInfoLabels &fromLabels, const string fromTimeFrameLabel, const TodayRate &fromRate) {
-        fromLabels.update(infoTimeFrame, "TodayRateTimeFrame", clrWhite, 30,
-            fromTimeFrameLabel,
+        fromLabels.update(infoTimeFrame, "TodayRateTimeFrame", clrWhite,
+            DrawZigZagElliotInfoLayout::getHeaderFontSize(), fromTimeFrameLabel,
             DrawZigZagElliotInfoLayout::getWidth(), 0, "", ANCHOR_RIGHT_UPPER);
 
         const int fontSize = 20;

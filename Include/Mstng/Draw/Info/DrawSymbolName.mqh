@@ -10,6 +10,7 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Info\DrawInfoLabels.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 
 /**
  * 銘柄名を通貨ごとに配色し、接頭辞・接尾辞とGMO対象の目印を描画する。
@@ -50,7 +51,7 @@ public:
                 text = " ";
             }
 
-            fromLabels.update(cacheIndex, objectName, this.symbolLabelColors[i], 30,
+            fromLabels.update(cacheIndex, objectName, this.symbolLabelColors[i], this.symbolFontSize,
                 text, this.symbolLabelOffsets[i], 0, this.symbolLabelTooltip);
         }
     }
@@ -67,6 +68,9 @@ private:
 
     /** 銘柄名の各部分に対応する表示色。 */
     color symbolLabelColors[4];
+
+    /** 銘柄名の幅計測と描画で共用する文字サイズ。 */
+    int symbolFontSize;
 
     /** 銘柄名の各部分を描く情報欄左端からの距離。 */
     int symbolLabelOffsets[4];
@@ -96,6 +100,7 @@ private:
         }
 
         string displaySymbolName = fromSymbolName + gmoSuffix;
+        this.symbolFontSize = DrawZigZagElliotInfoLayout::getHeaderFontSize(StringLen(displaySymbolName));
         this.symbolLabelTexts[0] = displaySymbolName;
         string baseCurrency = "";
         string quoteCurrency = "";
@@ -125,7 +130,7 @@ private:
         positions[2] = positions[1] + StringLen(baseCurrency);
         positions[3] = positions[2] + StringLen(quoteCurrency);
         int offsets[4] = {0, 0, 0, 0};
-        if (!TextSetFont(fromFontFace, -300)) {
+        if (!TextSetFont(fromFontFace, -10 * this.symbolFontSize)) {
             return;
         }
 

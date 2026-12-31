@@ -408,7 +408,7 @@ private:
     void initializeStrengthDefaults() {
         this.currencyStrengthRankVisible = true;
         this.currencyStrengthRankDeltaBandVisible = false;
-        this.currencyStrengthRankPanelXDistance = 10;
+        this.currencyStrengthRankPanelXDistance = 5;
         this.currencyStrengthRefreshSeconds = 15;
         this.currencyStrengthDatabaseProfile =
             CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;

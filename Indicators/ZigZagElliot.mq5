@@ -199,6 +199,7 @@
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
@@ -323,7 +324,7 @@ input(name="順位パネルを表示") bool currencyStrengthRankVisible = true;
 const bool currencyStrengthRankDeltaBandVisible = false;
 
 /** 価格・時計・通貨強弱・操作ボタンで共用する右端からの余白。 */
-input(name="右側情報の右余白（px・最小10）") int currencyStrengthRankPanelXDistance = 10;
+input(name="右側情報の右余白（px・最小5）") int currencyStrengthRankPanelXDistance = 5;
 
 /** 通貨強弱情報の再取得間隔秒。 */
 input(name="再取得間隔（秒）") int currencyStrengthRefreshSeconds = 15;
@@ -423,6 +424,19 @@ input(name="M5観測の旧DBを参照") bool m5ObservationReadLegacy = true;
 /** LIVEの保存観測に紐づく補正DB。閲覧時はM5観測DBのCommon設定を使う。 */
 input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFileName =
     ZZE_DATABASE_CORRECTION_LIVE;
+
+/**
+ * 右側情報欄の表示幅。
+ */
+enum ElliotInfoWidth {
+    ELLIOT_INFO_COMPACT,  // コンパクト（240px）
+    ELLIOT_INFO_STANDARD  // 標準（280px）
+};
+
+input group "09. 右側情報"
+
+/** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
+input(name="右側情報の表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
 
 /** ZigZagElliot全体制御。 */
 ZigZagElliotController *gController = NULL;
@@ -580,6 +594,7 @@ int OnInit() {
         return INIT_PARAMETERS_INCORRECT;
     }
 
+    DrawZigZagElliotInfoLayout::configure(infoWidth == ELLIOT_INFO_COMPACT);
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();
 

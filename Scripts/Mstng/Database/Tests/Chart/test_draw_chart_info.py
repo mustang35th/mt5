@@ -106,6 +106,7 @@ public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  public static bool failText;
  public static string failDelete="",failCreate="";
  public static Dictionary<string,string> labels=new Dictionary<string,string>(),tips=new Dictionary<string,string>();
+ public static Dictionary<string,int> tops=new Dictionary<string,int>(),sizes=new Dictionary<string,int>();
  public static Dictionary<string,int> positions=new Dictionary<string,int>(),colors=new Dictionary<string,int>();
  public ulong GetTickCount64(){clockReads++;return now;}
  public int ObjectFind(int id,string name){finds++;return labels.ContainsKey(name)?0:-1;}
@@ -115,6 +116,7 @@ public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  }
  public bool ObjectCreate(int id,string name,params int[] args){if(name==failCreate)return false;labels.Add(name,"");return true;}
  public bool ObjectSetInteger(int id,string name,int prop,int value){
+  if(prop==OBJPROP_YDISTANCE)tops[name]=value;if(prop==OBJPROP_FONTSIZE)sizes[name]=value;
   writes++;if(prop==OBJPROP_XDISTANCE)positions[name]=value;if(prop==OBJPROP_COLOR)colors[name]=value;return true;
  }
  public bool ObjectSetString(int id,string name,int prop,string value){
@@ -151,7 +153,9 @@ public class DrawAuditBudget {public bool allow(ulong now){return allowCheck;}}
  public int StringLen(string s){return s.Length;}
 """ + "}\n" + label_states(DRAW / "Info/DrawInfoLabels.mqh") + production("DrawLabelCheckSchedule") + production("DrawInfoLabels") + "".join(production(name) for name in classes)
     layout = production("DrawZigZagElliotInfoLayout")
-    fixture += layout.replace("    static int ", "    public static int ")
+    layout = layout.replace("    static int ", "    public static int ")
+    layout = layout.replace("    static bool isCompact", "    public static bool isCompact")
+    fixture += layout.replace("    static void configure", "    public static void configure")
     fixture += r"""
 public class Fixture:Api {
  DrawInfoLabels view=new DrawInfoLabels();
@@ -198,6 +202,30 @@ class ChartInfoTests(unittest.TestCase):
   Util.tester=true;view=new DrawInfoLabels();view.configure(280,"font");collect();
   Check(labels.Count==13,"tester keeps immediate updates");view.endLabelChecks();
 """, ["DrawSymbolName", "DrawTodayRate"]))
+
+    def test_compact_layout_keeps_full_dates_across_year_boundary(self):
+        self.assertIn("PASS", exercise(r"""
+  DrawZigZagElliotInfoLayout.configure(true);
+  Check(DrawZigZagElliotInfoLayout.getXDistance(0)==245 && DrawZigZagElliotInfoLayout.getXDistance(20)==260,"margin");
+  Check(DrawZigZagElliotInfoLayout.getButtonWidth()==76 && DrawZigZagElliotInfoLayout.getButtonGap()==6,"button row");
+  var chart=new DrawChartInfo();var market=new MarketContext();var rate=new TodayRate();
+  var time=new TradeTimeInfo{jstTime="2027/01/01 06:59:59",serverTime="2026/12/31 23:59:59"};
+  Action render=()=>{chart.drawTodayRate(market,rate);chart.drawTime(time,21,20);};
+  chart.configure(5,"font");render();
+  Check(labels[prefix+"JstTitle"]=="JST" && labels[prefix+"ServerTitle"]=="SRV","clock titles");
+  Check(labels[prefix+"SysdateJST"]==time.jstTime && labels[prefix+"SysdateGMT"]==time.serverTime,"full timestamps");
+  Check(labels[prefix+"ServerOffset"].Contains("SRV = JST -7h") && tops[prefix+"ServerOffset"]<tops[prefix+"SysdateJST"],"offset heading");
+  Check(positions[prefix+"SysdateJST"]==205 && positions[prefix+"SysdateGMT"]==205 && sizes[prefix+"SysdateGMT"]==13,"time column");
+  Check(tops[prefix+"SysdateJST"]+19==tops[prefix+"SysdateGMT"] && tops[prefix+"SysdateGMT"]+19==tops[prefix+"execTime"]
+    && tops[prefix+"execTime"]+19<=DrawZigZagElliotInfoLayout.getProcessingTop(),"clock rows");
+  Check(sizes[prefix+"TodayRateSymbol1"]<sizes[prefix+"TodayRateTimeFrame"] && sizes[prefix+"High"]==20,"long symbol and price");
+  Check(positions[prefix+"High"]==117 && positions[prefix+"DiffTitle"]==111,"price columns");
+  writes=0;render();Check(writes==0,"compact cache");
+  chart.clear();DrawZigZagElliotInfoLayout.configure(false);chart.configure(10,"font");render();
+  Check(DrawZigZagElliotInfoLayout.getButtonWidth()==88 && DrawZigZagElliotInfoLayout.getButtonGap()==8,"standard buttons");
+  Check(positions[prefix+"TodayRateSymbol1"]==280 && sizes[prefix+"TodayRateSymbol1"]==30,"standard title");
+  Check(labels[prefix+"SysdateJST"]==time.jstTime+" JST" && labels[prefix+"ServerOffset"]=="(-7h)","standard clock");
+""", ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime", "DrawTodayRate", "DrawSymbolName", "DrawChartInfo"]))
 
     def test_combined_display_and_cleanup(self):
         self.assertIn("PASS", exercise(r"""

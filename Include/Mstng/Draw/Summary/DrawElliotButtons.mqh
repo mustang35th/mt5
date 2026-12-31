@@ -207,7 +207,7 @@ private:
         ObjectSetInteger(0, fromObjectName, OBJPROP_YDISTANCE, 45);
         ObjectSetInteger(0, fromObjectName, OBJPROP_XSIZE, DrawZigZagElliotInfoLayout::getButtonWidth());
         ObjectSetInteger(0, fromObjectName, OBJPROP_YSIZE, 24);
-        ObjectSetInteger(0, fromObjectName, OBJPROP_FONTSIZE, 9);
+        ObjectSetInteger(0, fromObjectName, OBJPROP_FONTSIZE, DrawZigZagElliotInfoLayout::getButtonFontSize());
         ObjectSetInteger(0, fromObjectName, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(0, fromObjectName, OBJPROP_HIDDEN, true);
         ObjectSetInteger(0, fromObjectName, OBJPROP_BACK, false);
