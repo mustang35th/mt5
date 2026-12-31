@@ -12,6 +12,12 @@
 #include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
 
+/** パネルの背景確認を省略できる最短間隔（ミリ秒）。 */
+const ulong elliotPanelAuditMs = 500;
+
+/** 削除通知が有効で画面が安定した現在パネルの確認間隔（ミリ秒）。 */
+const ulong elliotPanelStableAuditMs = 45000;
+
 /**
  * 一括描画の予約、背景確認用の寸法と世代切替前のサイズを保持する。
  */
@@ -35,12 +41,12 @@ public:
     }
 
     /**
-     * 入力変更・操作・復旧時は同じ寸法でも次の描画を省略しない。
+     * 入力変更時は全体の描画省略を解除する。配置変更・復旧時は行の再利用も解除する。
      */
-    void invalidateDraw(const bool fromRecovery = false) {
+    void invalidateDraw(const bool fromResetRows = false) {
         this.reusable = false;
         this.switchRows = false;
-        if (fromRecovery) {
+        if (fromResetRows) {
             this.quietRevision = -1;
         }
     }
@@ -69,15 +75,14 @@ public:
      * 入力・寸法変更が割り込んだ場合は全行を照合し直す。
      */
     bool canRetainRows(const int fromWidth, const int fromHeight) const {
-        return this.switchRows && this.auditWidth == fromWidth && this.auditHeight == fromHeight;
+        return this.switchRows && this.sameChartSize(fromWidth, fromHeight);
     }
 
     /**
      * 表示切替では次回の背景確認も一括で行う。
      */
     void invalidateLayout() {
-        this.invalidateDraw();
-        this.quietRevision = -1;
+        this.invalidateDraw(true);
         this.backgroundCheck.invalidate();
     }
 
@@ -86,8 +91,7 @@ public:
      */
     void updateOffset(int &fromOffset, const int fromNext) {
         if (fromOffset != fromNext) {
-            this.invalidateDraw();
-            this.quietRevision = -1;
+            this.invalidateDraw(true);
             fromOffset = fromNext;
         }
     }
@@ -104,8 +108,7 @@ public:
      * 背景確認の分散設定を変更する。
      */
     void setDistributed(const bool fromEnabled) {
-        this.invalidateDraw();
-        this.quietRevision = -1;
+        this.invalidateDraw(true);
         this.backgroundCheck.setDistributed(fromEnabled);
     }
 
@@ -129,7 +132,7 @@ public:
             return false;
         }
 
-        if (this.auditWidth != fromWidth || this.auditHeight != fromHeight) {
+        if (!this.sameChartSize(fromWidth, fromHeight)) {
             DrawWorkload::recordCheck(panelResized);
 
             return false;
@@ -137,9 +140,9 @@ public:
 
         ulong now = GetTickCount64();
 
-        ulong interval = 500;
+        ulong interval = elliotPanelAuditMs;
         if (fromLiveRefresh && this.isQuiet() && DrawObjectAuditSchedule::hasDeleteEvents()) {
-            interval = 45000;
+            interval = elliotPanelStableAuditMs;
         }
 
         if (now >= this.lastDraw && now - this.lastDraw < interval) {
@@ -155,7 +158,7 @@ public:
      * 同じ画面で作成・復旧のない描画が成功した後だけ、文字とボタンの確認間隔を延ばせる。
      */
     bool isQuiet() const {
-        return this.quietRevision == DrawChartViewCache::getViewRevision() && GetTickCount64() >= this.lastDraw;
+        return this.quietRevision == DrawChartViewCache::getViewRevision() && this.canReuseLiveRows();
     }
 
     /**
@@ -225,7 +228,7 @@ public:
     bool beginLayout(const int fromWidth, const int fromHeight, const int fromChartWidth, const int fromChartHeight) {
         this.previousPanelWidth = fromWidth;
         this.previousPanelHeight = fromHeight;
-        bool changed = this.auditWidth != fromChartWidth || this.auditHeight != fromChartHeight;
+        bool changed = !this.sameChartSize(fromChartWidth, fromChartHeight);
         this.auditWidth = fromChartWidth;
         this.auditHeight = fromChartHeight;
 
@@ -253,6 +256,13 @@ public:
     }
 
 private:
+    /**
+     * パネル本体の寸法と区別し、前回のチャート描画領域と比較する。
+     */
+    bool sameChartSize(const int fromWidth, const int fromHeight) const {
+        return this.auditWidth == fromWidth && this.auditHeight == fromHeight;
+    }
+
     /** 背景の存在確認と時間足行の巡回状態。 */
     ElliotPanelBackgroundCheck backgroundCheck;
 

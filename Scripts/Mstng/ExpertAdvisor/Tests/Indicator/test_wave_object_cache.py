@@ -46,14 +46,17 @@ def with_check_schedule(source):
  public static bool read(out long state){reads++;state=enabled?1:0;return available;}
 }
 """
-    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(notices, "DrawObjectDeletionNotice")
+    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(notices, "DrawDeletionGroup")
+    body += class_fixture(notices, "DrawObjectDeletionNotice")
     body += class_fixture(shared, "DrawAuditBudget")
     body += class_fixture(subscription, "DrawObjectSubscription")
     body += class_fixture(schedule, "DrawObjectCheckSchedule")
     body = body.replace("static DrawObjectSubscription subscription;", "static DrawObjectSubscription subscription=new DrawObjectSubscription();")
     body = body.replace("DrawAuditBudget auditBudget;", "DrawAuditBudget auditBudget=new DrawAuditBudget();")
-    body = body.replace("ArraySize(this.names)", "this.names.Length").replace(
-        "string names[16];", 'string[] names=new string[]{' + ','.join(['""']*16) + '};')
+    body = body.replace("ArraySize(this.groups[group].names)", "this.groups[group].names.Length")
+    body = body.replace("string names[8];", 'public string[] names=new string[]{' + ','.join(['""']*8) + '};')
+    body = body.replace("DrawDeletionGroup groups[2];",
+                        "DrawDeletionGroup[] groups={new DrawDeletionGroup(),new DrawDeletionGroup()};")
     body = body.replace("string take(", "public string take(").replace("static DrawObjectDeletionNotice deletions;",
         "static DrawObjectDeletionNotice deletions=new DrawObjectDeletionNotice();")
     body = body.replace("static ulong slotMillis(", "public static ulong slotMillis(")
@@ -684,7 +687,11 @@ class WaveObjectCacheTests(unittest.TestCase):
      && notices.take(false)=="B","independent notifications and duplicate");
   for(int i=0;i<10;i++)notices.remember("n"+i,true);
   Check(!notices.pending(true) && notices.scanning(true) && !notices.scanning(false),"one overflow scan");
-  Check(notices.nextScan(true,10)==9,"overflow starts at last element");
+  notices.remember("lineA",false);
+  Check(notices.nextScan(true,10)==9 && notices.take(false)=="lineA","independent overflow scan");
+  for(int i=0;i<9;i++)notices.remember("line"+i,false);
+  Check(!notices.pending(false) && notices.nextScan(false,3)==2,"line overflow");
+  Check(notices.nextScan(false,1)==0 && !notices.scanning(false),"shrinking line scan");
   notices.remember("n9",true);
   Check(notices.take(true)=="n9" && notices.nextScan(true,10)==8,"deletion after scan started");
   DrawObjectCheckSchedule.beginPair();

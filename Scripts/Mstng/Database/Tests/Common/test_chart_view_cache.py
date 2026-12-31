@@ -18,6 +18,8 @@ def direct_view_reads(source):
 def chart_view_fixture():
     from Common.test_elliot_panel import DRAW, scoped_class_fixture, syntax
     view = (DRAW / 'Cache/DrawVisibleRangeCache.mqh').read_text(encoding='utf-8-sig')
+    for key, value in re.findall(r'^const ulong (drawVisibleRange\w+) = (\d+);', view, re.M):
+        view = view.replace(key, value)
     view = view[view.index('class DrawVisibleRangeCache'):view.rindex('};') + 1]
     view = view.replace("public:", "").replace("private:", "").replace("ENUM_CHART_PROPERTY_INTEGER", "int")
     view = view.replace("DrawSyncTiming::chartInteger", "ChartGetInteger")

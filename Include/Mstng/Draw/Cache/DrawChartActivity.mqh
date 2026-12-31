@@ -51,12 +51,12 @@ public:
      * 通常M1の判定済み足を、表示中の背面窓でだけ次のタイマー以降に分散する。
      * 分析結果への参照は保持せず、別の描画や次の分析で予約を取り消す。
      */
-    static bool queueRegular(const datetime fromBar, const bool fromRepeat = false) {
+    static bool queueRegular(const datetime fromBar, const RegularWaveRequest fromRequest = regularWaveNewBar) {
         if (fromBar <= 0 || !behind() || visibility.canDefer() || wavesPending || restoreStartedUs != 0) {
             return false;
         }
 
-        if (fromRepeat) {
+        if (fromRequest == regularWaveSameBar) {
             return regular.scheduleRepeat(fromBar);
         }
 

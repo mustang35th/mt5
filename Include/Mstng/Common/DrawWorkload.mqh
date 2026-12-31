@@ -495,15 +495,9 @@ public:
 
         totals.checkDetails[key] += fromElapsed;
         if (key == integerMinimizedUs || key == integerTopUs || key == integerMaximizedUs) {
-            totals.checkDetails[integerVisibilityCalls]++;
-            if (fromElapsed > totals.checkDetails[integerVisibilityMaxUs]) {
-                totals.checkDetails[integerVisibilityMaxUs] = fromElapsed;
-            }
+            addAndTrackPeak(integerVisibilityCalls, 1, integerVisibilityMaxUs, fromElapsed);
         } else if (key == integerFirstUs || key == integerVisibleUs) {
-            totals.checkDetails[integerRangeCalls]++;
-            if (fromElapsed > totals.checkDetails[integerRangeMaxUs]) {
-                totals.checkDetails[integerRangeMaxUs] = fromElapsed;
-            }
+            addAndTrackPeak(integerRangeCalls, 1, integerRangeMaxUs, fromElapsed);
         }
     }
 
@@ -516,7 +510,7 @@ public:
             return;
         }
 
-        totals.checkDetails[fromTotal] += fromElapsed;
+        bool newPeak = addAndTrackPeak(fromTotal, fromElapsed, fromPeak, fromElapsed);
         if (fromElapsed >= 100000) {
             if (fromTotal == chartIntegerWaitUs) {
                 totals.checkDetails[slowInteger100]++;
@@ -525,15 +519,12 @@ public:
             }
         }
 
-        if (fromElapsed > totals.checkDetails[fromPeak]) {
-            totals.checkDetails[fromPeak] = fromElapsed;
-            // 同じPCのチャート間で、通常描画のピーク開始時刻を起動後ミリ秒で照合する。
-            if (fromTotal == regularDrawUs) {
-                ulong now = GetTickCount64();
-                ulong duration = fromElapsed / 1000;
-                if (now >= duration) {
-                    totals.checkDetails[regularDrawPeakStartMs] = now - duration;
-                }
+        // 同じPCのチャート間で、通常描画のピーク開始時刻を起動後ミリ秒で照合する。
+        if (newPeak && fromTotal == regularDrawUs) {
+            ulong now = GetTickCount64();
+            ulong duration = fromElapsed / 1000;
+            if (now >= duration) {
+                totals.checkDetails[regularDrawPeakStartMs] = now - duration;
             }
         }
     }
@@ -574,6 +565,21 @@ public:
     }
 
 private:
+    /**
+     * 件数または累積時間を加算し、今回の待ち時間が最大値を更新した場合だけtrueを返す。
+     */
+    static bool addAndTrackPeak(const ENUM_DRAW_CHECK_DETAIL fromTotal, const ulong fromAmount,
+            const ENUM_DRAW_CHECK_DETAIL fromPeak, const ulong fromElapsed) {
+        totals.checkDetails[fromTotal] += fromAmount;
+        if (fromElapsed <= totals.checkDetails[fromPeak]) {
+            return false;
+        }
+
+        totals.checkDetails[fromPeak] = fromElapsed;
+
+        return true;
+    }
+
     /**
      * 有効な診断区間だけ単一の件数を加算する。
      */

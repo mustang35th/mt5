@@ -107,10 +107,11 @@ def update_methods():
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
         ('analyzeAndDrawUpdate', 'void analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
-        ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused,bool fromDrawAfterDecision)'),
+        ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll,bool fromReused,bool fromDeferDraw)'),
         ('isLiveM1', 'bool isLiveM1()'),
         ('recordWaveDuration', 'void recordWaveDuration(int fromSource,ulong fromStarted)'),
         ('flushFallbackDraw', 'void flushFallbackDraw(bool fromTimer,long fromBar)'),
+        ('queueTimerWaves', 'bool queueTimerWaves(ElliotAnalysisUpdate fromUpdate,long fromBar,RegularWaveRequest fromRequest)'),
         ('drawDecisionWaves', 'void drawDecisionWaves(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
         ('expireChartCorrection', 'bool expireChartCorrection(long fromBarTime)'),
         ('releaseChartCorrection', 'bool releaseChartCorrection(bool fromRestore,long fromKeepBarTime=0)'),
@@ -782,6 +783,9 @@ public class Fixture : Api {
  }
  DecisionTrace barDiagnostics {get{return analysisState.diagnostics;}}
  const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
+ public enum RegularWaveRequest {regularWaveNewBar,regularWaveSameBar}
+ const RegularWaveRequest regularWaveNewBar=RegularWaveRequest.regularWaveNewBar;
+ const RegularWaveRequest regularWaveSameBar=RegularWaveRequest.regularWaveSameBar;
  bool deferFallback;
  long pendingDrawBar;
  ulong pendingDrawTick,tick;
@@ -794,7 +798,8 @@ public class Fixture : Api {
   public static bool background;
   public static bool isBackground(){return background;}
   public static long reserved;
-  public static bool queueRegular(long bar,bool fromRepeat=false){if(background)reserved=bar;return background;}
+  public static RegularWaveRequest request;
+  public static bool queueRegular(long bar,RegularWaveRequest kind){request=kind;if(background)reserved=bar;return background;}
   public static void cancelRegular(){reserved=0;}
   public static bool minimized(){return false;}
  }
@@ -919,10 +924,10 @@ public class Fixture : Api {
   ready=analysisOk=true;gap=waiting=expired=false;afterDraw=-1;
   var regular=new Fixture();regular.marketContext.timeFrame=1;regular.config.useIndicatorDirectionCorrection=true;
   DrawChartActivity.background=true;regular.Attempt(1200,1200,1201);
-  Check(DrawChartActivity.reserved==1200 && events.Contains("alert") && !events.Contains("draw")
+  Check(DrawChartActivity.reserved==1200 && DrawChartActivity.request==regularWaveNewBar && events.Contains("alert") && !events.Contains("draw")
     && events.Contains("completeDraw") && regular.barProcessingState.isProcessed(1200),"queue waves only after judgment");
   regular.Attempt(1200,1200,1216);
-  Check(DrawChartActivity.reserved==1200 && !events.Contains("alert") && !events.Contains("draw"),"only repeat drawing queued");
+  Check(DrawChartActivity.reserved==1200 && DrawChartActivity.request==regularWaveSameBar && !events.Contains("alert") && !events.Contains("draw"),"only repeat drawing queued");
   DrawChartActivity.background=false;regular.Attempt(1200,1200,1231);
   Check(DrawChartActivity.reserved==0 && !events.Contains("alert") && events.Contains("draw"),"next analysis supersedes reservation");
   foreach(bool correction in new[]{false,true}){

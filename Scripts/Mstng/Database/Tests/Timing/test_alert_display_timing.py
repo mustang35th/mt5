@@ -26,6 +26,9 @@ class AlertDisplayTimingTests(unittest.TestCase):
             view = view.replace(key, value)
         read = view + '\n static DrawChartVisibility visibility=new DrawChartVisibility();'
         queue = (STATS.parent.parent / 'Draw/Cache/DrawRegularWaveQueue.mqh').read_text(encoding='utf-8-sig')
+        read += '\n' + re.search(r'enum RegularWaveRequest \{[^}]+\}', queue)[0]
+        read += '\n const RegularWaveRequest regularWaveNewBar=RegularWaveRequest.regularWaveNewBar;'
+        read += '\n const RegularWaveRequest regularWaveSameBar=RegularWaveRequest.regularWaveSameBar;'
         body = queue[queue.index('class DrawRegularWaveQueue'):queue.rindex('};') + 1]
         body = body.replace('public:', '').replace('private:', '').replace('const ', '').replace('datetime ', 'long ')
         body = re.sub(r'^    (?=(?:void|bool) )', '    public ', body, flags=re.M)
@@ -35,7 +38,7 @@ class AlertDisplayTimingTests(unittest.TestCase):
         read += '\n static DrawRegularWaveQueue regular=new DrawRegularWaveQueue();'
         for name, signature in [
             ('pollDisplay', 'ulong pollDisplay(ulong fromNow)'), ('noticeInteraction', 'void noticeInteraction()'),
-            ('queueRegular', 'bool queueRegular(long fromBar,bool fromRepeat=false)'), ('takeRegular', 'bool takeRegular()'),
+            ('queueRegular', 'bool queueRegular(long fromBar,RegularWaveRequest fromRequest=regularWaveNewBar)'), ('takeRegular', 'bool takeRegular()'),
             ('cancelRegular', 'void cancelRegular()'),
             ('behind', 'bool behind()'), ('minimized', 'bool minimized()'),
             ('isBackground', 'bool isBackground()'), ('deferIdleFit', 'bool deferIdleFit()'),
@@ -119,17 +122,33 @@ public class Fixture {
   if(takeRegular()||queueRegular(bar)||metrics[9]!=1)throw new Exception("minimized");
   noticeInteraction();if(!needsWaves())throw new Exception("restore queued");wavesDrawn(true);finishDisplay();
   mode=3;pollDisplay(now);shift=0;wavesDrawn(true);now+=15000;
-  if(!queueRegular(bar,true)||takeRegular())throw new Exception("repeat wait");
-  now+=6000;cancelRegular();if(!queueRegular(bar,true))throw new Exception("replace");
+  if(!queueRegular(bar,regularWaveSameBar)||takeRegular())throw new Exception("repeat wait");
+  now+=6000;cancelRegular();if(!queueRegular(bar,regularWaveSameBar))throw new Exception("replace");
   now+=999;if(takeRegular())throw new Exception("repeat early");
   now++;if(!takeRegular()||takeRegular()||metrics[13]!=2||metrics[14]!=1)throw new Exception("repeat once");
-  if(queueRegular(bar,true))throw new Exception("overdue draws immediately");
-  wavesDrawn(false);if(queueRegular(bar,true))throw new Exception("retry without throttle");
-  wavesDrawn(true);queueRegular(bar,true);noticeInteraction();
-  if(!takeRegular()||queueRegular(bar,true))throw new Exception("flush repeat on foreground");
+  if(queueRegular(bar,regularWaveSameBar))throw new Exception("overdue draws immediately");
+  wavesDrawn(false);if(queueRegular(bar,regularWaveSameBar))throw new Exception("retry without throttle");
+  wavesDrawn(true);queueRegular(bar,regularWaveSameBar);noticeInteraction();
+  if(!takeRegular()||queueRegular(bar,regularWaveSameBar))throw new Exception("flush repeat on foreground");
   mode=3;pollDisplay(now);now+=5000;pollDisplay(now);wavesDrawn(true);
-  if(!queueRegular(bar,true))throw new Exception("stable window repeat");
+  if(!queueRegular(bar,regularWaveSameBar))throw new Exception("stable window repeat");
   mode=2;now+=5000;pollDisplay(now);if(!takeRegular())throw new Exception("regular poll when pending");
+  noticeInteraction();mode=3;pollDisplay(now);
+  for(shift=0;shift<5;shift++){
+   wavesDrawn(true);now+=15000;
+   if(!queueRegular(bar,regularWaveSameBar))throw new Exception("repeat not scheduled");
+   now+=6999+shift*1000;
+   if(takeRegular())throw new Exception("repeat slot early");
+   now++;if(!takeRegular()||takeRegular())throw new Exception("repeat slot deadline");
+  }
+  wavesDrawn(true);queueRegular(bar,regularWaveSameBar);bar+=60;now+=26000;
+  if(takeRegular()||metrics[10]!=2||regular.isPending())throw new Exception("expired repeat");
+  wavesDrawn(true);queueRegular(bar,regularWaveSameBar);mode=1;now+=5000;pollDisplay(now);
+  if(takeRegular()||regular.isPending()||needsWaves())throw new Exception("hidden repeat");
+  mode=2;now+=750;pollDisplay(now);
+  if(!needsWaves()||takeRegular())throw new Exception("one restore instead of repeat");
+  wavesDrawn(true);finishDisplay();
+  if(needsWaves()||restoreStartedUs!=0||takeRegular())throw new Exception("restored once");
   mode=4;now=2;pollDisplay(now);recordTimer(1.25);if(last!=4||isBackground()||deferIdleFit())throw new Exception("unknown");
   return "PASS";
  }
@@ -139,23 +158,35 @@ public class Fixture {
     def test_chart_integer_waits_split_by_property(self):
         workload = STATS.with_name('DrawWorkload.mqh').read_text(encoding='utf-8-sig')
         body = method(workload, 'recordInteger').replace('ENUM_DRAW_CHECK_DETAIL', 'int')
+        peak = method(workload, 'addAndTrackPeak')
+        status = method(workload, 'recordStatus')
         program = '''
 using System;
 public class Waits {
  static bool active=true;
- class Totals {public ulong[] checkDetails=new ulong[14];}
+ class Totals {public ulong[] checkDetails=new ulong[21];}
  static Totals totals=new Totals();
  const int CHART_IS_MINIMIZED=0,CHART_BRING_TO_TOP=1,CHART_IS_MAXIMIZED=2,CHART_WIDTH_IN_PIXELS=3,
    CHART_HEIGHT_IN_PIXELS=4,CHART_SCALE=5,CHART_FIRST_VISIBLE_BAR=6,CHART_VISIBLE_BARS=7,CHART_SHIFT=8;
  const int integerMinimizedUs=0,integerTopUs=1,integerMaximizedUs=2,integerWidthUs=3,integerHeightUs=4,
    integerScaleUs=5,integerFirstUs=6,integerVisibleUs=7,integerShiftUs=8,integerOtherUs=9,
    integerVisibilityCalls=10,integerVisibilityMaxUs=11,integerRangeCalls=12,integerRangeMaxUs=13;
+ const int chartIntegerWaitUs=14,chartDoubleWaitUs=15,slowInteger100=16,slowDouble100=17,
+   regularDrawUs=18,regularDrawMaxUs=19,regularDrawPeakStartMs=20;
+ static ulong tick=1000;
+ static ulong GetTickCount64(){return tick;}
+ static bool addAndTrackPeak(int fromTotal,ulong fromAmount,int fromPeak,ulong fromElapsed){''' + peak + '''}
+ static void recordStatus(int fromTotal,int fromPeak,ulong fromElapsed){''' + status + '''}
  static void recordInteger(int fromProperty,ulong fromElapsed){''' + body + '''}
  public static string Run(){
   recordInteger(CHART_IS_MINIMIZED,9);recordInteger(CHART_BRING_TO_TOP,11);recordInteger(CHART_IS_MAXIMIZED,3);
   recordInteger(CHART_FIRST_VISIBLE_BAR,8);recordInteger(CHART_VISIBLE_BARS,0);recordInteger(CHART_SCALE,200);
-  active=false;recordInteger(CHART_VISIBLE_BARS,90);
+  recordStatus(regularDrawUs,regularDrawMaxUs,5000);
+  tick+=100;recordStatus(regularDrawUs,regularDrawMaxUs,5000);
+  active=false;recordInteger(CHART_VISIBLE_BARS,90);recordStatus(regularDrawUs,regularDrawMaxUs,6000);
   var values=totals.checkDetails;
+  if(values[regularDrawUs]!=10000||values[regularDrawMaxUs]!=5000||values[regularDrawPeakStartMs]!=995)
+    throw new Exception("first peak start and cumulative time");
   if(values[integerVisibilityCalls]!=3||values[integerVisibilityMaxUs]!=11
     ||values[integerRangeCalls]!=2||values[integerRangeMaxUs]!=8||values[integerScaleUs]!=200)
     throw new Exception("wait groups");

@@ -49,14 +49,7 @@ public:
      * 保留中だけ取得間隔を短縮する。時刻が巻き戻った場合も再取得する。
      */
     void refresh(const ulong fromNow, const bool fromAllowStable = false) {
-        ulong interval = drawActivityPollMs;
-        if (this.deferred) {
-            interval = drawActivityResumePollMs;
-        } else if (fromAllowStable && this.stable) {
-            interval = drawActivityStablePollMs;
-        }
-
-        if (this.sampled > 0 && fromNow >= this.sampled && fromNow - this.sampled < interval) {
+        if (this.sampled > 0 && fromNow >= this.sampled && fromNow - this.sampled < this.pollInterval(fromAllowStable)) {
             return;
         }
 
@@ -119,6 +112,21 @@ private:
 
     /** 描画を保留できる場合true。 */
     bool deferred;
+
+    /**
+     * 復帰待ちを優先し、安定した窓は予約元が許可した場合だけ確認間隔を延ばす。
+     */
+    ulong pollInterval(const bool fromAllowStable) const {
+        if (this.deferred) {
+            return drawActivityResumePollMs;
+        }
+
+        if (fromAllowStable && this.stable) {
+            return drawActivityStablePollMs;
+        }
+
+        return drawActivityPollMs;
+    }
 
     /**
      * 補助描画の分散と定期確認に使う。分析・判定の実行間隔は変えない。

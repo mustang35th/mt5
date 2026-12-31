@@ -482,6 +482,9 @@ def drawing_fixture(name):
     elif name in ("ElliotPanelColumnLayout", "ElliotStatisticsTableLayout"):
         folder /= "Table"
     source = (folder / (name + ".mqh")).read_text(encoding="utf-8-sig")
+    if name == "ElliotPanelDrawState":
+        for key, value in re.findall(r"^const ulong (elliotPanel\w+) = (\d+);", source, re.M):
+            source = source.replace(key, value)
     opening = source.index("{", source.index("class " + name))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
     body = body.replace("public:", "").replace("private:", "")

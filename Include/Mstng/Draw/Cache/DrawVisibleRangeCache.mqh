@@ -10,6 +10,12 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 
+/** 前面で表示範囲を再利用できる時間（ミリ秒）。 */
+const ulong drawVisibleRangeFrontMs = 15000;
+
+/** 背面で表示範囲を再利用できる時間（ミリ秒）。 */
+const ulong drawVisibleRangeBackgroundMs = 60000;
+
 /**
  * メイン窓の先頭足と可視本数を組で管理する。
  * 同じ描画では片方だけでも再利用し、描画をまたぐ場合は両方の取得成功を必要とする。
@@ -66,12 +72,12 @@ public:
     }
 
     /**
-     * 取得開始から前面は15秒、背面は60秒未満の組だけを引き継ぐ。参照では期限を延長しない。
+     * 前面・背面の期限内に取得した組だけを引き継ぐ。参照では期限を延長しない。
      */
     void retain(const ulong fromNow) {
-        ulong limit = 15000;
+        ulong limit = drawVisibleRangeFrontMs;
         if (DrawChartActivity::isBackground()) {
-            limit = 60000;
+            limit = drawVisibleRangeBackgroundMs;
         }
 
         if (this.first < 0 || this.visible == 0 || this.seriesTime <= 0 || this.seriesCount <= 0

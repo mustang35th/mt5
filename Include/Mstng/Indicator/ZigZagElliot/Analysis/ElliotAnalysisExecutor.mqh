@@ -423,17 +423,16 @@ private:
         }
 
         this.eventTiming.markTimer(timerUpdate);
-        fromUpdate.drawAfterDecision = (this.config.useIndicatorDirectionCorrection || this.deferFallback)
-            && this.chartController != NULL
-            && !this.analysisState.bars.isProcessed(analysisEndBarTime);
+        bool processed = this.analysisState.bars.isProcessed(analysisEndBarTime);
+        fromUpdate.drawAfterDecision = !processed && this.chartController != NULL
+            && (this.config.useIndicatorDirectionCorrection || this.deferFallback);
 
         // 同一足の再分析では換算を維持し、背面の波動描画だけを次の期限に集約する。
-        bool queued = !fromUpdate.drawAfterDecision && fromUpdate.liveM1 && fromUpdate.source == analysisTimer
-            && this.chartController != NULL && this.analysisState.bars.isProcessed(analysisEndBarTime)
-            && DrawChartActivity::queueRegular(analysisEndBarTime, true);
+        bool deferDraw = fromUpdate.drawAfterDecision
+            || (processed && this.queueTimerWaves(fromUpdate, analysisEndBarTime, regularWaveSameBar));
         ulong drawStarted = GetMicrosecondCount();
-        this.drawAnalyzedWaves(elliotAll, reused, fromUpdate.drawAfterDecision || queued);
-        if (!fromUpdate.drawAfterDecision && !queued) {
+        this.drawAnalyzedWaves(elliotAll, reused, deferDraw);
+        if (!deferDraw) {
             this.recordWaveDuration(fromUpdate.source, drawStarted);
             this.eventTiming.markTimer(timerWaveDraw);
         }
@@ -467,6 +466,14 @@ private:
     }
 
     /**
+     * 通常チャートのM1タイマーだけで描画を予約する。画面状態は描画側で判定する。
+     */
+    bool queueTimerWaves(const ElliotAnalysisUpdate &fromUpdate, const datetime fromBar, const RegularWaveRequest fromRequest) {
+        return fromUpdate.liveM1 && fromUpdate.source == analysisTimer && this.chartController != NULL
+            && DrawChartActivity::queueRegular(fromBar, fromRequest);
+    }
+
+    /**
      * 未処理足の判定完了後に一度だけ描画する。順位待ち・未採用時は通常波動を使う。
      */
     void drawDecisionWaves(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
@@ -479,8 +486,7 @@ private:
         }
 
         // 通常の新規足は保存・パネル更新をそのまま進め、波動描画だけを移す。
-        if (fromUpdate.liveM1 && fromUpdate.source == analysisTimer && fromResult == updateNewBar
-                && DrawChartActivity::queueRegular(fromUpdate.endBarTime)) {
+        if (fromResult == updateNewBar && this.queueTimerWaves(fromUpdate, fromUpdate.endBarTime, regularWaveNewBar)) {
             return;
         }
 
@@ -501,9 +507,9 @@ private:
     /**
      * 換算値を判定前に固定し、補正判定や背面の描画期限を待つ場合は波動描画だけを保留する。
      */
-    void drawAnalyzedWaves(ElliotAll *fromElliotAll, const bool fromReused, const bool fromDrawAfterDecision) {
+    void drawAnalyzedWaves(ElliotAll *fromElliotAll, const bool fromReused, const bool fromDeferDraw) {
         ElliotAnalysisDrawController::drawAnalyzedWaves(fromElliotAll, this.marketContext.symbolName,
-            this.liveJpyConversion, this.chartController, fromReused, fromDrawAfterDecision);
+            this.liveJpyConversion, this.chartController, fromReused, fromDeferDraw);
     }
 
     /**

@@ -27,14 +27,14 @@
 class ElliotAnalysisDrawController {
 public:
     /**
-     * 分析後の換算値を一度だけ固定し、補正判定を待たない場合はその場で描画する。
+     * 分析後の換算値を一度だけ固定し、判定待ち・描画予約がなければその場で描画する。
      */
     static void drawAnalyzedWaves(ElliotAll *fromElliotAll, const string fromSymbol,
             JpyPipConversion &fromConversion, ElliotChartController *fromChart, const bool fromReused = false,
-            const bool fromDrawAfterDecision = false) {
+            const bool fromDeferDraw = false) {
         JpyPipConversionCapture::capture(fromSymbol, fromConversion);
 
-        if (!fromDrawAfterDecision && fromChart != NULL) {
+        if (!fromDeferDraw && fromChart != NULL) {
             fromChart.drawAll(fromElliotAll, fromReused);
         }
     }

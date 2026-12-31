@@ -23,6 +23,14 @@ const ulong regularWaveSlots = 5;
 const ulong regularWaveRepeatMs = 22000;
 
 /**
+ * 背面M1でタイマーへ移す波動描画の種類。
+ */
+enum RegularWaveRequest {
+    regularWaveNewBar,
+    regularWaveSameBar
+};
+
+/**
  * 背面の通常M1描画を1件だけ予約する。分析結果への参照は保持しない。
  */
 class DrawRegularWaveQueue {
@@ -31,10 +39,7 @@ public:
      * 新規足の判定を終えたチャートごとに次の1～5回目のタイマーへ分散する。
      */
     void schedule(const datetime fromBar) {
-        this.repeat = false;
-        this.barTime = fromBar;
-        this.queuedAt = GetTickCount64();
-        this.delay = regularWaveMinimumMs + (DrawSyncPolicy::getDisplayShift() % regularWaveSlots) * regularWaveStepMs;
+        this.reserve(fromBar, GetTickCount64(), regularWaveMinimumMs + this.slotDelay(), regularWaveNewBar);
         DrawWorkload::recordCheck(regularDrawQueued);
     }
 
@@ -43,15 +48,12 @@ public:
      */
     bool scheduleRepeat(const datetime fromBar) {
         ulong now = GetTickCount64();
-        ulong interval = regularWaveRepeatMs + (DrawSyncPolicy::getDisplayShift() % regularWaveSlots) * regularWaveStepMs;
+        ulong interval = regularWaveRepeatMs + this.slotDelay();
         if (this.lastDraw == 0 || now < this.lastDraw || now - this.lastDraw >= interval) {
             return false;
         }
 
-        this.repeat = true;
-        this.barTime = fromBar;
-        this.queuedAt = now;
-        this.delay = interval - (now - this.lastDraw);
+        this.reserve(fromBar, now, interval - (now - this.lastDraw), regularWaveSameBar);
         DrawWorkload::recordCheck(backgroundRepeatQueued);
 
         return true;
@@ -109,7 +111,7 @@ public:
             return false;
         }
 
-        if (this.repeat) {
+        if (this.request == regularWaveSameBar) {
             DrawWorkload::recordCheck(backgroundRepeatTaken);
         }
 
@@ -124,8 +126,8 @@ private:
     /** 前回の描画成功時刻（ミリ秒）。 */
     ulong lastDraw;
 
-    /** 判定済みの同一足を再描画する予約。 */
-    bool repeat;
+    /** 予約中の描画の種類。予約の有無は足時刻で判定する。 */
+    RegularWaveRequest request;
 
     /** 判定済みM1足の開始時刻。未予約時は0。 */
     datetime barTime;
@@ -135,6 +137,23 @@ private:
 
     /** 通常描画までの待ち時間（ミリ秒）。 */
     ulong delay;
+
+    /**
+     * 端末・チャートごとに割り当てた分散時間を返す。
+     */
+    ulong slotDelay() const {
+        return (DrawSyncPolicy::getDisplayShift() % regularWaveSlots) * regularWaveStepMs;
+    }
+
+    /**
+     * 描画期限の起点と待機時間を足ごとに一件だけ保持する。
+     */
+    void reserve(const datetime fromBar, const ulong fromNow, const ulong fromDelay, const RegularWaveRequest fromRequest) {
+        this.request = fromRequest;
+        this.barTime = fromBar;
+        this.queuedAt = fromNow;
+        this.delay = fromDelay;
+    }
 };
 
 #endif // MSTNG_DRAW_REGULAR_WAVE_QUEUE_MQH
