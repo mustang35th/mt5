@@ -9,6 +9,7 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
@@ -28,7 +29,7 @@ public:
 
         if (fromState.evaluationState.getEvaluationBarTime() <= 0 || serverTime < fromState.evaluationState.getEvaluationBarTime()
                 || serverTime >= fromState.evaluationState.getEvaluationBarTime() + 60
-                || (datetime)((long)serverTime - (long)serverTime % 300) != fromState.evaluationState.getTargetM5BarTime()
+                || M5BarTime::getBarTime(serverTime) != fromState.evaluationState.getTargetM5BarTime()
                 || iTime(fromState.symbolName, PERIOD_M1, 0) != fromState.evaluationState.getEvaluationBarTime()
                 || iTime(fromState.symbolName, PERIOD_M5, 0) != fromState.evaluationState.getTargetM5BarTime()
                 || !SymbolInfoTick(fromState.symbolName, fromQuote)) {

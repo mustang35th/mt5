@@ -51,8 +51,10 @@ def migrate(db, fail_after=None):
     """Use the caller transaction, like M5 DatabaseContext.initializePersistence."""
     if "previous_motive_sub_elliot_index" not in columns(db):
         db.execute(next(guard.sql_assignments(method(PREVIOUS, "execute"))))
-    assert "ZigZagElliotColumnMigration::ensureColumn(" in method(MIGRATION, "ensureColumn")
-    alter = method(guard.source(guard.DAO / "Migration/ZigZagElliotColumnMigration.mqh"), "ensureColumn")
+    assert "ZigZagElliotColumnMigration::ensureColumns(" in method(MIGRATION, "execute")
+    migration = guard.source(guard.DAO / "Migration/ZigZagElliotColumnMigration.mqh")
+    assert "ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i]," in method(migration, "ensureColumns")
+    alter = method(migration, "ensureColumn")
     alter = alter[alter.index("string sql ="):alter.index("ResetLastError();")]
     added = 0
     for name, definition in movement_definitions():

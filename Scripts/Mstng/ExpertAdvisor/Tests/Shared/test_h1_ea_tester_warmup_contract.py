@@ -98,7 +98,7 @@ def normal_run_input_body():
     """Keep existing policy assertions while normalizing only the moved input names."""
     source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig")
     body = method(source, "createInputText")
-    for name in ("Common", "M1", "M5", "H1", "M15", "Strength"):
+    for name in ("Common", "M1", "M5", "H1", "M15", "Strength", "StrengthSource"):
         helper = "append" + name + "Settings"
         args = "inputText, fromConfig" + (", fromTimeFrame" if name == "Strength" else "")
         body = body.replace(f"{helper}({args});", method(source, helper))
@@ -1092,6 +1092,13 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertIn("this.run.initializeDatabase()", initialize)
                     source = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertAllRun.mqh")
                     text = method(source, "createInputText")
+                    builder = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunInputBuilder.mqh")
+                    for helper in ("appendH1Settings", "appendStrengthSourceSettings"):
+                        call = f"Mtf3In3AlertRunInputBuilder::{helper}(inputText, this.config);"
+                        self.assertIn(call, text)
+                        text = text.replace(call, method(builder, helper).replace("fromConfig.", "this.config."))
+                    self.assertLess(text.index("|h1Ema200ConfirmationMode="), text.index("|currencyStrengthEnabled="))
+                    self.assertLess(text.index("|currencyStrengthVoteWeightMode="), text.index("|executionScope="))
                 for suffix in ("DirectionAlignmentMode", "W1ConfirmationMode", "Ema200ConfirmationMode"):
                     self.assertRegex(
                         text, rf'inputText\s*\+=\s*"\|h1{suffix}="\s*\+\s*'

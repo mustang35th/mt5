@@ -13,6 +13,7 @@
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
 #include <Mstng\Indicator\ZigZagElliotCorrectionHistory\ZigZagElliotCorrectionHistoryController.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -45,6 +46,9 @@ input(name="補正成功のみ表示") bool correctionAppliedOnly = true;
 /** 閲覧処理の所有者。 */
 ZigZagElliotCorrectionHistoryController *gCorrectionHistory = NULL;
 
+/** このチャートの稼働版表示。 */
+ZigZagElliotVersionLabel gVersionLabel;
+
 /**
  * 閲覧用接続とパネルを準備する。
  */
@@ -71,6 +75,8 @@ int OnInit() {
         return INIT_FAILED;
     }
 
+    gVersionLabel.show("ZigZagElliotCorrectionHistory", ZIGZAG_ELLIOT_CORRECTION_HISTORY_VERSION);
+
     return INIT_SUCCEEDED;
 }
 
@@ -78,6 +84,7 @@ int OnInit() {
  * 自分のタイマー・パネル・マーカーだけを解放する。
  */
 void OnDeinit(const int fromReason) {
+    gVersionLabel.destroy();
     EventKillTimer();
     if (gCorrectionHistory != NULL) {
         delete gCorrectionHistory;
@@ -107,6 +114,7 @@ void OnTimer() {
  * マーカー・共通パネルの操作を転送する。
  */
 void OnChartEvent(const int fromId, const long &fromLong, const double &fromDouble, const string &fromName) {
+    gVersionLabel.onChartEvent(fromId, fromName);
     if (gCorrectionHistory != NULL) {
         gCorrectionHistory.onChartEvent(fromId, fromName);
     }

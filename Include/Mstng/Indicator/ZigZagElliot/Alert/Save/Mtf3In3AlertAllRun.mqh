@@ -15,6 +15,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllWindow.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertRunInputBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\ZigZagElliotRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -357,30 +358,8 @@ private:
     string createInputText() {
         string inputText = "h1DisplayWaveEntryLimitEnabled="
             + (string)this.config.h1DisplayWaveEntryLimitEnabled;
-        inputText += "|h1W1ConfirmationMode="
-            + getH1W1ConfirmationModeText(
-                this.config.h1W1ConfirmationMode
-            );
-        inputText += "|h1DirectionAlignmentMode="
-            + getH1DirectionAlignmentModeText(
-                this.config.h1DirectionAlignmentMode
-            );
-        inputText += "|h1Ema200ConfirmationMode="
-            + getH1Ema200ConfirmationModeText(
-                this.config.h1Ema200ConfirmationMode
-            );
-        inputText += "|currencyStrengthEnabled="
-            + (string)this.config.currencyStrengthEnabled;
-        inputText += "|currencyStrengthEntryFilterEnabled="
-            + (string)this.config.currencyStrengthEntryFilterEnabled;
-        inputText += "|currencyStrengthDatabaseProfile="
-            + IntegerToString(
-                (int)this.config.currencyStrengthDatabaseProfile
-            );
-        inputText += "|currencyStrengthVoteWeightMode="
-            + IntegerToString(
-                (int)this.config.currencyStrengthVoteWeightMode
-            );
+        Mtf3In3AlertRunInputBuilder::appendH1Settings(inputText, this.config);
+        Mtf3In3AlertRunInputBuilder::appendStrengthSourceSettings(inputText, this.config);
         inputText += "|executionScope=ALL_28";
         inputText += "|testerModel=1_MINUTE_OHLC";
         inputText += "|oneMinuteOhlcConfirmed="

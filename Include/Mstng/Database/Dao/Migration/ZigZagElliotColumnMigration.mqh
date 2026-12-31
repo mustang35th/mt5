@@ -159,6 +159,28 @@ public:
     }
 
     /**
+     * 不足列を定義順に追加し、最初の失敗で停止する。トランザクションは呼出元で管理する。
+     */
+    static bool ensureColumns(const int fromDatabaseHandle, const string fromTableName,
+            const string &fromColumnNames[], const string &fromDefinitions[], const string fromLogLabel,
+            Logger &fromLogger) {
+        int total = ArraySize(fromColumnNames);
+        if (total == 0 || total != ArraySize(fromDefinitions)) {
+            fromLogger.error(__FUNCTION__, fromLogLabel + " invalid column definitions.");
+            return false;
+        }
+
+        for (int i = 0; i < total; i++) {
+            if (!ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i],
+                    fromDefinitions[i], fromLogLabel, fromLogger)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 列数を検証済みの追加列一覧を、同じ順序で新規テーブル定義に反映する。
      */
     static void appendDefinitions(string &fromSql, const string &fromNames[], const string &fromDefinitions[]) {

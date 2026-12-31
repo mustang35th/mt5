@@ -10,7 +10,6 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_H1_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_H1_MQH
 
-#include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotDirectionCorrectionExecutor.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -59,39 +58,9 @@ public:
     ) {
         this.isDirectionCorrectionEnabled = fromDirectionCorrectionEnabled;
         this.isH4WaveRestrictionEnabled = fromH4WaveRestrictionEnabled;
-        this.correctedElliotAll = NULL;
-        this.correctedTimeFrame = PERIOD_CURRENT;
-    }
-
-    /**
-     * 所有する補正分析を解放する。
-     */
-    ~ExpertAdvisorMtf3In3H1() {
-        this.releaseCorrectedElliotAll();
-    }
-
-    /**
-     * 直近の判定に採用した補正時間足を取得する。
-     *
-     * @return 補正分析の採用時はD1またはH4。それ以外はPERIOD_CURRENT。
-     */
-    virtual ENUM_TIMEFRAMES getCorrectionTimeFrame() override {
-        if (this.correctedElliotAll != NULL && this.elliotAll == this.correctedElliotAll) {
-            return this.correctedTimeFrame;
-        }
-
-        return PERIOD_CURRENT;
     }
 
 protected:
-    /**
-     * 前回の補正結果を消去し、分析オブジェクトを保持したまま今回の判定を初期化する。
-     */
-    virtual void resetStrategySpecificAnalysisOutcome() override {
-        ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
-        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
-    }
-
     /**
      * 元H1方向を基準にD1・H4の逆方向を補正し、全条件で使う分析を選択する。
      *
@@ -381,22 +350,14 @@ protected:
      * @return 採用した分析の文言。補正分析の場合は補正時間足を末尾へ付ける。
      */
     virtual string getChartAlertText() override {
-        string chartAlertText = this.getH1AlertText(this.elliotAll, true);
-        ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
-        if (chartAlertText != "" && correctionTimeFrame != PERIOD_CURRENT) {
-            chartAlertText += AlertCorrectionTimeFrame::chartSuffix(correctionTimeFrame,
-                this.elliotAll.secondCorrectionTimeFrame, true);
-        }
-
-        return chartAlertText;
+        return this.withJudgmentCorrection(this.getH1AlertText(this.elliotAll, true));
     }
 
     /**
      * 補正採用時は画面と同じ件名、および補正前後の全分析をメールへ渡す。
      */
     virtual void sendAlertMail() override {
-        ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
-        this.sendJudgmentAlertMail(correctionTimeFrame != PERIOD_CURRENT, correctionTimeFrame);
+        this.sendAdoptedJudgmentMail();
     }
 
 private:
@@ -405,12 +366,6 @@ private:
 
     /** H4の波番号と第5波構造を制限する場合true。 */
     bool isH4WaveRestrictionEnabled;
-
-    /** 全条件の判定に採用する補正分析。本クラスが所有する。 */
-    ElliotAll *correctedElliotAll;
-
-    /** 補正分析で方向を変更した時間足。補正なしはPERIOD_CURRENT。 */
-    ENUM_TIMEFRAMES correctedTimeFrame;
 
     /**
      * H4の波番号を制限しない場合も、判定用の分析を取得できるか確認する。
@@ -450,13 +405,6 @@ private:
 
         return "H1[" + structureResult.getDisplayLabel()
             + "] " + this.getThreeTimeFrameAlertText(fromAnalysis, fromIncludeOriginal);
-    }
-
-    /**
-     * 所有する補正分析を解放し、次回への持ち越しを防止する。
-     */
-    void releaseCorrectedElliotAll() {
-        ElliotCorrectionResources::reset(this.correctedElliotAll, this.correctedTimeFrame);
     }
 };
 

@@ -14,6 +14,59 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 
 class ObjectCleanupTests(unittest.TestCase):
+    def test_version_labels_use_program_versions_and_own_their_objects(self):
+        label = (DIRECTORY / "Chart/ZigZagElliotVersionLabel.mqh").read_text(encoding="utf-8-sig")
+        for name in ("List", "Monitor", "M5ObservationAll", "H1ObservationAll", "AlertHistory", "CorrectionHistory"):
+            path = ROOT / "Indicators" / ("ZigZagElliot" + name + ".mq5")
+            indicator = path.read_text(encoding="utf-8-sig")
+            version = re.search(r"#property version\s+(\w+)", indicator)[1]
+            self.assertIn(f'gVersionLabel.show("{path.stem}", {version});', method(indicator, "OnInit"))
+            self.assertIn("gVersionLabel.destroy();", method(indicator, "OnDeinit"))
+            self.assertIn("gVersionLabel.onChartEvent(", method(indicator, "OnChartEvent"))
+            self.assertNotIn("gVersionLabel", method(indicator, "OnTimer"))
+        self.assertIn("ZIGZAG_ELLIOT_PROGRAM_VERSION", method(label, "initialize"))
+        self.assertIn("__DATETIME__", method(label, "draw"))
+        self.assertIn('"ZigZagElliotInfoVersion"', method(label, "initialize"))
+        source = r"""
+using System;
+public class Label {
+ string text,labelName="",backgroundName="";
+ int bottom,draws,checks;
+ bool exists,visual,tester;
+ const int MQL_VISUAL_MODE=1;
+ const string prefix="FixedMstng";
+ class Logger {}
+ bool isStrategyTester(){return tester;}
+ bool MQLInfoInteger(int mode){return visual;}
+ int resolveBottom(){return 28;}
+ int findObject(int chart,string name){checks++;return exists?0:-1;}
+ string deleted="";
+ void ObjectDelete(int chart,string name){deleted+=name+";";}
+ void draw(Logger logger){draws++;exists=true;}
+ void show(string fromProgram,string fromVersion){""" + method(label,"show").replace(
+            "Util::", "").replace("Constant::PREFIX_FIXED", "prefix").replace(
+            "Logger logger;", "Logger logger=new Logger();") + r"""}
+ void restore(string fromName, Logger fromLogger){""" + method(label,"restoreIfDeleted").replace(
+            "DrawSyncTiming::", "") + r"""}
+ void destroy(){""" + method(label,"destroy") + r"""}
+ public string Run(){
+  tester=true;show("ZigZagElliotList","1");if(draws!=0)return "tester";
+  visual=true;show("ZigZagElliotList","1");
+  if(draws!=1||bottom!=28||text!="ZigZagElliotList v1"||labelName.StartsWith(prefix+"ZigZagElliotInfo"))return "visual";
+  var second=new Label();second.show("ZigZagElliotMonitor","2");
+  restore(second.labelName,null);if(checks!=0)return "foreign";
+  restore(labelName,null);if(draws!=1)return "delayed";
+  exists=false;restore(backgroundName,null);restore(labelName,null);
+  if(draws!=2||deleted!=labelName+";")return "background";
+  exists=false;restore(labelName,null);if(draws!=3)return "label";
+  string original=labelName;
+  deleted="";destroy();destroy();restore(original,null);
+  return draws==3&&deleted==original+";"+original+"Background;"?"PASS":"cleanup";
+ }
+}
+"""
+        self.assertEqual("PASS", run_csharp(source, "(New-Object Label).Run()").strip())
+
     def test_retry_until_all_owners_are_checked(self):
         cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
         source = r'''

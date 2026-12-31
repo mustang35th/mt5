@@ -14,6 +14,7 @@
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryController.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -59,6 +60,9 @@ input(name="EMA200表示時間足") ZigZagElliotAlertHistoryEmaTimeFrame alertEm
 /** 履歴表示の制御。 */
 ZigZagElliotAlertHistoryController *gHistoryController = NULL;
 
+/** このチャートの稼働版表示。 */
+ZigZagElliotVersionLabel gVersionLabel;
+
 /**
  * 履歴表示専用インジケーターを初期化する。
  */
@@ -88,7 +92,10 @@ int OnInit() {
     if (result != INIT_SUCCEEDED) {
         delete gHistoryController;
         gHistoryController = NULL;
+    } else {
+        gVersionLabel.show("ZigZagElliotAlertHistory", ZIGZAG_ELLIOT_ALERT_HISTORY_VERSION);
     }
+
     return result;
 }
 
@@ -96,6 +103,7 @@ int OnInit() {
  * 自分が作成した表示とDB接続を解放する。
  */
 void OnDeinit(const int fromReason) {
+    gVersionLabel.destroy();
     if (gHistoryController != NULL) {
         delete gHistoryController;
         gHistoryController = NULL;
@@ -130,6 +138,7 @@ void OnTimer() {
  */
 void OnChartEvent(const int fromId, const long &fromLongParameter,
         const double &fromDoubleParameter, const string &fromStringParameter) {
+    gVersionLabel.onChartEvent(fromId, fromStringParameter);
     if (gHistoryController != NULL) {
         gHistoryController.onChartEvent(fromId, fromStringParameter, fromLongParameter, fromDoubleParameter);
     }

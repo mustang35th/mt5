@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_SORT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_SORT_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSortColumns.mqh>
 
@@ -272,7 +273,7 @@ private:
             return false;
         }
 
-        datetime targetM5BarTime = fromTargetM1BarTime - fromTargetM1BarTime % 300;
+        datetime targetM5BarTime = M5BarTime::getBarTime(fromTargetM1BarTime);
 
         return fromState.result.strength.targetM5BarTime == targetM5BarTime
             && fromState.result.strength.hasRanks(fromLongMedium);

@@ -12,10 +12,11 @@
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
- * 稼働中の通常版のバージョンをメインチャート左下に固定する。
- * 情報ラベルの共通接頭辞を使い、終了時は既存の一括回収に任せる。
+ * 稼働中の各インジケーターの版をメインチャート左下に固定する。
+ * 通常版は既存の情報ラベルと一括回収し、他の画面は専用名で個別に解放する。
  */
 class ZigZagElliotVersionLabel {
 public:
@@ -27,9 +28,53 @@ public:
             return;
         }
 
+        this.text = "ZigZagElliot v" + ZIGZAG_ELLIOT_PROGRAM_VERSION;
+        this.bottom = 8;
         this.labelName = Constant::PREFIX_FIXED + "ZigZagElliotInfoVersion";
         this.backgroundName = this.labelName + "Background";
         this.draw(fromLogger);
+    }
+
+    /**
+     * 一覧・監視・観測・履歴画面の版を、通常版の回収対象から分けて表示する。
+     */
+    void show(const string fromProgram, const string fromVersion) {
+        if (Util::isStrategyTester() && !MQLInfoInteger(MQL_VISUAL_MODE)) {
+            return;
+        }
+
+        this.text = fromProgram + " v" + fromVersion;
+        this.labelName = Constant::PREFIX_FIXED + fromProgram + "Version";
+        this.backgroundName = this.labelName + "Background";
+        this.bottom = this.resolveBottom();
+
+        Logger logger;
+        this.draw(logger);
+    }
+
+    /**
+     * 初期化に成功した自分の表示だけを削除する。
+     */
+    void destroy() {
+        if (this.labelName == "") {
+            return;
+        }
+
+        ObjectDelete(0, this.labelName);
+        ObjectDelete(0, this.backgroundName);
+        this.labelName = "";
+    }
+
+    /**
+     * 削除通知のあるチャートで自分の版表示だけを復旧する。
+     */
+    void onChartEvent(const int fromId, const string &fromName) {
+        if (fromId != CHARTEVENT_OBJECT_DELETE || (fromName != this.labelName && fromName != this.backgroundName)) {
+            return;
+        }
+
+        Logger logger;
+        this.restoreIfDeleted(fromName, logger);
     }
 
     /**
@@ -53,6 +98,12 @@ public:
     }
 
 private:
+    /** プログラム名と版番号。 */
+    string text;
+
+    /** ラベル下端の位置。 */
+    int bottom;
+
     /** 稼働版を表示するラベル名。 */
     string labelName;
 
@@ -60,11 +111,42 @@ private:
     string backgroundName;
 
     /**
+     * 通常版の行を空け、同居する別画面のラベルの上に配置する。初期化時だけ調べる。
+     */
+    int resolveBottom() {
+        const int first = 28;
+        if (ChartIndicatorsTotal(0, 0) <= 1) {
+            return first;
+        }
+
+        bool occupied[6] = {};
+
+        string names[] = {"List", "Monitor", "M5ObservationAll", "H1ObservationAll", "AlertHistory", "CorrectionHistory"};
+        for (int i = 0; i < ArraySize(names); i++) {
+            string name = Constant::PREFIX_FIXED + "ZigZagElliot" + names[i] + "Version";
+            long other = 0;
+            if (name != this.labelName && ObjectGetInteger(0, name, OBJPROP_YDISTANCE, 0, other)) {
+                int row = ((int)other - first) / 20;
+                if (row >= 0 && row < ArraySize(occupied)) {
+                    occupied[row] = true;
+                }
+            }
+        }
+
+        for (int i = 0; i < ArraySize(occupied); i++) {
+            if (!occupied[i]) {
+                return first + i * 20;
+            }
+        }
+
+        return first;
+    }
+
+    /**
      * 版番号とビルド日時は、読み込まれたEX5のコンパイル時の値を使う。
      */
     void draw(Logger &fromLogger) {
-        string text = "ZigZagElliot v" + ZIGZAG_ELLIOT_PROGRAM_VERSION;
-        string tooltip = text + "\nコンパイル日時：" + TimeToString(__DATETIME__, TIME_DATE | TIME_SECONDS);
+        string tooltip = this.text + "\nコンパイル日時：" + TimeToString(__DATETIME__, TIME_DATE | TIME_SECONDS);
         const string font = "Arial";
         const int fontSize = 9;
         const int margin = 8;
@@ -73,24 +155,22 @@ private:
         color background = (color)ChartGetInteger(0, CHART_COLOR_BACKGROUND);
 
         ResetLastError();
-        if (!TextSetFont(font, -10 * fontSize) || !TextGetSize(text, width, height)
-                || !this.create(this.backgroundName, OBJ_RECTANGLE_LABEL, margin - 2, margin + (int)height + 1, tooltip)
+        if (!TextSetFont(font, -10 * fontSize) || !TextGetSize(this.text, width, height)
+                || !this.create(this.backgroundName, OBJ_RECTANGLE_LABEL, margin - 2, this.bottom + (int)height + 1, tooltip)
                 || !ObjectSetInteger(0, this.backgroundName, OBJPROP_XSIZE, (int)width + 4)
                 || !ObjectSetInteger(0, this.backgroundName, OBJPROP_YSIZE, (int)height + 2)
                 || !ObjectSetInteger(0, this.backgroundName, OBJPROP_BORDER_TYPE, BORDER_FLAT)
                 || !ObjectSetInteger(0, this.backgroundName, OBJPROP_COLOR, background)
                 || !ObjectSetInteger(0, this.backgroundName, OBJPROP_BGCOLOR, background)
-                || !this.create(this.labelName, OBJ_LABEL, margin, margin, tooltip)
+                || !this.create(this.labelName, OBJ_LABEL, margin, this.bottom, tooltip)
                 || !ObjectSetInteger(0, this.labelName, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER)
                 || !ObjectSetInteger(0, this.labelName, OBJPROP_COLOR, clrDarkGray)
                 || !ObjectSetInteger(0, this.labelName, OBJPROP_FONTSIZE, fontSize)
                 || !ObjectSetString(0, this.labelName, OBJPROP_FONT, font)
-                || !ObjectSetString(0, this.labelName, OBJPROP_TEXT, text)) {
+                || !ObjectSetString(0, this.labelName, OBJPROP_TEXT, this.text)) {
             fromLogger.error(__FUNCTION__, StringFormat("Version label draw failed. error=%d", GetLastError()));
             // 失敗後の片付けによる削除通知で再作成を繰り返さない。
-            ObjectDelete(0, this.labelName);
-            ObjectDelete(0, this.backgroundName);
-            this.labelName = "";
+            this.destroy();
         }
 
         DrawChartRedrawBatch::request();

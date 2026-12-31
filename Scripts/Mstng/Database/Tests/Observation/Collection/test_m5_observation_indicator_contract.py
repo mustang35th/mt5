@@ -65,9 +65,18 @@ class ObservationIndicatorContractTest(unittest.TestCase):
             "observationQueueCapacity": "672",
             "observationTesterSaveStartTime": "0",
         }
+        shared = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationDefaults.mqh").read_text(encoding="utf-8-sig")
+        expected.update(statusPanelVisible="true", statusPanelDetailVisible="true",
+                        statusPanelCorner="CORNER_LEFT_UPPER", statusPanelXDistance="12", statusPanelYDistance="12")
         for name, value in expected.items():
             with self.subTest(name=name):
-                self.assertRegex(self.indicator, rf"input\s+\w+\s+{name}\s*=\s*{re.escape(value)};")
+                pattern = rf"input\s+\w+\s+{name}\s*=\s*(\w+);"
+                token = re.search(pattern, self.indicator)[1]
+                self.assertEqual(token, re.search(pattern, self.h1)[1])
+                if token.startswith("ZZE_OBSERVATION_"):
+                    self.assertIn(f"#define {token} {value}\n", shared)
+                else:
+                    self.assertEqual(token, value)
         self.assertEqual(self.indicator.count("input group"), 5)
         self.assertNotIn('observationCorrectionEnabled', self.indicator)
         self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')

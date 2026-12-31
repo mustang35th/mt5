@@ -11,7 +11,6 @@
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M5_MQH
 
 #include <Mstng\Common\ElliotCorrectionState.mqh>
-#include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
@@ -48,30 +47,7 @@ public:
         this.isMn1AndW1Ema200Required = fromRequireMn1AndW1Ema200;
         this.isD1ToM5EntryPolicyEnabled = fromD1ToM5EntryPolicyEnabled;
         this.currencyStrengthMinimumRankDifference = fromCurrencyStrengthMinimumRankDifference;
-        this.correctedElliotAll = NULL;
-        this.correctedTimeFrame = PERIOD_CURRENT;
         this.judgmentAnalysisRejectReason = "";
-    }
-
-    /**
-     * 所有する補正分析を解放する。
-     */
-    ~ExpertAdvisorMtf3In3M5() {
-        this.releaseCorrectedElliotAll();
-    }
-
-    /**
-     * 直近の判定に採用した補正時間足を取得する。
-     *
-     * @return 補正分析の採用時はD1・H4・H1・M15。それ以外はPERIOD_CURRENT。
-     */
-    virtual ENUM_TIMEFRAMES getCorrectionTimeFrame() override {
-        if (this.correctedElliotAll != NULL
-                && this.elliotAll == this.correctedElliotAll) {
-            return this.correctedTimeFrame;
-        }
-
-        return PERIOD_CURRENT;
     }
 
     /**
@@ -203,7 +179,6 @@ protected:
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
-        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
         this.judgmentAnalysisRejectReason = "";
     }
 
@@ -531,19 +506,6 @@ private:
 
     /** D1/H4/H1/M15の方向補正とH1のEMA200一致を使用する場合true。 */
     bool isD1ToM5EntryPolicyEnabled;
-
-    /** 全エントリー条件の判定に使用する補正分析。本クラスが所有する。 */
-    ElliotAll *correctedElliotAll;
-
-    /** 補正分析で方向を変更した時間足。補正なしはPERIOD_CURRENT。 */
-    ENUM_TIMEFRAMES correctedTimeFrame;
-
-    /**
-     * 所有する補正分析を解放し、次回への持ち越しを防止する。
-     */
-    void releaseCorrectedElliotAll() {
-        ElliotCorrectionResources::reset(this.correctedElliotAll, this.correctedTimeFrame);
-    }
 };
 
 #endif // MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M5_MQH

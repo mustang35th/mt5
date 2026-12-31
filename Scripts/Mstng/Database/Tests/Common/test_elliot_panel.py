@@ -1756,6 +1756,12 @@ public class EventDependency : MqlApi {
 }
 ''' + interaction_fixture + r'''
 public class EventFixture : MqlApi {
+    public class VersionLabel {
+        public string deletion;
+        public void restoreIfDeleted(string name,object log){deletion=name;}
+    }
+    public VersionLabel versionLabel=new VersionLabel();
+    object logger=new object();
     const int timerSavedDisplay=0;
     class TimerTrace { public void markTimer(int phase){} }
     TimerTrace eventTiming=new TimerTrace();
@@ -1825,6 +1831,7 @@ public class EventFixture : MqlApi {
         Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
         Check(controller.observationDeletion==null,"drag and change never signal observation deletion");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DELETE,"WaveRemoved");
+        if(controller.versionLabel.deletion!="WaveRemoved")throw new System.Exception("version label delete routing");
         Check(controller.observationDeletion=="WaveRemoved","forward original deleted name to observation registry");
         Check(EventDependency.rankDeletion=="WaveRemoved","forward original deleted name to rank panel");
         Check(EventDependency.axisDeletion=="WaveRemoved" && EventDependency.timingDeletion=="WaveRemoved",

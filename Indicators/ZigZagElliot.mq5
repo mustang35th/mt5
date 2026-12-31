@@ -203,6 +203,7 @@
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
@@ -528,11 +529,9 @@ void applyStrengthSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.currencyStrengthRankDeltaBandVisible = currencyStrengthRankDeltaBandVisible;
     fromConfig.currencyStrengthRankPanelXDistance = currencyStrengthRankPanelXDistance;
     fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;
-    fromConfig.currencyStrengthDatabaseProfile = currencyStrengthDatabaseProfile;
-    fromConfig.currencyStrengthVoteWeightMode = currencyStrengthVoteWeightMode;
-    fromConfig.currencyStrengthDatabaseFileName = currencyStrengthDatabaseFileName;
-    fromConfig.currencyStrengthDatabaseSplitByYear = currencyStrengthDatabaseSplitByYear;
-    fromConfig.currencyStrengthDatabaseUseCommonFolder = currencyStrengthDatabaseUseCommonFolder;
+    ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,
+        currencyStrengthDatabaseSplitByYear, currencyStrengthDatabaseUseCommonFolder,
+        currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);
 }
 
 /**

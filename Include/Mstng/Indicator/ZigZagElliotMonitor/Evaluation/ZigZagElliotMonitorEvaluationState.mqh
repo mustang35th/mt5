@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATION_STATE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATION_STATE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
+
 /**
  * 1通貨の評価対象M1・固定M5・再試行期限・処理済み足を管理する。
  * 時計や価格系列は呼出側で取得し、進捗表示・シグナル回数・分析資源は所有しない。
@@ -48,7 +50,7 @@ public:
         this.nextRetryTick = fromNowTick + (ulong)fromRetrySeconds * 1000;
         if (isNewEvaluationBar) {
             this.evaluationBarTime = fromBarTime;
-            this.targetM5BarTime = (datetime)((long)fromBarTime - (long)fromBarTime % 300);
+            this.targetM5BarTime = M5BarTime::getBarTime(fromBarTime);
         }
 
         return true;

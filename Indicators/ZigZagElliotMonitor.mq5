@@ -18,6 +18,8 @@
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorController.mqh>
@@ -57,6 +59,9 @@ double monitorHiddenBuffer[];
 /** 監視処理の所有先。 */
 ZigZagElliotMonitorController *monitorController = NULL;
 
+/** このチャートの稼働版表示。 */
+ZigZagElliotVersionLabel gVersionLabel;
+
 /**
  * 通常チャートで選択した通貨ペアのM1監視を初期化する。
  */
@@ -91,11 +96,9 @@ int OnInit() {
     config.bringToFront = bringToFront;
     config.fontSize = monitorFontSize;
     config.terminalDisplayName = terminalDisplayName;
-    config.entryConfig.currencyStrengthDatabaseProfile = currencyStrengthDatabaseProfile;
-    config.entryConfig.currencyStrengthVoteWeightMode = currencyStrengthVoteWeightMode;
-    config.entryConfig.currencyStrengthDatabaseFileName = currencyStrengthDatabaseFileName;
-    config.entryConfig.currencyStrengthDatabaseSplitByYear = currencyStrengthDatabaseSplitByYear;
-    config.entryConfig.currencyStrengthDatabaseUseCommonFolder = currencyStrengthDatabaseUseCommonFolder;
+    ElliotStrengthDatabaseSettings::apply(config.entryConfig, currencyStrengthDatabaseFileName,
+        currencyStrengthDatabaseSplitByYear, currencyStrengthDatabaseUseCommonFolder,
+        currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);
     monitorController = new ZigZagElliotMonitorController();
     if (monitorController == NULL || !monitorController.initialize(ChartID(), config)) {
         if (monitorController != NULL) {
@@ -112,6 +115,8 @@ int OnInit() {
 
         return INIT_FAILED;
     }
+
+    gVersionLabel.show("ZigZagElliotMonitor", ZIGZAG_ELLIOT_MONITOR_VERSION);
 
     return INIT_SUCCEEDED;
 }
@@ -131,6 +136,7 @@ void OnTimer() {
  * コンボボックス・ボタン操作とチャート変更を担当クラスへ渡す。
  */
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam) {
+    gVersionLabel.onChartEvent(id, sparam);
     if (monitorController != NULL) {
         monitorController.handleChartEvent(id, sparam, lparam, dparam);
     }
@@ -149,6 +155,7 @@ int OnCalculate(const int ratesTotal, const int prevCalculated, const datetime &
  * タイマーと監視資源を解放する。開いた確認用チャートは残す。
  */
 void OnDeinit(const int reason) {
+    gVersionLabel.destroy();
     EventKillTimer();
     if (monitorController != NULL) {
         delete monitorController;

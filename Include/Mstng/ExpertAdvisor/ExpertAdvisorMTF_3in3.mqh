@@ -10,9 +10,11 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF_3IN3_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF_3IN3_MQH
 
+#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
@@ -91,6 +93,7 @@ public:
      * デストラクタ。
      */
     ~ExpertAdvisorMTF_3in3() {
+        this.releaseCorrectedElliotAll();
     }
 
     /**
@@ -279,9 +282,13 @@ public:
     /**
      * 直近の判定で分析方向を補正した時間足を取得する。
      *
-     * @return 補正なしを表すPERIOD_CURRENT。補正戦略で上書きする。
+     * @return 補正を採用した場合はその時間足、未採用時はPERIOD_CURRENT。
      */
     virtual ENUM_TIMEFRAMES getCorrectionTimeFrame() {
+        if (this.correctedElliotAll != NULL && this.elliotAll == this.correctedElliotAll) {
+            return this.correctedTimeFrame;
+        }
+
         return PERIOD_CURRENT;
     }
 
@@ -299,6 +306,12 @@ public:
     }
 
 protected:
+    /** この戦略が所有し、次回の分析にも再利用する補正結果。 */
+    ElliotAll *correctedElliotAll;
+
+    /** 補正対象の時間足。未補正時はPERIOD_CURRENT。 */
+    ENUM_TIMEFRAMES correctedTimeFrame;
+
     /** 通常版のみで使用する補正判定。 */
     Mtf3In3DirectionCorrection directionCorrection;
 
@@ -321,6 +334,27 @@ protected:
     H1W1ConfirmationResult w1ConfirmationResult;
 
     /**
+     * M15・H1の表示文字列に、採用した補正の時間足だけを追記する。
+     */
+    string withJudgmentCorrection(const string fromText) {
+        ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
+        if (fromText == "" || correctionTimeFrame == PERIOD_CURRENT) {
+            return fromText;
+        }
+
+        return fromText + AlertCorrectionTimeFrame::chartSuffix(correctionTimeFrame,
+            this.elliotAll.secondCorrectionTimeFrame, true);
+    }
+
+    /**
+     * M15・H1の採用時間足から、メールに補正分析を添付するか決める。
+     */
+    void sendAdoptedJudgmentMail() {
+        ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
+        this.sendJudgmentAlertMail(correctionTimeFrame != PERIOD_CURRENT, correctionTimeFrame);
+    }
+
+    /**
      * 各時間足が判定した補正の有無に従い、補正時だけ判定後の分析を添付する。
      */
     void sendJudgmentAlertMail(const bool fromCorrected, const ENUM_TIMEFRAMES fromCorrectionTimeFrame) {
@@ -335,7 +369,14 @@ protected:
     }
 
     /**
-     * W1確認診断を今回の分析用の未判定状態へ初期化する。
+     * 分析失敗または終了時に補正結果を解放する。
+     */
+    void releaseCorrectedElliotAll() {
+        ElliotCorrectionResources::reset(this.correctedElliotAll, this.correctedTimeFrame);
+    }
+
+    /**
+     * 診断と補正結果を初期化し、補正分析の確保済み領域は保持する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
         this.directionCorrection.reset();
@@ -346,6 +387,7 @@ protected:
         this.judgeStep = MTF3IN3_JUDGE_NOT_EVALUATED;
         this.resetTimeFrameDirectionAlignmentResult();
         this.resetTimeFrameHigherConfirmationResult();
+        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
     }
 
     /**
@@ -822,6 +864,8 @@ private:
         H1DirectionAlignmentMode fromH1DirectionAlignmentMode,
         H1Ema200ConfirmationMode fromH1Ema200ConfirmationMode
     ) {
+        this.correctedElliotAll = NULL;
+        this.correctedTimeFrame = PERIOD_CURRENT;
         this.logger.setLevel(LOG_INFO);
 
         this.init(fromMarketContext, fromIsDrawArrow);

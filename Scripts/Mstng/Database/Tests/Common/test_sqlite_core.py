@@ -122,6 +122,7 @@ class SqliteCoreTests(unittest.TestCase):
             body = method(source, name).replace("__FUNCTION__", f'"{name}"').replace("::", ".")
             body = body.replace("string columns[1];", "string[] columns=new string[1];")
             body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
+            body = body.replace("ArraySize(fromDefinitions)", "fromDefinitions.Length")
             return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn)(?=[,)])",
                           r", ref \1", body)
 
@@ -168,6 +169,8 @@ public class ColumnFixture {
   Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasColumn") + r"""}
  static bool ensureColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,
   string fromColumnDefinition,string fromLogLabel,Logger fromLogger,bool fromLogConcurrentAdd=false){""" + adapt(migration,"ensureColumn") + r"""}
+ static bool ensureColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,
+  string[] fromDefinitions,string fromLogLabel,Logger fromLogger){""" + adapt(migration,"ensureColumns") + r"""}
  static void Check(bool ok){if(!ok || opened!=closed)throw new Exception("mode "+mode+" handles "+opened+"/"+closed);}
  public string Run(){
   string names="",reason="";
@@ -189,6 +192,12 @@ public class ColumnFixture {
   Check(ensureColumn(1,"frames","col","INTEGER","label",logger) && alters==2);
   mode=5;present=false;
   Check(!ensureColumn(1,"frames","col","INTEGER","label",logger) && logger.errors.Contains("40"));
+  before=opened;
+  Check(!ensureColumns(1,"frames",new[]{"col"},new string[0],"label",logger) && opened==before);
+  Check(!ensureColumns(1,"frames",new[]{"col","unused"},new[]{"INTEGER","TEXT"},"label",logger) && alters==4);
+  mode=0;present=false;
+  Check(ensureColumns(1,"frames",new[]{"col"},new[]{"INTEGER"},"label",logger) && alters==5);
+  Check(ensureColumns(1,"frames",new[]{"col"},new[]{"INTEGER"},"label",logger) && alters==5);
   return "PASS";
  }
 }

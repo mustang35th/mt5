@@ -579,29 +579,11 @@ private:
             return false;
         }
 
-        if (!this.createRectangle(
-            this.objectPrefix + "TitleBackground",
-            1,
-            1,
-            this.panelWidth - 2,
-            this.headerHeight,
-            this.normalHeaderColor,
-            this.normalHeaderColor,
-            1
-        )) {
-            this.destroyObjects();
-
-            return false;
-        }
-
-        if (!this.createLabel(
-            this.objectPrefix + "Title",
-            14,
-            5,
-            this.titleFontSize,
-            this.titleColor,
-            this.anchorTimeFrameText + " OBSERVATION ALL"
-        )) {
+        if (!ElliotPanelObject::createTitle(this.chartId, this.objectPrefix, this.corner,
+                this.getRectangleXDistance(1, this.panelWidth - 2), this.getRectangleYDistance(1, this.headerHeight),
+                this.panelWidth, this.headerHeight, this.normalHeaderColor, this.getLabelXDistance(14),
+                this.getLabelYDistance(5), this.titleFontSize, this.titleColor, this.fontName,
+                this.anchorTimeFrameText + " OBSERVATION ALL", true)) {
             this.destroyObjects();
 
             return false;

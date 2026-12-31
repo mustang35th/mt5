@@ -10,6 +10,7 @@
 #ifndef ELLIOT_DIRECTION_ALIGNMENT_DECISION_MQH
 #define ELLIOT_DIRECTION_ALIGNMENT_DECISION_MQH
 
+#include <Mstng\Elliot\Decision\ElliotAlignmentWaves.mqh>
 #include <Mstng\Elliot\Decision\M15ElliotAlignmentDecision.mqh>
 #include <Mstng\Elliot\Decision\TrendAlignDecision.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -460,150 +461,104 @@ public:
 
         if (this.alignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_D1_W1_WITH_MN1_OR_EMA200) {
-            Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-            Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-            Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
-
-            if (elliotD1 == NULL
-                    || elliotW1 == NULL
-                    || elliotMN1 == NULL) {
+            ElliotAlignmentWaves waves;
+            if (!waves.load(fromElliotAll, PERIOD_D1, true)) {
                 return trendAlignNone;
             }
 
             return ElliotDirectionAlignmentDecision::evaluateD1W1WithMn1OrEma200(
-                elliotD1.isBuy,
-                elliotW1.isBuy,
-                elliotMN1.isBuy,
-                elliotW1.oscillator.ema200.isBuy,
-                elliotW1.oscillator.ema200.isSell
+                waves.d1.isBuy,
+                waves.w1.isBuy,
+                waves.mn1.isBuy,
+                waves.w1.oscillator.ema200.isBuy,
+                waves.w1.oscillator.ema200.isSell
             );
         }
 
         if (this.alignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_H1_W1_WITH_MN1_OR_EMA200) {
-            Elliot *elliotH1 = fromElliotAll.getElliot(PERIOD_H1);
-            Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
-            Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-            Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-            Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
-
-            if (elliotH1 == NULL
-                    || elliotH4 == NULL
-                    || elliotD1 == NULL
-                    || elliotW1 == NULL
-                    || elliotMN1 == NULL) {
+            ElliotAlignmentWaves waves;
+            if (!waves.load(fromElliotAll, PERIOD_H1, true)) {
                 return trendAlignNone;
             }
 
             return ElliotDirectionAlignmentDecision::evaluateH1W1WithMn1OrEma200(
-                elliotH1.isBuy,
-                elliotH4.isBuy,
-                elliotD1.isBuy,
-                elliotW1.isBuy,
-                elliotMN1.isBuy,
-                elliotW1.oscillator.ema200.isBuy,
-                elliotW1.oscillator.ema200.isSell
+                waves.h1.isBuy,
+                waves.h4.isBuy,
+                waves.d1.isBuy,
+                waves.w1.isBuy,
+                waves.mn1.isBuy,
+                waves.w1.oscillator.ema200.isBuy,
+                waves.w1.oscillator.ema200.isSell
             );
         }
 
         if (this.alignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_H4_W1_WITH_MN1_OR_EMA200) {
-            Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
-            Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-            Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-            Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
-
-            if (elliotH4 == NULL
-                    || elliotD1 == NULL
-                    || elliotW1 == NULL
-                    || elliotMN1 == NULL) {
+            ElliotAlignmentWaves waves;
+            if (!waves.load(fromElliotAll, PERIOD_H4, true)) {
                 return trendAlignNone;
             }
 
             return ElliotDirectionAlignmentDecision::evaluateH4W1WithMn1OrEma200(
-                elliotH4.isBuy,
-                elliotD1.isBuy,
-                elliotW1.isBuy,
-                elliotMN1.isBuy,
-                elliotW1.oscillator.ema200.isBuy,
-                elliotW1.oscillator.ema200.isSell
+                waves.h4.isBuy,
+                waves.d1.isBuy,
+                waves.w1.isBuy,
+                waves.mn1.isBuy,
+                waves.w1.oscillator.ema200.isBuy,
+                waves.w1.oscillator.ema200.isSell
             );
         }
 
         if (this.alignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_D1_W1_AND_H4_OR_H1) {
-            Elliot *elliotH1 = fromElliotAll.getElliot(PERIOD_H1);
-            Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
-            Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-            Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-
-            if (elliotH1 == NULL
-                    || elliotH4 == NULL
-                    || elliotD1 == NULL
-                    || elliotW1 == NULL) {
+            ElliotAlignmentWaves waves;
+            if (!waves.load(fromElliotAll, PERIOD_H1, false)) {
                 return trendAlignNone;
             }
 
             return ElliotDirectionAlignmentDecision::
                 evaluateH1D1W1WithH4OrH1(
-                    elliotH1.isBuy,
-                    elliotH4.isBuy,
-                    elliotD1.isBuy,
-                    elliotW1.isBuy
+                    waves.h1.isBuy,
+                    waves.h4.isBuy,
+                    waves.d1.isBuy,
+                    waves.w1.isBuy
                 );
         }
 
         if (this.alignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_D1_MN1_W1_AND_H4_OR_H1) {
-            Elliot *elliotH1 = fromElliotAll.getElliot(PERIOD_H1);
-            Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
-            Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-            Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-            Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
-
-            if (elliotH1 == NULL
-                    || elliotH4 == NULL
-                    || elliotD1 == NULL
-                    || elliotW1 == NULL
-                    || elliotMN1 == NULL) {
+            ElliotAlignmentWaves waves;
+            if (!waves.load(fromElliotAll, PERIOD_H1, true)) {
                 return trendAlignNone;
             }
 
             return ElliotDirectionAlignmentDecision::
                 evaluateH1D1Mn1W1WithH4OrH1(
-                    elliotH1.isBuy,
-                    elliotH4.isBuy,
-                    elliotD1.isBuy,
-                    elliotW1.isBuy,
-                    elliotMN1.isBuy
+                    waves.h1.isBuy,
+                    waves.h4.isBuy,
+                    waves.d1.isBuy,
+                    waves.w1.isBuy,
+                    waves.mn1.isBuy
                 );
         }
 
         if (this.alignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_D1_W1_MN1_OR_EMA_AND_H4_OR_H1) {
-            Elliot *elliotH1 = fromElliotAll.getElliot(PERIOD_H1);
-            Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
-            Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-            Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-            Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
-
-            if (elliotH1 == NULL
-                    || elliotH4 == NULL
-                    || elliotD1 == NULL
-                    || elliotW1 == NULL
-                    || elliotMN1 == NULL) {
+            ElliotAlignmentWaves waves;
+            if (!waves.load(fromElliotAll, PERIOD_H1, true)) {
                 return trendAlignNone;
             }
 
             return ElliotDirectionAlignmentDecision::
                 evaluateH1D1W1WithMn1OrEma200AndH4OrH1(
-                    elliotH1.isBuy,
-                    elliotH4.isBuy,
-                    elliotD1.isBuy,
-                    elliotW1.isBuy,
-                    elliotMN1.isBuy,
-                    elliotW1.oscillator.ema200.isBuy,
-                    elliotW1.oscillator.ema200.isSell
+                    waves.h1.isBuy,
+                    waves.h4.isBuy,
+                    waves.d1.isBuy,
+                    waves.w1.isBuy,
+                    waves.mn1.isBuy,
+                    waves.w1.oscillator.ema200.isBuy,
+                    waves.w1.oscillator.ema200.isSell
                 );
         }
 
@@ -677,29 +632,20 @@ public:
             }
         }
 
-        Elliot *elliotH1 = fromElliotAll.getElliot(PERIOD_H1);
-        Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
-        Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
-        Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
-        Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
-
-        if (elliotH1 == NULL
-                || elliotH4 == NULL
-                || elliotD1 == NULL
-                || elliotW1 == NULL
-                || elliotMN1 == NULL) {
+        ElliotAlignmentWaves waves;
+        if (!waves.load(fromElliotAll, PERIOD_H1, true)) {
             return false;
         }
 
         return ElliotDirectionAlignmentDecision::
             evaluateH1W1WithMn1OrEma200RunnerUp(
-                elliotH1.isBuy,
-                elliotH4.isBuy,
-                elliotD1.isBuy,
-                elliotW1.isBuy,
-                elliotMN1.isBuy,
-                elliotW1.oscillator.ema200.isBuy,
-                elliotW1.oscillator.ema200.isSell,
+                waves.h1.isBuy,
+                waves.h4.isBuy,
+                waves.d1.isBuy,
+                waves.w1.isBuy,
+                waves.mn1.isBuy,
+                waves.w1.oscillator.ema200.isBuy,
+                waves.w1.oscillator.ema200.isSell,
                 fromResult
             );
     }

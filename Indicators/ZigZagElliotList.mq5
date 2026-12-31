@@ -16,6 +16,7 @@
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -117,6 +118,9 @@ double gHiddenBuffer[];
 
 /** 複数通貨Elliott一覧コントローラー。 */
 ZigZagElliotListController *gZigZagElliotListController = NULL;
+
+/** このチャートの稼働版表示。 */
+ZigZagElliotVersionLabel gVersionLabel;
 
 /**
  * インジケーターを初期化する。
@@ -385,6 +389,8 @@ int OnInit() {
 
     IndicatorSetString(INDICATOR_SHORTNAME, shortName);
 
+    gVersionLabel.show("ZigZagElliotList", ZIGZAG_ELLIOT_LIST_VERSION);
+
     return INIT_SUCCEEDED;
 }
 
@@ -394,6 +400,7 @@ int OnInit() {
  * @param fromReason 終了理由
  */
 void OnDeinit(const int fromReason) {
+    gVersionLabel.destroy();
     if (gZigZagElliotListController != NULL) {
         delete gZigZagElliotListController;
         gZigZagElliotListController = NULL;
@@ -441,4 +448,11 @@ void OnTimer() {
     if (gZigZagElliotListController != NULL) {
         gZigZagElliotListController.onTimer();
     }
+}
+
+/**
+ * 版表示の削除通知を転送する。
+ */
+void OnChartEvent(const int fromId, const long &fromLong, const double &fromDouble, const string &fromName) {
+    gVersionLabel.onChartEvent(fromId, fromName);
 }

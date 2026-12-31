@@ -37,10 +37,10 @@ public:
             return false;
         }
 
-        string columns[] = {"analysis_input_text", "analysis_input_hash"};
+        string columnNames[] = {"analysis_input_text", "analysis_input_hash"};
         bool complete = false;
         if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-                columns, complete, logger)) {
+                columnNames, complete, logger)) {
             return false;
         }
 
@@ -53,45 +53,15 @@ public:
             return false;
         }
 
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "analysis_input_text",
-                logger
-            )) {
-            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
-
-            return false;
-        }
-
-        if (!ensureColumn(
-                fromDatabaseHandle,
-                "analysis_input_hash",
-                logger
-            )) {
+        string columnDefinitions[] = {"TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"};
+        if (!ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+                columnNames, columnDefinitions, "Run analysis profile", logger)) {
             SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
 
         return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
-    }
-
-private:
-    /**
-     * 指定列が存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 追加対象列名。
-     * @param fromLogger ロガー。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-            fromColumnName, "TEXT NOT NULL DEFAULT ''", "Run analysis profile", fromLogger);
     }
 };
 

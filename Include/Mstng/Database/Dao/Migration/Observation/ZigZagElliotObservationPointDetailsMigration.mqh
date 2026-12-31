@@ -64,22 +64,15 @@ public:
             return false;
         }
 
-        for (int i = 0; i < ArraySize(columnNames); i++) {
-            if (!ensureColumn(
-                    fromDatabaseHandle,
-                    columnNames[i],
-                    columnDefinitions[i],
-                    logger
-                )) {
-                SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
+        if (!ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+                columnNames, columnDefinitions, "Observation point detail", logger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
-                return false;
-            }
+            return false;
         }
 
         return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
     }
-
 private:
     /**
      * 全対象列が存在するか確認する。
@@ -98,25 +91,6 @@ private:
     ) {
         return ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
             fromColumnNames, fromHasAllColumns, fromLogger);
-    }
-
-    /**
-     * 指定列が存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 列名。
-     * @param fromColumnDefinition 列名を除いた型と制約。
-     * @param fromLogger ロガー。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
-            fromColumnName, fromColumnDefinition, "Observation point detail", fromLogger);
     }
 };
 

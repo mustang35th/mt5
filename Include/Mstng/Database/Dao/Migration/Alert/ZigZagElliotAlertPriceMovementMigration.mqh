@@ -72,42 +72,14 @@ public:
             return false;
         }
 
-        for (int i = 0; i < ArraySize(columnNames); i++) {
-            if (!ensureColumn(
-                    fromDatabaseHandle,
-                    fromTableName,
-                    columnNames[i],
-                    columnDefinitions[i],
-                    logger)) {
-                SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
+        if (!ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, fromTableName,
+                columnNames, columnDefinitions, "Alert price movement", logger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
-                return false;
-            }
+            return false;
         }
 
         return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
-    }
-
-private:
-    /**
-     * 書き込みロック取得後に列を再確認し、存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 移行対象の固定テーブル名。
-     * @param fromColumnName 追加対象列名。
-     * @param fromColumnDefinition 型・既定値・制約のSQL定義。
-     * @param fromLogger ロガー。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
-            fromColumnName, fromColumnDefinition, "Alert price movement", fromLogger);
     }
 };
 

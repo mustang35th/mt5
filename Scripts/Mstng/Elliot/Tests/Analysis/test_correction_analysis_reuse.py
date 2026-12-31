@@ -36,6 +36,38 @@ def wrap(path, name, signature):
 
 
 class CorrectionReuseTests(unittest.TestCase):
+    def test_alignment_loads_only_required_frames_and_rejects_missing_inputs(self):
+        path = ROOT / "Include/Mstng/Elliot/Decision/ElliotAlignmentWaves.mqh"
+        source = r"""
+using System;
+public class Elliot {}
+public class ElliotAll {
+ public int missing;
+ public string calls="";
+ public Elliot getElliot(int frame){calls+=frame;return frame==missing?null:new Elliot();}
+}
+public class Waves {
+ const int PERIOD_H1=1,PERIOD_H4=2,PERIOD_D1=3,PERIOD_W1=4,PERIOD_MN1=5;
+ Elliot h1,h4,d1,w1,mn1;
+""" + wrap(path, "load", "bool load(ElliotAll fromAnalysis,int fromFirst,bool fromMonthly)") + r"""
+ public static string Run(){
+  var waves=new Waves();
+  for(int first=1;first<=3;first++)foreach(bool monthly in new[]{true,false}){
+   int last=monthly?5:4;
+   for(int missing=0;missing<=5;missing++){
+    var input=new ElliotAll{missing=missing};
+    bool valid=waves.load(input,first,monthly);
+    if(valid!=(missing<first||missing>last)||input.calls!="12345".Substring(first-1,last-first+1))
+     throw new Exception("unexpected frames "+input.calls+" missing="+missing);
+   }
+  }
+  if(waves.load(null,1,true)||waves.load(new ElliotAll(),4,true))throw new Exception("invalid input");
+  return "PASS";
+ }
+}
+"""
+        self.assertEqual("PASS", run_csharp(source, "[Waves]::Run()").strip())
+
     def test_m5_frozen_prices_keep_bar_guard_and_regular_analysis_still_checks_ohlc(self):
         root = ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh'
         guard = wrap(root, 'areOriginalRatesUnchanged',
@@ -224,20 +256,28 @@ public class AlertCorrectionTimeFrame : Api {
             'reset(fromCorrected, fromTimeFrame)', 'reset(ref fromCorrected, ref fromTimeFrame)')
         source += r'''
 }
-public class ExpertAdvisorMTF_3in3 {public static void resetStrategySpecificAnalysisOutcome(){}}
+public class RangeStub {public bool enabled;public void clear(){}}
 public class Owner : Api {
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);public Logger logger=new Logger();
  public Policy directionCorrection=new Policy();
- public ElliotAll correctedElliotAll;public int correctedTimeFrame,requestedFrame=PERIOD_D1;
+ public ElliotAll correctedElliotAll,elliotAll;public int correctedTimeFrame,requestedFrame=PERIOD_D1;
+ RangeStub entryH1Range=new RangeStub();
+ const int MTF3IN3_JUDGE_NOT_EVALUATED=0;public int judgeStep=-1;
+ void resetTimeFrameDirectionAlignmentResult(){}
+ void resetTimeFrameHigherConfirmationResult(){}
  public bool isDirectionCorrectionEnabled=true,correctionPreparationPending;
  public bool resolveDirectionCorrectionTimeFrame(ElliotAll original,ref int frame){frame=requestedFrame;return true;}
 '''
+        strategy = entry.parent / 'ExpertAdvisorMTF_3in3.mqh'
+        source += wrap(strategy, 'resetStrategySpecificAnalysisOutcome', 'void resetCommon()')
+        source += wrap(strategy, 'releaseCorrectedElliotAll', 'void releaseCorrectedElliotAll()')
+        source += wrap(strategy, 'getCorrectionTimeFrame', 'int getCorrectionTimeFrame()')
         for name, signature in (
             ('resetStrategySpecificAnalysisOutcome', 'void resetStrategySpecificAnalysisOutcome()'),
             ('selectJudgmentElliotAll', 'ElliotAll selectJudgmentElliotAll(ElliotAll fromOriginal)'),
-            ('releaseCorrectedElliotAll', 'void releaseCorrectedElliotAll()'),
         ):
-            source += wrap(owner, name, signature)
+            source += wrap(owner, name, signature).replace(
+                'ExpertAdvisorMTF_3in3.resetStrategySpecificAnalysisOutcome()', 'this.resetCommon()')
         source += wrap(entry.parent / 'ExpertAdvisorMTF_3in3.mqh', 'enableIndicatorDirectionCorrection',
                        'void enableIndicatorDirectionCorrection()')
         # Exercise both production factory paths with the existing M1 correction owner.
@@ -391,7 +431,10 @@ public class Fixture : Api {
    work.Dispose();input.Dispose();
   }
   var owner=new Owner();var first=Original(PERIOD_M1);owner.resetStrategySpecificAnalysisOutcome();
+  Check(owner.judgeStep==0,"base reset clears judge step");
   var saved=owner.selectJudgmentElliotAll(first);Check(saved!=null,"owner first correction");
+  owner.elliotAll=first;Check(owner.getCorrectionTimeFrame()==PERIOD_CURRENT,"original not corrected");
+  owner.elliotAll=saved;Check(owner.getCorrectionTimeFrame()==PERIOD_D1,"adopted correction");
   int created=ElliotAll.created;owner.resetStrategySpecificAnalysisOutcome();
   Check(!saved.isAnalysisSucceeded && saved.elliotList.Total()==0 && owner.correctedTimeFrame==PERIOD_CURRENT,"owner reset clears result");
   owner.requestedFrame=PERIOD_CURRENT;Check(owner.selectJudgmentElliotAll(first)==first && !saved.disposed,"no correction keeps empty pool");

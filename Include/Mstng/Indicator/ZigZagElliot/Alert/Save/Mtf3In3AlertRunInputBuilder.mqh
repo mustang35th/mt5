@@ -71,6 +71,42 @@ public:
         return inputText;
     }
 
+    /**
+     * すべての時間足のRunに残すH1の確認方式を追記する。
+     */
+    static void appendH1Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
+        inputText += "|h1W1ConfirmationMode="
+            + getH1W1ConfirmationModeText(
+                fromConfig.h1W1ConfirmationMode
+            );
+        inputText += "|h1DirectionAlignmentMode="
+            + getH1DirectionAlignmentModeText(
+                fromConfig.h1DirectionAlignmentMode
+            );
+        inputText += "|h1Ema200ConfirmationMode="
+            + getH1Ema200ConfirmationModeText(
+                fromConfig.h1Ema200ConfirmationMode
+            );
+    }
+
+    /**
+     * 通常版・全通貨版で共通の通貨強弱4項目を保存時の順に追記する。
+     */
+    static void appendStrengthSourceSettings(string &inputText, const ZigZagElliotConfig &fromConfig) {
+        inputText += "|currencyStrengthEnabled="
+            + (string)fromConfig.currencyStrengthEnabled;
+        inputText += "|currencyStrengthEntryFilterEnabled="
+            + (string)fromConfig.currencyStrengthEntryFilterEnabled;
+        inputText += "|currencyStrengthDatabaseProfile="
+            + IntegerToString(
+                (int)fromConfig.currencyStrengthDatabaseProfile
+            );
+        inputText += "|currencyStrengthVoteWeightMode="
+            + IntegerToString(
+                (int)fromConfig.currencyStrengthVoteWeightMode
+            );
+    }
+
 private:
     /**
      * 値幅注意・表示波の回数制限・方向補正の共通設定を追記する。
@@ -177,24 +213,6 @@ private:
     }
 
     /**
-     * すべての時間足のRunに残すH1の確認方式を追記する。
-     */
-    static void appendH1Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
-        inputText += "|h1W1ConfirmationMode="
-            + getH1W1ConfirmationModeText(
-                fromConfig.h1W1ConfirmationMode
-            );
-        inputText += "|h1DirectionAlignmentMode="
-            + getH1DirectionAlignmentModeText(
-                fromConfig.h1DirectionAlignmentMode
-            );
-        inputText += "|h1Ema200ConfirmationMode="
-            + getH1Ema200ConfirmationModeText(
-                fromConfig.h1Ema200ConfirmationMode
-            );
-    }
-
-    /**
      * 通常版H1の初回判定と、売買を制限しないH4注意を従来条件と区別して保存する。
      */
     static void appendH1IndicatorSettings(string &inputText, const ZigZagElliotConfig &fromConfig) {
@@ -281,18 +299,7 @@ private:
             inputText += "|mediumShortGapLookbackDays=30";
         }
 
-        inputText += "|currencyStrengthEnabled="
-            + (string)fromConfig.currencyStrengthEnabled;
-        inputText += "|currencyStrengthEntryFilterEnabled="
-            + (string)fromConfig.currencyStrengthEntryFilterEnabled;
-        inputText += "|currencyStrengthDatabaseProfile="
-            + IntegerToString(
-                (int)fromConfig.currencyStrengthDatabaseProfile
-            );
-        inputText += "|currencyStrengthVoteWeightMode="
-            + IntegerToString(
-                (int)fromConfig.currencyStrengthVoteWeightMode
-            );
+        appendStrengthSourceSettings(inputText, fromConfig);
     }
 
     /**

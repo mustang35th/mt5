@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
@@ -83,7 +84,7 @@ public:
         fromInfo.reset();
         fromInfo.targetM5BarTime = fromTargetM5BarTime;
         if (this.executionProvider == NULL
-                || fromTargetM5BarTime <= 0 || fromTargetM5BarTime % 300 != 0) {
+                || !M5BarTime::isBarTime(fromTargetM5BarTime)) {
             fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
 
             return false;

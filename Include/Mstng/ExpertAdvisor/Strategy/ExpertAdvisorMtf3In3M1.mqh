@@ -10,7 +10,6 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M1_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M1_MQH
 
-#include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 
@@ -52,16 +51,7 @@ public:
         fromH1Ema200ConfirmationMode
     ) {
         this.isDirectionCorrectionEnabled = fromDirectionCorrectionEnabled;
-        this.correctedElliotAll = NULL;
-        this.correctedTimeFrame = PERIOD_CURRENT;
         this.correctionPreparationPending = false;
-    }
-
-    /**
-     * 所有する補正分析を解放する。
-     */
-    ~ExpertAdvisorMtf3In3M1() {
-        this.releaseCorrectedElliotAll();
     }
 
     /**
@@ -84,19 +74,6 @@ public:
         return this.correctionPreparationPending;
     }
 
-    /**
-     * 直近の判定で方向を補正した時間足を取得する。
-     *
-     * @return 補正分析採用時はH4・H1・M15（通常版専用ではD1も含む）、それ以外はPERIOD_CURRENT。
-     */
-    virtual ENUM_TIMEFRAMES getCorrectionTimeFrame() override {
-        if (this.correctedElliotAll != NULL && this.elliotAll == this.correctedElliotAll) {
-            return this.correctedTimeFrame;
-        }
-
-        return PERIOD_CURRENT;
-    }
-
 protected:
     /**
      * D1の片足補正を許可するか返す。通常版専用クラスだけが有効にする。
@@ -111,7 +88,6 @@ protected:
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
         this.correctionPreparationPending = false;
-        ElliotCorrectionResources::prepareForAnalysis(this.correctedElliotAll, this.correctedTimeFrame);
     }
 
     /**
@@ -302,12 +278,6 @@ private:
     /** H4・H1・M15の逆方向1足を補正する場合true。 */
     bool isDirectionCorrectionEnabled;
 
-    /** 全エントリー条件の判定に使用する補正分析。本クラスが所有する。 */
-    ElliotAll *correctedElliotAll;
-
-    /** 補正した時間足。補正なしの場合はPERIOD_CURRENT。 */
-    ENUM_TIMEFRAMES correctedTimeFrame;
-
     /** 直近の分析で方向条件通過後の補正分析準備に失敗した場合true。 */
     bool correctionPreparationPending;
 
@@ -365,13 +335,6 @@ private:
         fromCorrectionTimeFrame = correctionTimeFrame;
 
         return true;
-    }
-
-    /**
-     * 所有する補正分析を解放し、次回へ持ち越さない。
-     */
-    void releaseCorrectedElliotAll() {
-        ElliotCorrectionResources::reset(this.correctedElliotAll, this.correctedTimeFrame);
     }
 };
 

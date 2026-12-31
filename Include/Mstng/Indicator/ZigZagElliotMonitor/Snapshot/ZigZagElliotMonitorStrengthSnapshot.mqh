@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_STRENGTH_SNAPSHOT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_STRENGTH_SNAPSHOT_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
@@ -81,7 +82,7 @@ public:
         this.retrievedAtSrv = TimeCurrent();
 
         if (fromInfo.status != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
-                || fromTargetM5BarTime <= 0 || fromTargetM5BarTime % 300 != 0
+                || !M5BarTime::isBarTime(fromTargetM5BarTime)
                 || fromInfo.targetM5BarTime != fromTargetM5BarTime
                 || fromInfo.pairRankInfo.m5BarTime != fromTargetM5BarTime
                 || fromInfo.pairRankInfo.baseCurrency == ""

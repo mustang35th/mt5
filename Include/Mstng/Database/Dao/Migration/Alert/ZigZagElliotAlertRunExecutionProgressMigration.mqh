@@ -70,40 +70,14 @@ public:
             return false;
         }
 
-        for (int i = 0; i < ArraySize(columnNames); i++) {
-            if (!ensureColumn(
-                    fromDatabaseHandle,
-                    columnNames[i],
-                    columnDefinitions[i],
-                    logger
-                )) {
-                SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
+        if (!ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+                columnNames, columnDefinitions, "Run execution progress", logger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
-                return false;
-            }
+            return false;
         }
 
         return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
-    }
-
-private:
-    /**
-     * 指定列が存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 追加対象列名。
-     * @param fromColumnDefinition 列定義。
-     * @param fromLogger ロガー。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-            fromColumnName, fromColumnDefinition, "Run execution progress", fromLogger);
     }
 };
 

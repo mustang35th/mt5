@@ -14,6 +14,23 @@
 class ElliotPanelObject {
 public:
     /**
+     * 一覧と観測のタイトル背景と見出しを同じ順序で作成する。
+     * 距離は呼出元で基準角に合わせて変換し、失敗時はパネル単位で回収する。
+     */
+    static bool createTitle(const long fromChartId, const string fromPrefix, const ENUM_BASE_CORNER fromCorner,
+            const int fromBackgroundX, const int fromBackgroundY, const int fromPanelWidth, const int fromHeaderHeight,
+            const color fromBackground, const int fromTextX, const int fromTextY, const int fromFontSize,
+            const color fromColor, const string fromFontName, const string fromText, const bool fromObservation) {
+        if (!createRectangle(fromChartId, fromPrefix + "TitleBackground", fromCorner, fromBackgroundX,
+                fromBackgroundY, fromPanelWidth - 2, fromHeaderHeight, fromBackground, fromBackground, 1, fromObservation)) {
+            return false;
+        }
+
+        return createLabel(fromChartId, fromPrefix + "Title", fromCorner, ANCHOR_LEFT_UPPER,
+            fromTextX, fromTextY, fromFontSize, fromColor, fromFontName, fromText, fromObservation);
+    }
+
+    /**
      * パネル背景を作成し、指定されたクリック優先度を設定する。
      */
     static bool createRectangle(

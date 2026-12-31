@@ -1263,28 +1263,10 @@ private:
             return false;
         }
 
-        if (!this.createRectangle(
-            this.objectPrefix + "TitleBackground",
-            this.xDistance + 1,
-            this.yDistance + 1,
-            combinedPanelWidth - 2,
-            this.headerHeight,
-            this.headerBackgroundColor,
-            this.headerBackgroundColor,
-            1
-        )) {
-            this.destroyObjects();
-            return false;
-        }
-
-        if (!this.createLabel(
-            this.objectPrefix + "Title",
-            14,
-            5,
-            this.titleFontSize,
-            this.titleColor,
-            this.getTitlePrefix()
-        )) {
+        if (!ElliotPanelObject::createTitle(this.chartId, this.objectPrefix, this.corner,
+                this.xDistance + 1, this.yDistance + 1, combinedPanelWidth, this.headerHeight,
+                this.headerBackgroundColor, this.xDistance + 14, this.yDistance + 5,
+                this.titleFontSize, this.titleColor, this.fontName, this.getTitlePrefix(), false)) {
             this.destroyObjects();
             return false;
         }

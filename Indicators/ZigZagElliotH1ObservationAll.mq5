@@ -14,6 +14,8 @@
 
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationDefaults.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationEvents.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationInitializer.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -32,31 +34,31 @@ input(name="H1観測DBの年別自動切替（LIVE）") bool observationYearly =
 input(name="H1観測DBの年別開始年") int observationFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 /** 28通貨のH1境界を確認する間隔秒。 */
-input int observationTimerSeconds = 2;
+input int observationTimerSeconds = ZZE_OBSERVATION_TIMER_SECONDS;
 
 /** DB接続または保存失敗後の再試行間隔秒。 */
-input int observationDatabaseRetrySeconds = 15;
+input int observationDatabaseRetrySeconds = ZZE_OBSERVATION_DB_RETRY_SECONDS;
 
 /** TESTERで観測保存を開始するサーバー時刻。0の場合は従来どおり。 */
 input datetime observationTesterSaveStartTime = 0;
 
 /** 保存待ちSnapshot FIFOの最大件数。 */
-input int observationQueueCapacity = 672;
+input int observationQueueCapacity = ZZE_OBSERVATION_QUEUE_CAPACITY;
 
 /** 実行状態パネルを表示する場合true。 */
-input bool statusPanelVisible = true;
+input bool statusPanelVisible = ZZE_OBSERVATION_PANEL_VISIBLE;
 
 /** 実行状態パネルへ28通貨の詳細を表示する場合true。 */
-input bool statusPanelDetailVisible = true;
+input bool statusPanelDetailVisible = ZZE_OBSERVATION_DETAIL_VISIBLE;
 
 /** 実行状態パネルの配置基準角。 */
-input ENUM_BASE_CORNER statusPanelCorner = CORNER_LEFT_UPPER;
+input ENUM_BASE_CORNER statusPanelCorner = ZZE_OBSERVATION_PANEL_CORNER;
 
 /** 実行状態パネルのX方向距離。 */
-input int statusPanelXDistance = 12;
+input int statusPanelXDistance = ZZE_OBSERVATION_PANEL_X;
 
 /** 実行状態パネルのY方向距離。 */
-input int statusPanelYDistance = 12;
+input int statusPanelYDistance = ZZE_OBSERVATION_PANEL_Y;
 
 /** 描画専用インジケーターの非表示バッファ。 */
 double gHiddenBuffer[];
@@ -64,18 +66,26 @@ double gHiddenBuffer[];
 /** 全通貨観測イベントとパネルの管理。 */
 ElliotObservationEvents gObservationEvents;
 
+/** このチャートの稼働版表示。 */
+ZigZagElliotVersionLabel gVersionLabel;
+
 /**
  * インジケーターを初期化する。
  *
  * @return 初期化結果
  */
 int OnInit() {
-    return ElliotObservationInitializer::initialize(
+    int result = ElliotObservationInitializer::initialize(
         gHiddenBuffer, gObservationEvents, observationDatabaseFileName, observationDatabaseUseCommonFolder,
         observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime,
         observationQueueCapacity, false, "", observationYearly, observationFirstYear,
         statusPanelVisible, statusPanelCorner, statusPanelXDistance, statusPanelYDistance, statusPanelDetailVisible
     );
+    if (result == INIT_SUCCEEDED) {
+        gVersionLabel.show("ZigZagElliotH1ObservationAll", ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION);
+    }
+
+    return result;
 }
 
 /**
@@ -84,6 +94,7 @@ int OnInit() {
  * @param fromReason 終了理由
  */
 void OnDeinit(const int fromReason) {
+    gVersionLabel.destroy();
     gObservationEvents.destroy();
 }
 
@@ -122,4 +133,11 @@ int OnCalculate(
  */
 void OnTimer() {
     gObservationEvents.onTimer();
+}
+
+/**
+ * 版表示の削除通知を転送する。
+ */
+void OnChartEvent(const int fromId, const long &fromLong, const double &fromDouble, const string &fromName) {
+    gVersionLabel.onChartEvent(fromId, fromName);
 }

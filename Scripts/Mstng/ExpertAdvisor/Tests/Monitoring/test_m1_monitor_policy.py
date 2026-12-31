@@ -8,6 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Shared.test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+from Common.test_m5_observation_history_reader import m5_bar_time_fixture
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
@@ -116,6 +117,7 @@ public class Fixture {
  }
 }
 '''
+        source += m5_bar_time_fixture()
         self.assertIn('PASS monitor current-rank policy', run_csharp(source, '[Fixture]::Run()'))
 
     def test_monitor_defaults_and_initialization_disable_gap_filter(self):

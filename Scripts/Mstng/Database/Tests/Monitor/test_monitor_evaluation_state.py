@@ -8,7 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common.test_elliot_panel import syntax
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
@@ -17,7 +17,7 @@ MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 def state_class():
     source = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluationState.mqh').read_text(encoding='utf-8-sig')
     fields = re.findall(r'^    (datetime|ulong) (\w+);', source, re.M)
-    result = 'public class EvaluationState {\n'
+    result = m5_bar_time_fixture() + 'public class EvaluationState {\n'
     result += ''.join(syntax(kind) + ' ' + name + ';\n' for kind, name in fields)
     result += 'public EvaluationState(){' + syntax(method(source, 'ZigZagElliotMonitorEvaluationState')) + '}\n'
     for match in re.finditer(r'^    (void|bool|datetime) (\w+)\(([^)]*)\)\s*(?:const\s*)?\{', source, re.M):

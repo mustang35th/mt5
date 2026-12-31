@@ -97,8 +97,10 @@ def migrate(connection, table, fail_after=None):
     assert "SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName," in method(MIGRATION, "execute")
     begin = method(source("Database/Core/SqliteTransaction.mqh"), "beginMigration")
     lock = re.search(r'"UPDATE " \+ fromTableName \+ "[^"\n]+"', begin)[0]
-    assert "ZigZagElliotColumnMigration::ensureColumn(" in method(MIGRATION, "ensureColumn")
-    alter = method(source("Database/Dao/Migration/ZigZagElliotColumnMigration.mqh"), "ensureColumn")
+    assert "ZigZagElliotColumnMigration::ensureColumns(" in method(MIGRATION, "execute")
+    migration = source("Database/Dao/Migration/ZigZagElliotColumnMigration.mqh")
+    assert "ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i]," in method(migration, "ensureColumns")
+    alter = method(migration, "ensureColumn")
     alter = alter[alter.index('string sql ='):alter.index('ResetLastError();', alter.index('string sql ='))]
     connection.execute("BEGIN")
     try:

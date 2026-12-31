@@ -5,11 +5,12 @@
 //+------------------------------------------------------------------+
 
 #property copyright "Copyright 2026, Mstng"
-#property version "1.06"
+#property version "1.07"
 #property strict
 #property description "ZigZagElliot M5・M15・H1自動選択 / チャート通貨・全28通貨"
 
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaRuntime.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 
 input group "運用範囲（時間足はチャートに連動）"
 input(name="対象通貨") ZigZagElliotEaScope inpScope = ZIGZAG_ELLIOT_CHART_SYMBOL;
@@ -56,11 +57,9 @@ void buildConfig(ZigZagElliotEaConfig &config) {
 
     config.indicator.enabled = true;
     config.indicator.currencyStrengthEnabled = inpCurrencyStrengthEnabled;
-    config.indicator.currencyStrengthDatabaseFileName = inpCurrencyStrengthDatabaseFileName;
-    config.indicator.currencyStrengthDatabaseSplitByYear = inpCurrencyStrengthDatabaseSplitByYear;
-    config.indicator.currencyStrengthDatabaseUseCommonFolder = inpCurrencyStrengthDatabaseUseCommonFolder;
-    config.indicator.currencyStrengthDatabaseProfile = inpCurrencyStrengthDatabaseProfile;
-    config.indicator.currencyStrengthVoteWeightMode = inpCurrencyStrengthVoteWeightMode;
+    ElliotStrengthDatabaseSettings::apply(config.indicator, inpCurrencyStrengthDatabaseFileName,
+        inpCurrencyStrengthDatabaseSplitByYear, inpCurrencyStrengthDatabaseUseCommonFolder,
+        inpCurrencyStrengthDatabaseProfile, inpCurrencyStrengthVoteWeightMode);
     config.indicator.directionCorrectionEnabled = inpDirectionCorrectionEnabled;
 }
 
