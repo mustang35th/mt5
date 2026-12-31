@@ -416,14 +416,16 @@ public:
     /**
      * 所有する要素と要求値を終了・再初期化時に解放する。
      */
-    void clear() {
+    void clear(const bool fromRebuild = false) {
+        // 即時再描画では次のbeginでの二重削除を避け、失敗時だけやり直す。
+        bool deleted = false;
         if (this.initialized) {
-            ObjectsDeleteAll(0, getPrefix(), 0, -1);
+            deleted = ObjectsDeleteAll(0, getPrefix(), 0, -1) >= 0;
         }
 
         ArrayFree(this.applied);
         ArrayFree(this.requested);
-        this.initialized = false;
+        this.initialized = fromRebuild && deleted;
         this.checks.reset();
     }
 
@@ -567,12 +569,19 @@ private:
     bool writeObjects(const int fromCount, const int fromRetainedCount, const bool fromStableSlots) {
         bool succeeded = true;
         for (int i = 0; i < fromCount; i++) {
-            if (i >= fromRetainedCount) {
+            bool restore = i < fromRetainedCount && this.applied[i].missing;
+            if (i >= fromRetainedCount || restore) {
                 this.applied[i] = this.requested[i];
                 if (!DrawWaveObjectWriter::create(this.requested[i])) {
                     this.applied[i].valid = false;
                     succeeded = false;
+                    if (restore) {
+                        DrawWorkload::recordCheck(waveEventRestoreFailed);
+                    }
+                } else if (restore) {
+                    DrawWorkload::recordCheck(waveEventRestored);
                 }
+
                 continue;
             }
 
@@ -630,6 +639,7 @@ private:
     void setRequest(const int fromIndex, const DrawWaveObjectValue &fromValue, const bool fromReusedInPlace) {
         this.requested[fromIndex] = fromValue;
         this.requested[fromIndex].reusedInPlace = fromReusedInPlace;
+        this.requested[fromIndex].missing = false;
     }
 
     /**

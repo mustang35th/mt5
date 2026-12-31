@@ -165,6 +165,9 @@ public:
             interval = drawAuditNotifiedStatusMs;
             if (this.statusChecks >= 2) {
                 interval = drawAuditStableStatusMs;
+                if (DrawChartActivity::isBackground()) {
+                    interval = drawAuditBackgroundStatusMs;
+                }
             }
         }
 

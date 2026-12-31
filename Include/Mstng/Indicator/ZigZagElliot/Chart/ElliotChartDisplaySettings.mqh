@@ -78,6 +78,7 @@ public:
         fromButtons.createElliotInfoModeButton(this.infoRightDistance, fromPanel.isElliotInfoSimple());
         fromButtons.createElliotVerticalFitButton(
             this.infoRightDistance, fromFit);
+        fromButtons.createWaveRedrawButton(this.infoRightDistance);
     }
 };
 

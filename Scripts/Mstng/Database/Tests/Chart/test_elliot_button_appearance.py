@@ -21,9 +21,9 @@ class ElliotButtonAppearanceTests(unittest.TestCase):
         for name, signature in {
             'setElliotPanel': 'void setElliotPanel(Fixture fromPanel)',
             'syncElliotPanelState': 'void syncElliotPanelState()',
-            'onObjectClick': 'bool onObjectClick(string fromObjectName,object fromElliotAll=null)',
+            'onObjectClick': 'bool onObjectClick(string fromObjectName,Fixture fromElliotAll=null)',
         }.items():
-            methods += signature + '{' + method(source, name).replace('NULL', 'null') + '}\n'
+            methods += signature + '{' + method(source, name).replace('NULL', 'null').replace('DrawWorkload::', '') + '}\n'
         fixture = r'''
 using System;
 public class Fixture {
@@ -37,6 +37,13 @@ public class Fixture {
  string getElliotInfoButtonName(){return "show";}
  string getElliotInfoModeButtonName(){return "mode";}
  string getElliotVerticalFitButtonName(){return "fit";}
+ bool isAnalysisSucceeded;int releases,resets;
+ Fixture draw {get{return this;}}
+ const int waveManualReset=1;
+ void recordCheck(int key){}
+ string getWaveRedrawButtonName(){return "restore";}
+ void releaseWaveRedrawButton(){releases++;}
+ void resetWaveDrawing(){resets++;}
  bool syncVerticalFitButtonState(object data){return false;}
  void redraw(object data){redraws++;}
  bool isVisible(){return visible;} void setVisible(bool value){visible=value;}
@@ -58,6 +65,11 @@ public class Fixture {
   chart.setElliotPanel(null);chart.onObjectClick("show");chart.onObjectClick("mode");
   if(chart.redraws!=4 || !chart.panelDisplay.shouldDrawTable())throw new Exception("redraw");
   if(!chart.shown || !chart.simple || panel.visible || !panel.expanded)throw new Exception("detached");
+  if(chart.onObjectClick("restore") || chart.onObjectClick("restore",panel) || chart.resets!=0)
+    throw new Exception("keep display until data ready");
+  panel.isAnalysisSucceeded=true;
+  if(!chart.onObjectClick("restore",panel) || chart.releases!=3 || chart.resets!=1 || chart.redraws!=5)
+    throw new Exception("manual redraw");
   return "OK";
  }
 }

@@ -7,13 +7,15 @@
 #ifndef MSTNG_DRAW_OBJECT_DELETION_NOTICE_MQH
 #define MSTNG_DRAW_OBJECT_DELETION_NOTICE_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
+
 /**
- * 波動とZigZag線の削除通知を各8件まで保持する。上限を超えた分も通常巡回で照合する。
+ * 波動とZigZag線の削除通知を各8件まで保持する。上限超過時だけ対象の種類を一巡する。
  */
 class DrawObjectDeletionNotice {
 public:
     /**
-     * 同名の通知はまとめ、満杯の場合は最も古い通知を通常巡回に委ねる。
+     * 同名の通知はまとめ、満杯の場合は古い通知を補完照合に委ねる。
      */
     void remember(const string fromName, const bool fromWave) {
         if (fromName == "") {
@@ -33,6 +35,8 @@ public:
             }
         }
 
+        this.requestScan(fromWave);
+        DrawWorkload::recordCheck(waveEventOverflow);
         this.take(fromWave);
         this.names[end - 1] = fromName;
     }
@@ -60,7 +64,65 @@ public:
         return name;
     }
 
+    /**
+     * 通知漏れの可能性がある種類だけ、次回から残り件数を管理する。
+     */
+    void requestScan(const bool fromWave) {
+        if (fromWave) {
+            this.waveRemaining = -1;
+        } else {
+            this.lineRemaining = -1;
+        }
+    }
+
+    /**
+     * 通知上限超過時の補完照合が残っているかを返す。
+     */
+    bool scanning(const bool fromWave) {
+        if (fromWave) {
+            return this.waveRemaining != 0;
+        }
+
+        return this.lineRemaining != 0;
+    }
+
+    /**
+     * 照合予算を確保した後に末尾から1件ずつ取り出す。配列縮小時は範囲を制限する。
+     */
+    int nextScan(const bool fromWave, const int fromCount) {
+        int remaining = this.lineRemaining;
+        if (fromWave) {
+            remaining = this.waveRemaining;
+        }
+
+        if (remaining < 0 || remaining > fromCount) {
+            remaining = fromCount;
+        }
+
+        if (remaining > 0) {
+            remaining--;
+        }
+
+        if (fromWave) {
+            this.waveRemaining = remaining;
+        } else {
+            this.lineRemaining = remaining;
+        }
+
+        if (fromCount <= 0) {
+            return -1;
+        }
+
+        return remaining;
+    }
+
 private:
+    /** 補完する波動要素数。-1は未開始。 */
+    int waveRemaining;
+
+    /** 補完するZigZag線数。-1は未開始。 */
+    int lineRemaining;
+
     /** 前半はZigZag線、後半は波動の通知。 */
     string names[16];
 

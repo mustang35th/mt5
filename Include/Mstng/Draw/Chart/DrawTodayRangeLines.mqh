@@ -11,6 +11,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 #include <Mstng\Util\TodayRate.mqh>
@@ -261,7 +262,13 @@ private:
         }
 
         ulong now = GetTickCount64();
-        if (now < this.nextCheck) {
+        if (!this.checkDeferred && now < this.nextCheck) {
+            return;
+        }
+
+        // 背面はさらに20秒待つ。前面復帰時と前回の時間切れ後は通常の期限で照合する。
+        if (!this.checkDeferred && this.nextCheck > 0 && now - this.nextCheck < 20000
+                && DrawChartActivity::isBackground()) {
             return;
         }
 

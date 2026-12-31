@@ -176,6 +176,7 @@ protected:
         }
 
         // 次の分析は同じ波動領域を書き換えるため、前回分は引き継がない。
+        DrawChartActivity::cancelRegular();
         if (this.pendingDrawBar > 0) {
             DrawWorkload::recordCheck(fallbackSuperseded);
             this.pendingDrawBar = 0;
@@ -470,6 +471,12 @@ private:
                 this.analysisController, this.alertController, this.chartController);
         } else if (fromResult == updateRetry) {
             ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
+        }
+
+        // 通常の新規足は保存・パネル更新をそのまま進め、波動描画だけを移す。
+        if (fromUpdate.liveM1 && fromUpdate.source == analysisTimer && fromResult == updateNewBar
+                && DrawChartActivity::queueRegular(fromUpdate.endBarTime)) {
+            return;
         }
 
         if (this.deferFallback && fromUpdate.source == analysisCalculateFallback && fromResult == updateNewBar) {

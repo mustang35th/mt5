@@ -251,12 +251,29 @@ public:
      *
      * @param fromSymbolName チャートの銘柄。
      * @param fromTimeFrame チャートの時間足。
+     * @param fromPositions 波動描画時の表示条件。取得できない場合は結果を持ち越さない。
      * @return 最新表示、または表示状態を判定できない場合true。
      */
     static bool shouldAdjustRightBoundary(
         const string fromSymbolName,
-        const ENUM_TIMEFRAMES fromTimeFrame
+        const ENUM_TIMEFRAMES fromTimeFrame,
+        ElliotLabelPositionCache *fromPositions = NULL
     ) {
+        // 上位足を含む全ラベルに共通の右端判定。スクロール・履歴更新時は再投影する。
+        static string previousView = "";
+        static long previousRevision = -1;
+        static bool previousResult = true;
+        string view = "";
+        if (fromPositions != NULL && fromSymbolName == _Symbol && fromTimeFrame == _Period) {
+            view = fromPositions.getFrameView();
+        }
+
+        long revision = DrawChartViewCache::getRangeRevision();
+        if (view != "" && view == previousView && revision == previousRevision) {
+            return previousResult;
+        }
+
+        previousView = "";
         datetime latestBarTime = DrawChartViewCache::barTime(fromSymbolName, fromTimeFrame, 0);
         DrawChartTextContext drawContext;
         if (latestBarTime <= 0 || !drawContext.loadChartWidth() || drawContext.chartWidth <= 0
@@ -271,7 +288,11 @@ public:
             return true;
         }
 
-        return latestBarX >= 0 && latestBarX < drawContext.chartWidth;
+        previousView = view;
+        previousRevision = revision;
+        previousResult = latestBarX >= 0 && latestBarX < drawContext.chartWidth;
+
+        return previousResult;
     }
 
     /**

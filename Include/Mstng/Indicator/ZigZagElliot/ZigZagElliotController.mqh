@@ -297,6 +297,7 @@ public:
         this.liveJpyConversion.clear();
         this.deferFallback = false;
         this.pendingDrawBar = 0;
+        DrawChartActivity::cancelRegular();
         this.timerManager.stop(this.chartRedrawSchedule);
 
         this.releaseControllers();

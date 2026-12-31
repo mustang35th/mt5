@@ -85,6 +85,12 @@ const int drawAuditPairChecks = 24;
 /** 安定した背面チャートで線・波動それぞれが一度に行う定期確認の上限。 */
 const int drawAuditBackgroundChecks = 4;
 
+/** 削除通知を受信できる背面のZigZag線は、静止判定前も定期照合を分割する。 */
+const int drawAuditBackgroundLineChecks = 2;
+
+/** 背面の安定したZigZag線を再確認する組の間隔（ミリ秒）。 */
+const ulong drawAuditBackgroundLineSlotMs = 120000;
+
 /** 保存観測の状態欄の確認間隔（ミリ秒）。 */
 const ulong drawAuditStatusMs = 10000;
 
@@ -93,6 +99,9 @@ const ulong drawAuditNotifiedStatusMs = 30000;
 
 /** 保存観測の状態欄を連続して確認できた後の補完間隔（ミリ秒）。 */
 const ulong drawAuditStableStatusMs = 180000;
+
+/** 背面で削除通知が有効な安定した保存観測状態欄の確認間隔（ミリ秒）。 */
+const ulong drawAuditBackgroundStatusMs = 300000;
 
 /** 分散確認の最小間隔（ミリ秒）。 */
 const ulong drawAuditMinimumMs = 1000;

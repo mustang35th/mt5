@@ -473,6 +473,30 @@ public:
     }
 
     /**
+     * 時間のかかる整数プロパティを通常の診断区間単位で集計する。
+     */
+    static void recordInteger(const ENUM_CHART_PROPERTY_INTEGER fromProperty, const ulong fromElapsed) {
+        if (!active) {
+            return;
+        }
+
+        ENUM_DRAW_CHECK_DETAIL key = integerOtherUs;
+        switch (fromProperty) {
+            case CHART_IS_MINIMIZED: key = integerMinimizedUs; break;
+            case CHART_BRING_TO_TOP: key = integerTopUs; break;
+            case CHART_IS_MAXIMIZED: key = integerMaximizedUs; break;
+            case CHART_WIDTH_IN_PIXELS: key = integerWidthUs; break;
+            case CHART_HEIGHT_IN_PIXELS: key = integerHeightUs; break;
+            case CHART_SCALE: key = integerScaleUs; break;
+            case CHART_FIRST_VISIBLE_BAR: key = integerFirstUs; break;
+            case CHART_VISIBLE_BARS: key = integerVisibleUs; break;
+            case CHART_SHIFT: key = integerShiftUs; break;
+        }
+
+        totals.checkDetails[key] += fromElapsed;
+    }
+
+    /**
      * 状態更新の各処理について累積時間と1回の最大時間を記録する。
      */
     static void recordStatus(const ENUM_DRAW_CHECK_DETAIL fromTotal, const ENUM_DRAW_CHECK_DETAIL fromPeak,
@@ -492,6 +516,14 @@ public:
 
         if (fromElapsed > totals.checkDetails[fromPeak]) {
             totals.checkDetails[fromPeak] = fromElapsed;
+            // 同じPCのチャート間で、通常描画のピーク開始時刻を起動後ミリ秒で照合する。
+            if (fromTotal == regularDrawUs) {
+                ulong now = GetTickCount64();
+                ulong duration = fromElapsed / 1000;
+                if (now >= duration) {
+                    totals.checkDetails[regularDrawPeakStartMs] = now - duration;
+                }
+            }
         }
     }
 

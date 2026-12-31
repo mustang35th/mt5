@@ -76,6 +76,9 @@ struct DrawWaveObjectValue {
 
     /** 全設定の送信に成功した場合true。 */
     bool valid;
+
+    /** 削除通知を照合して消失を確認した場合のみ、同名の1件を再作成する。 */
+    bool missing;
 };
 
 /**

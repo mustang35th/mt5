@@ -190,7 +190,8 @@ public:
         if (this.reservedRightWidth > 0) {
             this.adjustRightBoundary = DrawChartTextBounds::shouldAdjustRightBoundary(
                 this.elliotAll.marketContext.symbolName,
-                this.elliotAll.marketContext.timeFrame
+                this.elliotAll.marketContext.timeFrame,
+                this.labelPositions
             );
         }
 

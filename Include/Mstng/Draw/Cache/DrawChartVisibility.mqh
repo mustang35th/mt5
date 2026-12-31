@@ -16,6 +16,9 @@ const ulong drawActivityPollMs = 5000;
 /** 描画保留中の前面復帰の確認間隔（ミリ秒）。 */
 const ulong drawActivityResumePollMs = 750;
 
+/** 並べて表示した背面窓で、非最大化の確認結果だけを再利用する期限（ミリ秒）。 */
+const ulong drawActivityTiledMs = 15000;
+
 /**
  * チャートの表示状態を取得し、背面でも並列表示される窓と描画を保留できる窓を区別する。
  */
@@ -33,6 +36,7 @@ public:
      */
     void reset() {
         this.sampled = 0;
+        this.tiledTick = 0;
         this.state = workloadTimerUnknown;
         this.deferred = false;
     }
@@ -52,9 +56,26 @@ public:
 
         this.sampled = fromNow;
         this.state = this.readState();
+        this.deferred = this.state == workloadTimerMinimized;
+        if (!this.isBehind()) {
+            this.tiledTick = 0;
+
+            return;
+        }
+
+        // 非最大化の再利用中も前面と最小化を確認し、表示中の窓の描画を止めない。
+        if (this.tiledTick > 0 && fromNow >= this.tiledTick && fromNow - this.tiledTick < drawActivityTiledMs) {
+            return;
+        }
+
+        this.tiledTick = 0;
         long maximized = 0;
-        this.deferred = this.state == workloadTimerMinimized
-            || (this.isBehind() && DrawSyncTiming::chartInteger(0, CHART_IS_MAXIMIZED, 0, maximized) && maximized != 0);
+        if (DrawSyncTiming::chartInteger(0, CHART_IS_MAXIMIZED, 0, maximized)) {
+            this.deferred = maximized != 0;
+            if (!this.deferred) {
+                this.tiledTick = fromNow;
+            }
+        }
     }
 
     /**
@@ -75,6 +96,9 @@ public:
 private:
     /** 前回の確認時刻（ミリ秒）。 */
     ulong sampled;
+
+    /** 非最大化を確認した時刻（ミリ秒）。 */
+    ulong tiledTick;
 
     /** 直近の表示状態。 */
     ENUM_DRAW_WORKLOAD_GROUP state;

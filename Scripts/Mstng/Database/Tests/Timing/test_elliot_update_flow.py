@@ -793,6 +793,9 @@ public class Fixture : Api {
  static class DrawChartActivity {
   public static bool background;
   public static bool isBackground(){return background;}
+  public static long reserved;
+  public static bool queueRegular(long bar){if(background)reserved=bar;return background;}
+  public static void cancelRegular(){reserved=0;}
   public static bool minimized(){return false;}
  }
  new ulong GetTickCount64(){return tick;}
@@ -914,6 +917,12 @@ public class Fixture : Api {
  }
  static void CheckDeferred(){
   ready=analysisOk=true;gap=waiting=expired=false;afterDraw=-1;
+  var regular=new Fixture();regular.marketContext.timeFrame=1;regular.config.useIndicatorDirectionCorrection=true;
+  DrawChartActivity.background=true;regular.Attempt(1200,1200,1201);
+  Check(DrawChartActivity.reserved==1200 && events.Contains("alert") && !events.Contains("draw")
+    && events.Contains("completeDraw") && regular.barProcessingState.isProcessed(1200),"queue waves only after judgment");
+  DrawChartActivity.background=false;regular.Attempt(1200,1200,1216);
+  Check(DrawChartActivity.reserved==0 && !events.Contains("alert") && events.Contains("draw"),"next analysis supersedes reservation");
   foreach(bool correction in new[]{false,true}){
    var test=new Fixture();test.config.useIndicatorDirectionCorrection=correction;test.alertController.correct=true;
    test.deferFallback=true;

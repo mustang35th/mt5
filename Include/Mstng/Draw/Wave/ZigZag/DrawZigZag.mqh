@@ -45,8 +45,8 @@ public:
     /**
      * 保持中の線と反映値を解放する。
      */
-    void clear() {
-        this.lines.clear();
+    void clear(const bool fromRebuild = false) {
+        this.lines.clear(fromRebuild);
         this.invalidateHistory();
     }
 

@@ -298,6 +298,16 @@ public class Fixture : ChartViewApi {
   viewBehind=false;
   using(var frontMode=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
   Check(integerCalls==3,"recheck fixed mode on return");
+  viewBehind=true;integerCalls=0;DrawChartViewCache.invalidate();
+  using(var startScale=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,5);}
+  cacheTick+=5000;
+  using(var keepScale=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,5);}
+  Check(integerCalls==1,"background scale reuse");
+  DrawChartViewCache.invalidate();
+  using(var zoomScale=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,5);}
+  viewBehind=false;
+  using(var returnScale=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,5);}
+  Check(integerCalls==3,"zoom and foreground invalidate scale");
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

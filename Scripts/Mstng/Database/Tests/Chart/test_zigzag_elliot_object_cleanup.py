@@ -155,6 +155,7 @@ public class Fixture {
                 release = release.replace(param, arg.strip())
             body = body.replace(call[0], release)
         body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body.replace("NULL", "null"))
+        body = body.replace("DrawChartActivity::", "DrawChartActivity.")
         methods = "void destroy() {" + body + "}\n"
         methods += "void applyDeleteEvents(bool fromEnabled) {" + apply + "}\n"
         methods += "void subscribeDeleteEvents() {" + subscribe + "}\n"
@@ -172,6 +173,10 @@ public class Fixture {
  ulong closeClickDeadline;
  bool deferFallback;
  long pendingDrawBar;
+ static class DrawChartActivity {
+  public static bool reserved;
+  public static void cancelRegular(){reserved=false;}
+ }
  State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
  State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
  bool chartChangeBatchingEnabled;
@@ -216,8 +221,9 @@ public class Fixture {
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
    int owned=mask%2;deleteEvents=markerEvents=waveEvents=true;restoreDeleteEvents=owned==1;restores=0;
    batchStatus=statusRestorePending=true;closeClickDeadline=300;
-   deferFallback=true;pendingDrawBar=1200;
+   deferFallback=true;pendingDrawBar=1200;DrawChartActivity.reserved=true;
    destroy();
+   if(DrawChartActivity.reserved)throw new Exception("pending regular after shutdown: "+mask);
    if(deferFallback || pendingDrawBar!=0)throw new Exception("pending fallback after shutdown: "+mask);
    if(closeClickDeadline!=0)throw new Exception("close guard survives shutdown: "+mask);
    if(batchStatus || statusRestorePending)throw new Exception("pending markers after shutdown: "+mask);
@@ -294,7 +300,7 @@ public class Fixture : Api {
    "prefix:fixed-ZigZagElliotRound","prefix:fixed-ZigZagElliotInfo","prefix:fixed-ArrowMTF_3in3",
    "prefix:fixed-CurrencyStrengthPairRank","prefix:fixed-Ema200Label","prefix:fixed-JapanTimeAxis",
    "prefix:fixed-ZigZagElliotProcessingTime","prefix:fixed-TextMTF_3in3",
-   "name:fixed-ElliotInfoButton","name:fixed-ElliotInfoModeButton","name:fixed-ElliotVerticalFitButton","redraw"};
+   "name:fixed-ElliotInfoButton","name:fixed-ElliotInfoModeButton","name:fixed-ElliotVerticalFitButton","name:fixed-ElliotWaveRedrawButton","redraw"};
   foreach(string entry in expected){
    if(entry.StartsWith("prefix:"))objects[entry.Substring(7)+"sample"]=0;
    if(entry.StartsWith("name:"))objects[entry.Substring(5)]=0;

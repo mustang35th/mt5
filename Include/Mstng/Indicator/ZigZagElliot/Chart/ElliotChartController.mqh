@@ -418,6 +418,19 @@ public:
         const string fromObjectName,
         ElliotAll *fromElliotAll
     ) {
+        if (fromObjectName == this.buttons.getWaveRedrawButtonName()) {
+            this.buttons.releaseWaveRedrawButton();
+            if (fromElliotAll == NULL || !fromElliotAll.isAnalysisSucceeded) {
+                return false;
+            }
+
+            DrawWorkload::recordCheck(waveManualReset);
+            this.draw.resetWaveDrawing();
+            this.redraw(fromElliotAll);
+
+            return true;
+        }
+
         if (fromObjectName == this.buttons.getElliotVerticalFitButtonName()) {
             return this.syncVerticalFitButtonState(fromElliotAll);
         }

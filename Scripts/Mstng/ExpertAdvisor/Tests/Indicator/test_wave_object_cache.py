@@ -21,9 +21,13 @@ def with_check_schedule(source):
     schedule = schedule.replace("ENUM_DRAW_WORKLOAD_GROUP", "int")
     schedule = schedule.replace("workloadAuditFind", "1").replace("workloadRepairFind", "2")
     schedule = schedule.replace(".name, fromPurpose)", ".name)")
+    schedule = schedule.replace(".name, 2)", ".name)")
+    schedule = schedule.replace("DrawSyncTiming::chartInteger(0, CHART_EVENT_OBJECT_DELETE, 0, enabled)", "Subscription.read(out enabled)")
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     schedule = schedule.replace("auditOtherDeferred", "1")
+    schedule = re.sub(r"DrawWorkload::recordCheck\(waveLine\w+\);", "", schedule)
+    schedule = re.sub(r"DrawWorkload::recordCheck\(waveEvent\w+\);", "", schedule)
     shared = (DRAW / "Cache/DrawAuditBudget.mqh").read_text(encoding="utf-8-sig")
     shared = shared.replace("DrawSyncTiming::pendingCommandCount()", "0UL").replace("DrawSyncTiming::waitReached(20000)", "false")
     shared = shared.replace("ENUM_DRAW_CHECK_DETAIL", "int").replace("auditPanelDeferred", "0")
@@ -34,6 +38,12 @@ def with_check_schedule(source):
     shared = re.sub(r"DrawWorkload::recordAudit\w+\([^;]+\);", "", shared)
     budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
     notices = (DRAW / "Cache/DrawObjectDeletionNotice.mqh").read_text(encoding="utf-8-sig")
+    notices = notices.replace("DrawWorkload::recordCheck(waveEventOverflow);", "")
+    source += """public static class Subscription {
+ public static bool available,enabled;public static int reads;
+ public static bool read(out long state){reads++;state=enabled?1:0;return available;}
+}
+"""
     body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(notices, "DrawObjectDeletionNotice")
     body += class_fixture(shared, "DrawAuditBudget")
     body += class_fixture(schedule, "DrawObjectCheckSchedule")
@@ -196,7 +206,7 @@ def fixture():
         ("matchesSuffix", "bool matchesSuffix(int fromStart,int fromCount,int fromRemoved)"),
         ("deleteRange", "bool deleteRange(int fromStart,int fromEnd)"),
         ("needsRepair", "bool needsRepair()"),
-        ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear()"),
+        ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear(bool fromRebuild=false)"),
     )) + "}\n"
     cache += "public class DrawWaveObjectWriter : Api {\n" + methods(writer, (
         ("create", "static bool create(DrawWaveObjectValue fromValue)"),
@@ -241,6 +251,59 @@ public class Fixture : Api {
 
 
 class WaveObjectCacheTests(unittest.TestCase):
+    def test_verified_notification_only_repairs(self):
+        source = fixture() + SETUP + r'''
+ static bool Probe(Cache cache){
+  DrawObjectCheckSchedule.beginPair();DrawObjectCheckSchedule.beginWaves();
+  bool repair=cache.needsRepair();DrawObjectCheckSchedule.endPair();return repair;
+ }
+ public static string Run(){
+  var cache=new Cache();now=1;Subscription.available=Subscription.enabled=true;
+  DrawObjectCheckSchedule.setDeleteEvents(true);Check(Draw(cache),"initial");ResetCounts();
+  for(int i=0;i<120;i++){now+=1000;Check(!Probe(cache),"unchanged");}
+  Check(finds==0 && Subscription.reads==2,"no periodic lookup");
+  foreach(string key in new[]{"Wave","Line","FE"}){
+   ResetCounts();string name=Name(key);string expected=chart[name].Snapshot();
+   chart.Remove(name);order.Remove(name);
+   DrawObjectCheckSchedule.noticeDeletion(name,true);DrawObjectCheckSchedule.noticeDeletion(name,true);
+   Check(Probe(cache) && finds==1,"missing "+key);
+   Request(cache);Check(cache.apply(WaveObjectCheckMode.waveCheckDone),"restore");
+   Check(creates==1 && deletes==0 && chart[name].Snapshot()==expected,"single restore "+key);
+   DrawObjectCheckSchedule.noticeDeletion(name,true);
+   Check(!Probe(cache) && finds==2,"own recreation");
+  }
+  cache.clear();cache.begin();
+  for(int i=0;i<40;i++)cache.addText("L"+i,"MS Gothic",10,12,"label",100+i,1);
+  Check(cache.apply(),"many");
+  for(int i=0;i<12;i++){
+   string name=Name("L"+i);chart.Remove(name);order.Remove(name);
+   DrawObjectCheckSchedule.noticeDeletion(name,true);
+  }
+  ResetCounts();
+  for(int i=0;i<5;i++){
+   int before=finds;
+   if(Probe(cache)){
+    cache.begin();Check(cache.reuseTexts(0,40) && cache.apply(WaveObjectCheckMode.waveCheckDone),"replay");
+   }
+   Check(finds-before<=24,"budget");
+  }
+  Check(chart.Count==40 && creates==12 && deletes==0 && !DrawObjectCheckSchedule.hasPendingDeletion(),"overflow");
+  Subscription.enabled=false;now+=60000;ResetCounts();Probe(cache);now+=15000;Probe(cache);
+  Check(finds>0,"lost subscription resumes audit");
+  chart.Remove(Name("L35"));order.Remove(Name("L35"));
+  Subscription.enabled=true;now+=60000;Check(Probe(cache),"catch up on reactivation");
+  failCreate=true;Check(!cache.apply(WaveObjectCheckMode.waveCheckDone),"restore failure");
+  Check(cache.apply(WaveObjectCheckMode.waveCheckDone) && chart.Count==40,"retry");
+  ObjectCreate(0,"manual",OBJ_TREND,0,0,0);ResetCounts();
+  cache.clear(true);Check(Draw(cache) && bulk==1 && chart.ContainsKey("manual"),"targeted rebuild");
+  ResetCounts();failBulk=true;cache.clear(true);
+  Check(Draw(cache) && bulk==2 && chart.ContainsKey("manual"),"retry failed cleanup");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_frame_replay_preserves_order_and_checks_missing_objects(self):
         source = fixture() + SETUP + r'''
  static void Labels(Cache cache){

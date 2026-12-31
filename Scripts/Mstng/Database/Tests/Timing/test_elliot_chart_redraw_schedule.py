@@ -162,12 +162,16 @@ public class Chart {
         ):
             manager_code += "public " + signature + "{" + resolve_update_intervals(method(manager, name)) + "}"
         manager_code = manager_code.replace("::", ".") + "}"
-        shutdown = method(controller, "destroy").split("this.releaseControllers();")[0]
+        shutdown = method(controller, "destroy").split("this.releaseControllers();")[0].replace("DrawChartActivity::", "DrawChartActivity.")
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
 public static class DrawSyncPolicy {public static int slot,period;public static void setDisplayShift(string path,long chart){} public static void setAnalysisSlot(int value,int seconds){slot=value;period=seconds;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
+ static class DrawChartActivity {
+  public static bool queued=true;
+  public static void cancelRegular(){queued=false;}
+ }
  ulong closeClickDeadline;
  bool deferFallback;long pendingDrawBar;
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
@@ -195,7 +199,7 @@ public class Fixture {
  public static string Run(){
   var test=new Fixture();Check(test.Start(true)==0 && test.timerManager.isBatchingEnabled() && fastCalls==1 && slowCalls==0,"live fast timer");
   test.closeClickDeadline=now+300;test.chartRedrawSchedule.request(now);test.Stop();
-  Check(!test.deferFallback && test.pendingDrawBar==0 && test.closeClickDeadline==0,"shutdown clears pending close click");
+  Check(!DrawChartActivity.queued && !test.deferFallback && test.pendingDrawBar==0 && test.closeClickDeadline==0,"shutdown clears pending close click");
   Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
   Check(DrawSyncPolicy.slot==test.analysisSchedule.getLiveSlot() && DrawSyncPolicy.slot>=0 && DrawSyncPolicy.period==5,"drawing follows live analysis slot");
   fastSuccess=false;Check(test.Start(true)==0 && !test.timerManager.isBatchingEnabled() && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
@@ -470,6 +474,7 @@ public class Controller : Api {
   public static bool pending=false;
   public static ulong pollDisplay(ulong tick){return 0;}
   public static bool needsWaves(){return pending;}
+  public static bool takeRegular(){return false;}
  }
 ''' + plan + r'''
  const string __FUNCTION__="updateM5ObservationDisplay";
@@ -481,7 +486,8 @@ public class Controller : Api {
  }
  public AlertController alertController=new AlertController();
  const int statusLabelUs=1,statusLabelMaxUs=2,statusCompleteUs=3,statusCompleteMaxUs=4;
- const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
+ const int regularDrawUs=5,regularDrawMaxUs=6;
+ const string timerWaveDraw="wave",timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
   timerUpdate="update",timerStatus="status",timerPanel="panel",timerViewCache="view",timerChartRedraw="flush",timerDiagnostics="diagnostics";
  static long TimeLocal(){return (long)now/1000;}
  const int PERIOD_M1=1;

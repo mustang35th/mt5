@@ -84,7 +84,7 @@ public class Fixture {
  cost=0;behind=notified=true;int prior=checks;
  now+=29999999;draw();if(checks!=prior)throw new Exception("background early");
  now+=300000000;draw();if(checks!=prior||skips!=2)throw new Exception("background periodic deferred");
- behind=false;draw();if(checks!=prior+2)throw new Exception("foreground catches up");
+ behind=false;draw();if(checks!=prior+1)throw new Exception("foreground catches up");
  prior=checks;minimized=true;
  noticeDeletion(missing);draw();if(checks!=prior+1)throw new Exception("background repair");
  noticeDeletion("105");noticeDeletion("105");noticeDeletion("99");draw();draw();draw();

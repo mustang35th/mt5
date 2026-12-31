@@ -84,9 +84,15 @@ public:
     /**
      * 定期確認の開始時に上限を決める。削除通知による確認には適用しない。
      */
-    void beginScheduled(const bool fromQuiet) {
+    void beginScheduled(const bool fromQuiet, const bool fromNotifiedLines = false) {
         this.scheduledRemaining = 0;
-        if (fromQuiet && DrawChartActivity::isBackground()) {
+        if (!DrawChartActivity::isBackground()) {
+            return;
+        }
+
+        if (fromNotifiedLines) {
+            this.scheduledRemaining = drawAuditBackgroundLineChecks;
+        } else if (fromQuiet) {
             this.scheduledRemaining = drawAuditBackgroundChecks;
         }
     }

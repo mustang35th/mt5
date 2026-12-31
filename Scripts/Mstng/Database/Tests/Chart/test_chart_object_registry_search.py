@@ -208,8 +208,11 @@ public class Fixture : MqlApi {
    Check(!registry.isStatusMissing(0),"existing status");
    Check(DrawChartObjectRegistry.observationStatusChecks==new[]{1,2,2,2,2,2,2,3}[step],"status interval "+step);
   }
-  DrawChartObjectRegistry.minimized=true;
+  DrawChartObjectRegistry.behind=true;
   DrawChartObjectRegistry.registryTick+=180000;
+  Check(!registry.isStatusMissing(0) && DrawChartObjectRegistry.observationStatusChecks==3,"background stable status");
+  DrawChartObjectRegistry.behind=false;
+  DrawChartObjectRegistry.minimized=true;
   Check(!registry.isStatusMissing(0) && DrawChartObjectRegistry.observationStatusChecks==3,"minimized skips backup");
   DrawChartObjectRegistry.minimized=false;
   Check(!registry.isStatusMissing(0) && DrawChartObjectRegistry.observationStatusChecks==4,"restore overdue backup");

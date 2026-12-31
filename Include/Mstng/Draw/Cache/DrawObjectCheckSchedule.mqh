@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawAuditBudget.mqh>
 #include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -41,10 +42,26 @@ struct DrawObjectCheckGroup {
 class DrawObjectCheckSchedule {
 public:
     /**
-     * 通常版で削除通知を購読できた場合だけ、過去Waveの定期確認を減らす。
+     * 購読開始時に実際のチャート設定を再確認する。
      */
     static void setDeleteEvents(const bool fromEnabled) {
         deleteEvents = fromEnabled;
+        verified = false;
+        nextVerification = 0;
+    }
+
+    /**
+     * 削除通知を受信でき、線・波動とも未処理の通知がない場合だけ定期照合を省略できる。
+     */
+    static bool canSkipBackgroundAudit() {
+        return deleteEvents && !hasPendingDeletion();
+    }
+
+    /**
+     * 待機中にも削除通知と上限超過分の照合を進める。
+     */
+    static bool hasPendingDeletion() {
+        return deletions.pending(false) || deletions.pending(true) || deletions.scanning(false) || deletions.scanning(true);
     }
 
     /**
@@ -53,6 +70,7 @@ public:
      * @param fromIdle 分析結果と表示条件の一致を確認済みの場合true
      */
     static void beginPair(const bool fromIdle = false) {
+        verifySubscription();
         idlePair = fromIdle;
         checkingWaves = false;
         DrawObjectCheckBudget::beginPair();
@@ -79,6 +97,7 @@ public:
      * 自身が削除・再生成した同名オブジェクトを再度破棄しない。
      */
     static void noticeDeletion(const string fromName, const bool fromWave) {
+        DrawWorkload::recordCheck(waveEventNotice);
         deletions.remember(fromName, fromWave);
     }
 
@@ -125,6 +144,25 @@ public:
      */
     template<typename DrawValue>
     int audit(DrawValue &fromApplied[], const int fromCount) {
+        this.repairRequested = false;
+        if (DrawObjectCheckBudget::isPaired() && (verified || deletions.scanning(checkingWaves))) {
+            if (verified) {
+                DrawWorkload::recordCheck(waveEventOnlyPass);
+            }
+
+            if (!deletions.pending(checkingWaves) && !deletions.scanning(checkingWaves)) {
+                return fromCount;
+            }
+
+            this.budget.reset();
+            if (!this.budget.isBlocked()) {
+                this.auditNotices(fromApplied, fromCount);
+                this.budget.finish();
+            }
+
+            return fromCount;
+        }
+
         this.begin(fromCount);
         if (this.budget.isBlocked()) {
             return fromCount;
@@ -147,7 +185,7 @@ public:
     bool needsRepair(DrawValue &fromApplied[]) {
         int appliedCount = ArraySize(fromApplied);
 
-        return this.audit(fromApplied, appliedCount) < appliedCount;
+        return this.audit(fromApplied, appliedCount) < appliedCount || this.repairRequested;
     }
 
     /**
@@ -158,7 +196,7 @@ public:
         ulong now = GetTickCount64();
         ulong interval = this.resolveSlotInterval(fromCount, now);
         this.advanceSlots(now, interval);
-        this.backgroundSlot = interval == drawAuditBackgroundWaveSlotMs;
+        this.backgroundSlot = interval >= drawAuditBackgroundWaveSlotMs;
         bool restartHistory = this.dueGroups == this.groupCount || fromCount != this.count || !this.alternateHistory;
         this.lastTick = now;
         this.budget.reset();
@@ -230,6 +268,15 @@ private:
     /** 通常版のチャートで削除通知を購読できた場合true。 */
     static bool deleteEvents;
 
+    /** チャート上で削除通知が有効と確認できたか。 */
+    static bool verified;
+
+    /** 次に購読を確認する端末時刻（ミリ秒）。 */
+    static ulong nextVerification;
+
+    /** 削除が確認された要素の部分復元が必要な場合true。 */
+    bool repairRequested;
+
     /** 未照合の削除通知。 */
     static DrawObjectDeletionNotice deletions;
 
@@ -279,6 +326,33 @@ private:
     int dueGroups;
 
     /**
+     * 設定変更の受付だけで巡回を止めず、実際の設定を最長60秒ごとに確認する。
+     */
+    static void verifySubscription() {
+        if (!deleteEvents) {
+            return;
+        }
+
+        ulong now = GetTickCount64();
+        if (now < nextVerification && nextVerification - now <= 60000) {
+            return;
+        }
+
+        long enabled = 0;
+        bool active = DrawSyncTiming::chartInteger(0, CHART_EVENT_OBJECT_DELETE, 0, enabled) && enabled != 0;
+        if (!active) {
+            DrawWorkload::recordCheck(waveEventFallback);
+        } else if (!verified && nextVerification != 0) {
+            // 購読が外れていた間の消失だけは通知で検出できない。
+            deletions.requestScan(false);
+            deletions.requestScan(true);
+        }
+
+        verified = active;
+        nextVerification = now + 60000;
+    }
+
+    /**
      * 削除通知を購読した組み合わせ描画で、静止中の確認を1組終えた場合だけ間隔を延ばす。
      * 状態が変わった回は通常間隔に戻し、未確認位置は維持する。
      */
@@ -300,6 +374,10 @@ private:
         }
 
         // 背面では分析に伴う確認も静止時と同じ周期にする。削除通知と件数変更は上で除外済み。
+        if (background && !checkingWaves) {
+            return drawAuditBackgroundLineSlotMs;
+        }
+
         if (background) {
             return drawAuditBackgroundWaveSlotMs;
         }
@@ -395,6 +473,46 @@ private:
     }
 
     /**
+     * 通知された名前を照合する。同名で再作成した要素はそのまま使い、消失した要素だけ再作成する。
+     * 通知があふれた場合は既存の時間・件数上限で一巡する。
+     */
+    template<typename DrawValue>
+    void auditNotices(DrawValue &fromApplied[], const int fromCount) {
+        while (deletions.pending(checkingWaves) || deletions.scanning(checkingWaves)) {
+            if (!this.budget.canCheck()) {
+                return;
+            }
+
+            int index = -1;
+            if (deletions.pending(checkingWaves)) {
+                string deleted = deletions.take(checkingWaves);
+                for (int i = 0; i < fromCount; i++) {
+                    if (fromApplied[i].name == deleted) {
+                        index = i;
+                        break;
+                    }
+                }
+            } else {
+                index = deletions.nextScan(checkingWaves, fromCount);
+            }
+
+            if (index < 0 || !fromApplied[index].valid || fromApplied[index].missing) {
+                continue;
+            }
+
+            if (!checkingWaves) {
+                DrawWorkload::recordCheck(waveLineDeletionCheck);
+            }
+
+            if (DrawSyncTiming::findObject(0, fromApplied[index].name, workloadRepairFind) < 0) {
+                fromApplied[index].missing = true;
+                this.repairRequested = true;
+                DrawWorkload::recordCheck(waveEventMissing);
+            }
+        }
+    }
+
+    /**
      * 削除通知を先に照合する。すべて確認できた場合は-1、欠落または時間切れなら保持件数を返す。
      */
     template<typename DrawValue>
@@ -438,7 +556,7 @@ private:
             }
         }
 
-        this.budget.beginScheduled(this.quietReady);
+        this.budget.beginScheduled(this.quietReady, this.alternateHistory && !checkingWaves);
         for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
             if (!this.checkApplied(fromApplied, index, workloadAuditFind)) {
                 return index;
@@ -487,6 +605,16 @@ private:
      */
     template<typename DrawValue>
     bool checkApplied(DrawValue &fromApplied[], const int fromIndex, const ENUM_DRAW_WORKLOAD_GROUP fromPurpose) {
+        if (!checkingWaves && DrawObjectCheckBudget::isPaired()) {
+            if (fromPurpose == workloadRepairFind) {
+                DrawWorkload::recordCheck(waveLineDeletionCheck);
+            } else if (fromApplied[fromIndex].history) {
+                DrawWorkload::recordCheck(waveLineHistoryCheck);
+            } else {
+                DrawWorkload::recordCheck(waveLineCurrentCheck);
+            }
+        }
+
         // 削除通知による復旧は定期確認の共有上限に含めない。
         int found;
         if (fromPurpose == workloadAuditFind) {
@@ -510,6 +638,8 @@ private:
 bool DrawObjectCheckSchedule::checkingWaves = false;
 bool DrawObjectCheckSchedule::idlePair = false;
 bool DrawObjectCheckSchedule::deleteEvents = false;
+bool DrawObjectCheckSchedule::verified = false;
+ulong DrawObjectCheckSchedule::nextVerification = 0;
 DrawObjectDeletionNotice DrawObjectCheckSchedule::deletions;
 
 #endif // MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH

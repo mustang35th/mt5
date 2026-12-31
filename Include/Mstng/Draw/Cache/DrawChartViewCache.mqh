@@ -325,7 +325,7 @@ private:
     static int count;
 
     /**
-     * 幅・高さと背面の固定モードは最長30秒、その他の設定は最長5秒だけ引き継ぐ。
+     * 幅・高さと背面の縮尺・余白・固定モードは最長30秒、その他の設定は最長5秒だけ引き継ぐ。
      */
     static void retainSettings() {
         if (!reuseSize) {
@@ -353,7 +353,12 @@ private:
                 retainDimensions(background);
             }
 
-            doubleCount = 0;
+            if (background && !refreshDimensions) {
+                retainShiftSize();
+            } else {
+                doubleCount = 0;
+            }
+
             // サイズ更新の直前に取得した表示範囲は、固有の期限まで利用する。
             if (now < sizeTick) {
                 visibleRange.clear();
@@ -371,7 +376,7 @@ private:
     }
 
     /**
-     * 背面の固定モードは幅・高さと同じ期限で保持し、途中の参照で期限を延長しない。
+     * 背面の縮尺・余白・固定モードは幅・高さと同じ期限で保持し、途中の参照で期限を延長しない。
      */
     static void retainDimensions(const bool fromBackground) {
         int kept = 0;
@@ -381,7 +386,8 @@ private:
                 DrawWorkload::recordCheck(fitModeReuse);
             }
 
-            if (fixedMode || isDimension(integerKeys[i])) {
+            bool layout = fromBackground && (integerKeys[i] == CHART_SCALE || integerKeys[i] == CHART_SHIFT);
+            if (fixedMode || isDimension(integerKeys[i]) || layout) {
                 integerKeys[kept] = integerKeys[i];
                 integerValues[kept] = integerValues[i];
                 kept++;

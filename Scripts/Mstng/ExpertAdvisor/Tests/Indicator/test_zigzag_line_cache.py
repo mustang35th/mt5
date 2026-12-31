@@ -22,7 +22,7 @@ public class Constant {public const string PREFIX_FIXED="FixedMstng";}
 public struct DrawZigZagLineValue {
  public string name,sourceName,sourcePrefix;public int waveIndex,lineIndex;
  public long timeFrom,timeTo,sourceTimeFrom,sourceTimeTo;public double priceFrom,priceTo;
- public int lineColor,width;public bool valid,history;
+ public int lineColor,width;public bool valid,history,missing;
 }
 public class Line {public long first,last;public double start,end;public Dictionary<int,long> props=new Dictionary<int,long>();}
 public class Api {
@@ -77,7 +77,7 @@ public class Cache : Api {
             ('add', 'void add(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth,string fromPrefix="",int fromWaveIndex=0,int fromLineIndex=0,long fromSourceTime=0,long fromSourceEndTime=0)'),
             ('apply', 'bool apply(bool fromDeferCheck=false)'),
             ('needsRepair', 'bool needsRepair()'),
-            ('clear', 'void clear()'),
+            ('clear', 'void clear(bool fromRebuild=false)'),
             ('deleteRange', 'bool deleteRange(int fromStart,int fromEnd)'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
             ('sameSource', 'bool sameSource(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
@@ -87,6 +87,7 @@ public class Cache : Api {
             body = syntax(method(text, name).replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind"))
             body = re.sub(r'Array(Resize|Free|Remove)\((this\.\w+)', r'Array\1(ref \2', body)
             body = re.sub(r'DrawWorkload\.recordCheck\((zigZag\w+)\);', r'\1++;', body)
+            body = re.sub(r'DrawWorkload\.recordCheck\(waveEvent\w+\);', '', body)
             if name == 'update':
                 body = 'updates++;' + body
             source += 'public ' + signature + '{' + body + '}\n'
@@ -370,9 +371,27 @@ public class Fixture : Api {
   now+=10000;ResetCounts();DrawObjectCheckSchedule.beginPair();
   Check(!cache.needsRepair() && finds==3,"line failure restores normal cadence");
   DrawObjectCheckSchedule.endPair();
+  DrawChartActivity.background=true;now+=1200000;ResetCounts();DrawObjectCheckSchedule.beginPair();
+  Check(!cache.needsRepair() && finds==2,"background line audit cap");
+  DrawObjectCheckSchedule.endPair();ResetCounts();DrawObjectCheckSchedule.beginPair();
+  Check(!cache.needsRepair() && finds==2,"background audit resumes remaining positions");
+  DrawObjectCheckSchedule.endPair();
   chart.Remove(Name("test0"));order.Remove(Name("test0"));
   DrawObjectCheckSchedule.noticeDeletion(Name("test0"),false);DrawObjectCheckSchedule.beginPair();
   ResetCounts();Check(cache.needsRepair() && finds==1,"past line notice bypasses scheduled checks");
+  DrawChartActivity.background=false;DrawObjectCheckSchedule.endPair();DrawObjectCheckSchedule.setDeleteEvents(false);cache.clear();
+  Subscription.available=Subscription.enabled=true;
+  DrawObjectCheckSchedule.setDeleteEvents(true);
+  var trio=new[]{"line0","line1","line2"};
+  Check(Draw(cache,trio),"seed event mode");ResetCounts();
+  for(int i=0;i<40;i++){
+   now+=20000;DrawObjectCheckSchedule.beginPair();
+   Check(Draw(cache,trio),"stable");DrawObjectCheckSchedule.endPair();
+  }
+  Check(finds==0,"no scheduled line probes");
+  string deletedLine=Slot(1);chart.Remove(deletedLine);order.Remove(deletedLine);
+  DrawObjectCheckSchedule.noticeDeletion(deletedLine,false);DrawObjectCheckSchedule.beginPair();
+  Check(Draw(cache,trio) && creates==1 && finds==1 && deletes==0 && chart.Count==3,"one line repaired");
   DrawObjectCheckSchedule.endPair();DrawObjectCheckSchedule.setDeleteEvents(false);cache.clear();
   var rates=new Lines();
   rates.secondHigh=8;

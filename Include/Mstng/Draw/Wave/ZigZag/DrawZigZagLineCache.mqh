@@ -61,11 +61,14 @@ struct DrawZigZagLineValue {
 
     /** 全プロパティを反映済みの場合true。 */
     bool valid;
+
+    /** 削除通知を照合して消失を確認した場合のみ、同名の1件を再作成する。 */
+    bool missing;
 };
 
 /**
  * ZigZag線を描画順の固定名で保持し、変更されたプロパティだけを更新する。
- * 構成変更では末尾の本数差だけ作成・削除し、消失・反映失敗時は後続の順序も復旧する。
+ * 構成変更では末尾の本数差だけ作成・削除し、通知で判明した消失は該当する線だけを復旧する。
  */
 class DrawZigZagLineCache {
 public:
@@ -147,12 +150,13 @@ public:
         this.requested[count].sourceTimeFrom = fromSourceTime;
         this.requested[count].sourceTimeTo = fromSourceEndTime;
         this.requested[count].valid = true;
+        this.requested[count].missing = false;
         this.requestedCount++;
     }
 
     /**
      * 有効な先頭の固定名を再利用し、構成変更を座標・色・幅と末尾の本数差へ反映する。
-     * 消失・反映失敗時は未反映位置から後続も作り直し、描画順を復旧する。
+     * 購読できない場合の消失・反映失敗時は後続も作り直す。
      */
     bool apply(const bool fromDeferCheck = false) {
         if (this.requestFailed) {
@@ -200,6 +204,20 @@ public:
 
         bool succeeded = true;
         for (int i = 0; i < retainedCount; i++) {
+            if (this.applied[i].missing) {
+                this.applied[i] = this.requested[i];
+                if (this.create(this.requested[i])) {
+                    DrawWorkload::recordCheck(zigZagCreates);
+                    DrawWorkload::recordCheck(waveEventRestored);
+                } else {
+                    this.applied[i].valid = false;
+                    succeeded = false;
+                    DrawWorkload::recordCheck(waveEventRestoreFailed);
+                }
+
+                continue;
+            }
+
             if (this.sameLine(this.applied[i], this.requested[i])) {
                 // 表示が同じでも波動の割当や位置合わせ前の時刻が変われば再利用用の情報を更新する。
                 if (!this.sameSource(this.applied[i], this.requested[i])) {
@@ -250,15 +268,17 @@ public:
     /**
      * 所有する線と値キャッシュを解放する。
      */
-    void clear() {
+    void clear(const bool fromRebuild = false) {
+        // 即時再描画では次のbeginでの二重削除を避け、失敗時だけやり直す。
+        bool deleted = false;
         if (this.initialized) {
-            ObjectsDeleteAll(0, getPrefix(), 0, -1);
+            deleted = ObjectsDeleteAll(0, getPrefix(), 0, -1) >= 0;
         }
 
         ArrayFree(this.applied);
         ArrayFree(this.requested);
         this.requestedCount = 0;
-        this.initialized = false;
+        this.initialized = fromRebuild && deleted;
         this.checks.reset();
     }
 

@@ -205,6 +205,50 @@ public class LabelPositions : Chart {
 
 
 class ElliotLabelLayoutTests(unittest.TestCase):
+    def test_right_boundary_reuses_only_successful_chart_projections(self):
+        source = (DRAW / 'Cache/DrawChartTextBounds.mqh').read_text(encoding='utf-8-sig')
+        body = method(source, 'shouldAdjustRightBoundary')
+        fields = re.findall(r'        static [^\n]+;', body)
+        for field in fields:
+            body = body.replace(field, '')
+        body = body.replace('::', '.').replace('NULL', 'null').replace('datetime ', 'long ')
+        body = body.replace('DrawChartTextContext drawContext;', 'var drawContext = new DrawChartTextContext();')
+        body = body.replace('latestBarX, latestBarY)', 'out latestBarX, out latestBarY)')
+        program = r'''
+using System;
+public class Boundary {
+ const string _Symbol="EURJPY"; const int _Period=5;
+ static int calls,x; static long revision;
+ static bool success=true;
+ class Positions { public string view="a";public string getFrameView(){return view;} }
+ class DrawChartTextContext {
+  public int chartWidth=100;public double priceMin=1,priceMax=2;
+  public bool loadChartWidth(){return true;} public bool loadPriceRange(){return true;}
+ }
+ class DrawChartViewCache {
+  public static long getRangeRevision(){return revision;}
+  public static long barTime(string symbol,int frame,int shift){return 1;}
+ }
+ class DrawSyncTiming {
+  public static bool project(int chart,int window,long time,double price,out int px,out int py){
+   calls++;px=x;py=0;return success;
+  }
+ }
+''' + '\n'.join(fields) + r'''
+ static bool adjust(Positions fromPositions,int fromTimeFrame=5,string fromSymbolName=_Symbol){''' + body + r'''}
+ public static string Run(){
+  var p=new Positions();x=120;
+  if(adjust(p)||adjust(p)||calls!=1)throw new Exception("repeat");
+  revision++;x=70;if(!adjust(p)||calls!=2)throw new Exception("scroll");
+  p.view="b";x=150;success=false;if(!adjust(p))throw new Exception("failure");
+  success=true;if(adjust(p)||calls!=4)throw new Exception("retry");
+  adjust(p,60);adjust(p,60);adjust(null);adjust(null);
+  p.view="";adjust(p);adjust(p);if(calls!=10)throw new Exception("invalid key");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(program, '[Boundary]::Run()'))
+
     def run_layout(self, checks):
         """Build a fresh chart and counters for each independent set of assertions."""
         source = (DRAW / "Cache/DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
@@ -992,9 +1036,10 @@ public class LogUtil {
 }
 public class DrawWaveObjectCache {}
 public class Viewport {public int resets;public void reset(){resets++;}}
-public class DrawChartTextBounds {public static bool shouldAdjustRightBoundary(string symbol,int frame){return true;}}
+public class DrawChartTextBounds {public static bool shouldAdjustRightBoundary(string symbol,int frame,object positions){return true;}}
 public class Fixture {
  public ElliotAll elliotAll;public DrawWaveObjectCache waveObjectCache;
+ public object labelPositions;
  public Viewport labelViewport=new Viewport();
  public bool labelsComplete,clampVertical,adjustRightBoundary;public int layoutHigherTimeFrameDisplayCount,reservedRightWidth=100;
  public Logger logger=new Logger();public const string __FUNCTION__="draw";

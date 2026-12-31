@@ -254,7 +254,7 @@ public class Fixture {
         self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()', method(settings, 'initialize'))
-        self.assertEqual(method(settings, 'initializeButtons').count('this.infoRightDistance'), 3)
+        self.assertEqual(method(settings, 'initializeButtons').count('this.infoRightDistance'), 4)
         self.assertIn("this.displaySettings.buildDrawOptions(options, this.panelDisplay, "
                       "this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());",
                       " ".join(redraw.split()))
@@ -336,7 +336,7 @@ public class Fixture {
         render = re.sub(r'^\s*WaveDrawTiming::.*;', '', method(owner, 'renderWaves'), flags=re.M)
         render = render.replace('DrawElliot drawElliot(', 'var drawElliot=new DrawElliot(').replace('::', '.')
         render = render.replace('WaveObjectCheckMode ', 'int ').replace(
-            'labelsOnly, completion.labelsPending);', 'labelsOnly, out completion.labelsPending);')
+            'labelsOnly, completion.labelsPending, writeFailed);', 'labelsOnly, out completion.labelsPending, out writeFailed);')
         series = method(projection, 'matchesDrawnSeries').replace(
             'DrawChartViewCache::barTime(_Symbol, _Period, 0)', 'latestTime').replace(
             'DrawChartViewCache::barCount(_Symbol, _Period)', 'bars')
@@ -367,7 +367,12 @@ public class Fixture {
  }
  class DrawElliot { public DrawElliot(bool simple,int count){} }
  class All {public int marketContext=1;}
- const int waveInputSame=15,waveInputChanged=16,waveInputUs=17,waveInputMaxUs=18;
+ const int waveInputSame=15,waveInputChanged=16,waveInputUs=17,waveInputMaxUs=18,backgroundReuseSkip=19;
+ bool backgroundAuditSkipped;
+ int waveWriteFailures;ulong nextWaveReset,tick=1;
+ const int waveFailureReset=20;
+ ulong GetTickCount64(){return tick;}
+ void resetWaveDrawing(){''' + method(owner,'resetWaveDrawing') + r'''}
  class DrawChartActivity {public static bool back;public static bool behind(){return back;}}
  class Inputs {
   bool valid;
@@ -381,7 +386,7 @@ public class Fixture {
   public static bool isActive(){return true;}
   public static void recordStatus(int total,int peak,ulong elapsed){}
   public static int reason,records;
-  public static int[] details=new int[19];
+  public static int[] details=new int[21];
   public static void recordCheck(int value){
    if(value<=waveRenderZigZag || value==waveRenderLabels || value==waveLabelWait){records++;reason=value;}
    else details[value]++;
@@ -390,6 +395,8 @@ public class Fixture {
  class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}
  class DrawObjectCheckSchedule {
   public static int depth;
+  public static bool safe=true;
+  public static bool canSkipBackgroundAudit(){return safe;}
   public static void beginPair(bool idle=false){depth++;}
   public static void beginWaves(){}
   public static void endPair(){depth--;}
@@ -409,6 +416,8 @@ public class Fixture {
    if(missing && !defer)throw new Exception("second audit");
    missing=false;applied=!failed;complete=applied && !unresolved;
   }
+  public int clears;
+  public void clear(bool rebuild){if(!rebuild)throw new Exception("incorrect cleanup");clears++;}
   public bool unresolved,applied,complete;
   public bool hasAppliedLines(){return applied;}
   public bool isDrawComplete(){return complete;}
@@ -417,7 +426,7 @@ public class Fixture {
   public bool matchesView(int chart,int width,int height){return stable;}
  }
  class Labels {
-  public bool waiting;public bool waitForRange(){return waiting;}
+  public void clear(){} public bool waiting;public bool waitForRange(){return waiting;}
   public long latestBar=100,latestTime=100;public int barCount=40,bars=40,chartWidth=600,chartHeight=400;
   public bool pointsReady=true,readable=true;public Cache points=new Cache();
   bool readView(ref long time,ref int count){time=latestTime;count=bars;return readable;}
@@ -434,7 +443,8 @@ public class Fixture {
  void drawRoundLines(){rounds++;}void drawTodayRate(){today++;}void drawTime(){clock++;}
  void drawBidAsk(int context){quotes++;}void drawBgColor(){background++;}
  bool pendingLabels;
- bool drawWaveObjects(DrawElliot draw,ElliotDrawOptions data,int timing,string caller,int mode,bool labelsOnly,out bool pending){
+ bool drawWaveObjects(DrawElliot draw,ElliotDrawOptions data,int timing,string caller,int mode,bool labelsOnly,out bool pending,out bool writeFailed){
+  writeFailed=waveObjectCache.failed;
   pending=pendingLabels;
   if(labelsOnly!=(DrawWorkload.reason==waveRenderLabels))throw new Exception("label pass");
   int expected=DrawWorkload.reason==waveRenderRepair||labelsOnly?waveCheckDone:recovery.pending?waveCheckDeferred:waveCheckNormal;
@@ -469,6 +479,14 @@ public class Fixture {
   if(zigZagDraw.checks!=2 || waveObjectCache.checks!=2)throw new Exception("audits lost");
   DrawChartActivity.back=true;
   Check(waveRenderAnalysis,waveSourceAnalysis);Check(waveRenderSkipped,waveSourceAnalysis);
+  if(zigZagDraw.checks!=2 || waveObjectCache.checks!=2 || DrawWorkload.details[backgroundReuseSkip]!=1)
+   throw new Exception("unchanged background");
+  Check(waveRenderSkipped,waveSourceAnalysis);
+  if(zigZagDraw.checks!=3 || waveObjectCache.checks!=3)throw new Exception("consecutive skips");
+  DrawObjectCheckSchedule.safe=false;
+  Check(waveRenderSkipped,waveSourceAnalysis);
+  if(zigZagDraw.checks!=4 || waveObjectCache.checks!=4)throw new Exception("pending deletion skipped");
+  DrawObjectCheckSchedule.safe=true;
   DrawChartActivity.back=false;Check(waveRenderAnalysis,waveSourceAnalysis);
   Check(waveRenderChart,waveSourceChart);DrawChartViewCache.revision++;Check(waveRenderView);Check(waveRenderSkipped);
   labelCaches.points.stable=false;Check(waveRenderView);labelCaches.points.stable=true;
@@ -531,6 +549,13 @@ public class Fixture {
   for(int i=0;i<1000;i++)drawAll(live,options,0,waveSourceReuse,corrected,"H4+H1");
   if(zigZagDraw.last!=corrected || elliotAll!=live || lines!=zigZagDraw.draws || objects!=waveObjectCache.draws ||
      clock!=initial+1000)throw new Exception("corrected waves reused without freezing live info");
+  waveObjectCache.failed=true;
+  for(int i=0;i<3;i++)drawAll(live,options,0,waveSourceAnalysis);
+  if(waveObjectCache.clears!=0)throw new Exception("too early");
+  for(int i=0;i<6;i++)drawAll(live,options,0,waveSourceAnalysis);
+  if(waveObjectCache.clears!=1 || zigZagDraw.clears!=1)throw new Exception("reset guard");
+  tick+=60000;waveObjectCache.failed=false;drawAll(live,options,0,waveSourceAnalysis);
+  if(waveObjectCache.clears!=2 || waveWriteFailures!=0)throw new Exception("reset done");
   return "PASS";
  }
 }'''
@@ -584,6 +609,7 @@ public class Fixture {
  int fromTiming=0,fromCheck=0;
  string fromMethod="draw";
  void prepareWaveLabels(DrawElliot draw,int timing){}
+ bool toWriteFailed;
  bool draw(bool fromLabelsOnly,out bool toLabelsPending){''' + body + r'''}
  public string Run(){
   bool pending;
@@ -597,12 +623,12 @@ public class Fixture {
   missing=true;
   if(!draw(true,out pending)||lines!=2||fe!=2)throw new Exception("tail fallback");
   resolved=false;
-  if(draw(true,out pending))throw new Exception("missing horizontal endpoint");
+  if(draw(true,out pending)||toWriteFailed)throw new Exception("missing horizontal endpoint");
   resolved=true;failed=true;
-  if(draw(false,out pending)||DrawWorkload.flags!=7)throw new Exception("write failure");
+  if(draw(false,out pending)||!toWriteFailed||DrawWorkload.flags!=7)throw new Exception("write failure");
  failed=false;fromCheck=waveCheckDeferred;
  int before=applied,oldCount=waveLabelCount;
- if(draw(false,out pending)||!pending||!recovery.pending||applied!=before||waveLabelCount!=oldCount||DrawWorkload.flags!=15)
+ if(draw(false,out pending)||toWriteFailed||!pending||!recovery.pending||applied!=before||waveLabelCount!=oldCount||DrawWorkload.flags!=15)
   throw new Exception("incomplete requests must not replace the existing wave set");
   return "OK";
  }
@@ -623,7 +649,8 @@ public class Fixture {
  const int statusWaveUs=1,statusWaveMaxUs=2,statusRoundUs=3,statusRoundMaxUs=4,statusTodayUs=5,statusTodayMaxUs=6;
  ulong GetMicrosecondCount(){return 1;}
  static class DrawWorkload { public static void recordStatus(int part,int peak,ulong elapsed){} }
- bool needsWaveRepair(){''' + re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '')) + r'''}
+ bool notices;
+ bool needsWaveRepair(bool fromIdle=false){''' + re.sub(r'DrawObjectCheckSchedule::\w+\((?:fromIdle)?\);', '', method(owner, 'needsWaveRepair').replace('DrawSyncScope syncScope(syncWave);', '')) + r'''}
  class Reuse { public int invalidations; public void invalidate(){invalidations++;} }
  Reuse waveReuse=new Reuse();
  class Cache { public int checks; public bool missing; public bool needsRepair(){checks++;return missing;} }
@@ -634,9 +661,12 @@ public class Fixture {
  ElliotAll elliotAll;int lines,prices;
  void drawRoundLines(){lines++;}void drawTodayRate(){prices++;}
  void prepareRecovery(){recovery.prepare(temporaryCleanupPending);}
- bool resumeDrawing(ElliotAll fromElliotAll){''' + resume + r'''}
+ bool resumeDrawing(ElliotAll fromElliotAll){''' + resume.replace('DrawObjectCheckSchedule::hasPendingDeletion()', 'notices') + r'''}
  public string Run(){
-  var data=new ElliotAll();recovery.setDelayed(true);temporaryCleanupPending=true;prepareRecovery();
+  var data=new ElliotAll();notices=true;waveObjectCache.missing=true;
+  if(!resumeDrawing(data))throw new Exception("idle repair");
+  notices=false;waveObjectCache.missing=false;waveObjectCache.checks=zigZagDraw.checks=0;
+  recovery.setDelayed(true);temporaryCleanupPending=true;prepareRecovery();
   if(recovery.isPending())throw new Exception("first drawing");
   temporaryCleanupPending=false;prepareRecovery();
   if(resumeDrawing(null)||resumeDrawing(data)||lines!=0||waveObjectCache.checks!=1||zigZagDraw.checks!=1)throw new Exception("audit");

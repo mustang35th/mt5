@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_TIMER_EXECUTOR_MQH
 #define MSTNG_ELLIOT_TIMER_EXECUTOR_MQH
 
+#include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartActivity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartLifecycle.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
@@ -94,7 +95,8 @@ private:
      * 判定と保存の後、通常経路で描画されなかった波動だけを最新の成功結果から復元する。
      */
     void restorePendingWaves() {
-        if (!DrawChartActivity::needsWaves() || this.analysisController == NULL) {
+        bool regular = DrawChartActivity::takeRegular();
+        if ((!regular && !DrawChartActivity::needsWaves()) || this.analysisController == NULL) {
             return;
         }
 
@@ -103,7 +105,18 @@ private:
             return;
         }
 
+        ulong started = 0;
+        if (regular) {
+            this.eventTiming.markTimer(timerUpdate);
+            started = GetMicrosecondCount();
+        }
+
         this.chartController.drawAll(latest);
+        if (regular) {
+            DrawWorkload::recordStatus(regularDrawUs, regularDrawMaxUs, GetMicrosecondCount() - started);
+            this.eventTiming.markTimer(timerWaveDraw);
+        }
+
         ZigZagElliotChartEventController::completeRedraw(this.chartController, this.currencyStrengthController,
             this.savedDisplays, this.elliotPanel);
     }

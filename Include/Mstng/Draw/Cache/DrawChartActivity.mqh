@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_CHART_ACTIVITY_MQH
 #define MSTNG_DRAW_CHART_ACTIVITY_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Draw\Cache\DrawChartVisibility.mqh>
 
@@ -46,6 +47,69 @@ public:
     }
 
     /**
+     * 通常M1の判定済み新規足を、表示中の背面窓でだけ次のタイマー以降に分散する。
+     * 分析結果への参照は保持せず、別の描画や次の分析で予約を取り消す。
+     */
+    static bool queueRegular(const datetime fromBar) {
+        if (fromBar <= 0 || !behind() || visibility.canDefer() || wavesPending || restoreStartedUs != 0) {
+            return false;
+        }
+
+        regularBar = fromBar;
+        regularTick = GetTickCount64();
+        // 通常の1秒タイマーで1～3回後に分かれるよう、端末とチャートの組ごとに割り当てる。
+        regularDelay = 250 + (DrawSyncPolicy::getDisplayShift() % 3) * 1000;
+        DrawWorkload::recordCheck(regularDrawQueued);
+
+        return true;
+    }
+
+    /**
+     * 新しい分析または描画で置き換わった予約を破棄する。
+     */
+    static void cancelRegular() {
+        if (regularBar > 0) {
+            regularBar = 0;
+            DrawWorkload::recordCheck(regularDrawMerged);
+        }
+    }
+
+    /**
+     * 前面では期限を待たず、非表示に移った場合は既存の復元要求に合流する。
+     */
+    static bool takeRegular() {
+        if (regularBar <= 0) {
+            return false;
+        }
+
+        if (visibility.canDefer()) {
+            regularBar = 0;
+            deferWaveDraw();
+
+            return false;
+        }
+
+        ulong now = GetTickCount64();
+        if (behind() && now >= regularTick && now - regularTick < regularDelay) {
+            return false;
+        }
+
+        datetime bar = regularBar;
+        regularBar = 0;
+        if (iTime(_Symbol, _Period, 0) != bar) {
+            DrawWorkload::recordCheck(regularDrawExpired);
+
+            return false;
+        }
+
+        if (now >= regularTick) {
+            DrawWorkload::recordStatus(regularDrawWaitUs, regularDrawWaitMaxUs, (now - regularTick) * 1000);
+        }
+
+        return true;
+    }
+
+    /**
      * 波動の再描画と上下FITの更新をまとめて保留する。
      */
     static bool deferWaveDraw() { return deferWaves(false); }
@@ -60,6 +124,12 @@ public:
      */
     static bool deferWaves(const bool fromFitOnly) {
         if (!visibility.canDefer()) {
+            if (!fromFitOnly && behind()) {
+                DrawWorkload::recordCheck(backgroundVisibleWave);
+            } else if (!fromFitOnly && visibility.getState() == workloadTimerUnknown) {
+                DrawWorkload::recordCheck(unknownDisplayWave);
+            }
+
             return false;
         }
 
@@ -107,6 +177,7 @@ public:
      * 通常の分析描画で復元できた場合も追加描画を省く。
      */
     static void wavesDrawn(const bool fromComplete = true) {
+        cancelRegular();
         wavesPending = false;
         // 再試行は既存の描画処理に任せ、計測だけ継続する。
         waveRestoreIncomplete = restoreStartedUs != 0 && !fromComplete;
@@ -165,6 +236,15 @@ private:
     /** 前面復帰時にパネルを更新する要求。 */
     static bool panelPending;
 
+    /** 通常描画を予約した判定済みM1足。 */
+    static datetime regularBar;
+
+    /** 通常描画の予約時刻（ミリ秒）。 */
+    static ulong regularTick;
+
+    /** 通常描画を分散する待ち時間（ミリ秒）。 */
+    static ulong regularDelay;
+
     /** 初回の復帰検出時刻。未計測時は0。 */
     static ulong restoreStartedUs;
 
@@ -189,6 +269,9 @@ private:
 };
 
 DrawChartVisibility DrawChartActivity::visibility;
+datetime DrawChartActivity::regularBar = 0;
+ulong DrawChartActivity::regularTick = 0;
+ulong DrawChartActivity::regularDelay = 0;
 bool DrawChartActivity::wavesPending = false;
 bool DrawChartActivity::panelPending = false;
 ulong DrawChartActivity::restoreStartedUs = 0;

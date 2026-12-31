@@ -277,6 +277,7 @@ public:
         bool result = ChartGetInteger(fromChart, fromProperty, fromWindow, toValue);
         ulong elapsed = record(syncChartInteger, before, (int)fromProperty);
         if (enabled) {
+            DrawWorkload::recordInteger(fromProperty, elapsed);
             DrawWorkload::recordStatus(chartIntegerWaitUs, chartIntegerWaitMaxUs, elapsed);
             if (fromProperty == CHART_SCALEFIX || fromProperty == CHART_SCALEFIX_11
                     || fromProperty == CHART_SCALE_PT_PER_BAR) {

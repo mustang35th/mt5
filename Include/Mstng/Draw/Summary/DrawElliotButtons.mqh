@@ -11,7 +11,7 @@
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 
 /**
- * 波動情報・簡易詳細・上下FITボタンの作成と差分表示を管理する。
+ * 波動情報・簡易詳細・上下FIT・再描画ボタンの作成と差分表示を管理する。
  * 表示状態の変更と上下FITの実行は呼び出し元が担当する。
  */
 class DrawElliotButtons {
@@ -32,13 +32,39 @@ public:
     }
 
     /**
-     * 所有する3ボタンを従来の順序で削除する。
+     * 所有する4ボタンを従来の順序で削除する。
      */
     void clear() {
         this.reset();
         ObjectDelete(0, this.getElliotInfoButtonName());
         ObjectDelete(0, this.getElliotInfoModeButtonName());
         ObjectDelete(0, this.getElliotVerticalFitButtonName());
+        ObjectDelete(0, this.getWaveRedrawButtonName());
+    }
+
+    /**
+     * 波動再描画ボタンの所有名を返す。
+     */
+    string getWaveRedrawButtonName() {
+        return Constant::PREFIX_FIXED + "ElliotWaveRedrawButton";
+    }
+
+    /**
+     * 既存の3ボタンを移動せず、左隣に再描画ボタンを置く。
+     */
+    void createWaveRedrawButton(const int fromRightDistance) {
+        string name = this.getWaveRedrawButtonName();
+        if (this.createButton(3, name, fromRightDistance, -1)) {
+            this.updateButtonAppearance(3, name, false, "波動再描画", clrNavy);
+            ObjectSetString(0, name, OBJPROP_TOOLTIP, "最新の分析結果からZigZag線・波動ラベル・水平線・FEを再描画");
+        }
+    }
+
+    /**
+     * 再描画ボタンを押下前の状態に戻す。
+     */
+    void releaseWaveRedrawButton() {
+        ObjectSetInteger(0, this.getWaveRedrawButtonName(), OBJPROP_STATE, false);
     }
 
     /**
@@ -150,10 +176,10 @@ public:
 
 private:
     /** 各ボタンの文字・配色を反映済みの場合true。 */
-    bool buttonAppearanceReady[3];
+    bool buttonAppearanceReady[4];
 
     /** 最後に反映した状態。 */
-    bool buttonAppearanceStates[3];
+    bool buttonAppearanceStates[4];
 
     /**
      * 共通属性と右端基準の位置を設定する。作成失敗時は表示更新しない。
