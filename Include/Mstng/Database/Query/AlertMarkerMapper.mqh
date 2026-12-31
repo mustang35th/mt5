@@ -10,6 +10,7 @@
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Query\AlertCorrectionValidator.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 
 /**
@@ -109,14 +110,7 @@ public:
             return;
         }
 
-        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
-        int index = -1;
-        for (int i = 0; i < ArraySize(frames); i++) {
-            if (frames[i] == timeFrame) {
-                index = i;
-                break;
-            }
-        }
+        int index = ElliotTimeFrameRange::indexOf((ENUM_TIMEFRAMES)timeFrame);
 
         if (index < 0) {
             return;

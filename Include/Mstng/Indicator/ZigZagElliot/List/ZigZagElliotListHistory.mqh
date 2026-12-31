@@ -225,7 +225,7 @@ public:
             for (int j = 0; j < warmUpTimeFrameTotal; j++) {
                 ENUM_TIMEFRAMES timeFrame =
                     this.historyWarmUpTimeFrames[j];
-                int requiredBars = this.getRequiredAnalysisBars(timeFrame);
+                int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
                 int availableBars = Bars(info.symbolName, timeFrame);
                 int progressBars = availableBars;
 
@@ -312,13 +312,6 @@ public:
     }
 
 private:
-    enum AnalysisWarmUpBarCount {
-        /** MN1のEMA60現在値と前値を取得するための必要本数。 */
-        monthlyAnalysisWarmUpBars = 61,
-        /** W1以下のEMA200最大shiftに安全余裕を加えた必要本数。 */
-        standardAnalysisWarmUpBars = 206
-    };
-
     /** 一覧を表示する時間足。 */
     ENUM_TIMEFRAMES displayTimeFrame;
 
@@ -339,20 +332,6 @@ private:
 
     /** 価格系列を取得要求する安全な参照順の時間足。 */
     ENUM_TIMEFRAMES historyWarmUpTimeFrames[];
-
-    /**
-     * 時間足ごとのテスター分析開始に必要な価格バー数を取得する。
-     *
-     * @param fromTimeFrame 判定対象の時間足
-     * @return 分析開始に必要な価格バー数
-     */
-    int getRequiredAnalysisBars(ENUM_TIMEFRAMES fromTimeFrame) {
-        if (fromTimeFrame == PERIOD_MN1) {
-            return monthlyAnalysisWarmUpBars;
-        }
-
-        return standardAnalysisWarmUpBars;
-    }
 
     /**
      * 価格系列を取得要求する時間足順を構築する。

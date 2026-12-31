@@ -3,10 +3,11 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
-#include <Mstng\Elliot\Analysis\ElliotBase.mqh>
+#include <Mstng\Elliot\Reanalysis\ElliotReanalysisSequenceBase.mqh>
 #include <Mstng\Elliot\Reanalysis\ElliotReanalysisWaveList.mqh>
 
 /**
@@ -16,7 +17,7 @@
  * 対象Waveポイントを除外し、2つのWaveを1つへ統合する。
  * 再構築後は、統合済みのWave一覧を再度ZigZagポイント列へ戻して分析し直す。
  */
-class ElliotReanalysisSameTrend : public ElliotBase {
+class ElliotReanalysisSameTrend : public ElliotReanalysisSequenceBase {
 public:
     /**
      * シンボル、時間足および元Wave一覧を指定して初期化する。
@@ -52,75 +53,17 @@ public:
      * @return 再分析に成功した場合true。対象がない場合もtrue
      */
     bool analyze() {
-        this.reanalysisPerformed = false;
-
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        int waveTotal = this.waveList.Total();
-        
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(__FUNCTION__, StringFormat("waveTotal = %d", waveTotal));
-        }
-        
-        if (waveTotal < 2) {
-            this.logger.debug(__FUNCTION__, "対象外");
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-            
-            return true;
-        }
-        
-        for (int i = 0; i < waveTotal - 1; i++) {
-            if (this.isSameTrendBeforeWave(i)) {
-                this.reanalysisPerformed = true;
-
-                if (!this.reanalyze(i)) {
-                    this.logger.error(__FUNCTION__, "reanalyze false");
-                    LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-                    
-                    return false;
-                }
-                
-                break;
-            }
-        }
-        
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-        
-        return true;
+        return this.analyzeFirst(2, __FUNCTION__);
     }
-    
+
+protected:
     /**
-     * 直前の分析処理で再分析対象を検出したかを返す。
-     *
-     * @return 対象を検出して再分析を試行した場合true。成否とは別に保持する
+     * 隣接する2波の方向が一致するか判定する。
      */
-    bool wasReanalysisPerformed() const {
-        return this.reanalysisPerformed;
+    bool isTarget(int waveIndex) {
+        return this.isSameTrendBeforeWave(waveIndex);
     }
 
-private:
-    /** 直前の分析処理で再分析を試行した場合true。 */
-    bool reanalysisPerformed;
-
-    /**
-     * 市場コンテキストおよび元Wave一覧を初期化する。
-     *
-     * @param fromMarketContext 再分析対象の市場コンテキスト
-     * @param fromWaveList 再分析対象Wave一覧
-     */
-    void initialize(MarketContext &fromMarketContext, CArrayObj &fromWaveList) {
-        this.logger.setLevel(LOG_INFO);
-        this.reanalysisPerformed = false;
-
-        this.init(fromMarketContext);
-
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        WaveUtil::copyWaveList(fromWaveList, this.waveList);
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-    }
-    
     /**
      * 指定Waveと1つ前のWaveを統合するための再分析を実行する。
      *
@@ -153,7 +96,15 @@ private:
         
         return true;
     }
-    
+
+private:
+    /**
+     * 市場と波動一覧を初期化する。
+     */
+    void initialize(MarketContext &fromMarketContext, CArrayObj &fromWaveList) {
+        this.initializeWaves(fromMarketContext, fromWaveList, __FUNCTION__);
+    }
+
     /**
      * 前Waveの値幅内にある対象Waveポイントを除外し、Wave一覧を再構築する。
      *

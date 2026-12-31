@@ -138,6 +138,14 @@ def translate_check(body, arguments):
             statement += token
     namespace = dict(CONSTANTS)
     namespace["PERIOD_CURRENT"] = 0
+    if "ElliotTimeFrameRange::" in body:
+        frames = source("Elliot/ElliotTimeFrameRange.mqh")
+        order = re.search(r"supportedTimeFrames\[\]\s*=\s*\{([^}]+)\}", frames)[1]
+        periods = [CONSTANTS[name] for name in re.findall(r"PERIOD_\w+", order)]
+        namespace.update(at=periods.__getitem__, indexOf=periods.index)
+        if "ElliotTimeFrameRange::correctionCount" in body:
+            namespace["correctionCount"] = translate_check(method(frames, "correctionCount"), "fromCurrentTimeFrame")
+        lines = [line.replace("ElliotTimeFrameRange::", "").replace("(ENUM_TIMEFRAMES)", "") for line in lines]
     if "AlertCorrectionTimeFrame::isAllowed" in body:
         rule = source("Common/AlertCorrectionTimeFrame.mqh")
         namespace["isAllowed"] = translate_check(method(rule, "isAllowed"),

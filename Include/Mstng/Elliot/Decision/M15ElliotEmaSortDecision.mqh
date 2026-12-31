@@ -10,7 +10,7 @@
 #ifndef MSTNG_ELLIOT_M15_ELLIOT_EMA_SORT_DECISION_MQH
 #define MSTNG_ELLIOT_M15_ELLIOT_EMA_SORT_DECISION_MQH
 
-#include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\Decision\ElliotEmaSortDecisionBase.mqh>
 
 /**
  * M15 Elliott・EMA200方向ソート判定結果。
@@ -69,7 +69,7 @@ public:
  * M15、H1、H4、D1の順に現在の売買方向との一致を評価し、
  * 現在足の逆行を上位足の一致で相殺しない辞書順を提供する。
  */
-class M15ElliotEmaSortDecision {
+class M15ElliotEmaSortDecision : public ElliotEmaSortDecisionBase {
 public:
     /**
      * M15 Elliott・EMA200方向ソート結果を生成する。
@@ -227,81 +227,6 @@ public:
             fromLeftResult.d1EmaDirectionRank,
             fromRightResult.d1EmaDirectionRank
         );
-    }
-
-private:
-    /**
-     * 最新Waveが売買方向と一致するかランク化する。
-     *
-     * @param fromElliot 判定対象のElliot。
-     * @param fromIsBuy BUY方向の場合true。
-     * @return 一致する場合2、不一致の場合0。
-     */
-    int getWaveDirectionRank(Elliot *fromElliot, bool fromIsBuy) {
-        if (fromElliot == NULL) {
-            return 0;
-        }
-
-        Wave *latestWave = fromElliot.getLatestWave();
-
-        if (latestWave == NULL) {
-            return 0;
-        }
-
-        if (latestWave.isUptrend == fromIsBuy) {
-            return 2;
-        }
-
-        return 0;
-    }
-
-    /**
-     * EMA200が売買方向と一致するかランク化する。
-     *
-     * @param fromElliot 判定対象のElliot。
-     * @param fromIsBuy BUY方向の場合true。
-     * @return 一致する場合2、NONEの場合1、反対方向の場合0。
-     */
-    int getEmaDirectionRank(Elliot *fromElliot, bool fromIsBuy) {
-        if (fromElliot == NULL) {
-            return 0;
-        }
-
-        string emaDirection =
-            fromElliot.oscillator.ema200.getBuySellLabel();
-
-        if (emaDirection == "NONE") {
-            return 1;
-        }
-
-        if (fromIsBuy && emaDirection == "BUY") {
-            return 2;
-        }
-
-        if (!fromIsBuy && emaDirection == "SELL") {
-            return 2;
-        }
-
-        return 0;
-    }
-
-    /**
-     * ランクを降順で比較する。
-     *
-     * @param fromLeftRank 左側ランク。
-     * @param fromRightRank 右側ランク。
-     * @return 左側を前にする場合-1、同順位の場合0、右側を前にする場合1。
-     */
-    int compareRank(int fromLeftRank, int fromRightRank) {
-        if (fromLeftRank > fromRightRank) {
-            return -1;
-        }
-
-        if (fromLeftRank < fromRightRank) {
-            return 1;
-        }
-
-        return 0;
     }
 };
 

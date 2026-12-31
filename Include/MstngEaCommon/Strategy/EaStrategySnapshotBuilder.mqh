@@ -8,6 +8,7 @@
 #define MSTNGEACOMMON_STRATEGY_EASTRATEGYSNAPSHOTBUILDER_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Strategy\EaAnalysisSnapshotBuilder.mqh>
@@ -26,13 +27,10 @@ protected:
      */
     EaStrategySnapshotBuilder(const ENUM_TIMEFRAMES fromTimeFrame) {
         this.anchorTimeFrame = fromTimeFrame;
-        this.timeFrames[0] = PERIOD_MN1;
-        this.timeFrames[1] = PERIOD_W1;
-        this.timeFrames[2] = PERIOD_D1;
-        this.timeFrames[3] = PERIOD_H4;
-        this.timeFrames[4] = PERIOD_H1;
-        this.timeFrames[5] = PERIOD_M15;
-        this.timeFrames[6] = PERIOD_M5;
+        for (int i = 0; i < ArraySize(this.timeFrames); i++) {
+            this.timeFrames[i] = ElliotTimeFrameRange::at(i);
+        }
+
         this.timeFrameCount = ArraySize(this.timeFrames);
         if (fromTimeFrame == PERIOD_M15) {
             this.timeFrameCount--;

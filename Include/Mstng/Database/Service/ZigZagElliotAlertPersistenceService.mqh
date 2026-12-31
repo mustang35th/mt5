@@ -22,6 +22,7 @@
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Service\ZigZagElliotStoredText.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
 
@@ -824,40 +825,30 @@ private:
         ZigZagElliotAlertCorrectionEntity &fromCorrection,
         const int fromCurrentTimeFrame
     ) {
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
-        int timeFrameCount = 7;
-        ENUM_TIMEFRAMES upperTimeFrame = PERIOD_H4;
-        ENUM_TIMEFRAMES lowerTimeFrame = PERIOD_H1;
-        if (fromCurrentTimeFrame == PERIOD_M1) {
-            timeFrameCount = 8;
-        }
-
-        if (fromCurrentTimeFrame == PERIOD_H1 || fromCurrentTimeFrame == PERIOD_M15) {
-            timeFrameCount = 5;
-            if (fromCurrentTimeFrame == PERIOD_M15) {
-                timeFrameCount = 6;
-            }
-            upperTimeFrame = PERIOD_D1;
-            lowerTimeFrame = PERIOD_H4;
-        }
-
-        if (ArraySize(fromOriginal) != timeFrameCount
+        int timeFrameCount = ElliotTimeFrameRange::correctionCount(fromCurrentTimeFrame);
+        if (timeFrameCount == 0 || ArraySize(fromOriginal) != timeFrameCount
                 || ArraySize(fromCorrected) != timeFrameCount) {
             return false;
+        }
+
+        ENUM_TIMEFRAMES upperTimeFrame = PERIOD_H4;
+        ENUM_TIMEFRAMES lowerTimeFrame = PERIOD_H1;
+        if (fromCurrentTimeFrame == PERIOD_H1 || fromCurrentTimeFrame == PERIOD_M15) {
+            upperTimeFrame = PERIOD_D1;
+            lowerTimeFrame = PERIOD_H4;
         }
 
         int currentIsBuy = fromOriginal[timeFrameCount - 1].isBuy;
         ENUM_TIMEFRAMES second = AlertCorrectionTimeFrame::secondFromText(
             fromCurrentTimeFrame, fromCorrection.correctionTimeFrame, fromCorrection.selectedAlertText);
         for (int i = 0; i < timeFrameCount; i++) {
-            if (fromOriginal[i].timeFrame != timeFrames[i] || fromCorrected[i].timeFrame != timeFrames[i]
+            ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
+            if (fromOriginal[i].timeFrame != timeFrame || fromCorrected[i].timeFrame != timeFrame
                     || fromOriginal[i].timeFrameOrder != i || fromCorrected[i].timeFrameOrder != i) {
                 return false;
             }
 
-            if (timeFrames[i] == fromCorrection.correctionTimeFrame || timeFrames[i] == second) {
+            if (timeFrame == fromCorrection.correctionTimeFrame || timeFrame == second) {
                 if (fromOriginal[i].isBuy == currentIsBuy || fromCorrected[i].isBuy != currentIsBuy
                         || fromCorrection.originalDirection != fromOriginal[i].buySellLabel
                         || fromCorrection.correctedDirection != fromCorrected[i].buySellLabel) {
@@ -867,13 +858,13 @@ private:
                 return false;
             }
 
-            if ((timeFrames[i] == upperTimeFrame || timeFrames[i] == lowerTimeFrame
-                    || (fromCurrentTimeFrame == PERIOD_M15 && timeFrames[i] == PERIOD_H1)
+            if ((timeFrame == upperTimeFrame || timeFrame == lowerTimeFrame
+                    || (fromCurrentTimeFrame == PERIOD_M15 && timeFrame == PERIOD_H1)
                     || ((fromCurrentTimeFrame == PERIOD_M5 || fromCurrentTimeFrame == PERIOD_M1)
-                        && timeFrames[i] == PERIOD_M15)
+                        && timeFrame == PERIOD_M15)
                     || (fromCurrentTimeFrame == PERIOD_M1
-                        && (timeFrames[i] == PERIOD_D1 || timeFrames[i] == PERIOD_M5)))
-                    && timeFrames[i] != fromCorrection.correctionTimeFrame && timeFrames[i] != second
+                        && (timeFrame == PERIOD_D1 || timeFrame == PERIOD_M5)))
+                    && timeFrame != fromCorrection.correctionTimeFrame && timeFrame != second
                     && fromOriginal[i].isBuy != currentIsBuy) {
                 return false;
             }

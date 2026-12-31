@@ -32,6 +32,52 @@ def analysis_body(owner, name, skip=0):
 
 
 class WaveListTransferTests(unittest.TestCase):
+    def test_reanalysis_scans_complete_sequences_and_stops_at_first_match(self):
+        base = 'Reanalysis/ElliotReanalysisSequenceBase.mqh'
+        scan = body(base, 'analyzeFirst')
+        scan = re.sub(r'if \(this\.logger\.isDebugOutputEnabled\(\)\) \{[^}]*\}', '', scan)
+        scan = re.sub(r'(?:LogUtil|this\.logger)\.\w+\([^;]*\);', '', scan)
+        source = r"""
+using System;
+public class Fixture {
+    int count, first, visits, attempts;
+    bool succeeds, reanalysisPerformed;
+    bool isTarget(int index) {
+        if (index != visits++) throw new Exception("scan order");
+        return index >= first;
+    }
+    bool reanalyze(int index) {
+        if (index != first || ++attempts != 1) throw new Exception("unexpected retry");
+        return succeeds;
+    }
+    bool performed(){""" + body(base, 'wasReanalysisPerformed') + """}
+    bool analyzeFirst(int fromWaveCount,string fromMethodName){""" + scan.replace('this.waveList.Total()', 'this.count') + """}
+"""
+        for name, width in (('SameTrend', 2), ('ThreeWaveContinuation', 3)):
+            entry = body('Reanalysis/ElliotReanalysis' + name + '.mqh', 'analyze')
+            source += 'bool scan' + str(width) + '(){' + entry.replace('__FUNCTION__', '"test"') + '}'
+        source += r"""
+    public string Run() {
+        for (int width=2; width<=3; width++) {
+            for (count=0; count<=7; count++) {
+                int windows=Math.Max(0,count-width+1);
+                for (first=0; first<=windows; first++) {
+                    foreach (bool ok in new[]{false,true}) {
+                        visits=attempts=0;
+                        succeeds=ok;
+                        bool result=width==2 ? scan2() : scan3();
+                        bool match=first<windows;
+                        if(result!=(!match||ok) || performed()!=match || attempts!=(match?1:0)
+                                || visits!=Math.Min(first+1,windows)) throw new Exception("scan result");
+                    }
+                }
+            }
+        }
+        return "PASS sequence";
+    }
+}"""
+        self.assertIn('PASS sequence', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_narrow_wave_points_preserve_endpoints_and_traversal_order(self):
         base = 'Reanalysis/ElliotReanalysisNarrowWaveBase.mqh'
         points = body(base, 'buildReanalysisPoints')

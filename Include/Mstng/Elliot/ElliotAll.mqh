@@ -20,6 +20,7 @@
 #include <Mstng\Elliot\Decision\HigherStochasticMainOrderDecision.mqh>
 #include <Mstng\Elliot\Decision\TrendAlignDecision.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Elliot\LossCut.mqh>
 #include <Mstng\Elliot\TradeTimeInfo.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -424,27 +425,19 @@ public:
         this.setTimeFrame(currentTimeFrame);
 
         ENUM_TIMEFRAMES timeFrames[];
-        ArrayResize(timeFrames, 7);
-        timeFrames[0] = PERIOD_MN1;
-        timeFrames[1] = PERIOD_W1;
-        timeFrames[2] = PERIOD_D1;
-        timeFrames[3] = PERIOD_H4;
-        timeFrames[4] = PERIOD_H1;
-        timeFrames[5] = PERIOD_M15;
-        timeFrames[6] = PERIOD_M5;
-        if (currentTimeFrame == PERIOD_H1) {
-            ArrayResize(timeFrames, 5);
-        } else if (currentTimeFrame == PERIOD_M15) {
-            ArrayResize(timeFrames, 6);
-        } else if (currentTimeFrame == PERIOD_M1) {
-            if (ArrayResize(timeFrames, 8) != 8) {
-                this.correctionFailureReason = "M1補正の時間足配列を確保できません。";
-                this.logger.error(__FUNCTION__, "corrected M1 timeframe allocation failed.");
-                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-                return false;
-            }
+        int timeFrameCount = ElliotTimeFrameRange::correctionCount(currentTimeFrame);
+        if (timeFrameCount == 0 || ArrayResize(timeFrames, timeFrameCount) != timeFrameCount) {
+            this.correctionFailureReason = TimeUtil::convertTimeFrameToString(currentTimeFrame)
+                + "補正の時間足配列を確保できません。";
+            this.logger.error(__FUNCTION__, "corrected " + TimeUtil::convertTimeFrameToString(currentTimeFrame)
+                + " timeframe allocation failed.");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
-            timeFrames[7] = PERIOD_M1;
+            return false;
+        }
+
+        for (int i = 0; i < timeFrameCount; i++) {
+            timeFrames[i] = ElliotTimeFrameRange::at(i);
         }
 
         bool isSucceeded = this.areOriginalRatesUnchanged(

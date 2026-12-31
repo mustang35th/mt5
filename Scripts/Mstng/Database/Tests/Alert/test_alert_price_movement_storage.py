@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor/Tests"))
 from Shared.test_h1_ea_tester_warmup_contract import code_only, method
 from Alert.test_alert_mappers import resolve_columns
-from Common.timeframe_mapping import frame_bindings
+from Common.timeframe_mapping import frame_bindings, frame_ddl
 
 
 def source(relative):
@@ -67,7 +67,7 @@ def sql_assignments(body, target="sql", **names):
 
 
 def ddl(table):
-    body = method(DAO, "createTable")
+    body = frame_ddl(method(DAO, "createTable"))
     body = body[body.index('string sql ='):body.index('if (!this.executeSql(sql,')]
     body = re.sub(r"if \(this\.isCorrectedTable\(\)\) \{([^}]+)\} else \{([^}]+)\}",
                   lambda match: match[1] if table == TABLES[1] else match[2], body)

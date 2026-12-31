@@ -7,6 +7,7 @@
 #ifndef MSTNG_UTIL_ELLIOT_HISTORY_PREPARATION_MQH
 #define MSTNG_UTIL_ELLIOT_HISTORY_PREPARATION_MQH
 
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
@@ -124,7 +125,7 @@ public:
         bool requested = false;
         for (int i = 0; i < this.getTimeFrameCount(); i++) {
             ENUM_TIMEFRAMES timeFrame = this.getTimeFrame(i);
-            int requestBars = this.getRequiredBars(timeFrame);
+            int requestBars = ElliotTimeFrameRange::requiredBars(timeFrame);
             int requiredBars = 0;
             if (this.requireMinimumBars) {
                 requiredBars = requestBars;
@@ -323,22 +324,7 @@ private:
      * 上位足からの固定順で対象時間足を返す。
      */
     ENUM_TIMEFRAMES getTimeFrame(const int fromIndex) const {
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
-        };
-
-        return timeFrames[fromIndex];
-    }
-
-    /**
-     * MN1は61本、その他の対象足は206本を必要とする。
-     */
-    int getRequiredBars(const ENUM_TIMEFRAMES fromTimeFrame) const {
-        if (fromTimeFrame == PERIOD_MN1) {
-            return 61;
-        }
-
-        return 206;
+        return ElliotTimeFrameRange::at(fromIndex);
     }
 
     /**

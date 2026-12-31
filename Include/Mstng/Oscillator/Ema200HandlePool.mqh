@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -329,15 +330,6 @@ private:
         this.maMethod = fromMaMethod;
         this.appliedPrice = fromAppliedPrice;
         this.maShift = fromMaShift;
-
-        this.timeframes[0] = PERIOD_MN1;
-        this.timeframes[1] = PERIOD_W1;
-        this.timeframes[2] = PERIOD_D1;
-        this.timeframes[3] = PERIOD_H4;
-        this.timeframes[4] = PERIOD_H1;
-        this.timeframes[5] = PERIOD_M15;
-        this.timeframes[6] = PERIOD_M5;
-        this.timeframes[7] = PERIOD_M1;
 
         for (int i = 0; i < TIMEFRAME_SIZE; i++) {
             this.ema200Handles[i] = INVALID_HANDLE;

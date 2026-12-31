@@ -512,16 +512,9 @@ private:
         const int fromDefaultValue,
         Logger &fromLogger
     ) {
-        string definition = "INTEGER NOT NULL DEFAULT ";
-        definition += IntegerToString(fromDefaultValue);
-        definition += " CHECK(" + fromColumnName + " IN (0, 1))";
+        string definition = ZigZagElliotColumnMigration::booleanDefinition(fromColumnName, fromDefaultValue);
 
-        return ensureColumn(
-            fromDatabaseHandle,
-            fromColumnName,
-            definition,
-            fromLogger
-        );
+        return ensureColumn(fromDatabaseHandle, fromColumnName, definition, fromLogger);
     }
 
     /**
@@ -539,58 +532,8 @@ private:
         const string fromColumnDefinition,
         Logger &fromLogger
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_alerts ADD COLUMN ";
-        sql += fromColumnName + " " + fromColumnDefinition;
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Alert H1 direction alignment column added. column="
-                    + fromColumnName
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=%s error=%d",
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alerts",
+            fromColumnName, fromColumnDefinition, "Alert H1 direction alignment", fromLogger);
     }
 
     /**

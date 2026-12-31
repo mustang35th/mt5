@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_MONITOR_EVALUATION_GUARD_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
@@ -87,21 +88,19 @@ public:
             return false;
         }
 
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromOriginal.getElliot(timeFrames[i]);
+        for (int i = 0; i < ElliotTimeFrameRange::size(); i++) {
+            ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
+            Elliot *elliot = fromOriginal.getElliot(timeFrame);
             if (elliot == NULL || elliot.getLatestPoint() == NULL || elliot.getLatestWave() == NULL
                     || elliot.marketContext.symbolName != fromState.symbolName
-                    || elliot.marketContext.timeFrame != timeFrames[i]
+                    || elliot.marketContext.timeFrame != timeFrame
                     || elliot.currentOhlcBarTime <= 0 || elliot.previousOhlcBarTime <= 0
                     || elliot.previousOhlcBarTime >= elliot.currentOhlcBarTime) {
                 return false;
             }
 
-            if ((timeFrames[i] == PERIOD_M1 && elliot.currentOhlcBarTime != fromState.evaluationState.getEvaluationBarTime())
-                    || (timeFrames[i] == PERIOD_M5 && elliot.currentOhlcBarTime != fromState.evaluationState.getTargetM5BarTime())) {
+            if ((timeFrame == PERIOD_M1 && elliot.currentOhlcBarTime != fromState.evaluationState.getEvaluationBarTime())
+                    || (timeFrame == PERIOD_M5 && elliot.currentOhlcBarTime != fromState.evaluationState.getTargetM5BarTime())) {
                 return false;
             }
         }

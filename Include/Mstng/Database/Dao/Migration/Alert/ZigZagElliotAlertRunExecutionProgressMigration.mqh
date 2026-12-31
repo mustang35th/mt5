@@ -126,58 +126,8 @@ private:
         const string fromColumnDefinition,
         Logger &fromLogger
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_alert_runs ADD COLUMN ";
-        sql += fromColumnName + " " + fromColumnDefinition;
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Run execution progress column added. column="
-                    + fromColumnName
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=%s error=%d",
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+            fromColumnName, fromColumnDefinition, "Run execution progress", fromLogger);
     }
 
     /**

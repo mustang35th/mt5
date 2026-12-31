@@ -5,6 +5,17 @@ from pathlib import Path
 DB = Path(__file__).resolve().parents[5] / "Include/Mstng/Database"
 
 
+def frame_ddl(body):
+    """共通の列追加メソッドを呼び出し位置で展開し、実際の列順と制約を検証する。"""
+    columns = (DB / "Dao/ZigZagElliotTimeFrameColumns.mqh").read_text(encoding="utf-8-sig")
+
+    def expand(match):
+        part = columns.split("static void " + match[1] + "(string &fromSql) {", 1)[1].split("\n    }", 1)[0]
+        return part.strip().replace("fromSql +=", "sql +=")
+
+    return re.sub(r"ZigZagElliotTimeFrameColumns::(\w+)\(sql\);", expand, body)
+
+
 def frame_entity(source):
     if ": public ZigZagElliotTimeFrameEntity" not in source:
         raise AssertionError("missing common timeframe entity")

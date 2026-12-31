@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_READINESS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_READINESS_MQH
 
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -21,24 +22,19 @@ public:
      * 不足している系列だけ履歴取得を要求し、不完全な分析を開始しない。
      */
     bool prepareHistory(const string fromSymbolName) {
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
         bool ready = true;
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            int requiredBars = 206;
-            if (timeFrames[i] == PERIOD_MN1) {
-                requiredBars = 61;
-            }
+        for (int i = 0; i < ElliotTimeFrameRange::size(); i++) {
+            ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
+            int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
 
-            if (SeriesInfoInteger(fromSymbolName, timeFrames[i], SERIES_SYNCHRONIZED)
-                    && Bars(fromSymbolName, timeFrames[i]) >= requiredBars) {
+            if (SeriesInfoInteger(fromSymbolName, timeFrame, SERIES_SYNCHRONIZED)
+                    && Bars(fromSymbolName, timeFrame) >= requiredBars) {
                 continue;
             }
 
             MqlRates rates[];
-            if (CopyRates(fromSymbolName, timeFrames[i], 0, requiredBars, rates) < requiredBars
-                    || !SeriesInfoInteger(fromSymbolName, timeFrames[i], SERIES_SYNCHRONIZED)) {
+            if (CopyRates(fromSymbolName, timeFrame, 0, requiredBars, rates) < requiredBars
+                    || !SeriesInfoInteger(fromSymbolName, timeFrame, SERIES_SYNCHRONIZED)) {
                 ready = false;
             }
         }
@@ -60,16 +56,14 @@ public:
             return false;
         }
 
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
         string labels[] = {"Stochastic短期", "Stochastic中期", "Stochastic長期", "GMMA30", "GMMA60", "ATR", "EMA200"};
         bool ready = true;
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            int bars = Bars(fromSymbolName, timeFrames[i]);
+        for (int i = 0; i < ElliotTimeFrameRange::size(); i++) {
+            ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
+            int bars = Bars(fromSymbolName, timeFrame);
             if (bars <= 0) {
                 if (fromWaitingMessage == "") {
-                    fromWaitingMessage = TimeUtil::convertTimeFrameToString(timeFrames[i]) + " 価格履歴の準備待ち";
+                    fromWaitingMessage = TimeUtil::convertTimeFrameToString(timeFrame) + " 価格履歴の準備待ち";
                 }
 
                 ready = false;
@@ -82,17 +76,17 @@ public:
             int gmmaBars = (int)MathMin(bars, gmmaLookback + 1);
             int emaBars = (int)MathMax(ZigZagElliotAnalysisProfile::getEma200CompareBarIndex(),
                 ZigZagElliotAnalysisProfile::getEma200CloseShift() + ZigZagElliotAnalysisProfile::getEma200CountBars()) + 1;
-            bool skipEma = timeFrames[i] == PERIOD_MN1 && ZigZagElliotAnalysisProfile::isEma200SkippedForMn1();
+            bool skipEma = timeFrame == PERIOD_MN1 && ZigZagElliotAnalysisProfile::isEma200SkippedForMn1();
             int handles[7];
-            handles[0] = pool.getStochasticShortHandlePool().getHandle(timeFrames[i]);
-            handles[1] = pool.getStochasticMiddleHandlePool().getHandle(timeFrames[i]);
-            handles[2] = pool.getStochasticLongHandlePool().getHandle(timeFrames[i]);
-            handles[3] = pool.getGmmaHandlePool().getEma30Handle(timeFrames[i]);
-            handles[4] = pool.getGmmaHandlePool().getEma60Handle(timeFrames[i]);
-            handles[5] = pool.getAverageTrueRangeHandlePool().getHandle(timeFrames[i]);
+            handles[0] = pool.getStochasticShortHandlePool().getHandle(timeFrame);
+            handles[1] = pool.getStochasticMiddleHandlePool().getHandle(timeFrame);
+            handles[2] = pool.getStochasticLongHandlePool().getHandle(timeFrame);
+            handles[3] = pool.getGmmaHandlePool().getEma30Handle(timeFrame);
+            handles[4] = pool.getGmmaHandlePool().getEma60Handle(timeFrame);
+            handles[5] = pool.getAverageTrueRangeHandlePool().getHandle(timeFrame);
             handles[6] = INVALID_HANDLE;
             if (!skipEma) {
-                handles[6] = pool.getEma200HandlePool().getEma200Handle(timeFrames[i]);
+                handles[6] = pool.getEma200HandlePool().getEma200Handle(timeFrame);
             }
 
             // 最初の未準備で終了せず、他のハンドルも同じ回で計算を促す。
@@ -115,7 +109,7 @@ public:
                 string detail = "";
                 if (!this.isIndicatorDataReady(handles[j], bufferCount, requiredBars, detail)) {
                     if (fromWaitingMessage == "") {
-                        fromWaitingMessage = TimeUtil::convertTimeFrameToString(timeFrames[i])
+                        fromWaitingMessage = TimeUtil::convertTimeFrameToString(timeFrame)
                             + " " + labels[j] + " " + detail;
                     }
 

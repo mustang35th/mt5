@@ -12,6 +12,7 @@
 #define MSTNG_DRAW_H1_ELLIOT_OBSERVATION_ALL_STATUS_MQH
 
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelObject.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -697,44 +698,9 @@ private:
         color fromBorderColor,
         int fromZOrder
     ) {
-        if (!ObjectCreate(
-            this.chartId,
-            fromObjectName,
-            OBJ_RECTANGLE_LABEL,
-            0,
-            0,
-            0
-        )) {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_CORNER, this.corner);
-        ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_XDISTANCE,
-            this.getRectangleXDistance(fromLeftOffset, fromWidth)
-        );
-        ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_YDISTANCE,
-            this.getRectangleYDistance(fromTopOffset, fromHeight)
-        );
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_XSIZE, fromWidth);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_YSIZE, fromHeight);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BGCOLOR, fromBackgroundColor);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BORDER_TYPE, BORDER_FLAT);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_COLOR, fromBorderColor);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STYLE, STYLE_SOLID);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_WIDTH, 1);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ZORDER, fromZOrder);
-
-        return true;
+        return ElliotPanelObject::createRectangle(this.chartId, fromObjectName, this.corner,
+            this.getRectangleXDistance(fromLeftOffset, fromWidth), this.getRectangleYDistance(fromTopOffset, fromHeight),
+            fromWidth, fromHeight, fromBackgroundColor, fromBorderColor, fromZOrder, true);
     }
 
     /**
@@ -756,35 +722,9 @@ private:
         color fromColor,
         string fromText
     ) {
-        if (!ObjectCreate(this.chartId, fromObjectName, OBJ_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_CORNER, this.corner);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-        ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_XDISTANCE,
-            this.getLabelXDistance(fromLeftOffset)
-        );
-        ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_YDISTANCE,
-            this.getLabelYDistance(fromTopOffset)
-        );
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_FONTSIZE, fromFontSize);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_COLOR, fromColor);
-        ObjectSetString(this.chartId, fromObjectName, OBJPROP_FONT, this.fontName);
-        ObjectSetString(this.chartId, fromObjectName, OBJPROP_TEXT, fromText);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ZORDER, 2);
-
-        return true;
+        return ElliotPanelObject::createLabel(this.chartId, fromObjectName, this.corner,
+            ANCHOR_LEFT_UPPER, this.getLabelXDistance(fromLeftOffset), this.getLabelYDistance(fromTopOffset),
+            fromFontSize, fromColor, this.fontName, fromText, true);
     }
 
     /**

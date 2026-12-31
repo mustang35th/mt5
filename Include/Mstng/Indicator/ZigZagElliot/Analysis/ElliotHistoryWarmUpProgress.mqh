@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_ELLIOT_HISTORY_WARM_UP_PROGRESS_MQH
 #define MSTNG_INDICATOR_ELLIOT_HISTORY_WARM_UP_PROGRESS_MQH
 
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -137,7 +138,7 @@ public:
 
         for (int i = 0; i < total; i++) {
             ENUM_TIMEFRAMES timeFrame = fromTimeFrames[i];
-            int requiredBars = this.getRequiredAnalysisBars(timeFrame);
+            int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
             int availableBars = Bars(fromSymbolName, timeFrame);
             availableBarsByTimeFrame[i] = availableBars;
             result.record(timeFrame, availableBars, requiredBars);
@@ -153,32 +154,11 @@ public:
     }
 
 private:
-    enum AnalysisWarmUpBarCount {
-        /** MN1のEMA60現在値と前値を取得するための必要本数。 */
-        monthlyAnalysisWarmUpBars = 61,
-        /** W1以下のEMA200最大shiftに安全余裕を加えた必要本数。 */
-        standardAnalysisWarmUpBars = 206
-    };
-
     /** 直近の必要本数確認で得た進捗の要約。 */
     string warmUpDetails;
 
     /** 最後に通知したテスター分析履歴の進捗率。 */
     int lastAnalysisWarmUpProgress;
-
-    /**
-     * 時間足ごとのテスター分析開始に必要な価格バー数を取得する。
-     *
-     * @param fromTimeFrame 判定対象の時間足
-     * @return 分析開始に必要な価格バー数
-     */
-    int getRequiredAnalysisBars(ENUM_TIMEFRAMES fromTimeFrame) {
-        if (fromTimeFrame == PERIOD_MN1) {
-            return monthlyAnalysisWarmUpBars;
-        }
-
-        return standardAnalysisWarmUpBars;
-    }
 
     /**
      * 判定時の本数を再利用し、ツールボックス用の要約と診断ログを組み立てる。
@@ -199,7 +179,7 @@ private:
         string details = "";
         for (int i = 0; i < ArraySize(fromTimeFrames); i++) {
             ENUM_TIMEFRAMES timeFrame = fromTimeFrames[i];
-            int requiredBars = this.getRequiredAnalysisBars(timeFrame);
+            int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
             if (fromOnlyInsufficient && fromAvailable[i] >= requiredBars) {
                 continue;
             }

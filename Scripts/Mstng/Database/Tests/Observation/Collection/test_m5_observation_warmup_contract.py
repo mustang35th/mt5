@@ -187,13 +187,15 @@ class ObservationWarmupContractTest(unittest.TestCase):
                         capture.index("this.symbols.analysisReadyFlags[fromIndex] = true"))
 
     def test_common_timeframes_counts_and_initial_reference_order(self):
-        feet = re.findall(r"PERIOD_[A-Z0-9]+", body(self.history, "ENUM_TIMEFRAMES getTimeFrame("))
+        frames = (ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("ElliotTimeFrameRange::at(fromIndex)", body(self.history, "ENUM_TIMEFRAMES getTimeFrame("))
+        feet = re.findall(r"PERIOD_[A-Z0-9]+", body(frames, "supportedTimeFrames[] ="))
         self.assertEqual(feet, ["PERIOD_MN1", "PERIOD_W1", "PERIOD_D1", "PERIOD_H4",
-                               "PERIOD_H1", "PERIOD_M15", "PERIOD_M5"])
+                               "PERIOD_H1", "PERIOD_M15", "PERIOD_M5", "PERIOD_M1"])
         count = body(self.history, "int getTimeFrameCount()")
         self.assertEqual(body(count, "if (this.anchorTimeFrame == PERIOD_M5)").strip(), "return 7;")
         self.assertTrue(count.rstrip().endswith("return 5;"))
-        required = body(self.history, "int getRequiredBars(")
+        required = body(frames, "static int requiredBars(")
         self.assertEqual(body(required, "if (fromTimeFrame == PERIOD_MN1)").strip(), "return 61;")
         self.assertTrue(required.rstrip().endswith("return 206;"))
         initialize = body(self.history, "bool initialize(")
@@ -393,7 +395,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         readiness = expanded_readiness(self.history)
         self.assertIn("this.getTimeFrameCount()", readiness)
         self.assertIn("this.getTimeFrame(i)", readiness)
-        self.assertIn("this.getRequiredBars(timeFrame)", readiness)
+        self.assertIn("ElliotTimeFrameRange::requiredBars(timeFrame)", readiness)
         self.assertIn("WarmUpSeriesUtil::isSeriesSynchronized(", readiness)
         self.assertIn("Bars(", readiness)
         loop = body(readiness, "for (int i = 0;")

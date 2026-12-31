@@ -18,6 +18,7 @@ BUILDER = (COMMON / "Strategy/EaStrategySnapshotBuilder.mqh").read_text(encoding
 
 def body(name, source=BUILDER):
     code = method(source, name).replace("NULL", "null").replace("ZigZagPoint *", "Point ").replace("Elliot *", "Wave ")
+    code = code.replace("ElliotTimeFrameRange::at(", "frameAt(")
     code = code.replace("EaStrategySource::", "").replace("EaTextUtil::snapshotNumber(", "number(")
     code = code.replace("EaAnalysisSnapshotBuilder::appendFrame(fromText,", "appendFrame(ref fromText,")
     code = code.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")
@@ -27,12 +28,15 @@ def body(name, source=BUILDER):
 
 class StrategySnapshotBuilderTest(unittest.TestCase):
     def fixture(self):
+        frames = (ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig")
+        order = method(frames, "at").replace("static ENUM_TIMEFRAMES supportedTimeFrames[]", "int[] supportedTimeFrames")
         source = r"""
 using System;
 using System.Globalization;
 using System.Text;
 public class Fixture {
-    const int PERIOD_MN1=0, PERIOD_W1=1, PERIOD_D1=2, PERIOD_H4=3, PERIOD_H1=4, PERIOD_M15=5, PERIOD_M5=6;
+    const int PERIOD_MN1=0, PERIOD_W1=1, PERIOD_D1=2, PERIOD_H4=3, PERIOD_H1=4, PERIOD_M15=5, PERIOD_M5=6, PERIOD_M1=7, PERIOD_CURRENT=-1;
+    int frameAt(int fromIndex){""" + order + r"""}
     const double EMPTY_VALUE=double.MaxValue;
     int anchorTimeFrame,timeFrameCount;
     int[] timeFrames=new int[7];

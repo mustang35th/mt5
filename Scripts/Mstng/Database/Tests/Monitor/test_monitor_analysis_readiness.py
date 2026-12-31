@@ -19,7 +19,7 @@ def readiness_fixture():
     fixture = r'''
 using System;using System.Collections.Generic;
 public class Api {
- public const int PERIOD_MN1=8,PERIOD_W1=7,PERIOD_D1=6,PERIOD_H4=5,PERIOD_H1=4,PERIOD_M15=3,PERIOD_M5=2,PERIOD_M1=1;
+ public const int PERIOD_CURRENT=0,PERIOD_MN1=8,PERIOD_W1=7,PERIOD_D1=6,PERIOD_H4=5,PERIOD_H1=4,PERIOD_M15=3,PERIOD_M5=2,PERIOD_M1=1;
  public const int SERIES_SYNCHRONIZED=1,INVALID_HANDLE=-1;
  public const double EMPTY_VALUE=double.MaxValue;
  public static int[] bars=new int[9],copied=new int[9],calculated=new int[90];
@@ -71,6 +71,11 @@ public class OscillatorHandlePool {
 }
 public class Readiness:Api {
 '''
+    frames = (ROOT / 'Include/Mstng/Elliot/ElliotTimeFrameRange.mqh').read_text(encoding='utf-8-sig')
+    fixture += 'class ElliotTimeFrameRange:Api {public static int requiredBars(int fromTimeFrame){' + method(frames, 'requiredBars') + '}'
+    fixture += 'public static int size(){' + method(frames, 'size') + '}'
+    order = method(frames, 'at').replace('static ENUM_TIMEFRAMES supportedTimeFrames[]', 'int[] supportedTimeFrames')
+    fixture += 'public static int at(int fromIndex){' + order + '}}'
     signatures = {
         'prepareHistory': 'public bool prepareHistory(string fromSymbolName)',
         'prepareOscillatorData': 'public bool prepareOscillatorData(string fromSymbolName,OscillatorHandlePool fromPool,ref string fromWaitingMessage)',
@@ -78,7 +83,7 @@ public class Readiness:Api {
     }
     for name, signature in signatures.items():
         body = syntax(method(source, name))
-        body = body.replace('ENUM_TIMEFRAMES timeFrames[]', 'int[] timeFrames')
+        body = body.replace('ENUM_TIMEFRAMES timeFrame', 'int timeFrame')
         body = body.replace('MqlRates rates[];', 'object[] rates=new object[0];')
         body = body.replace('OscillatorHandlePool *pool', 'OscillatorHandlePool pool')
         body = body.replace('requiredBars, detail)', 'requiredBars, ref detail)')

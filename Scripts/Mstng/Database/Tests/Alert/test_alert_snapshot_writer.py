@@ -38,7 +38,8 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         period = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertSavePeriod.mqh").read_text(encoding="utf-8-sig")
         service = (ROOT / "Include/Mstng/Database/Service/ZigZagElliotAlertPersistenceService.mqh").read_text(encoding="utf-8-sig")
         context = (ROOT / "Include/Mstng/Database/ZigZagElliotAlertDatabaseContext.mqh").read_text(encoding="utf-8-sig")
-        no_wait = syntax(method(context, "disableBusyWaitForFinalSaveBeforeClose")).replace(", busyTimeout)", ", ref busyTimeout)")
+        no_wait = syntax(method(context, "disableBusyWaitForFinalSaveBeforeClose")).replace(
+            "SqliteBusyTimeout.readBusyTimeout(databaseHandle, busyTimeout, this.logger)", "readBusyTimeout(databaseHandle, ref busyTimeout)")
         timer = re.compile(r"AlertSaveTiming timing\(alertSave\w+\);")
         internal = timer.sub("", method(service, "saveSnapshotInternal"))
         conversion = syntax(internal[internal.index("JpyPipConversion conversion;"):
@@ -158,8 +159,8 @@ public class ZigZagElliotAlertDatabaseContext {
   if(handle!=11||sql!="PRAGMA busy_timeout = 0")throw new Exception("unexpected timeout change");
   changes++;return canSet;
  }
- bool readLongPragma(int handle,string sql,ref long value){
-  if(handle!=11||sql!="PRAGMA busy_timeout")throw new Exception("unexpected timeout check");
+ bool readBusyTimeout(int handle,ref long value){
+  if(handle!=11)throw new Exception("unexpected timeout check");
   value=busyTimeout;return canRead;
  }
  public bool disableBusyWaitForFinalSaveBeforeClose(){''' + no_wait + r'''}

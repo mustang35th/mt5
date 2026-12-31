@@ -10,6 +10,7 @@
 #ifndef MSTNG_DATABASE_ZIGZAG_ELLIOT_ALERT_DATABASE_CONTEXT_MQH
 #define MSTNG_DATABASE_ZIGZAG_ELLIOT_ALERT_DATABASE_CONTEXT_MQH
 
+#include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertDao.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertPointDao.mqh>
@@ -20,6 +21,7 @@
 #include <Mstng\Database\Service\ZigZagElliotAlertPersistenceService.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseConnection.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -240,7 +242,7 @@ public:
         long busyTimeout = -1;
 
         return DatabaseExecute(databaseHandle, "PRAGMA busy_timeout = 0")
-            && this.readLongPragma(databaseHandle, "PRAGMA busy_timeout", busyTimeout)
+            && SqliteBusyTimeout::readBusyTimeout(databaseHandle, busyTimeout, this.logger)
             && busyTimeout == 0;
     }
 
@@ -303,136 +305,7 @@ private:
      * @return busy timeoutとWALモードを確認できた場合true
      */
     bool configureConnection(const int fromDatabaseHandle) {
-        ResetLastError();
-
-        if (!DatabaseExecute(
-                fromDatabaseHandle,
-                "PRAGMA busy_timeout = 5000"
-            )) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "busy_timeout configuration failed. error=%d",
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        long busyTimeout = 0;
-
-        if (!this.readLongPragma(
-                fromDatabaseHandle,
-                "PRAGMA busy_timeout",
-                busyTimeout
-            ) || busyTimeout < 5000) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "busy_timeout verification failed. actual=%I64d",
-                    busyTimeout
-                )
-            );
-
-            return false;
-        }
-
-        string journalMode = "";
-
-        if (!this.readTextPragma(
-                fromDatabaseHandle,
-                "PRAGMA journal_mode = WAL",
-                journalMode
-            ) || (journalMode != "wal" && journalMode != "WAL")) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "journal_mode verification failed. actual=%s",
-                    journalMode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 単一整数を返すPRAGMAを実行する。
-     *
-     * @param fromDatabaseHandle データベースハンドル
-     * @param fromSql PRAGMA文
-     * @param fromValue 取得値の格納先
-     * @return 取得できた場合true
-     */
-    bool readLongPragma(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        long &fromValue
-    ) {
-        fromValue = 0;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, fromSql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool isRead = DatabaseRead(requestHandle);
-        bool isReadValue = false;
-
-        if (isRead) {
-            isReadValue = DatabaseColumnLong(
-                requestHandle,
-                0,
-                fromValue
-            );
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return isRead && isReadValue;
-    }
-
-    /**
-     * 単一文字列を返すPRAGMAを実行する。
-     *
-     * @param fromDatabaseHandle データベースハンドル
-     * @param fromSql PRAGMA文
-     * @param fromValue 取得値の格納先
-     * @return 取得できた場合true
-     */
-    bool readTextPragma(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        string &fromValue
-    ) {
-        fromValue = "";
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, fromSql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool isRead = DatabaseRead(requestHandle);
-        bool isReadValue = false;
-
-        if (isRead) {
-            isReadValue = DatabaseColumnText(
-                requestHandle,
-                0,
-                fromValue
-            );
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return isRead && isReadValue;
+        return ZigZagElliotDatabaseConnection::configure(fromDatabaseHandle, this.logger);
     }
 
     /**

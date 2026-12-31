@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,6 +12,7 @@
 
 #include <Mstng\Common\File\CsvFileWriter.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 
 /** エリオット全体情報の共通CSV列数。 */
 #define ELLIOT_ALL_FILE_COMMON_FIELD_COUNT 32
@@ -2111,11 +2113,8 @@ private:
         const ENUM_TIMEFRAMES endTimeFrameValue,
         ENUM_TIMEFRAMES &timeFrameValues[]
     ) const {
-        ENUM_TIMEFRAMES supportedTimeFrames[];
-        this.createSupportedTimeFrames(supportedTimeFrames);
-
-        int startIndex = this.findSupportedTimeFrameIndex(startTimeFrameValue);
-        int endIndex = this.findSupportedTimeFrameIndex(endTimeFrameValue);
+        int startIndex = ElliotTimeFrameRange::indexOf(startTimeFrameValue);
+        int endIndex = ElliotTimeFrameRange::indexOf(endTimeFrameValue);
 
         if (startIndex < 0 || endIndex < 0) {
             Print(
@@ -2143,46 +2142,10 @@ private:
         int index = 0;
 
         for (int i = startIndex; i <= endIndex; i++) {
-            timeFrameValues[index++] = supportedTimeFrames[i];
+            timeFrameValues[index++] = ElliotTimeFrameRange::at(i);
         }
 
         return true;
-    }
-
-    /**
-     * 対象時間足を作成する。
-     *
-     * @param supportedTimeFrames 対象時間足
-     */
-    void createSupportedTimeFrames(ENUM_TIMEFRAMES &supportedTimeFrames[]) const {
-        ArrayResize(supportedTimeFrames, 8);
-        supportedTimeFrames[0] = PERIOD_MN1;
-        supportedTimeFrames[1] = PERIOD_W1;
-        supportedTimeFrames[2] = PERIOD_D1;
-        supportedTimeFrames[3] = PERIOD_H4;
-        supportedTimeFrames[4] = PERIOD_H1;
-        supportedTimeFrames[5] = PERIOD_M15;
-        supportedTimeFrames[6] = PERIOD_M5;
-        supportedTimeFrames[7] = PERIOD_M1;
-    }
-
-    /**
-     * 対象時間足インデックスを検索する。
-     *
-     * @param timeFrameValue 時間足
-     * @return インデックス
-     */
-    int findSupportedTimeFrameIndex(const ENUM_TIMEFRAMES timeFrameValue) const {
-        ENUM_TIMEFRAMES supportedTimeFrames[];
-        this.createSupportedTimeFrames(supportedTimeFrames);
-
-        for (int i = 0; i < ArraySize(supportedTimeFrames); i++) {
-            if (supportedTimeFrames[i] == timeFrameValue) {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     /**

@@ -16,7 +16,7 @@ TESTS_DIR = str(Path(__file__).resolve().parents[2])
 if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
-from Common.timeframe_mapping import frame_bindings
+from Common.timeframe_mapping import frame_bindings, frame_ddl
 
 ROOT = Path(__file__).resolve().parents[6]
 DAO = ROOT / "Include/Mstng/Database/Dao"
@@ -63,7 +63,7 @@ def schema_statements():
         folder = "Alert" if name == "ZigZagElliotAlertRun" else "Observation"
         body = source(DAO / folder / f"{name}Dao.mqh").split("bool createTable(", 1)[1]
         body = body.split("\n    /**", 1)[0]
-        yield from sql_assignments(body)
+        yield from sql_assignments(frame_ddl(body))
     body = source(DAO / "Migration/Observation/ZigZagElliotObservationJstMigration.mqh")
     body = body.split("static bool ensureMissingIndex(", 1)[1].split("\n    /**", 1)[0]
     for table, column in ((OBS, "anchor_jst_time"),

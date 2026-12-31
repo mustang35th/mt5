@@ -1,12 +1,13 @@
 ﻿//+------------------------------------------------------------------+
-//|                  ElliotReanalysisThreeWaveContinuation.mqh       |
+//|                        ElliotReanalysisThreeWaveContinuation.mqh |
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
-#include <Mstng\Elliot\Analysis\ElliotBase.mqh>
+#include <Mstng\Elliot\Reanalysis\ElliotReanalysisSequenceBase.mqh>
 #include <Mstng\Elliot\Reanalysis\ElliotReanalysisWaveList.mqh>
 
 /**
@@ -16,7 +17,7 @@
  * 中央Waveが古いWave内の修正極値を超えても起点を超えず、
  * 新しいWaveがトレンド極値を更新した場合、3つのWaveを1つへ統合する。
  */
-class ElliotReanalysisThreeWaveContinuation : public ElliotBase {
+class ElliotReanalysisThreeWaveContinuation : public ElliotReanalysisSequenceBase {
 public:
     /**
      * シンボル、時間足および元Wave一覧を指定して初期化する。
@@ -56,75 +57,10 @@ public:
      * @return 再分析に成功した場合true。対象がない場合もtrue
      */
     bool analyze() {
-        this.reanalysisPerformed = false;
-
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        int waveTotal = this.waveList.Total();
-
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(__FUNCTION__, StringFormat("waveTotal = %d", waveTotal));
-        }
-
-        if (waveTotal < 3) {
-            this.logger.debug(__FUNCTION__, "対象外");
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-
-            return true;
-        }
-
-        for (int i = 0; i < waveTotal - 2; i++) {
-            if (this.isTarget(i)) {
-                this.reanalysisPerformed = true;
-
-                if (!this.reanalyze(i)) {
-                    this.logger.error(__FUNCTION__, "reanalyze false");
-                    LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
-
-                    return false;
-                }
-
-                break;
-            }
-        }
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-
-        return true;
+        return this.analyzeFirst(3, __FUNCTION__);
     }
 
-    /**
-     * 直前の分析処理で再分析対象を検出したかを返す。
-     *
-     * @return 対象を検出して再分析を試行した場合true。成否とは別に保持する
-     */
-    bool wasReanalysisPerformed() const {
-        return this.reanalysisPerformed;
-    }
-
-private:
-    /** 直前の分析処理で再分析を試行した場合true。 */
-    bool reanalysisPerformed;
-
-    /**
-     * 市場コンテキストおよび元Wave一覧を初期化する。
-     *
-     * @param fromMarketContext 再分析対象の市場コンテキスト
-     * @param fromWaveList 再分析対象Wave一覧
-     */
-    void initialize(MarketContext &fromMarketContext, CArrayObj &fromWaveList) {
-        this.logger.setLevel(LOG_INFO);
-        this.reanalysisPerformed = false;
-
-        this.init(fromMarketContext);
-
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        WaveUtil::copyWaveList(fromWaveList, this.waveList);
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-    }
-
+protected:
     /**
      * 2ポイントWaveを挟む同方向Waveが継続する3分割構成か判定する。
      *
@@ -239,6 +175,14 @@ private:
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
         return true;
+    }
+
+private:
+    /**
+     * 市場と波動一覧を初期化する。
+     */
+    void initialize(MarketContext &fromMarketContext, CArrayObj &fromWaveList) {
+        this.initializeWaves(fromMarketContext, fromWaveList, __FUNCTION__);
     }
 
     /**

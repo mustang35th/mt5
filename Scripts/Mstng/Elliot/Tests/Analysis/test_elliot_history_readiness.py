@@ -26,6 +26,7 @@ def syntax(source):
     source = re.sub(r"\bconst\s+(\w+)\s*&\s*(\w+)\[\]", r"\1[] \2", source)
     source = re.sub(r"\bconst\s+", "", source)
     source = re.sub(r"\bdatetime\b", "long", source)
+    source = source.replace("static ENUM_TIMEFRAMES supportedTimeFrames[]", "ENUM_TIMEFRAMES supportedTimeFrames[]")
     source = re.sub(r"\bENUM_TIMEFRAMES\b", "int", source)
     source = re.sub(r"\b(\w+)::(\w+)(?=\s*\()", r"\1.\2", source).replace("NULL", "null")
     source = re.sub(r"\b(int|bool|long)\s*&\s*(\w+)\[\]", r"ref \1[] \2", source)
@@ -178,6 +179,20 @@ class ElliotHistoryReadinessTests(unittest.TestCase):
         source = production_fixture() + SETUP + "public static string Run() { Reset();\n" + body
         source += '\nreturn "PASS "+checks+" readiness assertions"; } }\n'
         self.assertRegex(run_csharp(source, "[ReadinessFixture]::Run()\n"), r"PASS \d+ readiness assertions")
+
+    def test_shared_order_and_supported_correction_ranges(self):
+        self.execute(r"""
+        int[] expected={PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1};
+        Check(ElliotTimeFrameRange.size()==expected.Length,"all frames");
+        for(int i=0;i<expected.Length;i++){
+            Check(ElliotTimeFrameRange.at(i)==expected[i],"frame order");
+            Check(ElliotTimeFrameRange.indexOf(expected[i])==i,"frame lookup");
+            Check(ElliotTimeFrameRange.correctionCount(expected[i])==(i<4?0:i+1),"correction range");
+            Check(ElliotTimeFrameRange.requiredBars(expected[i])==(i==0?61:206),"required history");
+        }
+        Check(ElliotTimeFrameRange.at(-1)==PERIOD_CURRENT && ElliotTimeFrameRange.at(8)==PERIOD_CURRENT,"invalid index");
+        Check(ElliotTimeFrameRange.indexOf(30)==-1 && ElliotTimeFrameRange.correctionCount(30)==0,"unsupported M30");
+        """)
 
     def test_initial_request_range_and_live_sync_without_tester_bar_gate(self):
         self.execute(r'''

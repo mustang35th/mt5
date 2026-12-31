@@ -13,6 +13,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelObject.mqh>
 #include <Mstng\Elliot\Decision\D1ElliotEmaSortDecision.mqh>
 #include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\Decision\H1D1EntrySortDecision.mqh>
@@ -4006,25 +4007,8 @@ private:
         color fromBorderColor,
         int fromZOrder
     ) {
-        if (!ObjectCreate(this.chartId, fromObjectName, OBJ_RECTANGLE_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_CORNER, this.corner);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_XDISTANCE, fromXDistance);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_YDISTANCE, fromYDistance);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_XSIZE, fromWidth);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_YSIZE, fromHeight);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BGCOLOR, fromBackgroundColor);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BORDER_TYPE, BORDER_FLAT);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_COLOR, fromBorderColor);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ZORDER, fromZOrder);
-
-        return true;
+        return ElliotPanelObject::createRectangle(this.chartId, fromObjectName, this.corner,
+            fromXDistance, fromYDistance, fromWidth, fromHeight, fromBackgroundColor, fromBorderColor, fromZOrder, false);
     }
 
     /**
@@ -4048,34 +4032,9 @@ private:
         string fromText,
         ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER
     ) {
-        if (!ObjectCreate(this.chartId, fromObjectName, OBJ_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_CORNER, this.corner);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ANCHOR, fromAnchor);
-        ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_XDISTANCE,
-            this.xDistance + fromLeftOffset
-        );
-        ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_YDISTANCE,
-            this.yDistance + fromTopOffset
-        );
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_FONTSIZE, fromFontSize);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_COLOR, fromColor);
-        ObjectSetString(this.chartId, fromObjectName, OBJPROP_FONT, this.fontName);
-        ObjectSetString(this.chartId, fromObjectName, OBJPROP_TEXT, fromText);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ZORDER, 2);
-
-        return true;
+        return ElliotPanelObject::createLabel(this.chartId, fromObjectName, this.corner,
+            fromAnchor, this.xDistance + fromLeftOffset, this.yDistance + fromTopOffset,
+            fromFontSize, fromColor, this.fontName, fromText, false);
     }
 
     /**

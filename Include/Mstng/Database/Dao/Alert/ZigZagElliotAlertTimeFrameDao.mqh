@@ -15,6 +15,7 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertPriceMovementMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
+#include <Mstng\Database\Dao\ZigZagElliotTimeFrameColumns.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertTimeFrameMapper.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
@@ -64,60 +65,10 @@ public:
         sql += "time_frame_order INTEGER NOT NULL,";
         sql += "is_current_time_frame INTEGER NOT NULL ";
         sql += "CHECK(is_current_time_frame IN (0, 1)),";
-        sql += "is_buy INTEGER NOT NULL CHECK(is_buy IN (0, 1)),";
-        sql += "buy_sell_label TEXT NOT NULL,";
-        sql += "wave_count INTEGER NOT NULL,";
-        sql += "latest_wave_index INTEGER NOT NULL,";
-        sql += "is_wave_confirmed INTEGER NOT NULL ";
-        sql += "CHECK(is_wave_confirmed IN (0, 1)),";
-        sql += "is_wave_motive INTEGER NOT NULL ";
-        sql += "CHECK(is_wave_motive IN (0, 1)),";
-        sql += "is_wave_uptrend INTEGER NOT NULL ";
-        sql += "CHECK(is_wave_uptrend IN (0, 1)),";
-        sql += "wave_trend_label TEXT NOT NULL,";
-        sql += "previous_last_elliot_label TEXT NOT NULL,";
+        ZigZagElliotTimeFrameColumns::appendWave(sql);
         sql += "point_count INTEGER NOT NULL,";
-        sql += "latest_elliot_index INTEGER NOT NULL,";
-        sql += "latest_elliot_label TEXT NOT NULL,";
-        sql += "latest_sub_elliot_index INTEGER NOT NULL,";
-        sql += "latest_sub_elliot_label TEXT NOT NULL,";
-        sql += "previous_open REAL NOT NULL,";
-        sql += "previous_high REAL NOT NULL,";
-        sql += "previous_low REAL NOT NULL,";
-        sql += "previous_close REAL NOT NULL,";
-        sql += "current_open REAL NOT NULL,";
-        sql += "current_high REAL NOT NULL,";
-        sql += "current_low REAL NOT NULL,";
-        sql += "current_close REAL NOT NULL,";
-        sql += "is_fibo_expansion_available INTEGER NOT NULL ";
-        sql += "CHECK(is_fibo_expansion_available IN (0, 1)),";
-        sql += "fe618_price REAL NOT NULL,";
-        sql += "fe1000_price REAL NOT NULL,";
-        sql += "fe1272_price REAL NOT NULL,";
-        sql += "fe1618_price REAL NOT NULL,";
-        sql += "fe2000_price REAL NOT NULL,";
-        sql += "distance_to_fe2000_pips REAL NOT NULL,";
-        sql += "oscillator_count INTEGER NOT NULL,";
-        sql += "is_oscillator_buy INTEGER NOT NULL ";
-        sql += "CHECK(is_oscillator_buy IN (0, 1)),";
-        sql += "stochastic_main_order INTEGER NOT NULL,";
-        sql += "stochastic_main_order_text TEXT NOT NULL,";
-        sql += "stochastic_main_direction_text TEXT NOT NULL,";
-        sql += "stochastic_short_count INTEGER NOT NULL,";
-        sql += "stochastic_short_main REAL NOT NULL,";
-        sql += "stochastic_short_signal REAL NOT NULL,";
-        sql += "stochastic_middle_count INTEGER NOT NULL,";
-        sql += "stochastic_middle_main REAL NOT NULL,";
-        sql += "stochastic_middle_signal REAL NOT NULL,";
-        sql += "stochastic_long_count INTEGER NOT NULL,";
-        sql += "stochastic_long_main REAL NOT NULL,";
-        sql += "stochastic_long_signal REAL NOT NULL,";
-        sql += "gmma_trend_count INTEGER NOT NULL,";
-        sql += "gmma_cross_count INTEGER NOT NULL,";
-        sql += "ema30 REAL NOT NULL,";
-        sql += "ema60 REAL NOT NULL,";
-        sql += "ema30_ema60_diff_pips REAL NOT NULL,";
-        sql += "atr14_pips REAL NOT NULL,";
+        ZigZagElliotTimeFrameColumns::appendLatestWave(sql);
+        ZigZagElliotTimeFrameColumns::appendIndicators(sql);
         sql += "is_price_movement_valid INTEGER NOT NULL DEFAULT 0 ";
         sql += "CHECK(is_price_movement_valid IN (0, 1)),";
         sql += "price_movement_level INTEGER NOT NULL DEFAULT 0 ";
@@ -129,18 +80,7 @@ public:
         sql += "CHECK(is_price_movement_spread_valid IN (0, 1)),";
         sql += "price_movement_range_spread_ratio REAL NOT NULL DEFAULT 0,";
         sql += "price_movement_reference_bar_time INTEGER NOT NULL DEFAULT 0,";
-        sql += "ema200_close1 REAL NOT NULL,";
-        sql += "ema200_shift1 REAL NOT NULL,";
-        sql += "ema200_compare REAL NOT NULL,";
-        sql += "ema200_slope_pips REAL NOT NULL,";
-        sql += "ema200_close_diff_pips REAL NOT NULL,";
-        sql += "ema200_close_position INTEGER NOT NULL,";
-        sql += "ema200_slope_direction INTEGER NOT NULL,";
-        sql += "ema200_up_count INTEGER NOT NULL,";
-        sql += "ema200_down_count INTEGER NOT NULL,";
-        sql += "ema200_trend_count INTEGER NOT NULL,";
-        sql += "is_ema200_buy INTEGER NOT NULL CHECK(is_ema200_buy IN (0, 1)),";
-        sql += "is_ema200_sell INTEGER NOT NULL CHECK(is_ema200_sell IN (0, 1)),";
+        ZigZagElliotTimeFrameColumns::appendEma200(sql);
         sql += "raw_csv_text TEXT NOT NULL,";
         sql += "created_at INTEGER NOT NULL,";
         sql += "created_at_text TEXT NOT NULL,";

@@ -25,6 +25,7 @@ def wrap(path, name, signature):
     body = re.sub(r'delete ([\w.]+);', r'\1.Dispose();', body)
     body = body.replace('fromOriginal, correctionTimeFrame)', 'fromOriginal, ref correctionTimeFrame)')
     body = body.replace('int frames[] = {', 'int[] frames = {')
+    body = body.replace('static int supportedTimeFrames[]', 'int[] supportedTimeFrames')
     body = body.replace('Mtf3In3HigherTimeFrameDecision decision;', 'var decision=new Mtf3In3HigherTimeFrameDecision();')
     body = body.replace('fromAllowed, first, second)', 'fromAllowed, ref first, ref second)')
     body = body.replace('this.correctedElliotAll, this.correctedTimeFrame);', 'ref this.correctedElliotAll, ref this.correctedTimeFrame);')
@@ -168,6 +169,15 @@ public class ElliotAll : Resource {
             ('acquireElliot', 'Elliot acquireElliot(MarketContext fromMarketContext)'),
         ):
             source += wrap(root, name, signature)
+        source += r'''
+}
+public class ElliotTimeFrameRange : Api {
+'''
+        frames = ROOT / 'Include/Mstng/Elliot/ElliotTimeFrameRange.mqh'
+        source += wrap(frames, 'size', 'static int size()')
+        source += wrap(frames, 'at', 'static int at(int fromIndex)')
+        source += wrap(frames, 'indexOf', 'static int indexOf(int fromTimeFrame)')
+        source += wrap(frames, 'correctionCount', 'static int correctionCount(int fromCurrentTimeFrame)')
         source += r'''
 }
 public class AlertCorrectionTimeFrame : Api {

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_TEXT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_TEXT_MQH
 
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 
 /**
@@ -84,12 +85,12 @@ public:
     static string formatSnapshot(const string fromText, const ENUM_TIMEFRAMES fromTimeFrame,
             const ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[],
             const ZigZagElliotAlertPointEntity &fromPoints[]) {
-        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
         ZigZagElliotAlertHistoryWaveSummary waves[8];
-        for (int i = 0; i < ArraySize(frames); i++) {
+        for (int i = 0; i < ArraySize(waves); i++) {
+            int timeFrame = ElliotTimeFrameRange::at(i);
             waves[i].clear();
             for (int j = 0; j < ArraySize(fromTimeFrames); j++) {
-                if (fromTimeFrames[j].timeFrame != frames[i]) {
+                if (fromTimeFrames[j].timeFrame != timeFrame) {
                     continue;
                 }
                 if (waves[i].recorded) {
@@ -109,7 +110,7 @@ public:
                     }
 
                     latestCount++;
-                    if (fromPoints[k].timeFrame == frames[i] && fromPoints[k].isOriginalElliotAvailable == 1
+                    if (fromPoints[k].timeFrame == timeFrame && fromPoints[k].isOriginalElliotAvailable == 1
                             && fromPoints[k].elliotLabel == fromTimeFrames[j].latestElliotLabel
                             && fromPoints[k].subElliotIndex == fromTimeFrames[j].latestSubElliotIndex
                             && fromPoints[k].subElliotLabel == fromTimeFrames[j].latestSubElliotLabel) {

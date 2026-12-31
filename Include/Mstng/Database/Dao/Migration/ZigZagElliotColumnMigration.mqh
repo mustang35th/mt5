@@ -130,6 +130,17 @@ public:
 
         return false;
     }
+
+    /**
+     * 0と1だけを許可する真偽列の定義を返す。
+     */
+    static string booleanDefinition(const string fromColumnName, const int fromDefaultValue) {
+        string definition = "INTEGER NOT NULL DEFAULT ";
+        definition += IntegerToString(fromDefaultValue);
+        definition += " CHECK(" + fromColumnName + " IN (0, 1))";
+
+        return definition;
+    }
 };
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_COLUMN_MIGRATION_MQH
