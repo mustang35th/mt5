@@ -114,15 +114,15 @@ public class Fixture : Api {
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
     def test_both_consumers_share_one_event_scope(self):
-        indicator = (ROOT / 'Indicators/CurrencyStrengthRankDeltaHistory.mq5').read_text(encoding='utf-8-sig')
+        indicator = (ROOT / 'Include/Mstng/Indicator/CurrencyStrengthRankDeltaHistory/CurrencyStrengthRankDeltaHistoryController.mqh').read_text(encoding='utf-8-sig')
         body = method(indicator, 'drawDisplay')
-        self.assertEqual(body.count('gCoordinates.beginFrame();'), 1)
-        self.assertLess(body.index('gCoordinates.beginFrame();'), body.index('drawFill('))
+        self.assertEqual(body.count('coordinates.beginFrame();'), 1)
+        self.assertLess(body.index('coordinates.beginFrame();'), body.index('drawFill('))
         self.assertLess(body.index('drawFill('), body.index('drawRankLabels('))
-        for name in ('OnCalculate', 'OnTimer', 'OnChartEvent'):
+        for name in ('onCalculate', 'onTimer', 'onChartEvent'):
             self.assertIn('drawDisplay(', method(indicator, name))
         for name in ('drawFill', 'drawRankLabels'):
-            self.assertIn('GetPointer(gCoordinates)', method(indicator, name))
+            self.assertIn('GetPointer(coordinates)', method(indicator, name))
         for name in ('Fill', 'Labels'):
             source = (ROOT / f'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGap{name}.mqh').read_text(encoding='utf-8-sig')
             self.assertNotIn('ChartTimePriceToXY(', source)

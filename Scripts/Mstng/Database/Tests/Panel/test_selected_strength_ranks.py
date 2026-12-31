@@ -280,19 +280,36 @@ public class Gap {
         # Keep both production providers and replace just the DB range query with time-filtered rows.
         path = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaHistoryProvider.mqh"
         source = path.read_text(encoding="utf-8-sig").replace(") const {", ") {")
-        methods = extracted_methods(source, ("refresh", "replaceRange", "lowerBound", "prune",
+        methods = extracted_methods(source, ("refreshForChart", "refresh", "replaceRange", "lowerBound", "prune",
                                              "samePoint", "sameDisplay", "fail"))
         methods = methods.replace("ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS", "int")
+        methods = methods.replace("CurrencyStrengthRankDeltaExchange *", "CurrencyStrengthRankDeltaExchange ")
+        methods = methods.replace("long fromChangedStart,", "ref long fromChangedStart,")
+        methods = methods.replace("bool fromSkipped,", "ref bool fromSkipped,")
+        methods = methods.replace("fromForce, fromChangedStart, fromChanged,", "fromForce, ref fromChangedStart, ref fromChanged,")
+        methods = methods.replace("fromTarget, sameConnection)", "fromTarget, ref sameConnection)")
+        methods = methods.replace("this.quoteCurrency, queriedPoints);", "this.quoteCurrency, ref queriedPoints);")
         methods = methods.replace("long fromChangedStartM5Time,", "ref long fromChangedStartM5Time,")
         methods = methods.replace("bool fromChanged,", "ref bool fromChanged,")
         methods = methods.replace("queriedPoints, rangeChanged,", "queriedPoints, ref rangeChanged, ref")
-        methods = methods.replace("CurrencyStrengthPairRankPoint queriedPoints[];", "CurrencyStrengthPairRankPoint[] queriedPoints;")
+        methods = methods.replace("CurrencyStrengthPairRankPoint queriedPoints[];", "CurrencyStrengthPairRankPoint[] queriedPoints=null;")
         methods = methods.replace("maximumPointCount, queriedPoints)", "maximumPointCount, out queriedPoints)")
         methods = methods.replace("ArrayResize(this.points,", "ArrayResize(ref this.points,")
         methods = methods.replace("ArrayFree(this.points);", "Array.Resize(ref this.points, 0);")
         program = self.gap_fixture() + methods + r"""
  const int ACCOUNT_SERVER=0, ACCOUNT_LOGIN=1, CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR=-1,
-  CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND=0;
+  CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND=0,CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND=2;
+ public class CurrencyStrengthRankDeltaExchange {
+  public bool hit;public int published;public CurrencyStrengthPairRankPoint[] stored;
+  public bool receive(long start,long end,string basis,string quote,ref CurrencyStrengthPairRankPoint[] result){
+   if(hit)result=stored;
+   return hit;
+  }
+  public bool wasReceived(){return hit;}
+  public void publish(CurrencyStrengthPairRankPoint[] result){published++;stored=result;}
+ }
+ long chartVersion,version=7;bool same=true;
+ long getObservationDataVersion(long start,long end,ref bool reuse){reuse=same;return version;}
  bool preferLive=true,ready,error,failQuery;
  string sourceMode="LIVE",statusText;
  long cacheStartM5Time,targetM5Time,queriedStart,observationVersion;
@@ -329,6 +346,41 @@ public class Gap {
   if(queryCount!=expectedCount || (expectedCount>0 && queriedStart!=targetM5BarTime-seconds))
    throw new Exception("range "+queryCount+" "+(targetM5BarTime-queriedStart)+" expected "+seconds);
  }
+ public string Chart(){
+  points=new CurrencyStrengthPairRankPoint[0];
+  rows=new[]{Row(3,1,3),Row(1,2,2)};
+  long first=Target-86400,last=Target-300,changedStart=0;
+  bool changed=false,skipped=false;
+  var channel=new CurrencyStrengthRankDeltaExchange();
+  if(!refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel)
+   || !changed || skipped || channel.published!=1 || queryCount!=1)throw new Exception("initial query");
+  var peer=new Gap{points=new CurrencyStrengthPairRankPoint[0]};
+  channel.hit=true;
+  if(!peer.refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel)
+   || !changed || peer.queryCount!=0 || peer.points.Length!=2 || peer.points[0].quoteMediumShortTermAverageRank!=4)
+   throw new Exception("shared ranks");
+  channel.hit=false;
+  refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel);
+  if(queriedStart!=last-600 || queryCount!=2)throw new Exception("recent three slots");
+  refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel);
+  if(changed || !skipped || queryCount!=2)throw new Exception("unchanged");
+  rows=new[]{Row(3,1,3),Row(2,2,2),Row(1,2,2)};version++;
+  refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel);
+  if(skipped || !changed || points.Length!=3 || changedStart!=last-600)throw new Exception("late rank");
+  same=false;
+  refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel);
+  if(skipped || queryCount!=4)throw new Exception("new connection");
+  same=true;version=0;
+  refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel);
+  if(skipped || queryCount!=5)throw new Exception("unknown version");
+  channel.hit=true;failQuery=true;
+  if(refreshForChart(first,last,true,ref changedStart,ref changed,ref skipped,channel)
+   || !error || points.Length!=3 || queriedStart!=first || queryCount!=6)throw new Exception("force bypass and retention");
+  failQuery=false;
+  if(!refreshForChart(first,last,false,ref changedStart,ref changed,ref skipped,channel)
+   || error || queryCount!=7)throw new Exception("query on recovery");
+  return "PASS";
+ }
  public string Backfill(){
   points=new CurrencyStrengthPairRankPoint[0];
   rows=new[]{Row(3,1,3),Row(1,2,2)};
@@ -359,7 +411,8 @@ public class Gap {
   return "PASS";
  }
 }"""
-        self.assertIn("PASS", run_csharp(program, "(New-Object Gap).Backfill()"))
+        result = run_csharp(program, "(New-Object Gap).Backfill(); (New-Object Gap).Chart()")
+        self.assertEqual(result.count("PASS"), 2)
 
     def test_queries_only_selected_rank_source(self):
         service = ROOT / "Include/Mstng/Database/Service"

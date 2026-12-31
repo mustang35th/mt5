@@ -10,7 +10,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 class ObjectCheckTests(unittest.TestCase):
     def test_bounded_round_robin_repair_and_timer_routing(self):
         labels = (ROOT / 'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
-        indicator = (ROOT / 'Indicators/CurrencyStrengthRankDeltaHistory.mq5').read_text(encoding='utf-8-sig')
+        indicator = (ROOT / 'Include/Mstng/Indicator/CurrencyStrengthRankDeltaHistory/CurrencyStrengthRankDeltaHistoryController.mqh').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -38,7 +38,10 @@ public class Labels : Api {
         source += r'''}
 public class Schedule {public bool pending;public bool isPending(){return pending;}}
 public class Controller : Api {
- public Labels gRankLabels;public Schedule gDrawSchedule=new Schedule();public bool gRankLabelsDirty;public int draws;
+ public class Cost {public void record(ulong start){}}
+ public class Timing {public Cost checks=new Cost();}
+ public Timing timing=new Timing();ulong GetMicrosecondCount(){return 1;}
+ public Labels rankLabels;public Schedule drawSchedule=new Schedule();public bool rankLabelsDirty;public int draws;
  void drawDisplay(bool check){Check(!check,"repair uses pending dirty flags");draws++;}
 '''
         source += 'public void checkRankLabelObjects(){' + method(indicator, 'checkRankLabelObjects').replace('NULL','null') + '}\n'
@@ -55,6 +58,8 @@ public class Fixture : Api {
    }
    Check(covered.Count==count,"every label reached within bounded cycle");
   }
+  Reset();var active=new Labels(40);Check(active.checkObjects(1),"first batch");now=950;active.resetObjectChecks(true);
+  now=1000;Check(active.needsObjectCheck() && active.checkObjects(1) && visits[16]==16,"relayout preserves check deadline and cursor");
   Reset();var missing=new Labels(40);Check(missing.checkObjects(1),"first 16");windows.Remove("39");
   now=1000;Check(missing.checkObjects(1),"second 16");now=2000;int beforeMissing=visits.Count;
   Check(!missing.checkObjects(1) && visits.Count-beforeMissing==8 && missing.nextObjectCheckIndex==39 && missing.lastViewKey=="","last item detected and layout invalidated");
@@ -68,15 +73,15 @@ public class Fixture : Api {
   missing.items[0].valuesReady=true;missing.resetObjectChecks(true);missing.items=new[]{new Item{created=true,valuesReady=true}};missing.nextObjectCheckIndex=39;
   now=8000;Check(missing.checkObjects(1) && missing.nextObjectCheckIndex==0,"array shrinking clamps cursor");
   missing.items=new Item[0];Check(!missing.needsObjectCheck() && missing.checkObjects(1),"zero labels needs no polling");
-  Reset();var controller=new Controller{gRankLabels=new Labels(40)};controller.gRankLabels.resetObjectChecks(true);
+  Reset();var controller=new Controller{rankLabels=new Labels(40)};controller.rankLabels.resetObjectChecks(true);
   for(int tick=0;tick<1000;tick+=100){now=(ulong)tick;controller.checkRankLabelObjects();}
   Check(windowQueries==0 && visits.Count==0,"idle 100ms timer does no chart queries before 1s");
   now=1000;controller.checkRankLabelObjects();Check(windowQueries==1 && visits.Count==16 && controller.draws==0,"normal periodic batch needs no redraw");
-  now=2000;controller.gDrawSchedule.pending=true;controller.checkRankLabelObjects();Check(windowQueries==1,"scroll reservation is not bypassed");
-  controller.gDrawSchedule.pending=false;windows.Remove("16");controller.checkRankLabelObjects();Check(controller.draws==1 && controller.gRankLabelsDirty && controller.gRankLabels.lastViewKey=="","detected deletion triggers normal repair immediately");
+  now=2000;controller.drawSchedule.pending=true;controller.checkRankLabelObjects();Check(windowQueries==1,"scroll reservation is not bypassed");
+  controller.drawSchedule.pending=false;windows.Remove("16");controller.checkRankLabelObjects();Check(controller.draws==1 && controller.rankLabelsDirty && controller.rankLabels.lastViewKey=="","detected deletion triggers normal repair immediately");
   now=2100;controller.checkRankLabelObjects();Check(controller.draws==1,"failed repair retries at interval rather than each timer tick");
   now=3000;controller.checkRankLabelObjects();Check(controller.draws==2,"next interval retries still-missing label");
-  controller.gRankLabels=null;controller.checkRankLabelObjects();Check(controller.draws==2,"medium-short display without labels is ignored");
+  controller.rankLabels=null;controller.checkRankLabelObjects();Check(controller.draws==2,"medium-short display without labels is ignored");
   Reset();var rollback=new Labels(2);now=1000;rollback.resetObjectChecks(true);now=900;Check(rollback.needsObjectCheck() && rollback.checkObjects(1),"clock rollback does not stall checks");
   return "OK";
  }
@@ -90,10 +95,10 @@ public class Fixture : Api {
         self.assertIn('if (succeeded) {\n            this.lastViewKey = viewKey;\n            this.resetObjectChecks(true);', draw)
         self.assertIn('resetObjectChecks(false)', method(labels, 'clear'))
         self.assertIn('ObjectFind(', method(labels, 'updateItem'))
-        indicator = (ROOT / 'Indicators/CurrencyStrengthRankDeltaHistory.mq5').read_text(encoding='utf-8-sig')
-        timer = method(indicator, 'OnTimer')
+        indicator = (ROOT / 'Include/Mstng/Indicator/CurrencyStrengthRankDeltaHistory/CurrencyStrengthRankDeltaHistoryController.mqh').read_text(encoding='utf-8-sig')
+        timer = method(indicator, 'onTimer')
         self.assertIn('checkRankLabelObjects()', timer)
-        self.assertLess(timer.index('if (gIsTester)'), timer.index('checkRankLabelObjects()'))
+        self.assertLess(timer.index('if (isTester)'), timer.index('checkRankLabelObjects()'))
 
 
 if __name__ == '__main__':

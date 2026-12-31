@@ -14,6 +14,7 @@
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaExchange.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -56,6 +57,7 @@ public:
         this.cacheStartM5Time = 0;
         this.targetM5Time = 0;
         this.observationVersion = 0;
+        this.chartVersion = 0;
         this.ready = false;
         this.error = false;
         this.statusText = "未取得";
@@ -69,7 +71,62 @@ public:
     }
 
     /**
-     * 保存観測だけは同じ接続・検索範囲・更新番号なら順位の再照会を省く。
+     * 順位差チャートでは直近3枠を再確認し、同じ接続・範囲・更新番号の再検索を避ける。
+     * 年をまたぐ検索や再接続後には異なる接続の番号を比較しない。
+     */
+    bool refreshForChart(const datetime fromStart, const datetime fromTarget, const bool fromForce,
+            datetime &fromChangedStart, bool &fromChanged, bool &fromSkipped,
+            CurrencyStrengthRankDeltaExchange *fromExchange) {
+        fromSkipped = false;
+        datetime recheck = fromTarget - 600;
+        if (recheck < fromStart) {
+            recheck = fromStart;
+        }
+
+        bool sameConnection = false;
+        long version = 0;
+        int last = ArraySize(this.points) - 1;
+        if (!fromForce && this.queryService != NULL && this.ready && !this.error
+                && fromStart >= this.cacheStartM5Time && fromTarget >= this.targetM5Time) {
+            datetime versionStart = fromStart;
+            if (last >= this.startIndex && this.points[last].m5BarTime >= fromStart) {
+                versionStart = recheck;
+                if (this.points[last].m5BarTime < recheck) {
+                    versionStart = this.points[last].m5BarTime;
+                }
+            }
+
+            version = this.queryService.getObservationDataVersion(versionStart, fromTarget, sameConnection);
+        }
+
+        if (sameConnection && version > 0 && version == this.chartVersion
+                && fromStart == this.cacheStartM5Time && fromTarget == this.targetM5Time) {
+            fromChangedStart = fromTarget;
+            fromChanged = false;
+            fromSkipped = true;
+
+            return true;
+        }
+
+        if (fromForce || this.error) {
+            fromExchange = NULL;
+        }
+
+        if (!this.refresh(fromStart, fromTarget, fromForce, fromChangedStart, fromChanged, false, recheck,
+                fromExchange)) {
+            return false;
+        }
+
+        // 相手の読込と自分の更新番号取得の間に書込があり得るため、次回は必ず照会する。
+        if (fromExchange == NULL || !fromExchange.wasReceived()) {
+            this.chartVersion = version;
+        }
+
+        return true;
+    }
+
+    /**
+     * 保存観測では同じ接続・検索範囲・更新番号なら順位の再照会を省く。
      * 再照会では比較元の直前M5も再取得する。
      * 取得中の更新を次回検出するため、正常取得時に照会前の番号を記録する。
      */
@@ -111,14 +168,17 @@ public:
      * @param fromChanged 時刻・順位・取得元が変わった場合、または初回取得時はtrue。
      * @param fromIncludeMetadataChanges Run番号・更新日時も含めて実際の変更開始時刻を通知する場合true。
      * @param fromRecheckM5Time 末尾より前の欠損を再確認する開始M5時刻。0なら通常の末尾更新。
+     * @param fromExchange 通常の順位差チャートのみ使用する転送先。
      * @return 取得とキャッシュ更新が成功した場合true。正常な0件も含む。
      */
     bool refresh(const datetime fromCacheStartM5Time, const datetime fromTargetM5Time,
             const bool fromForce, datetime &fromChangedStartM5Time, bool &fromChanged,
-            const bool fromIncludeMetadataChanges = false, const datetime fromRecheckM5Time = 0) {
+            const bool fromIncludeMetadataChanges = false, const datetime fromRecheckM5Time = 0,
+            CurrencyStrengthRankDeltaExchange *fromExchange = NULL) {
         fromChangedStartM5Time = fromTargetM5Time;
         fromChanged = false;
         this.observationVersion = 0;
+        this.chartVersion = 0;
         this.error = false;
         if (this.queryService == NULL || this.baseCurrency == "" || this.quoteCurrency == ""
                 || fromCacheStartM5Time <= 0 || fromTargetM5Time < fromCacheStartM5Time
@@ -150,7 +210,11 @@ public:
         ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus;
         string sourceServer = AccountInfoString(ACCOUNT_SERVER);
         long sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
-        if (this.preferLive) {
+        bool shared = fromExchange != NULL && fromExchange.receive(queryStartM5Time, fromTargetM5Time,
+            this.baseCurrency, this.quoteCurrency, queriedPoints);
+        if (shared) {
+            queryStatus = CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        } else if (this.preferLive) {
             queryStatus = this.queryService.findPairRankPointsInRangePreferLive(
                 queryStartM5Time, fromTargetM5Time, this.calculationVersion, sourceServer, sourceLogin,
                 this.baseCurrency, this.quoteCurrency, (int)maximumPointCount, queriedPoints);
@@ -173,6 +237,10 @@ public:
         if (!this.replaceRange(queryStartM5Time, queriedPoints, rangeChanged, fromChangedStartM5Time,
                 fromIncludeMetadataChanges)) {
             return this.fail("履歴のメモリ確保失敗");
+        }
+
+        if (fromExchange != NULL && !shared && queryStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND) {
+            fromExchange.publish(queriedPoints);
         }
 
         bool initialLoad = !this.ready;
@@ -276,6 +344,9 @@ private:
 
     /** 保存観測で正常取得した検索範囲の照会前のDB更新番号。比較できない場合は0。 */
     long observationVersion;
+
+    /** 順位差チャートの正常取得直前に確認した同一接続の更新番号。 */
+    long chartVersion;
 
     /** 正常な取得済みの場合true。0件も含む。 */
     bool ready;
