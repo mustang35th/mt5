@@ -101,6 +101,37 @@ def record_fixture():
 
 
 class CorrectionHistoryTests(unittest.TestCase):
+    def test_shared_history_navigation_clamps_and_propagates_failures(self):
+        path = BASE / "Indicator/ZigZagElliot/Chart/ZigZagElliotHistoryNavigation.mqh"
+        move = method(path.read_text(encoding="utf-8-sig"), "move").replace("MathMin(", "Math.Min(")
+        source = r"""
+using System;
+public class Navigation {
+    const int CHART_WIDTH_IN_BARS=1, CHART_AUTOSCROLL=2, CHART_BEGIN=3;
+    static int total=1000,width=100,position=-1;
+    static bool allowScroll=true,allowMove=true;
+    static int Bars(string symbol,int tf){return symbol=="USDJPY" && tf==5 ? total : 0;}
+    static long ChartGetInteger(long chart,int key){return chart==7 && key==CHART_WIDTH_IN_BARS ? width : 0;}
+    static bool ChartSetInteger(long chart,int key,bool value){return chart==7 && key==CHART_AUTOSCROLL && !value && allowScroll;}
+    static bool ChartNavigate(long chart,int origin,int offset){
+        position=offset;
+        return chart==7 && origin==CHART_BEGIN && allowMove;
+    }
+    static bool Move(long fromChartId,string fromSymbol,int fromTimeFrame,int fromBarIndex){""" + move + r"""}
+    public static void Run(){
+        if(!Move(7,"USDJPY",5,50) || position!=889)throw new Exception("normal position");
+        if(!Move(7,"USDJPY",5,997) || position!=0)throw new Exception("oldest bar");
+        position=-1;width=0;
+        if(Move(7,"USDJPY",5,50) || position!=-1)throw new Exception("unknown width");
+        width=100;allowScroll=false;
+        if(Move(7,"USDJPY",5,50) || position!=-1)throw new Exception("autoscroll");
+        allowScroll=true;allowMove=false;
+        if(Move(7,"USDJPY",5,50) || position!=889)throw new Exception("move failure");
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(source, '[Navigation]::Run(); "PASS"'))
+
     def test_panel_roundtrip_special_text_numeric_unknowns_and_corruption(self):
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
                   + panel.API + panel.table_fixture() + panel.panel_data_fixture() + codec_fixture() + r'''

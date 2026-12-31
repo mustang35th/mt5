@@ -175,7 +175,7 @@ public class Shared:Api {
         strategy = (BASE/'ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
         for source in [helper, strategy]:
             self.assertIn('M5DirectionCorrection::resolve(', source)
-            self.assertIn('M5DirectionCorrection::analyze(', source)
+            self.assertIn('M5DirectionCorrection::analyzeRequired(', source)
         self.assertNotIn('selectJudgmentElliotAll(', helper)
         self.assertNotIn('SignalCount ', helper)
         builder = (BASE/'Indicator/ZigZagElliot/Correction/M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')

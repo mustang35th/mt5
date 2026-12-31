@@ -10,6 +10,7 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_JST_MIGRATION_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_JST_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -75,7 +76,7 @@ public:
 
         long originalBusyTimeout = 0;
 
-        if (!readBusyTimeout(
+        if (!SqliteBusyTimeout::readBusyTimeout(
                 fromDatabaseHandle,
                 originalBusyTimeout,
                 logger
@@ -85,11 +86,11 @@ public:
 
         int originalBusyTimeoutMilliseconds = (int)originalBusyTimeout;
 
-        if (!setBusyTimeout(fromDatabaseHandle, 60000, logger)) {
-            setBusyTimeout(
+        if (!SqliteBusyTimeout::setBusyTimeout(fromDatabaseHandle, 60000, logger, "JST migration busy timeout")) {
+            SqliteBusyTimeout::setBusyTimeout(
                 fromDatabaseHandle,
                 originalBusyTimeoutMilliseconds,
-                logger
+                logger, "JST migration busy timeout"
             );
 
             return false;
@@ -104,10 +105,10 @@ public:
             logger
         );
 
-        bool isTimeoutRestored = setBusyTimeout(
+        bool isTimeoutRestored = SqliteBusyTimeout::setBusyTimeout(
             fromDatabaseHandle,
             originalBusyTimeoutMilliseconds,
-            logger
+            logger, "JST migration busy timeout"
         );
 
         if (!isTimeoutRestored) {
@@ -734,125 +735,6 @@ private:
                 StringFormat(
                     "DatabaseColumnLong failed. table=%s error=%d",
                     fromTableName,
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
-    }
-
-    /**
-     * SQLite接続のbusy_timeoutを設定して値を確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTimeoutMilliseconds タイムアウト時間（ミリ秒）。
-     * @param fromLogger ロガー。
-     * @return 設定値が一致した場合true。
-     */
-    static bool setBusyTimeout(
-        const int fromDatabaseHandle,
-        const int fromTimeoutMilliseconds,
-        Logger &fromLogger
-    ) {
-        string sql = "PRAGMA busy_timeout = ";
-        sql += IntegerToString(fromTimeoutMilliseconds);
-
-        if (!executeSql(
-                fromDatabaseHandle,
-                sql,
-                "JST migration busy timeout",
-                fromLogger
-            )) {
-            return false;
-        }
-
-        long actualTimeout = 0;
-
-        if (!readBusyTimeout(
-                fromDatabaseHandle,
-                actualTimeout,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (actualTimeout == fromTimeoutMilliseconds) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "busy_timeout verification failed. actual=%I64d expected=%d",
-                actualTimeout,
-                fromTimeoutMilliseconds
-            )
-        );
-
-        return false;
-    }
-
-    /**
-     * SQLite接続のbusy_timeoutを取得する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTimeoutMilliseconds 取得値の格納先。
-     * @param fromLogger ロガー。
-     * @return 取得に成功した場合true。
-     */
-    static bool readBusyTimeout(
-        const int fromDatabaseHandle,
-        long &fromTimeoutMilliseconds,
-        Logger &fromLogger
-    ) {
-        fromTimeoutMilliseconds = 0;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            fromDatabaseHandle,
-            "PRAGMA busy_timeout"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(
-                requestHandle,
-                0,
-                fromTimeoutMilliseconds
-            )) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. error=%d",
                     columnErrorCode
                 )
             );

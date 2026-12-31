@@ -24,6 +24,15 @@ CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationC
 
 def capture_scenarios(scenarios):
     source = body(CAPTURE.read_text(encoding='utf-8-sig'), 'M5ObservationCorrectionItem *capture(')
+    correction = (ROOT / 'Include/Mstng/ExpertAdvisor/Entry/M5DirectionCorrection.mqh').read_text(encoding='utf-8-sig')
+    # Model the owner's pointer reference with the collector property.
+    required = body(correction, 'static bool analyzeRequired(').replace('fromCorrected', 'this.corrected')
+    required = required.replace('analyze(fromOriginal,', 'M5DirectionCorrection.analyze(fromOriginal,')
+    release = body(correction, 'static void release(').replace('fromCorrected', 'this.corrected')
+    required = required.replace('release(this.corrected);', release.replace('delete this.corrected;', ''))
+    source = source.replace('M5DirectionCorrection::analyzeRequired(', 'analyzeRequired.call(this,')
+    source = ('function analyzeRequired(fromOriginal,fromMarket,unused,fromResult,fromObservation){'
+              + required + '}\n' + source)
     builder = CAPTURE.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
     parents = body(builder, 'static void completeObservationParents(').replace('(ENUM_TIMEFRAMES)', '')
     parents = re.sub(r'\b(?:int |Elliot \*|Wave \*)(\w+) =', r'let \1 =', parents)
@@ -109,7 +118,7 @@ globalThis.ElliotPanelLiveAdapter={build(analysis,strength,valid,label,panel){
  return scenario.buildFails!==buildCalls;
 }};
 globalThis.ElliotPanelJpyAdapter={apply(){if(scenario.stage==='apply')bar=scenario.nextBar;}};
-const collector={enabled:true,corrected:null,releaseAnalysis(){this.corrected=null;},
+const collector={enabled:true,corrected:null,
  capture:new Function('fromOriginal','fromAnalysisMs',input.source)};
 const outputs=[];
 for(scenario of input.scenarios){

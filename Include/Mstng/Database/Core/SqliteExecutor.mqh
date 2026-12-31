@@ -89,9 +89,12 @@ public:
 
     /**
      * バインド失敗時は途中の値を破棄し、成功時だけINSERTを実行する。
+     *
+     * @param fromReuse 成功後にリクエストをリセットして再利用する場合true。
      */
     static bool executeBoundInsert(SqliteReusableRequest &fromRequest, const bool fromBound,
-            Logger &fromLogger, const string fromMethodName, const string fromOperationName) {
+            Logger &fromLogger, const string fromMethodName, const string fromOperationName,
+            const bool fromReuse = true) {
         if (!fromBound) {
             int bindErrorCode = GetLastError();
             fromRequest.close();
@@ -101,7 +104,7 @@ public:
         }
 
         bool executed = executeRequest(fromLogger, fromRequest.getHandle(), fromMethodName, fromOperationName);
-        fromRequest.finish(executed);
+        fromRequest.finish(executed && fromReuse);
 
         return executed;
     }

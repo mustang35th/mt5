@@ -8,7 +8,6 @@
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Monitor\DrawMonitorCells.mqh>
 #include <Mstng\Draw\Monitor\DrawMonitorHeader.mqh>
 #include <Mstng\Draw\Monitor\DrawMonitorObjectRegistry.mqh>
@@ -41,7 +40,6 @@ public:
         this.layout.layoutInputKey = "";
         this.registry.rowDrawFailed = false;
         this.mouseMoveOwned = false;
-        this.gmoSymbols.setGmo();
     }
 
     /**
@@ -241,7 +239,7 @@ private:
     bool initialized;
 
     /** GMO対象の印を付けるための共通定義。 */
-    SymbolNameInfoAll gmoSymbols;
+    ZigZagElliotMonitorTarget targetSelector;
 
     /** 見出しと表示操作。 */
     DrawMonitorHeader header;
@@ -356,12 +354,7 @@ private:
      * 共通定義のGMO対象だけに印を付ける。
      */
     bool isGmo(const string fromSymbolName) {
-        SymbolNameInfo *symbolInfo = this.gmoSymbols.getSymbolNameInfo(fromSymbolName);
-        if (symbolInfo == NULL) {
-            return false;
-        }
-
-        return symbolInfo.isTarget;
+        return this.targetSelector.isSelected(fromSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
     }
 
     /**

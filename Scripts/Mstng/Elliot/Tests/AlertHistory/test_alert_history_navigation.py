@@ -65,6 +65,9 @@ class AlertHistoryNavigationTests(unittest.TestCase):
     def test_scope_application_is_atomic_and_end_date_is_inclusive(self):
         config = class_fixture((DIRECTORY / 'ZigZagElliotAlertHistoryConfig.mqh').read_text(encoding='utf-8-sig'),
                                'ZigZagElliotAlertHistoryConfig')
+        defaults = (ROOT / 'Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh').read_text(encoding='utf-8-sig')
+        alert_db = re.search(r'^#define ZZE_DATABASE_ALERT\s+("[^"]+")', defaults, re.M)
+        config = config.replace('ZZE_DATABASE_ALERT', alert_db[1])
         config = re.sub(r'^(    )(string|long|bool|int) (\w+);', r'\1public \2 \3;', config, flags=re.M)
         config = config.replace('long fromStartTime, long fromEndTime, string fromError)',
                                 'ref long fromStartTime, ref long fromEndTime, ref string fromError)')

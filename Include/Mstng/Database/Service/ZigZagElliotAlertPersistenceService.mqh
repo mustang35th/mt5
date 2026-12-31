@@ -21,6 +21,7 @@
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertTimeFrameDao.mqh>
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
+#include <Mstng\Database\Service\ZigZagElliotStoredText.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
 
@@ -1089,34 +1090,8 @@ private:
     void normalizeTimeFrameTextValues(
         ZigZagElliotAlertTimeFrameEntity &fromEntity
     ) {
-        fromEntity.timeFrameText = this.normalizeText(
-            fromEntity.timeFrameText
-        );
-        fromEntity.buySellLabel = this.normalizeText(
-            fromEntity.buySellLabel
-        );
-        fromEntity.waveTrendLabel = this.normalizeText(
-            fromEntity.waveTrendLabel
-        );
-        fromEntity.previousLastElliotLabel = this.normalizeText(
-            fromEntity.previousLastElliotLabel
-        );
-        fromEntity.latestElliotLabel = this.normalizeText(
-            fromEntity.latestElliotLabel
-        );
-        fromEntity.latestSubElliotLabel = this.normalizeText(
-            fromEntity.latestSubElliotLabel
-        );
-        fromEntity.stochasticMainOrderText = this.normalizeText(
-            fromEntity.stochasticMainOrderText
-        );
-        fromEntity.stochasticMainDirectionText = this.normalizeText(
-            fromEntity.stochasticMainDirectionText
-        );
+        ZigZagElliotStoredText::normalizeTimeFrame(fromEntity);
         fromEntity.rawCsvText = this.normalizeText(fromEntity.rawCsvText);
-        fromEntity.createdAtText = this.normalizeText(
-            fromEntity.createdAtText
-        );
     }
 
     /**
@@ -1153,11 +1128,7 @@ private:
      * @return NULLの場合は空文字列、それ以外は元の文字列
      */
     string normalizeText(const string fromText) {
-        if (fromText == NULL) {
-            return "";
-        }
-
-        return fromText;
+        return ZigZagElliotStoredText::normalizeText(fromText);
     }
 
     /**

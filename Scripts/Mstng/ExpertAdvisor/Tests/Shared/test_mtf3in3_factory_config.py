@@ -114,10 +114,9 @@ def production_fixture():
 
 
 def configuration_block(source):
-    """Keep the actual assignments and factory call, excluding lifecycle code."""
-    start = re.search(r"\bExpertAdvisorMtf3In3Config\s+strategyConfig\s*;", source).start()
-    call = source.index("ExpertAdvisorMtf3In3Factory::create(", start)
-    end = source.index(";", call) + 1
+    """Keep the actual List entry path, excluding lifecycle code."""
+    start = source.index("this.expertAdvisor = ZigZagElliotStrategyFactory::createList(")
+    end = source.index(";", start) + 1
     return syntax(source[start:end])
 
 

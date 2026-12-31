@@ -12,11 +12,10 @@
 #property indicator_label1  "H1ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
-#include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
-#include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationEvents.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -63,14 +62,8 @@ input int statusPanelYDistance = 12;
 /** 描画専用インジケーターの非表示バッファ。 */
 double gHiddenBuffer[];
 
-/** 全28通貨H1観測コントローラー。 */
-H1ElliotObservationAllController *gObservationController = NULL;
-
-/** 全28通貨H1観測の実行状態パネル。 */
-DrawH1ElliotObservationAllStatus *gObservationStatusView = NULL;
-
-/** 状態パネル描画エラーを出力済みの場合true。 */
-bool gStatusDrawErrorLogged = false;
+/** 全通貨観測イベントとパネルの管理。 */
+ElliotObservationEvents gObservationEvents;
 
 /**
  * インジケーターを初期化する。
@@ -93,13 +86,13 @@ int OnInit() {
         return INIT_PARAMETERS_INCORRECT;
     }
 
-    gObservationController = new H1ElliotObservationAllController();
+    H1ElliotObservationAllController *controller = new H1ElliotObservationAllController();
 
-    if (gObservationController == NULL) {
+    if (controller == NULL) {
         return INIT_FAILED;
     }
 
-    int initializeResult = gObservationController.initialize(
+    int initializeResult = controller.initialize(
         observationDatabaseFileName,
         observationDatabaseUseCommonFolder,
         observationTimerSeconds,
@@ -109,30 +102,19 @@ int OnInit() {
     );
 
     if (initializeResult != INIT_SUCCEEDED) {
-        delete gObservationController;
-        gObservationController = NULL;
+        delete controller;
 
         return initializeResult;
     }
 
-    gObservationStatusView = new DrawH1ElliotObservationAllStatus(
-        ChartID(),
-        StringFormat("%I64d", ChartID()),
-        statusPanelCorner,
-        statusPanelXDistance,
-        statusPanelYDistance,
-        statusPanelDetailVisible
-    );
-
-    if (gObservationStatusView == NULL) {
-        delete gObservationController;
-        gObservationController = NULL;
-
+    if (!gObservationEvents.start(
+        controller, observationTimerSeconds, statusPanelVisible,
+        statusPanelCorner, statusPanelXDistance, statusPanelYDistance,
+        statusPanelDetailVisible, false
+    )) {
         return INIT_FAILED;
     }
 
-    gObservationStatusView.setVisible(statusPanelVisible);
-    updateStatusPanel();
     IndicatorSetString(
         INDICATOR_SHORTNAME,
         "ZigZag Elliott H1 Observation ALL"
@@ -147,15 +129,7 @@ int OnInit() {
  * @param fromReason 終了理由
  */
 void OnDeinit(const int fromReason) {
-    if (gObservationStatusView != NULL) {
-        delete gObservationStatusView;
-        gObservationStatusView = NULL;
-    }
-
-    if (gObservationController != NULL) {
-        delete gObservationController;
-        gObservationController = NULL;
-    }
+    gObservationEvents.destroy();
 }
 
 /**
@@ -185,51 +159,12 @@ int OnCalculate(
     const long &fromVolume[],
     const int &fromSpread[]
 ) {
-    if (gObservationController == NULL) {
-        return fromRatesTotal;
-    }
-
-    int calculated = gObservationController.onCalculate(fromRatesTotal);
-
-    if (Util::isStrategyTester()) {
-        updateStatusPanel();
-    }
-
-    return calculated;
+    return gObservationEvents.onCalculate(fromRatesTotal);
 }
 
 /**
  * H1境界確認と保存処理をコントローラーへ通知する。
  */
 void OnTimer() {
-    ulong eventStarted = GetMicrosecondCount();
-    if (gObservationController == NULL) {
-        return;
-    }
-
-    gObservationController.onTimer();
-    updateStatusPanel();
-    IndicatorMemoryTiming::recordTimer(eventStarted);
-}
-
-/**
- * コントローラーの最新状態を固定パネルへ反映する。
- */
-void updateStatusPanel() {
-    if (gObservationController == NULL
-            || gObservationStatusView == NULL) {
-        return;
-    }
-
-    H1ElliotObservationAllStatus *status =
-        gObservationController.getStatus();
-
-    if (status == NULL || gObservationStatusView.draw(status)) {
-        return;
-    }
-
-    if (!gStatusDrawErrorLogged) {
-        Print("[ERROR] H1 Observation All status panel draw failed.");
-        gStatusDrawErrorLogged = true;
-    }
+    gObservationEvents.onTimer();
 }

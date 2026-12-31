@@ -32,6 +32,65 @@ def analysis_body(owner, name, skip=0):
 
 
 class WaveListTransferTests(unittest.TestCase):
+    def test_narrow_wave_points_preserve_endpoints_and_traversal_order(self):
+        base = 'Reanalysis/ElliotReanalysisNarrowWaveBase.mqh'
+        points = body(base, 'buildReanalysisPoints')
+        points = points.replace('CArrayObj *points = &(fromWaveCurrent.zigZagPointList);',
+                                'var points = fromWaveCurrent.zigZagPointList;')
+        for side, flag in [('Left', 'false'), ('Right', 'true')]:
+            path = ELLIOT / f'Reanalysis/ElliotReanalysisNarrowWave{side}.mqh'
+            self.assertEqual(2, path.read_text(encoding='utf-8-sig').count(f', fromWaveList, {flag});'))
+        code = r'''
+using System;
+using System.Collections.Generic;
+using System.Linq;
+public class Points {
+    class ZigZagPoint { public double rate; }
+    class CArrayObj : List<ZigZagPoint> {
+        public ZigZagPoint At(int i){return this[i];}
+        public int Total(){return Count;}
+    }
+    class Wave {
+        public CArrayObj zigZagPointList=new CArrayObj();
+        public ZigZagPoint getLatestPoint(){return zigZagPointList.Last();}
+    }
+    static class ZigZagPointUtil {
+        public static void insertPoint(CArrayObj list,ZigZagPoint point){list.Insert(0,point);}
+        public static void addPoint(CArrayObj list,ZigZagPoint point){list.Add(point);}
+    }
+    bool fromRightSide;
+    bool isBetweenHighAndLow(double high,double low,double rate){''' + body('Analysis/ElliotBase.mqh', 'isBetweenHighAndLow') + r'''}
+    void Build(Wave fromWaveCurrent,double fromHigh,double fromLow,CArrayObj fromResult){''' + points + r'''}
+    public static void Run(){
+        var owner=new Points();
+        foreach(bool right in new[]{false,true}){
+            owner.fromRightSide=right;
+            for(int count=2;count<=8;count++){
+                for(int mask=0;mask<Math.Pow(5,count-2);mask++){
+                    var wave=new Wave();
+                    var input=wave.zigZagPointList;
+                    input.Add(new ZigZagPoint{rate=1});
+                    int digits=mask;
+                    for(int i=1;i<count-1;i++){
+                        input.Add(new ZigZagPoint{rate=digits%5});
+                        digits/=5;
+                    }
+                    input.Add(new ZigZagPoint{rate=3});
+                    var actual=new CArrayObj();
+                    owner.Build(wave,3,1,actual);
+                    var expected=new List<ZigZagPoint>(input);
+                    if(right)expected.Reverse();
+                    while(expected.Count>2 && expected[1].rate==2)expected.RemoveAt(1);
+                    if(right)expected.Reverse();
+                    if(!actual.SequenceEqual(expected) || input.Count!=count)throw new Exception("narrow wave");
+                }
+            }
+        }
+    }
+}
+'''
+        run_csharp(code, '[Points]::Run()')
+
     def wave_fixture(self):
         point_source = (ELLIOT / 'ZigZag/ZigZagPoint.mqh').read_text(encoding='utf-8-sig')
         fields = re.findall(r'^    (MarketContext|double|int|datetime|bool|string|ENUM_FIBO_DEPTH_ZONE) (\w+);', point_source, re.M)

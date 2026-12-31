@@ -82,17 +82,8 @@ public:
         M5DirectionCorrection::resolve(fromOriginal, fromOriginal.marketContext, true, true, result, true);
         bool isDouble = result.secondTimeFrame != PERIOD_CURRENT;
         if (result.state == ElliotCorrectionState::REQUIRED) {
-            if (this.corrected == NULL) {
-                this.corrected = new ElliotAll(fromOriginal.marketContext);
-            }
-            if (!M5DirectionCorrection::analyze(fromOriginal, this.corrected, result)) {
-                result.reason = "補正分析領域を確保できません。";
-                if (this.corrected != NULL) {
-                    result.reason = this.corrected.getCorrectionFailureReason();
-                }
-
-                this.releaseAnalysis();
-            }
+            M5DirectionCorrection::analyzeRequired(fromOriginal, fromOriginal.marketContext,
+                this.corrected, result, true);
         }
 
         M5CorrectionRecordBuilder::applyObservation(item.record, result);
@@ -206,7 +197,7 @@ public:
      */
     void close() {
         this.database.close();
-        this.releaseAnalysis();
+        M5DirectionCorrection::release(this.corrected);
         this.enabled = false;
         this.savedCount = 0;
     }
@@ -232,16 +223,6 @@ private:
 
     /** 収集・保存ログ。 */
     Logger logger;
-
-    /**
-     * 補正失敗・終了時に分析領域を解放する。
-     */
-    void releaseAnalysis() {
-        if (this.corrected != NULL) {
-            delete this.corrected;
-            this.corrected = NULL;
-        }
-    }
 };
 
 #endif // MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH

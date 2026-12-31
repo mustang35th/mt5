@@ -18,7 +18,9 @@ class EntryRejectionTests(unittest.TestCase):
 
         symbols = (DIRECTORY.parent / "Constant/SymbolNameInfoAll.mqh").read_text(encoding="utf-8-sig")
         mail = (DIRECTORY.parent / "Mail/Mail.mqh").read_text(encoding="utf-8-sig")
-        setup = re.sub(r'ConstantCurrency::([A-Z]{6})', r'"\1"', method(symbols, "setGmo"))
+        setup = re.sub(r'ConstantCurrency::([A-Z]{6})', r'"\1"', method(symbols, "setCurrencyPairs"))
+        setup = setup.replace("fromIncludeNonGmo", "false")
+        self.assertIn("this.setCurrencyPairs(false)", method(symbols, "setGmo"))
         lookup = syntax(method(symbols, "isUniqueTarget")).replace("SymbolNameInfo *", "SymbolNameInfo ")
         lookup = lookup.replace("StringToUpper(symbolName);", "symbolName=symbolName.ToUpperInvariant();")
         # Preserve the lifetime of the MQL static locals in the C# fixture.

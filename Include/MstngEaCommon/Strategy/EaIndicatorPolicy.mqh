@@ -33,12 +33,8 @@ public:
         }
 
         ZigZagElliotConfig config;
-        config.useIndicatorDirectionCorrection = true;
-        config.h1DirectionCorrectionEnabled = fromCorrection;
-        config.m15H4MaxFibonacciExpansionPercent = 0.0;
-        config.m15H1MaxFibonacciExpansionPercent = 0.0;
-        config.currencyStrengthEnabled = fromStrength;
-        config.currencyStrengthEntryFilterEnabled = fromStrength;
+        ZigZagElliotTimeFramePolicy::applyEntryInputs(config, fromContext.timeFrame, fromCorrection,
+            fromStrength, fromStrength);
         ZigZagElliotTimeFramePolicy::apply(config, fromContext.timeFrame, false, fromStrength, fromStrength, 1);
 
         return ZigZagElliotStrategyFactory::create(fromContext, config, false);

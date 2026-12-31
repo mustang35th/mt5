@@ -42,7 +42,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("fromSymbols.setAll();", registry)
         self.assertIn("fromSymbols.size() != fromCount", registry)
         self.assertIn("previousSymbol.symbolName == symbol.symbolName", registry)
-        self.assertIn("SymbolSelect(symbol.symbolName, true)", registry)
+        self.assertIn("CurrencyPairResolver::resolve(symbol.symbolName, CURRENCY_PAIR_EXACT_ONLY)", registry)
         self.assertLess(body.index("!this.prepareSymbols(symbols, sourceMode)"),
                         body.index("!this.registerSymbol(i, symbol)"))
         check = method(self.parent, "prepareSymbols")

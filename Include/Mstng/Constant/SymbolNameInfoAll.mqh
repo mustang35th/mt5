@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -38,98 +39,14 @@ public:
      * 全対象を登録する。
      */
     void setAll() {
-        this.clearSymbolNameInfoList();
-
-        // JPY 7。
-        this.add(ConstantCurrency::USDJPY, 101, true);
-        this.add(ConstantCurrency::EURJPY, 102, true);
-        this.add(ConstantCurrency::GBPJPY, 103, true);
-        this.add(ConstantCurrency::AUDJPY, 104, true);
-        this.add(ConstantCurrency::NZDJPY, 105, true);
-        this.add(ConstantCurrency::CADJPY, 106, true);
-        this.add(ConstantCurrency::CHFJPY, 107, true);
-
-        // USD 6。
-        this.add(ConstantCurrency::EURUSD, 111, true);
-        this.add(ConstantCurrency::GBPUSD, 112, true);
-        this.add(ConstantCurrency::AUDUSD, 113, true);
-        this.add(ConstantCurrency::NZDUSD, 114, true);
-        this.add(ConstantCurrency::USDCAD, 115, true);
-        this.add(ConstantCurrency::USDCHF, 116, true);
-
-        // GBP 5。
-        this.add(ConstantCurrency::EURGBP, 121, true);
-        this.add(ConstantCurrency::GBPAUD, 122, true);
-        this.add(ConstantCurrency::GBPNZD, 123, true);
-        this.add(ConstantCurrency::GBPCAD, 124, true);
-        this.add(ConstantCurrency::GBPCHF, 125, true);
-
-        // EUR 4。
-        this.add(ConstantCurrency::EURAUD, 131, true);
-        this.add(ConstantCurrency::EURNZD, 132, true);
-        this.add(ConstantCurrency::EURCAD, 133, true);
-        this.add(ConstantCurrency::EURCHF, 134, true);
-
-        // AUD 3。
-        this.add(ConstantCurrency::AUDNZD, 141, true);
-        this.add(ConstantCurrency::AUDCAD, 142, true);
-        this.add(ConstantCurrency::AUDCHF, 143, true);
-
-        // NZD 2。
-        this.add(ConstantCurrency::NZDCAD, 151, true);
-        this.add(ConstantCurrency::NZDCHF, 152, true);
-
-        // CAD 1。
-        this.add(ConstantCurrency::CADCHF, 162, true);
+        this.setCurrencyPairs(true);
     }
     
     /**
      * GMO取引用に対象を登録する。
      */
     void setGmo() {
-        this.clearSymbolNameInfoList();
-
-        // JPY 7。
-        this.add(ConstantCurrency::USDJPY, 101, true);
-        this.add(ConstantCurrency::EURJPY, 102, true);
-        this.add(ConstantCurrency::GBPJPY, 103, true);
-        this.add(ConstantCurrency::AUDJPY, 104, true);
-        this.add(ConstantCurrency::NZDJPY, 105, true);
-        this.add(ConstantCurrency::CADJPY, 106, true);
-        this.add(ConstantCurrency::CHFJPY, 107, true);
-
-        // USD 6。
-        this.add(ConstantCurrency::EURUSD, 111, true);
-        this.add(ConstantCurrency::GBPUSD, 112, true);
-        this.add(ConstantCurrency::AUDUSD, 113, true);
-        this.add(ConstantCurrency::NZDUSD, 114, true);
-        this.add(ConstantCurrency::USDCAD, 115, false);
-        this.add(ConstantCurrency::USDCHF, 116, true);
-
-        // GBP 5。
-        this.add(ConstantCurrency::EURGBP, 121, true);
-        this.add(ConstantCurrency::GBPAUD, 122, true);
-        this.add(ConstantCurrency::GBPNZD, 123, false);
-        this.add(ConstantCurrency::GBPCAD, 124, false);
-        this.add(ConstantCurrency::GBPCHF, 125, true);
-
-        // EUR 4。
-        this.add(ConstantCurrency::EURAUD, 131, true);
-        this.add(ConstantCurrency::EURNZD, 132, false);
-        this.add(ConstantCurrency::EURCAD, 133, false);
-        this.add(ConstantCurrency::EURCHF, 134, true);
-
-        // AUD 3。
-        this.add(ConstantCurrency::AUDNZD, 141, true);
-        this.add(ConstantCurrency::AUDCAD, 142, false);
-        this.add(ConstantCurrency::AUDCHF, 143, false);
-
-        // NZD 2。
-        this.add(ConstantCurrency::NZDCAD, 151, false);
-        this.add(ConstantCurrency::NZDCHF, 152, false);
-
-        // CAD 1。
-        this.add(ConstantCurrency::CADCHF, 162, false);
+        this.setCurrencyPairs(false);
     }
     
     /**
@@ -343,6 +260,56 @@ private:
 
     /** ロガー。 */
     Logger logger;
+
+    /**
+     * 全通貨とGMO取引で銘柄・コード・登録順を共有する。
+     * GMO以外の10ペアも一覧には残し、対象フラグだけを切り替える。
+     */
+    void setCurrencyPairs(const bool fromIncludeNonGmo) {
+        this.clearSymbolNameInfoList();
+
+        // JPY 7。
+        this.add(ConstantCurrency::USDJPY, 101, true);
+        this.add(ConstantCurrency::EURJPY, 102, true);
+        this.add(ConstantCurrency::GBPJPY, 103, true);
+        this.add(ConstantCurrency::AUDJPY, 104, true);
+        this.add(ConstantCurrency::NZDJPY, 105, true);
+        this.add(ConstantCurrency::CADJPY, 106, true);
+        this.add(ConstantCurrency::CHFJPY, 107, true);
+
+        // USD 6。
+        this.add(ConstantCurrency::EURUSD, 111, true);
+        this.add(ConstantCurrency::GBPUSD, 112, true);
+        this.add(ConstantCurrency::AUDUSD, 113, true);
+        this.add(ConstantCurrency::NZDUSD, 114, true);
+        this.add(ConstantCurrency::USDCAD, 115, fromIncludeNonGmo);
+        this.add(ConstantCurrency::USDCHF, 116, true);
+
+        // GBP 5。
+        this.add(ConstantCurrency::EURGBP, 121, true);
+        this.add(ConstantCurrency::GBPAUD, 122, true);
+        this.add(ConstantCurrency::GBPNZD, 123, fromIncludeNonGmo);
+        this.add(ConstantCurrency::GBPCAD, 124, fromIncludeNonGmo);
+        this.add(ConstantCurrency::GBPCHF, 125, true);
+
+        // EUR 4。
+        this.add(ConstantCurrency::EURAUD, 131, true);
+        this.add(ConstantCurrency::EURNZD, 132, fromIncludeNonGmo);
+        this.add(ConstantCurrency::EURCAD, 133, fromIncludeNonGmo);
+        this.add(ConstantCurrency::EURCHF, 134, true);
+
+        // AUD 3。
+        this.add(ConstantCurrency::AUDNZD, 141, true);
+        this.add(ConstantCurrency::AUDCAD, 142, fromIncludeNonGmo);
+        this.add(ConstantCurrency::AUDCHF, 143, fromIncludeNonGmo);
+
+        // NZD 2。
+        this.add(ConstantCurrency::NZDCAD, 151, fromIncludeNonGmo);
+        this.add(ConstantCurrency::NZDCHF, 152, fromIncludeNonGmo);
+
+        // CAD 1。
+        this.add(ConstantCurrency::CADCHF, 162, fromIncludeNonGmo);
+    }
 
     /**
      * 保持しているシンボル情報を解放し、一覧を空にする。

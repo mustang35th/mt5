@@ -263,12 +263,6 @@ bool m1DirectionCorrectionEnabled = true;
 input(name="H1表示波の回数制限")
 bool h1DisplayWaveEntryLimitEnabled = false;
 
-/** 通常版M15のH4 FE判定は無効に固定する。 */
-const double m15H4MaxFibonacciExpansionPercent = 0.0;
-
-/** 通常版M15はH1のFE上限も設けない。 */
-const double m15H1MaxFibonacciExpansionPercent = 0.0;
-
 input group "03a. H1値幅の注意"
 
 /** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
@@ -494,15 +488,10 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
  * 波動・通貨強弱の共通条件を設定し、続いてチャート時間足の判定条件を反映する。
  */
 void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
-    fromConfig.useIndicatorDirectionCorrection = _Period == PERIOD_H1 || _Period == PERIOD_M15
-        || _Period == PERIOD_M5 || _Period == PERIOD_M1;
-    fromConfig.h1DirectionCorrectionEnabled = h1DirectionCorrectionEnabled;
+    ZigZagElliotTimeFramePolicy::applyEntryInputs(fromConfig, _Period, h1DirectionCorrectionEnabled,
+        currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);
     fromConfig.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
-    fromConfig.m15H4MaxFibonacciExpansionPercent = m15H4MaxFibonacciExpansionPercent;
-    fromConfig.m15H1MaxFibonacciExpansionPercent = m15H1MaxFibonacciExpansionPercent;
     fromConfig.h1DisplayWaveEntryLimitEnabled = h1DisplayWaveEntryLimitEnabled;
-    fromConfig.currencyStrengthEnabled = currencyStrengthEnabled;
-    fromConfig.currencyStrengthEntryFilterEnabled = currencyStrengthEntryFilterEnabled;
     if (_Period == PERIOD_H1) {
         fromConfig.currencyStrengthEntryFilterEnabled = h1CurrencyStrengthEntryFilterEnabled;
     }
@@ -573,7 +562,8 @@ void releaseZigZagElliotController() {
 int OnInit() {
     const H1RangeWarningMode rangeMode = resolveH1RangeWarningMode(_Period);
     string error = ZigZagElliotConfigValidator::validateInputs(_Period, rangeMode,
-        h1RangeWarningJpyPips, m1CurrencyStrengthGapDirectionMode, m15H1MaxFibonacciExpansionPercent);
+        h1RangeWarningJpyPips, m1CurrencyStrengthGapDirectionMode,
+        ZigZagElliotTimeFramePolicy::getM15H1MaxFibonacciExpansionPercent());
     if (error != "") {
         Logger logger(LOG_ERROR);
         logger.error(__FUNCTION__, error);

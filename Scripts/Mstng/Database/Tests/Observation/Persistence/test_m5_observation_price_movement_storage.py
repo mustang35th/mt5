@@ -37,7 +37,8 @@ def columns(db):
 
 
 def movement_definitions():
-    body = method(MIGRATION, "execute")
+    assert "ZigZagElliotPriceMovementColumns::load(columnNames, columnDefinitions)" in method(MIGRATION, "execute")
+    body = method(guard.source(guard.DAO / "Migration/ZigZagElliotPriceMovementColumns.mqh"), "load")
 
     def array(name):
         values = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", body)[1]

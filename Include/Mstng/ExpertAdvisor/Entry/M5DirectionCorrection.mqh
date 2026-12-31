@@ -152,6 +152,47 @@ public:
 
         return true;
     }
+
+    /**
+     * 補正が必要な場合に分析領域を初回だけ確保し、失敗した領域は破棄する。
+     * 観測用の詳細理由は解放前に取得し、売買判定では従来の理由コードを保つ。
+     */
+    static bool analyzeRequired(ElliotAll *fromOriginal, MarketContext &fromMarket,
+            ElliotAll *&fromCorrected, M5DirectionCorrectionResult &fromResult,
+            const bool fromObservation) {
+        if (fromResult.state != ElliotCorrectionState::REQUIRED) {
+            return false;
+        }
+
+        if (fromCorrected == NULL) {
+            fromCorrected = new ElliotAll(fromMarket);
+        }
+
+        if (analyze(fromOriginal, fromCorrected, fromResult)) {
+            return true;
+        }
+
+        if (fromObservation) {
+            fromResult.reason = "補正分析領域を確保できません。";
+            if (fromCorrected != NULL) {
+                fromResult.reason = fromCorrected.getCorrectionFailureReason();
+            }
+        }
+
+        release(fromCorrected);
+
+        return false;
+    }
+
+    /**
+     * 呼び出し側が所有する補正分析領域を解放し、参照を解除する。
+     */
+    static void release(ElliotAll *&fromCorrected) {
+        if (fromCorrected != NULL) {
+            delete fromCorrected;
+            fromCorrected = NULL;
+        }
+    }
 };
 
 #endif // MSTNG_M5_DIRECTION_CORRECTION_MQH

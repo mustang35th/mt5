@@ -313,8 +313,13 @@ def run_csharp(source, script, payload=None):
 
 def struct_fixture(source, name, reset="clear", extra_methods=()):
     """Keep production scalar/nested DTO fields and unknown-value defaults."""
-    opening = re.search(r"\bstruct " + name + r"\s*\{", source).end() - 1
+    declaration = re.search(r"\bstruct " + name + r"\s*(: public ElliotWaveRowData\s*)?\{", source)
+    opening = declaration.end() - 1
     body = source[opening + 1:block_end(code_only(source), opening)]
+    if declaration[1]:
+        base = (ROOT / "Include/Mstng/Common/ElliotWaveRowData.mqh").read_text(encoding="utf-8-sig")
+        body = base.split("struct ElliotWaveRowData {", 1)[1].split("};", 1)[0] + body
+        extra_methods = ("clearWaveValues", "clearParentWave") + extra_methods
     fields = re.findall(r"^\s*(\w+)\s+(\w+);", body, re.M)
     result = "public class " + name + " { const int PERIOD_CURRENT=0;\n"
     for kind, field in fields:
@@ -333,7 +338,7 @@ def struct_fixture(source, name, reset="clear", extra_methods=()):
 
 def frame_fixture():
     source = READER.with_name("ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig")
-    return struct_fixture(source, "M5ObservationHistoryFrame", extra_methods=("clearParentWave",))
+    return struct_fixture(source, "M5ObservationHistoryFrame")
 
 
 def parent_fixture():

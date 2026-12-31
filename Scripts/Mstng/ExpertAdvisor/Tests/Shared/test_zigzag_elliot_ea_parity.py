@@ -42,7 +42,6 @@ class ZigZagElliotEaParityTests(unittest.TestCase):
         normal = method(indicator, "applyEntrySettings")
         normal = re.sub(r"^\s*fromConfig\.(?:m1Direction|h1Display|m5Long|m15Long|m1Currency|currencyStrengthGap).*?;",
                         "", normal, flags=re.M)
-        limits = "\n".join(re.findall(r"const double m15H[14]MaxFibonacciExpansionPercent = [^;]+;", indicator))
         source += """
 public class Compare : MqlApi {
     static ExpertAdvisorMtf3In3Config settings(int _Period,bool h1DirectionCorrectionEnabled,bool strength) {
@@ -51,7 +50,7 @@ public class Compare : MqlApi {
         bool h1CurrencyStrengthEntryFilterEnabled=strength,m15CurrencyStrengthEntryFilterEnabled=strength;
         bool m1CurrencyStrengthEntryFilterEnabled=true,m5CurrencyStrengthEntryFilterEnabled=true;
         int m5CurrencyStrengthMinimumRankDifference=1;
-""" + limits + syntax(normal) + """
+""" + syntax(normal) + """
         return fromConfig;
     }
     public static void Run(){

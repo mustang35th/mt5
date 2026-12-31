@@ -1,5 +1,20 @@
 # ZigZagElliot
 
+## v4.26 波動パネル・観測・履歴・DB保存の共通化
+
+- 通常版4.26、List 1.52、Monitor 1.49、M5観測1.19、H1観測1.09、アラート履歴1.28、補正履歴1.04が対象です。
+- 波動パネルと保存観測は [ElliotWaveRowData](../../../Include/Mstng/Common/ElliotWaveRowData.mqh) で波動・親波など40項目の初期値を共有します。時刻は保存観測、警告文は表示側で保持します。
+- M5・H1観測のイベントと状態表示をまとめました。LIVEでタイマーが3周期届かない場合の価格更新による補完はM5だけです。
+- アラート履歴と補正履歴は選択足を画面の左から約6割の位置へ移動します。価格履歴が不足した場合の再試行は画面ごとに管理します。
+- アラートと観測の文字列初期化、値動き8列の定義、単発検索とINSERTの後処理を共通化しました。観測テーブル作成後は待機時間を5秒に戻し、JST移行後は移行開始前の値に戻します。DBの列名・型・保存形式は維持します。
+
+### 銘柄の選択と再分析・判定（統合EA v1.03と共通）
+
+- 全28ペアとGMO18ペアは同じ銘柄・コード・登録順を使い、GMO以外の10ペアの対象フラグを切り替えます。Monitorの表示と監視で分類を共有します。
+- [CurrencyPairResolver](../../../Include/Mstng/Util/CurrencyPairResolver.mqh) は、EAでは正規名だけを選択します。List・観測は正規名を優先し、候補が同じ長さなら先に見つかった銘柄を使います。Monitorの価格履歴はカスタム銘柄を除外し、最短の候補を一意に決められない場合は未解決とします。
+- [左右の狭い波動の再分析](../../../Include/Mstng/Elliot/Reanalysis/ElliotReanalysisNarrowWaveBase.mqh) は両端を保持し、基準側から連続して値幅の内側にある中間点だけを除外します。高値・安値と同値の点は残します。
+- M5の補正分析で失敗した領域は解放します。観測には詳細理由、売買判定には既存の理由コードを返します。通常版と統合EAは時間足別の判定設定を共有し、Listは従来の確認条件と初期値を使います。
+
 ## v4.25 版番号・保存設定・通貨強弱の共通化
 
 - 7本のインジケーターの版番号は [ZigZagElliotVersion.mqh](../../../Include/Mstng/Elliot/Profile/ZigZagElliotVersion.mqh)、DBの既定名・分割開始年・自動切替の既定値は [ZigZagElliotDatabaseDefaults.mqh](../../../Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh) で管理します。各チャートの入力名と保存先は維持します。

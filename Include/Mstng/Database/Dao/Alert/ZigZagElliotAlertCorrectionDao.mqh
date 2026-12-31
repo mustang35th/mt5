@@ -7,10 +7,12 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_CORRECTION_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_CORRECTION_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertCorrectionTimeFrameMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertCorrectionEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertCorrectionMapper.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -114,37 +116,15 @@ public:
         string columns = ZigZagElliotAlertCorrectionMapper::getInsertColumns();
         string sql = SqliteInsertBuilder::build("zigzag_elliot_alert_corrections", columns);
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        SqliteReusableRequest request;
+        int requestHandle = SqliteExecutor::prepareInsert(request, this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(__FUNCTION__, StringFormat(
-                "DatabasePrepare failed. error=%d", GetLastError()
-            ));
             return false;
         }
 
-        bool isBound = ZigZagElliotAlertCorrectionMapper::bindEntity(requestHandle, fromEntity);
-        if (!isBound) {
-            int errorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(__FUNCTION__, StringFormat(
-                "DatabaseBind failed. error=%d", errorCode
-            ));
-            return false;
-        }
+        bool bound = ZigZagElliotAlertCorrectionMapper::bindEntity(requestHandle, fromEntity);
 
-        ResetLastError();
-        bool isRead = DatabaseRead(requestHandle);
-        int errorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(__FUNCTION__, StringFormat(
-                "insert correction failed. error=%d", errorCode
-            ));
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeBoundInsert(request, bound, this.logger, __FUNCTION__, "insert correction", false);
     }
 
 private:

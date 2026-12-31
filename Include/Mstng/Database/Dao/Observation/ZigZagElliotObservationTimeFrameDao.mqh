@@ -263,36 +263,17 @@ public:
         int slot = this.getInsertSlot(fromEntity);
         int requestHandle = this.insertRequests[slot].getHandle();
         if (requestHandle == INVALID_HANDLE) {
-            ResetLastError();
-            requestHandle = this.insertRequests[slot].prepare(this.databaseHandle, this.buildInsertSql());
+            requestHandle = SqliteExecutor::prepareInsert(this.insertRequests[slot], this.databaseHandle,
+                this.buildInsertSql(), this.logger, __FUNCTION__);
+            if (requestHandle == INVALID_HANDLE) {
+                return false;
+            }
         }
 
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        if (!this.bindEntity(requestHandle, fromEntity)) {
-            int bindErrorCode = GetLastError();
-            this.insertRequests[slot].close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert observation timeframe"
+        bool bound = this.bindEntity(requestHandle, fromEntity);
+        bool isExecuted = SqliteExecutor::executeBoundInsert(
+            this.insertRequests[slot], bound, this.logger, __FUNCTION__, "insert observation timeframe", this.saveParentWave
         );
-        this.insertRequests[slot].finish(isExecuted && this.saveParentWave);
 
         if (!isExecuted) {
             return false;

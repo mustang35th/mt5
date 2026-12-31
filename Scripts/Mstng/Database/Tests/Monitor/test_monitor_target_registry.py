@@ -40,12 +40,12 @@ class MonitorTargetRegistryTests(unittest.TestCase):
         selector = (MONITOR / 'Scan/ZigZagElliotMonitorTarget.mqh').read_text(encoding='utf-8-sig')
         definitions = (ROOT / 'Include/Mstng/Constant/SymbolNameInfoAll.mqh').read_text(encoding='utf-8-sig')
         # Use the repository's 28-symbol and GMO definitions, not a separate test list.
-        symbol_methods = ''
-        for name in ('setAll', 'setGmo'):
-            entries = re.findall(r'this.add\(ConstantCurrency::(\w+),\s*\d+,\s*(true|false)\)', method(definitions, name))
-            self.assertEqual(28, len(entries))
-            symbol_methods += 'public void '+name+'(){items.Clear();'+''.join(
-                'items.Add(new SymbolNameInfo("'+symbol+'",'+flag+'));' for symbol, flag in entries)+'}'
+        pairs = re.sub(r'ConstantCurrency::(\w+)', r'"\1"', method(definitions, 'setCurrencyPairs'))
+        self.assertEqual(28, pairs.count('this.add('))
+        symbol_methods = methods(definitions, [('void setAll()', 'setAll'), ('void setGmo()', 'setGmo')])
+        symbol_methods += 'void clearSymbolNameInfoList(){items.Clear();}'
+        symbol_methods += 'void add(string name,int code,bool flag){items.Add(new SymbolNameInfo(name,flag));}'
+        symbol_methods += 'void setCurrencyPairs(bool fromIncludeNonGmo){' + pairs + '}'
         source = r'''
 using System;using System.Collections.Generic;using System.Linq;
 public class Api {

@@ -9,8 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshot.mqh>
-#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Config.mqh>
-#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Object.mqh>
@@ -75,14 +74,7 @@ public:
 
         this.symbolName = fromSymbolName;
         MarketContext context(this.symbolName, PERIOD_H1);
-        ExpertAdvisorMtf3In3Config strategyConfig;
-        strategyConfig.isDrawArrow = false;
-        strategyConfig.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
-        strategyConfig.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
-        strategyConfig.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;
-
-        this.expertAdvisor = ExpertAdvisorMtf3In3Factory::create(
-            context, strategyConfig);
+        this.expertAdvisor = ZigZagElliotStrategyFactory::createList(context, fromConfig);
         this.signalCount = new SignalCount(context);
 
         if (this.expertAdvisor == NULL || this.signalCount == NULL) {

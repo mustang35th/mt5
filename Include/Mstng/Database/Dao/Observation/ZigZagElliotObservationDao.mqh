@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPipSizeMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationSpreadMigration.mqh>
@@ -221,36 +222,17 @@ public:
 
         int requestHandle = this.insertRequest.getHandle();
         if (requestHandle == INVALID_HANDLE) {
-            ResetLastError();
-            requestHandle = this.insertRequest.prepare(this.databaseHandle, this.buildInsertSql());
+            requestHandle = SqliteExecutor::prepareInsert(this.insertRequest, this.databaseHandle,
+                this.buildInsertSql(), this.logger, __FUNCTION__);
+            if (requestHandle == INVALID_HANDLE) {
+                return false;
+            }
         }
 
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        if (!this.bindEntity(requestHandle, fromEntity)) {
-            int bindErrorCode = GetLastError();
-            this.insertRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert observation"
+        bool bound = this.bindEntity(requestHandle, fromEntity);
+        bool isExecuted = SqliteExecutor::executeBoundInsert(
+            this.insertRequest, bound, this.logger, __FUNCTION__, "insert observation", this.reuseRequests
         );
-        this.insertRequest.finish(isExecuted && this.reuseRequests);
 
         if (!isExecuted || !this.getChanges(fromIsInserted)) {
             return false;
@@ -295,65 +277,23 @@ public:
         sql += "AND capture_phase = ?6 AND analysis_version = ?7 ";
         sql += "AND analysis_input_hash = ?8 LIMIT 1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        if (!this.bindNaturalKey(requestHandle, fromEntity)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
+        bool hasRow = false;
+        bool bound = this.bindNaturalKey(requestHandle, fromEntity);
+        bool success = SqliteLookup::readFirst(requestHandle, bound, hasRow, this.logger, __FUNCTION__);
+        if (!success || !hasRow) {
+            return success;
         }
 
-        ResetLastError();
+        bool columnsRead = DatabaseColumnLong(requestHandle, 0, fromObservationId)
+            && DatabaseColumnLong(requestHandle, 1, fromRunId)
+            && DatabaseColumnText(requestHandle, 2, fromSnapshotHash);
 
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-
-            if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromObservationId)
-                || !DatabaseColumnLong(requestHandle, 1, fromRunId)
-                || !DatabaseColumnText(requestHandle, 2, fromSnapshotHash)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumn read failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return SqliteLookup::finish(requestHandle, columnsRead, this.logger, __FUNCTION__, "DatabaseColumn read");
     }
 
 private:

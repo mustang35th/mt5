@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_HISTORY_DATA_MQH
 #define MSTNG_M5_OBSERVATION_HISTORY_DATA_MQH
 
+#include <Mstng\Common\ElliotWaveRowData.mqh>
 #include <Mstng\Common\JpyPipConversion.mqh>
 
 /** DB読込とチャート表示で共有する保存観測の最大枠数（上位足は開始時刻ごとに1枠）。 */
@@ -16,190 +17,24 @@ const int M5_OBSERVATION_MAX_SLOTS = 2000;
  * 保存波動パネルへ渡す一時間足の保存波動。
  * 不明なフラグは-1、未記録の文字列・日時は空文字・0で保持する。
  */
-struct M5ObservationHistoryFrame {
+struct M5ObservationHistoryFrame : public ElliotWaveRowData {
     /** 分析時間足。 */
     int timeFrame;
-
-    /** この時間足の保存行を取得できた場合true。 */
-    bool hasData;
-
-    /** 保存された主波ラベル。 */
-    string mainWave;
-
-    /** 保存された副次波ラベル。 */
-    string subWave;
-
-    /** 保存された再分析前の主波ラベル。 */
-    string originalWave;
-
-    /** 波方向。上昇1、下降0、不明-1。 */
-    int isUptrend;
-
-    /** 分析方向。BUY1、SELL0、不明-1。 */
-    int isBuy;
-
-    /** 最新Waveの確定状態。確定1、未確定0、不明-1。 */
-    int isConfirmed;
-
-    /** 最新ポイントの補完状態。補完1、通常0、不明-1。 */
-    int isAdded;
 
     /** 最新ポイントの保存サーバー時刻。 */
     datetime pointTime;
 
-    /** 最新ポイントの保存価格。 */
-    double pointRate;
-
-    /** 保存価格が利用可能な場合true。 */
-    bool hasPointRate;
-
-    /** EMA200のBUY判定。BUY1、それ以外0、未記録-1。 */
-    int isEma200Buy;
-
-    /** EMA200のSELL判定。SELL1、それ以外0、未記録-1。 */
-    int isEma200Sell;
-
-    /** 保存されたGMMAトレンド継続数。 */
-    int gmmaTrendCount;
-
-    /** 保存されたGMMAトレンド継続数が利用可能な場合true。 */
-    bool hasGmmaTrendCount;
-
-    /** 保存されたGMMAクロス継続数。 */
-    int gmmaCrossCount;
-
-    /** 保存されたGMMAクロス継続数が利用可能な場合true。 */
-    bool hasGmmaCrossCount;
-
-    /** 値動き判定の取得状態。有効1、判定不能0、未記録-1。 */
-    int isPriceMovementValid;
-
-    /** 保存された値動きレベル。未記録-1、未取得0、静か1、通常2、活発3。 */
-    int priceMovementLevel;
-
-    /** 保存された値動き活動度。 */
-    double priceMovementActivityRatio;
-
-    /** 保存された値動き活動度が利用可能な場合true。 */
-    bool hasPriceMovementActivityRatio;
-
-    /** F・FEの表示選択に使用する元波動番号。未記録-1。 */
-    int originalWaveIndex;
-
-    /** 直前推進波の副次波番号。該当なし0、1または3、未記録-1。 */
-    int previousMotiveSubElliotIndex;
-
-    /** 最新ポイントと前回ポイントの保存値幅pips。 */
-    double pointPipsDiff;
-
-    /** 保存された値幅が利用可能な場合true。 */
-    bool hasPointPipsDiff;
-
-    /** 最新ポイントの保存リトレースメント%。 */
-    double pointFibonacciPercent;
-
-    /** 保存されたリトレースメントが利用可能な場合true。 */
-    bool hasPointFibonacciPercent;
-
-    /** 最新ポイントの保存エクスパンション%。 */
-    double pointFibonacciExpansionPercent;
-
-    /** 保存されたエクスパンションが利用可能な場合true。 */
-    bool hasPointFibonacciExpansionPercent;
-
     /** 最新ポイントの保存日本時刻。未記録は0。 */
     datetime pointJstTime;
-
-    /** 同じ時間足の親区間を取得できた場合true。 */
-    bool hasParentWave;
-
-    /** 親情報の取得状態。空文字は旧保存データなどの未記録。 */
-    string parentInfoStatus;
-
-    /** 親波番号。未取得は-1。 */
-    int parentWaveIndex;
-
-    /** 親波のラベル。 */
-    string parentWaveLabel;
-
-    /** 親区間の方向。上昇1、下降0、同値・不明-1。 */
-    int parentIsUptrend;
-
-    /** 親区間の起点から終点までの値幅pips。 */
-    double parentPipsDiff;
-
-    /** 親の比較元区間からF/FEを取得できた場合true。 */
-    bool hasParentRatio;
-
-    /** 親区間のF/FE比率%。 */
-    double parentRatio;
-
-    /** 親区間の起点サーバー時刻。 */
-    datetime parentStartTime;
-
-    /** 親区間の終点サーバー時刻。 */
-    datetime parentEndTime;
-
-    /** 親区間の起点価格。 */
-    double parentStartRate;
-
-    /** 親区間の終点価格。 */
-    double parentEndRate;
 
     /**
      * 保存値を未取得状態へ戻す。
      */
     void clear() {
+        this.clearWaveValues();
         this.timeFrame = PERIOD_CURRENT;
-        this.hasData = false;
-        this.mainWave = "";
-        this.subWave = "";
-        this.originalWave = "";
-        this.isUptrend = -1;
-        this.isBuy = -1;
-        this.isConfirmed = -1;
-        this.isAdded = -1;
         this.pointTime = 0;
-        this.pointRate = 0.0;
-        this.hasPointRate = false;
-        this.isEma200Buy = -1;
-        this.isEma200Sell = -1;
-        this.gmmaTrendCount = 0;
-        this.hasGmmaTrendCount = false;
-        this.gmmaCrossCount = 0;
-        this.hasGmmaCrossCount = false;
-        this.isPriceMovementValid = -1;
-        this.priceMovementLevel = -1;
-        this.priceMovementActivityRatio = 0.0;
-        this.hasPriceMovementActivityRatio = false;
-        this.originalWaveIndex = -1;
-        this.previousMotiveSubElliotIndex = -1;
-        this.pointPipsDiff = 0.0;
-        this.hasPointPipsDiff = false;
-        this.pointFibonacciPercent = 0.0;
-        this.hasPointFibonacciPercent = false;
-        this.pointFibonacciExpansionPercent = 0.0;
-        this.hasPointFibonacciExpansionPercent = false;
         this.pointJstTime = 0;
-        this.clearParentWave();
-    }
-
-    /**
-     * 親波の保存値だけを未取得に戻し、同じ時間足の波動情報は維持する。
-     */
-    void clearParentWave() {
-        this.hasParentWave = false;
-        this.parentInfoStatus = "";
-        this.parentWaveIndex = -1;
-        this.parentWaveLabel = "";
-        this.parentIsUptrend = -1;
-        this.parentPipsDiff = 0.0;
-        this.hasParentRatio = false;
-        this.parentRatio = 0.0;
-        this.parentStartTime = 0;
-        this.parentEndTime = 0;
-        this.parentStartRate = 0.0;
-        this.parentEndRate = 0.0;
     }
 };
 

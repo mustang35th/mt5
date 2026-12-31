@@ -9,6 +9,7 @@
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\CurrencyPairResolver.mqh>
 
 /**
  * 全通貨の観測と一覧で共通の銘柄選択。正規名を優先し、同じ長さなら先に見つかった候補を使う。
@@ -65,42 +66,7 @@ private:
      * @return 解決した実シンボル名。存在しない場合は空文字
      */
     static string resolveSymbolName(const string fromCanonicalSymbolName) {
-        bool isCustom = false;
-
-        if (SymbolExist(fromCanonicalSymbolName, isCustom)
-                && SymbolSelect(fromCanonicalSymbolName, true)) {
-            return fromCanonicalSymbolName;
-        }
-
-        string expectedBase = StringSubstr(fromCanonicalSymbolName, 0, 3);
-        string expectedProfit = StringSubstr(fromCanonicalSymbolName, 3, 3);
-        string resolvedSymbolName = "";
-        int resolvedLength = 0;
-        int total = SymbolsTotal(false);
-
-        for (int i = 0; i < total; i++) {
-            string candidate = SymbolName(i, false);
-
-            if (candidate == ""
-                    || StringFind(candidate, fromCanonicalSymbolName) < 0
-                    || !SymbolSelect(candidate, true)
-                    || SymbolInfoString(candidate, SYMBOL_CURRENCY_BASE)
-                        != expectedBase
-                    || SymbolInfoString(candidate, SYMBOL_CURRENCY_PROFIT)
-                        != expectedProfit) {
-                continue;
-            }
-
-            int candidateLength = StringLen(candidate);
-
-            if (resolvedSymbolName == ""
-                    || candidateLength < resolvedLength) {
-                resolvedSymbolName = candidate;
-                resolvedLength = candidateLength;
-            }
-        }
-
-        return resolvedSymbolName;
+        return CurrencyPairResolver::resolve(fromCanonicalSymbolName, CURRENCY_PAIR_FIRST_SHORTEST);
     }
 };
 

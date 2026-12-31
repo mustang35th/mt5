@@ -216,6 +216,43 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertLess(self.capture.index("this.writer.enqueue(queueItem)"),
                         self.capture.index("this.symbols.markCaptured(fromIndex, targetAnchorBarTime)"))
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
+    def test_symbol_selection_modes(self):
+        source = read("Util/CurrencyPairResolver.mqh")
+        self.assertIn("CURRENCY_PAIR_FIRST_SHORTEST", read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh"))
+        self.assertIn("CURRENCY_PAIR_UNIQUE_SHORTEST", read("Util/PriceHistorySymbolResolver.mqh"))
+        resolve = re.sub(r"\b(string|int|bool) ", "let ", body(source, "string resolve("))
+        resolve = resolve.replace("StringToUpper(searchName);", "searchName = searchName.toUpperCase();")
+        resolve = resolve.replace("SymbolExist(fromCanonicalSymbolName, custom)", "SymbolExist(fromCanonicalSymbolName)")
+        resolve = resolve.replace("SymbolExist(candidate, custom)", "SymbolExist(candidate)")
+        resolve = resolve.replace("let custom = false;", "custom = false;")
+        harness = r"""
+const assert = require('node:assert/strict');
+const CURRENCY_PAIR_EXACT_ONLY=0,CURRENCY_PAIR_FIRST_SHORTEST=1,CURRENCY_PAIR_UNIQUE_SHORTEST=2;
+const SYMBOL_CURRENCY_BASE=0,SYMBOL_CURRENCY_PROFIT=1;
+const StringSubstr=(s,start,len)=>s.substr(start,len), StringFind=(s,key)=>s.indexOf(key),StringLen=s=>s.length;
+let names,custom;
+function SymbolExist(name){custom=name.startsWith("x");return names.includes(name);}
+function SymbolSelect(name){return names.includes(name) && !name.endsWith("!");}
+function SymbolsTotal(){return names.length;}
+function SymbolName(i){return names[i];}
+function SymbolInfoString(name,key){return name.endsWith("?")?"BAD":["USD","JPY"][key];}
+function matchesCurrencies(fromSymbol,fromBase,fromQuote){MATCH}
+function resolve(fromCanonicalSymbolName,fromMode){RESOLVE}
+function check(list,expected){
+    names=list;
+    assert.deepEqual([0,1,2].map(mode=>resolve("USDJPY",mode)),expected);
+}
+check([],["","",""]);
+check(["USDJPY.s","USDJPY"],["USDJPY","USDJPY","USDJPY"]);
+check(["USDJPY.a","USDJPY.b"],["","USDJPY.a",""]);
+check(["USDJPY.a","USDJPY.b","USDJPYc"],["","USDJPYc","USDJPYc"]);
+check(["xUSDJPY","usdjpy.v"],["","xUSDJPY","usdjpy.v"]);
+check(["USDJPY!","USDJPY?","mUSDJPY"],["","mUSDJPY","mUSDJPY"]);
+"""
+        harness = harness.replace("MATCH", body(source, "bool matchesCurrencies(")).replace("RESOLVE", resolve)
+        subprocess.run([shutil.which("node"), "-e", harness], check=True, timeout=10)
+
     def test_h1_unchanged_symbol_resolution_and_inputs(self):
         resolver = read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh")
         listing = read("Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh")
@@ -229,7 +266,6 @@ class ObservationCollectorContractTest(unittest.TestCase):
         golden = {
             "string createInputText(": "1409058a87f3bfa2777d6c90b124a31a7074daaa0f06cdd012ba021d6b3b476c",
             "string createFnv1a64(": "8a395b492fab2b66b6584351ff5e2b16fef6d33be616c5469595b8f811b18ae3",
-            "string resolveSymbolName(": "6e21922208effd4b6a52dadc6babd69e310b505c1b76b3800fabc8eb330effba",
             "bool resolveTargetSymbols(": "3b5f118bf4dacd0d2ee7589830f4beb3d11e2ed69a58c9f40f06b265b7c973d1",
         }
         for signature, expected in golden.items():

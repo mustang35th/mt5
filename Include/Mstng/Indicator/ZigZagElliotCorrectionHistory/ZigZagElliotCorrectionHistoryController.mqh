@@ -13,6 +13,7 @@
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotHistoryNavigation.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -472,12 +473,9 @@ private:
             return;
         }
 
-        int totalBars = Bars(this.symbolName, this.chartTimeFrame);
-        int visible = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_BARS);
-        int first = MathMin(totalBars - 1, shift + (int)(visible * 0.6));
-        bool moved = totalBars > 0 && visible > 0
-            && ChartSetInteger(this.chartId, CHART_AUTOSCROLL, false)
-            && ChartNavigate(this.chartId, CHART_BEGIN, totalBars - 1 - first);
+        bool moved = ZigZagElliotHistoryNavigation::move(
+            this.chartId, this.symbolName, this.chartTimeFrame, shift
+        );
         this.navigationPending = false;
         if (this.recordReady) {
             this.message = "";

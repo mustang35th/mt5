@@ -23,27 +23,29 @@ class ObservationIndicatorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.indicator = (ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5").read_text(encoding="utf-8-sig")
+        cls.events = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationEvents.mqh").read_text(encoding="utf-8-sig")
+        cls.h1 = (ROOT / "Indicators/ZigZagElliotH1ObservationAll.mq5").read_text(encoding="utf-8-sig")
         cls.draw = (ROOT / "Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_live_timer_fallback_has_threshold_and_rate_limit(self):
-        source = body(self.indicator, "bool shouldRunObservationFallback(")
+        source = body(self.events, "bool shouldRunObservationFallback(").replace("this.", "")
         source = source.replace("ulong interval", "let interval").replace("(ulong)", "")
         harness = """
-        let gLastObservationTimer = 1000, gLastObservationFallback = 0, observationTimerSeconds = 2;
+        let lastObservationTimer = 1000, lastObservationFallback = 0, timerSeconds = 2;
         let logs = 0;
         function PrintFormat() { logs++; }
         function due(fromNow) {""" + source + """}
         const result = [6999,7000,7001,8999,9000].map(due);
-        gLastObservationTimer = 9100;
-        gLastObservationFallback = 0;
+        lastObservationTimer = 9100;
+        lastObservationFallback = 0;
         result.push(due(15100), logs);
         console.log(JSON.stringify(result));
         """
         self.assertEqual(json.loads(subprocess.check_output(["node", "-e", harness], timeout=10)),
                          [False, True, False, False, True, True, 2])
-        self.assertIn("else if (shouldRunObservationFallback(", body(self.indicator, "int OnCalculate("))
-        self.assertIn("gLastObservationFallback = 0;", body(self.indicator, "void OnTimer("))
+        self.assertIn("else if (this.isM5 && this.shouldRunObservationFallback(", body(self.events, "int onCalculate("))
+        self.assertIn("lastObservationFallback = 0;", body(self.events, "void resetTimerGap("))
 
     def test_dedicated_database_and_collection_defaults(self):
         defaults = (ROOT / "Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh").read_text(encoding="utf-8-sig")
@@ -70,18 +72,23 @@ class ObservationIndicatorContractTest(unittest.TestCase):
         self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')
 
     def test_rejects_optimization_and_upper_tester_before_controller(self):
-        creation = self.indicator.index("gObservationController = new")
+        creation = self.indicator.index("controller = new")
         self.assertLess(self.indicator.index("MQLInfoInteger(MQL_OPTIMIZATION)"), creation)
         self.assertLess(self.indicator.index("PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)"), creation)
         self.assertLess(self.indicator.index("return INIT_PARAMETERS_INCORRECT"), creation)
 
     def test_entry_forwards_both_events_and_releases_owned_objects(self):
-        self.assertIn("gObservationController.onCalculate(fromRatesTotal)", self.indicator)
-        self.assertIn("gObservationController.onTimer()", self.indicator)
-        self.assertRegex(self.indicator, r"statusPanelDetailVisible,\s*true\s*\)")
-        cleanup = self.indicator.split("void OnDeinit(", 1)[1].split("int OnCalculate(", 1)[0]
-        self.assertIn("delete gObservationStatusView", cleanup)
-        self.assertIn("delete gObservationController", cleanup)
+        for indicator, mode in ((self.indicator, "true"), (self.h1, "false")):
+            self.assertRegex(indicator, rf"statusPanelDetailVisible,\s*{mode}\s*\)")
+            self.assertIn("gObservationEvents.onCalculate(fromRatesTotal)", body(indicator, "int OnCalculate("))
+            self.assertIn("gObservationEvents.onTimer()", body(indicator, "void OnTimer("))
+            self.assertIn("gObservationEvents.destroy()", body(indicator, "void OnDeinit("))
+        self.assertIn("this.controller.onCalculate(fromRatesTotal)", body(self.events, "int onCalculate("))
+        timer = body(self.events, "void onTimer(")
+        self.assertLess(timer.index("this.resetTimerGap()"), timer.index("this.controller.onTimer()"))
+        cleanup = body(self.events, "void destroy(")
+        self.assertIn("delete this.statusView", cleanup)
+        self.assertIn("delete this.controller", cleanup)
 
     def test_h1_default_layout_and_object_prefix_remain_separate(self):
         self.assertIn("bool fromCaptureQualityVisible = false", self.draw)

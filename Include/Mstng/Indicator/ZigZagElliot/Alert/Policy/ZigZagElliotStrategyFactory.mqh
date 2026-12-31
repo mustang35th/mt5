@@ -80,6 +80,14 @@ public:
         return ZigZagElliotStrategyFactory::createIndicator(fromMarketContext, fromConfig, fromIsDrawArrow);
     }
 
+    /**
+     * 全通貨Listは既存の共通判定を矢印なしで生成し、専用判定へ切り替えない。
+     */
+    static ExpertAdvisorMTF_3in3 *createList(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig) {
+        return ZigZagElliotStrategyFactory::createStandard(fromMarketContext, fromConfig, false, true);
+    }
+
 private:
     /**
      * 通常版・Monitor・統合EAの補正方式を生成時に揃える。単体EAの直接生成には適用しない。
@@ -118,21 +126,32 @@ private:
             return ZigZagElliotStrategyFactory::createH1(fromMarketContext, fromConfig, fromIsDrawArrow);
         }
 
+        return ZigZagElliotStrategyFactory::createStandard(fromMarketContext, fromConfig, fromIsDrawArrow, false);
+    }
+
+    /**
+     * 共通の確認条件を転記する。Listは残りの項目に従来の初期値を使う。
+     */
+    static ExpertAdvisorMTF_3in3 *createStandard(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow, const bool fromList) {
         ExpertAdvisorMtf3In3Config strategyConfig;
         strategyConfig.isDrawArrow = fromIsDrawArrow;
         strategyConfig.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
         strategyConfig.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
         strategyConfig.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;
-        strategyConfig.h1DirectionCorrectionEnabled = fromConfig.h1DirectionCorrectionEnabled;
-        strategyConfig.m15H4MaxFibonacciExpansionPercent = fromConfig.m15H4MaxFibonacciExpansionPercent;
-        strategyConfig.m15H1MaxFibonacciExpansionPercent = fromConfig.m15H1MaxFibonacciExpansionPercent;
-        strategyConfig.h1Mn1AndW1Ema200Required = fromConfig.h1Mn1AndW1Ema200Required;
-        strategyConfig.h1H4WaveRestrictionEnabled = fromConfig.h1H4WaveRestrictionEnabled;
-        strategyConfig.m5Mn1AndW1Ema200Required = fromConfig.m5Mn1AndW1Ema200Required;
-        strategyConfig.m5D1ToM5EntryPolicyEnabled = fromConfig.m5D1ToM5EntryPolicyEnabled;
-        strategyConfig.m5CurrencyStrengthMinimumRankDifference = fromConfig.m5CurrencyStrengthMinimumRankDifference;
-        strategyConfig.m15CurrencyEma200DistanceEnabled = fromConfig.m15CurrencyEma200DistanceEnabled;
-        strategyConfig.m15LongMediumCurrencyStrengthEnabled = fromConfig.m15LongMediumCurrencyStrengthEnabled;
+
+        if (!fromList) {
+            strategyConfig.h1DirectionCorrectionEnabled = fromConfig.h1DirectionCorrectionEnabled;
+            strategyConfig.m15H4MaxFibonacciExpansionPercent = fromConfig.m15H4MaxFibonacciExpansionPercent;
+            strategyConfig.m15H1MaxFibonacciExpansionPercent = fromConfig.m15H1MaxFibonacciExpansionPercent;
+            strategyConfig.h1Mn1AndW1Ema200Required = fromConfig.h1Mn1AndW1Ema200Required;
+            strategyConfig.h1H4WaveRestrictionEnabled = fromConfig.h1H4WaveRestrictionEnabled;
+            strategyConfig.m5Mn1AndW1Ema200Required = fromConfig.m5Mn1AndW1Ema200Required;
+            strategyConfig.m5D1ToM5EntryPolicyEnabled = fromConfig.m5D1ToM5EntryPolicyEnabled;
+            strategyConfig.m5CurrencyStrengthMinimumRankDifference = fromConfig.m5CurrencyStrengthMinimumRankDifference;
+            strategyConfig.m15CurrencyEma200DistanceEnabled = fromConfig.m15CurrencyEma200DistanceEnabled;
+            strategyConfig.m15LongMediumCurrencyStrengthEnabled = fromConfig.m15LongMediumCurrencyStrengthEnabled;
+        }
 
         return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
     }

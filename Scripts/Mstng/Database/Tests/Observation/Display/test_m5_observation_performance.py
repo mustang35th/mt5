@@ -31,8 +31,8 @@ class ObservationPerformanceTest(unittest.TestCase):
         control += read(IND / "Observation/H1/ObservationCorrectionWriter.mqh")
         control += read(IND / "Observation/H1/ObservationSnapshotBuilder.mqh")
         timing = read(IND / "Observation/Update/M5ObservationCycleTiming.mqh")
-        indicator = read(ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5")
-        self.assertLess(indicator.index("gObservationStatusView.draw("), indicator.index("finishM5Cycle("))
+        indicator = read(IND / "Observation/ElliotObservationEvents.mqh")
+        self.assertLess(indicator.index("this.statusView.draw("), indicator.index("finishM5Cycle("))
         for name in ("history", "analysis", "snapshot", "correction", "save", "verify", "correctionSave"):
             timer = "fromTiming" if name in ("history", "save", "verify", "correctionSave") else "this.cycleTiming"
             if name in ("analysis", "correction"):
@@ -96,7 +96,8 @@ public class Fixture : Api {
 """
         run_csharp(source, "(New-Object Fixture).Run()")
         self.assertEqual(dao.count("index++;"), 10)
-        self.assertIn("this.insertRequests[slot].finish(isExecuted && this.saveParentWave)", dao)
+        self.assertRegex(dao, r'SqliteExecutor::executeBoundInsert\(\s*this\.insertRequests\[slot\],'
+                              r' bound, this\.logger, __FUNCTION__, "insert observation timeframe", this\.saveParentWave')
 
     def test_row_cache_recovers_on_recreate_and_same_bar_changes(self):
         draw = read(MST / "Draw/Observation/DrawH1ElliotObservationAllStatus.mqh")

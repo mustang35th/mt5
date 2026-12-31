@@ -343,6 +343,56 @@ public class Points : Api {
         code = code.replace("binds==33", f"binds=={count}")
         self.assertIn("PASS", run_csharp(code, "[Points]::Run()"))
 
+    def test_timeout_one_row_lookup_and_single_use_insert(self):
+        core = ROOT / "Include/Mstng/Database/Core"
+        helpers = "\n".join(csharp_class(core / f"{name}.mqh", name)
+                            for name in ("SqliteBusyTimeout", "SqliteLookup"))
+        helpers = re.sub(r"    static (int|bool) ", r"    public static \1 ", helpers)
+        helpers = helpers.replace("__FUNCTION__", '"lookup"').replace("::", ".")
+        helpers = helpers.replace("Logger &", "Logger ").replace("bool &", "ref bool ").replace("long &", "ref long ")
+        helpers = helpers.replace("IntegerToString(fromTimeoutMilliseconds)", "fromTimeoutMilliseconds.ToString()")
+        helpers = helpers.replace("                actualTimeout,\n                fromLogger", "                ref actualTimeout,\n                fromLogger")
+        helpers = re.sub(r"(\b0,\s+)fromTimeoutMilliseconds\s*\)", r"\1ref fromTimeoutMilliseconds)", helpers)
+        code = API + production_classes() + helpers + r"""
+public class DbCases : Api {
+    static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
+    public static void Run(){
+        var log=new Logger();
+        rowId=60000;
+        Check(SqliteBusyTimeout.setBusyTimeout(1,60000,log),"verified timeout");
+        Check(!SqliteBusyTimeout.setBusyTimeout(1,5000,log,"restore"),"verify failed");
+        Check(!SqliteBusyTimeout.setBusyTimeout(-1,5000,log),"execution failed");
+        long previous=0;
+        failColumn=true;
+        Check(!SqliteBusyTimeout.readBusyTimeout(1,ref previous,log) && closes==3,"timeout cleanup");
+        failColumn=false;
+        bool found=true;
+        int handle=SqliteLookup.prepare(1,"select",log,"dao");
+        code=42;
+        Check(!SqliteLookup.readFirst(handle,false,ref found,log,"dao") && !found && closes==4,"bind error");
+        Check(log.errors.Contains("DatabaseBind failed. error=%d 42"),"bind code preserved");
+        handle=SqliteLookup.prepare(1,"select",log,"dao");
+        readError=ERR_DATABASE_NO_MORE_DATA;
+        Check(SqliteLookup.readFirst(handle,true,ref found,log,"dao") && !found && closes==5,"no row");
+        handle=SqliteLookup.prepare(1,"select",log,"dao");
+        readError=15;
+        Check(!SqliteLookup.readFirst(handle,true,ref found,log,"dao") && !found && closes==6,"read error");
+        handle=SqliteLookup.prepare(1,"select",log,"dao");
+        readError=0;
+        Check(SqliteLookup.readFirst(handle,true,ref found,log,"dao") && found && closes==6,"read columns");
+        code=43;
+        Check(!SqliteLookup.finish(handle,false,log,"dao","DatabaseColumnLong") && closes==7,"column error");
+        Check(log.errors.Contains("DatabaseColumnLong failed. error=%d 43"),"column code preserved");
+        var request=new SqliteReusableRequest();
+        SqliteExecutor.prepareInsert(request,1,"insert",log,"dao");
+        readError=ERR_DATABASE_NO_MORE_DATA;
+        Check(SqliteExecutor.executeBoundInsert(request,true,log,"dao","insert",false),"single insert");
+        Check(request.getHandle()==INVALID_HANDLE && closes==8 && resets==0,"single use");
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, '[DbCases]::Run(); "PASS"'))
+
     def test_execute_connection_id_and_transaction_failures(self):
         output = run_csharp(API + production_classes(), '[Checks]::Run(); "PASS"')
         self.assertIn("PASS", output)

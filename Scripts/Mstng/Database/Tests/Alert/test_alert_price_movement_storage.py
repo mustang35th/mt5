@@ -77,7 +77,8 @@ def ddl(table):
 
 
 def migration_columns():
-    body = method(MIGRATION, "execute")
+    assert "ZigZagElliotPriceMovementColumns::load(columnNames, columnDefinitions)" in method(MIGRATION, "execute")
+    body = method(source("Database/Dao/Migration/ZigZagElliotPriceMovementColumns.mqh"), "load")
     def array(name):
         text = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", body)[1]
         return [ast.literal_eval(value) for value in re.findall(r'"[^"\n]*"', text)]

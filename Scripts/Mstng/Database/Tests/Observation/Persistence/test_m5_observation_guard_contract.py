@@ -129,7 +129,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
     def add_price_movement_schema(self):
         previous = source(DAO / "Migration/Observation/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
         self.db.execute(next(sql_assignments(previous.split("static bool execute(", 1)[1].split("private:", 1)[0])))
-        movement = source(DAO / "Migration/Observation/ZigZagElliotObservationPriceMovementMigration.mqh")
+        movement = source(DAO / "Migration/ZigZagElliotPriceMovementColumns.mqh")
         arrays = []
         for name in ("columnNames", "columnDefinitions"):
             block = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", movement)[1]

@@ -11,10 +11,32 @@
 
 /**
  * 通常版のチャート時間足に応じて、波動・EMA200・通貨強弱の設定を適用する。
- * List・Monitor・EAが使う共通設定の初期値には影響しない。
+ * 統合EAはM5・M15・H1で通常版と同じ設定を使う。List・Monitorの初期値は維持する。
  */
 class ZigZagElliotTimeFramePolicy {
 public:
+    /**
+     * 通常版と統合EAで、時間足別のフィルター適用前に共通入力を設定する。
+     * M15はH4・H1のFE上限を設けない。
+     */
+    static void applyEntryInputs(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
+            const bool fromH1Correction, const bool fromStrength, const bool fromFilter) {
+        fromConfig.useIndicatorDirectionCorrection = fromTimeFrame == PERIOD_H1 || fromTimeFrame == PERIOD_M15
+            || fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_M1;
+        fromConfig.h1DirectionCorrectionEnabled = fromH1Correction;
+        fromConfig.m15H4MaxFibonacciExpansionPercent = 0.0;
+        fromConfig.m15H1MaxFibonacciExpansionPercent = getM15H1MaxFibonacciExpansionPercent();
+        fromConfig.currencyStrengthEnabled = fromStrength;
+        fromConfig.currencyStrengthEntryFilterEnabled = fromFilter;
+    }
+
+    /**
+     * 設定前の入力検証にも同じH1のFE上限を渡す。
+     */
+    static double getM15H1MaxFibonacciExpansionPercent() {
+        return 0.0;
+    }
+
     /**
      * 共通入力を設定した直後の新しい設定に、時間足固有の条件を反映する。
      * H1の通貨強弱は呼び出し元で指定した長中期の設定を維持する。

@@ -18,6 +18,7 @@
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotHistoryNavigation.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConditions.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
@@ -1044,19 +1045,7 @@ private:
      * 発生足が画面内に入るように移動する。
      */
     bool navigateToAlert(const int fromBarIndex) {
-        int totalBars = Bars(this.symbolName, PERIOD_M5);
-        int visibleBars = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_BARS);
-        if (totalBars <= 0 || visibleBars <= 0) {
-            return false;
-        }
-
-        int firstVisible = fromBarIndex + (int)((double)visibleBars * 0.6);
-        if (firstVisible >= totalBars) {
-            firstVisible = totalBars - 1;
-        }
-
-        if (!ChartSetInteger(this.chartId, CHART_AUTOSCROLL, false)
-                || !ChartNavigate(this.chartId, CHART_BEGIN, totalBars - 1 - firstVisible)) {
+        if (!ZigZagElliotHistoryNavigation::move(this.chartId, this.symbolName, PERIOD_M5, fromBarIndex)) {
             return false;
         }
 

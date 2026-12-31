@@ -12,12 +12,11 @@
 #property indicator_label1  "M5ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
-#include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
-#include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationEvents.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -64,18 +63,9 @@ input int statusPanelYDistance = 12;
 
 /** 非表示バッファ。 */
 double gHiddenBuffer[];
-/** 全28通貨M5観測コントローラー。 */
-M5ElliotObservationAllController *gObservationController = NULL;
-/** H1と共通の状態パネル。M5では品質表示を有効にする。 */
-DrawH1ElliotObservationAllStatus *gObservationStatusView = NULL;
 
-/** 最後にタイマーを受信した単調時刻（ミリ秒）。 */
-ulong gLastObservationTimer = 0;
-
-/** 遅延中の代替巡回時刻。通常タイマーで解除する。 */
-ulong gLastObservationFallback = 0;
-/** 状態表示失敗を出力済みの場合true。 */
-bool gStatusDrawErrorLogged = false;
+/** 全通貨観測イベントとパネルの管理。 */
+ElliotObservationEvents gObservationEvents;
 
 /**
  * インジケーターを初期化する。売買・アラート送信は行わない。
@@ -102,8 +92,8 @@ int OnInit() {
         return INIT_FAILED;
     }
 
-    gObservationController = new M5ElliotObservationAllController();
-    if (gObservationController == NULL) {
+    M5ElliotObservationAllController *controller = new M5ElliotObservationAllController();
+    if (controller == NULL) {
         return INIT_FAILED;
     }
 
@@ -111,13 +101,12 @@ int OnInit() {
     if (!DatabaseYear::configure(m5ObservationYearly && !Util::isStrategyTester(),
             m5ObservationFirstYear, firstYear)) {
         Print("[ERROR] M5 Observation All invalid start year.");
-        delete gObservationController;
-        gObservationController = NULL;
+        delete controller;
 
         return INIT_PARAMETERS_INCORRECT;
     }
 
-    int initializeResult = gObservationController.initialize(
+    int initializeResult = controller.initialize(
         observationDatabaseFileName,
         observationDatabaseUseCommonFolder,
         observationTimerSeconds,
@@ -130,31 +119,19 @@ int OnInit() {
     );
     if (initializeResult != INIT_SUCCEEDED) {
         Print("[ERROR] M5 Observation All initialization failed. ",
-            gObservationController.getStatus().message);
-        delete gObservationController;
-        gObservationController = NULL;
+            controller.getStatus().message);
+        delete controller;
         return initializeResult;
     }
 
-    gObservationStatusView = new DrawH1ElliotObservationAllStatus(
-        ChartID(),
-        StringFormat("%I64d", ChartID()),
-        statusPanelCorner,
-        statusPanelXDistance,
-        statusPanelYDistance,
-        statusPanelDetailVisible,
-        true
-    );
-    if (gObservationStatusView == NULL) {
-        delete gObservationController;
-        gObservationController = NULL;
+    if (!gObservationEvents.start(
+        controller, observationTimerSeconds, statusPanelVisible,
+        statusPanelCorner, statusPanelXDistance, statusPanelYDistance,
+        statusPanelDetailVisible, true
+    )) {
         return INIT_FAILED;
     }
 
-    gLastObservationTimer = GetTickCount64();
-    gLastObservationFallback = 0;
-    gObservationStatusView.setVisible(statusPanelVisible);
-    updateStatusPanel();
     IndicatorSetString(INDICATOR_SHORTNAME, "ZigZag Elliott M5 Observation ALL");
 
     return INIT_SUCCEEDED;
@@ -166,14 +143,7 @@ int OnInit() {
  * @param fromReason 終了理由。
  */
 void OnDeinit(const int fromReason) {
-    if (gObservationStatusView != NULL) {
-        delete gObservationStatusView;
-        gObservationStatusView = NULL;
-    }
-    if (gObservationController != NULL) {
-        delete gObservationController;
-        gObservationController = NULL;
-    }
+    gObservationEvents.destroy();
 }
 
 /**
@@ -203,71 +173,12 @@ int OnCalculate(
     const long &fromVolume[],
     const int &fromSpread[]
 ) {
-    if (gObservationController == NULL) {
-        return fromRatesTotal;
-    }
-    int calculated = gObservationController.onCalculate(fromRatesTotal);
-    if (Util::isStrategyTester()) {
-        updateStatusPanel();
-    } else if (shouldRunObservationFallback(GetTickCount64())) {
-        gObservationController.onTimer();
-        updateStatusPanel();
-    }
-    return calculated;
+    return gObservationEvents.onCalculate(fromRatesTotal);
 }
 
 /**
  * LIVEのM5境界確認・解析・保存を実行する。
  */
 void OnTimer() {
-    ulong eventStarted = GetMicrosecondCount();
-    if (gObservationController == NULL) {
-        return;
-    }
-    gLastObservationTimer = GetTickCount64();
-    gLastObservationFallback = 0;
-    gObservationController.onTimer();
-    updateStatusPanel();
-    IndicatorMemoryTiming::recordTimer(eventStarted);
-}
-
-/**
- * 収集状態と直近取得品質を状態パネルへ反映する。
- */
-void updateStatusPanel() {
-    if (gObservationController == NULL || gObservationStatusView == NULL) {
-        return;
-    }
-    ulong displayStart = GetMicrosecondCount();
-    H1ElliotObservationAllStatus *status = gObservationController.getStatus();
-    bool success = status == NULL || gObservationStatusView.draw(status);
-    gObservationController.finishM5Cycle(displayStart);
-    if (success) {
-        return;
-    }
-    if (!gStatusDrawErrorLogged) {
-        Print("[ERROR] M5 Observation All status panel draw failed.");
-        gStatusDrawErrorLogged = true;
-    }
-}
-
-/**
- * タイマーが3周期届かない場合だけ、気配更新から最大1周期に1回巡回する。
- * 既存の基準足判定と保存待ち管理をそのまま使用する。
- */
-bool shouldRunObservationFallback(const ulong fromNow) {
-    ulong interval = (ulong)observationTimerSeconds * 1000;
-    if (interval == 0 || fromNow - gLastObservationTimer < interval * 3
-            || (gLastObservationFallback != 0 && fromNow - gLastObservationFallback < interval)) {
-        return false;
-    }
-
-    if (gLastObservationFallback == 0) {
-        PrintFormat("[INFO] M5_OBS_TIMER_GAP elapsedMs=%I64u fallback=OnCalculate",
-            fromNow - gLastObservationTimer);
-    }
-
-    gLastObservationFallback = fromNow;
-
-    return true;
+    gObservationEvents.onTimer();
 }

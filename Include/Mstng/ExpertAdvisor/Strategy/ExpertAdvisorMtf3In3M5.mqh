@@ -234,13 +234,10 @@ protected:
             return result.analysis;
         }
 
-        if (this.correctedElliotAll == NULL) {
-            this.correctedElliotAll = new ElliotAll(this.marketContext);
-        }
-
-        if (!M5DirectionCorrection::analyze(fromOriginal, this.correctedElliotAll, result)) {
+        if (!M5DirectionCorrection::analyzeRequired(fromOriginal, this.marketContext,
+                this.correctedElliotAll, result, false)) {
             this.logger.error(__FUNCTION__, "M5 corrected analysis failed");
-            this.releaseCorrectedElliotAll();
+            this.correctedTimeFrame = PERIOD_CURRENT;
             this.judgmentAnalysisRejectReason = result.reason;
 
             return NULL;
@@ -564,10 +561,7 @@ private:
      * 所有する補正分析を解放し、次回への持ち越しを防止する。
      */
     void releaseCorrectedElliotAll() {
-        if (this.correctedElliotAll != NULL) {
-            delete this.correctedElliotAll;
-            this.correctedElliotAll = NULL;
-        }
+        M5DirectionCorrection::release(this.correctedElliotAll);
         this.correctedTimeFrame = PERIOD_CURRENT;
     }
 };

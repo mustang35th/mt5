@@ -13,10 +13,12 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertRunAnalysisProfileMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertRunExecutionProgressMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertRunMapper.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -147,38 +149,14 @@ public:
         string columns = ZigZagElliotAlertRunMapper::getInsertColumns();
         string sql = SqliteInsertBuilder::build("zigzag_elliot_alert_runs", columns);
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        SqliteReusableRequest request;
+        int requestHandle = SqliteExecutor::prepareInsert(request, this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        bool isBound = ZigZagElliotAlertRunMapper::bindEntity(requestHandle, fromEntity);
-        if (!isBound) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert alert run"
-        );
-        DatabaseFinalize(requestHandle);
-
-        if (!isExecuted) {
+        bool bound = ZigZagElliotAlertRunMapper::bindEntity(requestHandle, fromEntity);
+        if (!SqliteExecutor::executeBoundInsert(request, bound, this.logger, __FUNCTION__, "insert alert run", false)) {
             return false;
         }
 
@@ -335,65 +313,21 @@ public:
         string sql = "SELECT id FROM zigzag_elliot_alert_runs ";
         sql += "WHERE run_uid = ?1 ORDER BY id DESC LIMIT 1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunUid)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
+        bool hasRow = false;
+        bool bound = DatabaseBind(requestHandle, 0, fromRunUid);
+        bool success = SqliteLookup::readFirst(requestHandle, bound, hasRow, this.logger, __FUNCTION__);
+        if (!success || !hasRow) {
+            return success;
         }
 
-        ResetLastError();
+        bool columnsRead = DatabaseColumnLong(requestHandle, 0, fromRunId);
 
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-
-            if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromRunId)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return SqliteLookup::finish(requestHandle, columnsRead, this.logger, __FUNCTION__, "DatabaseColumnLong");
     }
 
 private:

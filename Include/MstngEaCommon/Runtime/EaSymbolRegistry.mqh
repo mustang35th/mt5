@@ -8,6 +8,7 @@
 #define MSTNG_EA_SYMBOL_REGISTRY_MQH
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
+#include <Mstng\Util\CurrencyPairResolver.mqh>
 
 /** 全通貨EAの固定銘柄数。 */
 #define MSTNG_EA_SYMBOL_COUNT 28
@@ -91,7 +92,7 @@ public:
                 }
             }
 
-            if (!SymbolSelect(symbol.symbolName, true)) {
+            if (CurrencyPairResolver::resolve(symbol.symbolName, CURRENCY_PAIR_EXACT_ONLY) == "") {
                 return "SYMBOL_UNAVAILABLE: " + symbol.symbolName;
             }
         }

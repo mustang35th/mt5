@@ -37,10 +37,10 @@ def openReadOnly(fromPath, fromImmutable=False):
 
 def readSymbols():
     source = (ROOT / "Include/Mstng/Constant/SymbolNameInfoAll.mqh").read_text(encoding="utf-8-sig")
-    body = source.split("void setAll() {", 1)[1].split("void setGmo()", 1)[0]
-    symbols = re.findall(r"this\.add\(ConstantCurrency::([A-Z]{6}),\s*\d+,\s*true\)", body)
+    body = source.split("void setCurrencyPairs(", 1)[1].split("\n    }", 1)[0]
+    symbols = re.findall(r"this\.add\(ConstantCurrency::([A-Z]{6}),\s*\d+,\s*(?:true|fromIncludeNonGmo)\)", body)
     if len(symbols) != 28 or len(set(symbols)) != 28:
-        raise ValueError("Expected exactly 28 distinct symbols in setAll")
+        raise ValueError("Expected exactly 28 distinct symbols in setCurrencyPairs")
     pairs = {frozenset((symbol[:3], symbol[3:])) for symbol in symbols}
     if len(pairs) != 28 or any(len(pair) != 2 or not pair <= CURRENCIES for pair in pairs):
         raise ValueError("Symbols must cover the 28 pairs of the eight currencies")

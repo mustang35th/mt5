@@ -84,7 +84,7 @@ def method(source: str, name: str) -> str:
     masked = code_only(source)
     signature = re.search(
         r"(?m)^[ \t]*(?:(?:static|virtual)\s+)*"
-        r"(?:(?:bool|void|int|long|ulong|datetime|string|color|ENUM_TIMEFRAMES|H1\w+Mode)\s+)?"
+        r"(?:(?:bool|void|int|long|ulong|double|datetime|string|color|ENUM_TIMEFRAMES|H1\w+Mode)\s+)?"
         + re.escape(name) + r"\s*\([^;{}]*?\)\s*(?:const\s*)?(?:override\s*)?\{",
         masked,
     )
@@ -955,17 +955,19 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertIn("this.isH4WaveRestrictionEnabled=fromH4WaveRestrictionEnabled;", strategy)
 
         indicator = self.read("Indicators/ZigZagElliot.mq5")
-        self.assertRegex(code_only(indicator), r"const\s+double\s+m15H4MaxFibonacciExpansionPercent\s*=\s*0\.0\s*;")
-        self.assertRegex(code_only(indicator), r"const\s+double\s+m15H1MaxFibonacciExpansionPercent\s*=\s*0\.0\s*;")
+        policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
+        inputs = re.sub(r"\s+", "", method(policy, "applyEntryInputs"))
+        self.assertIn("fromConfig.m15H4MaxFibonacciExpansionPercent=0.0;", inputs)
+        self.assertIn("return 0.0;", method(policy, "getM15H1MaxFibonacciExpansionPercent"))
         initialize = re.sub(r"\s+", "", code_only(method(indicator, "OnInit")))
         self.assertIn("applyInputSettings(config);", initialize)
         self.assertIn("applyEntrySettings(fromConfig);", method(indicator, "applyInputSettings"))
         entry = re.sub(r"\s+", "", code_only(method(indicator, "applyEntrySettings")))
-        self.assertIn("fromConfig.m15H4MaxFibonacciExpansionPercent=m15H4MaxFibonacciExpansionPercent;", entry)
-        self.assertIn("fromConfig.m15H1MaxFibonacciExpansionPercent=m15H1MaxFibonacciExpansionPercent;", entry)
+        self.assertIn("ZigZagElliotTimeFramePolicy::applyEntryInputs(fromConfig,_Period,", entry)
+        self.assertIn("fromConfig.m15H1MaxFibonacciExpansionPercent=getM15H1MaxFibonacciExpansionPercent();", inputs)
         validator = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh")
         self.assertIn("ZigZagElliotConfigValidator::validateInputs(_Period,rangeMode,"
-                      "h1RangeWarningJpyPips,m1CurrencyStrengthGapDirectionMode,m15H1MaxFibonacciExpansionPercent);",
+                      "h1RangeWarningJpyPips,m1CurrencyStrengthGapDirectionMode,ZigZagElliotTimeFramePolicy::getM15H1MaxFibonacciExpansionPercent());",
                       initialize)
         self.assertNotIn("m15H4MaxFibonacciExpansionPercent", code_only(validator))
         self.assertIn("MathIsValidNumber(fromH1MaxFe)", method(validator, "validateInputs"))

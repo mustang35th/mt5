@@ -10,6 +10,7 @@
 #ifndef MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 #define MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 
+#include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
@@ -18,6 +19,7 @@
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Entity\Observation\ZigZagElliotObservationEntity.mqh>
 #include <Mstng\Database\Entity\Observation\ZigZagElliotObservationTimeFrameEntity.mqh>
+#include <Mstng\Database\Service\ZigZagElliotStoredText.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshot.mqh>
@@ -92,14 +94,14 @@ public:
             return false;
         }
 
-        if (!this.setBusyTimeout(60000)) {
-            this.setBusyTimeout(5000);
+        if (!SqliteBusyTimeout::setBusyTimeout(this.databaseHandle, 60000, this.logger)) {
+            SqliteBusyTimeout::setBusyTimeout(this.databaseHandle, 5000, this.logger);
 
             return false;
         }
 
         bool isSucceeded = this.createTablesWithExtendedTimeout();
-        bool isTimeoutRestored = this.setBusyTimeout(5000);
+        bool isTimeoutRestored = SqliteBusyTimeout::setBusyTimeout(this.databaseHandle, 5000, this.logger);
 
         if (!isTimeoutRestored) {
             return false;
@@ -490,115 +492,6 @@ private:
     }
 
     /**
-     * SQLite接続のbusy_timeoutを設定して値を確認する。
-     *
-     * @param fromTimeoutMilliseconds タイムアウト時間（ミリ秒）。
-     * @return 設定値が一致した場合true。
-     */
-    bool setBusyTimeout(const int fromTimeoutMilliseconds) {
-        string sql = "PRAGMA busy_timeout = ";
-        sql += IntegerToString(fromTimeoutMilliseconds);
-
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, sql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. timeout=%d error=%d",
-                    fromTimeoutMilliseconds,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        long actualTimeout = 0;
-
-        if (!this.readBusyTimeout(actualTimeout)) {
-            return false;
-        }
-
-        if (actualTimeout == fromTimeoutMilliseconds) {
-            return true;
-        }
-
-        this.logger.error(
-            __FUNCTION__,
-            StringFormat(
-                "busy_timeout verification failed. actual=%I64d expected=%d",
-                actualTimeout,
-                fromTimeoutMilliseconds
-            )
-        );
-
-        return false;
-    }
-
-    /**
-     * SQLite接続のbusy_timeoutを取得する。
-     *
-     * @param fromTimeoutMilliseconds 取得値の格納先。
-     * @return 取得に成功した場合true。
-     */
-    bool readBusyTimeout(long &fromTimeoutMilliseconds) {
-        fromTimeoutMilliseconds = 0;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA busy_timeout"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(
-                requestHandle,
-                0,
-                fromTimeoutMilliseconds
-            )) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
-    }
-
-    /**
      * 観測スナップショットのNULL文字列を空文字列へ変換する。
      *
      * @param fromObservationEntity 観測本体。
@@ -654,45 +547,11 @@ private:
     void normalizeTimeFrameTextValues(
         ZigZagElliotObservationTimeFrameEntity &fromEntity
     ) {
-        fromEntity.timeFrameText = this.normalizeText(
-            fromEntity.timeFrameText
-        );
-        fromEntity.buySellLabel = this.normalizeText(
-            fromEntity.buySellLabel
-        );
-        fromEntity.waveTrendLabel = this.normalizeText(
-            fromEntity.waveTrendLabel
-        );
-        fromEntity.previousLastElliotLabel = this.normalizeText(
-            fromEntity.previousLastElliotLabel
-        );
-        fromEntity.latestElliotLabel = this.normalizeText(
-            fromEntity.latestElliotLabel
-        );
-        fromEntity.latestSubElliotLabel = this.normalizeText(
-            fromEntity.latestSubElliotLabel
-        );
-        fromEntity.latestPointFiboDepthZoneLabel = this.normalizeText(
-            fromEntity.latestPointFiboDepthZoneLabel
-        );
-        fromEntity.latestPointOrgElliotLabel = this.normalizeText(
-            fromEntity.latestPointOrgElliotLabel
-        );
-        fromEntity.latestPointTimeText = this.normalizeText(
-            fromEntity.latestPointTimeText
-        );
-        fromEntity.latestPointJstTimeText = this.normalizeText(
-            fromEntity.latestPointJstTimeText
-        );
-        fromEntity.stochasticMainOrderText = this.normalizeText(
-            fromEntity.stochasticMainOrderText
-        );
-        fromEntity.stochasticMainDirectionText = this.normalizeText(
-            fromEntity.stochasticMainDirectionText
-        );
-        fromEntity.createdAtText = this.normalizeText(
-            fromEntity.createdAtText
-        );
+        ZigZagElliotStoredText::normalizeTimeFrame(fromEntity);
+        fromEntity.latestPointFiboDepthZoneLabel = this.normalizeText(fromEntity.latestPointFiboDepthZoneLabel);
+        fromEntity.latestPointOrgElliotLabel = this.normalizeText(fromEntity.latestPointOrgElliotLabel);
+        fromEntity.latestPointTimeText = this.normalizeText(fromEntity.latestPointTimeText);
+        fromEntity.latestPointJstTimeText = this.normalizeText(fromEntity.latestPointJstTimeText);
     }
 
     /**
@@ -984,11 +843,7 @@ private:
      * @return NULLの場合は空文字列、それ以外は元の文字列。
      */
     string normalizeText(const string fromText) {
-        if (fromText == NULL) {
-            return "";
-        }
-
-        return fromText;
+        return ZigZagElliotStoredText::normalizeText(fromText);
     }
 
     /**

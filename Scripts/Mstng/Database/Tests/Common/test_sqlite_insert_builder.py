@@ -38,7 +38,8 @@ def insert_bodies():
         for body in re.findall(r"(?ms)^    (?:bool|string) \w+\(.*?^    }", text):
             if "SqliteInsertBuilder::build(" not in body:
                 continue
-            code = body[body.index("string columns ="):].split("ResetLastError();")[0]
+            code = body[body.index("string columns ="):]
+            code = re.split(r"ResetLastError\(\);|SqliteReusableRequest request;", code, maxsplit=1)[0]
             mapped = re.search(r"string columns = (\w+Mapper)::getInsertColumns\(\);", code)
             if mapped:
                 mapper = DB / "Mapper" / path.parent.name / (mapped[1] + ".mqh")
