@@ -275,7 +275,7 @@ public class Fixture : ChartViewApi {
   using(var resize=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==841,"30s dimension expiry");}
   viewBehind=true;DrawChartViewCache.invalidate();integerCalls=0;
   using(var first=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);DrawChartViewCache.getInteger(0,4);}
-  cacheTick+=29999;
+  cacheTick+=59999;
   using(var reused=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);}
   Check(integerCalls==2,"background range retained");
   cacheTick++;

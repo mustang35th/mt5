@@ -66,12 +66,12 @@ public:
     }
 
     /**
-     * 取得開始から前面は15秒、背面は30秒未満の組だけを引き継ぐ。参照では期限を延長しない。
+     * 取得開始から前面は15秒、背面は60秒未満の組だけを引き継ぐ。参照では期限を延長しない。
      */
     void retain(const ulong fromNow) {
         ulong limit = 15000;
         if (DrawChartActivity::isBackground()) {
-            limit = 30000;
+            limit = 60000;
         }
 
         if (this.first < 0 || this.visible == 0 || this.seriesTime <= 0 || this.seriesCount <= 0

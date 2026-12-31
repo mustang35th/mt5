@@ -8,7 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_VERSION_MQH
 
 /** ZigZagElliot のプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.27"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.28"
 
 /** ZigZagElliotList のプログラム版。 */
 #define ZIGZAG_ELLIOT_LIST_VERSION "1.52"

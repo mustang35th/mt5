@@ -494,6 +494,17 @@ public:
         }
 
         totals.checkDetails[key] += fromElapsed;
+        if (key == integerMinimizedUs || key == integerTopUs || key == integerMaximizedUs) {
+            totals.checkDetails[integerVisibilityCalls]++;
+            if (fromElapsed > totals.checkDetails[integerVisibilityMaxUs]) {
+                totals.checkDetails[integerVisibilityMaxUs] = fromElapsed;
+            }
+        } else if (key == integerFirstUs || key == integerVisibleUs) {
+            totals.checkDetails[integerRangeCalls]++;
+            if (fromElapsed > totals.checkDetails[integerRangeMaxUs]) {
+                totals.checkDetails[integerRangeMaxUs] = fromElapsed;
+            }
+        }
     }
 
     /**

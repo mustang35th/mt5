@@ -884,6 +884,7 @@ class ElliotPanelViewTests(unittest.TestCase):
         DrawChartObjectRegistry.registryTick+=15000;panel.updateLive(live);
         Check(DrawWorkload.builds==1,"periodic recovery");
         DrawWorkload.liveRetained=0;
+        DrawChartViewCache.invalidatePriceRange();
         live.frames[4].row.parentPipsDiff++;panel.updateLive(live);
         Check(DrawWorkload.liveRetained==7,"only changed live row drawn "+DrawWorkload.liveRetained);
         live.frames[4].jpyPipsText="45";panel.updateLive(live);

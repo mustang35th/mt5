@@ -426,9 +426,14 @@ private:
         fromUpdate.drawAfterDecision = (this.config.useIndicatorDirectionCorrection || this.deferFallback)
             && this.chartController != NULL
             && !this.analysisState.bars.isProcessed(analysisEndBarTime);
+
+        // 同一足の再分析では換算を維持し、背面の波動描画だけを次の期限に集約する。
+        bool queued = !fromUpdate.drawAfterDecision && fromUpdate.liveM1 && fromUpdate.source == analysisTimer
+            && this.chartController != NULL && this.analysisState.bars.isProcessed(analysisEndBarTime)
+            && DrawChartActivity::queueRegular(analysisEndBarTime, true);
         ulong drawStarted = GetMicrosecondCount();
-        this.drawAnalyzedWaves(elliotAll, reused, fromUpdate.drawAfterDecision);
-        if (!fromUpdate.drawAfterDecision) {
+        this.drawAnalyzedWaves(elliotAll, reused, fromUpdate.drawAfterDecision || queued);
+        if (!fromUpdate.drawAfterDecision && !queued) {
             this.recordWaveDuration(fromUpdate.source, drawStarted);
             this.eventTiming.markTimer(timerWaveDraw);
         }
@@ -494,7 +499,7 @@ private:
     }
 
     /**
-     * 換算値を判定前に固定し、補正判定を待つ場合は波動描画だけを保留する。
+     * 換算値を判定前に固定し、補正判定や背面の描画期限を待つ場合は波動描画だけを保留する。
      */
     void drawAnalyzedWaves(ElliotAll *fromElliotAll, const bool fromReused, const bool fromDrawAfterDecision) {
         ElliotAnalysisDrawController::drawAnalyzedWaves(fromElliotAll, this.marketContext.symbolName,

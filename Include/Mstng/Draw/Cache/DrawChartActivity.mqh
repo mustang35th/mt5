@@ -32,7 +32,8 @@ public:
      * 並べて表示できる通常サイズの窓や取得失敗時は描画を続ける。
      */
     static ulong pollDisplay(const ulong fromNow) {
-        visibility.refresh(fromNow);
+        // 背面の描画予約が残る間は前面復帰の確認間隔を延長しない。
+        visibility.refresh(fromNow, !regular.isPending());
         beginRestore();
 
         return restoreStartedUs;
@@ -47,12 +48,16 @@ public:
     }
 
     /**
-     * 通常M1の判定済み新規足を、表示中の背面窓でだけ次のタイマー以降に分散する。
+     * 通常M1の判定済み足を、表示中の背面窓でだけ次のタイマー以降に分散する。
      * 分析結果への参照は保持せず、別の描画や次の分析で予約を取り消す。
      */
-    static bool queueRegular(const datetime fromBar) {
+    static bool queueRegular(const datetime fromBar, const bool fromRepeat = false) {
         if (fromBar <= 0 || !behind() || visibility.canDefer() || wavesPending || restoreStartedUs != 0) {
             return false;
+        }
+
+        if (fromRepeat) {
+            return regular.scheduleRepeat(fromBar);
         }
 
         regular.schedule(fromBar);
@@ -150,6 +155,7 @@ public:
      */
     static void wavesDrawn(const bool fromComplete = true) {
         cancelRegular();
+        regular.complete(fromComplete);
         wavesPending = false;
         // 再試行は既存の描画処理に任せ、計測だけ継続する。
         waveRestoreIncomplete = restoreStartedUs != 0 && !fromComplete;

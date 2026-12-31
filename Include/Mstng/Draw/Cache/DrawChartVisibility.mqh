@@ -13,6 +13,9 @@
 /** 通常の表示状態の再取得間隔（ミリ秒）。 */
 const ulong drawActivityPollMs = 5000;
 
+/** 表示可能な窓で同じ状態を連続確認した後の再取得間隔（ミリ秒）。 */
+const ulong drawActivityStablePollMs = 10000;
+
 /** 描画保留中の前面復帰の確認間隔（ミリ秒）。 */
 const ulong drawActivityResumePollMs = 750;
 
@@ -35,6 +38,7 @@ public:
      * 操作直後は再取得するまで過去の背面判定を使わない。
      */
     void reset() {
+        this.stable = false;
         this.sampled = 0;
         this.tiledTick = 0;
         this.state = workloadTimerUnknown;
@@ -44,18 +48,23 @@ public:
     /**
      * 保留中だけ取得間隔を短縮する。時刻が巻き戻った場合も再取得する。
      */
-    void refresh(const ulong fromNow) {
+    void refresh(const ulong fromNow, const bool fromAllowStable = false) {
         ulong interval = drawActivityPollMs;
         if (this.deferred) {
             interval = drawActivityResumePollMs;
+        } else if (fromAllowStable && this.stable) {
+            interval = drawActivityStablePollMs;
         }
 
         if (this.sampled > 0 && fromNow >= this.sampled && fromNow - this.sampled < interval) {
             return;
         }
 
+        ENUM_DRAW_WORKLOAD_GROUP previous = this.state;
+        bool continuous = this.sampled > 0 && fromNow >= this.sampled && !this.deferred;
         this.sampled = fromNow;
         this.state = this.readState();
+        this.stable = continuous && this.state == previous && this.state != workloadTimerUnknown;
         this.deferred = this.state == workloadTimerMinimized;
         if (!this.isBehind()) {
             this.tiledTick = 0;
@@ -75,6 +84,8 @@ public:
             if (!this.deferred) {
                 this.tiledTick = fromNow;
             }
+        } else {
+            this.stable = false;
         }
     }
 
@@ -94,6 +105,9 @@ public:
     bool canDefer() const { return this.deferred; }
 
 private:
+    /** 表示を保留していない窓で前回と同じ状態を確認した場合true。 */
+    bool stable;
+
     /** 前回の確認時刻（ミリ秒）。 */
     ulong sampled;
 

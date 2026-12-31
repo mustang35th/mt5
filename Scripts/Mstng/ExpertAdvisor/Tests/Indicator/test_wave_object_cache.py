@@ -294,6 +294,7 @@ class WaveObjectCacheTests(unittest.TestCase):
    Check(finds-before<=24,"budget");
   }
   Check(chart.Count==40 && creates==12 && deletes==0 && !DrawObjectCheckSchedule.hasPendingDeletion(),"overflow");
+  Check(finds==40,"one scan without duplicate lookups for overflowed notices");
   Subscription.enabled=false;now+=60000;ResetCounts();
   Check(!DrawObjectCheckSchedule.canSkipBackgroundAudit(),"expired");Probe(cache);now+=15000;Probe(cache);
   Check(!DrawObjectCheckSchedule.canSkipBackgroundAudit(),"disabled");
@@ -682,8 +683,10 @@ class WaveObjectCacheTests(unittest.TestCase):
   Check(notices.take(true)=="A" && notices.take(true)=="C" && !notices.pending(true)
      && notices.take(false)=="B","independent notifications and duplicate");
   for(int i=0;i<10;i++)notices.remember("n"+i,true);
-  for(int i=2;i<10;i++)Check(notices.take(true)=="n"+i,"bounded notices");
-  Check(!notices.pending(true),"drained");
+  Check(!notices.pending(true) && notices.scanning(true) && !notices.scanning(false),"one overflow scan");
+  Check(notices.nextScan(true,10)==9,"overflow starts at last element");
+  notices.remember("n9",true);
+  Check(notices.take(true)=="n9" && notices.nextScan(true,10)==8,"deletion after scan started");
   DrawObjectCheckSchedule.beginPair();
   Check(DrawObjectCheckBudget.slotMillis(32)==7500 && DrawObjectCheckBudget.slotMillis(33)==10000,"audit cadence");
   DrawObjectCheckSchedule.endPair();

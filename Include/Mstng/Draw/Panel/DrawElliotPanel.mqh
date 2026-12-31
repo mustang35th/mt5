@@ -490,7 +490,7 @@ public:
         }
 
         this.tableView.allowRowReuse(this.drawState.canRetainRows(chartWidth, chartHeight),
-            this.distributedChecks && !this.controls.savedMode && this.drawState.isQuiet());
+            this.distributedChecks && !this.controls.savedMode && this.drawState.canReuseLiveRows());
         this.drawState.invalidateDraw();
         ElliotPanelData data;
         this.prepareDisplayData(data);

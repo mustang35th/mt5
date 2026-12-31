@@ -159,6 +159,13 @@ public:
     }
 
     /**
+     * 価格範囲や表示足が変わっても、配置・内容・存在を照合できる固定座標の行は再利用する。
+     */
+    bool canReuseLiveRows() const {
+        return this.quietRevision >= 0 && GetTickCount64() >= this.lastDraw;
+    }
+
+    /**
      * 初回レイアウト直後は全背景を確認してから省略を許可する。
      */
     void markDrawn(const bool fromCreated) {

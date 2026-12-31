@@ -18,7 +18,7 @@ class AlertDisplayTimingTests(unittest.TestCase):
         chart = (STATS.parent.parent / 'Draw/Cache/DrawChartVisibility.mqh').read_text(encoding='utf-8-sig')
         view = chart[chart.index('class DrawChartVisibility'):chart.rindex('};') + 1]
         view = view.replace("public:", "").replace("private:", "").replace("ENUM_DRAW_WORKLOAD_GROUP", "int")
-        view = view.replace(") const {", ") {").replace("const ulong", "ulong")
+        view = view.replace(") const {", ") {").replace("const ulong", "ulong").replace("const bool", "bool")
         view = re.sub(r"^    (?=(?:void |int |bool |DrawChartVisibility\())", "    public ", view, flags=re.M)
         view = view.replace('DrawSyncTiming::chartInteger', 'ChartGetInteger')
         view = view.replace(', 0, value)', ', 0, out value)').replace(', 0, maximized)', ', 0, out maximized)')
@@ -35,7 +35,7 @@ class AlertDisplayTimingTests(unittest.TestCase):
         read += '\n static DrawRegularWaveQueue regular=new DrawRegularWaveQueue();'
         for name, signature in [
             ('pollDisplay', 'ulong pollDisplay(ulong fromNow)'), ('noticeInteraction', 'void noticeInteraction()'),
-            ('queueRegular', 'bool queueRegular(long fromBar)'), ('takeRegular', 'bool takeRegular()'),
+            ('queueRegular', 'bool queueRegular(long fromBar,bool fromRepeat=false)'), ('takeRegular', 'bool takeRegular()'),
             ('cancelRegular', 'void cancelRegular()'),
             ('behind', 'bool behind()'), ('minimized', 'bool minimized()'),
             ('isBackground', 'bool isBackground()'), ('deferIdleFit', 'bool deferIdleFit()'),
@@ -59,7 +59,8 @@ public class Fixture {
  const int _Symbol=1,_Period=1;
  static long iTime(int symbol,int frame,int index){return bar;}
  static ulong getDisplayShift(){return shift;}
- static int[] metrics=new int[13];
+ const int backgroundRepeatQueued=13,backgroundRepeatTaken=14;
+ static int[] metrics=new int[15];
  static void recordCheck(int key){metrics[key]++;}
  static void recordStatus(int key,int peak,ulong us){metrics[key]+=(int)us;}
  static ulong GetMicrosecondCount(){return now*1000;}
@@ -92,8 +93,8 @@ public class Fixture {
     throw new Exception("once");
   mode=3;now+=5000;pollDisplay(now);if(!isBackground()||deferWaveDraw()||metrics[6]!=1)throw new Exception("tiled");
   int tiledReads=reads;now+=5000;pollDisplay(now);now+=5000;pollDisplay(now);
-  if(reads!=tiledReads+4||deferWaveDraw())throw new Exception("reuse only non-maximized");
-  now+=5000;pollDisplay(now);if(reads!=tiledReads+7)throw new Exception("tiled expiry");
+  if(reads!=tiledReads+2||deferWaveDraw())throw new Exception("reuse only non-maximized");
+  now+=5000;pollDisplay(now);if(reads!=tiledReads+5)throw new Exception("tiled expiry");
   mode=1;now+=5000;pollDisplay(now);noticeInteraction();if(deferPanel())throw new Exception("click");
   mode=1;now+=5000;pollDisplay(now);deferPanel();noticeInteraction();
   panelDrawn(true);now+=3;finishDisplay();
@@ -106,7 +107,7 @@ public class Fixture {
   if(metrics[3]!=3||metrics[4]!=6000)throw new Exception("new restore");
   if(queueRegular(bar))throw new Exception("front queued");
   mode=3;now+=5000;pollDisplay(now);
-  for(shift=0;shift<3;shift++){
+  for(shift=0;shift<5;shift++){
    if(!queueRegular(bar))throw new Exception("missing queue");
    now+=249+shift*1000;if(takeRegular())throw new Exception("early");
    now++;if(!takeRegular()||takeRegular())throw new Exception("once");
@@ -117,11 +118,51 @@ public class Fixture {
   mode=3;pollDisplay(now);queueRegular(bar);mode=1;now+=5000;pollDisplay(now);
   if(takeRegular()||queueRegular(bar)||metrics[9]!=1)throw new Exception("minimized");
   noticeInteraction();if(!needsWaves())throw new Exception("restore queued");wavesDrawn(true);finishDisplay();
+  mode=3;pollDisplay(now);shift=0;wavesDrawn(true);now+=15000;
+  if(!queueRegular(bar,true)||takeRegular())throw new Exception("repeat wait");
+  now+=6000;cancelRegular();if(!queueRegular(bar,true))throw new Exception("replace");
+  now+=999;if(takeRegular())throw new Exception("repeat early");
+  now++;if(!takeRegular()||takeRegular()||metrics[13]!=2||metrics[14]!=1)throw new Exception("repeat once");
+  if(queueRegular(bar,true))throw new Exception("overdue draws immediately");
+  wavesDrawn(false);if(queueRegular(bar,true))throw new Exception("retry without throttle");
+  wavesDrawn(true);queueRegular(bar,true);noticeInteraction();
+  if(!takeRegular()||queueRegular(bar,true))throw new Exception("flush repeat on foreground");
+  mode=3;pollDisplay(now);now+=5000;pollDisplay(now);wavesDrawn(true);
+  if(!queueRegular(bar,true))throw new Exception("stable window repeat");
+  mode=2;now+=5000;pollDisplay(now);if(!takeRegular())throw new Exception("regular poll when pending");
   mode=4;now=2;pollDisplay(now);recordTimer(1.25);if(last!=4||isBackground()||deferIdleFit())throw new Exception("unknown");
   return "PASS";
  }
 }'''
         self.assertIn('PASS', run_csharp(program, '[Fixture]::Run()'))
+
+    def test_chart_integer_waits_split_by_property(self):
+        workload = STATS.with_name('DrawWorkload.mqh').read_text(encoding='utf-8-sig')
+        body = method(workload, 'recordInteger').replace('ENUM_DRAW_CHECK_DETAIL', 'int')
+        program = '''
+using System;
+public class Waits {
+ static bool active=true;
+ class Totals {public ulong[] checkDetails=new ulong[14];}
+ static Totals totals=new Totals();
+ const int CHART_IS_MINIMIZED=0,CHART_BRING_TO_TOP=1,CHART_IS_MAXIMIZED=2,CHART_WIDTH_IN_PIXELS=3,
+   CHART_HEIGHT_IN_PIXELS=4,CHART_SCALE=5,CHART_FIRST_VISIBLE_BAR=6,CHART_VISIBLE_BARS=7,CHART_SHIFT=8;
+ const int integerMinimizedUs=0,integerTopUs=1,integerMaximizedUs=2,integerWidthUs=3,integerHeightUs=4,
+   integerScaleUs=5,integerFirstUs=6,integerVisibleUs=7,integerShiftUs=8,integerOtherUs=9,
+   integerVisibilityCalls=10,integerVisibilityMaxUs=11,integerRangeCalls=12,integerRangeMaxUs=13;
+ static void recordInteger(int fromProperty,ulong fromElapsed){''' + body + '''}
+ public static string Run(){
+  recordInteger(CHART_IS_MINIMIZED,9);recordInteger(CHART_BRING_TO_TOP,11);recordInteger(CHART_IS_MAXIMIZED,3);
+  recordInteger(CHART_FIRST_VISIBLE_BAR,8);recordInteger(CHART_VISIBLE_BARS,0);recordInteger(CHART_SCALE,200);
+  active=false;recordInteger(CHART_VISIBLE_BARS,90);
+  var values=totals.checkDetails;
+  if(values[integerVisibilityCalls]!=3||values[integerVisibilityMaxUs]!=11
+    ||values[integerRangeCalls]!=2||values[integerRangeMaxUs]!=8||values[integerScaleUs]!=200)
+    throw new Exception("wait groups");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(program, '[Waits]::Run()'))
 
     def test_workload_log_names_and_owner_precedence(self):
         group = STATS.with_name('DrawWorkloadGroup.mqh').read_text(encoding='utf-8-sig')

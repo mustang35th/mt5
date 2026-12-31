@@ -17,7 +17,10 @@ const ulong regularWaveMinimumMs = 250;
 const ulong regularWaveStepMs = 1000;
 
 /** 通常描画を分散する段階数。 */
-const ulong regularWaveSlots = 3;
+const ulong regularWaveSlots = 5;
+
+/** 背面で同じ足を再描画する最小間隔（ミリ秒）。 */
+const ulong regularWaveRepeatMs = 22000;
 
 /**
  * 背面の通常M1描画を1件だけ予約する。分析結果への参照は保持しない。
@@ -25,13 +28,43 @@ const ulong regularWaveSlots = 3;
 class DrawRegularWaveQueue {
 public:
     /**
-     * 新規足の判定を終えたチャートごとに次の1～3回目のタイマーへ分散する。
+     * 新規足の判定を終えたチャートごとに次の1～5回目のタイマーへ分散する。
      */
     void schedule(const datetime fromBar) {
+        this.repeat = false;
         this.barTime = fromBar;
         this.queuedAt = GetTickCount64();
         this.delay = regularWaveMinimumMs + (DrawSyncPolicy::getDisplayShift() % regularWaveSlots) * regularWaveStepMs;
         DrawWorkload::recordCheck(regularDrawQueued);
+    }
+
+    /**
+     * 直近の描画成功時から期限を決め、再分析での差し替えによる先送りを防ぐ。
+     */
+    bool scheduleRepeat(const datetime fromBar) {
+        ulong now = GetTickCount64();
+        ulong interval = regularWaveRepeatMs + (DrawSyncPolicy::getDisplayShift() % regularWaveSlots) * regularWaveStepMs;
+        if (this.lastDraw == 0 || now < this.lastDraw || now - this.lastDraw >= interval) {
+            return false;
+        }
+
+        this.repeat = true;
+        this.barTime = fromBar;
+        this.queuedAt = now;
+        this.delay = interval - (now - this.lastDraw);
+        DrawWorkload::recordCheck(backgroundRepeatQueued);
+
+        return true;
+    }
+
+    /**
+     * 未完了の描画は間隔制限の対象にしない。
+     */
+    void complete(const bool fromComplete) {
+        this.lastDraw = 0;
+        if (fromComplete) {
+            this.lastDraw = GetTickCount64();
+        }
     }
 
     /**
@@ -76,6 +109,10 @@ public:
             return false;
         }
 
+        if (this.repeat) {
+            DrawWorkload::recordCheck(backgroundRepeatTaken);
+        }
+
         if (now >= this.queuedAt) {
             DrawWorkload::recordStatus(regularDrawWaitUs, regularDrawWaitMaxUs, (now - this.queuedAt) * 1000);
         }
@@ -84,6 +121,12 @@ public:
     }
 
 private:
+    /** 前回の描画成功時刻（ミリ秒）。 */
+    ulong lastDraw;
+
+    /** 判定済みの同一足を再描画する予約。 */
+    bool repeat;
+
     /** 判定済みM1足の開始時刻。未予約時は0。 */
     datetime barTime;
 

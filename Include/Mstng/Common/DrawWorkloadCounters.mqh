@@ -325,6 +325,14 @@ enum ENUM_DRAW_CHECK_DETAIL {
     // 所有する波動オブジェクトの一括復旧。
     waveManualReset,
     waveFailureReset,
+    // 表示状態と表示足範囲の同期取得回数・最長待ち時間。
+    integerVisibilityCalls,
+    integerVisibilityMaxUs,
+    integerRangeCalls,
+    integerRangeMaxUs,
+    // 背面M1の同一足描画の予約と取り出し。
+    backgroundRepeatQueued,
+    backgroundRepeatTaken,
     drawCheckDetailCount
 };
 

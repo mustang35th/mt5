@@ -794,7 +794,7 @@ public class Fixture : Api {
   public static bool background;
   public static bool isBackground(){return background;}
   public static long reserved;
-  public static bool queueRegular(long bar){if(background)reserved=bar;return background;}
+  public static bool queueRegular(long bar,bool fromRepeat=false){if(background)reserved=bar;return background;}
   public static void cancelRegular(){reserved=0;}
   public static bool minimized(){return false;}
  }
@@ -921,7 +921,9 @@ public class Fixture : Api {
   DrawChartActivity.background=true;regular.Attempt(1200,1200,1201);
   Check(DrawChartActivity.reserved==1200 && events.Contains("alert") && !events.Contains("draw")
     && events.Contains("completeDraw") && regular.barProcessingState.isProcessed(1200),"queue waves only after judgment");
-  DrawChartActivity.background=false;regular.Attempt(1200,1200,1216);
+  regular.Attempt(1200,1200,1216);
+  Check(DrawChartActivity.reserved==1200 && !events.Contains("alert") && !events.Contains("draw"),"only repeat drawing queued");
+  DrawChartActivity.background=false;regular.Attempt(1200,1200,1231);
   Check(DrawChartActivity.reserved==0 && !events.Contains("alert") && events.Contains("draw"),"next analysis supersedes reservation");
   foreach(bool correction in new[]{false,true}){
    var test=new Fixture();test.config.useIndicatorDirectionCorrection=correction;test.alertController.correct=true;
