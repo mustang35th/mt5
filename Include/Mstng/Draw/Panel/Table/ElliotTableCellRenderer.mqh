@@ -40,6 +40,55 @@ public:
     }
 
     /**
+     * コンパクト波動の末尾に「未」と補完印の幅を確保し、「未」だけを黄色で描く。
+     * すべてのラベルで同じ行のクリック判定とツールチップを使用する。
+     */
+    static bool drawPendingWave(const long fromChartId, const string fromName, const ElliotTableLayout &fromLayout,
+            const string fromText, const bool fromAdded, const color fromColor, const string fromTooltip,
+            const int fromX, const int fromWidth) {
+        string added = "";
+        if (fromAdded) {
+            added = "★";
+        }
+
+        int size = fromLayout.columnFontSizes[4];
+        int available = fromWidth - 2 * fromLayout.paddingX;
+        int positionX = fromX + fromLayout.paddingX;
+        int positionY = fromLayout.originY + fromLayout.columnYOffsets[4] + fromLayout.paddingY;
+        string face = fromLayout.fontFace;
+        string wave = StringSubstr(fromText, 0, StringLen(fromText) - 1 - StringLen(added));
+
+        uint pendingWidth = 0;
+        uint addedWidth = 0;
+        uint height = 0;
+        bool measured = TextSetFont(face, -10 * size)
+            && TextGetSize("未", pendingWidth, height) && pendingWidth > 0
+            && (!fromAdded || (TextGetSize(added, addedWidth, height) && addedWidth > 0));
+        if (!measured) {
+            return drawCell(fromChartId, fromName, fromLayout, false, fromText, fromColor, fromTooltip,
+                fromX, fromWidth, fromLayout.columnYOffsets[4], size, available);
+        }
+
+        int waveLimit = available - (int)pendingWidth - (int)addedWidth;
+        wave = fitText(wave, waveLimit, face, size);
+        uint waveWidth = 0;
+        if (!TextGetSize(wave, waveWidth, height)) {
+            return drawCell(fromChartId, fromName, fromLayout, false, fromText, fromColor, fromTooltip,
+                fromX, fromWidth, fromLayout.columnYOffsets[4], size, available);
+        }
+
+        bool success = drawLabel(fromChartId, fromName, wave, positionX, positionY,
+            face, size, fromColor, fromTooltip, fromLayout.textZOrder, fromLayout.objects);
+        positionX += (int)waveWidth;
+        success = drawLabel(fromChartId, fromName + "Pending", "未", positionX, positionY,
+            face, size, clrYellow, fromTooltip, fromLayout.textZOrder, fromLayout.objects) && success;
+        positionX += (int)pendingWidth;
+
+        return drawLabel(fromChartId, fromName + "Added", added, positionX, positionY,
+            face, size, fromColor, fromTooltip, fromLayout.textZOrder, fromLayout.objects) && success;
+    }
+
+    /**
      * グループ内の線は下段のみ、外側は見出しの上端から描画する。
      */
     static bool drawSeparator(const long fromChartId, const string fromName, const ElliotTableLayout &fromLayout,

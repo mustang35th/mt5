@@ -57,9 +57,17 @@ public:
             string tooltip = ElliotTableTooltipFormatter::waveTooltipText(fromRow, fromDigits,
                 fromLayout, column, fromHeader, text, textColor);
 
-            bool drawn = ElliotTableCellRenderer::drawCell(fromChartId, key,
-                fromLayout, fromHeader, text, textColor, tooltip, positionX, right - left,
-                groupHeight + fromLayout.columnYOffsets[4], fromLayout.columnFontSizes[4], right - left - 2 * fromLayout.paddingX);
+            bool drawn;
+            if (!fromHeader && fromLayout.compactWave && column == ELLIOT_COL_MAIN
+                    && fromRow.hasData && fromRow.isConfirmed == 0) {
+                drawn = ElliotTableCellRenderer::drawPendingWave(fromChartId, key, fromLayout,
+                    text, fromRow.isAdded == 1, textColor, tooltip, positionX, right - left);
+            } else {
+                drawn = ElliotTableCellRenderer::drawCell(fromChartId, key,
+                    fromLayout, fromHeader, text, textColor, tooltip, positionX, right - left,
+                    groupHeight + fromLayout.columnYOffsets[4], fromLayout.columnFontSizes[4], right - left - 2 * fromLayout.paddingX);
+            }
+
             success = drawn && success;
             if (showSeparators && i < columnCount - 1) {
                 drawn = ElliotTableCellRenderer::drawSeparator(fromChartId, fromPrefix + "ElliotLine" + IntegerToString(i),

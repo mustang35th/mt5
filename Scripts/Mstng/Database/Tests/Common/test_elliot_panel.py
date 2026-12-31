@@ -1101,7 +1101,16 @@ class ElliotPanelViewTests(unittest.TestCase):
         live.h1RangeRemainingText="残り23.0p";
         panel.updateLive(live);
         Check(Number("Panel-Background",OBJPROP_XSIZE)==680 && Text("Panel-Width")=="通常幅","initial width");
-        Check(Text("Panel-Row16385-ElliotMainWave")=="▼3.iii△★","flags and subwave");
+        string wave="Panel-Row16385-ElliotMainWave";
+        Check(Text(wave)=="▼3.iii" && Text(wave+"Pending")=="未" && Text(wave+"Added")=="★","flags and subwave");
+        Check(Number(wave+"Pending",OBJPROP_COLOR)==clrYellow && Number(wave,OBJPROP_COLOR)!=clrYellow
+            && Number(wave+"Added",OBJPROP_COLOR)==Number(wave,OBJPROP_COLOR),"only pending mark is yellow");
+        Check(Number(wave+"Pending",OBJPROP_XDISTANCE)==Number(wave,OBJPROP_XDISTANCE)+Text(wave).Length*8
+            && Number(wave+"Added",OBJPROP_XDISTANCE)==Number(wave+"Pending",OBJPROP_XDISTANCE)+8,"inline marks");
+        string tip=Objects[wave].texts[OBJPROP_TOOLTIP];
+        Check(tip.Contains("未確定") && tip.Contains("補完") && Objects[wave+"Pending"].texts[OBJPROP_TOOLTIP]==tip
+            && Objects[wave+"Added"].texts[OBJPROP_TOOLTIP]==tip,"shared tooltip");
+        Check(Text("Panel-Row15-ElliotMainWave")=="▼3" && Objects["Panel-Row15-ElliotMainWave"].texts[OBJPROP_TOOLTIP].Contains("確定状態：確定"),"confirmed without mark");
         Check(Objects["Panel-Row16385-ElliotMainWave"].texts[OBJPROP_TOOLTIP].Contains("159.234"),"point price");
         Check(Objects["Panel-Row16385-ElliotPips"].texts[OBJPROP_TOOLTIP].Contains("42.2"),"JPY tooltip");
         Check(!Objects.ContainsKey("Panel-Row16385-ElliotPrice") && !Objects.ContainsKey("Panel-Row16385-ParentFibonacci"),"no stale columns");
@@ -1112,8 +1121,9 @@ class ElliotPanelViewTests(unittest.TestCase):
         panel.onObjectClick("Panel-StatisticsToggle");
         Check(Text("Panel-StatisticsRemaining3").Contains("残り23.0p"),"remaining visible while collapsed");
         panel.onObjectClick("Panel-StatisticsToggle");
-        panel.onObjectClick("Panel-Row16385-ElliotMainWave");
+        panel.onObjectClick(wave+"Pending");
         panel.onObjectClick("Panel-Width");
+        Check(!Objects.ContainsKey("Panel-Row16385-ElliotMainWavePending") && !Objects.ContainsKey("Panel-Row16385-ElliotMainWaveAdded"),"no marks in full layout");
         Check(Number("Panel-Background",OBJPROP_XSIZE)==1044 && Text("Panel-Width")=="コンパクト","wide");
         Check(Objects.ContainsKey("Panel-Row16385-ParentFibonacci") && Objects.ContainsKey("Panel-StatisticsMainHeader1"),"restore columns");
         Check(panel.getSelectedTimeFrame()==PERIOD_H1 && Text("Panel-Expand").Contains("一覧"),"keep detail");
@@ -1132,6 +1142,23 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(Number("Panel-Background",OBJPROP_XSIZE)==680,"independent chart");
         Width=664;panel.draw();
         Check(Number("Panel-Background",OBJPROP_XSIZE)==640 && Objects.ContainsKey("Panel-HeaderElliotMainWave"),"minimum width");
+        live.frames[4].row.subWave=new string('i',30);panel.updateLive(live);
+        Check(Text("Panel-Row16385-ElliotMainWave").EndsWith("…") && Number("Panel-Row16385-ElliotMainWaveAdded",OBJPROP_XDISTANCE)+8
+            <=Number("Panel-Row16385-ElliotFibonacci",OBJPROP_XDISTANCE),"keep marks inside narrow cell");
+        live.frames[4].row.subWave="";live.frames[4].row.isConfirmed=1;panel.updateLive(live);
+        Check(Text("Panel-Row16385-ElliotMainWave")=="▼3★" && !Objects.ContainsKey("Panel-Row16385-ElliotMainWavePending")
+            && !Objects.ContainsKey("Panel-Row16385-ElliotMainWaveAdded"),"no stale marks after confirmation");
+        var saved=Data("USDJPY",true);
+        saved.frames[4].row.isConfirmed=-1;panel.showSaved(saved);
+        Check(Text("Panel-Row16385-ElliotMainWave")=="▼3?","unknown confirmation");
+        var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,correctionTimeFrame=PERIOD_H1};
+        pair.original=Clone(saved);pair.corrected=Clone(saved);
+        pair.corrected.frames[4].row.isConfirmed=0;pair.corrected.frames[4].row.isUptrend=1;
+        panel.updateSavedComparison(pair);panel.draw();
+        Check(Text("Panel-Row16385-ElliotMainWave")=="▲3" && Text("Panel-Row16385-ElliotMainWavePending")=="未"
+            && !Objects.ContainsKey("Panel-Row16385-ElliotMainWaveAdded"),"corrected pending wave");
+        panel.onObjectClick("Panel-SavedOriginal");
+        Check(Text("Panel-Row16385-ElliotMainWave")=="▼3?" && !Objects.ContainsKey("Panel-Row16385-ElliotMainWavePending"),"restore saved original");
         panel.clear();
         return "PASS";
     }

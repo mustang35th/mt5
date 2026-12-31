@@ -140,14 +140,14 @@ public:
     }
 
     /**
-     * 波動方向・主波・副次波をまとめ、確定状態と補完ポイントを記号で示す。
+     * 波動方向・主波・副次波に未確定・不明・補完の印だけを付ける。
      */
     static string compactWaveText(const ElliotTableRowData &fromRow) {
         if (!fromRow.hasData) {
             return "未記録";
         }
 
-        string text = waveText(fromRow, 0) + compactText(ElliotTableValueFormatter::stateText(fromRow.isConfirmed, "○", "△"));
+        string text = waveText(fromRow, 0) + compactText(ElliotTableValueFormatter::stateText(fromRow.isConfirmed, "", "未"));
         if (fromRow.isAdded == 1) {
             text += "★";
         }
@@ -159,12 +159,16 @@ public:
      * コンパクト幅で一覧から省いた元波・前副・価格も表示する。
      */
     static string compactWaveTooltip(const ElliotTableRowData &fromRow, const int fromDigits) {
-        string text = "○ 確定 / △ 未確定 / ★ 補完";
         if (!fromRow.hasData) {
             return "未記録";
         }
 
-        text += "\n波動 " + waveText(fromRow, 0);
+        string text = "波動 " + waveText(fromRow, 0);
+        text += "\n確定状態：" + ElliotTableValueFormatter::stateText(fromRow.isConfirmed, "確定", "未確定");
+        if (fromRow.isAdded == 1) {
+            text += "\n★ 補完ポイント";
+        }
+
         text += "\n" + elliotCellTooltip(fromRow, ELLIOT_COL_ORIGINAL, fromDigits);
         text += "\n" + elliotCellTooltip(fromRow, ELLIOT_COL_PREVIOUS_SUB, fromDigits);
         text += "\n" + elliotCellTooltip(fromRow, ELLIOT_COL_PRICE, fromDigits);

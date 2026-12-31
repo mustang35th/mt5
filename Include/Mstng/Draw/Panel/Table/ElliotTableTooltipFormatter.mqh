@@ -77,7 +77,7 @@ public:
         if (fromLayout.compactWave && column == ELLIOT_COL_MAIN) {
             if (fromHeader) {
                 text = "波動";
-                tooltip = "方向・主波・副次波 / ○ 確定 / △ 未確定 / ★ 補完";
+                tooltip = "▲ 上昇 / ▼ 下降 / 主波・副次波\n確定は印なし / 未：未確定 / ?：不明 / ★：補完";
             } else {
                 text = ElliotTableFormatter::compactWaveText(fromRow);
                 tooltip = ElliotTableFormatter::compactWaveTooltip(fromRow, fromDigits);
