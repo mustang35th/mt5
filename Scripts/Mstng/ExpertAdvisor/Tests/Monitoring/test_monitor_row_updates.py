@@ -12,6 +12,12 @@ from Shared.test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
 DRAW = ROOT / 'Include/Mstng/Draw/Monitor/DrawZigZagElliotMonitor.mqh'
 
 
+def active_method():
+    progress = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/Scan/ZigZagElliotMonitorProgress.mqh'
+    return 'public bool isActive(string fromCanonical,string fromSymbol){' + method(
+        progress.read_text(encoding='utf-8-sig'), 'isActive') + '}'
+
+
 class MonitorRowUpdateTests(unittest.TestCase):
     def test_preparation_colors_reason_and_previous_bar(self):
         style = DRAW.with_name("MonitorRowStyle.mqh").read_text(encoding="utf-8-sig")
@@ -29,7 +35,7 @@ class MonitorRowUpdateTests(unittest.TestCase):
         source = r'''
 using System;
 public class Fixture {
-''' + constants + r'''
+''' + constants + active_method() + r'''
  int getJudgmentGroup(){
 ''' + group + r'''
  }
@@ -110,6 +116,8 @@ public class Fixture {
   Prepare(this,this,60);
   if(stateCount!=3 || confirmedCount!=2 || entryCount!=1 || rows[0].rank!=2 ||
       indexes[0]!=2 || indexes[1]!=3 || indexes[2]!=0)throw new Exception("display order");
+  rows[0].rank=0;Prepare(this,this,60);
+  if(indexes[0]!=0 || indexes[1]!=2 || indexes[2]!=3)throw new Exception("changed rank in same M1");
   rows=new State[0];Prepare(this,this,120);
   if(stateCount!=0 || confirmedCount!=0 || entryCount!=0)throw new Exception("stale counts");
   return "OK";
@@ -117,6 +125,52 @@ public class Fixture {
 }
 '''
         self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_order_reuse_invalidation_and_failed_rebuild(self):
+        order = DRAW.with_name('MonitorDisplayOrder.mqh').read_text(encoding='utf-8-sig')
+        source = r'''
+using System;
+public class Order {
+ const int monitorSortSymbol=0,ZIGZAG_MONITOR_ENTRY=2;
+ bool ready,fail,completed,baselineReady;
+ int status,column;
+ Order result {get{return this;}}
+ int getColumnIndex(){return column;}
+ void beforeResultUpdate(Order fromSortOrder,Order fromState,Order fromResult){
+''' + method(order, 'beforeResultUpdate') + r'''}
+ long barTime;
+ int stateCount,calls,total=28;
+ int Total(){return total;}
+ void prepare(Order states,Order sort,long time){calls++;stateCount=fail?0:total;}
+ void invalidate(){''' + method(order, 'invalidate') + r'''}
+ bool refresh(Order fromStates,Order fromSortOrder,long fromTargetBarTime,bool fromForceRows){
+''' + method(order, 'refresh') + r'''
+ }
+ public string Run(){
+  if(!refresh(this,this,60,false) || refresh(this,this,60,false) || calls!=1)throw new Exception("checking");
+  var next=new Order();
+  beforeResultUpdate(this,this,next);
+  if(refresh(this,this,60,false))throw new Exception("still waiting");
+  next.completed=true;beforeResultUpdate(this,this,next);
+  if(!refresh(this,this,60,false))throw new Exception("first confirmation");
+  baselineReady=true;beforeResultUpdate(this,this,next);
+  if(refresh(this,this,60,false))throw new Exception("same non-entry counts");
+  next.status=2;beforeResultUpdate(this,this,next);
+  if(!refresh(this,this,60,false))throw new Exception("new entry");
+  status=2;next.status=1;beforeResultUpdate(this,this,next);
+  if(!refresh(this,this,60,false))throw new Exception("old entry removed");
+  status=1;column=3;beforeResultUpdate(this,this,next);
+  if(!refresh(this,this,60,false) || !refresh(this,this,120,false))throw new Exception("result and bar");
+  if(!refresh(this,this,120,true))throw new Exception("sort or scope");
+  total=18;fail=true;
+  if(!refresh(this,this,120,false))throw new Exception("target change");
+  fail=false;
+  if(!refresh(this,this,120,false) || refresh(this,this,120,false))throw new Exception("retry");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '(New-Object Order).Run()'))
 
     def test_only_changed_rows_and_all_invalidation_paths(self):
         cache = DRAW.with_name('MonitorRowUpdateState.mqh').read_text(encoding='utf-8-sig')
@@ -143,7 +197,7 @@ public class ZigZagElliotMonitorSymbolState {
  public ZigZagElliotMonitorSymbolState(string name){canonicalSymbolName=name;symbolName=name+".a";}
 }
 public class CArrayObj : List<ZigZagElliotMonitorSymbolState> {public ZigZagElliotMonitorSymbolState At(int index){return this[index];}}
-public class ZigZagElliotMonitorProgress {public long targetBarTime=60;public string activeSymbol="";}
+public class ZigZagElliotMonitorProgress {public long targetBarTime=60;public string activeSymbol="";''' + active_method() + r'''}
 public class View {
  public const int TERMINAL_SCREEN_DPI=1;public static int currentDpi=96;
  static long TerminalInfoInteger(int property){return currentDpi;}

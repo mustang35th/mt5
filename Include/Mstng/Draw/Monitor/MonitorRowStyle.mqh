@@ -81,9 +81,7 @@ struct MonitorRowStyle {
             }
         }
 
-        this.active = fromProgress.activeSymbol != ""
-            && (fromProgress.activeSymbol == fromState.canonicalSymbolName
-                || fromProgress.activeSymbol == fromState.symbolName);
+        this.active = fromProgress.isActive(fromState.canonicalSymbolName, fromState.symbolName);
         if (this.active) {
             this.statusText = "確認中";
             this.statusColor = C'135,206,250';

@@ -207,6 +207,41 @@ public:
     }
 
     /**
+     * 名前順の登録表で表示ボタンの範囲だけを照合する。削除に失敗した名前は次回も対象に残す。
+     */
+    bool removeHiddenButtons(const string &fromVisibleNames[]) {
+        string prefix = this.objectPrefix + "Open";
+        bool success = true;
+        for (int i = this.findObjectPosition(prefix); i < ArraySize(this.objects); i++) {
+            string name = this.objects[i].objectName;
+            if (StringFind(name, prefix) != 0) {
+                break;
+            }
+
+            if (!this.objects[i].created) {
+                continue;
+            }
+
+            bool visible = false;
+            for (int j = 0; j < ArraySize(fromVisibleNames); j++) {
+                if (name == fromVisibleNames[j]) {
+                    visible = true;
+                    break;
+                }
+            }
+
+            if (!visible) {
+                this.removeObject(name);
+                if (this.objects[i].created) {
+                    success = false;
+                }
+            }
+        }
+
+        return success;
+    }
+
+    /**
      * 所有一覧にある作成済みオブジェクトだけを削除する。
      */
     void removeObject(const string fromObjectName) {

@@ -76,127 +76,18 @@ public:
     bool evaluate(ZigZagElliotMonitorSymbolState &fromState,
             ZigZagElliotMonitorResult &fromResult,
             ZigZagElliotMonitorEvaluationObserver *fromObserver = NULL) {
-        if (!this.initialized) {
+        if (!this.beginEvaluation(fromState, fromResult, fromObserver)) {
             return false;
-        }
-
-        ulong nowTick = GetTickCount64();
-        datetime currentBarTime = 0;
-        if (fromState.symbolName != "") {
-            currentBarTime = iTime(fromState.symbolName, PERIOD_M1, 0);
-        }
-
-        if (!fromState.evaluationState.tryBegin(currentBarTime, nowTick, this.config.retrySeconds)) {
-            return false;
-        }
-
-        if (fromObserver != NULL) {
-            fromObserver.onEvaluationStarted(fromState);
-        }
-
-        // 開始表示の描画と後続のチャート起動を、確認処理の計測へ含めない。
-        this.evaluationStartedMicros = GetMicrosecondCount();
-        fromResult.reset();
-        fromResult.barTime = currentBarTime;
-        fromResult.targetM5BarTime = fromState.evaluationState.getTargetM5BarTime();
-        if (fromState.symbolName == "") {
-            fromResult.status = ZIGZAG_MONITOR_ERROR;
-            fromResult.message = "銘柄を解決できません";
-            fromResult.shortMessage = "銘柄不明";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        if (currentBarTime <= 0) {
-            fromResult.message = "M1価格履歴の取得待ち";
-            fromResult.shortMessage = "履歴待ち";
-
-            return this.finish(fromState, fromResult);
         }
 
         MqlTick quote;
-        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
-            fromResult.message = "最新気配・現在足の更新待ち";
-            fromResult.shortMessage = "気配待ち";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        if (!this.prepareStrengthProvider(fromState)) {
-            fromResult.status = ZIGZAG_MONITOR_ERROR;
-            fromResult.message = "通貨属性・順位取得設定を確認してください";
-            fromResult.shortMessage = "設定エラー";
-
-            return this.finish(fromState, fromResult);
-        }
-
         CurrencyStrengthExecutionInfo executionInfo;
-        bool strengthReady = fromState.strengthProvider.load(fromState.evaluationState.getTargetM5BarTime(), executionInfo);
-        // 増減履歴は参考表示だけに使い、現在順位の取得状態で判定を進める。
-        fromResult.strength.capture(executionInfo, fromState.evaluationState.getTargetM5BarTime());
-        if (!strengthReady) {
-            fromResult.message = "同じM5時刻の通貨順位の取得待ち";
-            fromResult.shortMessage = "順位待ち";
-            if (executionInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
-                fromResult.status = ZIGZAG_MONITOR_ERROR;
-                fromResult.message = "通貨順位の読み取りエラー（再確認待ち）";
-                fromResult.shortMessage = "順位エラー";
-            }
-
-            return this.finish(fromState, fromResult);
+        if (this.prepareQuote(fromState, fromResult, quote)
+                && this.evaluateStrength(fromState, fromResult, quote, executionInfo)
+                && this.prepareAnalysis(fromState, fromResult, quote)) {
+            fromResult.analysisAttempted = true;
+            ZigZagElliotMonitorAnalysisRunner::evaluateAnalysis(fromState, executionInfo, quote, this.config, fromResult);
         }
-
-        // データ取得中に別のM1へ移った場合は、古い順位で確定させない。
-        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
-            fromResult.message = "取得中に足が更新されました";
-            fromResult.shortMessage = "足更新待ち";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        if (!fromResult.details.checkStrength(executionInfo)) {
-            fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
-            fromResult.reasonCode = ZIGZAG_MONITOR_REASON_STRENGTH;
-            fromResult.completed = true;
-            fromResult.message = "通貨強弱・中短期の方向条件が未達";
-            fromResult.shortMessage = "強弱未達";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        if (!this.analysisReadiness.prepareHistory(fromState.symbolName)) {
-            fromResult.message = "MN1～M1の分析履歴の準備待ち";
-            fromResult.shortMessage = "履歴待ち";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        if (!fromState.prepareAnalysisResources()) {
-            fromResult.status = ZIGZAG_MONITOR_ERROR;
-            fromResult.message = "分析資源の作成に失敗しました";
-            fromResult.shortMessage = "分析エラー";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        string oscillatorWaitingMessage = "";
-        if (!this.analysisReadiness.prepareOscillatorData(fromState.symbolName,
-                fromState.oscillatorHandlePool, oscillatorWaitingMessage)) {
-            fromResult.message = oscillatorWaitingMessage;
-            fromResult.shortMessage = "指標待ち";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
-            fromResult.message = "分析開始時の気配・足更新待ち";
-            fromResult.shortMessage = "気配待ち";
-
-            return this.finish(fromState, fromResult);
-        }
-
-        fromResult.analysisAttempted = true;
-        ZigZagElliotMonitorAnalysisRunner::evaluateAnalysis(fromState, executionInfo, quote, this.config, fromResult);
 
         return this.finish(fromState, fromResult);
     }
@@ -236,6 +127,138 @@ private:
 
     /** Monitor内の通貨間で現在順位を共有する所有インスタンス。 */
     CurrencyStrengthExecutionInfoProvider *sharedStrengthProvider;
+
+    /**
+     * 評価を受け付けた場合だけ表示更新後に計測と結果初期化を開始する。
+     */
+    bool beginEvaluation(ZigZagElliotMonitorSymbolState &fromState, ZigZagElliotMonitorResult &fromResult,
+            ZigZagElliotMonitorEvaluationObserver *fromObserver) {
+        if (!this.initialized) {
+            return false;
+        }
+
+        ulong nowTick = GetTickCount64();
+        datetime currentBarTime = 0;
+        if (fromState.symbolName != "") {
+            currentBarTime = iTime(fromState.symbolName, PERIOD_M1, 0);
+        }
+
+        if (!fromState.evaluationState.tryBegin(currentBarTime, nowTick, this.config.retrySeconds)) {
+            return false;
+        }
+
+        if (fromObserver != NULL) {
+            fromObserver.onEvaluationStarted(fromState);
+        }
+
+        // 開始表示の描画と後続のチャート起動を、確認処理の計測へ含めない。
+        this.evaluationStartedMicros = GetMicrosecondCount();
+        fromResult.reset();
+        fromResult.barTime = currentBarTime;
+        fromResult.targetM5BarTime = fromState.evaluationState.getTargetM5BarTime();
+
+        return true;
+    }
+
+    /**
+     * 銘柄・現在足・最新気配の順で評価の前提を確認する。
+     */
+    bool prepareQuote(ZigZagElliotMonitorSymbolState &fromState, ZigZagElliotMonitorResult &fromResult,
+            MqlTick &fromQuote) {
+        if (fromState.symbolName == "") {
+            fromResult.setPending("銘柄を解決できません", "銘柄不明", ZIGZAG_MONITOR_ERROR);
+
+            return false;
+        }
+
+        if (fromResult.barTime <= 0) {
+            fromResult.setPending("M1価格履歴の取得待ち", "履歴待ち");
+
+            return false;
+        }
+
+        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, fromQuote)) {
+            fromResult.setPending("最新気配・現在足の更新待ち", "気配待ち");
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 受付時に固定したM5の順位を取得し、足交代を確認してから強弱を判定する。
+     */
+    bool evaluateStrength(ZigZagElliotMonitorSymbolState &fromState, ZigZagElliotMonitorResult &fromResult,
+            MqlTick &fromQuote, CurrencyStrengthExecutionInfo &fromExecutionInfo) {
+        if (!this.prepareStrengthProvider(fromState)) {
+            fromResult.setPending("通貨属性・順位取得設定を確認してください", "設定エラー", ZIGZAG_MONITOR_ERROR);
+
+            return false;
+        }
+
+        bool strengthReady = fromState.strengthProvider.load(fromResult.targetM5BarTime, fromExecutionInfo);
+        // 増減履歴は参考表示だけに使い、現在順位の取得状態で判定を進める。
+        fromResult.strength.capture(fromExecutionInfo, fromResult.targetM5BarTime);
+        if (!strengthReady) {
+            if (fromExecutionInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
+                fromResult.setPending("通貨順位の読み取りエラー（再確認待ち）", "順位エラー", ZIGZAG_MONITOR_ERROR);
+            } else {
+                fromResult.setPending("同じM5時刻の通貨順位の取得待ち", "順位待ち");
+            }
+
+            return false;
+        }
+
+        // データ取得中に別のM1へ移った場合は、古い順位で確定させない。
+        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, fromQuote)) {
+            fromResult.setPending("取得中に足が更新されました", "足更新待ち");
+
+            return false;
+        }
+
+        if (!fromResult.details.checkStrength(fromExecutionInfo)) {
+            fromResult.rejectStrength();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 強弱を通過した銘柄だけ履歴と指標を準備し、分析直前に気配を再確認する。
+     */
+    bool prepareAnalysis(ZigZagElliotMonitorSymbolState &fromState, ZigZagElliotMonitorResult &fromResult,
+            MqlTick &fromQuote) {
+        if (!this.analysisReadiness.prepareHistory(fromState.symbolName)) {
+            fromResult.setPending("MN1～M1の分析履歴の準備待ち", "履歴待ち");
+
+            return false;
+        }
+
+        if (!fromState.prepareAnalysisResources()) {
+            fromResult.setPending("分析資源の作成に失敗しました", "分析エラー", ZIGZAG_MONITOR_ERROR);
+
+            return false;
+        }
+
+        string oscillatorWaitingMessage = "";
+        if (!this.analysisReadiness.prepareOscillatorData(fromState.symbolName,
+                fromState.oscillatorHandlePool, oscillatorWaitingMessage)) {
+            fromResult.setPending(oscillatorWaitingMessage, "指標待ち");
+
+            return false;
+        }
+
+        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, fromQuote)) {
+            fromResult.setPending("分析開始時の気配・足更新待ち", "気配待ち");
+
+            return false;
+        }
+
+        return true;
+    }
 
     /**
      * 今回の結果を値で確定し、完了したM1だけ処理済みにする。

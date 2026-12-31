@@ -31,10 +31,14 @@ class MonitorEvaluationStateTests(unittest.TestCase):
         evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         state = (MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh').read_text(encoding='utf-8-sig')
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
-        begin = method(evaluator, 'evaluate').split('        if (fromObserver != NULL)')[0]
+        begin = method(evaluator, 'beginEvaluation').split('        if (fromObserver != NULL)')[0]
         source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
 public class Priority {public double spreadPips;}
-public class Result {public bool completed;public long barTime,evaluatedAtSrv;public double durationMs;public int status;public Priority priority=new Priority();public void reset(){completed=false;barTime=0;}}
+public class Result {
+ const int ZIGZAG_MONITOR_ENTRY=2;
+ public bool isCurrentEntry(long fromBarTime){
+'''+syntax(method((MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig'), 'isCurrentEntry'))+r'''}
+ public bool completed;public long barTime,evaluatedAtSrv;public double durationMs;public int status;public Priority priority=new Priority();public void reset(){completed=false;barTime=0;}}
 public class Context {public double pipSize=0.01;}
 public class RateUtil {public static double getPoint(Context context){return context.pipSize;}public static double getPipInPoints(Context context){return 1;}}
 public class State {

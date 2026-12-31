@@ -19,6 +19,7 @@ class MonitorObjectSearchTests(unittest.TestCase):
             'ensureObject': 'int ensureObject(string fromSuffix, int fromType)',
             'findObject': 'int findObject(string fromObjectName)',
             'findObjectPosition': 'int findObjectPosition(string fromObjectName)',
+            'removeHiddenButtons': 'bool removeHiddenButtons(string[] fromVisibleNames)',
             'removeObject': 'void removeObject(string fromObjectName)',
         }
         methods = ''
@@ -49,6 +50,9 @@ public class View {
  public List<string> properties=new List<string>();
  static int ArraySize<T>(T[] array){return array.Length;}
  int ArrayResize<T>(ref T[] array,int size){if(failResize){failResize=false;return -1;}Array.Resize(ref array,size);return size;}
+ int prefixChecks;
+ int StringFind(string text,string prefix){prefixChecks++;return text.IndexOf(prefix,StringComparison.Ordinal);}
+ public int checks {get{return prefixChecks;}}
  int StringCompare(string left,string right){comparisons++;return String.CompareOrdinal(left,right);}
  bool ObjectCreate(long chart,string name,int type,int window,int time,int price){
   createCalls++;if(failCreate){failCreate=false;return false;}live.Add(name);creationOrder.Add(name);return true;
@@ -100,6 +104,13 @@ public class Fixture {
   int failed=view.findObject("Monitor:QQQ");Check(failed>=0 && !view.objects[failed].created,"failed creation retains registration");Sorted(view);
   count=view.objects.Length;Check(view.ensureObject("QQQ",View.OBJ_RECTANGLE_LABEL)==failed && view.objects.Length==count,"creation retry no duplicate");
   int calls=view.deleteCalls;view.removeObject("not owned");Check(view.deleteCalls==calls,"unowned deletion skipped");
+  view.ensureObject("OpenA",View.OBJ_BUTTON);view.ensureObject("OpenB",View.OBJ_BUTTON);
+  view.failDelete=true;
+  Check(!view.removeHiddenButtons(new[]{"Monitor:OpenB"}) && view.live.Contains("Monitor:OpenA"),"retry hidden button");
+  Check(view.removeHiddenButtons(new[]{"Monitor:OpenB"}) && !view.live.Contains("Monitor:OpenA"),"hidden removed");
+  Check(view.live.Contains("Monitor:OpenB") && view.checks<=6,"only prefix range scanned");
+  Check(view.removeHiddenButtons(new string[0]) && !view.live.Contains("Monitor:OpenB"),"zero height");
+  Check(view.live.Contains("Monitor:QQQ") && view.live.Contains("Monitor:AAA"),"other objects untouched");
   view.objects=new DrawZigZagElliotMonitorObject[0];view.objectPrefix="New:";
   Check(view.findObject("Monitor:AAA")==-1 && view.ensureObject("Panel",View.OBJ_RECTANGLE_LABEL)==0,"fresh registry after destroy");
   return "OK";

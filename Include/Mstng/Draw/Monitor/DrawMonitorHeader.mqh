@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_MONITOR_HEADER_MQH
 #define MSTNG_DRAW_MONITOR_HEADER_MQH
 
+#include <Mstng\Draw\Monitor\DrawMonitorColumnHeader.mqh>
 #include <Mstng\Draw\Monitor\DrawMonitorObjectRegistry.mqh>
 #include <Mstng\Draw\Monitor\DrawZigZagElliotMonitorSortCombo.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
@@ -227,47 +228,7 @@ public:
         this.registry.drawRectangle("Panel", this.layout.panelLeft, this.layout.panelTop, this.layout.panelWidth,
             this.layout.panelHeight, C'12,15,20', C'65,74,88');
 
-        string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
-            + StringFormat(" / 対象%d / M1", fromStateCount);
-
-        string monitorText = "監視：OFF";
-        color monitorColor = C'70,75,83';
-        if (fromMonitoring) {
-            monitorText = "監視：ON";
-            monitorColor = C'22,91,81';
-        }
-
-        string autoText = "自動表示：OFF";
-        color autoColor = C'70,75,83';
-        if (fromAutoOpen) {
-            autoText = "自動表示：ON";
-            autoColor = C'42,75,116';
-        }
-
-        string entryPriorityText = "ENTRY優先：OFF";
-        color entryPriorityColor = C'70,75,83';
-        if (this.sortOrder.isEntryPriority()) {
-            entryPriorityText = "ENTRY優先：ON";
-            entryPriorityColor = C'42,75,116';
-        }
-
-        this.registry.drawLabel("Title", this.layout.contentLeft, this.layout.panelTop + 11, this.layout.titleWidth,
-            this.layout.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
-        string viewText = "監視一覧";
-        if (this.detailView) {
-            viewText = "判定内訳";
-        }
-
-        this.drawButton("ViewButton", this.layout.viewButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            viewText, C'42,75,116', "監視一覧と判定内訳を切り替えます。");
-        this.drawButton("MonitorButton", this.layout.monitorButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
-        this.drawButton("AutoButton", this.layout.autoButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            autoText, autoColor, "同じM1の全通貨確認後、ENTRY優先候補を1ペア自動表示します。ONへの切替は次の選定から反映します。");
-        this.drawButton("EntryPriorityButton", this.layout.entryPriorityButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            entryPriorityText, entryPriorityColor,
-            "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
-                + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
+        this.drawToolbar(fromStateCount, fromMonitoring, fromAutoOpen);
         this.drawColumnHeaders();
 
         if (!this.registry.rowDrawFailed && this.layout.layoutInputKey != "") {
@@ -303,8 +264,8 @@ public:
         this.registry.drawLabel("SortLabel", sortLeft, this.layout.sortTop + 3, labelWidth,
             this.layout.bodyFontSize, C'201,211,222', "並び順", "並び順を選択し、右のボタンで順序を切り替えます。");
         this.drawButton("SortDirectionButton", comboLeft + comboWidth + gap, this.layout.sortTop,
-            orderWidth, this.getSortDirectionText(), C'42,75,116',
-            this.getSortTooltip(this.sortOrder.getColumnIndex()) + "\nクリックで順序を反転します。", 26);
+            orderWidth, DrawMonitorColumnHeader::getSortDirectionText(this.sortOrder), C'42,75,116',
+            DrawMonitorColumnHeader::getSortTooltip(this.sortOrder, this.sortOrder.getColumnIndex()) + "\nクリックで順序を反転します。", 26);
 
         bool comboChanged = false;
         if (this.sortCombo.prepare(this.chartId, this.objectPrefix + "SortBox", comboLeft,
@@ -380,144 +341,57 @@ private:
     DrawZigZagElliotMonitorSortCombo targetCombo;
 
     /**
-     * ソート対象の見出しをボタンにし、選択列の順序を矢印で表示する。
+     * 端末名・監視対象と操作ボタンをまとめて描画する。
+     */
+    void drawToolbar(const int fromStateCount, const bool fromMonitoring, const bool fromAutoOpen) {
+        string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
+            + StringFormat(" / 対象%d / M1", fromStateCount);
+
+        string monitorText = "監視：OFF";
+        color monitorColor = C'70,75,83';
+        if (fromMonitoring) {
+            monitorText = "監視：ON";
+            monitorColor = C'22,91,81';
+        }
+
+        string autoText = "自動表示：OFF";
+        color autoColor = C'70,75,83';
+        if (fromAutoOpen) {
+            autoText = "自動表示：ON";
+            autoColor = C'42,75,116';
+        }
+
+        string entryPriorityText = "ENTRY優先：OFF";
+        color entryPriorityColor = C'70,75,83';
+        if (this.sortOrder.isEntryPriority()) {
+            entryPriorityText = "ENTRY優先：ON";
+            entryPriorityColor = C'42,75,116';
+        }
+
+        this.registry.drawLabel("Title", this.layout.contentLeft, this.layout.panelTop + 11, this.layout.titleWidth,
+            this.layout.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
+        string viewText = "監視一覧";
+        if (this.detailView) {
+            viewText = "判定内訳";
+        }
+
+        this.drawButton("ViewButton", this.layout.viewButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
+            viewText, C'42,75,116', "監視一覧と判定内訳を切り替えます。");
+        this.drawButton("MonitorButton", this.layout.monitorButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
+            monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
+        this.drawButton("AutoButton", this.layout.autoButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
+            autoText, autoColor, "同じM1の全通貨確認後、ENTRY優先候補を1ペア自動表示します。ONへの切替は次の選定から反映します。");
+        this.drawButton("EntryPriorityButton", this.layout.entryPriorityButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
+            entryPriorityText, entryPriorityColor,
+            "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
+                + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
+    }
+
+    /**
+     * 表示モードと並び順を列見出しへ反映する。
      */
     void drawColumnHeaders() {
-        string titles[14] = {"通貨ペア [G]", "判定", "D1", "長中期", "中短期", "直近成立時刻 JST", "表示結果", "操作", "波動 M5/M1", "H4", "H1", "M15", "M5", "M1"};
-        int count = ArraySize(titles);
-        if (this.detailView) {
-            count = 11;
-            titles[1] = "判定・理由";
-            titles[2] = "方向";
-            titles[5] = "SP (pips)";
-            titles[6] = "M1 ZigZag";
-            titles[9] = "GMMA T";
-            titles[10] = "GMMA C";
-        }
-
-        this.registry.drawRectangle("Header", this.layout.panelLeft + 1, this.layout.headerTop - 4,
-            (int)MathMax(1, this.layout.panelWidth - 2), 27, C'31,39,50', C'31,39,50');
-        this.registry.drawLabel("HeaderNo", this.layout.contentLeft, this.layout.headerTop, this.layout.rowNumberWidth - 5,
-            this.layout.bodyFontSize, C'179,193,210', "NO", "現在の表示順で上から付けた行番号です。");
-        for (int i = 0; i < count; i++) {
-            string labelSuffix = "Header" + IntegerToString(i);
-            string buttonSuffix = "SortHeader" + IntegerToString(i);
-            if (i == 0 || i == 1 || i == 3 || i == 4 || (!this.detailView && i == 5)) {
-                this.registry.removeObject(this.objectPrefix + labelSuffix);
-                string title = titles[i];
-                color background = C'31,39,50';
-                if (this.sortOrder.getColumnIndex() == i) {
-                    background = C'42,75,116';
-                    string directionMark = "▼ ";
-                    if (this.sortOrder.isAscending()) {
-                        directionMark = "▲ ";
-                    }
-
-                    title = directionMark + title;
-                }
-
-                this.drawButton(buttonSuffix, this.layout.columnLeft[i], this.layout.headerTop - 3,
-                    (int)MathMax(1, this.layout.columnWidth[i] - 5), title, background,
-                    this.getSortTooltip(i), 25);
-            } else {
-                this.registry.removeObject(this.objectPrefix + buttonSuffix);
-                string tooltip = titles[i];
-                if (this.detailView) {
-                    if (i == 2) {
-                        tooltip = "M1判定に採用した売買方向と補正時間足。";
-                    } else if (i == 5) {
-                        tooltip = "判定時のスプレッド（pips）。上限は3 pipsです。";
-                    } else if (i == 6) {
-                        tooltip = "M1の最新ZigZagポイントが追加途中かを確認します。";
-                    } else if (i == 9) {
-                        tooltip = "M1のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。";
-                    } else if (i == 10) {
-                        tooltip = "M1のGMMAクロス。BUYは＋2以上、SELLは−2以下です。";
-                    }
-                } else if (i == 2 || i >= 9) {
-                    tooltip += "：補正前の元分析の売買方向です。BUYは水色、SELLはピンクです。"
-                        + "\n補は、この足で方向補正が採用された印です。補正後の方向は行のツールチップで確認できます。"
-                        + "\n前回M1・確認中の値は灰色で表示します。";
-                }
-
-                this.registry.drawLabel(labelSuffix, this.layout.columnLeft[i], this.layout.headerTop,
-                    this.layout.columnWidth[i] - 5, this.layout.bodyFontSize, C'179,193,210', titles[i], tooltip);
-            }
-        }
-    }
-
-    /**
-     * ソート対象に応じた意味で現在の順序を表示する。
-     */
-    string getSortDirectionText() {
-        int columnIndex = this.sortOrder.getColumnIndex();
-        if (columnIndex == 0) {
-            if (this.sortOrder.isAscending()) {
-                return "A→Z";
-            }
-
-            return "Z→A";
-        }
-
-        if (columnIndex == 1) {
-            if (this.sortOrder.isAscending()) {
-                return "優先順";
-            }
-
-            return "逆順";
-        }
-
-        if (columnIndex == 5) {
-            if (this.sortOrder.isAscending()) {
-                return "古い順";
-            }
-
-            return "新しい順";
-        }
-
-        if (this.sortOrder.isAscending()) {
-            return "小さい順";
-        }
-
-        return "大きい順";
-    }
-
-    /**
-     * 列ごとのソート基準と現在の選択状態を説明する。
-     */
-    string getSortTooltip(const int fromColumnIndex) {
-        string text = "通貨名で並べ替えます。初回選択はA→Zです。";
-        if (fromColumnIndex == 1) {
-            text = "判定状態で並べ替えます。初回選択は優先順です。"
-                + "\nENTRY→M1未達（買い準備・売り準備を含む）→確認済み→その他の不成立（強弱・H4 EMA200・H1値幅）→各種待機→エラーの順です。"
-                + "\n前回→未確認は昇降とも末尾固定です。同判定は通貨名A→Zです。"
-                + "\n確認済みは同一シグナルの確認で、ENTRY成立済みとは限りません。"
-                + "\n確認中は保存済みの判定状態を並べ替えに使います。";
-        } else if (fromColumnIndex == 3 || fromColumnIndex == 4) {
-            text = "現在M5の順位差で並べ替えます。初回選択は大きい順です。"
-                + "\n増減矢印はソートに使いません。未取得・前回M5の値は末尾にします。";
-        } else if (fromColumnIndex == 5) {
-            text = "直近成立時刻で並べ替えます。初回選択は新しい順です。"
-                + "\n成立記録がない通貨は末尾にします。";
-        }
-
-        if (this.sortOrder.getColumnIndex() == fromColumnIndex) {
-            string direction = "降順 ▼";
-            if (this.sortOrder.isAscending()) {
-                direction = "昇順 ▲";
-            }
-
-            text += "\n現在の選択：" + direction;
-        }
-
-        text += "\nクリックで選択し、同じ見出しを再クリックすると昇順・降順を切り替えます。";
-        if (this.sortOrder.isEntryPriority()) {
-            text += "\nENTRY優先ON：今回M1のENTRYを先頭にし、各グループ内をこの列で並べます。";
-        } else {
-            text += "\nENTRY優先OFF：全通貨をこの列で並べます。";
-        }
-
-        return text;
+        DrawMonitorColumnHeader::draw(*this.registry, *this.layout, this.objectPrefix, this.sortOrder, this.detailView);
     }
 
     /**

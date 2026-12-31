@@ -142,14 +142,21 @@ public class Fixture:Api {
 
     def test_evaluator_keeps_preparation_and_analysis_order(self):
         source = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
-        body = method(source, 'evaluate')
+        evaluate = method(source, 'evaluate')
+        stages = ['beginEvaluation', 'prepareQuote', 'evaluateStrength', 'prepareAnalysis', 'finish']
+        calls = [evaluate.index('this.' + name + '(') for name in stages]
+        self.assertEqual(calls, sorted(calls))
+        self.assertEqual(evaluate.count('this.finish('), 1)
+        body = ''.join(method(source, name) for name in stages[:-1]) + evaluate
+        self.assertEqual(body.count('::getFreshQuote('), 3)
+        self.assertEqual(body.count('fromResult.reset()'), 1)
         phases = ['fromResult.details.checkStrength(', 'this.analysisReadiness.prepareHistory(',
                   'fromState.prepareAnalysisResources(', 'this.analysisReadiness.prepareOscillatorData(',
                   'fromResult.analysisAttempted = true', 'ZigZagElliotMonitorAnalysisRunner::evaluateAnalysis(']
         offsets = [body.index(phase) for phase in phases]
         self.assertEqual(offsets, sorted(offsets))
         self.assertIn('fromState.oscillatorHandlePool, oscillatorWaitingMessage', body)
-        self.assertIn('fromResult.message = oscillatorWaitingMessage', body)
+        self.assertIn('fromResult.setPending(oscillatorWaitingMessage,', body)
         self.assertNotIn('bool isIndicatorDataReady(', source)
 
 

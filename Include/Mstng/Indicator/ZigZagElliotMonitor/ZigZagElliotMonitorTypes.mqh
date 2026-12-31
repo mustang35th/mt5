@@ -131,6 +131,36 @@ struct ZigZagElliotMonitorResult {
     }
 
     /**
+     * 再試行する状態を記録し、取得済みの足時刻と通貨順位は保持する。
+     */
+    void setPending(const string fromMessage, const string fromShortMessage,
+            const ZigZagElliotMonitorStatus fromStatus = ZIGZAG_MONITOR_WAITING) {
+        this.status = fromStatus;
+        this.completed = false;
+        this.message = fromMessage;
+        this.shortMessage = fromShortMessage;
+    }
+
+    /**
+     * 中短期の方向が一致しない場合は今回のM1判定を完了する。
+     */
+    void rejectStrength() {
+        this.status = ZIGZAG_MONITOR_NOT_MATCHED;
+        this.reasonCode = ZIGZAG_MONITOR_REASON_STRENGTH;
+        this.completed = true;
+        this.message = "通貨強弱・中短期の方向条件が未達";
+        this.shortMessage = "強弱未達";
+    }
+
+    /**
+     * 前回の表示を残していても、今回の確定ENTRYだけを優先表示する。
+     */
+    bool isCurrentEntry(const datetime fromBarTime) const {
+        return fromBarTime > 0 && this.completed && this.status == ZIGZAG_MONITOR_ENTRY
+            && this.barTime == fromBarTime;
+    }
+
+    /**
      * 保持している判定を分類する。前回足や確認中の扱いは描画とソートの各処理で決める。
      * 売買準備はM1未達と同順位とし、H4・H1値幅・強弱の不成立はその他にまとめる。
      */

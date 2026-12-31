@@ -72,6 +72,13 @@ public:
     }
 
     /**
+     * 確認中の行を正規通貨名と業者の銘柄名のどちらでも照合する。
+     */
+    bool isActive(const string fromCanonical, const string fromSymbol) const {
+        return this.activeSymbol != "" && (this.activeSymbol == fromCanonical || this.activeSymbol == fromSymbol);
+    }
+
+    /**
      * 最後に受信したサーバー時刻から、全通貨共通の表示対象M1枠を求める。
      *
      * @return サーバー時刻が未取得なら0。

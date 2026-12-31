@@ -106,26 +106,37 @@ public:
 
         this.registry.changed = false;
         this.header.targetMode = fromTargetMode;
-        MonitorDisplayOrder order;
-        order.prepare(fromStates, this.header.sortOrder, fromProgress.targetBarTime);
-        this.header.prepareLayout(order.stateCount);
-        this.header.drawPanelHeader(order.stateCount, fromMonitoring, fromAutoOpen);
-        this.removeHiddenChartButtons(fromStates, order.indexes);
+        bool orderChanged = this.order.refresh(fromStates, this.header.sortOrder,
+            fromProgress.targetBarTime, fromForceRows);
+        this.header.prepareLayout(this.order.stateCount);
+        this.header.drawPanelHeader(this.order.stateCount, fromMonitoring, fromAutoOpen);
+        if (fromForceRows || this.retryHiddenButtons || this.previousRowCount != this.layout.visibleRowCount
+                || (orderChanged && this.layout.visibleRowCount < this.order.stateCount)) {
+            this.retryHiddenButtons = !this.removeHiddenChartButtons(fromStates, this.order.indexes);
+        }
 
         this.cells.configure(this.registry, this.layout, this.objectPrefix, this.header.detailView);
-        this.drawChangedRows(fromStates, order.indexes, fromProgress, fromForceRows);
+        this.drawChangedRows(fromStates, this.order.indexes, fromProgress, fromForceRows);
 
         for (int i = this.layout.visibleRowCount; i < this.previousRowCount; i++) {
             this.cells.removeRow(i);
         }
 
         this.previousRowCount = this.layout.visibleRowCount;
-        DrawMonitorSummary::draw(this.registry, this.layout, this.objectPrefix, order.stateCount,
-            order.confirmedCount, order.entryCount, fromMonitoring, fromOpenCount, fromMaxOpenCharts,
+        DrawMonitorSummary::draw(this.registry, this.layout, this.objectPrefix, this.order.stateCount,
+            this.order.confirmedCount, this.order.entryCount, fromMonitoring, fromOpenCount, fromMaxOpenCharts,
             fromLastEvaluationTime, fromProgress);
         this.header.drawSortControls();
 
         return this.registry.changed;
+    }
+
+    /**
+     * 結果を上書きする前に、表示順や保持件数に影響する変更を検出する。
+     */
+    void beforeResultUpdate(const ZigZagElliotMonitorSymbolState &fromState,
+            const ZigZagElliotMonitorResult &fromResult) {
+        this.order.beforeResultUpdate(this.header.sortOrder, fromState, fromResult);
     }
 
     /**
@@ -204,6 +215,8 @@ public:
         }
 
         this.registry.clear(this.initialized);
+        this.order.invalidate();
+        this.retryHiddenButtons = false;
         this.rowUpdates.reset();
         this.layout.layoutInputKey = "";
         this.previousRowCount = 0;
@@ -242,6 +255,12 @@ private:
     /** 一覧の行ごとの再描画判定。 */
     MonitorRowUpdateState rowUpdates;
 
+    /** 直前に集計した表示順。監視側のオブジェクトは保持しない。 */
+    MonitorDisplayOrder order;
+
+    /** 非表示ボタンの削除に失敗した場合は次の描画でも照合する。 */
+    bool retryHiddenButtons;
+
     /** 一覧のレイアウトと前回計算時の入力。 */
     ZigZagElliotMonitorLayout layout;
 
@@ -278,9 +297,7 @@ private:
                 continue;
             }
 
-            bool active = fromProgress.activeSymbol != ""
-                && (fromProgress.activeSymbol == state.canonicalSymbolName
-                    || fromProgress.activeSymbol == state.symbolName);
+            bool active = fromProgress.isActive(state.canonicalSymbolName, state.symbolName);
             if (!this.rowUpdates.needsDraw(i, state.canonicalSymbolName, active, state.displayDirty)) {
                 continue;
             }
@@ -351,29 +368,21 @@ private:
      * 表示範囲から外れた通貨の手動ボタンを削除し、再表示できる状態へ戻す。
      * 行番号では判定せず、並び替え後も表示中の同じ通貨のボタンを維持する。
      */
-    void removeHiddenChartButtons(CArrayObj &fromStates, const int &fromIndexes[]) {
-        string buttonPrefix = this.objectPrefix + "Open";
-        int objectCount = this.registry.count();
-        for (int i = 0; i < objectCount; i++) {
-            string buttonName = this.registry.getCreatedName(i, buttonPrefix);
-            if (buttonName == "") {
-                continue;
-            }
+    bool removeHiddenChartButtons(CArrayObj &fromStates, const int &fromIndexes[]) {
+        string visibleNames[];
+        int count = this.layout.visibleRowCount;
+        if (ArrayResize(visibleNames, count) != count) {
+            return false;
+        }
 
-            bool visible = false;
-            for (int j = 0; j < this.layout.visibleRowCount; j++) {
-                ZigZagElliotMonitorSymbolState *state = fromStates.At(fromIndexes[j]);
-                if (state != NULL
-                        && buttonName == this.getChartButtonName(state.canonicalSymbolName)) {
-                    visible = true;
-                    break;
-                }
-            }
-
-            if (!visible) {
-                this.registry.removeObject(buttonName);
+        for (int i = 0; i < count; i++) {
+            ZigZagElliotMonitorSymbolState *state = fromStates.At(fromIndexes[i]);
+            if (state != NULL) {
+                visibleNames[i] = this.getChartButtonName(state.canonicalSymbolName);
             }
         }
+
+        return this.registry.removeHiddenButtons(visibleNames);
     }
 
 };

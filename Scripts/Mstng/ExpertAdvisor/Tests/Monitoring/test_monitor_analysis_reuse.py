@@ -192,6 +192,9 @@ public class Fixture : Api {
    fresh.releaseAnalysisResources();
   }
   Check(reused.signalCount.count==3,"failures must not consume persistent count");
+  var waiting=new State("EURUSD");mode=4;
+  Check(!Run(evaluator,waiting).completed && waiting.signalCount.count==0,"pending does not consume signal");
+  mode=0;Check(Run(evaluator,waiting).status==ZIGZAG_MONITOR_ENTRY && waiting.signalCount.count==1,"retry consumes first signal once");
   var other=new State("GBPJPY");mode=0;Check(Run(evaluator,other).status==ZIGZAG_MONITOR_ENTRY,"other symbol starts independently");
   Check(!Object.ReferenceEquals(other.analysis,reused.analysis),"no shared mutable analysis across symbols");
   var oldPool=reused.oscillatorHandlePool;int oldCount=reused.signalCount.count;

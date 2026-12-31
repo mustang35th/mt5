@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_SORT_COMBO_MQH
 
 #include <Controls\ComboBox.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSortColumns.mqh>
 
 /**
  * 標準コンボボックスの通知を監視パネル内へ限定し、選択と外側クリックを管理する。
@@ -147,18 +148,7 @@ public:
             bool &fromSelectionChanged, int &fromColumn) {
         fromSelectionChanged = false;
         if (fromEventId == CHARTEVENT_CHART_CHANGE) {
-            if (this.attempted) {
-                int chartWidth = (int)ChartGetInteger(this.ownerChartId, CHART_WIDTH_IN_PIXELS, 0);
-                int chartHeight = (int)ChartGetInteger(this.ownerChartId, CHART_HEIGHT_IN_PIXELS, 0);
-                if (chartWidth != this.savedChartWidth || chartHeight != this.savedChartHeight) {
-                    this.layoutDirty = true;
-                }
-            }
-
-            if (this.created && this.isListOpen()) {
-                this.closeList();
-                ChartRedraw(this.ownerChartId);
-            }
+            this.handleChartChange();
 
             return false;
         }
@@ -168,89 +158,13 @@ public:
         }
 
         if (fromEventId >= CHARTEVENT_CUSTOM) {
-            CWnd *source = this.ControlFind(fromLongParam);
-            if (source == NULL || source.Name() != fromStringParam) {
-                return false;
-            }
-
-            if (fromEventId == CHARTEVENT_CUSTOM + ON_CHANGE && fromLongParam == this.Id()) {
-                if (this.selectionPending) {
-                    this.selectionPending = false;
-                    fromColumn = (int)this.Value();
-                    this.appliedColumn = fromColumn;
-                    fromSelectionChanged = true;
-                }
-
-                return true;
-            }
-
-            if (fromEventId == CHARTEVENT_CUSTOM + ON_CLICK && !source.IsVisible()) {
-                return true;
-            }
-
-            if (fromEventId == CHARTEVENT_CUSTOM + ON_MOUSE_FOCUS_SET) {
-                for (long controlId = this.Id() + 1; controlId < this.controlIdEnd; controlId++) {
-                    CWndObj *control = dynamic_cast<CWndObj *>(this.ControlFind(controlId));
-                    if (control != NULL && controlId != fromLongParam) {
-                        control.MouseFocusKill();
-                    }
-                }
-
-                return true;
-            }
-
-            if (CComboBox::OnEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam)) {
-                ChartRedraw(this.ownerChartId);
-            }
-
-            return true;
+            return this.handleControlNotification(fromEventId, fromLongParam, fromDoubleParam, fromStringParam,
+                fromSelectionChanged, fromColumn);
         }
 
-        bool listOpen = this.isListOpen();
-        int mouseX = (int)fromLongParam;
-        int mouseY = (int)fromDoubleParam;
-        if (fromEventId == CHARTEVENT_MOUSE_MOVE) {
-            bool pressed = (StringToInteger(fromStringParam) & MOUSE_LEFT) != 0;
-            bool newPress = pressed && !this.mouseDown;
-            bool buttonChanged = pressed != this.mouseDown;
-            this.mouseDown = pressed;
-            if (newPress) {
-                this.swallowClick = false;
-                if (listOpen && !this.containsPopup(mouseX, mouseY)) {
-                    this.closeList();
-                    this.swallowClick = true;
-                    ChartRedraw(this.ownerChartId);
-
-                    return true;
-                }
-            }
-
-            long currentHoveredId = this.getHoveredId(mouseX, mouseY);
-            bool hoverChanged = currentHoveredId != this.hoveredId;
-            this.hoveredId = currentHoveredId;
-            bool handled = CComboBox::OnEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam);
-            if (hoverChanged || (handled && buttonChanged)) {
-                ChartRedraw(this.ownerChartId);
-            }
-
-            return handled || this.swallowClick;
-        }
-
-        if (fromEventId == CHARTEVENT_OBJECT_CLICK || fromEventId == CHARTEVENT_CLICK) {
-            bool ownObject = this.ownsObject(fromStringParam);
-            if (this.swallowClick) {
-                return true;
-            }
-
-            if (listOpen && !this.containsPopup(mouseX, mouseY)) {
-                this.closeList();
-                this.swallowClick = true;
-                ChartRedraw(this.ownerChartId);
-
-                return true;
-            }
-
-            return ownObject || listOpen;
+        if (fromEventId == CHARTEVENT_MOUSE_MOVE || fromEventId == CHARTEVENT_OBJECT_CLICK
+                || fromEventId == CHARTEVENT_CLICK) {
+            return this.handlePointer(fromEventId, fromLongParam, fromDoubleParam, fromStringParam);
         }
 
         if (this.ownsObject(fromStringParam)) {
@@ -300,12 +214,7 @@ public:
             bool primePointer = !pressed && currentHoveredId != this.hoveredId;
             if (resetPointer || primePointer) {
                 long previousHoveredId = this.hoveredId;
-                for (long controlId = this.Id() + 1; controlId < this.controlIdEnd; controlId++) {
-                    CWndObj *control = dynamic_cast<CWndObj *>(this.ControlFind(controlId));
-                    if (control != NULL) {
-                        control.MouseFocusKill();
-                    }
-                }
+                this.clearOtherFocus(-1);
 
                 this.hoveredId = -1;
                 if (!pressed && currentHoveredId >= 0) {
@@ -416,6 +325,130 @@ private:
     long hoveredId;
 
     /**
+     * チャートの寸法変更を記録し、展開中のリストを閉じる。
+     */
+    void handleChartChange() {
+        if (this.attempted) {
+            int chartWidth = (int)ChartGetInteger(this.ownerChartId, CHART_WIDTH_IN_PIXELS, 0);
+            int chartHeight = (int)ChartGetInteger(this.ownerChartId, CHART_HEIGHT_IN_PIXELS, 0);
+            if (chartWidth != this.savedChartWidth || chartHeight != this.savedChartHeight) {
+                this.layoutDirty = true;
+            }
+        }
+
+        if (this.created && this.isListOpen()) {
+            this.closeList();
+            ChartRedraw(this.ownerChartId);
+        }
+    }
+
+    /**
+     * 自コンボ由来の標準コントロール通知だけを受理する。
+     */
+    bool handleControlNotification(const int fromEventId, const long &fromLongParam,
+            const double &fromDoubleParam, const string &fromStringParam,
+            bool &fromSelectionChanged, int &fromColumn) {
+        CWnd *source = this.ControlFind(fromLongParam);
+        if (source == NULL || source.Name() != fromStringParam) {
+            return false;
+        }
+
+        if (fromEventId == CHARTEVENT_CUSTOM + ON_CHANGE && fromLongParam == this.Id()) {
+            if (this.selectionPending) {
+                this.selectionPending = false;
+                fromColumn = (int)this.Value();
+                this.appliedColumn = fromColumn;
+                fromSelectionChanged = true;
+            }
+
+            return true;
+        }
+
+        if (fromEventId == CHARTEVENT_CUSTOM + ON_CLICK && !source.IsVisible()) {
+            return true;
+        }
+
+        if (fromEventId == CHARTEVENT_CUSTOM + ON_MOUSE_FOCUS_SET) {
+            this.clearOtherFocus(fromLongParam);
+
+            return true;
+        }
+
+        if (CComboBox::OnEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam)) {
+            ChartRedraw(this.ownerChartId);
+        }
+
+        return true;
+    }
+
+    /**
+     * 指定した子以外のフォーカスを解除する。負数は全解除を表す。
+     */
+    void clearOtherFocus(const long fromKeepId) {
+        for (long controlId = this.Id() + 1; controlId < this.controlIdEnd; controlId++) {
+            CWndObj *control = dynamic_cast<CWndObj *>(this.ControlFind(controlId));
+            if (control != NULL && controlId != fromKeepId) {
+                control.MouseFocusKill();
+            }
+        }
+    }
+
+    /**
+     * ポップアップ外の押下から後続クリックまでを消費し、背面への操作を防ぐ。
+     */
+    bool handlePointer(const int fromEventId, const long &fromLongParam,
+            const double &fromDoubleParam, const string &fromStringParam) {
+        bool listOpen = this.isListOpen();
+        int mouseX = (int)fromLongParam;
+        int mouseY = (int)fromDoubleParam;
+        if (fromEventId == CHARTEVENT_MOUSE_MOVE) {
+            bool pressed = (StringToInteger(fromStringParam) & MOUSE_LEFT) != 0;
+            bool newPress = pressed && !this.mouseDown;
+            bool buttonChanged = pressed != this.mouseDown;
+            this.mouseDown = pressed;
+            if (newPress) {
+                this.swallowClick = false;
+                if (listOpen && !this.containsPopup(mouseX, mouseY)) {
+                    this.closeList();
+                    this.swallowClick = true;
+                    ChartRedraw(this.ownerChartId);
+
+                    return true;
+                }
+            }
+
+            long currentHoveredId = this.getHoveredId(mouseX, mouseY);
+            bool hoverChanged = currentHoveredId != this.hoveredId;
+            this.hoveredId = currentHoveredId;
+            bool handled = CComboBox::OnEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam);
+            if (hoverChanged || (handled && buttonChanged)) {
+                ChartRedraw(this.ownerChartId);
+            }
+
+            return handled || this.swallowClick;
+        }
+
+        if (fromEventId == CHARTEVENT_OBJECT_CLICK || fromEventId == CHARTEVENT_CLICK) {
+            bool ownObject = this.ownsObject(fromStringParam);
+            if (this.swallowClick) {
+                return true;
+            }
+
+            if (listOpen && !this.containsPopup(mouseX, mouseY)) {
+                this.closeList();
+                this.swallowClick = true;
+                ChartRedraw(this.ownerChartId);
+
+                return true;
+            }
+
+            return ownObject || listOpen;
+        }
+
+        return false;
+    }
+
+    /**
      * 用途ごとの選択肢と値を標準リストへ登録する。
      */
     bool addChoices() {
@@ -424,9 +457,14 @@ private:
                 && this.AddItem("GMO以外10ペア", 2);
         }
 
-        return this.AddItem("通貨名", 0) && this.AddItem("判定", 1)
-            && this.AddItem("長中期順位差", 3) && this.AddItem("中短期順位差", 4)
-            && this.AddItem("直近成立時刻", 5);
+        for (int i = monitorSortSymbol; i <= monitorSortLastEntry; i++) {
+            string label = ZigZagElliotMonitorSortColumns::label(i);
+            if (label != "" && !this.AddItem(label, i)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

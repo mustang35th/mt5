@@ -26,6 +26,8 @@ def fixture():
     for name, signature in {
         'startTimer': 'bool startTimer()',
         'onTimer': 'void onTimer()',
+        'requestLayoutUpdate': 'void requestLayoutUpdate()',
+        'toggleControl': 'void toggleControl(int fromAction,string fromObjectName)',
         'handleChartEvent': 'void handleChartEvent(int fromId,string fromObjectName,long fromLongParam=0,double fromDoubleParam=0)',
     }.items():
         body = method(source, name).replace('ENUM_ZIGZAG_MONITOR_TARGET', 'int')

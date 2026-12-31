@@ -17,8 +17,10 @@ class MonitorTimeBudgetTests(unittest.TestCase):
     def test_production_loop_budget_fairness_and_notifications(self):
         controller = (MONITOR / 'ZigZagElliotMonitorController.mqh').read_text(encoding='utf-8-sig')
 
+        runner = (MONITOR / 'Scan/ZigZagElliotMonitorScanRunner.mqh').read_text(encoding='utf-8-sig')
+
         def controller_method(name):
-            body = syntax(method(controller, name))
+            body = syntax(method(runner if name == 'runScan' else controller, name))
             body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
             body = body.replace('evaluate(*state,', 'evaluate(state,')
             body = body.replace('*this.selectedStates', 'this.selectedStates')
@@ -75,7 +77,7 @@ public class States : List<ZigZagElliotMonitorSymbolState> {
 }
 public class ZigZagElliotMonitorProgress {
  public long targetBarTime=1;public string activeSymbol,lastSymbol;public double lastDurationMs;
- public static long getCurrentBarTime(){return 1;}
+ public static long bar=1;public static long getCurrentBarTime(){return bar;}
 }
 public class PriceHistorySymbolResolver {public static string resolve(string name){return name;}}
 public class Config {public int entryNotificationMode;}
@@ -91,10 +93,11 @@ public class ZigZagElliotMonitorNotification {
  public static int calls;public static void notify(int mode,string name,bool gmo,ZigZagElliotMonitorResult result){calls++;}
 }
 public class Evaluator : Api {
- public List<int> visits=new List<int>();public int heavyCalls;
+ public List<int> visits=new List<int>();public int heavyCalls;public bool rollover;
  public bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState state,long bar){return true;}
  public bool evaluate(ZigZagElliotMonitorSymbolState state,ZigZagElliotMonitorResult result,object observer){
   visits.Add(state.id);now+=state.cost;
+  if(rollover)ZigZagElliotMonitorProgress.bar=2;
   if(state.skip)return false;
   result.analysisAttempted=state.heavy;result.completed=state.complete;
   result.status=state.status;result.isBuy=true;result.evaluatedAtSrv=123;
@@ -110,13 +113,18 @@ public class Controller : Api {
  public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();
  public ZigZagElliotMonitorSelection selection=new ZigZagElliotMonitorSelection();public Logger logger=new Logger();
  public int nextIndex {get{return scanCycle.nextIndex;}set{scanCycle.nextIndex=value;}}
- public int lastOpenCount,updates;public long lastEvaluationTime;
+ public int lastOpenCount,updates,resultChecks;public long lastEvaluationTime;
+ Controller view {get{return this;}}
+ void beforeResultUpdate(ZigZagElliotMonitorSymbolState state,ZigZagElliotMonitorResult result){resultChecks++;}
  public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
  public ZigZagElliotMonitorProgress progress=new ZigZagElliotMonitorProgress();
  public Config config=new Config();public Selector targetRegistry=new Selector();public Charts chartManager=new Charts();
  public void updateView(bool refresh=true,bool forceRows=true){updates++;if(refresh)lastOpenCount=chartManager.getOpenCount();}
  public void processNext(){
 ''' + controller_method('processNext') + r'''
+ }
+ bool runScan(int fromTotal,ulong fromStartedTick,long fromBarTime){
+''' + controller_method('runScan') + r'''
  }
  bool evaluateSymbol(int fromIndex){
 ''' + controller_method('evaluateSymbol') + r'''
@@ -128,7 +136,7 @@ public class Controller : Api {
 public class Fixture : Api {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  static Controller Make(int count,ulong cost=10){
-  now=0;ZigZagElliotMonitorNotification.calls=0;var controller=new Controller();
+  ZigZagElliotMonitorProgress.bar=1;now=0;ZigZagElliotMonitorNotification.calls=0;var controller=new Controller();
   for(int i=0;i<count;i++)controller.selectedStates.Add(new ZigZagElliotMonitorSymbolState{id=i,cost=cost});
   return controller;
  }
@@ -150,7 +158,7 @@ public class Fixture : Api {
    controller.selectedStates[1].complete=completed;controller.selectedStates[1].status=status;
    controller.selectedStates[2].heavy=true;controller.processNext();
    Check(controller.evaluator.visits.Count==2 && controller.evaluator.heavyCalls==1 && controller.nextIndex==2,"stop after heavy even waiting/error");
-   Check(controller.selectedStates[1].baselineReady==completed,"completion preserved");
+   Check(controller.resultChecks==2 && controller.selectedStates[1].baselineReady==completed,"completion preserved");
    Check(controller.chartManager.opens==0 && ZigZagElliotMonitorNotification.calls==(status==2?1:0),"notify immediately but defer open until all complete");
    Check(controller.lastOpenCount==controller.chartManager.opens && controller.chartManager.reads==1,"new open count displayed without another lookup");
    controller.processNext();Check(controller.evaluator.visits[2]==2 && controller.evaluator.heavyCalls==2,"resume after heavy");
@@ -177,7 +185,11 @@ public class Fixture : Api {
   controller=Make(3,0);foreach(var state in controller.selectedStates){state.status=2;state.heavy=true;}
   controller.processNext();controller.processNext();Check(controller.chartManager.opens==0,"two of three cannot open");
   controller.processNext();Check(controller.chartManager.opens==1 && ZigZagElliotMonitorNotification.calls==3,"one auto display after three entries");
-  controller.processNext();Check(controller.chartManager.opens==1,"same round never opens twice");
+  foreach(var state in controller.selectedStates)state.skip=true;
+  controller.processNext();Check(controller.chartManager.opens==1 && ZigZagElliotMonitorNotification.calls==3,"processed entries never notified or opened twice");
+  controller=Make(3,0);controller.evaluator.rollover=true;controller.processNext();
+  Check(controller.evaluator.visits.Count==1 && controller.nextIndex==1 && controller.chartManager.opens==0,"M1 rollover stops old scan");
+  Check(!controller.executing && !controller.chartManager.sharing && controller.chartManager.ends==1,"rollover closes shared list");
   return "OK";
  }
 }

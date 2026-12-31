@@ -26,6 +26,30 @@ class MonitorHeaderUpdateTests(unittest.TestCase):
         self.assertIn("getCategoryText(i, thresholdLabel)", guide)
         self.assertIn("spread/P50", guide)
 
+    def test_sort_columns_and_detail_spread(self):
+        root = ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/Selection"
+        columns = (root / "ZigZagElliotMonitorSortColumns.mqh").read_text(encoding="utf-8-sig")
+        constants = ''.join('const int ' + name + '=' + value + ';' for name, value in
+                            re.findall(r'(monitorSort\w+) = (\d+)', columns))
+        source = '''
+public class Columns {
+''' + constants + '''
+ static string label(int fromColumn){''' + method(columns, 'label') + '''}
+ static bool isSelectable(int fromColumn,bool fromDetailView){''' + method(columns, 'isSelectable') + '''}
+ static bool initialAscending(int fromColumn){''' + method(columns, 'initialAscending') + '''}
+ public static string Run(){
+  for(int i=-1;i<14;i++){
+   bool valid=i==0 || i==1 || i==3 || i==4 || i==5;
+   if(isSelectable(i,false)!=valid || isSelectable(i,true)!=(valid && i!=5))
+       throw new System.Exception("column "+i);
+   if(valid && initialAscending(i)!=(i<2))throw new System.Exception("direction");
+  }
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Columns]::Run()'))
+
     def test_controls_are_forwarded_and_open_combo_consumes_events_first(self):
         panel = DRAW.read_text(encoding="utf-8-sig")
         header = DRAW.with_name("DrawMonitorHeader.mqh").read_text(encoding="utf-8-sig")
@@ -54,6 +78,7 @@ class MonitorHeaderUpdateTests(unittest.TestCase):
             'updateLayout': 'bool updateLayout(long fromChartId, int fromStateCount, int fromFontSize, bool fromDetailView)',
             'prepareLayout': 'void prepareLayout(int fromStateCount)',
             'prepareDetailColumns': 'void prepareDetailColumns(int fromLeft, int fromTextWidth)',
+            'drawToolbar': 'void drawToolbar(int fromStateCount, bool fromMonitoring, bool fromAutoOpen)',
             'drawPanelHeader': 'void drawPanelHeader(int fromStateCount, bool fromMonitoring, bool fromAutoOpen)',
             'handleViewClick': 'bool handleViewClick(string fromObjectName, int fromPreviousRowCount=0)',
         }.items():

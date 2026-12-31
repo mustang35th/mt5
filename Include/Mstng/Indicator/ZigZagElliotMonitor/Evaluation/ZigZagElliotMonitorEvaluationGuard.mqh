@@ -47,8 +47,7 @@ public:
      */
     static bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState &fromState, const datetime fromBarTime) {
         MqlTick quote;
-        if (fromBarTime <= 0 || !fromState.result.completed
-                || fromState.result.barTime != fromBarTime || fromState.result.status != ZIGZAG_MONITOR_ENTRY
+        if (!fromState.result.isCurrentEntry(fromBarTime)
                 || fromState.evaluationState.getEvaluationBarTime() != fromBarTime
                 || !ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
             return false;

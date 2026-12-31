@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_SORT_MQH
 
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSortColumns.mqh>
 
 /**
  * 監視一覧のソート設定を保持し、2通貨の表示順を比較する。
@@ -26,8 +27,8 @@ public:
      * 通貨名の昇順とENTRY優先へ戻す。
      */
     void reset() {
-        this.columnIndex = 0;
-        this.ascending = true;
+        this.columnIndex = monitorSortSymbol;
+        this.ascending = ZigZagElliotMonitorSortColumns::initialAscending(this.columnIndex);
         this.entryPriority = true;
     }
 
@@ -58,8 +59,7 @@ public:
      * @return 有効な列の場合true。無効な列では設定を変更せずfalse。
      */
     bool setColumn(const int fromColumnIndex) {
-        if (fromColumnIndex != 0 && fromColumnIndex != 1 && fromColumnIndex != 3
-                && fromColumnIndex != 4 && fromColumnIndex != 5) {
+        if (!ZigZagElliotMonitorSortColumns::isSelectable(fromColumnIndex)) {
             return false;
         }
 
@@ -68,7 +68,7 @@ public:
         }
 
         this.columnIndex = fromColumnIndex;
-        this.ascending = fromColumnIndex == 0 || fromColumnIndex == 1;
+        this.ascending = ZigZagElliotMonitorSortColumns::initialAscending(fromColumnIndex);
 
         return true;
     }
@@ -122,13 +122,13 @@ public:
     bool comesBefore(const ZigZagElliotMonitorSymbolState &fromCurrent,
             const ZigZagElliotMonitorSymbolState &fromPrevious,
             const datetime fromTargetM1BarTime) const {
-        if (this.columnIndex == 1) {
+        if (this.columnIndex == monitorSortJudgment) {
             return this.isJudgmentBefore(fromCurrent, fromPrevious, fromTargetM1BarTime);
         }
 
         if (this.entryPriority) {
-            bool currentEntry = this.isCurrentEntry(fromCurrent, fromTargetM1BarTime);
-            bool previousEntry = this.isCurrentEntry(fromPrevious, fromTargetM1BarTime);
+            bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetM1BarTime);
+            bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetM1BarTime);
             if (currentEntry != previousEntry) {
                 return currentEntry;
             }
@@ -136,7 +136,7 @@ public:
 
         int nameComparison = StringCompare(fromCurrent.canonicalSymbolName,
             fromPrevious.canonicalSymbolName);
-        if (this.columnIndex == 0) {
+        if (this.columnIndex == monitorSortSymbol) {
             if (this.ascending) {
                 return nameComparison < 0;
             }
@@ -144,8 +144,8 @@ public:
             return nameComparison > 0;
         }
 
-        if (this.columnIndex == 3 || this.columnIndex == 4) {
-            bool longMedium = this.columnIndex == 3;
+        if (this.columnIndex == monitorSortLongMedium || this.columnIndex == monitorSortMediumShort) {
+            bool longMedium = this.columnIndex == monitorSortLongMedium;
             bool currentAvailable = this.hasCurrentRanks(fromCurrent, longMedium, fromTargetM1BarTime);
             bool previousAvailable = this.hasCurrentRanks(fromPrevious, longMedium, fromTargetM1BarTime);
             if (currentAvailable != previousAvailable) {
@@ -159,7 +159,7 @@ public:
                     return this.isValueBefore(currentDifference, previousDifference);
                 }
             }
-        } else if (this.columnIndex == 5) {
+        } else if (this.columnIndex == monitorSortLastEntry) {
             bool currentAvailable = fromCurrent.lastEntryTime > 0;
             bool previousAvailable = fromPrevious.lastEntryTime > 0;
             if (currentAvailable != previousAvailable) {
@@ -203,8 +203,8 @@ private:
         }
 
         if (this.entryPriority) {
-            bool currentEntry = this.isCurrentEntry(fromCurrent, fromTargetM1BarTime);
-            bool previousEntry = this.isCurrentEntry(fromPrevious, fromTargetM1BarTime);
+            bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetM1BarTime);
+            bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetM1BarTime);
             if (currentEntry != previousEntry) {
                 return currentEntry;
             }
@@ -261,16 +261,6 @@ private:
         }
 
         return (int)group;
-    }
-
-    /**
-     * 共通M1枠で判定を完了したENTRYか確認する。
-     */
-    bool isCurrentEntry(const ZigZagElliotMonitorSymbolState &fromState,
-            const datetime fromTargetM1BarTime) const {
-        return fromTargetM1BarTime > 0 && fromState.result.completed
-            && fromState.result.status == ZIGZAG_MONITOR_ENTRY
-            && fromState.result.barTime == fromTargetM1BarTime;
     }
 
     /**

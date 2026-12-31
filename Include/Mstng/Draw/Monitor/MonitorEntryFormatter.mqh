@@ -129,9 +129,7 @@ public:
             + "\n強弱対象：" + MonitorTimeFormatter::formatServerTime(fromState.result.targetM5BarTime) + " SRV"
             + "\n確認時刻：" + MonitorTimeFormatter::formatServerTime(fromState.result.evaluatedAtSrv) + " SRV"
             + "\n確認処理時間：" + MonitorTimeFormatter::formatDuration(fromState.result.durationMs);
-        if (fromProgress.activeSymbol != ""
-                && (fromProgress.activeSymbol == fromState.canonicalSymbolName
-                    || fromProgress.activeSymbol == fromState.symbolName)) {
+        if (fromProgress.isActive(fromState.canonicalSymbolName, fromState.symbolName)) {
             text += "\n現在確認中です。判定・処理時間は直前に完了した確認の記録です。";
         } else if (fromState.result.evaluatedAtSrv > 0
                 && fromState.lastAttemptBarTime != fromProgress.targetBarTime) {
