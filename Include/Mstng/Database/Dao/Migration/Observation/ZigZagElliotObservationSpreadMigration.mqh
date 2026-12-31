@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_OBSERVATION_SPREAD_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_SPREAD_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -48,17 +47,13 @@ public:
             return true;
         }
 
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_observations",
+                "observation spread migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_observations SET id = id WHERE 0",
-                "observation spread migration write lock",
-                logger
-            ) || !ensureColumn(fromDatabaseHandle, logger)) {
-            rollback(fromDatabaseHandle, logger);
+        if (!ensureColumn(fromDatabaseHandle, logger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -67,37 +62,6 @@ public:
     }
 
 private:
-    /**
-     * SQLを直接実行する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromSql 実行SQL。
-     * @param fromOperationName 操作名。
-     * @param fromLogger ロガー。
-     * @return 実行に成功した場合true。
-     */
-    static bool executeSql(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        const string fromOperationName,
-        Logger &fromLogger
-    ) {
-        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
-    }
-
     /**
      * スプレッド列が存在しない場合だけ追加する。
      *
@@ -109,51 +73,9 @@ private:
         const int fromDatabaseHandle,
         Logger &fromLogger
     ) {
-        bool hasSpreadColumn = false;
-
-        if (!hasColumn(fromDatabaseHandle, hasSpreadColumn, fromLogger)) {
-            return false;
-        }
-
-        if (hasSpreadColumn) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_observations ";
-        sql += "ADD COLUMN spread_pips REAL ";
-        sql += "CHECK(spread_pips IS NULL OR spread_pips >= 0)";
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Observation spread column added."
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=spread_pips error=%d",
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_observations",
+            "spread_pips", "REAL CHECK(spread_pips IS NULL OR spread_pips >= 0)",
+            "Observation spread", fromLogger);
     }
 
     /**

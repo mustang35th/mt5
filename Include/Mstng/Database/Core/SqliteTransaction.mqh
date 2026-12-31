@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_SQLITE_TRANSACTION_MQH
 #define MSTNG_DATABASE_SQLITE_TRANSACTION_MQH
 
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -21,6 +22,26 @@ public:
         ResetLastError();
         if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
             fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionBegin failed. error=%d", GetLastError()));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * id列のある既知の移行先で、行を変更せずに書込ロックを確保する。
+     * 開始失敗時は呼出元のトランザクションを取り消さない。
+     */
+    static bool beginMigration(const int fromDatabaseHandle, const string fromTableName,
+            const string fromOperationName, Logger &fromLogger, const string fromMethodName) {
+        if (!begin(fromDatabaseHandle, fromLogger, fromMethodName)) {
+            return false;
+        }
+
+        string lockSql = "UPDATE " + fromTableName + " SET id = id WHERE 0";
+        if (!SqliteExecutor::executeSql(fromDatabaseHandle, lockSql, fromOperationName, fromLogger, fromMethodName)) {
+            rollback(fromDatabaseHandle, fromLogger, fromMethodName);
 
             return false;
         }

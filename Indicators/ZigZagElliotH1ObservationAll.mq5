@@ -12,11 +12,10 @@
 #property indicator_label1  "H1ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
-#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationEvents.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationInitializer.mqh>
 #include <Mstng\Util\Util.mqh>
 
 #property version   ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION
@@ -71,56 +70,12 @@ ElliotObservationEvents gObservationEvents;
  * @return 初期化結果
  */
 int OnInit() {
-    if (!SetIndexBuffer(0, gHiddenBuffer, INDICATOR_DATA)) {
-        return INIT_FAILED;
-    }
-
-    if (Util::isStrategyTester()
-            && PeriodSeconds(_Period) > PeriodSeconds(PERIOD_H1)) {
-        return INIT_PARAMETERS_INCORRECT;
-    }
-
-    int firstYear = 0;
-    if (!DatabaseYear::configure(observationYearly && !Util::isStrategyTester(),
-            observationFirstYear, firstYear)) {
-        return INIT_PARAMETERS_INCORRECT;
-    }
-
-    H1ElliotObservationAllController *controller = new H1ElliotObservationAllController();
-
-    if (controller == NULL) {
-        return INIT_FAILED;
-    }
-
-    int initializeResult = controller.initialize(
-        observationDatabaseFileName,
-        observationDatabaseUseCommonFolder,
-        observationTimerSeconds,
-        observationDatabaseRetrySeconds,
-        observationTesterSaveStartTime,
-        observationQueueCapacity, false, "", firstYear
+    return ElliotObservationInitializer::initialize(
+        gHiddenBuffer, gObservationEvents, observationDatabaseFileName, observationDatabaseUseCommonFolder,
+        observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime,
+        observationQueueCapacity, false, "", observationYearly, observationFirstYear,
+        statusPanelVisible, statusPanelCorner, statusPanelXDistance, statusPanelYDistance, statusPanelDetailVisible
     );
-
-    if (initializeResult != INIT_SUCCEEDED) {
-        delete controller;
-
-        return initializeResult;
-    }
-
-    if (!gObservationEvents.start(
-        controller, observationTimerSeconds, statusPanelVisible,
-        statusPanelCorner, statusPanelXDistance, statusPanelYDistance,
-        statusPanelDetailVisible, false
-    )) {
-        return INIT_FAILED;
-    }
-
-    IndicatorSetString(
-        INDICATOR_SHORTNAME,
-        "ZigZag Elliott H1 Observation ALL"
-    );
-
-    return INIT_SUCCEEDED;
 }
 
 /**

@@ -14,6 +14,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
+#include <Mstng\Util\TimeUtil.mqh>
 
 #define MTF3_IN3_ALERT_CSV_FIELD_COUNT 80
 
@@ -588,11 +589,7 @@ private:
      * @return 日時文字列。未設定の場合は空文字。
      */
     static string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+        return TimeUtil::formatDateTimeOrEmpty(fromDateTime);
     }
 
     /**

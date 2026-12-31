@@ -146,7 +146,8 @@ def redraw_batch_fixture():
 
 
 def panel_data_fixture():
-    source = (DRAW / "Panel/ElliotPanelData.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW.parent / "Strength/Rank/CurrencyStrengthPeriodData.mqh").read_text(encoding="utf-8-sig")
+    source += (DRAW / "Panel/ElliotPanelData.mqh").read_text(encoding="utf-8-sig")
     result = []
     for found in re.finditer(r"\bstruct (\w+)\s*\{", source):
         name = found[1]
@@ -156,7 +157,7 @@ def panel_data_fixture():
         initialize = ""
         for kind, field, count in fields:
             adapted = "long" if kind == "datetime" else "int" if kind == "color" else kind
-            complex_value = kind.startswith("Elliot")
+            complex_value = kind.startswith("Elliot") or kind == "CurrencyStrengthPeriodData"
             if count:
                 declaration += f"public {adapted}[] {field}=new {adapted}[{count}];\n"
                 if complex_value:
@@ -165,6 +166,9 @@ def panel_data_fixture():
                 default = '=""' if kind == "string" else f"=new {adapted}()" if complex_value else ""
                 declaration += f"public {adapted} {field}{default};\n"
         declaration += f"public {name}() {{ {initialize} clear(); }}\n"
+        if name == "CurrencyStrengthPeriodData":
+            # MQL assigns these scalar-only structs by value, while the fixture uses classes.
+            declaration += "public CurrencyStrengthPeriodData Copy(){return (CurrencyStrengthPeriodData)MemberwiseClone();}\n"
         if name == "ElliotPanelData":
             declaration += "public bool limitToH1() {" + syntax(method(body, "limitToH1")) + "}\n"
             declaration += "public int findFrameIndex(int fromTimeFrame) {" + syntax(method(body, "findFrameIndex")) + "}\n"
@@ -383,6 +387,9 @@ public class MqlApi {
     }
 }
 public class TimeUtil {
+    public static string formatRecordedTime(long fromTime) {
+        return fromTime <= 0 ? "未記録" : formatYyyymmddhhmiss(fromTime);
+    }
     public static string formatYyyymmddhhmiss(long value) {
         return new DateTime(1970,1,1).AddSeconds(value).ToString("yyyy/MM/dd HH:mm:ss",CultureInfo.InvariantCulture);
     }
@@ -2642,7 +2649,7 @@ class ElliotPanelSavedTests(unittest.TestCase):
         api = PANEL_API.replace("public class MqlApi {", """public class MqlApi {
             public static int PeriodSeconds(int frame){return frame>=16385 ? (frame-16384)*3600 : frame*60;}""")
         source = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                  + api + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture()
+                  + api + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture(include_period=False)
                   + conversion_fixture() + panel_jpy_fixture())
         source += r'''
 public class M5ObservationSummary {
@@ -2802,7 +2809,7 @@ public class SavedPanelFixture : MqlApi {
         source += methods + navigation_fixture() + saved_panel_cache_fixture() + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += saved_adapter_methods((
             "build", "sourceText", "setDisplayBar",
-            "fillPanelStrength", "fillPanelStrengthPeriod", "strengthTitle", "strengthStatusText",
+            "fillPanelStrength", "strengthTitle", "strengthStatusText",
             "fillTableRow", "frameName", "timeText",
         )).replace("ENUM_TIMEFRAMES", "int") + "}\n"
         self.assertRegex(run_csharp(source, "(New-Object SavedPanelFixture).Run()\n"),

@@ -8,9 +8,9 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\Analysis\ElliotWaveAnalysisBase.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Wave.mqh>
-#include <Mstng\Elliot\WaveUtil.mqh>
 
 /**
  * Elliott波動の再カウントを担当するクラス。
@@ -19,20 +19,13 @@
  * 再カウント対象として削除フラグに置き換える。
  * 最終的に削除対象を除外したポイント列をWaveへ反映する。
  */
-class ElliotRecount {
+class ElliotRecount : public ElliotWaveAnalysisBase {
 public:
-    /** 再カウント対象の市場コンテキスト。 */
-    MarketContext marketContext;
-
-    /** 再カウント対象Wave一覧。インデックス0が最新。 */
-    CArrayObj waveList;
-
     /**
      * 作業一覧の所有権を後から受け取る内部分析用に初期化する。
      */
     ElliotRecount(MarketContext &fromMarketContext) {
-        this.logger.setLevel(LOG_INFO);
-        this.initializeMarketContext(fromMarketContext);
+        this.setMarketContext(fromMarketContext);
     }
 
     /**
@@ -63,15 +56,6 @@ public:
     ~ElliotRecount() {
     }
 
-    /**
-     * 再カウント対象の市場コンテキストを設定する。
-     *
-     * @param fromMarketContext 再カウント対象の市場コンテキスト
-     */
-    void setMarketContext(MarketContext &fromMarketContext) {
-        this.initializeMarketContext(fromMarketContext);
-    }
-    
     /**
      * 保持している全Waveを対象に再カウントを実行する。
      *
@@ -118,9 +102,6 @@ public:
     }
 
 private:
-    /** 処理経過およびエラー出力用ロガー。 */
-    Logger logger;
-
     /**
      * 市場コンテキストおよびWave一覧を初期化する。
      *
@@ -128,26 +109,9 @@ private:
      * @param fromWaveList 再カウント対象Wave一覧
      */
     void initialize(MarketContext &fromMarketContext, CArrayObj &fromWaveList) {
-        this.logger.setLevel(LOG_INFO);
-        this.initializeMarketContext(fromMarketContext);
-
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        WaveUtil::copyWaveList(fromWaveList, this.waveList);
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+        this.initializeWaves(fromMarketContext, fromWaveList, __FUNCTION__);
     }
 
-    /**
-     * 市場コンテキストとロガーを初期化する。
-     *
-     * @param fromMarketContext 再カウント対象の市場コンテキスト
-     */
-    void initializeMarketContext(MarketContext &fromMarketContext) {
-        this.marketContext = fromMarketContext;
-        this.logger.setMarketContext(this.marketContext);
-    }
-    
     /**
      * DELETEフラグが付いたポイントをWaveから除外する。
      *

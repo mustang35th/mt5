@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -201,31 +202,9 @@ private:
         const string fromJstTimeTextColumnName,
         Logger &fromLogger
     ) {
-        ResetLastError();
-
-        if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionBegin failed. table=%s error=%d",
-                    fromTableName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        string lockSql = "UPDATE " + fromTableName + " SET id = id WHERE 0";
-
-        if (!executeSql(
-                fromDatabaseHandle,
-                lockSql,
-                "JST migration write lock",
-                fromLogger
-            )) {
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
-
+        string methodName = __FUNCTION__ + " table=" + fromTableName;
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName,
+                "JST migration write lock", fromLogger, methodName)) {
             return false;
         }
 
@@ -236,7 +215,7 @@ private:
                 "INTEGER NOT NULL DEFAULT 0",
                 fromLogger
             )) {
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
+            SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
         }
@@ -248,7 +227,7 @@ private:
                 "TEXT NOT NULL DEFAULT ''",
                 fromLogger
             )) {
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
+            SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
         }
@@ -261,7 +240,7 @@ private:
                 fromJstTimeTextColumnName,
                 fromLogger
             )) {
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
+            SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
         }
@@ -273,7 +252,7 @@ private:
                 fromJstTimeTextColumnName,
                 fromLogger
             )) {
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
+            SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
         }
@@ -285,29 +264,12 @@ private:
                 fromJstTimeTextColumnName,
                 fromLogger
             )) {
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
+            SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseTransactionCommit(fromDatabaseHandle)) {
-            int commitErrorCode = GetLastError();
-            rollbackMigration(fromDatabaseHandle, fromTableName, fromLogger);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionCommit failed. table=%s error=%d",
-                    fromTableName,
-                    commitErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteTransaction::commitMigration(fromDatabaseHandle, fromLogger, methodName);
     }
 
     /**
@@ -327,64 +289,8 @@ private:
         const string fromColumnDefinition,
         Logger &fromLogger
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromTableName,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE " + fromTableName + " ADD COLUMN ";
-        sql += fromColumnName + " " + fromColumnDefinition;
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromTableName,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            fromLogger.info(
-                __FUNCTION__,
-                StringFormat(
-                    "Column was added by another connection. table=%s column=%s",
-                    fromTableName,
-                    fromColumnName
-                )
-            );
-
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. table=%s column=%s error=%d",
-                fromTableName,
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
+            fromColumnName, fromColumnDefinition, "JST migration", fromLogger, true);
     }
 
     /**
@@ -763,32 +669,6 @@ private:
         Logger &fromLogger
     ) {
         return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 日本時刻補完トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 対象テーブル名。
-     * @param fromLogger ロガー。
-     */
-    static void rollbackMigration(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        Logger &fromLogger
-    ) {
-        ResetLastError();
-
-        if (!DatabaseTransactionRollback(fromDatabaseHandle)) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionRollback failed. table=%s error=%d",
-                    fromTableName,
-                    GetLastError()
-                )
-            );
-        }
     }
 
     /**

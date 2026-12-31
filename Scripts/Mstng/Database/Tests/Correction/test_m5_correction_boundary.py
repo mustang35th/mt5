@@ -28,7 +28,10 @@ def capture_scenarios(scenarios):
     # Model the owner's pointer reference with the collector property.
     required = body(correction, 'static bool analyzeRequired(').replace('fromCorrected', 'this.corrected')
     required = required.replace('analyze(fromOriginal,', 'M5DirectionCorrection.analyze(fromOriginal,')
-    release = body(correction, 'static void release(').replace('fromCorrected', 'this.corrected')
+    resources = (ROOT / 'Include/Mstng/ExpertAdvisor/Entry/ElliotCorrectionResources.mqh').read_text(encoding='utf-8-sig')
+    release = body(correction, 'static void release(').replace(
+        'ElliotCorrectionResources::release(fromCorrected);', body(resources, 'static void release(')
+    ).replace('fromCorrected', 'this.corrected')
     required = required.replace('release(this.corrected);', release.replace('delete this.corrected;', ''))
     source = source.replace('M5DirectionCorrection::analyzeRequired(', 'analyzeRequired.call(this,')
     source = ('function analyzeRequired(fromOriginal,fromMarket,unused,fromResult,fromObservation){'

@@ -39,7 +39,12 @@ public:
             return false;
         }
 
-        if (hasAllColumns(fromDatabaseHandle, logger)) {
+        bool complete = false;
+        if (!hasAllColumns(fromDatabaseHandle, complete, logger)) {
+            return false;
+        }
+
+        if (complete) {
             bool hasCurrentConstraintsValue = false;
 
             if (!hasCurrentConstraints(
@@ -55,19 +60,14 @@ public:
             }
         }
 
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_alerts",
+                "H1 direction alignment migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_alerts SET id = id WHERE 0",
-                "H1 direction alignment migration write lock",
-                logger
-            )
-                || !ensureColumns(fromDatabaseHandle, logger)
+        if (!ensureColumns(fromDatabaseHandle, logger)
                 || !ensureCurrentConstraints(fromDatabaseHandle, logger)) {
-            rollback(fromDatabaseHandle, logger);
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -92,19 +92,6 @@ private:
         Logger &fromLogger
     ) {
         return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
     }
 
     /**
@@ -541,10 +528,12 @@ private:
      *
      * @param fromDatabaseHandle SQLiteデータベースハンドル。
      * @param fromLogger ロガー。
-     * @return 全列が存在する場合true。
+     * @param fromComplete 全列が存在する場合trueを設定する。
+     * @return 検査に成功した場合true。
      */
     static bool hasAllColumns(
         const int fromDatabaseHandle,
+        bool &fromComplete,
         Logger &fromLogger
     ) {
         string columns[8] = {
@@ -558,20 +547,8 @@ private:
             "is_h1_direction_alignment_passed"
         };
 
-        for (int i = 0; i < ArraySize(columns); i++) {
-            bool hasColumnValue = false;
-
-            if (!hasColumn(
-                    fromDatabaseHandle,
-                    columns[i],
-                    hasColumnValue,
-                    fromLogger
-                ) || !hasColumnValue) {
-                return false;
-            }
-        }
-
-        return true;
+        return ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
+            columns, fromComplete, fromLogger);
     }
 
     /**

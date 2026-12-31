@@ -29,6 +29,9 @@ def wrap(path, name, signature):
     body = body.replace('Mtf3In3HigherTimeFrameDecision decision;', 'var decision=new Mtf3In3HigherTimeFrameDecision();')
     body = body.replace('fromAllowed, first, second)', 'fromAllowed, ref first, ref second)')
     body = body.replace('this.correctedElliotAll, this.correctedTimeFrame);', 'ref this.correctedElliotAll, ref this.correctedTimeFrame);')
+    body = body.replace('ElliotCorrectionResources.reset(this.correctedElliotAll, this.correctedTimeFrame)',
+                        'ElliotCorrectionResources.reset(ref this.correctedElliotAll, ref this.correctedTimeFrame)')
+    body = body.replace('release(fromCorrected);', 'release(ref fromCorrected);')
     return 'public ' + signature + '{' + body + '}\n'
 
 
@@ -209,7 +212,12 @@ public class AlertCorrectionTimeFrame : Api {
     def test_correction_reuses_shells_and_replaces_inputs_and_parents(self):
         entry = ROOT / 'Include/Mstng/ExpertAdvisor/Entry'
         owner = entry.parent / 'Strategy/ExpertAdvisorMtf3In3M1.mqh'
-        source = self.correction_fixture() + r'''
+        shared = entry / 'ElliotCorrectionResources.mqh'
+        source = self.correction_fixture() + 'public class ElliotCorrectionResources : Api {'
+        source += wrap(shared, 'release', 'static void release(ref ElliotAll fromCorrected)')
+        source += wrap(shared, 'reset', 'static void reset(ref ElliotAll fromCorrected, ref int fromTimeFrame)')
+        source += r'''
+}
 public class ExpertAdvisorMTF_3in3 {public static void resetStrategySpecificAnalysisOutcome(){}}
 public class Owner : Api {
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);public Logger logger=new Logger();
@@ -370,7 +378,7 @@ public class Fixture : Api {
   owner.resetStrategySpecificAnalysisOutcome();failFrame=PERIOD_H1;
   Check(owner.selectJudgmentElliotAll(first)==null && saved.disposed && owner.correctedElliotAll==null && owner.correctionPreparationPending,"owner failure releases pool and preserves pending state");
   failFrame=0;owner.resetStrategySpecificAnalysisOutcome();Check(!owner.correctionPreparationPending && owner.selectJudgmentElliotAll(first)!=null,"owner recovers");
-  var last=owner.correctedElliotAll;owner.releaseCorrectedElliotAll();owner.releaseCorrectedElliotAll();Check(last.disposed,"owner releases once");first.Dispose();
+  var last=owner.correctedElliotAll;owner.releaseCorrectedElliotAll();owner.releaseCorrectedElliotAll();Check(last.disposed && owner.correctedTimeFrame==PERIOD_CURRENT,"owner releases once and resets timeframe");first.Dispose();
   return "PASS";
  }
 }

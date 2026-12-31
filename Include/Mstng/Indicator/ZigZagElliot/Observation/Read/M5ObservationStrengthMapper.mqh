@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 
 /**
@@ -78,7 +79,7 @@ private:
      */
     static void fillStrengthPeriod(const CurrencyStrengthPairRankPoint &fromCurrent,
             const CurrencyStrengthPairRankPoint &fromPrevious, const datetime fromPreviousTime,
-            const bool fromLongMedium, M5ObservationHistoryStrengthPeriod &fromPeriod) {
+            const bool fromLongMedium, CurrencyStrengthPeriodData &fromPeriod) {
         if (!CurrencyStrengthRankDeltaEvaluator::evaluatePointGap(fromCurrent, fromCurrent.m5BarTime,
                 fromLongMedium, fromPeriod.baseRank, fromPeriod.quoteRank, fromPeriod.gap)) {
             return;

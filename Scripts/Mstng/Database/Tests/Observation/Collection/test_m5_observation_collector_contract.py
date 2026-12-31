@@ -403,14 +403,23 @@ check(["USDJPY!","USDJPY?","mUSDJPY"],["","mUSDJPY","mUSDJPY"]);
             self.assertLess(branch.index("this.destroy()"), branch.index("return INIT_FAILED;"))
         resources = body(self.source, "bool prepareResources(")
         self.assertLess(resources.index("resolveTargetSymbols("), resources.index("fromHistory.warmUpTargetSymbols("))
-        self.assertLess(resources.index("fromHistory.warmUpTargetSymbols("), resources.index("new OscillatorHandleManager("))
+        self.assertLess(resources.index("fromHistory.warmUpTargetSymbols("), resources.index("this.createHandles("))
         self.assertEqual(resources.count("return false;"), 3)
         destroy = body(self.source, "void destroy()")
         order = ["this.lifecycle.stopTimer()", "this.writer.clear()", "this.correctionWriter.clear()",
                  "this.correctionCapture.close()", "this.database.close()", "this.snapshotBuilder.clear()",
                  "this.lifecycle.releaseResources()", "this.history.clearStateArrays()", "this.symbols.clearStateArrays()"]
         self.assertEqual(sorted(order, key=destroy.index), order)
-        release = body(self.source, "void releaseResources()")
+        shared = read("Indicator/ZigZagElliot/Analysis/ElliotAnalysisResources.mqh")
+        self.assertIn("this.releaseAnalysisResources()", body(self.source, "void releaseResources()"))
+        listing = read("Indicator/ZigZagElliot/List/ZigZagElliotListResources.mqh")
+        self.assertIn("this.releaseAnalysisResources()", body(listing, "void destroy()"))
+        self.assertLess(listing.index("fromHistory.warmUpTargetSymbols("), listing.index("this.createHandles("))
+        self.assertLess(resources.index("this.createSymbols()"), resources.index("resolveTargetSymbols("))
+        handles = body(shared, "bool createHandles(")
+        self.assertLess(handles.index("new OscillatorHandleManager("), handles.index("setSymbolNameInfoAll("))
+        self.assertLess(handles.index("setSymbolNameInfoAll("), handles.index("setTimeframesFromMn1ToAll("))
+        release = body(shared, "void releaseAnalysisResources()")
         self.assertLess(release.index("delete this.oscillatorHandleManager"), release.index("delete this.symbolNameInfoAll"))
         for field in ("oscillatorHandleManager", "symbolNameInfoAll"):
             guarded = body(release, f"if (this.{field} != NULL)")

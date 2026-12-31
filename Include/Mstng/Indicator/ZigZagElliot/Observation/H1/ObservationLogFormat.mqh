@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZZE_OBSERVATION_LOG_FORMAT_MQH
 #define MSTNG_ZZE_OBSERVATION_LOG_FORMAT_MQH
 
+#include <Mstng\Util\TimeUtil.mqh>
+
 /**
  * H1・M5観測の基準足名と、時刻未取得時を含む日時表記を統一する。
  */
@@ -30,11 +32,7 @@ public:
      * @return 日時文字列
      */
     static string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+        return TimeUtil::formatDateTimeOrEmpty(fromDateTime);
     }
 };
 

@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_RUN_PROFILE_MIGRATION_MQH
 #define MSTNG_ZZE_RUN_PROFILE_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -38,39 +37,19 @@ public:
             return false;
         }
 
-        bool hasTextColumn = false;
-        bool hasHashColumn = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                "analysis_input_text",
-                hasTextColumn,
-                logger
-            ) || !hasColumn(
-                fromDatabaseHandle,
-                "analysis_input_hash",
-                hasHashColumn,
-                logger
-            )) {
+        string columns[] = {"analysis_input_text", "analysis_input_hash"};
+        bool complete = false;
+        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+                columns, complete, logger)) {
             return false;
         }
 
-        if (hasTextColumn && hasHashColumn) {
+        if (complete) {
             return true;
         }
 
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
-            return false;
-        }
-
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_alert_runs SET id = id WHERE 0",
-                "analysis profile migration write lock",
-                logger
-            )) {
-            rollback(fromDatabaseHandle, logger);
-
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+                "analysis profile migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
@@ -79,7 +58,7 @@ public:
                 "analysis_input_text",
                 logger
             )) {
-            rollback(fromDatabaseHandle, logger);
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -89,7 +68,7 @@ public:
                 "analysis_input_hash",
                 logger
             )) {
-            rollback(fromDatabaseHandle, logger);
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -98,24 +77,6 @@ public:
     }
 
 private:
-    /** SQLを直接実行する。 */
-    static bool executeSql(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        const string fromOperationName,
-        Logger &fromLogger
-    ) {
-        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /** 移行トランザクションをロールバックする。 */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
-    }
-
     /**
      * 指定列が存在しない場合だけ追加する。
      *
@@ -129,76 +90,8 @@ private:
         const string fromColumnName,
         Logger &fromLogger
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_alert_runs ADD COLUMN ";
-        sql += fromColumnName + " TEXT NOT NULL DEFAULT ''";
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Run analysis profile column added. column=" + fromColumnName
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=%s error=%d",
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
-    }
-
-    /**
-     * Runテーブルに指定列が存在するか確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 確認対象列名。
-     * @param fromHasColumn 存在する場合trueを設定する。
-     * @param fromLogger ロガー。
-     * @return テーブル情報の取得に成功した場合true。
-     */
-    static bool hasColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        bool &fromHasColumn,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-            fromColumnName, fromHasColumn, fromLogger);
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+            fromColumnName, "TEXT NOT NULL DEFAULT ''", "Run analysis profile", fromLogger);
     }
 };
 

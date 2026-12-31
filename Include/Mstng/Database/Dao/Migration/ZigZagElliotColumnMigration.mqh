@@ -20,7 +20,22 @@ public:
      */
     static bool hasColumn(const int fromDatabaseHandle, const string fromTableName, const string fromColumnName,
             bool &fromHasColumn, Logger &fromLogger, const bool fromLogTable = false) {
-        fromHasColumn = false;
+        string columns[1];
+        columns[0] = fromColumnName;
+
+        return hasAllColumns(fromDatabaseHandle, fromTableName, columns, fromHasColumn, fromLogger, fromLogTable);
+    }
+
+    /**
+     * 一度のテーブル検査で必要列を照合する。取得失敗と列不足を区別する。
+     * 列の追加中はキャッシュせず、ロック取得後と追加競合時に再検査する。
+     */
+    static bool hasAllColumns(const int fromDatabaseHandle, const string fromTableName,
+            const string &fromColumnNames[], bool &fromHasAllColumns, Logger &fromLogger,
+            const bool fromLogTable = false) {
+        int total = ArraySize(fromColumnNames);
+        int matched = 0;
+        fromHasAllColumns = false;
         string context = "";
         if (fromLogTable) {
             context = " table=" + fromTableName;
@@ -55,13 +70,19 @@ public:
                 break;
             }
 
-            if (columnName == fromColumnName) {
-                fromHasColumn = true;
+            for (int i = 0; i < total; i++) {
+                if (columnName == fromColumnNames[i]) {
+                    matched++;
+                }
+            }
+
+            if (matched == total) {
                 break;
             }
         }
 
         DatabaseFinalize(request);
+        fromHasAllColumns = success && matched == total;
 
         return success;
     }
@@ -75,7 +96,8 @@ public:
         const string fromColumnName,
         const string fromColumnDefinition,
         const string fromLogLabel,
-        Logger &fromLogger
+        Logger &fromLogger,
+        const bool fromLogConcurrentAdd = false
     ) {
         bool hasColumnValue = false;
 
@@ -84,7 +106,7 @@ public:
                 fromTableName,
                 fromColumnName,
                 hasColumnValue,
-                fromLogger)) {
+                fromLogger, fromLogConcurrentAdd)) {
             return false;
         }
 
@@ -97,11 +119,10 @@ public:
         ResetLastError();
 
         if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                fromLogLabel + " column added. table=" + fromTableName
-                    + " column=" + fromColumnName
-            );
+            if (!fromLogConcurrentAdd) {
+                fromLogger.info(__FUNCTION__, fromLogLabel + " column added. table=" + fromTableName
+                    + " column=" + fromColumnName);
+            }
 
             return true;
         }
@@ -114,7 +135,13 @@ public:
                 fromTableName,
                 fromColumnName,
                 hasColumnAfterFailure,
-                fromLogger) && hasColumnAfterFailure) {
+                fromLogger, fromLogConcurrentAdd) && hasColumnAfterFailure) {
+            if (fromLogConcurrentAdd) {
+                fromLogger.info(__FUNCTION__, StringFormat(
+                    "Column was added by another connection. table=%s column=%s", fromTableName, fromColumnName
+                ));
+            }
+
             return true;
         }
 

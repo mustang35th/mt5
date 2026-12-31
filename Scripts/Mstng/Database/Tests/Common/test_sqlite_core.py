@@ -19,6 +19,7 @@ def production_classes():
     source = source.replace("int prepare(", "public int prepare(")
     for name in ("SqliteExecutor", "SqliteConnectionCheck", "SqliteTransaction"):
         source += "\n" + csharp_class(db / f"Core/{name}.mqh", name)
+    source = source.replace("SqliteExecutor::", "SqliteExecutor.")
     source = source.replace("int getHandle()", "public int getHandle()")
     source = source.replace("static int prepareInsert(", "public static int prepareInsert(")
     source = source.replace("static bool ", "public static bool ")
@@ -43,7 +44,9 @@ public class Api {
     protected static void ResetLastError(){code=0;}
     protected static int GetLastError(){return code;}
     protected static string StringFormat(string format,params object[] args){return format+" "+string.Join(" ",args);}
-    protected static bool DatabaseExecute(int db,string sql){code=11;return db==1;}
+    protected static bool failLock;
+    protected static string lastSql;
+    protected static bool DatabaseExecute(int db,string sql){lastSql=sql;code=11;return db==1 && !failLock;}
     protected static int DatabasePrepare(int db,string sql){return ++prepares;}
     protected static bool DatabaseRead(int request){code=readError;return readError==0;}
     protected static bool DatabaseColumnLong(int request,int column,ref long value){
@@ -89,7 +92,14 @@ public class Checks : Api {
         Check(!SqliteExecutor.getLastInsertId(1,ref id,log,"id") && closes==3,"invalid id");
         Check(!SqliteTransaction.begin(-1,log,"save") && rollbacks==0,"begin failure");
         Check(SqliteTransaction.begin(1,log,"save") && SqliteTransaction.commit(1,log,"save"),"save");
+        Check(!SqliteTransaction.beginMigration(-1,"frames","lock",log,"migration") && rollbacks==0,"failed begin");
+        Check(SqliteTransaction.beginMigration(1,"frames","lock",log,"migration") &&
+              lastSql=="UPDATE frames SET id = id WHERE 0","migration lock");
         Check(SqliteTransaction.commitMigration(1,log,"migration") && rollbacks==0,"migration");
+        failLock=true;
+        Check(!SqliteTransaction.beginMigration(1,"frames","lock",log,"migration") && rollbacks==1,"failed lock");
+        failLock=false;
+        rollbacks=0;
         failCommit=true;
         Check(!SqliteTransaction.commit(1,log,"save") && rollbacks==0,"caller owns rollback");
         Check(SqliteTransaction.rollback(1,log,"save") && rollbacks==1,"explicit rollback");
@@ -110,7 +120,9 @@ class SqliteCoreTests(unittest.TestCase):
 
         def adapt(source, name):
             body = method(source, name).replace("__FUNCTION__", f'"{name}"').replace("::", ".")
-            return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure)(?=[,)])",
+            body = body.replace("string columns[1];", "string[] columns=new string[1];")
+            body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
+            return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn)(?=[,)])",
                           r", ref \1", body)
 
         code = r"""
@@ -133,10 +145,11 @@ public class ColumnFixture {
  static void DatabaseFinalize(int req){closed++;error=0;}
  static bool DatabaseRead(int req){
   if(mode==2){error=20;return false;}
+  if(mode==6 && row<4){row++;return true;}
   if(row++==0 && present)return true;
   error=99;return false;
  }
- static bool DatabaseColumnText(int req,int col,ref string text){text="col";error=30;return mode!=3;}
+ static bool DatabaseColumnText(int req,int col,ref string text){text=mode==6?"col"+row:"col";error=30;return mode!=3;}
  static class SqliteColumnReader {
   public static bool readTextValue(int req,int col,ref string text){return DatabaseColumnText(req,col,ref text);}
  }
@@ -149,10 +162,12 @@ public class ColumnFixture {
  bool readNext(int fromRequest,ref bool fromHasRow,ref string fromError){""" + adapt(history,"readNext") + r"""}
  bool tableColumns(int fromHandle,string fromTable,ref string fromColumns,ref string fromError){
  """ + adapt(history,"tableColumns") + r"""}
+ static bool hasAllColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,ref bool fromHasAllColumns,
+  Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasAllColumns") + r"""}
  static bool hasColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,ref bool fromHasColumn,
   Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasColumn") + r"""}
  static bool ensureColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,
-  string fromColumnDefinition,string fromLogLabel,Logger fromLogger){""" + adapt(migration,"ensureColumn") + r"""}
+  string fromColumnDefinition,string fromLogLabel,Logger fromLogger,bool fromLogConcurrentAdd=false){""" + adapt(migration,"ensureColumn") + r"""}
  static void Check(bool ok){if(!ok || opened!=closed)throw new Exception("mode "+mode+" handles "+opened+"/"+closed);}
  public string Run(){
   string names="",reason="";
@@ -162,6 +177,11 @@ public class ColumnFixture {
    if(mode==0){Check(names==",col,");}else{Check(reason!="");}
    Check(ensureColumn(1,"frames","col","INTEGER","label",logger)==(mode==0) && alters==0);
   }
+  mode=6;present=false;
+  bool complete=false;
+  int before=opened;
+  Check(hasAllColumns(1,"frames",new[]{"col4","col2"},ref complete,logger) && complete && opened==before+1);
+  Check(hasAllColumns(1,"frames",new[]{"col4","col5"},ref complete,logger) && !complete && opened==before+2);
   mode=0;present=false;
   Check(tableColumns(1,"frames",ref names,ref reason) && names==",");
   Check(ensureColumn(1,"frames","col","INTEGER","label",logger) && alters==1);

@@ -28,6 +28,7 @@ def analysis_body(owner, name, skip=0):
     code = re.sub(r'bool isDebugOutputEnabled = [^;]+;|this\.logger\.\w+\([^;]*\);', '', code)
     code = re.sub(r'LogUtil\.printMethod(?:Start|End)\([^;]*\);', '', code)
     code = code.replace('CArrayObj zigZagPointList;', 'var zigZagPointList=new CArrayObj();')
+    code = code.replace('__FUNCTION__', '"' + name + '"')
     return code.replace('delete zigZagPointNew;', 'zigZagPointNew.Dispose();')
 
 
@@ -704,7 +705,9 @@ public class ElliotWithHigherUtil {
 }
 public class Worker:Api,IDisposable {
  public CArrayObj waveList=new CArrayObj();
- protected void initializeMarketContext(MarketContext context){}
+ protected void setMarketContext(MarketContext context){}
+ protected void initializeWaves(MarketContext fromMarketContext,CArrayObj fromWaveList,string fromMethodName){
+'''+analysis_body('ElliotWaveAnalysisBase','initializeWaves')+r'''}
  public void Dispose(){Check(waveList.FreeMode(),"worker ownership restored");waveList.Clear();}
 }
 public class ElliotRecount:Worker {
@@ -903,7 +906,11 @@ public partial class Fixture {
         self.assertLess(append.index('if(!Reserve(num))'), append.index('m_data[m_data_total++]'))
         self.assertIn('return(false);', append.split('m_data[m_data_total++]')[0])
         for name in ('ElliotRecount.mqh', 'ElliotSubwaves.mqh'):
-            self.assertIn('WaveUtil::copyWaveList(', (ELLIOT / 'Analysis' / name).read_text(encoding='utf-8-sig'))
+            worker = (ELLIOT / 'Analysis' / name).read_text(encoding='utf-8-sig')
+            self.assertIn(': public ElliotWaveAnalysisBase', worker)
+            self.assertIn('this.initializeWaves(fromMarketContext, fromWaveList, __FUNCTION__);', worker)
+        shared = body('Analysis/ElliotWaveAnalysisBase.mqh', 'initializeWaves')
+        self.assertEqual(shared.count('WaveUtil.copyWaveList(fromWaveList, this.waveList);'), 1)
 
 
 if __name__ == '__main__':

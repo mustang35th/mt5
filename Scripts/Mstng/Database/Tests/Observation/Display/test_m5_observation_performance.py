@@ -187,7 +187,9 @@ public class Fixture {
         self.assertIn("delete this.availableAnalyses[i]", method(src, "clear"))
         lifecycle = read(IND / "Observation/H1/ObservationControllerLifecycle.mqh")
         self.assertLess(controller.index("this.snapshotBuilder.clear()"), controller.index("this.lifecycle.releaseResources()"))
-        self.assertIn("delete this.oscillatorHandleManager", lifecycle.split("void releaseResources()", 1)[1])
+        self.assertIn("this.releaseAnalysisResources()", method(lifecycle, "releaseResources"))
+        resources = read(IND / "Analysis/ElliotAnalysisResources.mqh")
+        self.assertIn("delete this.oscillatorHandleManager", method(resources, "releaseAnalysisResources"))
 
     def test_saved_log_groups_only_committed_new_observations(self):
         src = read(MST / "Database/Service/ZigZagElliotObservationPersistenceService.mqh")

@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 #define MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -38,22 +37,22 @@ public:
             return false;
         }
 
-        if (hasAllColumns(fromDatabaseHandle, logger)) {
-            return true;
-        }
-
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
+        bool complete = false;
+        if (!hasAllColumns(fromDatabaseHandle, complete, logger)) {
             return false;
         }
 
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_alerts SET id = id WHERE 0",
-                "W1 confirmation migration write lock",
-                logger
-            )
-                || !ensureColumns(fromDatabaseHandle, logger)) {
-            rollback(fromDatabaseHandle, logger);
+        if (complete) {
+            return true;
+        }
+
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_alerts",
+                "W1 confirmation migration write lock", logger, __FUNCTION__)) {
+            return false;
+        }
+
+        if (!ensureColumns(fromDatabaseHandle, logger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -62,37 +61,6 @@ public:
     }
 
 private:
-    /**
-     * SQLを直接実行する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromSql 実行するSQL。
-     * @param fromOperationName ログ用の操作名。
-     * @param fromLogger ロガー。
-     * @return 実行に成功した場合true。
-     */
-    static bool executeSql(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        const string fromOperationName,
-        Logger &fromLogger
-    ) {
-        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
-    }
-
     /**
      * W1確認診断列を追加する。
      *
@@ -227,10 +195,12 @@ private:
      *
      * @param fromDatabaseHandle SQLiteデータベースハンドル。
      * @param fromLogger ロガー。
-     * @return 全列が存在する場合true。
+     * @param fromComplete 全列が存在する場合trueを設定する。
+     * @return 検査に成功した場合true。
      */
     static bool hasAllColumns(
         const int fromDatabaseHandle,
+        bool &fromComplete,
         Logger &fromLogger
     ) {
         string columns[8] = {
@@ -244,39 +214,8 @@ private:
             "is_w1_confirmation_passed"
         };
 
-        for (int i = 0; i < ArraySize(columns); i++) {
-            bool hasColumnValue = false;
-
-            if (!hasColumn(
-                    fromDatabaseHandle,
-                    columns[i],
-                    hasColumnValue,
-                    fromLogger
-                ) || !hasColumnValue) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * アラートテーブルに指定列が存在するか確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 列名。
-     * @param fromHasColumn 存在する場合trueを設定する出力値。
-     * @param fromLogger ロガー。
-     * @return 確認処理に成功した場合true。
-     */
-    static bool hasColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        bool &fromHasColumn,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, "zigzag_elliot_alerts",
-            fromColumnName, fromHasColumn, fromLogger);
+        return ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
+            columns, fromComplete, fromLogger);
     }
 };
 

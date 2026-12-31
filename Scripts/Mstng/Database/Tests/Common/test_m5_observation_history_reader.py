@@ -607,11 +607,11 @@ def table_layout_fixture(source):
     return result + "public ElliotTableLayout() {" + constructor.replace("NULL", "null") + "}\n}\n"
 
 
-def strength_fixture():
+def strength_fixture(include_period=True):
     source = READER.with_name("ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig")
-    return "".join(struct_fixture(source, name) for name in (
-        "M5ObservationHistoryStrengthPeriod", "M5ObservationHistoryStrength",
-    ))
+    period = (ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthPeriodData.mqh").read_text(encoding="utf-8-sig")
+    shared = struct_fixture(period, "CurrencyStrengthPeriodData") if include_period else ""
+    return shared + struct_fixture(source, "M5ObservationHistoryStrength")
 
 
 def detail_context_fixture():
@@ -1596,6 +1596,8 @@ def oscillator_adapter_fixture():
 def saved_adapter_methods(names):
     """Specialize the shared MQL template for the saved observation fixture."""
     body = extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), names)
+    if "fillPanelStrength" in names:
+        body = re.sub(r"= fromStrength\.(longMedium|mediumShort);", r"= fromStrength.\1.Copy();", body)
     if "fillTableRow" in names:
         body += oscillator_adapter_fixture()
         parent = SAVED_ADAPTER.with_name("ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")

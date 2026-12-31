@@ -60,20 +60,15 @@ public:
             return true;
         }
 
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_observations",
+                "observation pip size migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_observations SET id = id WHERE 0",
-                "observation pip size migration write lock",
-                logger
-            )
-                || !ensureColumn(fromDatabaseHandle, logger)
+        if (!ensureColumn(fromDatabaseHandle, logger)
                 || !backfill(fromDatabaseHandle, logger)
                 || !validate(fromDatabaseHandle, logger)) {
-            rollback(fromDatabaseHandle, logger);
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -101,19 +96,6 @@ private:
     }
 
     /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
-    }
-
-    /**
      * pip size列が存在しない場合だけ追加する。
      *
      * @param fromDatabaseHandle SQLiteデータベースハンドル。
@@ -124,51 +106,9 @@ private:
         const int fromDatabaseHandle,
         Logger &fromLogger
     ) {
-        bool hasPipSizeColumn = false;
-
-        if (!hasColumn(fromDatabaseHandle, hasPipSizeColumn, fromLogger)) {
-            return false;
-        }
-
-        if (hasPipSizeColumn) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_observations ";
-        sql += "ADD COLUMN pip_size REAL ";
-        sql += "CHECK(pip_size IS NULL OR pip_size > 0)";
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Observation pip size column added."
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=pip_size error=%d",
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_observations",
+            "pip_size", "REAL CHECK(pip_size IS NULL OR pip_size > 0)",
+            "Observation pip size", fromLogger);
     }
 
     /**

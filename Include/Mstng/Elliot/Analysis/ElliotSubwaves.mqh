@@ -3,12 +3,13 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\Analysis\ElliotWaveAnalysisBase.mqh>
 #include <Mstng\Elliot\Wave.mqh>
-#include <Mstng\Elliot\WaveUtil.mqh>
 
 /**
  * Elliott波動の内部波動ラベルを設定するクラス。
@@ -16,20 +17,13 @@
  * 再カウント済みポイントと元のポイント列を対応付け、
  * 削除対象として扱われた区間へRoman数字の内部波動ラベルを設定する。
  */
-class ElliotSubwaves {
+class ElliotSubwaves : public ElliotWaveAnalysisBase {
 public:
-    /** 内部波動設定対象の市場コンテキスト。 */
-    MarketContext marketContext;
-
-    /** 内部波動設定対象Wave一覧。インデックス0が最新。 */
-    CArrayObj waveList;
-
     /**
      * 作業一覧の所有権を後から受け取る内部分析用に初期化する。
      */
     ElliotSubwaves(MarketContext &fromMarketContext) {
-        this.logger.setLevel(LOG_INFO);
-        this.initializeMarketContext(fromMarketContext);
+        this.setMarketContext(fromMarketContext);
     }
 
     /**
@@ -60,15 +54,6 @@ public:
     ~ElliotSubwaves() {
     }
 
-    /**
-     * 内部波動設定対象の市場コンテキストを設定する。
-     *
-     * @param fromMarketContext 内部波動設定対象の市場コンテキスト
-     */
-    void setMarketContext(MarketContext &fromMarketContext) {
-        this.initializeMarketContext(fromMarketContext);
-    }
-    
     /**
      * 保持している全Waveへ再カウント結果と内部波動情報を設定する。
      *
@@ -112,9 +97,6 @@ public:
     }
     
 private:
-    /** 処理経過およびエラー出力用ロガー。 */
-    Logger logger;
-
     /**
      * 市場コンテキストおよびWave一覧を初期化する。
      *
@@ -122,24 +104,7 @@ private:
      * @param fromWaveList 内部波動設定対象Wave一覧
      */
     void initialize(MarketContext &fromMarketContext, CArrayObj &fromWaveList) {
-        this.logger.setLevel(LOG_INFO);
-        this.initializeMarketContext(fromMarketContext);
-
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        WaveUtil::copyWaveList(fromWaveList, this.waveList);
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-    }
-
-    /**
-     * 市場コンテキストとロガーを初期化する。
-     *
-     * @param fromMarketContext 内部波動設定対象の市場コンテキスト
-     */
-    void initializeMarketContext(MarketContext &fromMarketContext) {
-        this.marketContext = fromMarketContext;
-        this.logger.setMarketContext(this.marketContext);
+        this.initializeWaves(fromMarketContext, fromWaveList, __FUNCTION__);
     }
 
     /**

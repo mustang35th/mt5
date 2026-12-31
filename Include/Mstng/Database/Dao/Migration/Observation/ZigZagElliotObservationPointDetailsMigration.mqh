@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_OBSERVATION_POINT_DETAILS_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_POINT_DETAILS_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -56,19 +55,8 @@ public:
             return true;
         }
 
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
-            return false;
-        }
-
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_observation_timeframes "
-                    + "SET id = id WHERE 0",
-                "observation point details migration write lock",
-                logger
-            )) {
-            rollback(fromDatabaseHandle, logger);
-
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+                "observation point details migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
@@ -79,7 +67,7 @@ public:
                     columnDefinitions[i],
                     logger
                 )) {
-                rollback(fromDatabaseHandle, logger);
+                SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
                 return false;
             }
@@ -102,77 +90,46 @@ private:
         ArrayResize(fromColumnNames, 13);
         ArrayResize(fromColumnDefinitions, 13);
         fromColumnNames[0] = "latest_point_bar_index";
-        fromColumnDefinitions[0] = "latest_point_bar_index INTEGER";
+        fromColumnDefinitions[0] = "INTEGER";
         fromColumnNames[1] = "latest_point_time_next";
-        fromColumnDefinitions[1] = "latest_point_time_next INTEGER";
+        fromColumnDefinitions[1] = "INTEGER";
         fromColumnNames[2] = "latest_point_wave_bars_from_start";
         fromColumnDefinitions[2] =
-            "latest_point_wave_bars_from_start INTEGER";
+            "INTEGER";
         fromColumnNames[3] = "latest_point_is_peak";
         fromColumnDefinitions[3] =
-            "latest_point_is_peak INTEGER "
+            "INTEGER "
             + "CHECK(latest_point_is_peak IS NULL "
             + "OR latest_point_is_peak IN (0, 1))";
         fromColumnNames[4] = "latest_point_pips_diff";
-        fromColumnDefinitions[4] = "latest_point_pips_diff REAL";
+        fromColumnDefinitions[4] = "REAL";
         fromColumnNames[5] = "latest_point_fibonacci_percent";
         fromColumnDefinitions[5] =
-            "latest_point_fibonacci_percent REAL";
+            "REAL";
         fromColumnNames[6] = "latest_point_fibo_depth_zone";
-        fromColumnDefinitions[6] = "latest_point_fibo_depth_zone INTEGER";
+        fromColumnDefinitions[6] = "INTEGER";
         fromColumnNames[7] = "latest_point_fibo_depth_zone_label";
         fromColumnDefinitions[7] =
-            "latest_point_fibo_depth_zone_label TEXT";
+            "TEXT";
         fromColumnNames[8] = "latest_point_fibonacci_expansion_percent";
         fromColumnDefinitions[8] =
-            "latest_point_fibonacci_expansion_percent REAL";
+            "REAL";
         fromColumnNames[9] = "latest_point_is_elliot_alphabet";
         fromColumnDefinitions[9] =
-            "latest_point_is_elliot_alphabet INTEGER "
+            "INTEGER "
             + "CHECK(latest_point_is_elliot_alphabet IS NULL "
             + "OR latest_point_is_elliot_alphabet IN (0, 1))";
         fromColumnNames[10] = "latest_point_org_elliot_index";
         fromColumnDefinitions[10] =
-            "latest_point_org_elliot_index INTEGER";
+            "INTEGER";
         fromColumnNames[11] = "latest_point_org_elliot_label";
         fromColumnDefinitions[11] =
-            "latest_point_org_elliot_label TEXT";
+            "TEXT";
         fromColumnNames[12] = "latest_point_is_correct";
         fromColumnDefinitions[12] =
-            "latest_point_is_correct INTEGER "
+            "INTEGER "
             + "CHECK(latest_point_is_correct IS NULL "
             + "OR latest_point_is_correct IN (0, 1))";
-    }
-
-    /**
-     * SQLを直接実行する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromSql 実行SQL。
-     * @param fromOperationName 操作名。
-     * @param fromLogger ロガー。
-     * @return 実行に成功した場合true。
-     */
-    static bool executeSql(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        const string fromOperationName,
-        Logger &fromLogger
-    ) {
-        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
     }
 
     /**
@@ -190,28 +147,8 @@ private:
         bool &fromHasAllColumns,
         Logger &fromLogger
     ) {
-        fromHasAllColumns = true;
-
-        for (int i = 0; i < ArraySize(fromColumnNames); i++) {
-            bool hasColumnValue = false;
-
-            if (!hasColumn(
-                    fromDatabaseHandle,
-                    fromColumnNames[i],
-                    hasColumnValue,
-                    fromLogger
-                )) {
-                return false;
-            }
-
-            if (!hasColumnValue) {
-                fromHasAllColumns = false;
-
-                return true;
-            }
-        }
-
-        return true;
+        return ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+            fromColumnNames, fromHasAllColumns, fromLogger);
     }
 
     /**
@@ -219,7 +156,7 @@ private:
      *
      * @param fromDatabaseHandle SQLiteデータベースハンドル。
      * @param fromColumnName 列名。
-     * @param fromColumnDefinition ALTER TABLE用列定義。
+     * @param fromColumnDefinition 列名を除いた型と制約。
      * @param fromLogger ロガー。
      * @return 列の存在確認または追加に成功した場合true。
      */
@@ -229,77 +166,8 @@ private:
         const string fromColumnDefinition,
         Logger &fromLogger
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_observation_timeframes ";
-        sql += "ADD COLUMN " + fromColumnDefinition;
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Observation point detail column added. column="
-                    + fromColumnName
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=%s error=%d",
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
-    }
-
-    /**
-     * 時間足別Observationテーブルに指定列が存在するか確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromColumnName 確認対象列名。
-     * @param fromHasColumn 存在する場合trueを設定する。
-     * @param fromLogger ロガー。
-     * @return テーブル情報の取得に成功した場合true。
-     */
-    static bool hasColumn(
-        const int fromDatabaseHandle,
-        const string fromColumnName,
-        bool &fromHasColumn,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
-            fromColumnName, fromHasColumn, fromLogger);
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+            fromColumnName, fromColumnDefinition, "Observation point detail", fromLogger);
     }
 };
 

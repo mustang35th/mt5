@@ -23,6 +23,7 @@ class ObservationIndicatorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.indicator = (ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5").read_text(encoding="utf-8-sig")
+        cls.initializer = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationInitializer.mqh").read_text(encoding="utf-8-sig")
         cls.events = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/ElliotObservationEvents.mqh").read_text(encoding="utf-8-sig")
         cls.h1 = (ROOT / "Indicators/ZigZagElliotH1ObservationAll.mq5").read_text(encoding="utf-8-sig")
         cls.draw = (ROOT / "Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
@@ -72,17 +73,24 @@ class ObservationIndicatorContractTest(unittest.TestCase):
         self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')
 
     def test_rejects_optimization_and_upper_tester_before_controller(self):
-        creation = self.indicator.index("controller = new")
+        creation = self.indicator.index("ElliotObservationInitializer::initialize(")
         self.assertLess(self.indicator.index("MQLInfoInteger(MQL_OPTIMIZATION)"), creation)
         self.assertLess(self.indicator.index("PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)"), creation)
         self.assertLess(self.indicator.index("return INIT_PARAMETERS_INCORRECT"), creation)
 
     def test_entry_forwards_both_events_and_releases_owned_objects(self):
         for indicator, mode in ((self.indicator, "true"), (self.h1, "false")):
-            self.assertRegex(indicator, rf"statusPanelDetailVisible,\s*{mode}\s*\)")
+            self.assertRegex(indicator, rf"observationQueueCapacity,\s*{mode},")
+            self.assertRegex(indicator, r"statusPanelDetailVisible\s*\)")
             self.assertIn("gObservationEvents.onCalculate(fromRatesTotal)", body(indicator, "int OnCalculate("))
             self.assertIn("gObservationEvents.onTimer()", body(indicator, "void OnTimer("))
             self.assertIn("gObservationEvents.destroy()", body(indicator, "void OnDeinit("))
+        startup = body(self.initializer, "static int initialize(")
+        self.assertLess(startup.index("DatabaseYear::configure("), startup.index("controller = new"))
+        self.assertIn("fromQueueCapacity, fromM5, fromCorrectionDatabase, firstYear", startup)
+        self.assertIn("fromDetailVisible, fromM5", startup)
+        self.assertEqual(startup.count("delete controller;"), 1)
+        self.assertLess(startup.index("delete controller;"), startup.index("fromEvents.start("))
         self.assertIn("this.controller.onCalculate(fromRatesTotal)", body(self.events, "int onCalculate("))
         timer = body(self.events, "void onTimer(")
         self.assertLess(timer.index("this.resetTimerGap()"), timer.index("this.controller.onTimer()"))

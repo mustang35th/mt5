@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_PANEL_CONTENT_MQH
 
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 
 /**
  * 表示に渡された値を比較する。足時刻だけでは補正や換算レートの変更を検出できない。
@@ -132,7 +133,7 @@ private:
     /**
      * 順位と順位差を照合する。
      */
-    static bool samePeriod(const ElliotPanelStrengthPeriod &fromLeft, const ElliotPanelStrengthPeriod &fromRight) {
+    static bool samePeriod(const CurrencyStrengthPeriodData &fromLeft, const CurrencyStrengthPeriodData &fromRight) {
         return fromLeft.valid == fromRight.valid && fromLeft.comparable == fromRight.comparable
             && fromLeft.baseRank == fromRight.baseRank && fromLeft.quoteRank == fromRight.quoteRank
             && fromLeft.gap == fromRight.gap && fromLeft.delta == fromRight.delta;

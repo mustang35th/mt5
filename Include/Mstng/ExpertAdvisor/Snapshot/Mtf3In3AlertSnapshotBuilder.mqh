@@ -167,7 +167,7 @@ private:
             signalReferencePointTime = signalReferencePoint.barTime;
         }
 
-        datetime createdAt = getCreatedAt(fromElliotAll);
+        datetime createdAt = ElliotSnapshotValue::getCreatedAt(fromElliotAll.tradeTimeInfo.serverTime);
 
         if (!buildAlert(
             fromElliotAll,
@@ -893,26 +893,6 @@ private:
         }
 
         return actualCount == expectedCount;
-    }
-
-    /**
-     * DB保存時刻を取得する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @return 利用可能な実行時刻。取得できない場合0
-     */
-    static datetime getCreatedAt(ElliotAll *fromElliotAll) {
-        datetime createdAt = TimeCurrent();
-
-        if (createdAt <= 0) {
-            createdAt = fromElliotAll.tradeTimeInfo.serverTime;
-        }
-
-        if (createdAt <= 0) {
-            createdAt = TimeLocal();
-        }
-
-        return createdAt;
     }
 
     /**

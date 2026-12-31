@@ -10,6 +10,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 
 /**
  * 現在・保存の波動パネルに通貨強弱を描画する。
@@ -56,7 +57,7 @@ private:
     /**
      * 順位差と前M5比を独立した色で表示する。
      */
-    void drawStrengthRow(const ElliotPanelStrengthPeriod &fromPeriod, const string fromTitle,
+    void drawStrengthRow(const CurrencyStrengthPeriodData &fromPeriod, const string fromTitle,
             const string fromKey, const int fromTop, const ElliotPanelLayout &fromLayout,
             ElliotPanelElements &fromElements) {
         string values[5];

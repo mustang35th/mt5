@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_ALERT_PRICE_MOVEMENT_MIGRATION_MQH
 #define MSTNG_ZZE_ALERT_PRICE_MOVEMENT_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotPriceMovementColumns.mqh>
@@ -58,39 +57,18 @@ public:
             return false;
         }
 
-        bool hasAllColumns = true;
-
-        for (int i = 0; i < ArraySize(columnNames); i++) {
-            bool hasColumnValue = false;
-            if (!hasColumn(
-                    fromDatabaseHandle,
-                    fromTableName,
-                    columnNames[i],
-                    hasColumnValue,
-                    logger)) {
-                return false;
-            }
-
-            if (!hasColumnValue) {
-                hasAllColumns = false;
-            }
-        }
-
-        if (hasAllColumns) {
-            return true;
-        }
-
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
+        bool complete = false;
+        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, fromTableName,
+                columnNames, complete, logger)) {
             return false;
         }
 
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE " + fromTableName + " SET id = id WHERE 0",
-                "alert price movement migration write lock",
-                logger)) {
-            rollback(fromDatabaseHandle, logger);
+        if (complete) {
+            return true;
+        }
 
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName,
+                "alert price movement migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
@@ -101,7 +79,7 @@ public:
                     columnNames[i],
                     columnDefinitions[i],
                     logger)) {
-                rollback(fromDatabaseHandle, logger);
+                SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
                 return false;
             }
@@ -111,37 +89,6 @@ public:
     }
 
 private:
-    /**
-     * SQLを直接実行する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromSql 実行SQL。
-     * @param fromOperationName 操作名。
-     * @param fromLogger ロガー。
-     * @return 実行に成功した場合true。
-     */
-    static bool executeSql(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        const string fromOperationName,
-        Logger &fromLogger
-    ) {
-        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
-    }
-
     /**
      * 書き込みロック取得後に列を再確認し、存在しない場合だけ追加する。
      *
@@ -161,27 +108,6 @@ private:
     ) {
         return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
             fromColumnName, fromColumnDefinition, "Alert price movement", fromLogger);
-    }
-
-    /**
-     * 時間足テーブルに指定列が存在するか確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 確認対象の固定テーブル名。
-     * @param fromColumnName 確認対象列名。
-     * @param fromHasColumn 存在する場合trueを設定する。
-     * @param fromLogger ロガー。
-     * @return テーブル情報の取得に成功した場合true。
-     */
-    static bool hasColumn(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        const string fromColumnName,
-        bool &fromHasColumn,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, fromTableName,
-            fromColumnName, fromHasColumn, fromLogger);
     }
 };
 

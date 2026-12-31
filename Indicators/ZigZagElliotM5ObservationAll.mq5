@@ -12,12 +12,11 @@
 #property indicator_label1  "M5ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
-#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationEvents.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\ElliotObservationInitializer.mqh>
 #include <Mstng\Util\Util.mqh>
 
 #property version   ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION
@@ -88,53 +87,12 @@ int OnInit() {
         return INIT_PARAMETERS_INCORRECT;
     }
 
-    if (!SetIndexBuffer(0, gHiddenBuffer, INDICATOR_DATA)) {
-        return INIT_FAILED;
-    }
-
-    M5ElliotObservationAllController *controller = new M5ElliotObservationAllController();
-    if (controller == NULL) {
-        return INIT_FAILED;
-    }
-
-    int firstYear = 0;
-    if (!DatabaseYear::configure(m5ObservationYearly && !Util::isStrategyTester(),
-            m5ObservationFirstYear, firstYear)) {
-        Print("[ERROR] M5 Observation All invalid start year.");
-        delete controller;
-
-        return INIT_PARAMETERS_INCORRECT;
-    }
-
-    int initializeResult = controller.initialize(
-        observationDatabaseFileName,
-        observationDatabaseUseCommonFolder,
-        observationTimerSeconds,
-        observationDatabaseRetrySeconds,
-        observationTesterSaveStartTime,
-        observationQueueCapacity,
-        true,
-        correctionDatabase,
-        firstYear
+    return ElliotObservationInitializer::initialize(
+        gHiddenBuffer, gObservationEvents, observationDatabaseFileName, observationDatabaseUseCommonFolder,
+        observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime,
+        observationQueueCapacity, true, correctionDatabase, m5ObservationYearly, m5ObservationFirstYear,
+        statusPanelVisible, statusPanelCorner, statusPanelXDistance, statusPanelYDistance, statusPanelDetailVisible
     );
-    if (initializeResult != INIT_SUCCEEDED) {
-        Print("[ERROR] M5 Observation All initialization failed. ",
-            controller.getStatus().message);
-        delete controller;
-        return initializeResult;
-    }
-
-    if (!gObservationEvents.start(
-        controller, observationTimerSeconds, statusPanelVisible,
-        statusPanelCorner, statusPanelXDistance, statusPanelYDistance,
-        statusPanelDetailVisible, true
-    )) {
-        return INIT_FAILED;
-    }
-
-    IndicatorSetString(INDICATOR_SHORTNAME, "ZigZag Elliott M5 Observation ALL");
-
-    return INIT_SUCCEEDED;
 }
 
 /**

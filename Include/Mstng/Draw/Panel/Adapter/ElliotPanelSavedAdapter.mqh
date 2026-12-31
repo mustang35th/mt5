@@ -173,11 +173,7 @@ public:
      * 保存時刻をチャート共通のyyyy/MM/dd HH:mm:ss形式で表示し、時刻0は未記録として扱う。
      */
     static string timeText(const datetime fromTime) {
-        if (fromTime <= 0) {
-            return "未記録";
-        }
-
-        return TimeUtil::formatYyyymmddhhmiss(fromTime);
+        return TimeUtil::formatRecordedTime(fromTime);
     }
 
 private:
@@ -193,21 +189,8 @@ private:
         fromTarget.status = strengthStatusText(fromStrength);
         fromTarget.baseCurrency = fromStrength.baseCurrency;
         fromTarget.quoteCurrency = fromStrength.quoteCurrency;
-        fillPanelStrengthPeriod(fromStrength.longMedium, fromTarget.longMedium);
-        fillPanelStrengthPeriod(fromStrength.mediumShort, fromTarget.mediumShort);
-    }
-
-    /**
-     * 順位と前M5比の取得状態をそのままコピーする。
-     */
-    static void fillPanelStrengthPeriod(const M5ObservationHistoryStrengthPeriod &fromPeriod,
-            ElliotPanelStrengthPeriod &fromTarget) {
-        fromTarget.valid = fromPeriod.valid;
-        fromTarget.comparable = fromPeriod.comparable;
-        fromTarget.baseRank = fromPeriod.baseRank;
-        fromTarget.quoteRank = fromPeriod.quoteRank;
-        fromTarget.gap = fromPeriod.gap;
-        fromTarget.delta = fromPeriod.delta;
+        fromTarget.longMedium = fromStrength.longMedium;
+        fromTarget.mediumShort = fromStrength.mediumShort;
     }
 };
 

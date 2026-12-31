@@ -28,13 +28,17 @@ class ListAlertFlowTests(unittest.TestCase):
         self.assert_order(method(controller, "initialize"), "this.decisions.initializeDecisions(",
                           "this.history.initialize(", "this.resources.initialize(",
                           "this.alerts.initialize(", "this.panels.initialize(", "this.retry.initialize(")
-        self.assert_order(method(resources, "initialize"), "setAll()", "resolveTargetSymbols(",
-                          "this.getTargetSymbolCount()", "warmUpTargetSymbols(", "new OscillatorHandleManager(",
+        shared = read("Analysis/ElliotAnalysisResources")
+        self.assert_order(method(resources, "initialize"), "this.createSymbols()", "resolveTargetSymbols(",
+                          "this.getTargetSymbolCount()", "warmUpTargetSymbols(", "this.createHandles(")
+        self.assert_order(method(shared, "createSymbols"), "new SymbolNameInfoAll(", "setAll()")
+        self.assert_order(method(shared, "createHandles"), "new OscillatorHandleManager(",
                           "setSymbolNameInfoAll(", "setTimeframesFromMn1ToAll()")
         self.assert_order(method(controller, "destroy"), "EventKillTimer()", "this.retry.reset()",
                           "this.panels.destroy()", "this.alerts.destroy()", "this.decisions.destroy()",
                           "this.resources.destroy()", "this.history.reset()")
-        self.assert_order(method(resources, "destroy"), "delete this.oscillatorHandleManager",
+        self.assertIn("this.releaseAnalysisResources()", method(resources, "destroy"))
+        self.assert_order(method(shared, "releaseAnalysisResources"), "delete this.oscillatorHandleManager",
                           "delete this.symbolNameInfoAll")
 
     def test_all_symbol_gate_and_pending_paths(self):

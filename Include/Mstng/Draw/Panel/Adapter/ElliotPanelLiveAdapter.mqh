@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -285,7 +286,7 @@ private:
      */
     static void fillStrengthPeriod(const int fromBaseRank, const int fromQuoteRank,
             const datetime fromTargetTime, const CurrencyStrengthRankGapDirectionInfo &fromDirection,
-            ElliotPanelStrengthPeriod &fromPeriod) {
+            CurrencyStrengthPeriodData &fromPeriod) {
         fromPeriod.clear();
         fromPeriod.valid = fromBaseRank >= 1 && fromBaseRank <= 8
             && fromQuoteRank >= 1 && fromQuoteRank <= 8;

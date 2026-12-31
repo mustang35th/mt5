@@ -90,11 +90,7 @@ private:
      * 保存された日時だけをチャート共通書式で表示する。
      */
     static string timeText(const datetime fromTime) {
-        if (fromTime <= 0) {
-            return "未記録";
-        }
-
-        return TimeUtil::formatYyyymmddhhmiss(fromTime);
+        return TimeUtil::formatRecordedTime(fromTime);
     }
 
     /**

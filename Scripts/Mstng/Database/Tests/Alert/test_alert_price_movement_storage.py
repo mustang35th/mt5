@@ -94,7 +94,9 @@ def migrate(connection, table, fail_after=None):
     additions = migration_columns()
     if all(name in columns(connection, table) for name, _ in additions):
         return
-    lock = re.search(r'"UPDATE " \+ fromTableName \+ "[^"\n]+"', method(MIGRATION, "execute"))[0]
+    assert "SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName," in method(MIGRATION, "execute")
+    begin = method(source("Database/Core/SqliteTransaction.mqh"), "beginMigration")
+    lock = re.search(r'"UPDATE " \+ fromTableName \+ "[^"\n]+"', begin)[0]
     assert "ZigZagElliotColumnMigration::ensureColumn(" in method(MIGRATION, "ensureColumn")
     alter = method(source("Database/Dao/Migration/ZigZagElliotColumnMigration.mqh"), "ensureColumn")
     alter = alter[alter.index('string sql ='):alter.index('ResetLastError();', alter.index('string sql ='))]

@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\ElliotWaveRowData.mqh>
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 
 /** DB読込とチャート表示で共有する保存観測の最大枠数（上位足は開始時刻ごとに1枠）。 */
 const int M5_OBSERVATION_MAX_SLOTS = 2000;
@@ -35,41 +36,6 @@ struct M5ObservationHistoryFrame : public ElliotWaveRowData {
         this.timeFrame = PERIOD_CURRENT;
         this.pointTime = 0;
         this.pointJstTime = 0;
-    }
-};
-
-/**
- * 同じM5時刻の通貨強弱履歴にある一集計期間の順位と前M5比を保持する。
- */
-struct M5ObservationHistoryStrengthPeriod {
-    /** 両通貨の順位が有効な場合true。 */
-    bool valid;
-
-    /** 同じ参照元の直前M5と比較できた場合true。 */
-    bool comparable;
-
-    /** 基軸通貨の順位。未記録は0。 */
-    int baseRank;
-
-    /** 決済通貨の順位。未記録は0。 */
-    int quoteRank;
-
-    /** 決済通貨順位から基軸通貨順位を引いた値。 */
-    int gap;
-
-    /** 現在の順位差から直前M5の順位差を引いた値。 */
-    int delta;
-
-    /**
-     * 数値と取得状態を未記録へ戻す。
-     */
-    void clear() {
-        this.valid = false;
-        this.comparable = false;
-        this.baseRank = 0;
-        this.quoteRank = 0;
-        this.gap = 0;
-        this.delta = 0;
     }
 };
 
@@ -106,10 +72,10 @@ struct M5ObservationHistoryStrength {
     datetime updatedAt;
 
     /** 長中期の順位と前M5比。 */
-    M5ObservationHistoryStrengthPeriod longMedium;
+    CurrencyStrengthPeriodData longMedium;
 
     /** 中短期の順位と前M5比。 */
-    M5ObservationHistoryStrengthPeriod mediumShort;
+    CurrencyStrengthPeriodData mediumShort;
 
     /**
      * 履歴と取得状態を初期化する。

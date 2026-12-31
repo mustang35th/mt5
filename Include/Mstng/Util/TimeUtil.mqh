@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -14,6 +15,28 @@
  */
 class TimeUtil {
 public:
+    /**
+     * CSV・DB・ログ用に年と秒を含む日時を返す。無効な日時は空欄とする。
+     */
+    static string formatDateTimeOrEmpty(const datetime fromDateTime) {
+        if (fromDateTime <= 0) {
+            return "";
+        }
+
+        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+    }
+
+    /**
+     * パネル用の日時を返す。未記録の場合はその旨を明示する。
+     */
+    static string formatRecordedTime(const datetime fromTime) {
+        if (fromTime <= 0) {
+            return "未記録";
+        }
+
+        return TimeUtil::formatYyyymmddhhmiss(fromTime);
+    }
+
     /**
      * ENUM_TIMEFRAMES を人間が読める文字列に変換する。
      *

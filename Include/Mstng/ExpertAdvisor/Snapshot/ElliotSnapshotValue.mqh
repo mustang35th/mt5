@@ -7,6 +7,8 @@
 #ifndef MSTNG_ELLIOT_SNAPSHOT_VALUE_MQH
 #define MSTNG_ELLIOT_SNAPSHOT_VALUE_MQH
 
+#include <Mstng\Util\TimeUtil.mqh>
+
 
 /**
  * アラートと観測で共通のDB保存用の値に変換する。
@@ -14,17 +16,30 @@
 class ElliotSnapshotValue {
 public:
     /**
+     * DB保存時刻を取得する。取引時刻が無効なら分析時のサーバー時刻、端末時刻の順に補う。
+     */
+    static datetime getCreatedAt(const datetime fromServerTime) {
+        datetime createdAt = TimeCurrent();
+
+        if (createdAt <= 0) {
+            createdAt = fromServerTime;
+        }
+
+        if (createdAt <= 0) {
+            createdAt = TimeLocal();
+        }
+
+        return createdAt;
+    }
+
+    /**
      * datetimeをDB確認用文字列へ変換する。
      *
      * @param fromDateTime 変換対象日時
      * @return 日時文字列。未設定の場合は空文字列
      */
     static string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+        return TimeUtil::formatDateTimeOrEmpty(fromDateTime);
     }
 
     /**

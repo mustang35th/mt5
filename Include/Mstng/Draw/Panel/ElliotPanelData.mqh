@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_DATA_MQH
 
 #include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 
 /**
  * 共通パネルへ渡す一時間足の一覧・詳細・追加指標を保持する。
@@ -75,48 +76,6 @@ struct ElliotPanelFrame {
 };
 
 /**
- * 一集計期間の通貨順位と順位差を表示用に保持する。
- */
-struct ElliotPanelStrengthPeriod {
-    /** 両通貨の順位が有効な場合true。 */
-    bool valid;
-
-    /** 直前M5との比較が有効な場合true。 */
-    bool comparable;
-
-    /** 基軸通貨順位。 */
-    int baseRank;
-
-    /** 決済通貨順位。 */
-    int quoteRank;
-
-    /** 決済通貨順位から基軸通貨順位を引いた値。 */
-    int gap;
-
-    /** 直前M5からの順位差の増減。 */
-    int delta;
-
-    /**
-     * 未取得状態で初期化する。
-     */
-    ElliotPanelStrengthPeriod() {
-        this.clear();
-    }
-
-    /**
-     * 有効状態と比較状態を解除する。
-     */
-    void clear() {
-        this.valid = false;
-        this.comparable = false;
-        this.baseRank = 0;
-        this.quoteRank = 0;
-        this.gap = 0;
-        this.delta = 0;
-    }
-};
-
-/**
  * 現在値または保存履歴の取得元を明示した通貨強弱表示データ。
  */
 struct ElliotPanelStrength {
@@ -139,10 +98,10 @@ struct ElliotPanelStrength {
     string quoteCurrency;
 
     /** 長中期の順位。 */
-    ElliotPanelStrengthPeriod longMedium;
+    CurrencyStrengthPeriodData longMedium;
 
     /** 中短期の順位。 */
-    ElliotPanelStrengthPeriod mediumShort;
+    CurrencyStrengthPeriodData mediumShort;
 
     /**
      * 未取得状態で初期化する。

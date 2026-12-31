@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_OBSERVATION_ADDED_POINT_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_ADDED_POINT_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -48,18 +47,13 @@ public:
             return true;
         }
 
-        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+                "observation added point migration write lock", logger, __FUNCTION__)) {
             return false;
         }
 
-        if (!executeSql(
-                fromDatabaseHandle,
-                "UPDATE zigzag_elliot_observation_timeframes "
-                    + "SET id = id WHERE 0",
-                "observation added point migration write lock",
-                logger
-            ) || !ensureColumn(fromDatabaseHandle, logger)) {
-            rollback(fromDatabaseHandle, logger);
+        if (!ensureColumn(fromDatabaseHandle, logger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
@@ -68,37 +62,6 @@ public:
     }
 
 private:
-    /**
-     * SQLを直接実行する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromSql 実行SQL。
-     * @param fromOperationName 操作名。
-     * @param fromLogger ロガー。
-     * @return 実行に成功した場合true。
-     */
-    static bool executeSql(
-        const int fromDatabaseHandle,
-        const string fromSql,
-        const string fromOperationName,
-        Logger &fromLogger
-    ) {
-        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
-    }
-
-    /**
-     * 移行トランザクションをロールバックする。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromLogger ロガー。
-     */
-    static void rollback(
-        const int fromDatabaseHandle,
-        Logger &fromLogger
-    ) {
-        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
-    }
-
     /**
      * 最新補完ポイント列が存在しない場合だけ追加する。
      *
@@ -110,56 +73,9 @@ private:
         const int fromDatabaseHandle,
         Logger &fromLogger
     ) {
-        bool hasAddedPointColumn = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                hasAddedPointColumn,
-                fromLogger
-            )) {
-            return false;
-        }
-
-        if (hasAddedPointColumn) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE zigzag_elliot_observation_timeframes ";
-        sql += "ADD COLUMN latest_point_is_added INTEGER ";
-        sql += "CHECK(latest_point_is_added IS NULL ";
-        sql += "OR latest_point_is_added IN (0, 1))";
-
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            fromLogger.info(
-                __FUNCTION__,
-                "Observation latest point is-added column added."
-            );
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                hasColumnAfterFailure,
-                fromLogger
-            ) && hasColumnAfterFailure) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. column=latest_point_is_added error=%d",
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_observation_timeframes",
+            "latest_point_is_added", "INTEGER CHECK(latest_point_is_added IS NULL OR latest_point_is_added IN (0, 1))",
+            "Observation latest point is-added", fromLogger);
     }
 
     /**

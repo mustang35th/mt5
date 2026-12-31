@@ -10,6 +10,7 @@
 #include <Mstng\Common\ElliotCorrectionReason.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 
 /**
@@ -188,10 +189,7 @@ public:
      * 呼び出し側が所有する補正分析領域を解放し、参照を解除する。
      */
     static void release(ElliotAll *&fromCorrected) {
-        if (fromCorrected != NULL) {
-            delete fromCorrected;
-            fromCorrected = NULL;
-        }
+        ElliotCorrectionResources::release(fromCorrected);
     }
 };
 

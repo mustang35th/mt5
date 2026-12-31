@@ -10,6 +10,7 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M15_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M15_MQH
 
+#include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
@@ -600,11 +601,7 @@ private:
      * 所有する補正分析を解放し、次回への持ち越しを防止する。
      */
     void releaseCorrectedElliotAll() {
-        if (this.correctedElliotAll != NULL) {
-            delete this.correctedElliotAll;
-            this.correctedElliotAll = NULL;
-        }
-        this.correctedTimeFrame = PERIOD_CURRENT;
+        ElliotCorrectionResources::reset(this.correctedElliotAll, this.correctedTimeFrame);
     }
 };
 
