@@ -29,7 +29,7 @@ public:
         }
 
         this.text = "ZigZagElliot v" + ZIGZAG_ELLIOT_PROGRAM_VERSION;
-        this.bottom = 8;
+        this.bottom = this.resolveBottom(true);
         this.labelName = Constant::PREFIX_FIXED + "ZigZagElliotInfoVersion";
         this.backgroundName = this.labelName + "Background";
         this.draw(fromLogger);
@@ -113,20 +113,30 @@ private:
     /**
      * 通常版の行を空け、同居する別画面のラベルの上に配置する。初期化時だけ調べる。
      */
-    int resolveBottom() {
-        const int first = 28;
+    int resolveBottom(const bool fromMain = false) {
+        const int mainBottom = 8;
+        const int spacing = 20;
+        if (fromMain) {
+            return mainBottom;
+        }
+
+        const int first = mainBottom + spacing;
         if (ChartIndicatorsTotal(0, 0) <= 1) {
             return first;
         }
 
-        bool occupied[6] = {};
-
         string names[] = {"List", "Monitor", "M5ObservationAll", "H1ObservationAll", "AlertHistory", "CorrectionHistory"};
+        bool occupied[];
+        if (ArrayResize(occupied, ArraySize(names)) != ArraySize(names)) {
+            return first;
+        }
+
+        ArrayInitialize(occupied, false);
         for (int i = 0; i < ArraySize(names); i++) {
             string name = Constant::PREFIX_FIXED + "ZigZagElliot" + names[i] + "Version";
             long other = 0;
             if (name != this.labelName && ObjectGetInteger(0, name, OBJPROP_YDISTANCE, 0, other)) {
-                int row = ((int)other - first) / 20;
+                int row = ((int)other - first) / spacing;
                 if (row >= 0 && row < ArraySize(occupied)) {
                     occupied[row] = true;
                 }
@@ -135,7 +145,7 @@ private:
 
         for (int i = 0; i < ArraySize(occupied); i++) {
             if (!occupied[i]) {
-                return first + i * 20;
+                return first + i * spacing;
             }
         }
 

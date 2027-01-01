@@ -16,7 +16,8 @@ class M15IndicatorPolicyTests(unittest.TestCase):
         higher = (DIRECTORY / "Entry/Mtf3In3HigherTimeFrameDecision.mqh").read_text(encoding="utf-8-sig")
 
         def wrap(text, name, args=""):
-            body = syntax(method(text, name))
+            body = syntax(method(text, name)).replace("Mtf3In3IndicatorEntryFilter.", "")
+            body = body.replace("ArraySize(fromFrames)", "fromFrames.Length")
             body = re.sub(r"\b(ElliotAll|Elliot|ZigZagPoint)\s*\*", r"\1 ", body)
             body = body.replace("ENUM_TIMEFRAMES frames[]", "int[] frames").replace("ENUM_TIMEFRAMES", "int")
             body = body.replace("ArraySize(frames)", "frames.Length")
@@ -82,6 +83,11 @@ public class Strategy {
  Elliot elliotCurrent {get{return elliotAll.getElliot(PERIOD_M15);}}
 """
         fixture += wrap(source, "isEntryWave", "Elliot fromElliot")
+        shared = (DIRECTORY / "Entry/Mtf3In3IndicatorEntryFilter.mqh").read_text(encoding="utf-8-sig")
+        fixture += wrap(shared, "isEntryWavePoint", "ZigZagPoint fromPoint")
+        fixture += wrap(shared, "matchesAnalysisDirections",
+                        "ElliotAll fromAdopted,ElliotAll fromSource,int[] fromFrames,int fromCorrected,"
+                        "Context fromContext,bool fromIsBuy")
         for name in ("isTimeFrameWaveConditionMatched", "isTimeFrameAnalysisDirectionConditionMatched",
                      "isTimeFrameEma200ConditionMatched", "isCurrencyStrengthDirectionOnly"):
             fixture += wrap(source, name)
@@ -91,6 +97,15 @@ public class Strategy {
   var s=new Strategy();
   Check(s.isCurrencyStrengthDirectionOnly(),"both ranks direction only");
   Check(s.isTimeFrameAnalysisDirectionConditionMatched(),"aligned without MN1 or W1");
+  s.original=null;
+  Check(s.isTimeFrameAnalysisDirectionConditionMatched(),"M15 without correction needs no original");
+  s.correction=PERIOD_H4;
+  Check(!s.isTimeFrameAnalysisDirectionConditionMatched(),"correction requires original");
+  s=new Strategy();s.correction=PERIOD_M15;
+  s.original.getElliot(PERIOD_M15).isBuy=s.original.getElliot(PERIOD_M15).oscillator.isBuy=s.elliotCurrent.oscillator.isBuy=false;
+  Check(!s.isTimeFrameAnalysisDirectionConditionMatched(),"M15 cannot correct itself");
+  s=new Strategy();s.elliotAll.getElliot(PERIOD_H1).marketContext.symbolName="EURUSD";
+  Check(!s.isTimeFrameAnalysisDirectionConditionMatched(),"wrong symbol");
   foreach(int f in new[]{1,2,3}){
    s=new Strategy();
    var live=s.elliotAll.getElliot(f);

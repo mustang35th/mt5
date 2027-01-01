@@ -18,6 +18,7 @@
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentResult.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
@@ -571,6 +572,26 @@ protected:
      */
     virtual bool isTimeFrameDirectionAlignmentConditionMatched() {
         return true;
+    }
+
+    /**
+     * M15・H1で採用分析を判定し、補正した場合だけ元分析を照合に使う。
+     */
+    bool evaluateH1DirectionAlignment() {
+        H1DirectionAlignmentDecision decision;
+        ElliotAll *originalAnalysis = NULL;
+        ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
+        if (correctionTimeFrame != PERIOD_CURRENT) {
+            originalAnalysis = this.getSourceElliotAll();
+        }
+
+        return decision.evaluate(
+            this.h1DirectionAlignmentMode,
+            this.elliotAll,
+            this.h1DirectionAlignmentResult,
+            originalAnalysis,
+            correctionTimeFrame
+        );
     }
 
     /**

@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,6 +11,7 @@
 #define MSTNG_MAIL_MAIL_VALIDATION_FILE_WRITER_MQH
 
 #include <Mstng\Common\File\CsvFileWriter.mqh>
+#include <Mstng\Common\File\FileNameUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -101,8 +103,8 @@ private:
         MqlDateTime dateTime;
         TimeToStruct(fileDateTime, dateTime);
 
-        string symbolName = sanitizeFileNamePart(fromSymbolName);
-        string timeFrameLabel = sanitizeFileNamePart(
+        string symbolName = FileNameUtil::sanitizeFileNamePart(fromSymbolName);
+        string timeFrameLabel = FileNameUtil::sanitizeFileNamePart(
             TimeUtil::convertTimeFrameToString(fromTimeFrame)
         );
 
@@ -177,32 +179,6 @@ private:
         record += "===== MAIL END =====";
 
         return record;
-    }
-
-    /**
-     * ファイル名に使用できない文字をアンダースコアへ置換する。
-     *
-     * @param fromText 変換対象文字列
-     * @return ファイル名へ使用可能な文字列
-     */
-    static string sanitizeFileNamePart(const string fromText) {
-        string text = fromText;
-
-        StringReplace(text, "\\", "_");
-        StringReplace(text, "/", "_");
-        StringReplace(text, ":", "_");
-        StringReplace(text, "*", "_");
-        StringReplace(text, "?", "_");
-        StringReplace(text, "\"", "_");
-        StringReplace(text, "<", "_");
-        StringReplace(text, ">", "_");
-        StringReplace(text, "|", "_");
-
-        if (text == "") {
-            return "UNKNOWN";
-        }
-
-        return text;
     }
 
     /**

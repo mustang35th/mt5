@@ -37,18 +37,11 @@ protected:
      */
     virtual bool isTimeFrameWaveConditionMatched() override {
         if (!ExpertAdvisorMtf3In3M5::isTimeFrameWaveConditionMatched()
-                || this.marketContext.timeFrame != PERIOD_M5 || this.elliotAll == NULL) {
+                || this.marketContext.timeFrame != PERIOD_M5) {
             return false;
         }
 
-        Elliot *d1 = this.elliotAll.getElliot(PERIOD_D1);
-        if (d1 == NULL || d1.marketContext.timeFrame != PERIOD_D1
-                || d1.marketContext.symbolName != this.marketContext.symbolName
-                || d1.getLatestWave() == NULL || d1.getLatestPoint() == NULL) {
-            return false;
-        }
-
-        return d1.getLatestWave().isUptrend == this.isBuy;
+        return Mtf3In3IndicatorEntryFilter::matchesDailyWave(this.elliotAll, this.marketContext.symbolName, this.isBuy);
     }
 
     /**

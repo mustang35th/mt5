@@ -117,11 +117,13 @@ class SqliteCoreTests(unittest.TestCase):
         db = ROOT / "Include/Mstng/Database"
         history = (db / "Query/ZigZagElliotHistoryQuery.mqh").read_text(encoding="utf-8-sig")
         migration = (db / "Dao/Migration/ZigZagElliotColumnMigration.mqh").read_text(encoding="utf-8-sig")
+        alerts = (db / "Dao/Migration/ZigZagElliotAlertDecisionColumns.mqh").read_text(encoding="utf-8-sig")
 
         def adapt(source, name):
             body = method(source, name).replace("__FUNCTION__", f'"{name}"').replace("::", ".")
             body = body.replace("string columns[1];", "string[] columns=new string[1];")
             body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
+            body = body.replace("ArraySize(fromNames)", "fromNames.Length").replace("ZigZagElliotColumnMigration.", "")
             body = body.replace("ArraySize(fromDefinitions)", "fromDefinitions.Length")
             return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn)(?=[,)])",
                           r", ref \1", body)
@@ -155,7 +157,8 @@ public class ColumnFixture {
   public static bool readTextValue(int req,int col,ref string text){return DatabaseColumnText(req,col,ref text);}
  }
  static bool DatabaseExecute(int db,string sql){
-  if(sql!="ALTER TABLE frames ADD COLUMN col INTEGER")throw new Exception(sql);
+  if(sql!="ALTER TABLE frames ADD COLUMN col INTEGER" &&
+     sql!="ALTER TABLE zigzag_elliot_alerts ADD COLUMN flag INTEGER")throw new Exception(sql);
   alters++;present=mode!=5;error=40;return mode==0;
  }
  void databaseError(string fromOperation,ref string fromError){""" + adapt(history,"databaseError") + r"""}
@@ -171,6 +174,8 @@ public class ColumnFixture {
   string fromColumnDefinition,string fromLogLabel,Logger fromLogger,bool fromLogConcurrentAdd=false){""" + adapt(migration,"ensureColumn") + r"""}
  static bool ensureColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,
   string[] fromDefinitions,string fromLogLabel,Logger fromLogger){""" + adapt(migration,"ensureColumns") + r"""}
+ static bool ensureAlertColumns(int fromDatabaseHandle,string[] fromNames,string[] fromDefinitions,
+  string fromLogLabel,Logger fromLogger){""" + adapt(alerts,"ensureColumns") + r"""}
  static void Check(bool ok){if(!ok || opened!=closed)throw new Exception("mode "+mode+" handles "+opened+"/"+closed);}
  public string Run(){
   string names="",reason="";
@@ -198,6 +203,10 @@ public class ColumnFixture {
   mode=0;present=false;
   Check(ensureColumns(1,"frames",new[]{"col"},new[]{"INTEGER"},"label",logger) && alters==5);
   Check(ensureColumns(1,"frames",new[]{"col"},new[]{"INTEGER"},"label",logger) && alters==5);
+  before=opened;
+  Check(ensureAlertColumns(1,new string[0],new string[0],"alerts",logger) && opened==before);
+  Check(!ensureAlertColumns(1,new[]{"flag"},new string[0],"alerts",logger) && opened==before);
+  Check(ensureAlertColumns(1,new[]{"flag"},new[]{"INTEGER"},"alerts",logger) && alters==6);
   return "PASS";
  }
 }

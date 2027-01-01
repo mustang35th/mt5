@@ -17,7 +17,8 @@ class H1IndicatorPolicyTests(unittest.TestCase):
         ema = (DIRECTORY / "H1/H1Ema200ConfirmationDecision.mqh").read_text(encoding="utf-8-sig")
 
         def wrap(source, name, arguments=""):
-            body = syntax(method(source, name))
+            body = syntax(method(source, name)).replace("Mtf3In3IndicatorEntryFilter.", "")
+            body = body.replace("ArraySize(fromFrames)", "fromFrames.Length")
             body = re.sub(r"\b(ElliotAll|Elliot|ZigZagPoint)\s*\*", r"\1 ", body)
             body = body.replace("ENUM_TIMEFRAMES frames[]", "int[] frames").replace("ArraySize(frames)", "frames.Length")
             body = body.replace("ENUM_TIMEFRAMES", "int")
@@ -82,6 +83,11 @@ public class Strategy {
  Strategy expertAdvisorElliot {get{return this;}}
  bool isZigZagConfirmed(Elliot e){return !e.point.isAddedPoint;}
 """
+        shared = (DIRECTORY / "Entry/Mtf3In3IndicatorEntryFilter.mqh").read_text(encoding="utf-8-sig")
+        fixture += wrap(shared, "isEntryWavePoint", "ZigZagPoint fromPoint")
+        fixture += wrap(shared, "matchesAnalysisDirections",
+                        "ElliotAll fromAdopted,ElliotAll fromSource,int[] fromFrames,int fromCorrected,"
+                        "Context fromContext,bool fromIsBuy")
         for name in ("isTimeFrameWaveConditionMatched", "isTimeFrameAnalysisDirectionConditionMatched",
                      "isTimeFrameEma200ConditionMatched", "isTimeFrameZigZagConfirmedConditionMatched"):
             fixture += wrap(strategy, name)
@@ -90,6 +96,12 @@ public class Strategy {
         fixture += r"""
  static void Check(bool ok,string msg){if(!ok)throw new Exception(msg);}
  public static string Run(){
+  var guard=new Strategy();guard.original=null;
+  Check(!guard.isTimeFrameAnalysisDirectionConditionMatched(),"H1 requires original");
+  guard=new Strategy();guard.original.elliotCurrent.isBuy=false;
+  Check(!guard.isTimeFrameAnalysisDirectionConditionMatched(),"H1 original direction");
+  guard=new Strategy();guard.elliotAll.getElliot(PERIOD_H4).marketContext.symbolName="EURUSD";
+  Check(!guard.isTimeFrameAnalysisDirectionConditionMatched(),"wrong symbol");
   foreach(int frame in new[]{PERIOD_D1,PERIOD_H4}){
    var s=new Strategy();
    Check(s.isTimeFrameAnalysisDirectionConditionMatched(),"three aligned without W1 or MN1");

@@ -17,6 +17,7 @@
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\TimeFrameInfoAll.mqh>
+#include <Mstng\Elliot\Analysis\ElliotMarketSetup.mqh>
 #include <Mstng\Elliot\Decision\HigherStochasticMainOrderDecision.mqh>
 #include <Mstng\Elliot\Decision\TrendAlignDecision.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
@@ -988,25 +989,12 @@ private:
     void initializeMarketContext(MarketContext &fromMarketContext) {
         this.marketContext = fromMarketContext;
 
-        this.logger.setLevel(LOG_INFO);
-        this.logger.setMarketContext(this.marketContext);
+        ElliotMarketSetup::initializeLogger(this.marketContext, this.logger);
         this.todayRate.setMarketContext(this.marketContext);
         this.lossCut.setMarketContext(this.marketContext);
 
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        // 既存利用箇所との互換性を維持する
-        StringUtil::splitCurrencyPairName(this.marketContext.symbolName, this.symbolNameLeft, this.symbolNameRight);
-
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(__FUNCTION__, "symbolName=" + this.marketContext.symbolName);
-            this.logger.debug(__FUNCTION__, "symbolNameLeft=" + this.symbolNameLeft);
-            this.logger.debug(__FUNCTION__, "symbolNameRight=" + this.symbolNameRight);
-            this.logger.debug(__FUNCTION__, "timeFrame=" + IntegerToString(this.marketContext.timeFrame));
-            this.logger.debug(__FUNCTION__, "timeFrameLabel=" + this.marketContext.timeFrameLabel);
-        }
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+        ElliotMarketSetup::splitAndLog(this.marketContext, this.logger, __FUNCTION__,
+            this.symbolNameLeft, this.symbolNameRight);
     }
     
     /**

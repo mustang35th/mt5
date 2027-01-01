@@ -92,8 +92,12 @@ public class Compare : MqlApi {
     def test_strength_reference_bar_and_completeness(self):
         self.assertIn("EaStrengthBarPolicy::matchesBar(", method(read(COMMON / "EaCurrencyStrengthLoader.mqh"), "load"))
         matches = method(read(COMMON / "EaStrengthBarPolicy.mqh"), "matchesBar")
+        interval = read(ROOT / "Include/Mstng/Common/M5BarInterval.mqh")
+        seconds = re.search(r"#define M5_BAR_SECONDS (\d+)", interval)[1]
+        start = method(interval, "getBarTime").replace("datetime", "long").replace("M5_BAR_SECONDS", seconds)
         source = """
 using System;
+public class M5BarInterval { public static long getBarTime(long fromTime) {""" + start + """} }
 public class Matches {
     const int PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60;
     static int PeriodSeconds(int frame){return frame*60;}
@@ -104,7 +108,7 @@ public class Matches {
         public bool isExactM5Bar(){return medium && isExactLongMediumM5Bar();}
     }
     static bool check(int fromPeriod,long fromBarTime,long fromExecutionTime,Info fromInfo){
-""" + matches.replace("datetime ", "long ") + """
+""" + matches.replace("datetime ", "long ").replace("::", ".") + """
     }
     public static void Run(){
         var info=new Info();

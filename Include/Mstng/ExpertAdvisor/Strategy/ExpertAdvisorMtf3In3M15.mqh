@@ -13,7 +13,6 @@
 #include <Mstng\ExpertAdvisor\Entry\ElliotDirectionCorrectionExecutor.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
-#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationDecision.mqh>
@@ -239,20 +238,7 @@ protected:
      * @return 全方向条件が成立する場合true。
      */
     virtual bool isTimeFrameDirectionAlignmentConditionMatched() override {
-        H1DirectionAlignmentDecision decision;
-        ElliotAll *originalAnalysis = NULL;
-        ENUM_TIMEFRAMES correctionTimeFrame = this.getCorrectionTimeFrame();
-        if (correctionTimeFrame != PERIOD_CURRENT) {
-            originalAnalysis = this.getSourceElliotAll();
-        }
-
-        return decision.evaluate(
-            this.h1DirectionAlignmentMode,
-            this.elliotAll,
-            this.h1DirectionAlignmentResult,
-            originalAnalysis,
-            correctionTimeFrame
-        );
+        return this.evaluateH1DirectionAlignment();
     }
 
     /**

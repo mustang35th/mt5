@@ -33,7 +33,7 @@ public:
      * 対象時刻が属するM5枠の開始時刻を返す。
      */
     static datetime getBarTime(const datetime fromTime) {
-        return (datetime)(M5BarTime::getSlot(fromTime) * M5BarTime::seconds());
+        return M5BarInterval::getBarTime(fromTime);
     }
 
     /**

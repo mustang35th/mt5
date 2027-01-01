@@ -11,6 +11,7 @@
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_CSV_WRITER_MQH
 
 #include <Mstng\Common\File\CsvFileWriter.mqh>
+#include <Mstng\Common\File\FileNameUtil.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -507,8 +508,8 @@ private:
             dateTime.year,
             dateTime.mon,
             dateTime.day,
-            sanitizeFileNamePart(fromMarketContext.symbolName),
-            sanitizeFileNamePart(fromMarketContext.timeFrameLabel)
+            FileNameUtil::sanitizeFileNamePart(fromMarketContext.symbolName),
+            FileNameUtil::sanitizeFileNamePart(fromMarketContext.timeFrameLabel)
         );
     }
 
@@ -532,8 +533,8 @@ private:
         return StringFormat(
             "%s_%s_%s_%I64d_%I64d_%s",
             fromValidationRunId,
-            sanitizeFileNamePart(fromMarketContext.symbolName),
-            sanitizeFileNamePart(fromMarketContext.timeFrameLabel),
+            FileNameUtil::sanitizeFileNamePart(fromMarketContext.symbolName),
+            FileNameUtil::sanitizeFileNamePart(fromMarketContext.timeFrameLabel),
             (long)fromCurrentBarTime,
             (long)fromSignalPointTime,
             fromSide
@@ -604,32 +605,6 @@ private:
         }
 
         return "false";
-    }
-
-    /**
-     * ファイル名に使用できない文字をアンダースコアへ置換する。
-     *
-     * @param fromText 変換対象文字列。
-     * @return ファイル名へ使用可能な文字列。
-     */
-    static string sanitizeFileNamePart(const string fromText) {
-        string text = fromText;
-
-        StringReplace(text, "\\", "_");
-        StringReplace(text, "/", "_");
-        StringReplace(text, ":", "_");
-        StringReplace(text, "*", "_");
-        StringReplace(text, "?", "_");
-        StringReplace(text, "\"", "_");
-        StringReplace(text, "<", "_");
-        StringReplace(text, ">", "_");
-        StringReplace(text, "|", "_");
-
-        if (text == "") {
-            return "UNKNOWN";
-        }
-
-        return text;
     }
 
     /**

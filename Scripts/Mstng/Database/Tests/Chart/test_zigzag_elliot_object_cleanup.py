@@ -17,6 +17,7 @@ class ObjectCleanupTests(unittest.TestCase):
     def test_version_labels_use_program_versions_and_own_their_objects(self):
         label = (DIRECTORY / "Chart/ZigZagElliotVersionLabel.mqh").read_text(encoding="utf-8-sig")
         for name in ("List", "Monitor", "M5ObservationAll", "H1ObservationAll", "AlertHistory", "CorrectionHistory"):
+            self.assertIn(f'"{name}"', method(label, "resolveBottom"))
             path = ROOT / "Indicators" / ("ZigZagElliot" + name + ".mq5")
             indicator = path.read_text(encoding="utf-8-sig")
             version = re.search(r"#property version\s+(\w+)", indicator)[1]
@@ -38,7 +39,21 @@ public class Label {
  class Logger {}
  bool isStrategyTester(){return tester;}
  bool MQLInfoInteger(int mode){return visual;}
- int resolveBottom(){return 28;}
+ int[] rows=new int[0];
+ int ChartIndicatorsTotal(int chart,int window){return rows.Length+1;}
+ const int OBJPROP_YDISTANCE=0;
+ int probe;
+ bool ObjectGetInteger(int chart,string name,int prop,int unused,ref long value){
+  if(probe>=rows.Length)return false;
+  value=rows[probe++];return true;
+ }
+ int resolveBottom(bool fromMain=false){""" + method(label,"resolveBottom").replace(
+            "const int", "int").replace("string names[]", "string[] names").replace(
+            "bool occupied[];", "bool[] occupied=new bool[names.Length];").replace(
+            "ArrayResize(occupied, ArraySize(names))", "occupied.Length").replace(
+            "ArraySize(names)", "names.Length").replace("ArraySize(occupied)", "occupied.Length").replace(
+            "ArrayInitialize(occupied, false);", "").replace("Constant::PREFIX_FIXED", "prefix").replace(
+            "0, other)", "0, ref other)") + r"""}
  int findObject(int chart,string name){checks++;return exists?0:-1;}
  string deleted="";
  void ObjectDelete(int chart,string name){deleted+=name+";";}
@@ -54,6 +69,9 @@ public class Label {
   visual=true;show("ZigZagElliotList","1");
   if(draws!=1||bottom!=28||text!="ZigZagElliotList v1"||labelName.StartsWith(prefix+"ZigZagElliotInfo"))return "visual";
   var second=new Label();second.show("ZigZagElliotMonitor","2");
+  if(resolveBottom(true)!=8)return "main";
+  rows=new[]{28,68};probe=0;if(resolveBottom()!=48)return "gap";
+  rows=new[]{28,48,68,88,108};probe=0;if(resolveBottom()!=128)return "last free";
   restore(second.labelName,null);if(checks!=0)return "foreign";
   restore(labelName,null);if(draws!=1)return "delayed";
   exists=false;restore(backgroundName,null);restore(labelName,null);

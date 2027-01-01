@@ -167,7 +167,10 @@ def m5_bar_time_fixture():
     source = path.read_text(encoding="utf-8-sig")
     body = source[source.index("public:") + len("public:"):source.rindex("};")]
     body = body.replace("static ", "public static ").replace("const ", "").replace("datetime", "long")
-    return "public class M5BarTime {" + body.replace("::", ".") + "}\n"
+    interval = (ROOT / "Include/Mstng/Common/M5BarInterval.mqh").read_text(encoding="utf-8-sig")
+    start = method(interval, "getBarTime").replace("datetime", "long")
+    return ("public class M5BarInterval { public static long getBarTime(long fromTime) {" + start + "} }\n"
+            + "public class M5BarTime {" + body.replace("::", ".") + "}\n")
 
 
 def resolve_refresh_intervals(code):

@@ -43,6 +43,10 @@ public class Legacy : Api {
 '''
         fixture += wrap(parent, 'isEntryWave', 'bool isEntryWave(Elliot fromElliot)')
         fixture += wrap(parent, 'isTimeFrameWaveConditionMatched', 'virtual bool isTimeFrameWaveConditionMatched()')
+        shared = (DIRECTORY / 'Entry/Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
+        fixture += '}\npublic class Mtf3In3IndicatorEntryFilter : Api {\n'
+        fixture += wrap(shared, 'matchesDailyWave',
+                        'static bool matchesDailyWave(Analysis fromAdopted,string fromSymbol,bool fromIsBuy)')
         fixture += '}\npublic class Strategy : Legacy {\n'
         fixture += wrap(indicator, 'isTimeFrameWaveConditionMatched', 'override bool isTimeFrameWaveConditionMatched()')
         fixture += r'''

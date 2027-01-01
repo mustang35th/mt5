@@ -63,26 +63,11 @@ protected:
             return false;
         }
 
-        Mtf3In3HigherTimeFrameDecision decision;
         ENUM_TIMEFRAMES corrected = this.getCorrectionTimeFrame();
         ENUM_TIMEFRAMES frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1};
-        for (int i = 0; i < ArraySize(frames); i++) {
-            Elliot *analysis = this.elliotAll.getElliot(frames[i]);
-            if (analysis == NULL || analysis.marketContext.symbolName != this.marketContext.symbolName) {
-                return false;
-            }
 
-            if (frames[i] == corrected) {
-                if (frames[i] == PERIOD_H1 || !decision.isCorrectedDirectionStateValid(
-                        analysis, source.getElliot(frames[i]), frames[i], this.isBuy)) {
-                    return false;
-                }
-            } else if (!decision.isDirectionStateValid(analysis, frames[i]) || analysis.isBuy != this.isBuy) {
-                return false;
-            }
-        }
-
-        return true;
+        return Mtf3In3IndicatorEntryFilter::matchesAnalysisDirections(this.elliotAll, source, frames, corrected,
+            this.marketContext, this.isBuy);
     }
 
     /**
@@ -109,9 +94,7 @@ protected:
             return false;
         }
 
-        ZigZagPoint *point = fromElliot.getLatestPoint();
-
-        return point != NULL && (point.elliotLabel == "1" || point.elliotLabel == "3" || point.elliotLabel == "5");
+        return Mtf3In3IndicatorEntryFilter::isEntryWavePoint(fromElliot.getLatestPoint());
     }
 
     /**

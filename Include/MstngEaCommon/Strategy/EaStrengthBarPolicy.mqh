@@ -7,6 +7,7 @@
 #ifndef MSTNG_EA_STRENGTH_BAR_POLICY_MQH
 #define MSTNG_EA_STRENGTH_BAR_POLICY_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
@@ -27,7 +28,7 @@ public:
             return false;
         }
 
-        datetime target = fromExecutionTime - fromExecutionTime % PeriodSeconds(PERIOD_M5);
+        datetime target = M5BarInterval::getBarTime(fromExecutionTime);
         if (target < fromBarTime || target >= fromBarTime + PeriodSeconds(fromPeriod)
                 || fromInfo.targetM5BarTime != target) {
             return false;

@@ -127,14 +127,13 @@ public:
             return false;
         }
 
-        for (int i = 0; i < ArraySize(fromNames); i++) {
-            if (!ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, "zigzag_elliot_alerts",
-                    fromNames[i], fromDefinitions[i], fromLogLabel, fromLogger)) {
-                return false;
-            }
+        // 追加対象のない旧DBは従来どおり処理済みとする。
+        if (ArraySize(fromNames) == 0) {
+            return true;
         }
 
-        return true;
+        return ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
+            fromNames, fromDefinitions, fromLogLabel, fromLogger);
     }
 };
 

@@ -16,12 +16,70 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
+ * M1・M5の日足方向とM15・H1の主波番号・分析方向を時間足ごとに共有する。
  * 通常版M1・M5・M15とMonitorでシグナル成立前のEMA200確認を共有する。
  * 初回成立後のH1親波の値幅制限は通常版H1でも共有する。
  * 回数管理や波動の再分析は行わない。
  */
 class Mtf3In3IndicatorEntryFilter {
 public:
+    /**
+     * M1・M5で採用した日足が同一銘柄で、最新波動の方向が売買方向と一致するか確認する。
+     */
+    static bool matchesDailyWave(ElliotAll *fromAdopted, const string fromSymbol, const bool fromIsBuy) {
+        if (fromAdopted == NULL) {
+            return false;
+        }
+
+        Elliot *d1 = fromAdopted.getElliot(PERIOD_D1);
+        if (d1 == NULL || d1.marketContext.timeFrame != PERIOD_D1
+                || d1.marketContext.symbolName != fromSymbol
+                || d1.getLatestWave() == NULL || d1.getLatestPoint() == NULL) {
+            return false;
+        }
+
+        return d1.getLatestWave().isUptrend == fromIsBuy;
+    }
+
+    /**
+     * M15・H1の対象時間足を確認した後、主波の番号だけを判定する。
+     */
+    static bool isEntryWavePoint(ZigZagPoint *fromPoint) {
+        return fromPoint != NULL && (fromPoint.elliotLabel == "1" || fromPoint.elliotLabel == "3"
+            || fromPoint.elliotLabel == "5");
+    }
+
+    /**
+     * M15・H1の個別判定で採用分析を上位足から確認する。現在足自身の補正は許可しない。
+     */
+    static bool matchesAnalysisDirections(ElliotAll *fromAdopted, ElliotAll *fromSource,
+            const ENUM_TIMEFRAMES &fromFrames[], const ENUM_TIMEFRAMES fromCorrected,
+            const MarketContext &fromContext, const bool fromIsBuy) {
+        if (fromAdopted == NULL || ArraySize(fromFrames) == 0) {
+            return false;
+        }
+
+        Mtf3In3HigherTimeFrameDecision decision;
+        for (int i = 0; i < ArraySize(fromFrames); i++) {
+            ENUM_TIMEFRAMES frame = fromFrames[i];
+            Elliot *analysis = fromAdopted.getElliot(frame);
+            if (analysis == NULL || analysis.marketContext.symbolName != fromContext.symbolName) {
+                return false;
+            }
+
+            if (frame == fromCorrected) {
+                if (fromSource == NULL || frame == fromContext.timeFrame || !decision.isCorrectedDirectionStateValid(
+                        analysis, fromSource.getElliot(frame), frame, fromIsBuy)) {
+                    return false;
+                }
+            } else if (!decision.isDirectionStateValid(analysis, frame) || analysis.isBuy != fromIsBuy) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * 戦略の時間足からH4必須設定を取得し、補正前の分析でシグナルを確認する。
      */
