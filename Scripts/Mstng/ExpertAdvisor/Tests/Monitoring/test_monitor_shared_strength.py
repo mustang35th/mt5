@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Shared.test_mtf3in3_factory_config import ROOT, block_end, code_only, run_csharp, syntax
+from Shared.test_mtf3in3_factory_config import ROOT, block_end, code_only, method, run_csharp, syntax
 
 PROVIDER = ROOT / 'Include/Mstng/Database/Service/CurrencyStrengthExecutionInfoProvider.mqh'
 STRENGTH = ROOT / 'Include/Mstng/Strength'
@@ -149,6 +149,10 @@ public class Fixture : Api {
  }
 }
 '''
+        resolver = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthDatabaseProfileResolver.mqh"
+        prefers_live = method(resolver.read_text(encoding="utf-8-sig"), "prefersLive")
+        source = source.replace("CurrencyStrengthDatabaseProfileResolver.", "").replace(
+            " long floorToM5(", " bool prefersLive(int fromProfile){" + prefers_live + "}\n long floorToM5(")
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
     def test_borrowed_provider_lifetime(self):

@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.40"
+#property version   "1.41"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -20,6 +20,7 @@
 #include <Mstng\Draw\Info\DrawEconomicCalendarSchedule.mqh>
 #include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthRankComparison.mqh>
 #include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthRegionRankComparison.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthDisplaySettings.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthDailyRangeList.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthEntryCandidateList.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthList.mqh>
@@ -911,8 +912,7 @@ void drawSelectedRegionRanks() {
  * @return 端末グローバル変数名。同一チャート・同一計算方式では共通。
  */
 string getEntryDisplaySettingsKey() {
-    return "Mstng.CSE.Ui.v3." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
+    return CurrencyStrengthDisplaySettings::key("Mstng.CSE.Ui.v3.", (int)voteWeightMode);
 }
 
 /**
@@ -924,14 +924,12 @@ void loadEntryDisplaySettings() {
         return;
     }
 
-    double savedValue = 0;
-    if (!GlobalVariableGet(getEntryDisplaySettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue) || savedValue < 0 || savedValue > 63
-            || savedValue != MathFloor(savedValue) || ((int)savedValue & 7) > 3) {
+    int settings = 0;
+    if (!CurrencyStrengthDisplaySettings::load(getEntryDisplaySettingsKey(), 0, 63, settings)
+            || (settings & 7) > 3) {
         return;
     }
 
-    int settings = (int)savedValue;
     gDrawCurrencyStrengthEntryCandidateList.restoreDisplaySettings(settings);
     gDrawCurrencyStrengthEntryCandidateList.setContinuationMode((settings & 16) != 0);
     gReadyHighlightRequested = (settings & 32) != 0;
@@ -956,21 +954,8 @@ void saveEntryDisplaySettings() {
         settings += 16;
     }
 
-    string settingsKey = getEntryDisplaySettingsKey();
-    double previousValue = 0;
-    if (GlobalVariableGet(settingsKey, previousValue) && previousValue == settings) {
-        return;
-    }
-
-    if (GlobalVariableSet(settingsKey, settings) == 0) {
-        gLogger.error(__FUNCTION__, StringFormat(
-            "entry candidate display settings save failed. error=%d", GetLastError()
-        ));
-
-        return;
-    }
-
-    GlobalVariablesFlush();
+    CurrencyStrengthDisplaySettings::save(getEntryDisplaySettingsKey(), settings, gLogger,
+        __FUNCTION__, "entry candidate display settings save failed. error=%d");
 }
 
 /**
@@ -979,8 +964,7 @@ void saveEntryDisplaySettings() {
  * @return チャートIDと計算方式で区別した端末グローバル変数名。
  */
 string getScoreDisplaySettingsKey() {
-    return "Mstng.CSE.ScoreUi.v1." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
+    return CurrencyStrengthDisplaySettings::key("Mstng.CSE.ScoreUi.v1.", (int)voteWeightMode);
 }
 
 /**
@@ -992,14 +976,12 @@ void loadScoreDisplaySettings() {
         return;
     }
 
-    double savedValue = 0;
-    if (!GlobalVariableGet(getScoreDisplaySettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue)
-            || (savedValue != 0 && savedValue != 1)) {
+    int settings = 0;
+    if (!CurrencyStrengthDisplaySettings::load(getScoreDisplaySettingsKey(), 0, 1, settings)) {
         return;
     }
 
-    gDrawCurrencyStrengthList.setCollapsed(savedValue == 1);
+    gDrawCurrencyStrengthList.setCollapsed(settings == 1);
 }
 
 /**
@@ -1016,21 +998,8 @@ void saveScoreDisplaySettings() {
         settings = 1;
     }
 
-    string settingsKey = getScoreDisplaySettingsKey();
-    double previousValue = 0;
-    if (GlobalVariableGet(settingsKey, previousValue) && previousValue == settings) {
-        return;
-    }
-
-    if (GlobalVariableSet(settingsKey, settings) == 0) {
-        gLogger.error(__FUNCTION__, StringFormat(
-            "currency strength score display settings save failed. error=%d", GetLastError()
-        ));
-
-        return;
-    }
-
-    GlobalVariablesFlush();
+    CurrencyStrengthDisplaySettings::save(getScoreDisplaySettingsKey(), settings, gLogger,
+        __FUNCTION__, "currency strength score display settings save failed. error=%d");
 }
 
 /**
@@ -1039,8 +1008,7 @@ void saveScoreDisplaySettings() {
  * @return チャートIDと計算方式で区別した端末グローバル変数名。
  */
 string getScoreSortSettingsKey() {
-    return "Mstng.CSE.ScoreSort.v1." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
+    return CurrencyStrengthDisplaySettings::key("Mstng.CSE.ScoreSort.v1.", (int)voteWeightMode);
 }
 
 /**
@@ -1052,15 +1020,11 @@ void loadScoreSortSettings() {
         return;
     }
 
-    double savedValue = 0;
-    if (!GlobalVariableGet(getScoreSortSettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue)
-            || savedValue < 4 || savedValue > 29
-            || MathFloor(savedValue) != savedValue) {
+    int settings = 0;
+    if (!CurrencyStrengthDisplaySettings::load(getScoreSortSettingsKey(), 4, 29, settings)) {
         return;
     }
 
-    int settings = (int)savedValue;
     gDrawCurrencyStrengthList.setSortSelection(settings / 2, settings % 2 == 1);
 }
 
@@ -1078,21 +1042,8 @@ void saveScoreSortSettings() {
         settings++;
     }
 
-    string settingsKey = getScoreSortSettingsKey();
-    double previousValue = 0;
-    if (GlobalVariableGet(settingsKey, previousValue) && previousValue == settings) {
-        return;
-    }
-
-    if (GlobalVariableSet(settingsKey, settings) == 0) {
-        gLogger.error(__FUNCTION__, StringFormat(
-            "currency strength score sort settings save failed. error=%d", GetLastError()
-        ));
-
-        return;
-    }
-
-    GlobalVariablesFlush();
+    CurrencyStrengthDisplaySettings::save(getScoreSortSettingsKey(), settings, gLogger,
+        __FUNCTION__, "currency strength score sort settings save failed. error=%d");
 }
 
 /**
@@ -1221,8 +1172,7 @@ void drawScorePanel() {
  * @return チャートと計算方式ごとに独立した保存キー。
  */
 string getDailyRangeDisplaySettingsKey() {
-    return "Mstng.CSE.RangeUi.v1." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
+    return CurrencyStrengthDisplaySettings::key("Mstng.CSE.RangeUi.v1.", (int)voteWeightMode);
 }
 
 /**
@@ -1233,14 +1183,11 @@ void loadDailyRangeDisplaySettings() {
         return;
     }
 
-    double savedValue = 0;
-    if (!GlobalVariableGet(getDailyRangeDisplaySettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue) || savedValue < 0 || savedValue > 7
-            || savedValue != MathFloor(savedValue)) {
+    int settings = 0;
+    if (!CurrencyStrengthDisplaySettings::load(getDailyRangeDisplaySettingsKey(), 0, 7, settings)) {
         return;
     }
 
-    int settings = (int)savedValue;
     gDrawCurrencyStrengthDailyRangeList.setCollapsed((settings & 1) != 0);
     gDrawCurrencyStrengthDailyRangeList.setSortByJpy((settings & 2) != 0);
     gDrawCurrencyStrengthDailyRangeList.setAverageMode((settings & 4) != 0);
@@ -1268,21 +1215,8 @@ void saveDailyRangeDisplaySettings() {
         settings += 4;
     }
 
-    string settingsKey = getDailyRangeDisplaySettingsKey();
-    double previousValue = 0;
-    if (GlobalVariableGet(settingsKey, previousValue) && previousValue == settings) {
-        return;
-    }
-
-    if (GlobalVariableSet(settingsKey, settings) == 0) {
-        gLogger.error(__FUNCTION__, StringFormat(
-            "currency strength daily range display settings save failed. error=%d", GetLastError()
-        ));
-
-        return;
-    }
-
-    GlobalVariablesFlush();
+    CurrencyStrengthDisplaySettings::save(getDailyRangeDisplaySettingsKey(), settings, gLogger,
+        __FUNCTION__, "currency strength daily range display settings save failed. error=%d");
 }
 
 /**
@@ -1330,8 +1264,7 @@ void drawDailyRangePanel(const bool fromRefresh) {
  * @return チャートと計算方式ごとの保存キー。
  */
 string getEconomicCalendarDisplaySettingsKey() {
-    return "Mstng.CSE.CalendarUi.v1." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
+    return CurrencyStrengthDisplaySettings::key("Mstng.CSE.CalendarUi.v1.", (int)voteWeightMode);
 }
 
 /**
@@ -1342,14 +1275,11 @@ void loadEconomicCalendarDisplaySettings() {
         return;
     }
 
-    double savedValue = 0;
-    if (!GlobalVariableGet(getEconomicCalendarDisplaySettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue) || savedValue < 0 || savedValue > 7
-            || savedValue != MathFloor(savedValue)) {
+    int settings = 0;
+    if (!CurrencyStrengthDisplaySettings::load(getEconomicCalendarDisplaySettingsKey(), 0, 7, settings)) {
         return;
     }
 
-    int settings = (int)savedValue;
     gDrawEconomicCalendarSchedule.setCollapsed((settings & 1) != 0);
     gDrawEconomicCalendarSchedule.setIncludeModerate((settings & 2) != 0);
     // 祝日OFFを保存するため、従来の保存値0～3は祝日ONとして復元する。
@@ -1377,21 +1307,8 @@ void saveEconomicCalendarDisplaySettings() {
         settings += 4;
     }
 
-    string settingsKey = getEconomicCalendarDisplaySettingsKey();
-    double previousValue = 0;
-    if (GlobalVariableGet(settingsKey, previousValue) && previousValue == settings) {
-        return;
-    }
-
-    if (GlobalVariableSet(settingsKey, settings) == 0) {
-        gLogger.error(__FUNCTION__, StringFormat(
-            "economic calendar display settings save failed. error=%d", GetLastError()
-        ));
-
-        return;
-    }
-
-    GlobalVariablesFlush();
+    CurrencyStrengthDisplaySettings::save(getEconomicCalendarDisplaySettingsKey(), settings, gLogger,
+        __FUNCTION__, "economic calendar display settings save failed. error=%d");
 }
 
 /**

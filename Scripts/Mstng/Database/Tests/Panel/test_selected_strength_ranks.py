@@ -7,6 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Common.rank_history_fixture import adapt_delta_cache, rank_policy
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, struct_fixture
 
 
@@ -282,6 +283,11 @@ public class Gap {
         source = path.read_text(encoding="utf-8-sig").replace(") const {", ") {")
         methods = extracted_methods(source, ("refreshForChart", "refresh", "replaceRange", "lowerBound", "prune",
                                              "samePoint", "sameDisplay", "fail"))
+        methods = adapt_delta_cache(methods)
+        methods = methods.replace("CurrencyStrengthHistoryRefreshPolicy.", "") + rank_policy("unchanged")
+        limit = (path.parent / "CurrencyStrengthHistoryTime.mqh").read_text(encoding="utf-8-sig")
+        methods = methods.replace("CurrencyStrengthHistoryTime.", "") + (
+            "long pointLimit(long fromStart,long fromTarget){" + method(limit, "pointLimit") + "}")
         methods = methods.replace("ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS", "int")
         methods = methods.replace("CurrencyStrengthRankDeltaExchange *", "CurrencyStrengthRankDeltaExchange ")
         methods = methods.replace("long fromChangedStart,", "ref long fromChangedStart,")

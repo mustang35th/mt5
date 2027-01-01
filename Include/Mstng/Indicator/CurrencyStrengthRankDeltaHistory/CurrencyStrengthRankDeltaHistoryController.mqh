@@ -18,9 +18,12 @@
 #include <Mstng\Indicator\CurrencyStrengthRankDeltaHistory\CurrencyStrengthRankDeltaTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankPeriodUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -116,10 +119,9 @@ public:
             return INIT_FAILED;
         }
 
-        string periodText = "長中期";
-        if (periodMode == CURRENCY_STRENGTH_RANK_DELTA_MEDIUM_SHORT) {
-            periodText = "中短期";
-        }
+        string periodText = CurrencyStrengthRankPeriodUtil::displayLabel(
+            periodMode == CURRENCY_STRENGTH_RANK_DELTA_MEDIUM_SHORT);
+
 
         panelTitle = periodText + " / "
             + CurrencyStrengthCalculationProfile::getVoteWeightModeText(fromWeightMode)
@@ -215,8 +217,8 @@ public:
         bool changed = false;
         datetime changedStart = targetTime;
         bool refreshed = false;
-        if (lastQueryTarget != targetTime
-                || (!isTester && GetTickCount64() - lastQueryTicks >= queryInterval)) {
+        if (CurrencyStrengthHistoryRefreshPolicy::due(
+                lastQueryTarget, targetTime, isTester, lastQueryTicks, queryInterval)) {
             refreshHistory(targetTime, displayStart, false, changedStart, changed);
             refreshed = true;
         }
@@ -552,35 +554,21 @@ private:
      * M5開始時刻へ切り下げる。
      */
     datetime floorToM5(const datetime fromTime) {
-        if (fromTime <= 0) {
-            return 0;
-        }
-
-        return (datetime)((long)fromTime - (long)fromTime % 300);
+        return CurrencyStrengthHistoryTime::floorToM5(fromTime);
     }
 
     /**
      * 未来のDB履歴を使用しないための取得上限を返す。
      */
     datetime getTargetTime(const datetime fromFallbackTime) {
-        datetime targetTime = TimeCurrent();
-        if (targetTime <= 0) {
-            targetTime = fromFallbackTime;
-        }
-
-        return floorToM5(targetTime);
+        return CurrencyStrengthHistoryTime::target(fromFallbackTime);
     }
 
     /**
      * 表示期間の先頭を求める。
      */
     datetime getDisplayStart(const datetime fromTargetTime) {
-        long startTime = (long)fromTargetTime - (long)displayDays * 86400;
-        if (startTime < 300) {
-            return 300;
-        }
-
-        return (datetime)startTime;
+        return CurrencyStrengthHistoryTime::displayStart(fromTargetTime, displayDays, 300);
     }
 
     /**
@@ -644,15 +632,8 @@ private:
      * 新しいM5枠の欠損は5秒から段階的に待ち、取得後は通常間隔へ戻す。
      */
     ulong nextQueryInterval(const bool fromAvailable, const bool fromReset) {
-        if (fromAvailable) {
-            return refreshMilliseconds;
-        }
-
-        if (fromReset) {
-            return 5000;
-        }
-
-        return MathMin(refreshMilliseconds, queryInterval * 2);
+        return CurrencyStrengthHistoryRefreshPolicy::interval(
+            refreshMilliseconds, fromAvailable, fromReset, queryInterval);
     }
 
     /**

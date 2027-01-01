@@ -99,6 +99,10 @@ public class Provider {
  }
 }
 '''
+        resolver = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthDatabaseProfileResolver.mqh"
+        prefers_live = method(resolver.read_text(encoding="utf-8-sig"), "prefersLive")
+        source = source.replace("CurrencyStrengthDatabaseProfileResolver.", "").replace(
+            " long floorToM5(", " bool prefersLive(int fromProfile){" + prefers_live + "}\n long floorToM5(")
         self.assertIn("PASS", run_csharp(source, "[Provider]::Run()"))
 
     def test_m1_filter_ignores_long_medium_but_other_strategies_retain_both(self):

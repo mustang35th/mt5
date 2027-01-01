@@ -14,6 +14,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthLatestRankLabel.mqh>
 
 /**
  * 全通貨の通貨強弱順位線へ最新値ラベルを描画する。
@@ -247,125 +248,10 @@ private:
         const bool fromPositionChanged,
         const bool fromTextChanged
     ) {
-        int objectWindow = ObjectFind(this.chartId, fromObjectName);
-
-        if (objectWindow >= 0 && objectWindow != fromSubWindow) {
-            if (!ObjectDelete(this.chartId, fromObjectName)) {
-                return false;
-            }
-
-            objectWindow = -1;
-        }
-
-        bool initializeProperties = objectWindow < 0 || !this.created
-            || this.lastSubWindow != fromSubWindow;
-        double position = (double)(0 - fromRank);
-
-        if (objectWindow < 0
-                && !ObjectCreate(
-            this.chartId,
-            fromObjectName,
-            OBJ_TEXT,
-            fromSubWindow,
-            fromLabelTime,
-            position
-        )) {
-            return false;
-        }
-
-        if (initializeProperties && !this.configureObject(
-            fromObjectName,
-            ConstantCurrency::getColor(fromCurrency)
-        )) {
-            return false;
-        }
-
-        if ((initializeProperties || fromPositionChanged) && !ObjectMove(
-            this.chartId,
-            fromObjectName,
-            0,
-            fromLabelTime,
-            position
-        )) {
-            return false;
-        }
-
-        if ((initializeProperties || fromTextChanged) && !ObjectSetString(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_TEXT,
-            StringFormat("%d:%s", fromRank, fromCurrency)
-        )) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 最新順位ラベルの通貨色と固定表示設定を作成時に適用する。
-     *
-     * @param fromObjectName 設定対象のオブジェクト名。
-     * @param fromColor 通貨の文字色。
-     * @return すべての設定に成功した場合true。
-     */
-    bool configureObject(const string fromObjectName, const color fromColor) {
-        bool configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_ANCHOR,
-            ANCHOR_LEFT
-        );
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_FONTSIZE,
-            9
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_COLOR,
-            fromColor
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_BACK,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_SELECTABLE,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_SELECTED,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_HIDDEN,
-            true
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_ZORDER,
-            2
-        ) && configured;
-        configured = ObjectSetString(
-            this.chartId,
-            fromObjectName,
-            OBJPROP_FONT,
-            "MS Gothic"
-        ) && configured;
-
-        return configured;
+        return DrawCurrencyStrengthLatestRankLabel::draw(
+            this.chartId, this.created, this.lastSubWindow, fromObjectName,
+            fromSubWindow, fromLabelTime, fromCurrency, fromRank,
+            ConstantCurrency::getColor(fromCurrency), fromPositionChanged, fromTextChanged, false, true);
     }
 
     /**

@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Database/Tests"))
+from Common.rank_history_fixture import rank_policy
 from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
@@ -51,7 +52,8 @@ public class Fixture {
  int ArrayResize<T>(ref T[] target,int size){Array.Resize(ref target,size);return size;}
  uint FileReadArray(int h,Row[] target,int start,int size){Array.Copy(file,target,size);return (uint)readCount;}
  bool readRows(int fromHandle,long fromStart,long fromEnd,ref Point[] toPoints){""" + read + """}
- ulong nextQueryInterval(bool fromAvailable,bool fromReset){""" + method(controller, "nextQueryInterval").replace("MathMin", "Math.Min") + """}
+ """ + rank_policy("interval") + """
+ ulong nextQueryInterval(bool fromAvailable,bool fromReset){""" + method(controller, "nextQueryInterval").replace("CurrencyStrengthHistoryRefreshPolicy::", "") + """}
  void verify(bool expected,string label){
   reads=0;
   Point[] output=new Point[0];

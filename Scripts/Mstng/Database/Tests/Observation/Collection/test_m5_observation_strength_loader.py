@@ -9,6 +9,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from Panel.test_currency_strength_rank_display import pair_fixture, panel_text_fixture, read_settings_fixture
+from Common.rank_history_fixture import adapt_delta_cache
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
 from Common.test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
@@ -22,6 +23,7 @@ class StrengthLoaderTests(unittest.TestCase):
         source = re.sub(r'\)\s*const\s*\{', ') {', PROVIDER.read_text(encoding='utf-8-sig'))
         methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'samePoint', 'replaceRange',
                                              'fail', 'getStatusText', 'getBaseStatusText'))
+        methods = adapt_delta_cache(methods)
         methods = methods.replace('bool fromChanged,', 'ref bool fromChanged,')
         methods = methods.replace('long fromChangedStartM5Time,', 'ref long fromChangedStartM5Time,')
         methods = methods.replace('ArrayResize(this.points,', 'ArrayResize(ref this.points,')

@@ -299,139 +299,9 @@ public:
         const int fromMaximumPointCount,
         CurrencyStrengthAllRankPoint &fromPoints[]
     ) {
-        ArrayResize(fromPoints, 0);
-
-        if (fromStartM5BarTime <= 0
-                || fromEndM5BarTime < fromStartM5BarTime
-                || fromCalculationVersion == ""
-                || fromSourceMode == ""
-                || fromMaximumPointCount <= 0) {
-            this.logger.error(__FUNCTION__, "search condition is invalid.");
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-        }
-
-        int startYear = CurrencyStrengthDatabaseFileResolver::getYear(
-            fromStartM5BarTime
-        );
-        int endYear = CurrencyStrengthDatabaseFileResolver::getYear(
-            fromEndM5BarTime
-        );
-
-        if (startYear <= 0 || endYear < startYear) {
-            this.logger.error(__FUNCTION__, "search year is invalid.");
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-        }
-
-        bool databaseExists = false;
-
-        if (!this.splitByYear || startYear == endYear) {
-            if (!this.openFor(fromEndM5BarTime, databaseExists)) {
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (!databaseExists) {
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND;
-            }
-
-            if (!this.findAllRankPointsInActiveDatabase(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                fromSourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                fromMaximumPointCount,
-                fromPoints
-            )) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (ArraySize(fromPoints) > fromMaximumPointCount) {
-                this.logPointLimitExceeded(
-                    fromStartM5BarTime,
-                    fromEndM5BarTime,
-                    fromMaximumPointCount
-                );
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (ArraySize(fromPoints) == 0) {
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND;
-            }
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        }
-
-        bool anyDatabaseExists = false;
-
-        for (int year = startYear; year <= endYear; year++) {
-            databaseExists = false;
-
-            if (!this.openForYear(year, databaseExists)) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (!databaseExists) {
-                continue;
-            }
-
-            anyDatabaseExists = true;
-            int currentPointCount = ArraySize(fromPoints);
-            int remainingPointCount = (
-                fromMaximumPointCount - currentPointCount
-            );
-            CurrencyStrengthAllRankPoint yearPoints[];
-
-            if (!this.findAllRankPointsInActiveDatabase(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                fromSourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                remainingPointCount,
-                yearPoints
-            )) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (ArraySize(yearPoints) > remainingPointCount) {
-                this.logPointLimitExceeded(
-                    fromStartM5BarTime,
-                    fromEndM5BarTime,
-                    fromMaximumPointCount
-                );
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (!this.appendAllRankPoints(fromPoints, yearPoints)) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-        }
-
-        if (ArraySize(fromPoints) > 0) {
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        }
-
-        if (anyDatabaseExists) {
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND;
-        }
-
-        return CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND;
+        return this.queryRange(
+            fromStartM5BarTime, fromEndM5BarTime, fromCalculationVersion, fromSourceMode, fromSourceServer,
+            fromSourceLogin, false, "", "", fromMaximumPointCount, fromPoints);
     }
 
     /**
@@ -458,60 +328,9 @@ public:
         const int fromMaximumPointCount,
         CurrencyStrengthAllRankPoint &fromPoints[]
     ) {
-        ArrayResize(fromPoints, 0);
-
-        CurrencyStrengthAllRankPoint livePoints[];
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS liveStatus =
-            this.findAllRankPointsInRange(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                CurrencyStrengthCalculationProfile::getSourceMode(false),
-                fromSourceServer,
-                fromSourceLogin,
-                fromMaximumPointCount,
-                livePoints
-            );
-
-        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
-            return liveStatus;
-        }
-
-        CurrencyStrengthAllRankPoint testerPoints[];
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS testerStatus =
-            this.findAllRankPointsInRange(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                CurrencyStrengthCalculationProfile::getSourceMode(true),
-                fromSourceServer,
-                fromSourceLogin,
-                fromMaximumPointCount,
-                testerPoints
-            );
-
-        if (testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
-            return testerStatus;
-        }
-
-        if (!this.mergeAllRankPointsPreferLive(
-            livePoints,
-            testerPoints,
-            fromStartM5BarTime,
-            fromEndM5BarTime,
-            fromMaximumPointCount,
-            fromPoints
-        )) {
-            ArrayResize(fromPoints, 0);
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-        }
-
-        if (ArraySize(fromPoints) > 0) {
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        }
-
-        return this.combineNotFoundStatuses(liveStatus, testerStatus);
+        return this.queryRangePreferLive(
+            fromStartM5BarTime, fromEndM5BarTime, fromCalculationVersion, fromSourceServer,
+            fromSourceLogin, false, "", "", fromMaximumPointCount, fromPoints);
     }
 
     /**
@@ -545,145 +364,9 @@ public:
         const int fromMaximumPointCount,
         CurrencyStrengthPairRankPoint &fromPoints[]
     ) {
-        ArrayResize(fromPoints, 0);
-
-        if (fromStartM5BarTime <= 0
-                || fromEndM5BarTime < fromStartM5BarTime
-                || fromCalculationVersion == ""
-                || fromSourceMode == ""
-                || fromBaseCurrency == ""
-                || fromQuoteCurrency == ""
-                || fromMaximumPointCount <= 0) {
-            this.logger.error(__FUNCTION__, "search condition is invalid.");
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-        }
-
-        int startYear = CurrencyStrengthDatabaseFileResolver::getYear(
-            fromStartM5BarTime
-        );
-        int endYear = CurrencyStrengthDatabaseFileResolver::getYear(
-            fromEndM5BarTime
-        );
-
-        if (startYear <= 0 || endYear < startYear) {
-            this.logger.error(__FUNCTION__, "search year is invalid.");
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-        }
-
-        bool databaseExists = false;
-
-        if (!this.splitByYear || startYear == endYear) {
-            if (!this.openFor(fromEndM5BarTime, databaseExists)) {
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (!databaseExists) {
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND;
-            }
-
-            if (!this.findPairRankPointsInActiveDatabase(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                fromSourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                fromMaximumPointCount,
-                fromPoints
-            )) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (ArraySize(fromPoints) > fromMaximumPointCount) {
-                this.logPointLimitExceeded(
-                    fromStartM5BarTime,
-                    fromEndM5BarTime,
-                    fromMaximumPointCount
-                );
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (ArraySize(fromPoints) == 0) {
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND;
-            }
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        }
-
-        bool anyDatabaseExists = false;
-
-        for (int year = startYear; year <= endYear; year++) {
-            databaseExists = false;
-
-            if (!this.openForYear(year, databaseExists)) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (!databaseExists) {
-                continue;
-            }
-
-            anyDatabaseExists = true;
-            int currentPointCount = ArraySize(fromPoints);
-            int remainingPointCount = (
-                fromMaximumPointCount - currentPointCount
-            );
-            CurrencyStrengthPairRankPoint yearPoints[];
-
-            if (!this.findPairRankPointsInActiveDatabase(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                fromSourceMode,
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                remainingPointCount,
-                yearPoints
-            )) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (ArraySize(yearPoints) > remainingPointCount) {
-                this.logPointLimitExceeded(
-                    fromStartM5BarTime,
-                    fromEndM5BarTime,
-                    fromMaximumPointCount
-                );
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-
-            if (!this.appendPoints(fromPoints, yearPoints)) {
-                ArrayResize(fromPoints, 0);
-
-                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            }
-        }
-
-        if (ArraySize(fromPoints) > 0) {
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        }
-
-        if (anyDatabaseExists) {
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND;
-        }
-
-        return CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND;
+        return this.queryRange(
+            fromStartM5BarTime, fromEndM5BarTime, fromCalculationVersion, fromSourceMode, fromSourceServer,
+            fromSourceLogin, true, fromBaseCurrency, fromQuoteCurrency, fromMaximumPointCount, fromPoints);
     }
 
     /**
@@ -714,64 +397,9 @@ public:
         const int fromMaximumPointCount,
         CurrencyStrengthPairRankPoint &fromPoints[]
     ) {
-        ArrayResize(fromPoints, 0);
-
-        CurrencyStrengthPairRankPoint livePoints[];
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS liveStatus =
-            this.findPairRankPointsInRange(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                CurrencyStrengthCalculationProfile::getSourceMode(false),
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                fromMaximumPointCount,
-                livePoints
-            );
-
-        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
-            return liveStatus;
-        }
-
-        CurrencyStrengthPairRankPoint testerPoints[];
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS testerStatus =
-            this.findPairRankPointsInRange(
-                fromStartM5BarTime,
-                fromEndM5BarTime,
-                fromCalculationVersion,
-                CurrencyStrengthCalculationProfile::getSourceMode(true),
-                fromSourceServer,
-                fromSourceLogin,
-                fromBaseCurrency,
-                fromQuoteCurrency,
-                fromMaximumPointCount,
-                testerPoints
-            );
-
-        if (testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
-            return testerStatus;
-        }
-
-        if (!this.mergePairRankPointsPreferLive(
-            livePoints,
-            testerPoints,
-            fromStartM5BarTime,
-            fromEndM5BarTime,
-            fromMaximumPointCount,
-            fromPoints
-        )) {
-            ArrayResize(fromPoints, 0);
-
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-        }
-
-        if (ArraySize(fromPoints) > 0) {
-            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        }
-
-        return this.combineNotFoundStatuses(liveStatus, testerStatus);
+        return this.queryRangePreferLive(
+            fromStartM5BarTime, fromEndM5BarTime, fromCalculationVersion, fromSourceServer,
+            fromSourceLogin, true, fromBaseCurrency, fromQuoteCurrency, fromMaximumPointCount, fromPoints);
     }
 
     /**
@@ -927,145 +555,249 @@ private:
     }
 
     /**
-     * LIVEとTESTERの全通貨時系列順位をM5バー時刻単位で統合する。
-     *
-     * 同一時刻ではLIVEのスナップショット全体を採用する。
-     * 片側のみの場合は上限確認後に配列を引き渡し、統合先の確保と全件コピーを省く。
-     * 引き渡した側の入力配列は空になるため、呼び出し元では統合後に再利用しない。
-     * 両側に履歴がある場合は、合計件数と取得上限の小さい方まで統合先配列を確保する。
-     *
-     * @param fromLivePoints LIVE順位配列。
-     * @param fromTesterPoints TESTER順位配列。
-     * @param fromStartM5BarTime 検索開始となるM5バー時刻。
-     * @param fromEndM5BarTime 検索終了となるM5バー時刻。
-     * @param fromMaximumPointCount 取得を許可する最大件数。
-     * @param fromDestination 統合結果の格納先。
-     * @return 統合に成功した場合true。
+     * 単年・年またぎのDB検索と件数制限を集約し、順位型ごとのDAOへ渡す。
      */
-    bool mergeAllRankPointsPreferLive(
-        CurrencyStrengthAllRankPoint &fromLivePoints[],
-        CurrencyStrengthAllRankPoint &fromTesterPoints[],
+    template<typename Point>
+    ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryRange(
         const datetime fromStartM5BarTime,
         const datetime fromEndM5BarTime,
+        const string fromCalculationVersion,
+        const string fromSourceMode,
+        const string fromSourceServer,
+        const long fromSourceLogin,
+        const bool fromPair,
+        const string fromBaseCurrency,
+        const string fromQuoteCurrency,
         const int fromMaximumPointCount,
-        CurrencyStrengthAllRankPoint &fromDestination[]
+        Point &fromPoints[]
     ) {
-        ArrayResize(fromDestination, 0);
-        int liveCount = ArraySize(fromLivePoints);
-        int testerCount = ArraySize(fromTesterPoints);
-        int maximumMergedCount = liveCount + testerCount;
+        ArrayResize(fromPoints, 0);
 
-        if (maximumMergedCount == 0) {
-            return true;
+        if (fromStartM5BarTime <= 0
+                || fromEndM5BarTime < fromStartM5BarTime
+                || fromCalculationVersion == ""
+                || fromSourceMode == ""
+                || (fromPair && (fromBaseCurrency == "" || fromQuoteCurrency == ""))
+                || fromMaximumPointCount <= 0) {
+            this.logger.error(__FUNCTION__, "search condition is invalid.");
+
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
         }
 
-        if (liveCount == 0 || testerCount == 0) {
-            if (maximumMergedCount > fromMaximumPointCount) {
+        int startYear = CurrencyStrengthDatabaseFileResolver::getYear(
+            fromStartM5BarTime
+        );
+        int endYear = CurrencyStrengthDatabaseFileResolver::getYear(
+            fromEndM5BarTime
+        );
+
+        if (startYear <= 0 || endYear < startYear) {
+            this.logger.error(__FUNCTION__, "search year is invalid.");
+
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
+        }
+
+        bool databaseExists = false;
+
+        if (!this.splitByYear || startYear == endYear) {
+            if (!this.openFor(fromEndM5BarTime, databaseExists)) {
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
+            }
+
+            if (!databaseExists) {
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND;
+            }
+
+            if (!this.findRankPointsInActiveDatabase(
+                fromStartM5BarTime,
+                fromEndM5BarTime,
+                fromCalculationVersion,
+                fromSourceMode,
+                fromSourceServer,
+                fromSourceLogin,
+                fromBaseCurrency,
+                fromQuoteCurrency,
+                fromMaximumPointCount,
+                fromPoints
+            )) {
+                ArrayResize(fromPoints, 0);
+
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
+            }
+
+            if (ArraySize(fromPoints) > fromMaximumPointCount) {
                 this.logPointLimitExceeded(
                     fromStartM5BarTime,
                     fromEndM5BarTime,
                     fromMaximumPointCount
                 );
+                ArrayResize(fromPoints, 0);
 
-                return false;
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
             }
 
-            ResetLastError();
-            bool isSwapped = false;
-
-            if (liveCount > 0) {
-                isSwapped = ArraySwap(fromDestination, fromLivePoints);
-            } else {
-                isSwapped = ArraySwap(fromDestination, fromTesterPoints);
+            if (ArraySize(fromPoints) == 0) {
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND;
             }
 
-            if (!isSwapped) {
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat("ArraySwap failed. error=%d", GetLastError())
-                );
-
-                return false;
-            }
-
-            return true;
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
         }
 
-        if (maximumMergedCount > fromMaximumPointCount) {
-            maximumMergedCount = fromMaximumPointCount;
-        }
+        bool anyDatabaseExists = false;
 
-        if (ArrayResize(fromDestination, maximumMergedCount)
-                != maximumMergedCount) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "ArrayResize failed. requested=%d",
-                    maximumMergedCount
-                )
+        for (int year = startYear; year <= endYear; year++) {
+            databaseExists = false;
+
+            if (!this.openForYear(year, databaseExists)) {
+                ArrayResize(fromPoints, 0);
+
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
+            }
+
+            if (!databaseExists) {
+                continue;
+            }
+
+            anyDatabaseExists = true;
+            int currentPointCount = ArraySize(fromPoints);
+            int remainingPointCount = (
+                fromMaximumPointCount - currentPointCount
             );
+            Point yearPoints[];
 
-            return false;
-        }
+            if (!this.findRankPointsInActiveDatabase(
+                fromStartM5BarTime,
+                fromEndM5BarTime,
+                fromCalculationVersion,
+                fromSourceMode,
+                fromSourceServer,
+                fromSourceLogin,
+                fromBaseCurrency,
+                fromQuoteCurrency,
+                remainingPointCount,
+                yearPoints
+            )) {
+                ArrayResize(fromPoints, 0);
 
-        int liveIndex = 0;
-        int testerIndex = 0;
-        int mergedCount = 0;
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
+            }
 
-        while (liveIndex < liveCount || testerIndex < testerCount) {
-            if (mergedCount >= fromMaximumPointCount) {
+            if (ArraySize(yearPoints) > remainingPointCount) {
                 this.logPointLimitExceeded(
                     fromStartM5BarTime,
                     fromEndM5BarTime,
                     fromMaximumPointCount
                 );
+                ArrayResize(fromPoints, 0);
 
-                return false;
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
             }
 
-            if (liveIndex >= liveCount) {
-                fromDestination[mergedCount] = fromTesterPoints[testerIndex];
-                testerIndex++;
-            } else if (testerIndex >= testerCount) {
-                fromDestination[mergedCount] = fromLivePoints[liveIndex];
-                liveIndex++;
-            } else if (fromLivePoints[liveIndex].m5BarTime
-                    <= fromTesterPoints[testerIndex].m5BarTime) {
-                fromDestination[mergedCount] = fromLivePoints[liveIndex];
+            if (!this.appendPoints(fromPoints, yearPoints)) {
+                ArrayResize(fromPoints, 0);
 
-                if (fromLivePoints[liveIndex].m5BarTime
-                        == fromTesterPoints[testerIndex].m5BarTime) {
-                    testerIndex++;
-                }
-
-                liveIndex++;
-            } else {
-                fromDestination[mergedCount] = fromTesterPoints[testerIndex];
-                testerIndex++;
+                return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
             }
-
-            mergedCount++;
         }
 
-        if (ArrayResize(fromDestination, mergedCount) != mergedCount) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("ArrayResize failed. requested=%d", mergedCount)
+        if (ArraySize(fromPoints) > 0) {
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        }
+
+        if (anyDatabaseExists) {
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_RECORD_NOT_FOUND;
+        }
+
+        return CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND;
+    }
+
+    /**
+     * 同じ条件でLIVEとテスターを読み、未検出とエラーを区別する。
+     */
+    template<typename Point>
+    ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryRangePreferLive(
+        const datetime fromStartM5BarTime,
+        const datetime fromEndM5BarTime,
+        const string fromCalculationVersion,
+        const string fromSourceServer,
+        const long fromSourceLogin,
+        const bool fromPair,
+        const string fromBaseCurrency,
+        const string fromQuoteCurrency,
+        const int fromMaximumPointCount,
+        Point &fromPoints[]
+    ) {
+        ArrayResize(fromPoints, 0);
+
+        Point livePoints[];
+        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS liveStatus =
+            this.queryRange(
+                fromStartM5BarTime,
+                fromEndM5BarTime,
+                fromCalculationVersion,
+                CurrencyStrengthCalculationProfile::getSourceMode(false),
+                fromSourceServer,
+                fromSourceLogin,
+                fromPair,
+                fromBaseCurrency,
+                fromQuoteCurrency,
+                fromMaximumPointCount,
+                livePoints
             );
 
-            return false;
+        if (liveStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
+            return liveStatus;
         }
 
-        return true;
+        Point testerPoints[];
+        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS testerStatus =
+            this.queryRange(
+                fromStartM5BarTime,
+                fromEndM5BarTime,
+                fromCalculationVersion,
+                CurrencyStrengthCalculationProfile::getSourceMode(true),
+                fromSourceServer,
+                fromSourceLogin,
+                fromPair,
+                fromBaseCurrency,
+                fromQuoteCurrency,
+                fromMaximumPointCount,
+                testerPoints
+            );
+
+        if (testerStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
+            return testerStatus;
+        }
+
+        if (!this.mergeRankPointsPreferLive(
+            fromPair,
+            livePoints,
+            testerPoints,
+            fromStartM5BarTime,
+            fromEndM5BarTime,
+            fromMaximumPointCount,
+            fromPoints
+        )) {
+            ArrayResize(fromPoints, 0);
+
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
+        }
+
+        if (ArraySize(fromPoints) > 0) {
+            return CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
+        }
+
+        return this.combineNotFoundStatuses(liveStatus, testerStatus);
     }
 
     /**
      * LIVEとTESTERの時系列順位をM5バー時刻単位で統合する。
      * 片側のみの場合は上限確認後に配列を引き渡し、統合先の確保と全件コピーを省く。
-     * 両側の件数と全M5バー時刻が一致する場合も、LIVE配列をそのまま引き渡す。
+     * 通貨ペアは両側の件数と全M5バー時刻が一致する場合も、LIVE配列をそのまま引き渡す。
      * 引き渡した側の入力配列は空になるため、呼び出し元では統合後に再利用しない。
      * それ以外で両側に履歴がある場合は、合計件数と取得上限の小さい方まで統合先配列を確保する。
      *
+     * @param fromPair 通貨ペア順位の場合true。
      * @param fromLivePoints LIVE順位配列。
      * @param fromTesterPoints TESTER順位配列。
      * @param fromStartM5BarTime 検索開始となるM5バー時刻。
@@ -1074,13 +806,15 @@ private:
      * @param fromDestination 統合結果の格納先。
      * @return 統合に成功した場合true。
      */
-    bool mergePairRankPointsPreferLive(
-        CurrencyStrengthPairRankPoint &fromLivePoints[],
-        CurrencyStrengthPairRankPoint &fromTesterPoints[],
+    template<typename Point>
+    bool mergeRankPointsPreferLive(
+        const bool fromPair,
+        Point &fromLivePoints[],
+        Point &fromTesterPoints[],
         const datetime fromStartM5BarTime,
         const datetime fromEndM5BarTime,
         const int fromMaximumPointCount,
-        CurrencyStrengthPairRankPoint &fromDestination[]
+        Point &fromDestination[]
     ) {
         ArrayResize(fromDestination, 0);
         int liveCount = ArraySize(fromLivePoints);
@@ -1091,7 +825,7 @@ private:
             return true;
         }
 
-        bool sameBarTimes = liveCount == testerCount;
+        bool sameBarTimes = fromPair && liveCount == testerCount;
         if (sameBarTimes) {
             for (int i = 0; i < liveCount; i++) {
                 if (fromLivePoints[i].m5BarTime != fromTesterPoints[i].m5BarTime) {
@@ -1219,13 +953,15 @@ private:
      * @param fromPoints 取得結果の格納先。
      * @return 検索処理に成功した場合true。
      */
-    bool findAllRankPointsInActiveDatabase(
+    bool findRankPointsInActiveDatabase(
         const datetime fromStartM5BarTime,
         const datetime fromEndM5BarTime,
         const string fromCalculationVersion,
         const string fromSourceMode,
         const string fromSourceServer,
         const long fromSourceLogin,
+        const string fromBaseCurrency,
+        const string fromQuoteCurrency,
         const int fromMaximumPointCount,
         CurrencyStrengthAllRankPoint &fromPoints[]
     ) {
@@ -1264,7 +1000,7 @@ private:
      * @param fromPoints 取得結果の格納先。
      * @return 検索処理に成功した場合true。
      */
-    bool findPairRankPointsInActiveDatabase(
+    bool findRankPointsInActiveDatabase(
         const datetime fromStartM5BarTime,
         const datetime fromEndM5BarTime,
         const string fromCalculationVersion,
@@ -1299,51 +1035,16 @@ private:
     }
 
     /**
-     * 年別DBから取得した全通貨順位配列を結果配列の末尾へ追加する。
-     *
-     * @param fromDestination 追加先配列。
-     * @param fromSource 追加元配列。
-     * @return 追加に成功した場合true。
-     */
-    bool appendAllRankPoints(
-        CurrencyStrengthAllRankPoint &fromDestination[],
-        CurrencyStrengthAllRankPoint &fromSource[]
-    ) {
-        int destinationCount = ArraySize(fromDestination);
-        int sourceCount = ArraySize(fromSource);
-
-        if (sourceCount == 0) {
-            return true;
-        }
-
-        int totalCount = destinationCount + sourceCount;
-
-        if (ArrayResize(fromDestination, totalCount) != totalCount) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("ArrayResize failed. requested=%d", totalCount)
-            );
-
-            return false;
-        }
-
-        for (int i = 0; i < sourceCount; i++) {
-            fromDestination[destinationCount + i] = fromSource[i];
-        }
-
-        return true;
-    }
-
-    /**
      * 年別DBから取得した順位配列を結果配列の末尾へ追加する。
      *
      * @param fromDestination 追加先配列。
      * @param fromSource 追加元配列。
      * @return 追加に成功した場合true。
      */
+    template<typename Point>
     bool appendPoints(
-        CurrencyStrengthPairRankPoint &fromDestination[],
-        CurrencyStrengthPairRankPoint &fromSource[]
+        Point &fromDestination[],
+        Point &fromSource[]
     ) {
         int destinationCount = ArraySize(fromDestination);
         int sourceCount = ArraySize(fromSource);

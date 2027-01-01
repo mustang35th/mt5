@@ -16,6 +16,8 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthDatabaseProfileResolver.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankQueryMode.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -207,8 +209,7 @@ public:
             return fromInfo.status;
         }
 
-        if (this.databaseProfile
-                == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER) {
+        if (CurrencyStrengthDatabaseProfileResolver::prefersLive(this.databaseProfile)) {
             this.loadLiveThenTester(
                 targetM5BarTime,
                 sourceServer,
@@ -609,17 +610,7 @@ private:
      * @return TESTERプロファイルを使用する場合true。
      */
     bool usesTesterDatabaseProfile(const bool fromRuntimeTester) const {
-        if (this.databaseProfile
-                == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_TESTER) {
-            return true;
-        }
-
-        if (this.databaseProfile
-                == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE) {
-            return false;
-        }
-
-        return fromRuntimeTester;
+        return CurrencyStrengthDatabaseProfileResolver::usesTester(this.databaseProfile, fromRuntimeTester);
     }
 
     /**
@@ -670,7 +661,7 @@ private:
         if (!this.shareCurrencyRanks || this.queryMode != CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT
                 || !this.cachedInfo.isExactM5Bar() || !this.cachedInfo.hasAllCurrencyRanks()
                 || fromBaseCurrency == fromQuoteCurrency
-                || (this.databaseProfile == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER
+                || (CurrencyStrengthDatabaseProfileResolver::prefersLive(this.databaseProfile)
                     && this.cachedInfo.sourceMode != "LIVE")) {
             return false;
         }
@@ -749,15 +740,7 @@ private:
      * @return M5バー開始時刻。変換できない場合0。
      */
     datetime floorToM5(const datetime fromTime) const {
-        int m5Seconds = PeriodSeconds(PERIOD_M5);
-
-        if (fromTime <= 0 || m5Seconds <= 0) {
-            return 0;
-        }
-
-        long timeSeconds = (long)fromTime;
-
-        return (datetime)(timeSeconds - (timeSeconds % m5Seconds));
+        return CurrencyStrengthHistoryTime::floorToM5(fromTime);
     }
 };
 

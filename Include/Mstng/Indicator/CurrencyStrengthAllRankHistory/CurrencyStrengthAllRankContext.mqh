@@ -10,7 +10,9 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankTiming.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankPeriodUtil.mqh>
 
 /**
  * 全通貨順位履歴に表示する集計期間。
@@ -87,11 +89,7 @@ public:
      * @return Long-MediumまたはMedium-Short。
      */
     string getRankPeriodLabel() {
-        if (periodMode == CURRENCY_STRENGTH_ALL_RANK_PERIOD_MEDIUM_SHORT) {
-            return "Medium-Short";
-        }
-
-        return "Long-Medium";
+        return CurrencyStrengthRankPeriodUtil::label(periodMode == CURRENCY_STRENGTH_ALL_RANK_PERIOD_MEDIUM_SHORT);
     }
 
     /**
@@ -100,11 +98,7 @@ public:
      * @return 長中期または中短期。
      */
     string getRankPeriodDisplayLabel() {
-        if (periodMode == CURRENCY_STRENGTH_ALL_RANK_PERIOD_MEDIUM_SHORT) {
-            return "中短期";
-        }
-
-        return "長中期";
+        return CurrencyStrengthRankPeriodUtil::displayLabel(periodMode == CURRENCY_STRENGTH_ALL_RANK_PERIOD_MEDIUM_SHORT);
     }
 
     /**
@@ -114,13 +108,7 @@ public:
      * @return DB検索上限となるM5バー開始時刻。
      */
     datetime getTargetM5BarTime(const datetime fromCurrentBarTime) {
-        datetime currentTime = TimeCurrent();
-
-        if (currentTime <= 0) {
-            currentTime = fromCurrentBarTime;
-        }
-
-        return floorToM5(currentTime);
+        return CurrencyStrengthHistoryTime::target(fromCurrentBarTime);
     }
 
     /**
@@ -132,14 +120,7 @@ public:
     datetime getDisplayStartM5BarTime(
         const datetime fromTargetM5BarTime
     ) {
-        long historySeconds = (long)displayDays * 24 * 60 * 60;
-        long startSeconds = (long)fromTargetM5BarTime - historySeconds;
-
-        if (startSeconds <= 0) {
-            return 0;
-        }
-
-        return (datetime)startSeconds;
+        return CurrencyStrengthHistoryTime::displayStart(fromTargetM5BarTime, displayDays);
     }
 
     /**
@@ -149,15 +130,7 @@ public:
      * @return M5バー開始時刻。
      */
     datetime floorToM5(const datetime fromTime) {
-        int m5Seconds = PeriodSeconds(PERIOD_M5);
-
-        if (fromTime <= 0 || m5Seconds <= 0) {
-            return 0;
-        }
-
-        long timeSeconds = (long)fromTime;
-
-        return (datetime)(timeSeconds - (timeSeconds % m5Seconds));
+        return CurrencyStrengthHistoryTime::floorToM5(fromTime);
     }
 };
 

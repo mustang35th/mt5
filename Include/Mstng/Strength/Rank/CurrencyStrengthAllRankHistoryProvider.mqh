@@ -10,6 +10,10 @@
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankContext.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthDatabaseProfileResolver.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryCache.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankHistoryNavigation.mqh>
 
 /**
@@ -141,25 +145,10 @@ public:
         const datetime fromTargetM5BarTime,
         const bool fromTester
     ) {
-        if (lastQueryTargetM5BarTime <= 0) {
-            return true;
-        }
-
-        if (fromTester) {
-            return fromTargetM5BarTime != lastQueryTargetM5BarTime;
-        }
-
-        if (fromTargetM5BarTime != lastQueryTargetM5BarTime) {
-            return true;
-        }
-
-        ulong currentTickCount = GetTickCount64();
-        ulong refreshMilliseconds = (ulong)context.intervalSeconds * 1000;
-        if (waiting && refreshMilliseconds > 5000) {
-            refreshMilliseconds = 5000;
-        }
-
-        return currentTickCount - lastQueryTickCount >= refreshMilliseconds;
+        return lastQueryTargetM5BarTime <= 0 || CurrencyStrengthHistoryRefreshPolicy::due(
+            lastQueryTargetM5BarTime, fromTargetM5BarTime, fromTester, lastQueryTickCount,
+            CurrencyStrengthHistoryRefreshPolicy::waitingInterval(
+                (ulong)context.intervalSeconds * 1000, waiting));
     }
 
     /**
@@ -240,16 +229,7 @@ private:
      * @return テスター用DBを参照する場合true。
      */
     bool usesTesterDatabaseProfile(const bool fromRuntimeTester) {
-        if (context.profile
-                == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_TESTER) {
-            return true;
-        }
-
-        if (context.profile == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE) {
-            return false;
-        }
-
-        return fromRuntimeTester;
+        return CurrencyStrengthDatabaseProfileResolver::usesTester(context.profile, fromRuntimeTester);
     }
 
     /**
@@ -258,28 +238,14 @@ private:
      * @return LIVE優先・TESTER補完の場合true。
      */
     bool usesLiveThenTesterDatabaseProfile() {
-        return context.profile
-            == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
+        return CurrencyStrengthDatabaseProfileResolver::prefersLive(context.profile);
     }
 
     /**
      * 現在足を含む直近3本を再確認し、収集が遅れているときは前回末尾から補う。
      */
     datetime getRecheckStart(const datetime fromStart, const datetime fromTarget, const datetime fromLast) {
-        if (fromLast < fromStart || fromLast > fromTarget) {
-            return fromStart;
-        }
-
-        datetime recent = fromTarget - 2 * PeriodSeconds(PERIOD_M5);
-        if (recent < fromStart) {
-            return fromStart;
-        }
-
-        if (fromLast < recent) {
-            return fromLast;
-        }
-
-        return recent;
+        return CurrencyStrengthHistoryRefreshPolicy::recheckStart(fromStart, fromTarget, fromLast, 2);
     }
 
     /**
@@ -287,9 +253,9 @@ private:
      */
     bool canSkipQuery(const bool fromSameConnection, const long fromVersion,
             const datetime fromStart, const datetime fromTarget) {
-        return rankPointCacheReady && queryProblem == "" && fromSameConnection
-            && fromVersion > 0 && fromVersion == dataVersion
-            && fromStart == successfulStart && fromTarget == successfulTarget;
+        return rankPointCacheReady && queryProblem == ""
+            && CurrencyStrengthHistoryRefreshPolicy::unchanged(fromSameConnection, fromVersion,
+                dataVersion, fromStart, fromTarget, successfulStart, successfulTarget);
     }
 
     /**
@@ -338,8 +304,7 @@ private:
 
         CurrencyStrengthAllRankPoint queriedPoints[];
         // 検索範囲の両端のM5足と従来の余裕1件を含め、DAOの予約容量を抑える。
-        long queryRangeSeconds = (long)fromTargetM5BarTime - (long)queryStartM5BarTime;
-        int maximumPointCount = (int)(queryRangeSeconds / PeriodSeconds(PERIOD_M5)) + 2;
+        int maximumPointCount = (int)CurrencyStrengthHistoryTime::pointLimit(queryStartM5BarTime, fromTargetM5BarTime);
 
         ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus =
             CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
@@ -524,20 +489,7 @@ private:
      * @return 保持するキャッシュ件数。
      */
     int getCacheKeepCount(const datetime fromRangeStartM5BarTime) {
-        int leftIndex = rankPointStartIndex;
-        int rightIndex = ArraySize(rankPoints);
-
-        while (leftIndex < rightIndex) {
-            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
-
-            if (rankPoints[middleIndex].m5BarTime < fromRangeStartM5BarTime) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex;
-            }
-        }
-
-        return leftIndex - rankPointStartIndex;
+        return CurrencyStrengthHistoryCache::lowerBound(rankPoints, rankPointStartIndex, fromRangeStartM5BarTime) - rankPointStartIndex;
     }
 
     /**
@@ -585,41 +537,8 @@ private:
      * @param fromDisplayStartM5BarTime 表示開始M5時刻。
      */
     void pruneRankPoints(const datetime fromDisplayStartM5BarTime) {
-        const int rankPointCompactThreshold = 288;
         rankPointStartIndex += getCacheKeepCount(fromDisplayStartM5BarTime);
-
-        if (rankPointStartIndex <= 0) {
-            return;
-        }
-
-        int nextPointCount = getRankPointCount();
-
-        if (nextPointCount <= 0) {
-            ArrayFree(rankPoints);
-            rankPointStartIndex = 0;
-
-            return;
-        }
-
-        if (rankPointStartIndex < rankPointCompactThreshold
-                && rankPointStartIndex < nextPointCount) {
-            return;
-        }
-
-        for (int i = 0; i < nextPointCount; i++) {
-            rankPoints[i] = rankPoints[rankPointStartIndex + i];
-        }
-
-        if (ArrayResize(rankPoints, nextPointCount) != nextPointCount) {
-            // 縮小失敗時は配列サイズが変わらないため、有効履歴を後ろから元の位置へ戻す。
-            for (int i = nextPointCount - 1; i >= 0; i--) {
-                rankPoints[rankPointStartIndex + i] = rankPoints[i];
-            }
-
-            return;
-        }
-
-        rankPointStartIndex = 0;
+        CurrencyStrengthHistoryCache::compact(rankPoints, rankPointStartIndex);
     }
 
     /**

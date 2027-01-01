@@ -12,6 +12,10 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthDatabaseProfileResolver.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryCache.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaExchange.mqh>
@@ -40,13 +44,8 @@ public:
     ) {
         this.queryService = new CurrencyStrengthYearlyRankQueryService(
             fromFileName, fromSplitByYear, fromUseCommonFolder);
-        this.preferLive = fromProfile == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
-        bool useTester = fromTester;
-        if (fromProfile == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_TESTER) {
-            useTester = true;
-        } else if (fromProfile == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE) {
-            useTester = false;
-        }
+        this.preferLive = CurrencyStrengthDatabaseProfileResolver::prefersLive(fromProfile);
+        bool useTester = CurrencyStrengthDatabaseProfileResolver::usesTester(fromProfile, fromTester);
 
         this.calculationVersion = CurrencyStrengthCalculationProfile::getCalculationVersion(
             useTester, fromWeightMode);
@@ -99,8 +98,8 @@ public:
             version = this.queryService.getObservationDataVersion(versionStart, fromTarget, sameConnection);
         }
 
-        if (sameConnection && version > 0 && version == this.chartVersion
-                && fromStart == this.cacheStartM5Time && fromTarget == this.targetM5Time) {
+        if (CurrencyStrengthHistoryRefreshPolicy::unchanged(sameConnection, version, this.chartVersion,
+                fromStart, fromTarget, this.cacheStartM5Time, this.targetM5Time)) {
             fromChangedStart = fromTarget;
             fromChanged = false;
             fromSkipped = true;
@@ -201,7 +200,7 @@ public:
             }
         }
 
-        long maximumPointCount = ((long)fromTargetM5Time - (long)queryStartM5Time) / 300 + 2;
+        long maximumPointCount = CurrencyStrengthHistoryTime::pointLimit(queryStartM5Time, fromTargetM5Time);
         if (maximumPointCount > 2147483647) {
             return this.fail("取得範囲エラー");
         }
@@ -371,18 +370,7 @@ private:
      * 指定時刻以上の最初の有効位置を二分探索する。
      */
     int lowerBound(const datetime fromTime) const {
-        int leftIndex = this.startIndex;
-        int rightIndex = ArraySize(this.points);
-        while (leftIndex < rightIndex) {
-            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
-            if (this.points[middleIndex].m5BarTime < fromTime) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex;
-            }
-        }
-
-        return leftIndex;
+        return CurrencyStrengthHistoryCache::lowerBound(this.points, this.startIndex, fromTime);
     }
 
     /**
@@ -462,35 +450,7 @@ private:
      */
     void prune(const datetime fromTime) {
         this.startIndex = this.lowerBound(fromTime);
-        if (this.startIndex <= 0) {
-            return;
-        }
-
-        int nextCount = ArraySize(this.points) - this.startIndex;
-        if (nextCount <= 0) {
-            ArrayFree(this.points);
-            this.startIndex = 0;
-
-            return;
-        }
-
-        if (this.startIndex < 288 && this.startIndex < nextCount) {
-            return;
-        }
-
-        for (int i = 0; i < nextCount; i++) {
-            this.points[i] = this.points[this.startIndex + i];
-        }
-
-        if (ArrayResize(this.points, nextCount) != nextCount) {
-            for (int i = nextCount - 1; i >= 0; i--) {
-                this.points[this.startIndex + i] = this.points[i];
-            }
-
-            return;
-        }
-
-        this.startIndex = 0;
+        CurrencyStrengthHistoryCache::compact(this.points, this.startIndex);
     }
 };
 

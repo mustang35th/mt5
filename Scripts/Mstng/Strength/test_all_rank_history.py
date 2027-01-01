@@ -6,6 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Database/Tests'))
+from Common.rank_history_fixture import rank_policy
 from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 MSTNG = ROOT / 'Include/Mstng'
@@ -62,13 +63,14 @@ public class Fixture {
  void pruneRankPoints(long begin){}
  static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
 '''
+        source += rank_policy("unchanged", "due", "waitingInterval", "recheckStart").replace("unchanged(", "unchangedRange(")
         for name, signature in [
                 ('canSkipQuery', 'bool canSkipQuery(bool fromSameConnection,long fromVersion,long fromStart,long fromTarget)'),
                 ('getRecheckStart', 'long getRecheckStart(long fromStart,long fromTarget,long fromLast)'),
                 ('shouldRefreshRankPoints', 'bool shouldRefreshRankPoints(long fromTargetM5BarTime,bool fromTester)'),
                 ('refreshRankPoints', 'bool refreshRankPoints(long fromStart,long fromTarget,ref long fromChangedStart,ref bool fromChanged,bool fromForce)'),
                 ('loadRankPoints', 'bool loadRankPoints(long fromDisplayStartM5BarTime,long fromTargetM5BarTime,ref long fromChangedStartM5BarTime,ref bool fromDataChanged,bool fromForce)')]:
-            body = method(PROVIDER, name)
+            body = method(PROVIDER, name).replace("CurrencyStrengthHistoryRefreshPolicy::", "").replace("unchanged(", "unchangedRange(")
             if name == 'loadRankPoints':
                 # Replace only the DB fetch and logging. The production guards and cache commit run below.
                 body = body[:body.index('CurrencyStrengthAllRankPoint queriedPoints')] + '''
