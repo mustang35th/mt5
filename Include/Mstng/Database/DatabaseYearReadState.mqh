@@ -27,17 +27,21 @@ public:
     }
 
     /**
-     * 読み込みに成功した年を記録し、空の場合だけ前のDBを探す。
-     * 最後まで空でも最後に開けた年を保持する。読取エラー時は呼び出さない。
+     * 空の場合だけ前のDBを探し、検索完了時に選択年を確定する。
+     * 前年の読込失敗時は元の選択年を維持し、全件空の場合は最後に開けた年を選ぶ。
      */
     int nextAfterRead(DatabaseYearSearch &fromSearch, const int fromYear, const int fromCount,
             const string fromBaseFile, const bool fromCommon, string &fromPath) {
-        this.selectedYear = fromYear;
-        if (fromCount > 0) {
-            return -1;
+        if (fromCount == 0) {
+            int nextYear = fromSearch.nextFile(fromBaseFile, fromCommon, fromPath);
+            if (nextYear >= 0) {
+                return nextYear;
+            }
         }
 
-        return fromSearch.nextFile(fromBaseFile, fromCommon, fromPath);
+        this.selectedYear = fromYear;
+
+        return -1;
     }
 
     /**

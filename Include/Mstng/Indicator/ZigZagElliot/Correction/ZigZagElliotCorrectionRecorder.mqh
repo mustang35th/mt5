@@ -101,10 +101,7 @@ public:
         if (fromOriginalSelected) {
             return ElliotCorrectionState::NONE;
         }
-        if (fromRejectReason == ElliotCorrectionReason::M5_CORRECTION_NOT_APPLICABLE
-            || fromRejectReason == "CORRECTION_LIMIT_EXCEEDED"
-            || fromRejectReason == "H4_EMA200_UNMATCHED_OR_UNAVAILABLE"
-            || fromRejectReason == "H1_EMA200_UNMATCHED_OR_UNAVAILABLE") {
+        if (ElliotCorrectionReason::isNotApplicable(fromRejectReason)) {
             return ElliotCorrectionState::NOT_APPLICABLE;
         }
         if (!fromHasSelected) {

@@ -330,8 +330,6 @@ private:
      * 再読込時に保存先を解決し直し、詳細も同じDBから取得する。
      */
     bool loadYearIndex() {
-        // 今年が空で前年の読込が失敗しても、次の年切替確認を止めない。
-        int previousYear = this.yearState.selectedYear;
         DatabaseYearSearch search;
         search.initialize(this.firstYear, this.startTime, this.endTime, this.runFilter,
             this.yearState.selectedYear, TimeCurrent());
@@ -343,8 +341,6 @@ private:
             if (!this.database.openReader(path, this.common)
                     || !this.database.loadIndex(this.symbolName, this.runFilter, this.startTime,
                         this.endTime, this.appliedOnly, this.items, this.selectedRun, this.sourceFilter)) {
-                this.yearState.selectedYear = previousYear;
-
                 return false;
             }
 

@@ -289,11 +289,16 @@ def resolve_result_codes(source):
         path = ROOT / "Include/Mstng" / folder / (name + ".mqh")
         definitions = path.read_text(encoding="utf-8-sig")
         codes = dict(re.findall(r'const string ' + name + r'::(\w+) = "([^"]+)";', definitions))
-        source = re.sub(r'\b' + name + r'(?:::|\.)(\w+)', lambda match: '"' + codes[match[1]] + '"', source)
+        source = re.sub(r'\b' + name + r'(?:::|\.)([A-Z][A-Z0-9_]+)', lambda match: '"' + codes[match[1]] + '"', source)
     return source
 
 
 def run_csharp(source, script, payload=None):
+    if re.search(r"ElliotCorrectionReason(?:::|\.)(?:emaLabel|isNotApplicable)\(", source):
+        definitions = (ROOT / "Include/Mstng/Common/ElliotCorrectionReason.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(definitions, ("emaLabel", "isNotApplicable"))
+        source += "\npublic class ElliotCorrectionReason {\n" + methods + "}\n"
+        source = source.replace("ElliotCorrectionReason::", "ElliotCorrectionReason.")
     source = resolve_result_codes(source)
     source = source.replace("ElliotParentWavePolicy::", "ElliotParentWavePolicy.")
     if "ElliotParentWavePolicy." in source:

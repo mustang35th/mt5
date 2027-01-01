@@ -19,7 +19,16 @@ def validator(relative, name, arguments):
     body = method(source(relative), name)
     body = re.sub(r'\bElliot\s*\*\s*(\w+)\s*=', r'\1 =', body)
     body = body.replace('NULL', 'None').replace('Constant::getBuySell', 'getSide').replace('""', 'emptyText')
+    body = body.replace('ElliotCorrectionOutput::matches', 'matches')
     result = translate_check(body, arguments)
+    if 'matches(' in body:
+        common = 'Elliot/Decision/ElliotCorrectionOutput.mqh'
+        matches = validator(common, 'matches', 'fromOriginal, fromJudgment, fromFirst, fromText, fromSnapshot')
+        matches.__globals__.update(
+            validFrame=validator(common, 'validFrame', 'fromFrame, fromExpected, fromSymbol'),
+            matchesDirection=validator(common, 'matchesDirection',
+                'fromCurrent, fromFrame, fromTarget, fromBuy, fromOriginalBuy, fromJudgmentBuy'))
+        result.__globals__['matches'] = matches
     result.__globals__.update(PERIOD_CURRENT=0, emptyText='', getSide=lambda buy: 'BUY' if buy else 'SELL')
     return result
 
@@ -174,6 +183,20 @@ class CorrectionOutputProfileTests(unittest.TestCase):
         def mutate(original, selected):
             selected.tradeTimeInfo.serverTime += 1
         self.assertEqual((False, False), self.outputs(5, CONSTANTS['PERIOD_D1'], True, mutate))
+
+    def test_snapshot_only_guards(self):
+        for mutate in (lambda a, b: setattr(b.todayRate, 'bid', 151),
+                       lambda a, b: setattr(b.todayRate, 'ask', 152),
+                       lambda a, b: setattr(b.getElliot(15), 'currentOhlcBarTime', 101),
+                       lambda a, b: setattr(b.getElliot(15), 'previousOhlcBarTime', 89)):
+            self.assertEqual((False, True), self.outputs(5, CONSTANTS['PERIOD_H4'], True, mutate))
+
+    def test_m5_non_target_d1_may_remain_opposite(self):
+        def mutate(original, selected):
+            for item in (original, selected):
+                frame = item.getElliot(CONSTANTS['PERIOD_D1'])
+                frame.isBuy, frame.buySellLabel = False, 'SELL'
+        self.assertEqual((True, True), self.outputs(5, CONSTANTS['PERIOD_H4'], True, mutate))
 
     def test_m1_snapshot_accepts_single_upper_correction(self):
         for correction in FRAMES:

@@ -808,8 +808,6 @@ private:
      * 一覧、詳細、確認メモを同じ年に揃える。読取失敗を該当なしとして扱わない。
      */
     bool loadYearMarkers() {
-        // 今年が空で前年の読込が失敗しても、次の年切替確認を止めない。
-        int previousYear = this.yearState.selectedYear;
         DatabaseYearSearch search;
         int pinned = -1;
         if (this.startTime == 0 && this.endTime == 0) {
@@ -827,8 +825,6 @@ private:
                     || !this.reader.selectMarkers(this.symbolName, this.config.runId,
                         this.startTime, this.endTime, this.config.entryOnly,
                         this.resolvedRunId, this.alertIds, this.allMarkers, this.loadError)) {
-                this.yearState.selectedYear = previousYear;
-
                 return false;
             }
 

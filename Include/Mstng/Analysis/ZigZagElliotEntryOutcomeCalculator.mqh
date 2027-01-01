@@ -400,18 +400,7 @@ private:
             return "INVALID_RATE_TIME_ORDER";
         }
 
-        if (!isPositiveNumber(fromRate.open)
-                || !isPositiveNumber(fromRate.high)
-                || !isPositiveNumber(fromRate.low)
-                || !isPositiveNumber(fromRate.close)) {
-            return "INVALID_RATE_OHLC";
-        }
-
-        if (fromRate.high < fromRate.low
-                || fromRate.open > fromRate.high
-                || fromRate.open < fromRate.low
-                || fromRate.close > fromRate.high
-                || fromRate.close < fromRate.low) {
+        if (!ZigZagElliotOutcomePrice::isOhlcValid(fromRate.open, fromRate.high, fromRate.low, fromRate.close, false)) {
             return "INVALID_RATE_OHLC";
         }
 
@@ -429,7 +418,7 @@ private:
      * @return 有効な正数の場合true。
      */
     static bool isPositiveNumber(const double fromValue) {
-        return MathIsValidNumber(fromValue) && fromValue > 0.0;
+        return ZigZagElliotOutcomePrice::isPositiveNumber(fromValue, false);
     }
 
     /**

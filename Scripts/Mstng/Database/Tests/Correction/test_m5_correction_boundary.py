@@ -45,6 +45,9 @@ def capture_scenarios(scenarios):
               + body(builder, 'static void applyObservation(')
               + '},freezeDouble(fromRecord,fromDouble,fromResult,fromLowerDirection){'
               + body(builder, 'static void freezeDouble(') + '}};\n' + source)
+    reasons = (ROOT / 'Include/Mstng/Common/ElliotCorrectionReason.mqh').read_text(encoding='utf-8-sig')
+    source = ('const ElliotCorrectionReason={emaLabel(fromReason){'
+              + body(reasons, 'static string emaLabel(') + '}};\n' + source)
     outcome = CAPTURE.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
     source = ('function resolveReason(fromState,fromObservation,fromReason){'
               + body(outcome, 'static string resolveReason(') + '}\n'

@@ -22,6 +22,7 @@ def adapt(path, name):
                           'SignalCount provisionalCount = new SignalCount(fromState.marketContext);')
     value = value.replace('JpyPipConversion conversion;', 'JpyPipConversion conversion = new JpyPipConversion();')
     value = value.replace('H1RangeWarning range;', 'H1RangeWarning range = new H1RangeWarning();')
+    value = value.replace('ZigZagElliotJudgmentResult judgment;', 'ZigZagElliotJudgmentResult judgment = new ZigZagElliotJudgmentResult();')
     return value
 
 
@@ -150,10 +151,15 @@ public class State {
  public void releaseAnalysisResources(){
 ''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'releaseAnalysisResources') + r'''}
 }
+public class ZigZagElliotJudgmentResult {
+ public ElliotAll selected;public bool pending;public int correctionTimeFrame;public string rejectReason;public Mtf3In3AlertResult result;
+ public void capture(ExpertAdvisorMTF_3in3 fromStrategy){
+''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capture') + r'''}
+}
 public class ZigZagElliotMonitorResultBuilder:Api {
  static void applyCorrectionRejection(string fromReason,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applyCorrectionRejection') + r'''}
- public static void captureJudgment(ElliotAll fromOriginal,ExpertAdvisorMTF_3in3 fromStrategy,
+ public static void captureJudgment(ElliotAll fromOriginal,ZigZagElliotJudgmentResult fromJudgment,int fromStep,
   CurrencyStrengthExecutionInfo fromExecutionInfo,long fromSignalTime,bool fromSignalIsBuy,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
  public static void applyPreparation(int fromDirection,ZigZagElliotMonitorResult fromResult){

@@ -10,8 +10,8 @@
 #ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 
-#include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Common\AlertSaveTiming.mqh>
+#include <Mstng\Elliot\Decision\ElliotCorrectionOutput.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -243,96 +243,8 @@ private:
             return fromOriginal == fromJudgment;
         }
 
-        ENUM_TIMEFRAMES currentTimeFrame = fromOriginal.marketContext.timeFrame;
-        ENUM_TIMEFRAMES second = fromJudgment.secondCorrectionTimeFrame;
-        if (second != AlertCorrectionTimeFrame::secondFromText(currentTimeFrame, fromCorrectionTimeFrame, fromJudgmentAlertText)) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES upperTimeFrame = PERIOD_H4;
-        ENUM_TIMEFRAMES lowerTimeFrame = PERIOD_H1;
-        int timeFrameCount = 7;
-        if (currentTimeFrame == PERIOD_M1) {
-            timeFrameCount = 8;
-        } else if (currentTimeFrame == PERIOD_H1 || currentTimeFrame == PERIOD_M15) {
-            upperTimeFrame = PERIOD_D1;
-            lowerTimeFrame = PERIOD_H4;
-            timeFrameCount = 5;
-            if (currentTimeFrame == PERIOD_M15) {
-                timeFrameCount = 6;
-            }
-        }
-
-        if ((currentTimeFrame != PERIOD_M1 && currentTimeFrame != PERIOD_M5 && currentTimeFrame != PERIOD_M15
-                    && currentTimeFrame != PERIOD_H1)
-                || (fromCorrectionTimeFrame != upperTimeFrame && fromCorrectionTimeFrame != lowerTimeFrame
-                    && (currentTimeFrame != PERIOD_M15 || fromCorrectionTimeFrame != PERIOD_H1)
-                    && (currentTimeFrame != PERIOD_M5
-                        || (fromCorrectionTimeFrame != PERIOD_D1 && fromCorrectionTimeFrame != PERIOD_M15))
-                    && (currentTimeFrame != PERIOD_M1
-                        || (fromCorrectionTimeFrame != PERIOD_D1 && fromCorrectionTimeFrame != PERIOD_M15)))
-                || fromOriginal == fromJudgment
-                || fromJudgment.marketContext.timeFrame != currentTimeFrame
-                || fromOriginal.marketContext.symbolName == ""
-                || fromOriginal.marketContext.symbolName != fromJudgment.marketContext.symbolName
-                || fromOriginal.tradeTimeInfo.serverTime != fromJudgment.tradeTimeInfo.serverTime
-                || fromOriginal.tradeTimeInfo.jstTime != fromJudgment.tradeTimeInfo.jstTime
-                || fromOriginal.todayRate.bid != fromJudgment.todayRate.bid
-                || fromOriginal.todayRate.ask != fromJudgment.todayRate.ask
-                || fromOriginal.getElliot(currentTimeFrame) != fromOriginal.elliotCurrent
-                || fromJudgment.getElliot(currentTimeFrame) != fromJudgment.elliotCurrent) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4,
-            PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
-        if (fromOriginal.elliotList.Total() != timeFrameCount
-                || fromJudgment.elliotList.Total() != timeFrameCount) {
-            return false;
-        }
-
-        for (int i = 0; i < timeFrameCount; i++) {
-            Elliot *original = fromOriginal.getElliot(timeFrames[i]);
-            Elliot *judgment = fromJudgment.getElliot(timeFrames[i]);
-            if (original == NULL || judgment == NULL || original == judgment
-                    || original.marketContext.timeFrame != timeFrames[i]
-                    || judgment.marketContext.timeFrame != timeFrames[i]
-                    || original.marketContext.symbolName != fromOriginal.marketContext.symbolName
-                    || judgment.marketContext.symbolName != fromOriginal.marketContext.symbolName
-                    || original.currentOhlcBarTime <= 0
-                    || original.currentOhlcBarTime != judgment.currentOhlcBarTime
-                    || original.previousOhlcBarTime != judgment.previousOhlcBarTime
-                    || original.buySellLabel != getSide(original.isBuy)
-                    || judgment.buySellLabel != getSide(judgment.isBuy)
-                    || original.getLatestWave() == NULL || original.getLatestPoint() == NULL
-                    || judgment.getLatestWave() == NULL || judgment.getLatestPoint() == NULL) {
-                return false;
-            }
-
-            if (timeFrames[i] == fromCorrectionTimeFrame || timeFrames[i] == second) {
-                if (original.isBuy == fromResult.isBuy || judgment.isBuy != fromResult.isBuy) {
-                    return false;
-                }
-            } else if (original.isBuy != judgment.isBuy) {
-                return false;
-            }
-
-            // M1では補正対象以外のD1・M5・M1も元方向の一致を必須とする。
-            if ((timeFrames[i] == upperTimeFrame || timeFrames[i] == lowerTimeFrame
-                    || (currentTimeFrame == PERIOD_M15 && timeFrames[i] == PERIOD_H1)
-                    || (currentTimeFrame == PERIOD_M5 && timeFrames[i] == PERIOD_M15)
-                    || (currentTimeFrame == PERIOD_M1
-                        && (timeFrames[i] == PERIOD_D1 || timeFrames[i] == PERIOD_M15
-                            || timeFrames[i] == PERIOD_M5 || timeFrames[i] == PERIOD_M1)))
-                    && timeFrames[i] != fromCorrectionTimeFrame && timeFrames[i] != second
-                    && original.isBuy != fromResult.isBuy) {
-                return false;
-            }
-        }
-
-        return true;
+        return ElliotCorrectionOutput::matches(fromOriginal, fromJudgment, fromCorrectionTimeFrame,
+            fromJudgmentAlertText, true);
     }
 
     /**

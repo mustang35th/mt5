@@ -591,18 +591,7 @@ private:
         const double fromLow,
         const double fromClose
     ) {
-        if (!isPositiveNumber(fromOpen)
-                || !isPositiveNumber(fromHigh)
-                || !isPositiveNumber(fromLow)
-                || !isPositiveNumber(fromClose)) {
-            return false;
-        }
-
-        return fromHigh >= fromLow
-            && fromHigh >= fromOpen
-            && fromHigh >= fromClose
-            && fromLow <= fromOpen
-            && fromLow <= fromClose;
+        return ZigZagElliotOutcomePrice::isOhlcValid(fromOpen, fromHigh, fromLow, fromClose, true);
     }
 
     /**
@@ -612,9 +601,7 @@ private:
      * @return 正の有限値の場合true
      */
     static bool isPositiveNumber(const double fromValue) {
-        return MathIsValidNumber(fromValue)
-            && fromValue != EMPTY_VALUE
-            && fromValue > 0.0;
+        return ZigZagElliotOutcomePrice::isPositiveNumber(fromValue, true);
     }
 
     /**

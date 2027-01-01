@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_CORRECTION_OUTCOME_MQH
 #define MSTNG_M5_CORRECTION_OUTCOME_MQH
 
+#include <Mstng\Common\ElliotCorrectionReason.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 
@@ -29,12 +30,13 @@ public:
 
         fromRecord.reason = resolveReason(fromRecord.state, fromObservation, fromReason);
         if (!fromObservation && fromState == ElliotCorrectionState::NOT_APPLICABLE) {
-            if (fromRejectReason == "CORRECTION_LIMIT_EXCEEDED") {
+            if (fromRejectReason == ElliotCorrectionReason::CORRECTION_LIMIT_EXCEEDED) {
                 fromRecord.reason = "逆方向の上位足が3足以上のため補正できません。";
-            } else if (fromRejectReason == "H4_EMA200_UNMATCHED_OR_UNAVAILABLE") {
-                fromRecord.reason = "元のH4 EMA200が売買方向と不一致または取得不可です。";
-            } else if (fromRejectReason == "H1_EMA200_UNMATCHED_OR_UNAVAILABLE") {
-                fromRecord.reason = "元のH1 EMA200が売買方向と不一致または取得不可です。";
+            } else {
+                string frame = ElliotCorrectionReason::emaLabel(fromRejectReason);
+                if (frame != "") {
+                    fromRecord.reason = "元の" + frame + " EMA200が売買方向と不一致または取得不可です。";
+                }
             }
         }
 

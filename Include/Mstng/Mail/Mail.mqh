@@ -14,6 +14,7 @@
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelH4RangeReference.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
+#include <Mstng\Elliot\Decision\ElliotCorrectionOutput.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\Mail\Ema200DistanceMailPolicy.mqh>
@@ -637,98 +638,7 @@ private:
         const ENUM_TIMEFRAMES fromCorrectionTimeFrame,
         const string fromAlertText
     ) {
-        if (fromSource == NULL || fromJudgment == NULL || fromSource == fromJudgment
-                || !fromSource.isAnalysisSucceeded || !fromJudgment.isAnalysisSucceeded
-                || (fromSource.marketContext.timeFrame != PERIOD_M5
-                    && fromSource.marketContext.timeFrame != PERIOD_M15
-                    && fromSource.marketContext.timeFrame != PERIOD_H1)
-                || fromJudgment.marketContext.timeFrame != fromSource.marketContext.timeFrame
-                || fromSource.marketContext.symbolName == ""
-                || fromSource.marketContext.symbolName != fromJudgment.marketContext.symbolName
-                || fromSource.tradeTimeInfo.serverTime != fromJudgment.tradeTimeInfo.serverTime
-                || fromSource.tradeTimeInfo.jstTime != fromJudgment.tradeTimeInfo.jstTime
-                || fromAlertText == "") {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES currentTimeFrame = fromSource.marketContext.timeFrame;
-        ENUM_TIMEFRAMES second = fromJudgment.secondCorrectionTimeFrame;
-        if (second != AlertCorrectionTimeFrame::secondFromText(currentTimeFrame, fromCorrectionTimeFrame, fromAlertText)) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES higherTimeFrame = PERIOD_H4;
-        ENUM_TIMEFRAMES lowerTimeFrame = PERIOD_H1;
-        int expectedCount = 7;
-        if (currentTimeFrame == PERIOD_H1 || currentTimeFrame == PERIOD_M15) {
-            higherTimeFrame = PERIOD_D1;
-            lowerTimeFrame = PERIOD_H4;
-            expectedCount = 5;
-            if (currentTimeFrame == PERIOD_M15) {
-                expectedCount = 6;
-            }
-        }
-
-        if (fromCorrectionTimeFrame != higherTimeFrame
-                && fromCorrectionTimeFrame != lowerTimeFrame
-                && (currentTimeFrame != PERIOD_M15 || fromCorrectionTimeFrame != PERIOD_H1)
-                && (currentTimeFrame != PERIOD_M5
-                    || (fromCorrectionTimeFrame != PERIOD_D1 && fromCorrectionTimeFrame != PERIOD_M15))) {
-            return false;
-        }
-
-        Elliot *sourceCurrent = fromSource.getElliot(currentTimeFrame);
-        Elliot *judgmentCurrent = fromJudgment.getElliot(currentTimeFrame);
-        if (sourceCurrent == NULL || judgmentCurrent == NULL
-                || sourceCurrent != fromSource.elliotCurrent
-                || judgmentCurrent != fromJudgment.elliotCurrent
-                || sourceCurrent.isBuy != judgmentCurrent.isBuy) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4,
-            PERIOD_H1, PERIOD_M15, PERIOD_M5
-        };
-        if (fromSource.elliotList.Total() != expectedCount
-                || fromJudgment.elliotList.Total() != expectedCount) {
-            return false;
-        }
-
-        for (int i = 0; i < expectedCount; i++) {
-            Elliot *sourceElliot = fromSource.getElliot(timeFrames[i]);
-            Elliot *judgmentElliot = fromJudgment.getElliot(timeFrames[i]);
-            if (sourceElliot == NULL || judgmentElliot == NULL
-                    || sourceElliot.marketContext.symbolName != fromSource.marketContext.symbolName
-                    || judgmentElliot.marketContext.symbolName != fromSource.marketContext.symbolName
-                    || sourceElliot.marketContext.timeFrame != timeFrames[i]
-                    || judgmentElliot.marketContext.timeFrame != timeFrames[i]
-                    || sourceElliot.getLatestWave() == NULL || sourceElliot.getLatestPoint() == NULL
-                    || judgmentElliot.getLatestWave() == NULL || judgmentElliot.getLatestPoint() == NULL
-                    || sourceElliot.buySellLabel != Constant::getBuySell(sourceElliot.isBuy)
-                    || judgmentElliot.buySellLabel != Constant::getBuySell(judgmentElliot.isBuy)) {
-                return false;
-            }
-
-            if (timeFrames[i] == fromCorrectionTimeFrame || timeFrames[i] == second) {
-                if (sourceElliot.isBuy == sourceCurrent.isBuy
-                        || judgmentElliot.isBuy != sourceCurrent.isBuy) {
-                    return false;
-                }
-            } else if (sourceElliot.isBuy != judgmentElliot.isBuy) {
-                return false;
-            }
-
-            if ((timeFrames[i] == higherTimeFrame || timeFrames[i] == lowerTimeFrame
-                    || (currentTimeFrame == PERIOD_M15 && timeFrames[i] == PERIOD_H1)
-                    || (currentTimeFrame == PERIOD_M5 && timeFrames[i] == PERIOD_M15))
-                    && timeFrames[i] != fromCorrectionTimeFrame && timeFrames[i] != second
-                    && sourceElliot.isBuy != sourceCurrent.isBuy) {
-                return false;
-            }
-        }
-
-        return true;
+        return ElliotCorrectionOutput::matches(fromSource, fromJudgment, fromCorrectionTimeFrame, fromAlertText, false);
     }
 
     /**

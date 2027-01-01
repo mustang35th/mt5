@@ -52,7 +52,7 @@ public:
         if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded || fromOriginal.elliotCurrent == NULL
             || fromOriginal.marketContext.timeFrame != current || fromOriginal.marketContext.symbolName != fromMarket.symbolName
             || fromOriginal.getElliot(current) != fromOriginal.elliotCurrent) {
-            this.reason = "CORRECTION_INPUT_INVALID";
+            this.reason = ElliotCorrectionReason::CORRECTION_INPUT_INVALID;
             return NULL;
         }
 
@@ -64,7 +64,7 @@ public:
         for (int i = 0; i < ArraySize(frames); i++) {
             Elliot *frame = fromOriginal.getElliot(frames[i]);
             if (!decision.isDirectionStateValid(frame, frames[i]) || frame.marketContext.symbolName != fromMarket.symbolName) {
-                this.reason = "CORRECTION_DIRECTION_INVALID";
+                this.reason = ElliotCorrectionReason::CORRECTION_DIRECTION_INVALID;
                 return NULL;
             }
 
@@ -91,7 +91,7 @@ public:
 
         if (fromCorrected == NULL || !fromCorrected.analyzeWithDirectionCorrection(fromOriginal, first, isBuy, second)) {
             this.pending = true;
-            this.reason = "CORRECTION_ANALYSIS_FAILED";
+            this.reason = ElliotCorrectionReason::CORRECTION_ANALYSIS_FAILED;
             if (current == PERIOD_M5) {
                 this.reason = ElliotCorrectionReason::M5_CORRECTION_ANALYSIS_FAILED;
             }
@@ -144,15 +144,15 @@ private:
     bool appendTarget(const ENUM_TIMEFRAMES fromCurrent, const ENUM_TIMEFRAMES fromFrame, const bool fromAllowed,
         ENUM_TIMEFRAMES &fromFirst, ENUM_TIMEFRAMES &fromSecond) {
         if (!fromAllowed) {
-            this.reason = "CORRECTION_DISABLED";
+            this.reason = ElliotCorrectionReason::CORRECTION_DISABLED;
         } else if (!AlertCorrectionTimeFrame::isAllowed(fromCurrent, fromFrame)) {
-            this.reason = "M1_M5_DIRECTION_MISMATCH";
+            this.reason = ElliotCorrectionReason::M1_M5_DIRECTION_MISMATCH;
         } else if (fromFirst == PERIOD_CURRENT) {
             fromFirst = fromFrame;
         } else if (fromSecond == PERIOD_CURRENT && AlertCorrectionTimeFrame::isPair(fromCurrent, fromFirst, fromFrame)) {
             fromSecond = fromFrame;
         } else {
-            this.reason = "CORRECTION_LIMIT_EXCEEDED";
+            this.reason = ElliotCorrectionReason::CORRECTION_LIMIT_EXCEEDED;
         }
 
         return this.reason == "";
@@ -168,7 +168,10 @@ private:
             || frame.oscillator.ema200.marketContext.symbolName != fromOriginal.marketContext.symbolName
             || !MathIsValidNumber(frame.oscillator.ema200.ema200Shift1)
             || frame.oscillator.ema200.ema200Shift1 <= 0 || frame.oscillator.ema200.ema200Shift1 == EMPTY_VALUE) {
-            this.reason = AlertCorrectionTimeFrame::label(fromFrame) + "_EMA200_UNMATCHED_OR_UNAVAILABLE";
+            this.reason = ElliotCorrectionReason::H4_EMA200_UNMATCHED_OR_UNAVAILABLE;
+            if (fromFrame == PERIOD_H1) {
+                this.reason = ElliotCorrectionReason::H1_EMA200_UNMATCHED_OR_UNAVAILABLE;
+            }
 
             return false;
         }

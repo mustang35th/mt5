@@ -546,26 +546,35 @@ protected:
      * @param low 取得した安値を格納する変数
      */
     void setHighLowAtBeforeWave(int fromWaveIndex, double &high, double &low) {
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-        
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(__FUNCTION__, StringFormat("fromWaveIndex = %d", fromWaveIndex));
+        this.setAdjacentWaveHighLow(fromWaveIndex, 1, high, low, __FUNCTION__);
+    }
+
+    /**
+     * 隣接Waveの終端2点から、山の位置に従って高値と安値を取り出す。
+     * 最新Waveが先頭のため、前のWaveは+1、次のWaveは-1を指定する。
+     */
+    void setAdjacentWaveHighLow(const int fromWaveIndex, const int fromOffset, double &high, double &low,
+            const string fromMethod) {
+        LogUtil::printMethodStart(this.logger, fromMethod);
+
+        bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
+
+        if (isDebugOutputEnabled) {
+            this.logger.debug(fromMethod, StringFormat("fromWaveIndex = %d", fromWaveIndex));
         }
-        
-        int waveIndex = fromWaveIndex + 1;
-        
-        Wave *waveBefore = this.waveList.At(waveIndex);
-        CArrayObj *fromZigZagPointList = &(waveBefore.zigZagPointList);
-        
-        int total = fromZigZagPointList.Total();
-        
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(__FUNCTION__, StringFormat("total = %d", total));
+
+        Wave *adjacent = this.waveList.At(fromWaveIndex + fromOffset);
+        CArrayObj *points = &(adjacent.zigZagPointList);
+
+        int total = points.Total();
+
+        if (isDebugOutputEnabled) {
+            this.logger.debug(fromMethod, StringFormat("total = %d", total));
         }
-        
-        ZigZagPoint *zigZagPointLast = fromZigZagPointList.At(total - 1);
-        ZigZagPoint *zigZagPointLast2 = fromZigZagPointList.At(total - 2);
-        
+
+        ZigZagPoint *zigZagPointLast = points.At(total - 1);
+        ZigZagPoint *zigZagPointLast2 = points.At(total - 2);
+
         if (zigZagPointLast2.isPeak) {
             high = zigZagPointLast2.rate;
             low = zigZagPointLast.rate;
@@ -573,13 +582,13 @@ protected:
             high = zigZagPointLast.rate;
             low = zigZagPointLast2.rate;
         }
-        
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(__FUNCTION__, StringFormat("high = %f", high));
-            this.logger.debug(__FUNCTION__, StringFormat("low = %f", low));
+
+        if (isDebugOutputEnabled) {
+            this.logger.debug(fromMethod, StringFormat("high = %f", high));
+            this.logger.debug(fromMethod, StringFormat("low = %f", low));
         }
-        
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+        LogUtil::printMethodEnd(this.logger, fromMethod, true);
     }
     
     /**

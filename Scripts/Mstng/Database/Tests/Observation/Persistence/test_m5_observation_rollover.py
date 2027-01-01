@@ -170,7 +170,7 @@ DatabaseYear.exists=()=>true;
 search.initialize(2027,0,0,0,-1,Date.UTC(2028,0,1)/1000);
 assert.equal(search.nextFile('a',true,path),2028);
 assert.equal(state.nextAfterRead(search,2028,0,'a',true,path),2027);
-assert.equal(state.selectedYear,2028);assert.equal(path.value,'2027\\a');
+assert.equal(state.selectedYear,2027,'selection is not committed while fallback is pending');assert.equal(path.value,'2027\\a');
 assert.equal(state.nextAfterRead(search,2027,1,'a',true,path),-1);
 assert.equal(state.selectedYear,2027);assert.equal(path.value,'2027\\a');
 assert.equal(search.next(),0);

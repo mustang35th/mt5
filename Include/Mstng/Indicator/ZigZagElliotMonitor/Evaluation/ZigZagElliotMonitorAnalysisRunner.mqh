@@ -11,6 +11,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationGuard.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorResultBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
@@ -61,28 +62,29 @@ public:
             bool signalIsBuy = original.elliotCurrent.isBuy;
             SignalCount provisionalCount(fromState.marketContext);
             strategy.analyze(original, GetPointer(provisionalCount));
-            Mtf3In3AlertResult alertResult = strategy.getAlertResult();
+            ZigZagElliotJudgmentResult judgment;
+            judgment.capture(strategy);
 
             // 補正再分析も終了してから確認し、破棄する評価は本物の回数を消費しない。
             if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
                 fromResult.message = "判定中の足交代・気配不足（再確認待ち）";
                 fromResult.shortMessage = "再確認待ち";
-            } else if (strategy.isJudgmentPreparationPending()) {
+            } else if (judgment.pending) {
                 fromResult.status = ZIGZAG_MONITOR_WAITING;
                 fromResult.completed = false;
                 fromResult.message = "補正分析の準備待ち（再確認します）";
                 fromResult.shortMessage = "補正待ち";
             } else {
-                ZigZagElliotMonitorResultBuilder::captureJudgment(original, strategy, fromExecutionInfo,
-                    signalTime, signalIsBuy, fromResult);
-                if (alertResult.isJudge) {
+                ZigZagElliotMonitorResultBuilder::captureJudgment(original, judgment, strategy.getJudgeStep(),
+                    fromExecutionInfo, signalTime, signalIsBuy, fromResult);
+                if (judgment.result.isJudge) {
                     int signalCount = fromState.signalCount.addCount(signalTime, signalIsBuy);
-                    ZigZagElliotMonitorResultBuilder::applySignalCount(strategy, alertResult, signalCount, fromResult);
+                    ZigZagElliotMonitorResultBuilder::applySignalCount(strategy, judgment.result, signalCount, fromResult);
                     if (fromResult.status == ZIGZAG_MONITOR_ENTRY) {
                         JpyPipConversion conversion;
                         conversion.clear();
                         H1RangeWarning range;
-                        H1RangeWarningAnalyzer::build(strategy.getJudgmentElliotAll(), true, 0.0,
+                        H1RangeWarningAnalyzer::build(judgment.selected, true, 0.0,
                             signalIsBuy, conversion, range, ZZE_M1_H1_RANGE_FILTER_MODE);
                         fromResult.priority.capture(range);
                     }

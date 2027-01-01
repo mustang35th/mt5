@@ -8,10 +8,31 @@
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_OUTCOME_PRICE_MQH
 
 /**
- * エントリー評価とH1推移研究で共通の1バー分の有利・不利値幅を計算する。
+ * エントリー評価とH1推移研究の価格検査と、1バー分の有利・不利値幅の計算を行う。
  */
 class ZigZagElliotOutcomePrice {
 public:
+    /**
+     * 正の有限値か判定する。H1研究では未取得を表すEMPTY_VALUEも除外する。
+     */
+    static bool isPositiveNumber(const double fromValue, const bool fromRejectEmpty) {
+        return MathIsValidNumber(fromValue) && fromValue > 0.0 && (!fromRejectEmpty || fromValue != EMPTY_VALUE);
+    }
+
+    /**
+     * 四本値が有効で、始値と終値が安値から高値の範囲内か判定する。
+     */
+    static bool isOhlcValid(const double fromOpen, const double fromHigh, const double fromLow,
+            const double fromClose, const bool fromRejectEmpty) {
+        if (!isPositiveNumber(fromOpen, fromRejectEmpty) || !isPositiveNumber(fromHigh, fromRejectEmpty)
+                || !isPositiveNumber(fromLow, fromRejectEmpty) || !isPositiveNumber(fromClose, fromRejectEmpty)) {
+            return false;
+        }
+
+        return fromHigh >= fromLow && fromHigh >= fromOpen && fromHigh >= fromClose
+            && fromLow <= fromOpen && fromLow <= fromClose;
+    }
+
     /**
      * 1バーの有利側価格差を取得する。
      *

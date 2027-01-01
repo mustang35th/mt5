@@ -10,7 +10,7 @@
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 
 /**
- * 通常版の1回の判定結果。採用分析は戦略が所有し、今回の実行中だけ参照する。
+ * 通常版とMonitorの1回の判定結果。採用分析は戦略が所有し、今回の実行中だけ参照する。
  * 次の分析まで保持する比較パネル・DBには値だけを転記する。
  */
 struct ZigZagElliotJudgmentResult {

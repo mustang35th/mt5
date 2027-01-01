@@ -106,41 +106,6 @@ private:
      * @param low 取得した安値を格納する変数
      */
     void setHighLowAtNextWave(int fromWaveIndex, double &high, double &low) {
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
-
-        bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
-
-        if (isDebugOutputEnabled) {
-            this.logger.debug(__FUNCTION__, StringFormat("fromWaveIndex = %d", fromWaveIndex));
-        }
-
-        int waveIndex = fromWaveIndex - 1;
-
-        Wave *waveNext = this.waveList.At(waveIndex);
-        CArrayObj *fromZigZagPointList = &(waveNext.zigZagPointList);
-
-        int total = fromZigZagPointList.Total();
-
-        if (isDebugOutputEnabled) {
-            this.logger.debug(__FUNCTION__, StringFormat("total = %d", total));
-        }
-
-        ZigZagPoint *zigZagPointLast = fromZigZagPointList.At(total - 1);
-        ZigZagPoint *zigZagPointLast2 = fromZigZagPointList.At(total - 2);
-
-        if (zigZagPointLast2.isPeak) {
-            high = zigZagPointLast2.rate;
-            low = zigZagPointLast.rate;
-        } else {
-            high = zigZagPointLast.rate;
-            low = zigZagPointLast2.rate;
-        }
-
-        if (isDebugOutputEnabled) {
-            this.logger.debug(__FUNCTION__, StringFormat("high = %f", high));
-            this.logger.debug(__FUNCTION__, StringFormat("low = %f", low));
-        }
-
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+        this.setAdjacentWaveHighLow(fromWaveIndex, -1, high, low, __FUNCTION__);
     }
 };
