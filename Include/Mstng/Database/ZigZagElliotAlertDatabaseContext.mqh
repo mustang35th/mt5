@@ -11,6 +11,7 @@
 #define MSTNG_DATABASE_ZIGZAG_ELLIOT_ALERT_DATABASE_CONTEXT_MQH
 
 #include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
+#include <Mstng\Database\Core\SqliteContextResources.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertDao.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertPointDao.mqh>
@@ -22,7 +23,6 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseConnection.mqh>
-#include <Mstng\Database\ZigZagElliotDatabaseRelease.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -82,14 +82,8 @@ public:
 
         this.close();
 
-        this.database = new SqliteDatabase(
-            this.fileName,
-            this.useCommonFolder
-        );
-
-        if (this.database == NULL || !this.database.open()) {
-            this.close();
-
+        this.database = SqliteContextResources::openDatabase(this.fileName, this.useCommonFolder);
+        if (this.database == NULL) {
             return false;
         }
 
@@ -154,15 +148,15 @@ public:
      */
     void close() {
         this.releaseObservation();
-        ZigZagElliotDatabaseRelease::release(this.persistenceService);
-        ZigZagElliotDatabaseRelease::release(this.correctedPointDao);
-        ZigZagElliotDatabaseRelease::release(this.correctedTimeFrameDao);
-        ZigZagElliotDatabaseRelease::release(this.correctionDao);
-        ZigZagElliotDatabaseRelease::release(this.timeFrameDao);
-        ZigZagElliotDatabaseRelease::release(this.runDao);
-        ZigZagElliotDatabaseRelease::release(this.pointDao);
-        ZigZagElliotDatabaseRelease::release(this.alertDao);
-        ZigZagElliotDatabaseRelease::closeDatabase(this.database);
+        SqliteContextResources::release(this.persistenceService);
+        SqliteContextResources::release(this.correctedPointDao);
+        SqliteContextResources::release(this.correctedTimeFrameDao);
+        SqliteContextResources::release(this.correctionDao);
+        SqliteContextResources::release(this.timeFrameDao);
+        SqliteContextResources::release(this.runDao);
+        SqliteContextResources::release(this.pointDao);
+        SqliteContextResources::release(this.alertDao);
+        SqliteContextResources::closeDatabase(this.database);
     }
 
     /**
@@ -317,9 +311,9 @@ private:
      * Elliott観測関連リソースを解放する。
      */
     void releaseObservation() {
-        ZigZagElliotDatabaseRelease::release(this.observationPersistenceService);
-        ZigZagElliotDatabaseRelease::release(this.observationTimeFrameDao);
-        ZigZagElliotDatabaseRelease::release(this.observationDao);
+        SqliteContextResources::release(this.observationPersistenceService);
+        SqliteContextResources::release(this.observationTimeFrameDao);
+        SqliteContextResources::release(this.observationDao);
     }
 };
 

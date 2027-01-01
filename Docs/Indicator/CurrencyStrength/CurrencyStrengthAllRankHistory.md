@@ -1,4 +1,8 @@
-# CurrencyStrengthAllRankHistory v1.16
+# CurrencyStrengthAllRankHistory v1.17
+
+## 共通化（v1.17）
+
+チャート銘柄からの通貨ペア取得を共通化しました。従来どおり取得した通貨コードを大文字に変換してから判定します。
 
 ## 共通化（v1.16）
 

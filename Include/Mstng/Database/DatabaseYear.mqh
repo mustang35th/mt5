@@ -8,7 +8,7 @@
 #define MSTNG_DATABASE_YEAR_MQH
 
 /**
- * 観測・補正・アラートと各履歴画面で共用するサーバー暦年。0は従来の保存先。
+ * 通貨強弱・観測・補正・アラートと各履歴画面で共用するサーバー暦年。0は従来の保存先。
  */
 class DatabaseYear {
 public:
@@ -55,6 +55,18 @@ public:
         }
 
         return parts.year;
+    }
+
+    /**
+     * 検索終端の属する保存年を取得する。排他終端は直前の1秒で判定する。
+     * 日付が未指定の場合の代替時刻は呼出元で決める。
+     */
+    static int resolveEnd(const datetime fromEnd, const int fromStart, const bool fromExclusive) {
+        if (fromExclusive && fromEnd > 0) {
+            return DatabaseYear::resolve(fromEnd - 1, fromStart);
+        }
+
+        return DatabaseYear::resolve(fromEnd, fromStart);
     }
 
     /**

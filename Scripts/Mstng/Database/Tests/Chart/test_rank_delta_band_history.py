@@ -7,7 +7,8 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.rank_history_fixture import RANK, rank_time, rank_policy
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
 
 
 def history_fixture():
@@ -26,14 +27,20 @@ def history_fixture():
     body = body.replace("this.comparePeriod(empty, this.", "this.comparePeriod(empty, ref this.")
     body = re.sub(r"(this\.comparePeriod\(this\.[^,]+, )this\.", r"\1ref this.", body)
     body = body.replace("lookup, this.bars[", "ref lookup, ref this.bars[")
-    body = body.replace("changedStart, changed);", "ref changedStart, ref changed);")
+    body = body.replace("changedStart, changed)", "ref changedStart, ref changed)")
+    body = body.replace("changedStart, changed,", "ref changedStart, ref changed,").replace("skipped, null", "ref skipped, null")
+    body = body.replace("CurrencyStrengthHistoryRefreshPolicy.due", "due")
+    body = rank_policy("due") + body
     body = body.replace("target, changedStart);", "target, ref changedStart);")
     body = body.replace("ZeroMemory(toPeriod);", "toPeriod=new RankDeltaBandPeriod();")
     body = re.sub(r"\b(int|bool|datetime|RankDeltaBandPeriod) &(\w+)", r"ref \1 \2", body)
     body = body.replace("MathMin(", "Math.Min(").replace("MathMax(", "Math.Max(")
     body = re.sub(r"toPeriod\.(baseRank|quoteRank|gap),", r"ref toPeriod.\1,", body).replace("gap, toLookup);", "gap, ref toLookup);")
     body = body.replace("oldCount, removed);", "oldCount, ref removed);")
-    return (structs + API + body + CASES).replace("datetime", "long")
+    delta = (RANK / "CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig")
+    api = API.replace("public static bool evaluateGap", extracted_methods(delta, ("calculateDelta", "directionForDelta"))
+                      + "\n        public static bool evaluateGap")
+    return (structs + api + rank_time() + body + CASES).replace("datetime", "long")
 
 
 API = r"""
@@ -42,11 +49,19 @@ public class Fixture {
     bool series,failRemove,failResize;
     ulong ticks=1;
     class Provider {
-        public int points,startIndex=0,calls;
+        public int points,startIndex=0,calls,chartCalls;
         public long correction;
-        public void refresh(long start,long target,bool force,ref long changedStart,ref bool changed) {
+        public bool refresh(long start,long target,bool force,ref long changedStart,ref bool changed) {
             calls++; changed=correction>0;
             if(changed){changedStart=correction;points++;correction=0;}
+            return true;
+        }
+        public bool refreshForChart(long start,long target,bool force,ref long changedStart,ref bool changed,ref bool skipped,object exchange){
+            chartCalls++;
+            check(exchange==null && !force,"local history only");
+            skipped=correction==0;
+            if(skipped){changed=false;return true;}
+            return refresh(start,target,force,ref changedStart,ref changed);
         }
     }
     Provider provider=new Provider();
@@ -90,8 +105,14 @@ CASES = r"""
         check(apply(times,0,1200) && bars[1].time==420 && getRevision()==2,"history correction");
         check(apply(times,5,600) && !bars[4].mediumShort.valid,"clock reversal");
         check(apply(times,5,1200) && bars[4].mediumShort.valid,"clock advance");
+        check(provider.chartCalls==0,"no version query in tester");
         tester=false;provider.correction=600;ticks+=1000;
         check(apply(times,5,1200) && bars[2].longMedium.gap==3 && bars[0].longMedium.gap==1,"late data");
+        int revision=getRevision();
+        ticks+=999;
+        check(apply(times,5,1200) && provider.chartCalls==1,"interval");
+        ticks++;
+        check(apply(times,5,1200) && provider.chartCalls==2 && getRevision()==revision,"unchanged database");
         failRemove=true;
         check(!apply(times,5,2592600) && lastRatesTotal==0 && lastBarTime==0,"remove failure");
         failRemove=false;

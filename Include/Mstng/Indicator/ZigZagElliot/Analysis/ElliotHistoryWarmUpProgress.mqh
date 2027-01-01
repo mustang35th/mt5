@@ -7,94 +7,10 @@
 #ifndef MSTNG_INDICATOR_ELLIOT_HISTORY_WARM_UP_PROGRESS_MQH
 #define MSTNG_INDICATOR_ELLIOT_HISTORY_WARM_UP_PROGRESS_MQH
 
+#include <Mstng\Common\HistoryWarmUpResult.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
-
-/**
- * 1回の履歴確認で得た全体の準備状態と、最も達成率の低い時間足の本数。
- * 比較には制限後の本数、ログには取得したままの本数を使う。
- */
-struct ElliotHistoryWarmUpResult {
-    /** 全時間足で必要本数を満たす場合true。 */
-    bool isReady;
-
-    /** 最低達成率の時間足。 */
-    ENUM_TIMEFRAMES bottleneckTimeFrame;
-
-    /** 最低達成足の進捗計算用の本数。 */
-    int progressBars;
-
-    /** 最低達成足の実際の取得本数。 */
-    int availableBars;
-
-    /** 最低達成足の必要本数。 */
-    int requiredBars;
-
-    /**
-     * 時間足の集計前に初期状態へ戻す。
-     */
-    void reset() {
-        this.isReady = true;
-        this.bottleneckTimeFrame = PERIOD_CURRENT;
-        this.progressBars = 0;
-        this.availableBars = 0;
-        this.requiredBars = 0;
-    }
-
-    /**
-     * 各時間足の取得結果を集計する。同率の場合は最初の時間足を維持する。
-     */
-    void record(const ENUM_TIMEFRAMES fromTimeFrame, const int fromAvailableBars, const int fromRequiredBars) {
-        if (fromAvailableBars < fromRequiredBars) {
-            this.isReady = false;
-        }
-
-        int barsForProgress = this.getProgressBars(fromAvailableBars, fromRequiredBars);
-        if (this.bottleneckTimeFrame != PERIOD_CURRENT && !this.hasLowerProgress(barsForProgress, fromRequiredBars)) {
-            return;
-        }
-
-        this.bottleneckTimeFrame = fromTimeFrame;
-        this.progressBars = barsForProgress;
-        this.availableBars = fromAvailableBars;
-        this.requiredBars = fromRequiredBars;
-    }
-
-    /**
-     * 最低達成足の比率を整数パーセントに換算する。
-     */
-    int getOverallProgress() const {
-        if (this.requiredBars <= 0) {
-            return 100;
-        }
-
-        return this.progressBars * 100 / this.requiredBars;
-    }
-
-private:
-    /**
-     * 進捗計算だけに使う本数を0から必要本数までに制限する。診断には実際の取得本数を残す。
-     */
-    int getProgressBars(const int fromAvailableBars, const int fromRequiredBars) {
-        if (fromAvailableBars < 0) {
-            return 0;
-        }
-
-        if (fromAvailableBars > fromRequiredBars) {
-            return fromRequiredBars;
-        }
-
-        return fromAvailableBars;
-    }
-
-    /**
-     * 整数パーセントへ丸める前の達成率で比較する。
-     */
-    bool hasLowerProgress(const int fromProgressBars, const int fromRequiredBars) {
-        return (long)fromProgressBars * this.requiredBars < (long)this.progressBars * fromRequiredBars;
-    }
-};
 
 /**
  * テスターの時間足別必要本数と準備率を計算し、進捗が変わった時だけ通知する。
@@ -130,7 +46,7 @@ public:
      */
     bool update(const string fromSymbolName, const ENUM_TIMEFRAMES &fromTimeFrames[], Logger &fromLogger) {
         int total = ArraySize(fromTimeFrames);
-        ElliotHistoryWarmUpResult result;
+        HistoryWarmUpResult result;
         result.reset();
 
         int availableBarsByTimeFrame[];
@@ -164,7 +80,7 @@ private:
      * 判定時の本数を再利用し、ツールボックス用の要約と診断ログを組み立てる。
      */
     void reportProgress(Logger &fromLogger, const ENUM_TIMEFRAMES &fromTimeFrames[],
-            const int &fromAvailable[], const ElliotHistoryWarmUpResult &fromResult) {
+            const int &fromAvailable[], const HistoryWarmUpResult &fromResult) {
         string barDetails = this.buildBarDetails(fromTimeFrames, fromAvailable, !fromResult.isReady);
         this.warmUpDetails = this.buildProgressSummary(fromResult, barDetails);
         fromLogger.info("ZigZagElliotController::isTesterAnalysisHistoryReady",
@@ -198,7 +114,7 @@ private:
     /**
      * ツールボックスの要約用に準備率と最低達成足を整形する。完了時の不足欄は空にする。
      */
-    string buildProgressSummary(const ElliotHistoryWarmUpResult &fromResult, const string fromBarDetails) {
+    string buildProgressSummary(const HistoryWarmUpResult &fromResult, const string fromBarDetails) {
         string insufficientDetails = "";
         if (!fromResult.isReady) {
             insufficientDetails = fromBarDetails;
@@ -212,7 +128,7 @@ private:
     /**
      * 準備中と完了時の診断ログに同じ確認時点の本数を使う。
      */
-    string buildProgressLog(const ElliotHistoryWarmUpResult &fromResult, const string fromBarDetails) {
+    string buildProgressLog(const HistoryWarmUpResult &fromResult, const string fromBarDetails) {
         string simulatedTime = TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES);
         if (fromResult.isReady) {
             return StringFormat("tester analysis history warm-up completed. simulatedTime=%s progress=100%% bars=%s",

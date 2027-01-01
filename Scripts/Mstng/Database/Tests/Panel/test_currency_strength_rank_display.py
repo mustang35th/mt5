@@ -30,7 +30,7 @@ def read_settings_fixture():
 
 
 def pair_fixture():
-    source = (DIRECTORY / 'Strength/CurrencyStrengthPairInfo.mqh').read_text(encoding='utf-8-sig')
+    source = (ROOT / 'Include/Mstng/Strength/CurrencyStrengthPairInfo.mqh').read_text(encoding='utf-8-sig')
     body = syntax(source.split('struct CurrencyStrengthPairInfo {')[1].split('};')[0])
     body = re.sub(r'^    (void|bool|string) ', r'    public \1 ', body, flags=re.M)
     return 'class CurrencyStrengthPairInfo {' + body + '}\n'

@@ -10,6 +10,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_DATABASE_CONTEXT_MQH
 #define MSTNG_CURRENCY_STRENGTH_DATABASE_CONTEXT_MQH
 
+#include <Mstng\Database\Core\SqliteContextResources.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
@@ -59,14 +60,8 @@ public:
 
         this.close();
 
-        this.database = new SqliteDatabase(
-            this.fileName,
-            this.useCommonFolder
-        );
-
-        if (this.database == NULL || !this.database.open()) {
-            this.close();
-
+        this.database = SqliteContextResources::openDatabase(this.fileName, this.useCommonFolder);
+        if (this.database == NULL) {
             return false;
         }
 
@@ -109,31 +104,11 @@ public:
      * データベース関連リソースを解放する。
      */
     void close() {
-        if (this.persistenceService != NULL) {
-            delete this.persistenceService;
-            this.persistenceService = NULL;
-        }
-
-        if (this.resultDao != NULL) {
-            delete this.resultDao;
-            this.resultDao = NULL;
-        }
-
-        if (this.pairVoteDao != NULL) {
-            delete this.pairVoteDao;
-            this.pairVoteDao = NULL;
-        }
-
-        if (this.runDao != NULL) {
-            delete this.runDao;
-            this.runDao = NULL;
-        }
-
-        if (this.database != NULL) {
-            this.database.close();
-            delete this.database;
-            this.database = NULL;
-        }
+        SqliteContextResources::release(this.persistenceService);
+        SqliteContextResources::release(this.resultDao);
+        SqliteContextResources::release(this.pairVoteDao);
+        SqliteContextResources::release(this.runDao);
+        SqliteContextResources::closeDatabase(this.database);
     }
 
     /**

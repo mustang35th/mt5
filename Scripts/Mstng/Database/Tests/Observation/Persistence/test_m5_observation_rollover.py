@@ -34,6 +34,7 @@ const midnight=Date.UTC(2027,0,1)/1000;
 class DatabaseYear {
 """
     for name, args in [("validStart", "fromYear"), ("resolve", "fromBar,fromStart"),
+                       ("resolveEnd", "fromEnd,fromStart,fromExclusive"),
                        ("endOfRange", "fromYear,fromStart,fromEnd"), ("path", "fromFile,fromYear")]:
         js += "static " + method(calendar, name, args)
     result = subprocess.run(["node", "-"], input=js + "}\n" + script, text=True,
@@ -51,6 +52,11 @@ assert.equal(Y.resolve(midnight-300,2027),0);
 assert.equal(Y.resolve(midnight,2027),2027);
 assert.equal(Y.resolve(midnight,0),0);
 assert.equal(Y.resolve(0,2027),-1);
+assert.equal(Y.resolveEnd(midnight,1970,false),2027);
+assert.equal(Y.resolveEnd(midnight,1970,true),2026);
+assert.equal(Y.resolveEnd(midnight,2027,true),0);
+assert.equal(Y.resolveEnd(midnight+1,2027,true),2027);
+assert.equal(Y.resolveEnd(midnight,0,true),0);
 assert.equal(Y.path('old.sqlite',0),'old.sqlite');
 assert.equal(Y.path('fx\\data.sqlite',2027),'2027\\fx\\data.sqlite');
 assert.equal(Y.endOfRange(0,2027,midnight+300),midnight);

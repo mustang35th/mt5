@@ -25,12 +25,12 @@ public:
             this.lower = DatabaseYear::resolve(fromStart, fromFirst);
         }
 
-        datetime last = fromNow;
         if (fromEnd > 0) {
-            last = fromEnd - 1;
+            this.cursor = DatabaseYear::resolveEnd(fromEnd, fromFirst, true);
+        } else {
+            this.cursor = DatabaseYear::resolve(fromNow, fromFirst);
         }
 
-        this.cursor = DatabaseYear::resolve(last, fromFirst);
         if (fromRun > 0) {
             if (fromPinned >= 0) {
                 this.cursor = fromPinned;

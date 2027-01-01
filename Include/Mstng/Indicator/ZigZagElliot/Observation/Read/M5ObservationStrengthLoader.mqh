@@ -11,10 +11,10 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationStrengthMapper.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 #include <Mstng\Util\Util.mqh>
 

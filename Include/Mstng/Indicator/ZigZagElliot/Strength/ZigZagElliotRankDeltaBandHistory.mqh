@@ -9,6 +9,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_RANK_DELTA_BAND_HISTORY_MQH
 #define MSTNG_ZIGZAG_ELLIOT_RANK_DELTA_BAND_HISTORY_MQH
 
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 
@@ -115,7 +117,7 @@ public:
             return false;
         }
 
-        datetime displayStart = (datetime)MathMax(300, (long)target - 30 * 86400);
+        datetime displayStart = CurrencyStrengthHistoryTime::displayStart(target, 30, M5_BAR_SECONDS);
         datetime changedStart = target;
         datetime previousTarget = this.lastQueryTime;
         bool targetChanged = this.lastQueryTime != target;
@@ -184,25 +186,34 @@ private:
      */
     datetime resolveTarget(const datetime fromNow, const datetime fromLatest) const {
         if (fromNow <= 0) {
-            return (datetime)((long)fromLatest / 300 * 300);
+            return CurrencyStrengthHistoryTime::floorToM5(fromLatest);
         }
 
-        return (datetime)((long)fromNow / 300 * 300);
+        return CurrencyStrengthHistoryTime::floorToM5(fromNow);
     }
 
     /**
      * M5の区切りとLIVEの再取得周期に合わせ、履歴の変更有無と開始時刻を返す。
      */
     bool refreshHistory(const datetime fromDisplayStart, const datetime fromTarget, datetime &changedStart) {
-        bool changed = false;
-        ulong nowTicks = GetTickCount64();
-        if (this.lastQueryTime != fromTarget || (!this.tester && nowTicks - this.lastQueryTicks >= this.refreshMilliseconds)) {
-            this.lastQueryTime = fromTarget;
-            this.lastQueryTicks = nowTicks;
-            this.provider.refresh(fromDisplayStart, fromTarget, false, changedStart, changed);
+        if (!CurrencyStrengthHistoryRefreshPolicy::due(this.lastQueryTime, fromTarget, this.tester,
+                this.lastQueryTicks, this.refreshMilliseconds)) {
+            return false;
         }
 
-        return changed;
+        this.lastQueryTime = fromTarget;
+        this.lastQueryTicks = GetTickCount64();
+        bool changed = false;
+
+        if (this.tester) {
+            return this.provider.refresh(fromDisplayStart, fromTarget, false, changedStart, changed) && changed;
+        }
+
+        // LIVEでは同じ接続の更新番号を確認する。別チャートのデータは参照しない。
+        bool skipped = false;
+
+        return this.provider.refreshForChart(fromDisplayStart, fromTarget, false, changedStart, changed,
+            skipped, NULL) && changed;
     }
 
     /**
@@ -276,8 +287,8 @@ private:
         }
 
         // 時計だけが先へ進んだ場合も、前回の上限より後の足を初めて評価する。
-        if (fromPreviousTarget > 0 && fromTarget > fromPreviousTarget && this.lastBarTime >= fromPreviousTarget + 300) {
-            begin = MathMin(begin, MathMax(0, this.firstAtOrAfter(fromTime, fromSeries, fromPreviousTarget + 300) - fromFirst));
+        if (fromPreviousTarget > 0 && fromTarget > fromPreviousTarget && this.lastBarTime >= fromPreviousTarget + M5_BAR_SECONDS) {
+            begin = MathMin(begin, MathMax(0, this.firstAtOrAfter(fromTime, fromSeries, fromPreviousTarget + M5_BAR_SECONDS) - fromFirst));
         }
 
         return begin;
@@ -291,9 +302,9 @@ private:
         int lookup = -1;
         for (int i = fromBegin; i < fromCount; i++) {
             datetime barTime = this.timeAt(fromTime, fromSeries, fromFirst + i);
-            datetime sample = (datetime)((long)barTime / 300 * 300);
+            datetime sample = CurrencyStrengthHistoryTime::floorToM5(barTime);
             this.bars[i].time = barTime;
-            if (i > 0 && sample == (datetime)((long)this.bars[i - 1].time / 300 * 300)) {
+            if (i > 0 && sample == CurrencyStrengthHistoryTime::floorToM5(this.bars[i - 1].time)) {
                 this.bars[i].longMedium = this.bars[i - 1].longMedium;
                 this.bars[i].mediumShort = this.bars[i - 1].mediumShort;
             } else {
@@ -358,13 +369,9 @@ private:
             return;
         }
 
-        toCurrent.delta = toCurrent.gap - fromPrevious.gap;
-        toCurrent.direction = fromPrevious.direction;
-        if (toCurrent.delta > 0) {
-            toCurrent.direction = 1;
-        } else if (toCurrent.delta < 0) {
-            toCurrent.direction = -1;
-        }
+        toCurrent.delta = CurrencyStrengthRankDeltaEvaluator::calculateDelta(toCurrent.gap, fromPrevious.gap);
+        toCurrent.direction = CurrencyStrengthRankDeltaEvaluator::directionForDelta(
+            toCurrent.delta, fromPrevious.direction);
     }
 
     /**

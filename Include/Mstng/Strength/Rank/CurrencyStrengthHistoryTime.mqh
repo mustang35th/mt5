@@ -7,6 +7,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_HISTORY_TIME_MQH
 #define MSTNG_CURRENCY_STRENGTH_HISTORY_TIME_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
+
 /**
  * 順位履歴の検索と描画で使うM5時刻を計算する。
  */
@@ -20,7 +22,18 @@ public:
             return 0;
         }
 
+        if (fromSeconds == M5_BAR_SECONDS) {
+            return M5BarInterval::getBarTime(fromTime);
+        }
+
         return (datetime)((long)fromTime - (long)fromTime % fromSeconds);
+    }
+
+    /**
+     * 未取得の時刻を除き、M5開始時刻か確認する。
+     */
+    static bool isM5Start(const datetime fromTime) {
+        return fromTime > 0 && M5BarInterval::getBarTime(fromTime) == fromTime;
     }
 
     /**

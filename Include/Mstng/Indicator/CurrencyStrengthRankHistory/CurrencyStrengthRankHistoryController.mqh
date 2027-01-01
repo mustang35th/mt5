@@ -14,6 +14,7 @@
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankHistoryProvider.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankLabels.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -110,10 +111,12 @@ public:
             return INIT_FAILED;
         }
 
-        context.baseCurrency = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_BASE);
-        context.quoteCurrency = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT);
+        CurrencyStrengthPairInfo pair;
+        pair.load(_Symbol);
+        context.baseCurrency = pair.baseCurrency;
+        context.quoteCurrency = pair.quoteCurrency;
 
-        if (context.baseCurrency == "" || context.quoteCurrency == "") {
+        if (!pair.hasBoth()) {
             context.logger.error(
                 __FUNCTION__,
                 StringFormat(

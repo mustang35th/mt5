@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.rank_history_fixture import adapt_delta_cache, rank_policy
+from Common.rank_history_fixture import adapt_delta_cache, gap_search, rank_policy, rank_time
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, struct_fixture
 
 
@@ -127,12 +127,12 @@ public class Timings {
         load = load.replace("changedStart, ", "ref changedStart, ref ")
         load = re.sub(r"fromLongMedium, (previousGap|olderGap)\)", r"fromLongMedium, ref \1)", load)
         delta = extracted_methods(source("CurrencyStrengthRankDeltaEvaluator"),
-                                  ("findIndex", "evaluateGap", "getGap", "evaluatePointGap", "validRanks", "calculateGap"))
+                                  ("findIndex", "evaluateGap", "getGap", "evaluatePointGap", "validRanks",
+                                   "calculateGap", "calculateDelta", "directionForDelta"))
         delta = re.sub(r"\bint (fromBaseRank|fromQuoteRank|fromGap|fromCurrentIndex)\b", r"ref int \1", delta)
         delta = delta.replace("baseRank, quoteRank, fromGap)", "ref baseRank, ref quoteRank, ref fromGap)")
         delta = delta.replace("fromBaseRank, fromQuoteRank, fromGap)", "ref fromBaseRank, ref fromQuoteRank, ref fromGap)")
         direction = extracted_methods(source("CurrencyStrengthRankGapDirectionEvaluator"), ("evaluate", "updateDirection"))
-        direction = direction.replace("baseRank, quoteRank, previousGap, previousIndex", "ref baseRank, ref quoteRank, ref previousGap, ref previousIndex")
         program = "using System;\n"
         for name in ("CurrencyStrengthPairRankPoint", "CurrencyStrengthRankGapDirectionInfo"):
             fields, reset = source(name).split("void reset()", 1)
@@ -145,6 +145,7 @@ public class Gap {
   public static int getYear(long time){return new DateTime(1970,1,1).AddSeconds(time).Year;}
  }
  static class CurrencyStrengthRankDeltaEvaluator {""" + delta + r"""}
+ """ + rank_time() + gap_search("CurrencyStrengthPairRankPoint") + r"""
  static class CurrencyStrengthRankGapDirectionEvaluator {""" + direction + r"""}
  const int workloadStrengthGap=1;
  const string strengthGapExtendedFlat="F",strengthGapExtendedYear="Y",

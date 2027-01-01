@@ -13,6 +13,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
@@ -587,9 +588,8 @@ private:
         int startYear = CurrencyStrengthDatabaseFileResolver::getYear(
             fromStartM5BarTime
         );
-        int endYear = CurrencyStrengthDatabaseFileResolver::getYear(
-            fromEndM5BarTime
-        );
+        // 順位履歴の終了時刻は対象に含める。
+        int endYear = DatabaseYear::resolveEnd(fromEndM5BarTime, 1970, false);
 
         if (startYear <= 0 || endYear < startYear) {
             this.logger.error(__FUNCTION__, "search year is invalid.");

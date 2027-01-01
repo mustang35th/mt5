@@ -5,30 +5,89 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Database/Tests"))
-from Common.rank_history_fixture import RANK, rank_policy
-from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
+from Common.rank_history_fixture import RANK, gap_search, rank_policy, rank_time
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, struct_fixture
 
 
 class RankHistoryCommonTests(unittest.TestCase):
     def test_intervals_and_reuse(self):
-        time = (RANK / "CurrencyStrengthHistoryTime.mqh").read_text(encoding="utf-8-sig")
         policy = rank_policy("unchanged", "recheckStart")
-        times = extracted_methods(time, ("floorToM5", "displayStart"))
+        times = rank_time()
         program = """
 using System;
-public class Fixture {
-""" + policy + times + """
+""" + times + """public class Fixture {
+""" + policy + """
  static void Check(bool ok){if(!ok)throw new Exception("rank history boundary");}
  public string Run(){
-  Check(floorToM5(3619)==3600 && floorToM5(3899)==3600 && floorToM5(3900)==3900);
-  Check(displayStart(3600,1)==0 && displayStart(3600,1,300)==300);
-  Check(displayStart(90000,1)==3600);
+  Check(CurrencyStrengthHistoryTime.floorToM5(3619)==3600 && CurrencyStrengthHistoryTime.floorToM5(3899)==3600 && CurrencyStrengthHistoryTime.floorToM5(3900)==3900);
+  Check(!CurrencyStrengthHistoryTime.isM5Start(0) && CurrencyStrengthHistoryTime.isM5Start(3600) && !CurrencyStrengthHistoryTime.isM5Start(3899) && CurrencyStrengthHistoryTime.floorToM5(3899,60)==3840);
+  Check(CurrencyStrengthHistoryTime.displayStart(3600,1)==0 && CurrencyStrengthHistoryTime.displayStart(3600,1,300)==300);
+  Check(CurrencyStrengthHistoryTime.displayStart(90000,1)==3600);
   Check(recheckStart(300,3000,2700,0)==2700 && recheckStart(300,3000,2700,2)==2400);
   Check(recheckStart(300,3000,900,2)==900 && recheckStart(300,3000,3300,0)==300);
   Check(unchanged(true,3,3,300,900,300,900));
   Check(!unchanged(false,3,3,300,900,300,900) && !unchanged(true,0,0,300,900,300,900));
   Check(!unchanged(true,4,3,300,900,300,900) && !unchanged(true,3,3,600,900,300,900));
   Check(!unchanged(true,3,3,300,1200,300,900));
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_entry_change_search_respects_m5_gaps_and_thirty_days(self):
+        entry = RANK.parent / "Entry/CurrencyStrengthEntryGapDirectionEvaluator.mqh"
+        evaluate = extracted_methods(entry.read_text(encoding="utf-8-sig"), ("evaluate",))
+        delta = extracted_methods((RANK / "CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig"),
+                                  ("validRanks", "calculateGap", "calculateDelta", "directionForDelta"))
+        info = (RANK / "CurrencyStrengthRankGapDirectionInfo.mqh").read_text(encoding="utf-8-sig")
+        fields, reset = info.split("void reset()", 1)
+        result = struct_fixture(fields + "void reset()" + reset.split("}", 1)[0] + "}\n};",
+                                "CurrencyStrengthRankGapDirectionInfo", "reset")
+        program = "using System;\n" + result + """
+public class Fixture {
+ public class CurrencyStrengthEntryCandidate {
+  public string symbolName="USDJPY";
+  public int baseLongMediumRank=1,quoteLongMediumRank=3,baseMediumShortRank=3,quoteMediumShortRank=1;
+ }
+ public class CurrencyStrengthAllRankPoint {
+  public int runId=1,quote=3;
+  public long m5BarTime;
+  public int getLongMediumRank(string c){return c=="USD"?1:quote;}
+  public int getMediumShortRank(string c){return c=="USD"?quote:1;}
+ }
+ static int ArraySize<T>(T[] points){return points.Length;}
+ static int StringLen(string s){return s.Length;}
+ static string StringSubstr(string s,int i,int n){return s.Substring(i,n);}
+ static class CurrencyStrengthRankDeltaEvaluator {""" + delta + """}
+""" + rank_time() + gap_search("CurrencyStrengthAllRankPoint") + evaluate + """
+ public string Run(){
+  const long target=3000000;
+  var rows=new CurrencyStrengthAllRankPoint[8643];
+  for(int i=0;i<rows.Length;i++)rows[i]=new CurrencyStrengthAllRankPoint{m5BarTime=target+(i-8641)*300};
+  var candidate=new CurrencyStrengthEntryCandidate();
+  var result=new CurrencyStrengthRankGapDirectionInfo();
+  rows[0].quote=4; rows[8641].quote=5; rows[8642].quote=7;
+  evaluate(rows,target,candidate,result);
+  if(result.waiting || result.direction!=0 || !result.hasPrevious)throw new Exception("outside window");
+  rows[1].quote=2;
+  evaluate(rows,target,candidate,result);
+  if(result.direction!=1 || result.directionChangedAt!=rows[2].m5BarTime || result.lastChangeAvailable)
+   throw new Exception("boundary");
+  evaluate(rows,target,candidate,result,false);
+  if(result.direction!=-1 || result.previousGap!=-2)throw new Exception("short period");
+  rows[8639].runId=0;
+  evaluate(rows,target,candidate,result);
+  if(result.waiting || result.direction!=0)throw new Exception("older gap");
+  rows[8640].quote=9;
+  evaluate(rows,target,candidate,result);
+  if(!result.waiting || result.hasPrevious)throw new Exception("invalid previous");
+  rows[8640].quote=2;
+  evaluate(rows,target,candidate,result);
+  if(result.directionChangedAt!=target || result.direction!=1)throw new Exception("immediate change");
+  rows[8640].m5BarTime--;
+  evaluate(rows,target,candidate,result);
+  if(!result.waiting || result.hasPrevious)throw new Exception("missing previous");
   return "OK";
  }
 }

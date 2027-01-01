@@ -215,6 +215,21 @@ public:
     }
 
     /**
+     * 順位差の増減を方向に変換し、横ばいなら指定された方向を維持する。
+     */
+    static int directionForDelta(const int fromDelta, const int fromPreviousDirection) {
+        if (fromDelta > 0) {
+            return 1;
+        }
+
+        if (fromDelta < 0) {
+            return -1;
+        }
+
+        return fromPreviousDirection;
+    }
+
+    /**
      * 時刻と選択期間の順位を検証し、決済通貨順位から基軸通貨順位を引く。
      *
      * @param fromPoint 判定する履歴点。

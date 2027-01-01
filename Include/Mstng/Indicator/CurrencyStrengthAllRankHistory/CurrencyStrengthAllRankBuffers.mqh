@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ALL_RANK_BUFFERS_MQH
 #define MSTNG_CURRENCY_STRENGTH_ALL_RANK_BUFFERS_MQH
 
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankHistoryProvider.mqh>
 
 /**
@@ -382,8 +383,10 @@ private:
      * 全通貨の線名、色、太さを設定する。
      */
     void configurePlots(const bool fromHighlight) {
-        string baseCurrency = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_BASE);
-        string quoteCurrency = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT);
+        CurrencyStrengthPairInfo pair;
+        pair.load(_Symbol);
+        string baseCurrency = pair.baseCurrency;
+        string quoteCurrency = pair.quoteCurrency;
         StringToUpper(baseCurrency);
         StringToUpper(quoteCurrency);
         string rankPeriodLabel = context.getRankPeriodLabel();

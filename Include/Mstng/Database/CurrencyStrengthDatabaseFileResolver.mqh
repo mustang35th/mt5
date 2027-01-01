@@ -3,11 +3,14 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_CURRENCY_STRENGTH_DATABASE_FILE_RESOLVER_MQH
 #define MSTNG_CURRENCY_STRENGTH_DATABASE_FILE_RESOLVER_MQH
+
+#include <Mstng\Database\DatabaseYear.mqh>
 
 /**
  * 通貨強弱データベースの年別ファイル名を解決するクラス。
@@ -41,15 +44,14 @@ public:
             return true;
         }
 
-        MqlDateTime dateTime;
-
-        if (fromM5BarTime <= 0 || !TimeToStruct(fromM5BarTime, dateTime)) {
+        int year = getYear(fromM5BarTime);
+        if (year <= 0) {
             return false;
         }
 
         return resolveFileNameForYear(
             fromBaseFileName,
-            dateTime.year,
+            year,
             fromResolvedFileName
         );
     }
@@ -103,13 +105,12 @@ public:
      * @return 西暦年。取得できない場合は0。
      */
     static int getYear(const datetime fromTime) {
-        MqlDateTime dateTime;
-
-        if (fromTime <= 0 || !TimeToStruct(fromTime, dateTime)) {
+        int year = DatabaseYear::resolve(fromTime, 1970);
+        if (year < 0) {
             return 0;
         }
 
-        return dateTime.year;
+        return year;
     }
 
 private:

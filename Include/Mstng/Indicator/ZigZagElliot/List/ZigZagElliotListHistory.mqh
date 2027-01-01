@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_HISTORY_MQH
 #define MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_HISTORY_MQH
 
+#include <Mstng\Common\HistoryWarmUpResult.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
@@ -204,15 +205,10 @@ public:
             return false;
         }
 
-        bool isReady = true;
-        int overallProgress = 100;
+        HistoryWarmUpResult progress;
+        progress.reset();
         int totalSeries = 0;
         int readySeries = 0;
-        string bottleneckSymbol = "";
-        ENUM_TIMEFRAMES bottleneckTimeFrame = PERIOD_CURRENT;
-        int bottleneckProgressBars = 0;
-        int bottleneckAvailableBars = 0;
-        int bottleneckRequiredBars = 1;
 
         for (int i = 0; i < symbolTotal; i++) {
             SymbolNameInfo *info =
@@ -227,37 +223,11 @@ public:
                     this.historyWarmUpTimeFrames[j];
                 int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
                 int availableBars = Bars(info.symbolName, timeFrame);
-                int progressBars = availableBars;
-
-                if (progressBars < 0) {
-                    progressBars = 0;
-                }
-
-                if (progressBars > requiredBars) {
-                    progressBars = requiredBars;
-                }
-
-                int timeFrameProgress = progressBars * 100 / requiredBars;
+                progress.record(timeFrame, availableBars, requiredBars, info.symbolName);
                 totalSeries++;
 
                 if (availableBars >= requiredBars) {
                     readySeries++;
-                } else {
-                    isReady = false;
-                }
-
-                if (bottleneckSymbol == ""
-                        || (long)progressBars * bottleneckRequiredBars
-                            < (long)bottleneckProgressBars * requiredBars) {
-                    bottleneckSymbol = info.symbolName;
-                    bottleneckTimeFrame = timeFrame;
-                    bottleneckProgressBars = progressBars;
-                    bottleneckAvailableBars = availableBars;
-                    bottleneckRequiredBars = requiredBars;
-                }
-
-                if (timeFrameProgress < overallProgress) {
-                    overallProgress = timeFrameProgress;
                 }
             }
         }
@@ -268,9 +238,10 @@ public:
 
         this.lastTesterWarmUpCheckBarTime = fromCurrentBarTime;
 
+        int overallProgress = progress.getOverallProgress();
         if (overallProgress != this.lastAnalysisWarmUpProgress
                 || heartbeatRequired) {
-            if (isReady) {
+            if (progress.isReady) {
                 fromLogger.info(
                     __FUNCTION__,
                     StringFormat(
@@ -295,12 +266,12 @@ public:
                         overallProgress,
                         readySeries,
                         totalSeries,
-                        bottleneckSymbol,
+                        progress.bottleneckSymbol,
                         TimeUtil::convertTimeFrameToString(
-                            bottleneckTimeFrame
+                            progress.bottleneckTimeFrame
                         ),
-                        bottleneckAvailableBars,
-                        bottleneckRequiredBars
+                        progress.availableBars,
+                        progress.requiredBars
                     )
                 );
             }
@@ -308,7 +279,7 @@ public:
             this.lastAnalysisWarmUpProgress = overallProgress;
         }
 
-        return isReady;
+        return progress.isReady;
     }
 
 private:

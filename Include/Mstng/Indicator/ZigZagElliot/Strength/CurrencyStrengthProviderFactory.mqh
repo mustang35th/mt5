@@ -8,8 +8,8 @@
 #define MSTNG_CURRENCY_STRENGTH_PROVIDER_FACTORY_MQH
 
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankQueryMode.mqh>
 #include <Mstng\Util\Util.mqh>

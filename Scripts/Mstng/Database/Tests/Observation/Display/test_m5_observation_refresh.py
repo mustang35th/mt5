@@ -523,6 +523,11 @@ public class Fixture {
  int firstYear=0,selectedYear=0;bool mixedYears=false;
  class DatabaseYear {
   public static int resolve(long bar,int start){if(start!=0)throw new Exception("single DB fixture");return 0;}
+  public static int resolveEnd(long end,int start,bool exclusive){
+   if(!exclusive)throw new Exception("expected exclusive observation end");
+   if(end>0){end--;}
+   return resolve(end,start);
+  }
   public static string path(string file,int year){if(year!=0)throw new Exception("unexpected year");return file;}
  }
  bool readYearRanges(M5ObservationRefresh refresh,M5ObservationSummary[] rows,string error){

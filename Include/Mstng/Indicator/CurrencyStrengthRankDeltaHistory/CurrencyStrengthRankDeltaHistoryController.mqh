@@ -18,6 +18,7 @@
 #include <Mstng\Indicator\CurrencyStrengthRankDeltaHistory\CurrencyStrengthRankDeltaTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
@@ -107,9 +108,11 @@ public:
         }
 
         logger.setLevel(LOG_INFO);
-        baseCurrency = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_BASE);
-        quoteCurrency = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT);
-        if (baseCurrency == "" || quoteCurrency == "" || baseCurrency == quoteCurrency) {
+        CurrencyStrengthPairInfo pair;
+        pair.load(_Symbol);
+        baseCurrency = pair.baseCurrency;
+        quoteCurrency = pair.quoteCurrency;
+        if (!pair.isDistinctPair()) {
             logger.error(__FUNCTION__, "symbol currency resolution failed");
 
             return INIT_FAILED;

@@ -149,9 +149,9 @@ def production_fixture():
     source += class_fixture((ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig"), "ElliotTimeFrameRange")
     progress = DIRECTORY / "Analysis/ElliotHistoryWarmUpProgress.mqh"
     progress_source = progress.read_text(encoding="utf-8-sig")
-    source += struct_fixture(progress_source, "ElliotHistoryWarmUpResult")
+    source += struct_fixture((ROOT / "Include/Mstng/Common/HistoryWarmUpResult.mqh").read_text(encoding="utf-8-sig"), "HistoryWarmUpResult")
     source += class_fixture(progress_source, "ElliotHistoryWarmUpProgress").replace(
-        "ElliotHistoryWarmUpResult result;", "ElliotHistoryWarmUpResult result=new ElliotHistoryWarmUpResult();")
+        "HistoryWarmUpResult result;", "HistoryWarmUpResult result=new HistoryWarmUpResult();")
     readiness = READINESS.read_text(encoding="utf-8-sig")
     source += struct_fixture(readiness, "ElliotSeriesRequestState")
     source += class_fixture(readiness, "ElliotHistoryReadiness").replace(

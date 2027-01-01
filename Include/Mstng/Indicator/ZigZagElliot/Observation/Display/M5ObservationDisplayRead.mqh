@@ -141,7 +141,7 @@ protected:
 
         int year = DatabaseYear::resolve(fromRefresh.selectedBar, this.firstYear);
         bool mixed = DatabaseYear::resolve(fromRefresh.startTime, this.firstYear)
-            != DatabaseYear::resolve(fromRefresh.endTime - 1, this.firstYear);
+            != DatabaseYear::resolveEnd(fromRefresh.endTime, this.firstYear, true);
         bool reset = sourceChanged || fromRefresh.clockRewound || this.selectedYear != year
             || mixed || this.mixedYears;
         this.selectedYear = year;

@@ -9,6 +9,9 @@
 
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthGapChangeSearch.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 
 /**
@@ -41,9 +44,9 @@ public:
             quoteRank = fromCandidate.quoteMediumShortRank;
         }
 
-        if (fromTargetM5BarTime <= 300 || fromTargetM5BarTime % 300 != 0
+        if (fromTargetM5BarTime <= M5_BAR_SECONDS || !CurrencyStrengthHistoryTime::isM5Start(fromTargetM5BarTime)
                 || StringLen(fromCandidate.symbolName) != 6
-                || !isValidRank(baseRank) || !isValidRank(quoteRank)) {
+                || !CurrencyStrengthRankDeltaEvaluator::validRanks(baseRank, quoteRank)) {
             return;
         }
 
@@ -54,115 +57,10 @@ public:
         }
 
         fromResult.currentAvailable = true;
-        fromResult.currentGap = quoteRank - baseRank;
-        datetime previousTime = fromTargetM5BarTime - 300;
-        int previousIndex = findPointIndex(fromPoints, previousTime);
-        int previousGap = 0;
-        if (previousIndex < 0
-                || !readGap(fromPoints[previousIndex], baseCurrency, quoteCurrency, previousGap, fromLongMedium)) {
-            return;
-        }
+        fromResult.currentGap = CurrencyStrengthRankDeltaEvaluator::calculateGap(baseRank, quoteRank);
 
-        fromResult.hasPrevious = true;
-        fromResult.previousGap = previousGap;
-        fromResult.waiting = false;
-        int direction = getDirection(fromResult.currentGap, previousGap);
-        if (direction != 0) {
-            fromResult.direction = direction;
-            fromResult.directionChangedAt = fromTargetM5BarTime;
-
-            return;
-        }
-
-        datetime firstTime = (datetime)MathMax(300, (long)fromTargetM5BarTime - 30 * 86400);
-        datetime newerTime = previousTime;
-        int newerGap = previousGap;
-        for (int i = previousIndex - 1; i >= 0; i--) {
-            datetime olderTime = fromPoints[i].m5BarTime;
-            int olderGap = 0;
-            if (olderTime < firstTime || olderTime != newerTime - 300
-                    || !readGap(fromPoints[i], baseCurrency, quoteCurrency, olderGap, fromLongMedium)) {
-                return;
-            }
-
-            direction = getDirection(newerGap, olderGap);
-            if (direction != 0) {
-                fromResult.direction = direction;
-                fromResult.directionChangedAt = newerTime;
-
-                return;
-            }
-
-            newerTime = olderTime;
-            newerGap = olderGap;
-        }
-    }
-
-private:
-    /**
-     * 指定M5と完全一致する点を二分探索する。現在・未来の点を代用しない。
-     */
-    static int findPointIndex(const CurrencyStrengthAllRankPoint &fromPoints[], const datetime fromTime) {
-        int leftIndex = 0;
-        int rightIndex = ArraySize(fromPoints) - 1;
-        while (leftIndex <= rightIndex) {
-            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
-            if (fromPoints[middleIndex].m5BarTime == fromTime) {
-                return middleIndex;
-            }
-
-            if (fromPoints[middleIndex].m5BarTime < fromTime) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex - 1;
-            }
-        }
-
-        return -1;
-    }
-
-    /**
-     * 対象ペアの選択期間の順位だけを検証して順位差を取得する。
-     */
-    static bool readGap(const CurrencyStrengthAllRankPoint &fromPoint,
-            const string fromBaseCurrency, const string fromQuoteCurrency,
-            int &fromGap, const bool fromLongMedium) {
-        int baseRank = fromPoint.getLongMediumRank(fromBaseCurrency);
-        int quoteRank = fromPoint.getLongMediumRank(fromQuoteCurrency);
-        if (!fromLongMedium) {
-            baseRank = fromPoint.getMediumShortRank(fromBaseCurrency);
-            quoteRank = fromPoint.getMediumShortRank(fromQuoteCurrency);
-        }
-
-        if (fromPoint.runId <= 0 || !isValidRank(baseRank) || !isValidRank(quoteRank)) {
-            return false;
-        }
-
-        fromGap = quoteRank - baseRank;
-
-        return true;
-    }
-
-    /**
-     * 順位が主要8通貨の範囲内か判定する。
-     */
-    static bool isValidRank(const int fromRank) {
-        return fromRank >= 1 && fromRank <= 8;
-    }
-
-    /**
-     * 新しい順位差の増加を1、減少を-1、横ばいを0で返す。
-     */
-    static int getDirection(const int fromNewerGap, const int fromOlderGap) {
-        if (fromNewerGap > fromOlderGap) {
-            return 1;
-        }
-
-        if (fromNewerGap < fromOlderGap) {
-            return -1;
-        }
-
-        return 0;
+        CurrencyStrengthGapChangeSearch::resolve(fromPoints, 0, fromLongMedium,
+            baseCurrency, quoteCurrency, false, fromResult);
     }
 };
 

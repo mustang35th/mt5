@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.41"
+#property version   "1.42"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -14,6 +14,7 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Calendar\EconomicCalendarSchedule.mqh>
+#include <Mstng\Common\HistoryWarmUpResult.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyPersistenceService.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
@@ -1928,12 +1929,8 @@ bool isTesterHistoryWarmUpReady(const datetime fromM5BarTime) {
         return false;
     }
 
-    bool isReady = true;
-    int overallProgress = 100;
-    ENUM_TIMEFRAMES bottleneckTimeFrame = PERIOD_CURRENT;
-    int bottleneckProgressBars = 0;
-    int bottleneckAvailableBars = 0;
-    int bottleneckRequiredBars = 0;
+    HistoryWarmUpResult progress;
+    progress.reset();
     string insufficientDetails = "";
     string allBarDetails = "";
 
@@ -1943,30 +1940,7 @@ bool isTesterHistoryWarmUpReady(const datetime fromM5BarTime) {
             gCurrencyStrengthCalculator.getTimeFrame(i);
         int requiredBars = getRequiredTesterHistoryWarmUpBars(timeFrame);
         int availableBars = Bars(_Symbol, timeFrame);
-        int progressBars = availableBars;
-
-        if (progressBars < 0) {
-            progressBars = 0;
-        }
-
-        if (progressBars > requiredBars) {
-            progressBars = requiredBars;
-        }
-
-        int timeFrameProgress = progressBars * 100 / requiredBars;
-
-        if (bottleneckTimeFrame == PERIOD_CURRENT
-                || (long)progressBars * bottleneckRequiredBars
-                    < (long)bottleneckProgressBars * requiredBars) {
-            bottleneckTimeFrame = timeFrame;
-            bottleneckProgressBars = progressBars;
-            bottleneckAvailableBars = availableBars;
-            bottleneckRequiredBars = requiredBars;
-        }
-
-        if (timeFrameProgress < overallProgress) {
-            overallProgress = timeFrameProgress;
-        }
+        progress.record(timeFrame, availableBars, requiredBars);
 
         if (allBarDetails != "") {
             allBarDetails += ", ";
@@ -1983,8 +1957,6 @@ bool isTesterHistoryWarmUpReady(const datetime fromM5BarTime) {
             continue;
         }
 
-        isReady = false;
-
         if (insufficientDetails != "") {
             insufficientDetails += ", ";
         }
@@ -1997,8 +1969,9 @@ bool isTesterHistoryWarmUpReady(const datetime fromM5BarTime) {
         );
     }
 
+    int overallProgress = progress.getOverallProgress();
     if (overallProgress != gLastTesterHistoryWarmUpProgress) {
-        if (isReady) {
+        if (progress.isReady) {
             gLogger.info(
                 __FUNCTION__,
                 StringFormat(
@@ -2023,10 +1996,10 @@ bool isTesterHistoryWarmUpReady(const datetime fromM5BarTime) {
                     _Symbol,
                     overallProgress,
                     TimeUtil::convertTimeFrameToString(
-                        bottleneckTimeFrame
+                        progress.bottleneckTimeFrame
                     ),
-                    bottleneckAvailableBars,
-                    bottleneckRequiredBars,
+                    progress.availableBars,
+                    progress.requiredBars,
                     insufficientDetails
                 )
             );
@@ -2035,7 +2008,7 @@ bool isTesterHistoryWarmUpReady(const datetime fromM5BarTime) {
         gLastTesterHistoryWarmUpProgress = overallProgress;
     }
 
-    return isReady;
+    return progress.isReady;
 }
 
 /**

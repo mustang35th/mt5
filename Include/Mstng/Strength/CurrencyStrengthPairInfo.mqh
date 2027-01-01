@@ -4,8 +4,8 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_INDICATOR_CURRENCY_STRENGTH_PAIR_INFO_MQH
-#define MSTNG_INDICATOR_CURRENCY_STRENGTH_PAIR_INFO_MQH
+#ifndef MSTNG_CURRENCY_STRENGTH_PAIR_INFO_MQH
+#define MSTNG_CURRENCY_STRENGTH_PAIR_INFO_MQH
 
 /**
  * 銘柄の基軸通貨と決済通貨。取得先ごとに必要な通貨コードの条件を選択する。
@@ -40,4 +40,4 @@ struct CurrencyStrengthPairInfo {
     }
 };
 
-#endif // MSTNG_INDICATOR_CURRENCY_STRENGTH_PAIR_INFO_MQH
+#endif // MSTNG_CURRENCY_STRENGTH_PAIR_INFO_MQH

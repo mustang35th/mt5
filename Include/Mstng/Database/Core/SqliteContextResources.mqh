@@ -1,20 +1,35 @@
 ﻿//+------------------------------------------------------------------+
-//|                                  ZigZagElliotDatabaseRelease.mqh |
+//|                                       SqliteContextResources.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_ZIG_ZAG_ELLIOT_DATABASE_RELEASE_MQH
-#define MSTNG_ZIG_ZAG_ELLIOT_DATABASE_RELEASE_MQH
+#ifndef MSTNG_SQLITE_CONTEXT_RESOURCES_MQH
+#define MSTNG_SQLITE_CONTEXT_RESOURCES_MQH
 
 #include <Mstng\Database\SqliteDatabase.mqh>
 
 /**
- * コンテキストが所有するサービス、DAO、DB接続を解放する。
+ * コンテキストが所有するサービス、DAO、書込用DB接続を管理する。
  * 各リソースの解放順は所有元で指定する。
  */
-class ZigZagElliotDatabaseRelease {
+class SqliteContextResources {
 public:
+    /**
+     * 書込用の接続を作成する。接続失敗時に未使用のDBを残さない。
+     */
+    static SqliteDatabase *openDatabase(const string fromFileName, const bool fromUseCommonFolder) {
+        SqliteDatabase *database = new SqliteDatabase(fromFileName, fromUseCommonFolder);
+
+        if (database == NULL || !database.open()) {
+            SqliteContextResources::closeDatabase(database);
+
+            return NULL;
+        }
+
+        return database;
+    }
+
     /**
      * 動的に生成したリソースを解放して参照をクリアする。
      */
@@ -32,9 +47,9 @@ public:
     static void closeDatabase(SqliteDatabase *&fromDatabase) {
         if (fromDatabase != NULL) {
             fromDatabase.close();
-            ZigZagElliotDatabaseRelease::release(fromDatabase);
+            SqliteContextResources::release(fromDatabase);
         }
     }
 };
 
-#endif // MSTNG_ZIG_ZAG_ELLIOT_DATABASE_RELEASE_MQH
+#endif // MSTNG_SQLITE_CONTEXT_RESOURCES_MQH

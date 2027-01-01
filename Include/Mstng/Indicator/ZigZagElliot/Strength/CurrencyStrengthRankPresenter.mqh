@@ -14,10 +14,10 @@
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthPairRank.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 
 /**
  * 順位パネルの描画と前回表示値を管理する。順位の照会は行わない。

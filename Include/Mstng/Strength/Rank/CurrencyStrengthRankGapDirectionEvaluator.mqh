@@ -8,6 +8,8 @@
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_EVALUATOR_MQH
 
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthGapChangeSearch.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
@@ -28,15 +30,9 @@ public:
      */
     static int updateDirection(const int fromCurrentGap, const int fromPreviousGap,
             const int fromPreviousDirection) {
-        if (fromCurrentGap > fromPreviousGap) {
-            return 1;
-        }
+        int delta = CurrencyStrengthRankDeltaEvaluator::calculateDelta(fromCurrentGap, fromPreviousGap);
 
-        if (fromCurrentGap < fromPreviousGap) {
-            return -1;
-        }
-
-        return fromPreviousDirection;
+        return CurrencyStrengthRankDeltaEvaluator::directionForDelta(delta, fromPreviousDirection);
     }
 
     /**
@@ -57,7 +53,8 @@ public:
         fromResult.waiting = true;
         datetime targetTime = fromExecutionInfo.targetM5BarTime;
         fromResult.targetM5BarTime = targetTime;
-        if (targetTime <= 300 || targetTime % 300 != 0 || !fromExecutionInfo.isExactM5Bar()
+        if (targetTime <= M5_BAR_SECONDS || !CurrencyStrengthHistoryTime::isM5Start(targetTime)
+                || !fromExecutionInfo.isExactM5Bar()
                 || fromExecutionInfo.pairRankInfo.runId <= 0) {
             return;
         }
@@ -69,64 +66,8 @@ public:
             fromResult.currentGap = fromExecutionInfo.getMediumShortRankDifference();
         }
 
-        datetime previousTime = targetTime - 300;
-        int previousIndex = -1;
-        int baseRank = 0;
-        int quoteRank = 0;
-        int previousGap = 0;
-        if (!CurrencyStrengthRankDeltaEvaluator::evaluateGap(fromPoints, fromStartIndex,
-                previousTime, fromLongMedium, baseRank, quoteRank, previousGap, previousIndex)) {
-            return;
-        }
-
-        fromResult.hasPrevious = true;
-        fromResult.previousGap = previousGap;
-        fromResult.waiting = false;
-        int direction = updateDirection(fromResult.currentGap, previousGap, 0);
-        if (direction != 0) {
-            fromResult.direction = direction;
-            fromResult.directionChangedAt = targetTime;
-            fromResult.lastChangeAvailable = true;
-            fromResult.lastChangeBeforeGap = previousGap;
-            fromResult.lastChangeAfterGap = fromResult.currentGap;
-
-            return;
-        }
-
-        datetime firstTime = (datetime)MathMax(300, (long)targetTime - 30 * 86400);
-        datetime newerTime = previousTime;
-        int newerGap = previousGap;
-        for (int i = previousIndex - 1; i >= fromStartIndex; i--) {
-            datetime olderTime = fromPoints[i].m5BarTime;
-            int olderBaseRank = fromPoints[i].baseMediumShortTermAverageRank;
-            int olderQuoteRank = fromPoints[i].quoteMediumShortTermAverageRank;
-            if (fromLongMedium) {
-                olderBaseRank = fromPoints[i].baseLongMediumTermAverageRank;
-                olderQuoteRank = fromPoints[i].quoteLongMediumTermAverageRank;
-            }
-
-            if (olderTime < firstTime || olderTime != newerTime - 300
-                    || fromPoints[i].runId <= 0
-                    || olderBaseRank < 1 || olderBaseRank > 8
-                    || olderQuoteRank < 1 || olderQuoteRank > 8) {
-                return;
-            }
-
-            int olderGap = olderQuoteRank - olderBaseRank;
-            direction = updateDirection(newerGap, olderGap, 0);
-            if (direction != 0) {
-                fromResult.direction = direction;
-                fromResult.directionChangedAt = newerTime;
-                fromResult.lastChangeAvailable = true;
-                fromResult.lastChangeBeforeGap = olderGap;
-                fromResult.lastChangeAfterGap = newerGap;
-
-                return;
-            }
-
-            newerTime = olderTime;
-            newerGap = olderGap;
-        }
+        CurrencyStrengthGapChangeSearch::resolve(fromPoints, fromStartIndex, fromLongMedium,
+            "", "", true, fromResult);
     }
 };
 

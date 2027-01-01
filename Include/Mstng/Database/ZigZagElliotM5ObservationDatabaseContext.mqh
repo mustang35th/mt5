@@ -11,6 +11,7 @@
 #define MSTNG_DATABASE_ZIGZAG_ELLIOT_M5_OBSERVATION_CONTEXT_MQH
 
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteContextResources.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
@@ -20,7 +21,6 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseConnection.mqh>
-#include <Mstng\Database\ZigZagElliotDatabaseRelease.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -82,11 +82,8 @@ public:
             return false;
         }
 
-        this.database = new SqliteDatabase(this.fileName, this.useCommonFolder);
-
-        if (this.database == NULL || !this.database.open()) {
-            this.close();
-
+        this.database = SqliteContextResources::openDatabase(this.fileName, this.useCommonFolder);
+        if (this.database == NULL) {
             return false;
         }
 
@@ -108,12 +105,12 @@ public:
      * 接続とDAOを解放する。直前の用途拒否状態は保持する。
      */
     void close() {
-        ZigZagElliotDatabaseRelease::release(this.persistenceService);
-        ZigZagElliotDatabaseRelease::release(this.captureMetricsDao);
-        ZigZagElliotDatabaseRelease::release(this.timeFrameDao);
-        ZigZagElliotDatabaseRelease::release(this.observationDao);
-        ZigZagElliotDatabaseRelease::release(this.runDao);
-        ZigZagElliotDatabaseRelease::closeDatabase(this.database);
+        SqliteContextResources::release(this.persistenceService);
+        SqliteContextResources::release(this.captureMetricsDao);
+        SqliteContextResources::release(this.timeFrameDao);
+        SqliteContextResources::release(this.observationDao);
+        SqliteContextResources::release(this.runDao);
+        SqliteContextResources::closeDatabase(this.database);
     }
 
     /**

@@ -13,13 +13,13 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankPresenter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankProviders.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 
 /**
  * 通貨強弱の順位と増減方向を取得し、分析用の結果を保持して表示へ渡す。
