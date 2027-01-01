@@ -269,7 +269,8 @@ class PriceMovementStorageTests(unittest.TestCase):
             return method(HASH, name).replace("Mtf3In3AlertHashState state;", "var state=new Mtf3In3AlertHashState();")
 
         comparison = with_state("createComparisonHash").replace(", sourceText);", ", ref sourceText);")
-        csv = method(BUILDER, "buildAnalysisCsv")
+        csv = method(BUILDER, "buildAnalysisCsv").replace("ElliotSnapshotValue::", "ElliotSnapshotValue.")
+        normalize = method(source("ExpertAdvisor/Snapshot/ElliotSnapshotValue.mqh"), "normalizeText").replace("NULL", "null")
         fixture = r"""
 using System;
 public class Fixture {
@@ -286,7 +287,7 @@ public class Fixture {
  static int StringLen(string v){return v.Length;}
  static int StringGetCharacter(string v,int i){return v[i];}
  static string StringFormat(string fmt,uint a,uint b){return a.ToString("X8")+b.ToString("X8");}
- static string normalizeText(string v){return v;}
+ static class ElliotSnapshotValue {public static string normalizeText(string fromText){""" + normalize + r"""}}
  static void appendHashValue(string v,ref string text){text+="|"+v.Length+":"+v;}
  static void appendCorrectionHashValues(string v,ref string text){appendHashValue(v,ref text);}
  static void appendTimeFrameHashValues(string v,ref string text){appendHashValue(v,ref text);}
@@ -454,7 +455,10 @@ public class Fixture {
                 self.assertEqual(dict.fromkeys(FIELDS.values(), 0), vars(entity))
 
     def test_builder_accepts_flat_range_but_rejects_missing_and_invalid_data(self):
-        self.assertIn("ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), true, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        self.assertIn("ElliotTimeFrameSnapshotBuilder::fillIndicators(fromElliot, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        frame = source("ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh")
+        self.assertIn("ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), fromSavePriceMovement, fromEntity);",
+                      method(frame, "fillIndicators"))
         predicate = re.search(r"return (.*?);", method(MOVEMENT, "isPriceMovementSnapshotValid"), re.S)[1]
         valid = dict(isValid=True, level=1, averageRangePips=0.0, referenceAtrPips=2.0,
                      activityRatio=0.0, referenceBarTime=1795503600)

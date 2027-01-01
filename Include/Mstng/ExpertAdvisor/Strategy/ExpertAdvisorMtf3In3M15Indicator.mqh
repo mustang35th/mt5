@@ -28,9 +28,8 @@ public:
                 fromConfig.m15H4MaxFibonacciExpansionPercent, fromConfig.m15H1MaxFibonacciExpansionPercent,
                 fromConfig.h1Mn1AndW1Ema200Required, fromConfig.h1H4WaveRestrictionEnabled,
                 fromConfig.m15CurrencyEma200DistanceEnabled, fromConfig.m15LongMediumCurrencyStrengthEnabled) {
-        this.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
-        this.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
-        this.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;
+        this.setH1ConfirmationModes(fromConfig.h1W1ConfirmationMode, fromConfig.h1DirectionAlignmentMode,
+            fromConfig.h1Ema200ConfirmationMode);
     }
 
 protected:
@@ -68,8 +67,7 @@ protected:
 
         Elliot *d1 = this.elliotAll.getElliot(PERIOD_D1);
 
-        return d1 != NULL && d1.getLatestWave() != NULL && d1.getLatestPoint() != NULL
-            && d1.getLatestWave().isUptrend == this.isBuy;
+        return Mtf3In3IndicatorEntryFilter::matchesLatestWaveDirection(d1, this.isBuy);
     }
 
     /**

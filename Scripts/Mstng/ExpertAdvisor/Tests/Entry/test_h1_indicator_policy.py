@@ -85,6 +85,7 @@ public class Strategy {
 """
         shared = (DIRECTORY / "Entry/Mtf3In3IndicatorEntryFilter.mqh").read_text(encoding="utf-8-sig")
         fixture += wrap(shared, "isEntryWavePoint", "ZigZagPoint fromPoint")
+        fixture += wrap(shared, "matchesLatestWaveDirection", "Elliot fromDaily,bool fromIsBuy")
         fixture += wrap(shared, "isValidEma200Price", "double fromPrice")
         fixture += wrap(shared, "matchesAnalysisDirections",
                         "ElliotAll fromAdopted,ElliotAll fromSource,int[] fromFrames,int fromCorrected,"

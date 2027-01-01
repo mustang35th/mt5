@@ -14,6 +14,7 @@ TESTS_DIR = str(Path(__file__).resolve().parents[2])
 if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
+from Common.timeframe_mapping import frame_columns
 from Observation.Persistence import test_m5_observation_guard_contract as guard
 from Observation.Persistence import test_m5_observation_price_movement_storage as movement
 from Panel.test_jpy_pip_conversion import migration_columns
@@ -23,11 +24,10 @@ SOURCE = guard.source(guard.DAO / "Migration/Observation/ZigZagElliotObservation
 
 
 def definitions():
-    arrays = []
-    for name in ("columnNames", "columnDefinitions"):
-        body = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", SOURCE)[1]
-        arrays.append(json.loads("[" + body + "]"))
-    return list(zip(*arrays, strict=True))
+    names = frame_columns("getParentWaveColumns").split(",")
+    body = re.search(r"string columnDefinitions\[\]\s*=\s*\{([^}]+)\}", SOURCE)[1]
+    return list(zip(names, json.loads("[" + body + "]"), strict=True))
+
 
 
 def migrate(db, fail_after=None):

@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunSql.mqh>
 #include <Mstng\Database\Entity\Outcome\ZigZagElliotEntryOutcomeEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -501,35 +502,14 @@ private:
      * @return パラメーター化したUPSERT文。
      */
     string buildRunUpsertSql() {
-        string columns = "run_key, source_database_file_name, source_run_id,";
-        columns += " source_run_uid, source_mode, source_server, source_login,";
-        columns += " source_program_name, source_program_version,";
-        columns += " source_strategy, source_strategy_version,";
-        columns += " source_analysis_version, source_analysis_input_hash,";
-        columns += " source_input_hash, source_tester_from, source_tester_to,";
-        columns += " source_tester_model, horizon_h1_bars, price_model,";
+        string columns = ZigZagElliotOutcomeRunSql::sourceColumns();
+        columns += ", horizon_h1_bars, price_model,";
         columns += " evaluation_version, status, total_count, success_count,";
         columns += " failure_count, started_at, completed_at, created_at,";
         columns += " updated_at";
 
         string sql = SqliteInsertBuilder::build("zigzag_elliot_entry_outcome_runs", columns, "completed_at");
-        sql += " ON CONFLICT(run_key) DO UPDATE SET ";
-        sql += "source_database_file_name = excluded.source_database_file_name,";
-        sql += " source_run_id = excluded.source_run_id,";
-        sql += " source_run_uid = excluded.source_run_uid,";
-        sql += " source_mode = excluded.source_mode,";
-        sql += " source_server = excluded.source_server,";
-        sql += " source_login = excluded.source_login,";
-        sql += " source_program_name = excluded.source_program_name,";
-        sql += " source_program_version = excluded.source_program_version,";
-        sql += " source_strategy = excluded.source_strategy,";
-        sql += " source_strategy_version = excluded.source_strategy_version,";
-        sql += " source_analysis_version = excluded.source_analysis_version,";
-        sql += " source_analysis_input_hash = excluded.source_analysis_input_hash,";
-        sql += " source_input_hash = excluded.source_input_hash,";
-        sql += " source_tester_from = excluded.source_tester_from,";
-        sql += " source_tester_to = excluded.source_tester_to,";
-        sql += " source_tester_model = excluded.source_tester_model,";
+        sql += ZigZagElliotOutcomeRunSql::sourceUpdates();
         sql += " horizon_h1_bars = excluded.horizon_h1_bars,";
         sql += " price_model = excluded.price_model,";
         sql += " evaluation_version = excluded.evaluation_version,";

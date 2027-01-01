@@ -166,6 +166,58 @@ public:
     }
 
     /**
+     * IndicatorのINSERT列をバインド順に返す。
+     */
+    static string getIndicatorInsertColumns() {
+        return "previous_open, previous_high, previous_low, previous_close, current_open, current_high"
+            + ", current_low, current_close, is_fibo_expansion_available, fe618_price, fe1000_price"
+            + ", fe1272_price, fe1618_price, fe2000_price, distance_to_fe2000_pips, oscillator_count"
+            + ", is_oscillator_buy, stochastic_main_order, stochastic_main_order_text"
+            + ", stochastic_main_direction_text, stochastic_short_count, stochastic_short_main"
+            + ", stochastic_short_signal, stochastic_middle_count, stochastic_middle_main"
+            + ", stochastic_middle_signal, stochastic_long_count, stochastic_long_main"
+            + ", stochastic_long_signal, gmma_trend_count, gmma_cross_count, ema30, ema60"
+            + ", ema30_ema60_diff_pips, atr14_pips";
+    }
+
+    /**
+     * Ema200のINSERT列をバインド順に返す。
+     */
+    static string getEma200InsertColumns() {
+        return "ema200_close1, ema200_shift1, ema200_compare, ema200_slope_pips, ema200_close_diff_pips"
+            + ", ema200_close_position, ema200_slope_direction, ema200_up_count, ema200_down_count"
+            + ", ema200_trend_count, is_ema200_buy, is_ema200_sell";
+    }
+
+    /**
+     * PriceMovementのINSERT列をバインド順に返す。
+     */
+    static string getPriceMovementInsertColumns() {
+        return "is_price_movement_valid, price_movement_level, price_movement_average_range_pips"
+            + ", price_movement_reference_atr_pips, price_movement_activity_ratio"
+            + ", is_price_movement_spread_valid, price_movement_range_spread_ratio"
+            + ", price_movement_reference_bar_time";
+    }
+
+    /**
+     * ParentWaveのINSERT列をバインド順に返す。
+     */
+    static string getParentWaveInsertColumns() {
+        return "parent_info_status, parent_wave_index, parent_wave_label, parent_is_uptrend"
+            + ", parent_pips_diff, parent_ratio_status, parent_ratio_type, parent_ratio"
+            + ", parent_start_time, parent_end_time, parent_start_rate, parent_end_rate";
+    }
+
+    /**
+     * 旧DBの列検査と詳細読込用に空白なしで親波列を返す。
+     */
+    static string getParentWaveColumns() {
+        return "parent_info_status,parent_wave_index,parent_wave_label,parent_is_uptrend,parent_pips_diff"
+            + ",parent_ratio_status,parent_ratio_type,parent_ratio,parent_start_time,parent_end_time"
+            + ",parent_start_rate,parent_end_rate";
+    }
+
+    /**
      * 親波12列を保存する。観測では親情報がないときに比率種別・比率もNULLにする。
      */
     static bool bindParentWave(const int fromRequestHandle, int &index,

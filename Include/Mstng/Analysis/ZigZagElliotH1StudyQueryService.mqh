@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                        ZigZagElliotH1StudyQueryService.mqh |
+//|                              ZigZagElliotH1StudyQueryService.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,6 +11,7 @@
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_H1_STUDY_QUERY_SERVICE_MQH
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyObservation.mqh>
+#include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -144,40 +146,14 @@ public:
         sql += "WHERE observations.run_id = runs.id";
         sql += ") ORDER BY runs.id DESC LIMIT 1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logPrepareError(__FUNCTION__);
-
+        bool found = false;
+        if (!ZigZagElliotSourceRunQuery::readById(this.databaseHandle, sql, fromRunId,
+                fromInfo, found, this.logger, __FUNCTION__)) {
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logBindError(__FUNCTION__, bindErrorCode);
-
-            return false;
-        }
-
-        ResetLastError();
-        bool isRead = DatabaseReadBind(requestHandle, fromInfo);
-        int readErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-
-        if (!isRead) {
-            fromInfo.reset();
-
-            if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            this.logReadError(__FUNCTION__, readErrorCode);
-
-            return false;
+        if (!found) {
+            return true;
         }
 
         if (!this.isSourceRunInfoValid(fromInfo)

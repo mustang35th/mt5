@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 #define MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertDecisionColumns.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -32,42 +31,17 @@ public:
         Logger logger;
         logger.setLevel(LOG_INFO);
 
-        if (fromDatabaseHandle == INVALID_HANDLE) {
-            logger.error(__FUNCTION__, "databaseHandle is INVALID_HANDLE.");
-
-            return false;
-        }
-
         string columnNames[];
         string columnDefinitions[];
         if (!ZigZagElliotAlertDecisionColumns::loadW1(columnNames, columnDefinitions)) {
             logger.error(__FUNCTION__, "Alert W1 confirmation columns unavailable.");
-            return false;
-        }
-
-        bool complete = false;
-        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
-                columnNames, complete, logger)) {
-            return false;
-        }
-
-        if (complete) {
-            return true;
-        }
-
-        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_alerts",
-                "W1 confirmation migration write lock", logger, __FUNCTION__)) {
-            return false;
-        }
-
-        if (!ZigZagElliotAlertDecisionColumns::ensureColumns(fromDatabaseHandle, columnNames,
-                columnDefinitions, "Alert W1 confirmation", logger)) {
-            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
             return false;
         }
 
-        return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
+        return ZigZagElliotColumnMigration::migrateColumns(fromDatabaseHandle, "zigzag_elliot_alerts",
+            columnNames, columnDefinitions, "Alert W1 confirmation",
+            "W1 confirmation migration write lock", logger, __FUNCTION__);
     }
 };
 

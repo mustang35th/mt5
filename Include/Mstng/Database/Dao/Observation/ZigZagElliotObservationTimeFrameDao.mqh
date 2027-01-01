@@ -279,47 +279,18 @@ private:
         columns += " latest_point_is_elliot_alphabet,";
         columns += " latest_point_org_elliot_index,";
         columns += " latest_point_org_elliot_label, latest_point_is_correct,";
-        columns += " previous_open, previous_high, previous_low, previous_close,";
-        columns += " current_open, current_high, current_low, current_close,";
-        columns += " is_fibo_expansion_available, fe618_price, fe1000_price,";
-        columns += " fe1272_price, fe1618_price, fe2000_price,";
-        columns += " distance_to_fe2000_pips, oscillator_count, is_oscillator_buy,";
-        columns += " stochastic_main_order, stochastic_main_order_text,";
-        columns += " stochastic_main_direction_text, stochastic_short_count,";
-        columns += " stochastic_short_main, stochastic_short_signal,";
-        columns += " stochastic_middle_count, stochastic_middle_main,";
-        columns += " stochastic_middle_signal, stochastic_long_count,";
-        columns += " stochastic_long_main, stochastic_long_signal,";
-        columns += " gmma_trend_count, gmma_cross_count, ema30, ema60,";
-        columns += " ema30_ema60_diff_pips, atr14_pips, ema200_close1,";
-        columns += " ema200_shift1, ema200_compare, ema200_slope_pips,";
-        columns += " ema200_close_diff_pips, ema200_close_position,";
-        columns += " ema200_slope_direction, ema200_up_count, ema200_down_count,";
-        columns += " ema200_trend_count, is_ema200_buy, is_ema200_sell,";
-        columns += " created_at, created_at_text";
+        columns += " " + ZigZagElliotTimeFrameMapper::getIndicatorInsertColumns();
+        columns += ", " + ZigZagElliotTimeFrameMapper::getEma200InsertColumns();
+        columns += ", created_at, created_at_text";
         if (this.savePreviousMotiveSubElliot) {
             columns += ", previous_motive_sub_elliot_index";
         }
         if (this.savePriceMovement) {
-            columns += ", is_price_movement_valid, price_movement_level";
-            columns += ", price_movement_average_range_pips, price_movement_reference_atr_pips";
-            columns += ", price_movement_activity_ratio, is_price_movement_spread_valid";
-            columns += ", price_movement_range_spread_ratio, price_movement_reference_bar_time";
+            columns += ", " + ZigZagElliotTimeFrameMapper::getPriceMovementInsertColumns();
         }
 
         if (this.saveParentWave) {
-            columns += ", parent_info_status";
-            columns += ", parent_wave_index";
-            columns += ", parent_wave_label";
-            columns += ", parent_is_uptrend";
-            columns += ", parent_pips_diff";
-            columns += ", parent_ratio_status";
-            columns += ", parent_ratio_type";
-            columns += ", parent_ratio";
-            columns += ", parent_start_time";
-            columns += ", parent_end_time";
-            columns += ", parent_start_rate";
-            columns += ", parent_end_rate";
+            columns += ", " + ZigZagElliotTimeFrameMapper::getParentWaveInsertColumns();
         }
 
         return SqliteInsertBuilder::build("zigzag_elliot_observation_timeframes", columns);

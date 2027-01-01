@@ -335,6 +335,17 @@ protected:
     H1W1ConfirmationResult w1ConfirmationResult;
 
     /**
+     * H1の週足・方向一致・EMA200の確認モードをまとめて反映する。
+     */
+    void setH1ConfirmationModes(const H1W1ConfirmationMode fromH1W1ConfirmationMode,
+            const H1DirectionAlignmentMode fromH1DirectionAlignmentMode,
+            const H1Ema200ConfirmationMode fromH1Ema200ConfirmationMode) {
+        this.h1DirectionAlignmentMode = fromH1DirectionAlignmentMode;
+        this.h1Ema200ConfirmationMode = fromH1Ema200ConfirmationMode;
+        this.h1W1ConfirmationMode = fromH1W1ConfirmationMode;
+    }
+
+    /**
      * M15・H1の表示文字列に、採用した補正の時間足だけを追記する。
      */
     string withJudgmentCorrection(const string fromText) {
@@ -903,9 +914,7 @@ private:
         this.init(fromMarketContext, fromIsDrawArrow);
 
         this.h1RangeWarningPreparationEnabled = false;
-        this.h1DirectionAlignmentMode = fromH1DirectionAlignmentMode;
-        this.h1Ema200ConfirmationMode = fromH1Ema200ConfirmationMode;
-        this.h1W1ConfirmationMode = fromH1W1ConfirmationMode;
+        this.setH1ConfirmationModes(fromH1W1ConfirmationMode, fromH1DirectionAlignmentMode, fromH1Ema200ConfirmationMode);
         this.judgeStep = MTF3IN3_JUDGE_NOT_EVALUATED;
         this.h1DirectionAlignmentResult.reset();
         this.w1ConfirmationResult.reset();

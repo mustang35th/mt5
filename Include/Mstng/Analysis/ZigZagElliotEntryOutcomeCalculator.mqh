@@ -1,13 +1,16 @@
 ﻿//+------------------------------------------------------------------+
-//|                  ZigZagElliotEntryOutcomeCalculator.mqh |
+//|                           ZigZagElliotEntryOutcomeCalculator.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_ANALYSIS_ZIGZAG_ELLIOT_ENTRY_OUTCOME_CALCULATOR_MQH
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_ENTRY_OUTCOME_CALCULATOR_MQH
+
+#include <Mstng\Analysis\ZigZagElliotOutcomePrice.mqh>
 
 /**
  * ZigZagElliotエントリー候補の初期SLまたは期間終了までの評価結果。
@@ -238,13 +241,13 @@ public:
                 return true;
             }
 
-            double favorablePrice = getFavorablePriceDifference(
+            double favorablePrice = ZigZagElliotOutcomePrice::getFavorablePriceDifference(
                 isBuy,
                 fromEntryPrice,
                 highPrice,
                 lowPrice
             );
-            double adversePrice = getAdversePriceDifference(
+            double adversePrice = ZigZagElliotOutcomePrice::getAdversePriceDifference(
                 isBuy,
                 fromEntryPrice,
                 highPrice,
@@ -469,54 +472,6 @@ private:
         }
 
         return fromHighPrice >= fromStopLoss;
-    }
-
-    /**
-     * 1バーの有利側価格差を取得する。
-     *
-     * @param fromIsBuy BUYの場合true。
-     * @param fromEntryPrice エントリー価格。
-     * @param fromHighPrice 売買側の高値。
-     * @param fromLowPrice 売買側の安値。
-     * @return 0以上の有利側価格差。
-     */
-    static double getFavorablePriceDifference(
-        const bool fromIsBuy,
-        const double fromEntryPrice,
-        const double fromHighPrice,
-        const double fromLowPrice
-    ) {
-        double difference = fromEntryPrice - fromLowPrice;
-
-        if (fromIsBuy) {
-            difference = fromHighPrice - fromEntryPrice;
-        }
-
-        return MathMax(0.0, difference);
-    }
-
-    /**
-     * 1バーの不利側価格差を取得する。
-     *
-     * @param fromIsBuy BUYの場合true。
-     * @param fromEntryPrice エントリー価格。
-     * @param fromHighPrice 売買側の高値。
-     * @param fromLowPrice 売買側の安値。
-     * @return 0以上の不利側価格差。
-     */
-    static double getAdversePriceDifference(
-        const bool fromIsBuy,
-        const double fromEntryPrice,
-        const double fromHighPrice,
-        const double fromLowPrice
-    ) {
-        double difference = fromHighPrice - fromEntryPrice;
-
-        if (fromIsBuy) {
-            difference = fromEntryPrice - fromLowPrice;
-        }
-
-        return MathMax(0.0, difference);
     }
 
     /**

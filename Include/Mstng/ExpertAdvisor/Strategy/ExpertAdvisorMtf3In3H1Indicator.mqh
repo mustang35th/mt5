@@ -26,9 +26,8 @@ public:
             const bool fromIsDrawArrow = true)
             : ExpertAdvisorMtf3In3H1(fromMarketContext, fromIsDrawArrow, fromConfig.h1DirectionCorrectionEnabled,
                 fromConfig.h1Mn1AndW1Ema200Required, fromConfig.h1H4WaveRestrictionEnabled) {
-        this.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
-        this.h1DirectionAlignmentMode = fromConfig.h1DirectionAlignmentMode;
-        this.h1Ema200ConfirmationMode = fromConfig.h1Ema200ConfirmationMode;
+        this.setH1ConfirmationModes(fromConfig.h1W1ConfirmationMode, fromConfig.h1DirectionAlignmentMode,
+            fromConfig.h1Ema200ConfirmationMode);
     }
 
 protected:
@@ -81,8 +80,7 @@ protected:
      * H1の波動方向は共通判定で確認済み。採用したD1の波動方向とH1の主波を確認する。
      */
     virtual bool isTimeFrameWaveConditionMatched() override {
-        return this.elliotD1 != NULL && this.elliotD1.getLatestWave() != NULL
-            && this.elliotD1.getLatestPoint() != NULL && this.elliotD1.getLatestWave().isUptrend == this.isBuy
+        return Mtf3In3IndicatorEntryFilter::matchesLatestWaveDirection(this.elliotD1, this.isBuy)
             && this.isEntryWave(this.elliotCurrent);
     }
 

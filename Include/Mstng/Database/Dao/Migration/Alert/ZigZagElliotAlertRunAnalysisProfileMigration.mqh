@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_RUN_PROFILE_MIGRATION_MQH
 #define MSTNG_ZZE_RUN_PROFILE_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -31,37 +30,12 @@ public:
         Logger logger;
         logger.setLevel(LOG_INFO);
 
-        if (fromDatabaseHandle == INVALID_HANDLE) {
-            logger.error(__FUNCTION__, "databaseHandle is INVALID_HANDLE.");
-
-            return false;
-        }
-
         string columnNames[] = {"analysis_input_text", "analysis_input_hash"};
-        bool complete = false;
-        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-                columnNames, complete, logger)) {
-            return false;
-        }
-
-        if (complete) {
-            return true;
-        }
-
-        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-                "analysis profile migration write lock", logger, __FUNCTION__)) {
-            return false;
-        }
-
         string columnDefinitions[] = {"TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"};
-        if (!ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
-                columnNames, columnDefinitions, "Run analysis profile", logger)) {
-            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
 
-            return false;
-        }
-
-        return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
+        return ZigZagElliotColumnMigration::migrateColumns(fromDatabaseHandle, "zigzag_elliot_alert_runs",
+            columnNames, columnDefinitions, "Run analysis profile",
+            "analysis profile migration write lock", logger, __FUNCTION__);
     }
 };
 

@@ -11,6 +11,7 @@
 #define MSTNG_ZZE_OBSERVATION_PARENT_WAVE_MIGRATION_MQH
 
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
+#include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -47,20 +48,7 @@ public:
             return false;
         }
 
-        string columnNames[] = {
-            "parent_info_status",
-            "parent_wave_index",
-            "parent_wave_label",
-            "parent_is_uptrend",
-            "parent_pips_diff",
-            "parent_ratio_status",
-            "parent_ratio_type",
-            "parent_ratio",
-            "parent_start_time",
-            "parent_end_time",
-            "parent_start_rate",
-            "parent_end_rate"
-        };
+        string columnNames[];
         string columnDefinitions[] = {
             "TEXT CHECK(parent_info_status IS NULL OR parent_info_status IN ('NOT_APPLICABLE', 'UNAVAILABLE', 'AVAILABLE'))",
             "INTEGER",
@@ -75,6 +63,13 @@ public:
             "REAL",
             "REAL"
         };
+        string parentColumns = ZigZagElliotTimeFrameMapper::getParentWaveColumns();
+        if (StringSplit(parentColumns, ',', columnNames) != ArraySize(columnDefinitions)) {
+            logger.error(__FUNCTION__, "Parent wave column count mismatch.");
+
+            return false;
+        }
+
         bool complete = false;
         if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, fromTableName,
                 columnNames, complete, logger)) {

@@ -122,6 +122,7 @@ class SqliteCoreTests(unittest.TestCase):
         def adapt(source, name):
             body = method(source, name).replace("__FUNCTION__", f'"{name}"').replace("::", ".")
             body = body.replace("string columns[1];", "string[] columns=new string[1];")
+            body = body.replace("string definitions[1];", "string[] definitions=new string[1];")
             body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
             body = body.replace("ArraySize(fromNames)", "fromNames.Length").replace("ZigZagElliotColumnMigration.", "")
             body = body.replace("ArraySize(fromDefinitions)", "fromDefinitions.Length")
@@ -179,6 +180,9 @@ public class ColumnFixture {
  static bool migrateSingleColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,
   string fromDefinition,string fromLogLabel,string fromLockLabel,Logger fromLogger,string fromMethodName){
   """ + adapt(migration,"migrateSingleColumn") + r"""}
+ static bool migrateColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,
+  string[] fromDefinitions,string fromLogLabel,string fromLockLabel,Logger fromLogger,string fromMethodName){
+  """ + adapt(migration,"migrateColumns") + r"""}
  static bool hasAllColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,ref bool fromHasAllColumns,
   Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasAllColumns") + r"""}
  static bool hasColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,ref bool fromHasColumn,
@@ -222,6 +226,12 @@ public class ColumnFixture {
   Check(ensureAlertColumns(1,new string[0],new string[0],"alerts",logger) && opened==before);
   Check(!ensureAlertColumns(1,new[]{"flag"},new string[0],"alerts",logger) && opened==before);
   Check(ensureAlertColumns(1,new[]{"flag"},new[]{"INTEGER"},"alerts",logger) && alters==6);
+  mode=6;SqliteTransaction.steps="";
+  Check(migrateColumns(1,"frames",new[]{"col2","col4"},new[]{"INTEGER","TEXT"},"label","lock",logger,"migration"));
+  Check(SqliteTransaction.steps=="");
+  mode=5;present=false;
+  Check(!migrateColumns(1,"frames",new[]{"col","unused"},new[]{"INTEGER","TEXT"},"label","lock",logger,"migration"));
+  Check(SqliteTransaction.steps=="beginrollback");
   foreach(int scenario in new[]{0,1,4,5,7,8}){
    mode=scenario;present=false;SqliteTransaction.steps="";alters=0;
    bool migrated=migrateSingleColumn(1,"frames","col","INTEGER","label","lock",logger,"migration");

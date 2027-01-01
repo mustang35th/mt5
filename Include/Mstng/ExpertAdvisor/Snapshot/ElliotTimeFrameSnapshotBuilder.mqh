@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_TIME_FRAME_SNAPSHOT_BUILDER_MQH
 
 #include <Mstng\Elliot\Elliot.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ElliotOscillatorSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotParentWaveSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotSnapshotValue.mqh>
 
@@ -80,6 +81,27 @@ public:
         fromEntity.fe2000Price = fiboInfo.FE2000Price;
         fromEntity.distanceToFe2000Pips =
             fiboInfo.DistanceToFE2000Pips;
+    }
+
+    /**
+     * 四本値、フィボナッチ、オシレーターを保存順に設定する。値動きはアラートとM5観測に限る。
+     */
+    template<typename TimeFrameEntity>
+    static void fillIndicators(Elliot *fromElliot, const bool fromSavePriceMovement, TimeFrameEntity &fromEntity) {
+        ElliotOscillatorSnapshotBuilder::fillPrices(fromElliot, fromEntity);
+        fillFibonacci(fromElliot, fromEntity);
+        ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), fromSavePriceMovement, fromEntity);
+    }
+
+    /**
+     * 各保存先の固有項目を含めて設定した後、作成日時を記録しポイントの有無を返す。
+     */
+    template<typename TimeFrameEntity>
+    static bool finishTimeFrame(const datetime fromCreatedAt, TimeFrameEntity &fromEntity) {
+        fromEntity.createdAt = fromCreatedAt;
+        fromEntity.createdAtText = ElliotSnapshotValue::formatDateTime(fromCreatedAt);
+
+        return fromEntity.pointCount > 0;
     }
 };
 

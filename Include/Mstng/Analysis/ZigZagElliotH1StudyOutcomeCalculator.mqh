@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                 ZigZagElliotH1StudyOutcomeCalculator.mqh |
+//|                         ZigZagElliotH1StudyOutcomeCalculator.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,6 +11,7 @@
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_H1_STUDY_OUTCOME_CALCULATOR_MQH
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyObservation.mqh>
+#include <Mstng\Analysis\ZigZagElliotOutcomePrice.mqh>
 
 /**
  * H1推移研究における1期間分の将来成績計算結果。
@@ -319,13 +321,13 @@ public:
                 );
             }
 
-            double favorablePrice = getFavorablePriceDifference(
+            double favorablePrice = ZigZagElliotOutcomePrice::getFavorablePriceDifference(
                 isBuy,
                 entryRow.currentOpen,
                 currentRow.previousHigh,
                 currentRow.previousLow
             );
-            double adversePrice = getAdversePriceDifference(
+            double adversePrice = ZigZagElliotOutcomePrice::getAdversePriceDifference(
                 isBuy,
                 entryRow.currentOpen,
                 currentRow.previousHigh,
@@ -625,54 +627,6 @@ private:
         return MathIsValidNumber(fromValue)
             && fromValue != EMPTY_VALUE
             && fromValue >= 0.0;
-    }
-
-    /**
-     * 1バーの有利側価格差を取得する。
-     *
-     * @param fromIsBuy BUYの場合true
-     * @param fromEntryPrice エントリー価格
-     * @param fromHighPrice 確定H1高値
-     * @param fromLowPrice 確定H1安値
-     * @return 0以上の有利側価格差
-     */
-    static double getFavorablePriceDifference(
-        const bool fromIsBuy,
-        const double fromEntryPrice,
-        const double fromHighPrice,
-        const double fromLowPrice
-    ) {
-        double difference = fromEntryPrice - fromLowPrice;
-
-        if (fromIsBuy) {
-            difference = fromHighPrice - fromEntryPrice;
-        }
-
-        return MathMax(0.0, difference);
-    }
-
-    /**
-     * 1バーの不利側価格差を取得する。
-     *
-     * @param fromIsBuy BUYの場合true
-     * @param fromEntryPrice エントリー価格
-     * @param fromHighPrice 確定H1高値
-     * @param fromLowPrice 確定H1安値
-     * @return 0以上の不利側価格差
-     */
-    static double getAdversePriceDifference(
-        const bool fromIsBuy,
-        const double fromEntryPrice,
-        const double fromHighPrice,
-        const double fromLowPrice
-    ) {
-        double difference = fromHighPrice - fromEntryPrice;
-
-        if (fromIsBuy) {
-            difference = fromEntryPrice - fromLowPrice;
-        }
-
-        return MathMax(0.0, difference);
     }
 
     /**

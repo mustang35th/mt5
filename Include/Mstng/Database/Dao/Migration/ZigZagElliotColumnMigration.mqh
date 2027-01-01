@@ -12,7 +12,7 @@
 
 /**
  * アラート・観測の既知のテーブルと列だけを対象にする。
- * 複数列のトランザクションと移行順序は呼び出し側が管理する。
+ * 単独で移行する列群はトランザクションを管理し、ほかの移行の一部では列追加のみを行う。
  */
 class ZigZagElliotColumnMigration {
 public:
@@ -54,6 +54,21 @@ public:
     static bool migrateSingleColumn(const int fromDatabaseHandle, const string fromTableName,
             const string fromColumnName, const string fromDefinition, const string fromLogLabel,
             const string fromLockLabel, Logger &fromLogger, const string fromMethodName) {
+        string columns[1];
+        string definitions[1];
+        columns[0] = fromColumnName;
+        definitions[0] = fromDefinition;
+
+        return migrateColumns(fromDatabaseHandle, fromTableName, columns, definitions, fromLogLabel,
+            fromLockLabel, fromLogger, fromMethodName);
+    }
+
+    /**
+     * 列が不足した場合だけ書込ロックを取得し、列群を一括で移行する。
+     */
+    static bool migrateColumns(const int fromDatabaseHandle, const string fromTableName,
+            const string &fromColumnNames[], const string &fromDefinitions[], const string fromLogLabel,
+            const string fromLockLabel, Logger &fromLogger, const string fromMethodName) {
         if (fromDatabaseHandle == INVALID_HANDLE) {
             fromLogger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
 
@@ -61,7 +76,7 @@ public:
         }
 
         bool exists = false;
-        if (!hasColumn(fromDatabaseHandle, fromTableName, fromColumnName, exists, fromLogger)) {
+        if (!hasAllColumns(fromDatabaseHandle, fromTableName, fromColumnNames, exists, fromLogger)) {
             return false;
         }
 
@@ -73,7 +88,7 @@ public:
             return false;
         }
 
-        if (!ensureColumn(fromDatabaseHandle, fromTableName, fromColumnName, fromDefinition, fromLogLabel, fromLogger)) {
+        if (!ensureColumns(fromDatabaseHandle, fromTableName, fromColumnNames, fromDefinitions, fromLogLabel, fromLogger)) {
             SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, fromMethodName);
 
             return false;

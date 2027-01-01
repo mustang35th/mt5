@@ -16,7 +16,7 @@ TESTS_DIR = str(Path(__file__).resolve().parents[2])
 if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
-from Common.timeframe_mapping import frame_bindings, frame_ddl
+from Common.timeframe_mapping import frame_columns, frame_bindings, frame_ddl
 
 ROOT = Path(__file__).resolve().parents[6]
 DAO = ROOT / "Include/Mstng/Database/Dao"
@@ -53,6 +53,8 @@ def sql_assignments(body, variables=None):
 
 def frame_insert_columns(body):
     """Read just the ordered column literals selected by the observation profile."""
+    body = re.sub(r'"(,? )" \+ ZigZagElliotTimeFrameMapper::(get\w+InsertColumns)\(\)',
+                  lambda m: '"' + m[1] + frame_columns(m[2]) + '"', body)
     names = "".join(re.findall(r'(?:string columns =|columns \+=) "([^"]*)";', body))
     return [name.strip() for name in names.split(",")]
 

@@ -15,7 +15,6 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
-#include <Mstng\ExpertAdvisor\Snapshot\ElliotOscillatorSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotSnapshotValue.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotTimeFrameSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertPointSnapshotBuilder.mqh>
@@ -354,12 +353,12 @@ private:
         correction.correctionStatus = "NONE";
         correction.selectedAnalysis = "ORIGINAL";
         correction.correctionTimeFrame = (int)fromCorrectionTimeFrame;
-        correction.selectedAlertText = normalizeText(fromJudgmentAlertText);
-        correction.selectedCurrentElliotLabel = normalizeText(fromResult.currentElliotLabel);
+        correction.selectedAlertText = ElliotSnapshotValue::normalizeText(fromJudgmentAlertText);
+        correction.selectedCurrentElliotLabel = ElliotSnapshotValue::normalizeText(fromResult.currentElliotLabel);
         correction.selectedWaveSummaryText = fromSnapshot.alert.waveSummaryText;
         correction.referencePrice = fromSnapshot.alert.referencePrice;
         correction.selectedStopLoss = fromJudgment.lossCut.lc5;
-        correction.isSelectedStopLossAvailable = boolToInteger(
+        correction.isSelectedStopLossAvailable = ElliotSnapshotValue::boolToInteger(
             correction.referencePrice > 0.0 && correction.selectedStopLoss > 0.0
         );
         if (correction.isSelectedStopLossAvailable == 1) {
@@ -441,7 +440,7 @@ private:
         fillAlertMessage(fromElliotAll, fromResult, executionInfo, fromAlertText, fromEntity);
 
         fromEntity.createdAt = fromCreatedAt;
-        fromEntity.createdAtText = formatDateTime(fromCreatedAt);
+        fromEntity.createdAtText = ElliotSnapshotValue::formatDateTime(fromCreatedAt);
 
         return true;
     }
@@ -472,23 +471,23 @@ private:
         fromEntity.marketSignalKey = marketSignalKey;
         fromEntity.snapshotHash = "";
         fromEntity.serverTime = fromElliotAll.tradeTimeInfo.serverTime;
-        fromEntity.serverTimeText = formatDateTime(fromEntity.serverTime);
+        fromEntity.serverTimeText = ElliotSnapshotValue::formatDateTime(fromEntity.serverTime);
         fromEntity.jstTime = fromElliotAll.tradeTimeInfo.jstTime;
-        fromEntity.jstTimeText = formatDateTime(fromEntity.jstTime);
+        fromEntity.jstTimeText = ElliotSnapshotValue::formatDateTime(fromEntity.jstTime);
         fromEntity.currentBarTime = fromCurrentBarTime;
-        fromEntity.currentBarTimeText = formatDateTime(
+        fromEntity.currentBarTimeText = ElliotSnapshotValue::formatDateTime(
             fromCurrentBarTime
         );
         fromEntity.signalReferencePointTime =
             fromSignalReferencePointTime;
-        fromEntity.signalReferencePointTimeText = formatDateTime(
+        fromEntity.signalReferencePointTimeText = ElliotSnapshotValue::formatDateTime(
             fromSignalReferencePointTime
         );
-        fromEntity.symbolName = normalizeText(
+        fromEntity.symbolName = ElliotSnapshotValue::normalizeText(
             fromElliotAll.marketContext.symbolName
         );
         fromEntity.timeFrame = (int)fromElliotAll.marketContext.timeFrame;
-        fromEntity.timeFrameText = normalizeText(
+        fromEntity.timeFrameText = ElliotSnapshotValue::normalizeText(
             fromElliotAll.marketContext.timeFrameLabel
         );
         fromEntity.magicNumber = StringFormat("%I64u", fromMagicNumber);
@@ -503,28 +502,28 @@ private:
         Mtf3In3AlertResult &fromResult,
         ZigZagElliotAlertEntity &fromEntity
     ) {
-        fromEntity.isJudge = boolToInteger(fromResult.isJudge);
+        fromEntity.isJudge = ElliotSnapshotValue::boolToInteger(fromResult.isJudge);
         fromEntity.signalCount = fromResult.signalCount;
         fromEntity.entryCount = fromResult.entryCount;
-        fromEntity.isEntryCountMatch = boolToInteger(
+        fromEntity.isEntryCountMatch = ElliotSnapshotValue::boolToInteger(
             fromResult.isEntryCountMatch
         );
-        fromEntity.isEntryEvaluated = boolToInteger(
+        fromEntity.isEntryEvaluated = ElliotSnapshotValue::boolToInteger(
             fromResult.isEntryEvaluated
         );
-        fromEntity.isAlert = boolToInteger(fromResult.isAlert);
-        fromEntity.isEntry = boolToInteger(fromResult.isEntry);
-        fromEntity.entryResult = normalizeText(fromResult.entryResult);
-        fromEntity.isSendMail = boolToInteger(fromResult.isSendMail);
-        fromEntity.currentElliotLabel = normalizeText(
+        fromEntity.isAlert = ElliotSnapshotValue::boolToInteger(fromResult.isAlert);
+        fromEntity.isEntry = ElliotSnapshotValue::boolToInteger(fromResult.isEntry);
+        fromEntity.entryResult = ElliotSnapshotValue::normalizeText(fromResult.entryResult);
+        fromEntity.isSendMail = ElliotSnapshotValue::boolToInteger(fromResult.isSendMail);
+        fromEntity.currentElliotLabel = ElliotSnapshotValue::normalizeText(
             fromResult.currentElliotLabel
         );
-        fromEntity.isEntryWave = boolToInteger(fromResult.isEntryWave);
+        fromEntity.isEntryWave = ElliotSnapshotValue::boolToInteger(fromResult.isEntryWave);
         fromEntity.closeEma200DiffPips =
             fromResult.closeEma200DiffPips;
         fromEntity.maxCloseEma200DiffPips =
             fromResult.maxCloseEma200DiffPips;
-        fromEntity.isEma200DistanceWithin = boolToInteger(
+        fromEntity.isEma200DistanceWithin = ElliotSnapshotValue::boolToInteger(
             fromResult.isEma200DistanceWithin
         );
     }
@@ -537,65 +536,65 @@ private:
         Mtf3In3H1ElliotStructureResult &fromStructureResult,
         ZigZagElliotAlertEntity &fromEntity
     ) {
-        fromEntity.w1ConfirmationMode = normalizeText(
+        fromEntity.w1ConfirmationMode = ElliotSnapshotValue::normalizeText(
             fromResult.w1ConfirmationMode
         );
-        fromEntity.w1ConfirmationState = normalizeText(
+        fromEntity.w1ConfirmationState = ElliotSnapshotValue::normalizeText(
             fromResult.w1ConfirmationState
         );
-        fromEntity.isW1ConfirmationAvailable = boolToInteger(
+        fromEntity.isW1ConfirmationAvailable = ElliotSnapshotValue::boolToInteger(
             fromResult.isW1ConfirmationAvailable
         );
-        fromEntity.isW1ConfirmationValid = boolToInteger(
+        fromEntity.isW1ConfirmationValid = ElliotSnapshotValue::boolToInteger(
             fromResult.isW1ConfirmationValid
         );
-        fromEntity.isW1DirectionMatched = boolToInteger(
+        fromEntity.isW1DirectionMatched = ElliotSnapshotValue::boolToInteger(
             fromResult.isW1DirectionMatched
         );
-        fromEntity.w1Ema200Direction = normalizeText(
+        fromEntity.w1Ema200Direction = ElliotSnapshotValue::normalizeText(
             fromResult.w1Ema200Direction
         );
-        fromEntity.isW1Ema200Matched = boolToInteger(
+        fromEntity.isW1Ema200Matched = ElliotSnapshotValue::boolToInteger(
             fromResult.isW1Ema200Matched
         );
-        fromEntity.isW1ConfirmationPassed = boolToInteger(
+        fromEntity.isW1ConfirmationPassed = ElliotSnapshotValue::boolToInteger(
             fromResult.isW1ConfirmationPassed
         );
-        fromEntity.h1DirectionAlignmentMode = normalizeText(
+        fromEntity.h1DirectionAlignmentMode = ElliotSnapshotValue::normalizeText(
             fromResult.h1DirectionAlignmentMode
         );
-        fromEntity.h1DirectionAlignmentState = normalizeText(
+        fromEntity.h1DirectionAlignmentState = ElliotSnapshotValue::normalizeText(
             fromResult.h1DirectionAlignmentState
         );
-        fromEntity.isH1DirectionAlignmentAvailable = boolToInteger(
+        fromEntity.isH1DirectionAlignmentAvailable = ElliotSnapshotValue::boolToInteger(
             fromResult.isH1DirectionAlignmentAvailable
         );
-        fromEntity.isH1DirectionAlignmentValid = boolToInteger(
+        fromEntity.isH1DirectionAlignmentValid = ElliotSnapshotValue::boolToInteger(
             fromResult.isH1DirectionAlignmentValid
         );
-        fromEntity.h1DirectionAlignmentDirection = normalizeText(
+        fromEntity.h1DirectionAlignmentDirection = ElliotSnapshotValue::normalizeText(
             fromResult.h1DirectionAlignmentDirection
         );
-        fromEntity.isH1Mn1DirectionMatched = boolToInteger(
+        fromEntity.isH1Mn1DirectionMatched = ElliotSnapshotValue::boolToInteger(
             fromResult.isH1Mn1DirectionMatched
         );
-        fromEntity.isH1W1DirectionMatched = boolToInteger(
+        fromEntity.isH1W1DirectionMatched = ElliotSnapshotValue::boolToInteger(
             fromResult.isH1W1DirectionMatched
         );
-        fromEntity.isH1DirectionAlignmentPassed = boolToInteger(
+        fromEntity.isH1DirectionAlignmentPassed = ElliotSnapshotValue::boolToInteger(
             fromResult.isH1DirectionAlignmentPassed
         );
 
-        fromEntity.h1StructureRank = normalizeText(
+        fromEntity.h1StructureRank = ElliotSnapshotValue::normalizeText(
             fromStructureResult.getRankLabel()
         );
-        fromEntity.isH1StructureValid = boolToInteger(
+        fromEntity.isH1StructureValid = ElliotSnapshotValue::boolToInteger(
             fromStructureResult.isStructureValid
         );
-        fromEntity.isH1StructureLate = boolToInteger(
+        fromEntity.isH1StructureLate = ElliotSnapshotValue::boolToInteger(
             fromStructureResult.isLate
         );
-        fromEntity.isH1DirectionException = boolToInteger(
+        fromEntity.isH1DirectionException = ElliotSnapshotValue::boolToInteger(
             fromStructureResult.isDirectionException
         );
     }
@@ -611,29 +610,29 @@ private:
         CurrencyStrengthPairRankInfo pairRankInfo =
             fromExecutionInfo.pairRankInfo;
 
-        fromEntity.isCurrencyStrengthEnabled = boolToInteger(
+        fromEntity.isCurrencyStrengthEnabled = ElliotSnapshotValue::boolToInteger(
             fromElliotAll.isCurrencyStrengthEntryFilterEnabled
         );
         fromEntity.currencyStrengthStatus = (int)fromExecutionInfo.status;
-        fromEntity.isCurrencyStrengthAvailable = boolToInteger(
+        fromEntity.isCurrencyStrengthAvailable = ElliotSnapshotValue::boolToInteger(
             fromExecutionInfo.isAvailable()
         );
-        fromEntity.currencyStrengthCalculationVersion = normalizeText(
+        fromEntity.currencyStrengthCalculationVersion = ElliotSnapshotValue::normalizeText(
             fromExecutionInfo.calculationVersion
         );
         fromEntity.currencyStrengthRunId = pairRankInfo.runId;
-        fromEntity.currencyStrengthSourceMode = normalizeText(
+        fromEntity.currencyStrengthSourceMode = ElliotSnapshotValue::normalizeText(
             fromExecutionInfo.sourceMode
         );
         fromEntity.currencyStrengthTargetM5BarTime =
             fromExecutionInfo.targetM5BarTime;
         fromEntity.currencyStrengthM5BarTime = pairRankInfo.m5BarTime;
-        fromEntity.baseCurrency = normalizeText(pairRankInfo.baseCurrency);
+        fromEntity.baseCurrency = ElliotSnapshotValue::normalizeText(pairRankInfo.baseCurrency);
         fromEntity.baseLongMediumRank =
             pairRankInfo.baseLongMediumTermAverageRank;
         fromEntity.baseMediumShortRank =
             pairRankInfo.baseMediumShortTermAverageRank;
-        fromEntity.quoteCurrency = normalizeText(
+        fromEntity.quoteCurrency = ElliotSnapshotValue::normalizeText(
             pairRankInfo.quoteCurrency
         );
         fromEntity.quoteLongMediumRank =
@@ -675,7 +674,7 @@ private:
 
         fromEntity.spreadPips = fromElliotAll.todayRate.spread;
         fromEntity.referencePrice = referencePrice;
-        fromEntity.isStopLossAvailable = boolToInteger(
+        fromEntity.isStopLossAvailable = ElliotSnapshotValue::boolToInteger(
             isStopLossAvailable
         );
         fromEntity.stopLoss = stopLoss;
@@ -688,7 +687,7 @@ private:
     static string analysisText(ElliotAll *fromAnalysis) {
         AlertSaveTiming textTiming(alertSaveAnalysisText);
 
-        return normalizeText(fromAnalysis.getText());
+        return ElliotSnapshotValue::normalizeText(fromAnalysis.getText());
     }
 
     /**
@@ -701,8 +700,8 @@ private:
         const string fromAlertText,
         ZigZagElliotAlertEntity &fromEntity
     ) {
-        fromEntity.alertTitle = normalizeText(fromElliotAll.mailTitile);
-        fromEntity.alertText = normalizeText(fromAlertText);
+        fromEntity.alertTitle = ElliotSnapshotValue::normalizeText(fromElliotAll.mailTitile);
+        fromEntity.alertText = ElliotSnapshotValue::normalizeText(fromAlertText);
         if (fromExecutionInfo.longMediumGapDirectionFilterEnabled) {
             fromEntity.alertText += "\n\n" + fromExecutionInfo.longMediumGapDirection.getTooltip();
             if (fromResult.isEntry && fromElliotAll.marketContext.timeFrame == PERIOD_M1
@@ -738,7 +737,7 @@ private:
             csv += fromRows[i].rawCsvText;
         }
 
-        return normalizeText(csv);
+        return ElliotSnapshotValue::normalizeText(csv);
     }
 
     /**
@@ -746,7 +745,7 @@ private:
      */
     static void fillTimeFrameCsv(Elliot *fromElliot, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
         AlertSaveTiming csvTiming(alertSaveBuildCsv);
-        fromEntity.rawCsvText = normalizeText(fromElliot.getCsv(true));
+        fromEntity.rawCsvText = ElliotSnapshotValue::normalizeText(fromElliot.getCsv(true));
     }
 
     /**
@@ -850,21 +849,17 @@ private:
 
         fromEntity.id = 0;
         fromEntity.alertId = 0;
-        fromEntity.isCurrentTimeFrame = boolToInteger(
+        fromEntity.isCurrentTimeFrame = ElliotSnapshotValue::boolToInteger(
             fromElliot.marketContext.timeFrame == fromCurrentTimeFrame
         );
 
         ElliotTimeFrameSnapshotBuilder::fillWave(fromElliot, fromLatestWave, fromLatestPoint,
             fromTimeFrameOrder, true, fromEntity);
 
-        ElliotOscillatorSnapshotBuilder::fillPrices(fromElliot, fromEntity);
-        ElliotTimeFrameSnapshotBuilder::fillFibonacci(fromElliot, fromEntity);
-        ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), true, fromEntity);
+        ElliotTimeFrameSnapshotBuilder::fillIndicators(fromElliot, true, fromEntity);
         fillTimeFrameCsv(fromElliot, fromEntity);
-        fromEntity.createdAt = fromCreatedAt;
-        fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 
-        return fromEntity.pointCount > 0;
+        return ElliotTimeFrameSnapshotBuilder::finishTimeFrame(fromCreatedAt, fromEntity);
     }
 
     /**
@@ -950,36 +945,6 @@ private:
         }
 
         return summary;
-    }
-
-    /**
-     * datetimeをDB確認用文字列へ変換する。
-     *
-     * @param fromDateTime 変換対象日時
-     * @return 日時文字列。未設定の場合は空文字列
-     */
-    static string formatDateTime(const datetime fromDateTime) {
-        return ElliotSnapshotValue::formatDateTime(fromDateTime);
-    }
-
-    /**
-     * DB保存用文字列のNULLを空文字列へ変換する。
-     *
-     * @param fromText 対象文字列
-     * @return NULLの場合は空文字列、それ以外は元の文字列
-     */
-    static string normalizeText(const string fromText) {
-        return ElliotSnapshotValue::normalizeText(fromText);
-    }
-
-    /**
-     * bool値をDB保存用整数へ変換する。
-     *
-     * @param fromValue 変換対象値
-     * @return trueの場合1、falseの場合0
-     */
-    static int boolToInteger(const bool fromValue) {
-        return ElliotSnapshotValue::boolToInteger(fromValue);
     }
 
     /**

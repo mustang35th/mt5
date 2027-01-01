@@ -697,10 +697,12 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
     adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "indexedObservationSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql"))
     adapted += "\n}" + projection_fixture()
+    mapper = (ROOT / "Include/Mstng/Database/Mapper/ZigZagElliotTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
+    adapted += "public class ZigZagElliotTimeFrameMapper {" + extracted_methods(mapper, ("getParentWaveColumns",)) + "}\n"
     for name, methods in (("M5ObservationProjection", ("selectColumns", "optionalColumn", "detailColumns")),):
         unit = READER.with_name(name + ".mqh").read_text(encoding="utf-8-sig")
         adapted += "public class " + name + "{\n"
-        adapted += extracted_methods(unit, methods).replace("StringFind(", "M5ObservationSqlBuilder.StringFind(")
+        adapted += re.sub(r"\b(StringFind|StringSplit)\(", r"M5ObservationSqlBuilder.\1(", extracted_methods(unit, methods))
         adapted += "}\n"
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"

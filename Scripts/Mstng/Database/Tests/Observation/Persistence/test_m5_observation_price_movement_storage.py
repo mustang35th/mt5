@@ -209,7 +209,10 @@ class M5ObservationPriceMovementStorageTest(unittest.TestCase):
                         {"averageRangePips": -1.0}, {"referenceBarTime": 0}, {"level": 4}):
             self.assertFalse(mql_expression(predicate, fromInfo=SimpleNamespace(**(valid | changes))))
         body = method(BUILDER, "buildTimeFrame")
-        self.assertIn("ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), fromProfile.isM5(), fromEntity);", body)
+        self.assertIn("ElliotTimeFrameSnapshotBuilder::fillIndicators(fromElliot, fromProfile.isM5(), fromEntity);", body)
+        frame = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh")
+        self.assertIn("ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), fromSavePriceMovement, fromEntity);",
+                      method(frame, "fillIndicators"))
         oscillator = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotOscillatorSnapshotBuilder.mqh")
         optional = method(oscillator, "fillOscillator").split("if (fromSavePriceMovement) {", 1)[1].split("}", 1)[0]
         self.assertIn("ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);", optional)

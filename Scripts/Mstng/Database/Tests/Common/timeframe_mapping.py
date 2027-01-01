@@ -36,6 +36,12 @@ def frame_entity(source):
     return (DB / "Entity/ZigZagElliotTimeFrameEntity.mqh").read_text(encoding="utf-8-sig") + source
 
 
+def frame_columns(name):
+    mapper = (DB / "Mapper/ZigZagElliotTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
+    body = mapper.split(f"static string {name}() {{", 1)[1].split("\n    }", 1)[0]
+    return "".join(re.findall(r'"([^"]+)"', body))
+
+
 def frame_bindings(body):
     if "ZigZagElliotTimeFrameMapper::" not in body:
         return body

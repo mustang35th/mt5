@@ -199,6 +199,13 @@ def frame_mapper(fields):
               "        return " + "\n            && ".join(calls) + ";", "    }", ""]
     parents = [f for f in fields if f.reader == "parent"]
     check_block(fields, parents, 12, "parent wave")
+    # 観測のINSERTはアラートと列群の配置が異なる。各群の列順は同じCSVから生成する。
+    for name, block in (("Indicator", indicators), ("Ema200", groups["Ema200"]),
+                        ("PriceMovement", groups["PriceMovement"]), ("ParentWave", parents)):
+        text = '"\n            + "'.join(strings(block, ", "))
+        lines += ["    /**", f"     * {name}のINSERT列をバインド順に返す。", "     */",
+                  f"    static string get{name}InsertColumns() {{", f'        return "{text}";', "    }", ""]
+    lines += select_method("getParentWaveColumns", "旧DBの列検査と詳細読込用に空白なしで親波列を返す。", parents)
     lines += ["    /**", "     * 親波12列を保存する。観測では親情報がないときに比率種別・比率もNULLにする。",
               "     */", "    static bool bindParentWave(const int fromRequestHandle, int &index,",
               "            const ZigZagElliotTimeFrameEntity &fromEntity, const bool fromRequireParent) {",

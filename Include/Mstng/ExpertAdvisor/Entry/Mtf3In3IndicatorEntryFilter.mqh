@@ -40,12 +40,19 @@ public:
 
         Elliot *d1 = fromAdopted.getElliot(PERIOD_D1);
         if (d1 == NULL || d1.marketContext.timeFrame != PERIOD_D1
-                || d1.marketContext.symbolName != fromSymbol
-                || d1.getLatestWave() == NULL || d1.getLatestPoint() == NULL) {
+                || d1.marketContext.symbolName != fromSymbol) {
             return false;
         }
 
-        return d1.getLatestWave().isUptrend == fromIsBuy;
+        return matchesLatestWaveDirection(d1, fromIsBuy);
+    }
+
+    /**
+     * 各時間足で採用した日足の最新波動と終点があり、売買方向と一致するか確認する。
+     */
+    static bool matchesLatestWaveDirection(Elliot *fromDaily, const bool fromIsBuy) {
+        return fromDaily != NULL && fromDaily.getLatestWave() != NULL && fromDaily.getLatestPoint() != NULL
+            && fromDaily.getLatestWave().isUptrend == fromIsBuy;
     }
 
     /**

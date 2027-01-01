@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_PROJECTION_MQH
 
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
+#include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>
 
 /**
  * M5観測の一覧・詳細と旧DBの任意列を読込側の列番号順に並べる。
@@ -73,18 +74,13 @@ private:
         sql += M5ObservationProjection::optionalColumn(fromFrameColumns, "gmma_trend_count", "f.") + ",";
         sql += M5ObservationProjection::optionalColumn(fromFrameColumns, "gmma_cross_count", "f.");
         sql += "," + JpyPipConversionDao::projection(fromObservationColumns, "o.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_info_status", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_wave_index", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_wave_label", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_is_uptrend", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_pips_diff", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_ratio_status", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_ratio_type", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_ratio", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_start_time", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_end_time", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
-        sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
+
+        string parentColumns = ZigZagElliotTimeFrameMapper::getParentWaveColumns();
+        string names[];
+        int count = StringSplit(parentColumns, ',', names);
+        for (int i = 0; i < count; i++) {
+            sql += "," + M5ObservationProjection::optionalColumn(fromFrameColumns, names[i], "f.");
+        }
 
         return sql;
     }

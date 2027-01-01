@@ -9,7 +9,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
 
 DB = ROOT / "Include/Mstng/Database"
@@ -46,7 +46,7 @@ def insert_bodies():
                 columns = re.search(r"static string getInsertColumns\(\) \{(.*?)return columns;",
                                     mapper.read_text(encoding="utf-8-sig"), re.S)
                 code = code.replace(mapped[0], columns[1])
-            code = code.split("\n    }")[0].replace("SqliteInsertBuilder::", "SqliteInsertBuilder.")
+            code = code.split("\n    }")[0].replace("::", ".")
             code = code.replace("return SqliteInsertBuilder.", "string sql = SqliteInsertBuilder.")
             code = code.replace("return sql;", "")
             tables = re.findall(r'this.tableName = "(\w+)";', text) if "this.tableName" in code else [""]
@@ -93,6 +93,12 @@ public class Fixture {
 
 def generated_statements():
     source = API.replace("BODY", "\n".join(insert_bodies())) + builder_source()
+    for folder, name, methods in (
+            ("Mapper", "ZigZagElliotTimeFrameMapper", ("getIndicatorInsertColumns", "getEma200InsertColumns",
+                                                      "getPriceMovementInsertColumns", "getParentWaveInsertColumns")),
+            ("Dao/Outcome", "ZigZagElliotOutcomeRunSql", ("sourceColumns", "sourceUpdates"))):
+        unit = (DB / folder / f"{name}.mqh").read_text(encoding="utf-8-sig")
+        source += "public class " + name + " {\n" + extracted_methods(unit, methods) + "}\n"
     return run_csharp(source, "[Fixture]::Run()").splitlines()
 
 
