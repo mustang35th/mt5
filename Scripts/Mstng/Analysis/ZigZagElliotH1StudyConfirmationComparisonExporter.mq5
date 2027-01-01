@@ -1,13 +1,15 @@
-//+------------------------------------------------------------------+
-//| ZigZagElliotH1StudyConfirmationComparisonExporter.mq5 |
+﻿//+------------------------------------------------------------------+
+//|            ZigZagElliotH1StudyConfirmationComparisonExporter.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.00"
+#property version   "1.01"
 #property script_show_inputs
 
+#include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
 #include <Mstng\Common\File\CsvFileWriter.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -50,12 +52,6 @@ const int comparisonSummaryCsvFieldCount = 169;
 
 /** 比較対象Cohort数。 */
 const int comparisonCohortCount = 2;
-
-/** 評価期間数。 */
-const int comparisonHorizonCount = 4;
-
-/** 方向範囲数。 */
-const int comparisonSideScopeCount = 3;
 
 /** 集計CSVの期待行数。 */
 const int comparisonExpectedSummaryRowCount = 24;
@@ -728,54 +724,6 @@ int getComparisonRequiredConfirmationH1Count(
 }
 
 /**
- * 配列位置から評価H1本数を取得する。
- *
- * @param fromIndex 配列位置。
- * @return 6、12、24または48。範囲外は0。
- */
-int getComparisonHorizonH1Bars(const int fromIndex) {
-    if (fromIndex == 0) {
-        return 6;
-    }
-
-    if (fromIndex == 1) {
-        return 12;
-    }
-
-    if (fromIndex == 2) {
-        return 24;
-    }
-
-    if (fromIndex == 3) {
-        return 48;
-    }
-
-    return 0;
-}
-
-/**
- * 配列位置から方向範囲を取得する。
- *
- * @param fromIndex 配列位置。
- * @return ALL、BUYまたはSELL。範囲外は空文字。
- */
-string getComparisonSideScope(const int fromIndex) {
-    if (fromIndex == 0) {
-        return "ALL";
-    }
-
-    if (fromIndex == 1) {
-        return "BUY";
-    }
-
-    if (fromIndex == 2) {
-        return "SELL";
-    }
-
-    return "";
-}
-
-/**
  * 許容差内の値を0へ正規化する。
  *
  * @param fromValue 正規化対象。
@@ -1420,7 +1368,7 @@ bool selectComparisonRun(
             || fromRunInfo.entryPriceModel == ""
             || fromRunInfo.spreadModel == ""
             || fromRunInfo.evaluationVersion == ""
-            || fromRunInfo.horizonsText != "6,12,24,48"
+            || fromRunInfo.horizonsText != studyHorizonsText
             || fromRunInfo.status != "COMPLETED") {
         fromLogger.error(
             __FUNCTION__,
@@ -3862,16 +3810,16 @@ bool buildComparisonSummaryRows(
     for (int i = 0; i < comparisonCohortCount; i++) {
         string cohortType = getComparisonCohortType(i);
 
-        for (int j = 0; j < comparisonHorizonCount; j++) {
-            int horizonH1Bars = getComparisonHorizonH1Bars(j);
+        for (int j = 0; j < studyHorizonCount; j++) {
+            int horizonH1Bars = getStudyHorizonH1Bars(j);
 
-            for (int k = 0; k < comparisonSideScopeCount; k++) {
+            for (int k = 0; k < studySideScopeCount; k++) {
                 fromRows[rowIndex].reset();
                 fromRows[rowIndex].cohortType = cohortType;
                 fromRows[rowIndex].requiredConfirmationH1Count =
                     getComparisonRequiredConfirmationH1Count(cohortType);
                 fromRows[rowIndex].horizonH1Bars = horizonH1Bars;
-                fromRows[rowIndex].sideScope = getComparisonSideScope(k);
+                fromRows[rowIndex].sideScope = getStudySideScope(k);
 
                 if (!aggregateComparisonSummaryCounts(
                         fromDatabaseHandle,

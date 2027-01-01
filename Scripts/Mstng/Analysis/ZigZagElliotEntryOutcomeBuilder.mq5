@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.01"
+#property version   "1.02"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotEntryCandidateQueryService.mqh>
@@ -1878,23 +1878,9 @@ void buildOutcomeRunEntity(
         getOutcomeEvaluationVersion(),
         horizonH1Bars
     );
-    fromEntity.sourceDatabaseFileName = sourceDatabaseFileName;
-    fromEntity.sourceRunId = fromSourceRunInfo.runId;
-    fromEntity.sourceRunUid = fromSourceRunInfo.runUid;
-    fromEntity.sourceMode = fromSourceRunInfo.sourceMode;
-    fromEntity.sourceServer = fromSourceRunInfo.sourceServer;
-    fromEntity.sourceLogin = fromSourceRunInfo.sourceLogin;
-    fromEntity.sourceProgramName = fromSourceRunInfo.programName;
-    fromEntity.sourceProgramVersion = fromSourceRunInfo.programVersion;
-    fromEntity.sourceStrategy = fromSourceRunInfo.strategy;
-    fromEntity.sourceStrategyVersion = fromSourceRunInfo.strategyVersion;
-    fromEntity.sourceAnalysisVersion = fromSourceRunInfo.analysisVersion;
-    fromEntity.sourceAnalysisInputHash =
-        fromSourceRunInfo.analysisInputHash;
-    fromEntity.sourceInputHash = fromSourceRunInfo.inputHash;
-    fromEntity.sourceTesterFrom = fromSourceRunInfo.testerFrom;
-    fromEntity.sourceTesterTo = fromSourceRunInfo.testerTo;
-    fromEntity.sourceTesterModel = fromSourceRunInfo.testerModel;
+
+    fromEntity.setSource(sourceDatabaseFileName, fromSourceRunInfo);
+
     fromEntity.horizonH1Bars = horizonH1Bars;
     fromEntity.priceModel = getOutcomePriceModel();
     fromEntity.evaluationVersion = getOutcomeEvaluationVersion();

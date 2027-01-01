@@ -1,13 +1,15 @@
-//+------------------------------------------------------------------+
-//|              ZigZagElliotH1StudyBaselineExporter.mq5 |
+﻿//+------------------------------------------------------------------+
+//|                          ZigZagElliotH1StudyBaselineExporter.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.00"
+#property version   "1.01"
 #property script_show_inputs
 
+#include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
 #include <Mstng\Common\File\CsvFileWriter.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -37,14 +39,8 @@ const double baselineProfitZeroEpsilonPips = 0.00000001;
 /** 基準成績CSVの列数。 */
 const int baselineCsvFieldCount = 49;
 
-/** 集計方向数。 */
-const int baselineSideScopeCount = 3;
-
 /** 連続確認本数の種類数。 */
 const int baselineConfirmationCount = 3;
-
-/** 評価期間の種類数。 */
-const int baselineHorizonCount = 4;
 
 /** 出力対象グループ数。 */
 const int baselineExpectedRowCount = 36;
@@ -276,28 +272,6 @@ struct ZigZagElliotH1StudyBaselineRow {
 };
 
 /**
- * 集計方向を配列位置から取得する。
- *
- * @param fromIndex 配列位置。
- * @return ALL、BUY、SELLのいずれか。範囲外は空文字。
- */
-string getBaselineSideScope(const int fromIndex) {
-    if (fromIndex == 0) {
-        return "ALL";
-    }
-
-    if (fromIndex == 1) {
-        return "BUY";
-    }
-
-    if (fromIndex == 2) {
-        return "SELL";
-    }
-
-    return "";
-}
-
-/**
  * 連続確認本数を配列位置から取得する。
  *
  * @param fromIndex 配列位置。
@@ -306,32 +280,6 @@ string getBaselineSideScope(const int fromIndex) {
 int getBaselineConfirmationH1Count(const int fromIndex) {
     if (fromIndex >= 0 && fromIndex < baselineConfirmationCount) {
         return fromIndex + 1;
-    }
-
-    return 0;
-}
-
-/**
- * 評価H1本数を配列位置から取得する。
- *
- * @param fromIndex 配列位置。
- * @return 6、12、24または48。範囲外は0。
- */
-int getBaselineHorizonH1Bars(const int fromIndex) {
-    if (fromIndex == 0) {
-        return 6;
-    }
-
-    if (fromIndex == 1) {
-        return 12;
-    }
-
-    if (fromIndex == 2) {
-        return 24;
-    }
-
-    if (fromIndex == 3) {
-        return 48;
     }
 
     return 0;
@@ -673,7 +621,7 @@ bool selectBaselineRun(
             || fromRunInfo.entryPriceModel == ""
             || fromRunInfo.spreadModel == ""
             || fromRunInfo.evaluationVersion == ""
-            || fromRunInfo.horizonsText != "6,12,24,48"
+            || fromRunInfo.horizonsText != studyHorizonsText
             || fromRunInfo.status != "COMPLETED") {
         fromLogger.error(
             __FUNCTION__,
@@ -1429,11 +1377,11 @@ bool buildBaselineRows(
     for (int i = 0; i < baselineConfirmationCount; i++) {
         int confirmationH1Count = getBaselineConfirmationH1Count(i);
 
-        for (int j = 0; j < baselineHorizonCount; j++) {
-            int horizonH1Bars = getBaselineHorizonH1Bars(j);
+        for (int j = 0; j < studyHorizonCount; j++) {
+            int horizonH1Bars = getStudyHorizonH1Bars(j);
 
-            for (int k = 0; k < baselineSideScopeCount; k++) {
-                string sideScope = getBaselineSideScope(k);
+            for (int k = 0; k < studySideScopeCount; k++) {
+                string sideScope = getStudySideScope(k);
 
                 if (!aggregateBaselineRow(
                         fromDatabaseHandle,

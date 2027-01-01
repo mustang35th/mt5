@@ -108,8 +108,7 @@ public:
     ) {
         fromResult.reset();
 
-        if (fromElliotAll == NULL
-                || !fromElliotAll.isAnalysisSucceeded) {
+        if (!this.isAnalysisReady(fromElliotAll)) {
             return;
         }
 
@@ -118,33 +117,18 @@ public:
         Elliot *elliotH4 = fromElliotAll.getElliot(PERIOD_H4);
         Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
 
-        if (elliotM15 == NULL
-                || elliotH1 == NULL
-                || elliotH4 == NULL
-                || elliotD1 == NULL) {
-            return;
-        }
-
-        if (elliotM15.getLatestWave() == NULL
-                || elliotH1.getLatestWave() == NULL
-                || elliotH4.getLatestWave() == NULL) {
+        if (elliotD1 == NULL || !this.areWavesReady(elliotM15, elliotH1, elliotH4)) {
             return;
         }
 
         bool isBuy = fromIsBuy;
 
-        fromResult.m15WaveDirectionRank =
-            this.getWaveDirectionRank(elliotM15, isBuy);
-        fromResult.m15EmaDirectionRank =
-            this.getEmaDirectionRank(elliotM15, isBuy);
-        fromResult.h1WaveDirectionRank =
-            this.getWaveDirectionRank(elliotH1, isBuy);
-        fromResult.h1EmaDirectionRank =
-            this.getEmaDirectionRank(elliotH1, isBuy);
-        fromResult.h4WaveDirectionRank =
-            this.getWaveDirectionRank(elliotH4, isBuy);
-        fromResult.h4EmaDirectionRank =
-            this.getEmaDirectionRank(elliotH4, isBuy);
+        this.setDirectionRanks(elliotM15, isBuy,
+            fromResult.m15WaveDirectionRank, fromResult.m15EmaDirectionRank);
+        this.setDirectionRanks(elliotH1, isBuy,
+            fromResult.h1WaveDirectionRank, fromResult.h1EmaDirectionRank);
+        this.setDirectionRanks(elliotH4, isBuy,
+            fromResult.h4WaveDirectionRank, fromResult.h4EmaDirectionRank);
         fromResult.d1EmaDirectionRank =
             this.getEmaDirectionRank(elliotD1, isBuy);
         fromResult.isEvaluated = true;
@@ -161,64 +145,28 @@ public:
         M15ElliotEmaSortResult &fromLeftResult,
         M15ElliotEmaSortResult &fromRightResult
     ) {
-        if (fromLeftResult.isEvaluated != fromRightResult.isEvaluated) {
-            if (fromLeftResult.isEvaluated) {
-                return -1;
-            }
-
-            return 1;
-        }
-
-        int compareResult = this.compareRank(
-            fromLeftResult.m15WaveDirectionRank,
-            fromRightResult.m15WaveDirectionRank
-        );
-
+        int compareResult = this.compareEvaluated(fromLeftResult.isEvaluated, fromRightResult.isEvaluated);
         if (compareResult != 0) {
             return compareResult;
         }
 
-        compareResult = this.compareRank(
-            fromLeftResult.m15EmaDirectionRank,
-            fromRightResult.m15EmaDirectionRank
-        );
-
+        compareResult = this.compareDirectionRanks(
+            fromLeftResult.m15WaveDirectionRank, fromRightResult.m15WaveDirectionRank,
+            fromLeftResult.m15EmaDirectionRank, fromRightResult.m15EmaDirectionRank);
         if (compareResult != 0) {
             return compareResult;
         }
 
-        compareResult = this.compareRank(
-            fromLeftResult.h1WaveDirectionRank,
-            fromRightResult.h1WaveDirectionRank
-        );
-
+        compareResult = this.compareDirectionRanks(
+            fromLeftResult.h1WaveDirectionRank, fromRightResult.h1WaveDirectionRank,
+            fromLeftResult.h1EmaDirectionRank, fromRightResult.h1EmaDirectionRank);
         if (compareResult != 0) {
             return compareResult;
         }
 
-        compareResult = this.compareRank(
-            fromLeftResult.h1EmaDirectionRank,
-            fromRightResult.h1EmaDirectionRank
-        );
-
-        if (compareResult != 0) {
-            return compareResult;
-        }
-
-        compareResult = this.compareRank(
-            fromLeftResult.h4WaveDirectionRank,
-            fromRightResult.h4WaveDirectionRank
-        );
-
-        if (compareResult != 0) {
-            return compareResult;
-        }
-
-        compareResult = this.compareRank(
-            fromLeftResult.h4EmaDirectionRank,
-            fromRightResult.h4EmaDirectionRank
-        );
-
+        compareResult = this.compareDirectionRanks(
+            fromLeftResult.h4WaveDirectionRank, fromRightResult.h4WaveDirectionRank,
+            fromLeftResult.h4EmaDirectionRank, fromRightResult.h4EmaDirectionRank);
         if (compareResult != 0) {
             return compareResult;
         }

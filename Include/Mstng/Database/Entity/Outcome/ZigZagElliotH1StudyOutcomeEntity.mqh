@@ -10,64 +10,12 @@
 #ifndef MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_H1_STUDY_OUTCOME_ENTITY_MQH
 #define MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_H1_STUDY_OUTCOME_ENTITY_MQH
 
+#include <Mstng\Database\Entity\Outcome\ZigZagElliotOutcomeRunSource.mqh>
+
 /**
  * H1推移研究の将来成績計算Run。
  */
-struct ZigZagElliotH1StudyOutcomeRunEntity {
-    /** レコードID。 */
-    long id;
-
-    /** 同じ研究条件の再実行を識別するキー。 */
-    string runKey;
-
-    /** 参照元H1推移DBファイル名。 */
-    string sourceDatabaseFileName;
-
-    /** 参照元H1推移Run ID。 */
-    long sourceRunId;
-
-    /** 参照元H1推移Run UID。 */
-    string sourceRunUid;
-
-    /** 参照元実行モード。 */
-    string sourceMode;
-
-    /** 参照元取引サーバー。 */
-    string sourceServer;
-
-    /** 参照元口座ログイン番号。 */
-    long sourceLogin;
-
-    /** 参照元プログラム名。 */
-    string sourceProgramName;
-
-    /** 参照元プログラムバージョン。 */
-    string sourceProgramVersion;
-
-    /** 参照元戦略名。 */
-    string sourceStrategy;
-
-    /** 参照元戦略バージョン。 */
-    string sourceStrategyVersion;
-
-    /** 参照元分析バージョン。 */
-    string sourceAnalysisVersion;
-
-    /** 参照元分析設定Hash。 */
-    string sourceAnalysisInputHash;
-
-    /** 参照元プログラム入力Hash。 */
-    string sourceInputHash;
-
-    /** 参照元テスター開始時刻。 */
-    datetime sourceTesterFrom;
-
-    /** 参照元テスター終了時刻。 */
-    datetime sourceTesterTo;
-
-    /** 参照元テスターモデル。 */
-    string sourceTesterModel;
-
+struct ZigZagElliotH1StudyOutcomeRunEntity : public ZigZagElliotOutcomeRunSource {
     /** 研究対象の開始日本時刻。 */
     datetime studyFromJstTime;
 
@@ -129,24 +77,7 @@ struct ZigZagElliotH1StudyOutcomeRunEntity {
      * 全フィールドを初期化する。
      */
     void reset() {
-        this.id = 0;
-        this.runKey = "";
-        this.sourceDatabaseFileName = "";
-        this.sourceRunId = 0;
-        this.sourceRunUid = "";
-        this.sourceMode = "";
-        this.sourceServer = "";
-        this.sourceLogin = 0;
-        this.sourceProgramName = "";
-        this.sourceProgramVersion = "";
-        this.sourceStrategy = "";
-        this.sourceStrategyVersion = "";
-        this.sourceAnalysisVersion = "";
-        this.sourceAnalysisInputHash = "";
-        this.sourceInputHash = "";
-        this.sourceTesterFrom = 0;
-        this.sourceTesterTo = 0;
-        this.sourceTesterModel = "";
+        this.resetSource();
         this.studyFromJstTime = 0;
         this.studyToJstTime = 0;
         this.signalRuleVersion = "";

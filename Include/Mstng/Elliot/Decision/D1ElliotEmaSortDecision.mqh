@@ -89,8 +89,7 @@ public:
     ) {
         fromResult.reset();
 
-        if (fromElliotAll == NULL
-                || !fromElliotAll.isAnalysisSucceeded) {
+        if (!this.isAnalysisReady(fromElliotAll)) {
             return;
         }
 
@@ -98,15 +97,7 @@ public:
         Elliot *elliotW1 = fromElliotAll.getElliot(PERIOD_W1);
         Elliot *elliotMN1 = fromElliotAll.getElliot(PERIOD_MN1);
 
-        if (elliotD1 == NULL
-                || elliotW1 == NULL
-                || elliotMN1 == NULL) {
-            return;
-        }
-
-        if (elliotD1.getLatestWave() == NULL
-                || elliotW1.getLatestWave() == NULL
-                || elliotMN1.getLatestWave() == NULL) {
+        if (!this.areWavesReady(elliotD1, elliotW1, elliotMN1)) {
             return;
         }
 
@@ -120,14 +111,10 @@ public:
                 elliotW1.oscillator.ema200.isBuy,
                 elliotW1.oscillator.ema200.isSell
             );
-        fromResult.d1WaveDirectionRank =
-            this.getWaveDirectionRank(elliotD1, isBuy);
-        fromResult.d1EmaDirectionRank =
-            this.getEmaDirectionRank(elliotD1, isBuy);
-        fromResult.w1WaveDirectionRank =
-            this.getWaveDirectionRank(elliotW1, isBuy);
-        fromResult.w1EmaDirectionRank =
-            this.getEmaDirectionRank(elliotW1, isBuy);
+        this.setDirectionRanks(elliotD1, isBuy,
+            fromResult.d1WaveDirectionRank, fromResult.d1EmaDirectionRank);
+        this.setDirectionRanks(elliotW1, isBuy,
+            fromResult.w1WaveDirectionRank, fromResult.w1EmaDirectionRank);
         fromResult.mn1WaveDirectionRank =
             this.getWaveDirectionRank(elliotMN1, isBuy);
         fromResult.isEvaluated = true;
@@ -190,55 +177,26 @@ public:
         D1ElliotEmaSortResult &fromLeftResult,
         D1ElliotEmaSortResult &fromRightResult
     ) {
-        if (fromLeftResult.isEvaluated != fromRightResult.isEvaluated) {
-            if (fromLeftResult.isEvaluated) {
-                return -1;
-            }
-
-            return 1;
-        }
-
-        int compareResult = this.compareRank(
-            (int)fromLeftResult.d1ConditionRank,
-            (int)fromRightResult.d1ConditionRank
-        );
-
+        int compareResult = this.compareEvaluated(fromLeftResult.isEvaluated, fromRightResult.isEvaluated);
         if (compareResult != 0) {
             return compareResult;
         }
 
-        compareResult = this.compareRank(
-            fromLeftResult.d1WaveDirectionRank,
-            fromRightResult.d1WaveDirectionRank
-        );
-
+        compareResult = this.compareRank((int)fromLeftResult.d1ConditionRank, (int)fromRightResult.d1ConditionRank);
         if (compareResult != 0) {
             return compareResult;
         }
 
-        compareResult = this.compareRank(
-            fromLeftResult.d1EmaDirectionRank,
-            fromRightResult.d1EmaDirectionRank
-        );
-
+        compareResult = this.compareDirectionRanks(
+            fromLeftResult.d1WaveDirectionRank, fromRightResult.d1WaveDirectionRank,
+            fromLeftResult.d1EmaDirectionRank, fromRightResult.d1EmaDirectionRank);
         if (compareResult != 0) {
             return compareResult;
         }
 
-        compareResult = this.compareRank(
-            fromLeftResult.w1WaveDirectionRank,
-            fromRightResult.w1WaveDirectionRank
-        );
-
-        if (compareResult != 0) {
-            return compareResult;
-        }
-
-        compareResult = this.compareRank(
-            fromLeftResult.w1EmaDirectionRank,
-            fromRightResult.w1EmaDirectionRank
-        );
-
+        compareResult = this.compareDirectionRanks(
+            fromLeftResult.w1WaveDirectionRank, fromRightResult.w1WaveDirectionRank,
+            fromLeftResult.w1EmaDirectionRank, fromRightResult.w1EmaDirectionRank);
         if (compareResult != 0) {
             return compareResult;
         }

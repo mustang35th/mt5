@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.00"
+#property version   "1.01"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeCalculator.mqh>
@@ -353,22 +353,9 @@ void buildStudyOutcomeRunEntity(
         studyEvaluationVersion,
         studyHorizonsText
     );
-    fromEntity.sourceDatabaseFileName = sourceDatabaseFileName;
-    fromEntity.sourceRunId = fromRunInfo.runId;
-    fromEntity.sourceRunUid = fromRunInfo.runUid;
-    fromEntity.sourceMode = fromRunInfo.sourceMode;
-    fromEntity.sourceServer = fromRunInfo.sourceServer;
-    fromEntity.sourceLogin = fromRunInfo.sourceLogin;
-    fromEntity.sourceProgramName = fromRunInfo.programName;
-    fromEntity.sourceProgramVersion = fromRunInfo.programVersion;
-    fromEntity.sourceStrategy = fromRunInfo.strategy;
-    fromEntity.sourceStrategyVersion = fromRunInfo.strategyVersion;
-    fromEntity.sourceAnalysisVersion = fromRunInfo.analysisVersion;
-    fromEntity.sourceAnalysisInputHash = fromRunInfo.analysisInputHash;
-    fromEntity.sourceInputHash = fromRunInfo.inputHash;
-    fromEntity.sourceTesterFrom = fromRunInfo.testerFrom;
-    fromEntity.sourceTesterTo = fromRunInfo.testerTo;
-    fromEntity.sourceTesterModel = fromRunInfo.testerModel;
+
+    fromEntity.setSource(sourceDatabaseFileName, fromRunInfo);
+
     fromEntity.studyFromJstTime = studyFromJstTime;
     fromEntity.studyToJstTime = studyToJstTime;
     fromEntity.signalRuleVersion = studySignalRuleVersion;

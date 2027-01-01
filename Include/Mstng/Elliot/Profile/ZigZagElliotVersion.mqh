@@ -11,7 +11,7 @@
 #define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.38"
 
 /** ZigZagElliotList のプログラム版。 */
-#define ZIGZAG_ELLIOT_LIST_VERSION "1.60"
+#define ZIGZAG_ELLIOT_LIST_VERSION "1.61"
 
 /** ZigZagElliotMonitor のプログラム版。 */
 #define ZIGZAG_ELLIOT_MONITOR_VERSION "1.56"
@@ -23,7 +23,7 @@
 #define ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION "1.27"
 
 /** ZigZagElliotAlertHistory のプログラム版。 */
-#define ZIGZAG_ELLIOT_ALERT_HISTORY_VERSION "1.35"
+#define ZIGZAG_ELLIOT_ALERT_HISTORY_VERSION "1.36"
 
 /** ZigZagElliotCorrectionHistory のプログラム版。 */
 #define ZIGZAG_ELLIOT_CORRECTION_HISTORY_VERSION "1.11"

@@ -15,6 +15,7 @@
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertHistory.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertList.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
+#include <Mstng\Draw\Alert\ElliotAlertHistoryStyle.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -2106,21 +2107,10 @@ private:
             background = C'30,85,140';
         }
 
-        ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);
-        ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY);
-        ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, fromWidth);
-        ObjectSetInteger(this.chartId, name, OBJPROP_YSIZE, 25);
-        ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, foreground);
-        ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, background);
-        ObjectSetInteger(this.chartId, name, OBJPROP_BORDER_COLOR, clrDimGray);
-        ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, 9);
+        ElliotAlertHistoryStyle::setButtonFrame(this.chartId, name, fromWidth, 25, background, clrDimGray);
         ObjectSetInteger(this.chartId, name, OBJPROP_STATE, false);
-        ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, fromZOrder);
-        ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic");
-        ObjectSetString(this.chartId, name, OBJPROP_TEXT, fromText);
-        ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, fromText);
+        ElliotAlertHistoryStyle::setText(this.chartId, name, fromX, fromY, foreground,
+            fromText, fromText, fromZOrder);
     }
 
     /**
@@ -2156,15 +2146,7 @@ private:
             displayText = " ";
         }
 
-        ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);
-        ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY);
-        ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, fromColor);
-        ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, 9);
-        ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
-        ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic");
-        ObjectSetString(this.chartId, name, OBJPROP_TEXT, displayText);
-        ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, fromText);
+        ElliotAlertHistoryStyle::setText(this.chartId, name, fromX, fromY, fromColor, displayText, fromText);
     }
 };
 
