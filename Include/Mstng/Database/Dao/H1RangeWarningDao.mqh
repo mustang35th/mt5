@@ -44,7 +44,7 @@ public:
         string sql = "INSERT INTO zigzag_elliot_alert_h1_range_warnings "
             "(alert_id,version,status,is_warning,enabled,threshold_jpy_pips,entry_direction,h1_wave_direction,"
             "has_pips,h1_pips,has_jpy_pips,h1_jpy_pips) VALUES(?1,?12,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)";
-        int request = fromRequest.prepare(fromDatabase, sql);
+        int request = fromRequest.prepare(fromDatabase, sql, "warning.save");
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -67,7 +67,7 @@ public:
             success = SqliteExecutor::executeDml(request);
         }
 
-        fromRequest.finish(success, "warning.save");
+        fromRequest.finish(success);
         if (success && version == 2) {
             success = saveStatistics(fromDatabase, fromAlertId, fromValue, fromStatisticsRequest);
         }
@@ -175,7 +175,7 @@ private:
         string sql = "INSERT INTO zigzag_elliot_alert_h1_range_statistics "
             "(alert_id,mode,unit,parent_wave,sample_count,period,threshold_pips,p50,p75,p90) "
             "VALUES(?1,?2,'PIPS',?3,?4,?5,?6,?7,?8,?9)";
-        int request = fromRequest.prepare(fromDatabase, sql);
+        int request = fromRequest.prepare(fromDatabase, sql, "warning.statistics");
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -189,7 +189,7 @@ private:
             success = SqliteExecutor::executeDml(request);
         }
 
-        fromRequest.finish(success, "warning.statistics");
+        fromRequest.finish(success);
 
         return success;
     }

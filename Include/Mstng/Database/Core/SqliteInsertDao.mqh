@@ -22,7 +22,7 @@ protected:
      */
     int getOrPrepareInsert(SqliteReusableRequest &fromRequest, const int fromDatabaseHandle,
             Logger &fromLogger, const string fromMethodName) {
-        int handle = fromRequest.getHandle();
+        int handle = fromRequest.getHandleFor(fromDatabaseHandle);
         if (handle != INVALID_HANDLE) {
             return handle;
         }

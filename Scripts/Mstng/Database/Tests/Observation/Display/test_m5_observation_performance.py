@@ -92,6 +92,12 @@ public class Fixture : Api {
   cache[0].prepare(1,"INSERT");
   foreach(var item in cache){item.close();item.close();}
   if(prepares!=6||closes!=6)throw new Exception("release");
+  int previous=cache[0].prepare(1,"INSERT");
+  cache[0].finish(true);
+  if(previous==cache[0].prepare(2,"INSERT")||closes!=7)throw new Exception("DB switch");
+  cache[0].close();
+  if(cache[0].prepare(2,"INSERT")!=9||closes!=8)throw new Exception("reopened DB");
+  cache[0].close();
  }
 }
 """
@@ -278,8 +284,13 @@ public class Fixture {
             self.assertEqual(list(map(int, indexes)), list(range(count)))
         self.assertLess(verify.index("DatabaseColumnText("), verify.index("this.verifyRequest.finish(success)"))
         close = method(correction, "close")
-        for field in ["correctionRequest", "linkRequest"]:
-            self.assertLess(close.index(field + ".close()"), close.index("delete this.database"))
+        for release in ["observationLookup.close()", "closeWriteRequests()"]:
+            self.assertLess(close.index(release), close.index("delete this.database"))
+        cleanup = method(correction, "closeWriteRequests")
+        for field in ["correctionRequest", "linkRequest", "doubleRequest"]:
+            self.assertEqual(cleanup.count(field + ".close()"), 1)
+        save = method(correction, "saveObservation")
+        self.assertLess(save.index("closeWriteRequests()"), save.index("SqliteTransaction::rollback("))
         query = sql_prepare(verify, "SELECT snapshot_hash FROM zigzag_elliot_observations")
         db = sqlite3.connect(":memory:")
         try:

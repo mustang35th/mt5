@@ -62,9 +62,9 @@ public:
         }
 
         int request = this.loadRequest.prepare(this.database.getHandle(),
-            "SELECT status,note,revision FROM alert_reviews WHERE run_uid=? AND alert_id=?");
+            "SELECT status,note,revision FROM alert_reviews WHERE run_uid=? AND alert_id=?", "review.load");
         if (request == INVALID_HANDLE) {
-            return this.fail("読取準備", fromError);
+            return this.fail("読取準備", fromError, this.loadRequest.getPrepareError());
         }
 
         bool success = DatabaseBind(request, 0, fromRunUid) && DatabaseBind(request, 1, fromAlertId);
@@ -84,7 +84,7 @@ public:
         }
 
         int errorCode = GetLastError();
-        this.loadRequest.finish(success, "review.load");
+        this.loadRequest.finish(success);
         if (!success) {
             return this.fail("読取（保存値不正を含む）", fromError, errorCode);
         }
@@ -106,9 +106,9 @@ public:
             return false;
         }
 
-        int request = this.saveRequest.prepare(this.database.getHandle(), this.saveSql());
+        int request = this.saveRequest.prepare(this.database.getHandle(), this.saveSql(), "review.save");
         if (request == INVALID_HANDLE) {
-            return this.fail("保存準備", fromError);
+            return this.fail("保存準備", fromError, this.saveRequest.getPrepareError());
         }
 
         bool success = DatabaseBind(request, 0, fromRunUid) && DatabaseBind(request, 1, fromAlertId)
@@ -119,20 +119,20 @@ public:
         }
 
         int errorCode = GetLastError();
-        this.saveRequest.finish(success, "review.save");
+        this.saveRequest.finish(success);
         if (!success) {
             return this.fail("保存", fromError, errorCode);
         }
 
-        request = this.changesRequest.prepare(this.database.getHandle(), "SELECT changes()");
+        request = this.changesRequest.prepare(this.database.getHandle(), "SELECT changes()", "review.changes");
         if (request == INVALID_HANDLE) {
-            return this.fail("保存確認", fromError);
+            return this.fail("保存確認", fromError, this.changesRequest.getPrepareError());
         }
 
         long changes = 0;
         success = DatabaseRead(request) && DatabaseColumnLong(request, 0, changes);
         errorCode = GetLastError();
-        this.changesRequest.finish(success, "review.changes");
+        this.changesRequest.finish(success);
         if (!success) {
             return this.fail("保存確認", fromError, errorCode);
         }

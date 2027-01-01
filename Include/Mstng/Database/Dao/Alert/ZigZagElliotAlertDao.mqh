@@ -338,7 +338,7 @@ public:
             return false;
         }
 
-        int requestHandle = this.naturalKeyRequest.getHandle();
+        int requestHandle = this.naturalKeyRequest.getHandleFor(this.databaseHandle);
         ResetLastError();
         if (requestHandle == INVALID_HANDLE) {
             string sql = "SELECT id, snapshot_hash ";

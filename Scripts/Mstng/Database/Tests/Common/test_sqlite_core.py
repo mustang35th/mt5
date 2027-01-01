@@ -17,10 +17,11 @@ def production_classes():
     db = ROOT / "Include/Mstng/Database"
     source = csharp_class(db / "SqliteReusableRequest.mqh", "SqliteReusableRequest")
     source = source.replace("int prepare(", "public int prepare(")
-    for name in ("SqliteExecutor", "SqliteConnectionCheck", "SqliteTransaction"):
+    for name in ("SqliteError", "SqliteExecutor", "SqliteConnectionCheck", "SqliteTransaction"):
         source += "\n" + csharp_class(db / f"Core/{name}.mqh", name)
-    source = source.replace("SqliteExecutor::", "SqliteExecutor.")
+    source = source.replace("::", ".").replace("static string lockDetail(", "public static string lockDetail(")
     source = source.replace("int getHandle()", "public int getHandle()")
+    source = source.replace("int getHandleFor(", "public int getHandleFor(")
     source = source.replace("static int prepareInsert(", "public static int prepareInsert(")
     source = source.replace("static bool ", "public static bool ")
     source = source.replace("Logger &", "Logger ").replace("SqliteReusableRequest &", "SqliteReusableRequest ")
@@ -52,9 +53,9 @@ public class Logger {
     public void error(string method,string message) { errors+=method+" "+message+"\n"; }
 }
 public class Api {
-    protected const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99;
+    protected const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99, ERR_DATABASE_BUSY=5605, ERR_DATABASE_LOCKED=5606;
     protected static int code,readError,prepares,closes,resets,foreignKeys=1,rollbacks;
-    protected static bool failColumn,failCommit,failRollback;
+    protected static bool failColumn,failCommit,failRollback,noRow;
     protected static long rowId=12;
     protected static void ResetLastError(){code=0;}
     protected static int GetLastError(){return code;}
@@ -64,7 +65,7 @@ public class Api {
     protected static bool DatabaseExecute(int db,string sql){lastSql=sql;code=11;return db==1 && !failLock;}
     protected static int DatabasePrepare(int db,string sql){return ++prepares;}
     protected static bool DatabaseBind(int handle,int index,long value){code=39;return index==0 && value>0;}
-    protected static bool DatabaseRead(int request){code=readError;return readError==0;}
+    protected static bool DatabaseRead(int request){code=readError;return readError==0 && !noRow;}
     protected static bool DatabaseColumnLong(int request,int column,ref long value){
         code=22;value=rowId;return !failColumn;
     }
@@ -81,6 +82,8 @@ public class Checks : Api {
     static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
     public static void Run(){
         var log=new Logger();
+        Check(SqliteError.lockDetail(5605)==" conflict=BUSY" && SqliteError.lockDetail(5606)==" conflict=LOCKED"
+            && SqliteError.lockDetail(0)=="" && SqliteError.lockDetail(99)=="","lock classification");
         Check(!SqliteConnectionCheck.isDatabaseReady(-1,log,"dao","bad handle"),"invalid handle");
         Check(log.errors.Contains("dao bad handle"),"custom diagnostic");
         Check(SqliteConnectionCheck.enableForeignKeys(1,log,"dao"),"foreign keys");
@@ -91,6 +94,16 @@ public class Checks : Api {
         Check(log.errors.Contains("caller DatabaseExecute failed.") && log.errors.Contains("update 11"),"operation");
         readError=ERR_DATABASE_NO_MORE_DATA;
         Check(SqliteExecutor.executeRequest(log,1,"caller","write"),"write without rows");
+        Check(SqliteExecutor.executeDml(1,true),"correction EOF");
+        readError=0;
+        Check(SqliteExecutor.executeDml(1) && SqliteExecutor.executeDml(1,true),"DML row");
+        noRow=true;
+        Check(!SqliteExecutor.executeDml(1) && SqliteExecutor.executeDml(1,true),"zero only for correction");
+        noRow=false;
+        readError=5605;
+        Check(!SqliteExecutor.executeDml(1,true) && code==5605,"correction busy");
+        Check(!SqliteExecutor.executeRequest(log,1,"caller","write") && log.errors.Contains("5605 conflict=BUSY"),
+              "write retains lock code");
         readError=17;
         Check(!SqliteExecutor.executeRequest(log,1,"caller","write"),"read error");
         long id=0;
@@ -141,14 +154,21 @@ class SqliteCoreTests(unittest.TestCase):
     def test_timed_request_reuse_failure_and_connection_change(self):
         path = ROOT / "Include/Mstng/Database/Core/SqliteTimedRequest.mqh"
         timed = csharp_class(path, "SqliteTimedRequest").replace("int prepare(", "public int prepare(")
+        timed = csharp_class(path.with_name("SqliteRequestStats.mqh"), "SqliteRequestStats") + timed
+        timed = timed.replace("SqliteRequestStats stats;", "SqliteRequestStats stats=new SqliteRequestStats();")
+        timed = timed.replace("int getPrepareError()", "public int getPrepareError()")
+        timed = re.sub(r'"\s*\n\s*"', '" + "', timed)
         timed = timed.replace("SqliteReusableRequest request;", "SqliteReusableRequest request=new SqliteReusableRequest();")
         timed = timed.replace("Logger logger;", "Logger logger=new Logger();").replace("__FUNCTION__", '"finish"')
         timed = timed.replace("(int)this.reused", "Convert.ToInt32(this.reused)")
         timed = timed.replace("(int)fromSuccess", "Convert.ToInt32(fromSuccess)")
         api = API.replace("public string errors", "public static int reports; "
-                          "public void info(string method,string message){reports++;} public string errors")
+                          'public static string summary="";public static int totals; '
+                          'public void info(string method,string message){if(message.StartsWith("Slow DB")) reports++; '
+                          'else {summary=message;totals++;}} public string errors')
         api = api.replace("protected static long rowId", "protected static ulong now; "
                           "protected static ulong GetMicrosecondCount(){return now;} protected static long rowId")
+        api = api.replace("return ++prepares;", "if(db<0){code=5605;now+=80;return -1;}return ++prepares;")
         api = api.replace("resets++;return true;", "resets++;return handle!=4;")
         code = api + production_classes() + timed + r"""
 public class Timed : Api {
@@ -160,15 +180,28 @@ public class Timed : Api {
         Check(Logger.reports==0 && req.prepare(1,"A")==1,"reuse");
         now+=100000;req.finish(true,"test");
         Check(Logger.reports==1 && req.prepare(1,"B")==2 && closes==1,"SQL change");
-        now+=100000;req.finish(true,"test");
+        now+=1000;req.finish(true,"test");
         Check(Logger.reports==1 && req.prepare(2,"B")==3 && closes==2,"DB change");
+        Check(Logger.totals==2,"flush on SQL and DB change");
         now+=60000000;req.finish(false,"test");
         Check(Logger.reports==2 && closes==3 && req.prepare(2,"B")==4,"failed request");
         req.finish(true,"test");
         Check(closes==4 && req.prepare(2,"B")==5,"failed reset");
         req.close();req.close();
         Check(closes==5 && req.prepare(2,"B")==6,"reopened handle");
+        req.finish(true,"test");
+        now+=10;req.prepare(2,"B");now+=10;req.finish(true,"test");
+        req.prepare(2,"B");now+=20;code=5606;req.finish(false,"test");
+        req.prepare(2,"B");now+=10;req.finish(true,"test");
         req.close();
+        Check(Logger.summary.EndsWith("test 4 40 20 2 50 2 1 0 0 1 0 1"),"totals "+Logger.summary);
+        Check(req.prepare(-1,"secret","lookup")==-1 && req.getPrepareError()==5605,"failed prepare");
+        req.close();
+        Check(Logger.summary.EndsWith("lookup 1 80 80 0 0 1 0 1 80 1 1 0") &&
+              !Logger.summary.Contains("secret"),"prepare timing "+Logger.summary);
+        int reports=Logger.totals;
+        req.close();
+        Check(reports==Logger.totals,"no duplicate report");
     }
 }
 """
@@ -200,7 +233,7 @@ public class Logger {
  public void info(string name,string text){}
 }
 public class ColumnFixture {
- const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99;
+ const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99, ERR_DATABASE_BUSY=5605, ERR_DATABASE_LOCKED=5606;
  static int error,opened,closed,row,mode,alters;
  static bool present;
  Logger logger=new Logger();
@@ -353,6 +386,8 @@ public class Lookup : Api {
   failAt=2;query(0,false);failAt=-1;query(11,false);failColumn=true;query(0,false);
   failColumn=false;query(0,true);
   if(prepares!=4||closes!=3||resets!=4)throw new Exception("recovery");
+  databaseHandle=2;query(0,true);
+  if(prepares!=5||closes!=4||resets!=5)throw new Exception("lookup connection switch");
   return "PASS";
  }
 }
@@ -489,6 +524,7 @@ public class Points : SqliteInsertDao {
         helpers = re.sub(r"    static (int|bool) ", r"    public static \1 ", helpers)
         helpers = helpers.replace("__FUNCTION__", '"lookup"').replace("::", ".")
         helpers = helpers.replace("Logger &", "Logger ").replace("bool &", "ref bool ").replace("long &", "ref long ")
+        helpers = helpers.replace("readNext(fromHandle, fromHasRow)", "readNext(fromHandle, ref fromHasRow)")
         helpers = helpers.replace("readFirst(handle, fromBound, hasRow,", "readFirst(handle, fromBound, ref hasRow,")
         helpers = helpers.replace("DatabaseColumnLong(handle, 0, value)", "DatabaseColumnLong(handle, 0, ref value)")
         helpers = helpers.replace("fromSql, fromCount,", "fromSql, ref fromCount,")
@@ -587,6 +623,14 @@ public class DbCases : Api {
         Check(!SqliteBusyTimeout.setBusyTimeout(1,0,log),"no wait must match exactly");
         rowId=0;
         Check(SqliteBusyTimeout.setBusyTimeout(1,0,log),"no wait");
+        int closed=closes;
+        code=0;
+        Check(SqliteLookup.finishReadBind(11,true,log,"ranks"),"read one");
+        code=ERR_DATABASE_NO_MORE_DATA;
+        Check(SqliteLookup.finishReadBind(12,false,log,"ranks"),"empty ranks");
+        code=5606;
+        Check(!SqliteLookup.finishReadBind(13,false,log,"ranks") && closes==closed+3 &&
+              log.errors.Contains("5606 conflict=LOCKED"),"failed ranks release and error");
     }
 }
 """

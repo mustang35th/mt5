@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                        SqliteReusableRequest.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_SQLITE_REUSABLE_REQUEST_MQH
 #define MSTNG_SQLITE_REUSABLE_REQUEST_MQH
 
@@ -14,6 +17,7 @@ public:
      * 初回実行まで準備を遅らせる。
      */
     SqliteReusableRequest() {
+        this.database = INVALID_HANDLE;
         this.handle = INVALID_HANDLE;
     }
 
@@ -32,10 +36,22 @@ public:
     }
 
     /**
-     * 固定SQLを初回のみ準備する。
+     * 接続切替時は以前の要求を破棄する。同じ番号の再割当てに備え、所有元でも切断前に解放する。
+     */
+    int getHandleFor(const int fromDatabase) {
+        if (this.handle != INVALID_HANDLE && this.database != fromDatabase) {
+            this.close();
+        }
+
+        return this.handle;
+    }
+
+    /**
+     * 固定SQLを接続ごとの初回のみ準備する。
      */
     int prepare(const int fromDatabase, const string fromSql) {
-        if (this.handle == INVALID_HANDLE) {
+        if (this.getHandleFor(fromDatabase) == INVALID_HANDLE) {
+            this.database = fromDatabase;
             this.handle = DatabasePrepare(fromDatabase, fromSql);
         }
 
@@ -60,9 +76,14 @@ public:
             DatabaseFinalize(this.handle);
             this.handle = INVALID_HANDLE;
         }
+
+        this.database = INVALID_HANDLE;
     }
 
 private:
+    /** 準備時の接続。 */
+    int database;
+
     /** 所有する準備済みリクエスト。 */
     int handle;
 };

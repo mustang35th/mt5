@@ -10,6 +10,7 @@
 #include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteContextResources.mqh>
+#include <Mstng\Database\Core\SqliteError.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
@@ -287,9 +288,7 @@ public:
      */
     void close() {
         this.observationLookup.close();
-        this.correctionRequest.close();
-        this.linkRequest.close();
-        this.doubleRequest.close();
+        this.closeWriteRequests();
         if (this.database != NULL) {
             if (this.writable && this.runId > 0) {
                 DatabaseExecute(this.database.getHandle(), "UPDATE elliot_correction_runs SET status='CLOSED' WHERE id="
@@ -425,9 +424,7 @@ public:
         }
 
         if (!success) {
-            this.correctionRequest.close();
-            this.linkRequest.close();
-            this.doubleRequest.close();
+            this.closeWriteRequests();
             SqliteTransaction::rollback(handle, this.logger, __FUNCTION__);
 
             return false;
@@ -523,7 +520,7 @@ public:
             "AND l.observation_run_id=? AND l.observation_id=? AND l.snapshot_hash=? "
             "AND o.symbol_name=? AND o.bar_time=? AND o.time_frame=5 AND r.source_mode=? "
             "AND ((r.schema_version=1 AND r.source_mode='TESTER') OR "
-            "(r.schema_version=2 AND r.source_mode IN ('LIVE','TESTER'))) ORDER BY o.id DESC LIMIT 1");
+            "(r.schema_version=2 AND r.source_mode IN ('LIVE','TESTER'))) ORDER BY o.id DESC LIMIT 1", "correction.lookup");
         if (request == INVALID_HANDLE) {
             return -1;
         }
@@ -542,7 +539,7 @@ public:
             }
         }
 
-        this.observationLookup.finish(success, "correction.lookup");
+        this.observationLookup.finish(success);
         if (!success) {
             return -1;
         }
@@ -784,6 +781,15 @@ private:
     }
 
     /**
+     * 接続切替・保存失敗で同じ組の書込要求を解放する。
+     */
+    void closeWriteRequests() {
+        this.correctionRequest.close();
+        this.linkRequest.close();
+        this.doubleRequest.close();
+    }
+
+    /**
      * バインド失敗とSQL実行失敗を区別し、後処理でエラーが変わる前に記録する。
      */
     bool executeSave(const int fromRequest, const bool fromBound, const string fromStage) {
@@ -802,7 +808,8 @@ private:
      * 入力・パネル検査の場合はMT5のエラー番号を0とする。
      */
     bool failSave(const string fromStage, const int fromError) {
-        this.saveError = StringFormat("stage=%s error=%d", fromStage, fromError);
+        this.saveError = StringFormat("stage=%s error=%d", fromStage, fromError)
+            + SqliteError::lockDetail(fromError);
 
         return false;
     }
@@ -849,11 +856,7 @@ private:
      * 更新SQLの正常終了と実行エラーを区別する。
      */
     bool execute(const int fromRequest) {
-        ResetLastError();
-        bool hasRow = DatabaseRead(fromRequest);
-        int error = GetLastError();
-
-        return hasRow || error == 0 || error == ERR_DATABASE_NO_MORE_DATA;
+        return SqliteExecutor::executeDml(fromRequest, true);
     }
 
     /**

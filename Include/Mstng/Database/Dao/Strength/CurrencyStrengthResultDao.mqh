@@ -248,27 +248,11 @@ public:
 
         ResetLastError();
         bool isRead = DatabaseReadBind(requestHandle, fromInfo);
-        int readErrorCode = GetLastError();
-
-        DatabaseFinalize(requestHandle);
-
-        if (!isRead) {
-            if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseReadBind failed. error=%d",
-                    readErrorCode
-                )
-            );
-
+        if (!SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
             return false;
         }
 
-        fromIsFound = true;
+        fromIsFound = isRead;
 
         return true;
     }
@@ -320,25 +304,14 @@ public:
             rankInfo.reset();
             ResetLastError();
             bool isRead = DatabaseReadBind(requestHandle, rankInfo);
-            int readErrorCode = GetLastError();
-
             if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
+                if (SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
                     fromIsFound = ArraySize(fromRanks) > 0;
 
                     return true;
                 }
 
                 ArrayResize(fromRanks, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseReadBind failed. error=%d",
-                        readErrorCode
-                    )
-                );
 
                 return false;
             }
@@ -472,23 +445,12 @@ public:
             point.reset();
             ResetLastError();
             bool isRead = DatabaseReadBind(requestHandle, point);
-            int readErrorCode = GetLastError();
-
             if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
+                if (SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
                     return true;
                 }
 
                 ArrayResize(fromPoints, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseReadBind failed. error=%d",
-                        readErrorCode
-                    )
-                );
 
                 return false;
             }
@@ -631,12 +593,8 @@ public:
                 isRead = DatabaseReadBind(requestHandle, fromPoints[pointCount]);
             }
 
-            int readErrorCode = GetLastError();
-
             if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
+                if (SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
                     // 次の読み込み用に確保した末尾は取得結果に含めない。
                     ArrayResize(fromPoints, pointCount);
 
@@ -644,13 +602,6 @@ public:
                 }
 
                 ArrayResize(fromPoints, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseReadBind failed. error=%d",
-                        readErrorCode
-                    )
-                );
 
                 return false;
             }

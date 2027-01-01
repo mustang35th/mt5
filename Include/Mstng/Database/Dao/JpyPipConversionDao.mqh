@@ -61,9 +61,9 @@ public:
         string sql = "UPDATE " + fromTable + " SET jpy_conversion_status=?1,jpy_conversion_rate=?2,"
             + "jpy_conversion_pip_size=?3,jpy_conversion_rate_time=?4,jpy_conversion_captured_time=?5,"
             + "jpy_conversion_symbol=?6 WHERE id=?7 AND jpy_conversion_status IS NULL";
-        int request = fromRequest.prepare(fromDatabase, sql);
+        int request = fromRequest.prepare(fromDatabase, sql, "jpy.save");
         if (request == INVALID_HANDLE) {
-            reportError("prepare save", fromTable);
+            reportError("prepare save", fromTable, fromRequest.getPrepareError());
 
             return false;
         }
@@ -76,11 +76,11 @@ public:
             success = SqliteExecutor::executeDml(request);
         }
 
+        int errorCode = GetLastError();
+        fromRequest.finish(success);
         if (!success) {
-            reportError("save", fromTable);
+            reportError("save", fromTable, errorCode);
         }
-
-        fromRequest.finish(success, "jpy.save");
 
         return success;
     }
@@ -201,8 +201,12 @@ private:
     /**
      * 保存エラーを共通形式で記録する。
      */
-    static void reportError(const string fromOperation, const string fromTable) {
-        int error = GetLastError();
+    static void reportError(const string fromOperation, const string fromTable, const int fromCode = -1) {
+        int error = fromCode;
+        if (error == -1) {
+            error = GetLastError();
+        }
+
         Logger logger;
         logger.error(__FUNCTION__, StringFormat("JPY conversion %s failed. table=%s error=%d", fromOperation, fromTable, error));
     }

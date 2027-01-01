@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_SQLITE_EXECUTOR_MQH
 #define MSTNG_DATABASE_SQLITE_EXECUTOR_MQH
 
+#include <Mstng\Database\Core\SqliteError.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -28,13 +29,14 @@ public:
         ResetLastError();
 
         if (!DatabaseExecute(fromDatabaseHandle, fromSql)) {
+            int errorCode = GetLastError();
             fromLogger.error(
                 fromMethodName,
                 StringFormat(
                     "DatabaseExecute failed. operation=%s error=%d",
                     fromOperationName,
-                    GetLastError()
-                )
+                    errorCode
+                ) + SqliteError::lockDetail(errorCode)
             );
 
             return false;
@@ -45,11 +47,18 @@ public:
 
     /**
      * バインド済みの更新SQLを実行する。正常終端も成功とし、失敗時は直後のエラーを残す。
+     *
+     * @param fromAllowZeroError 補正DBの既存仕様でのみ、行なし・エラー番号0も成功とする。
      */
-    static bool executeDml(const int fromRequestHandle) {
+    static bool executeDml(const int fromRequestHandle, const bool fromAllowZeroError = false) {
         ResetLastError();
+        if (DatabaseRead(fromRequestHandle)) {
+            return true;
+        }
 
-        return DatabaseRead(fromRequestHandle) || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+        int errorCode = GetLastError();
+
+        return errorCode == ERR_DATABASE_NO_MORE_DATA || (fromAllowZeroError && errorCode == 0);
     }
 
     /**
@@ -69,7 +78,7 @@ public:
                     "DatabaseRead failed. operation=%s error=%d",
                     fromOperationName,
                     errorCode
-                )
+                ) + SqliteError::lockDetail(errorCode)
             );
 
             return false;
@@ -86,7 +95,9 @@ public:
         ResetLastError();
         int handle = fromRequest.prepare(fromDatabaseHandle, fromSql);
         if (handle == INVALID_HANDLE) {
-            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
+            int errorCode = GetLastError();
+            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", errorCode)
+                + SqliteError::lockDetail(errorCode));
         }
 
         return handle;
@@ -194,7 +205,7 @@ public:
             fromRequest.close();
             fromLogger.error(
                 fromMethodName,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
+                StringFormat("DatabaseRead failed. error=%d", readErrorCode) + SqliteError::lockDetail(readErrorCode)
             );
 
             return false;

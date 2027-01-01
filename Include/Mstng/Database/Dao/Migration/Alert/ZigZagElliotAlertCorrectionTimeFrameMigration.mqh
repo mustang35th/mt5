@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 #define MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -173,9 +174,9 @@ private:
 
         bool succeeded = true;
         while (true) {
-            ResetLastError();
-            if (!DatabaseRead(request)) {
-                succeeded = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            bool hasRow = false;
+            succeeded = SqliteLookup::readNext(request, hasRow);
+            if (!succeeded || !hasRow) {
                 break;
             }
 
@@ -234,8 +235,8 @@ private:
             return false;
         }
 
-        ResetLastError();
-        bool succeeded = !DatabaseRead(request) && GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+        bool hasViolation = false;
+        bool succeeded = SqliteLookup::readNext(request, hasViolation) && !hasViolation;
         DatabaseFinalize(request);
         if (!succeeded) {
             fromLogger.error(__FUNCTION__, "foreign key violation after correction migration.");

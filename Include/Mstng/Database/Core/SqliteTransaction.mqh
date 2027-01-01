@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_SQLITE_TRANSACTION_MQH
 #define MSTNG_DATABASE_SQLITE_TRANSACTION_MQH
 
+#include <Mstng\Database\Core\SqliteError.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -43,7 +44,8 @@ public:
     static bool begin(const int fromDatabaseHandle, Logger &fromLogger, const string fromMethodName) {
         int errorCode = 0;
         if (!tryBegin(fromDatabaseHandle, errorCode)) {
-            fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionBegin failed. error=%d", errorCode));
+            fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionBegin failed. error=%d", errorCode)
+                + SqliteError::lockDetail(errorCode));
 
             return false;
         }
@@ -91,7 +93,9 @@ public:
     static bool rollback(const int fromDatabaseHandle, Logger &fromLogger, const string fromMethodName) {
         ResetLastError();
         if (!DatabaseTransactionRollback(fromDatabaseHandle)) {
-            fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionRollback failed. error=%d", GetLastError()));
+            int errorCode = GetLastError();
+            fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionRollback failed. error=%d", errorCode)
+                + SqliteError::lockDetail(errorCode));
 
             return false;
         }
@@ -118,7 +122,8 @@ private:
             rollback(fromDatabaseHandle, fromLogger, fromMethodName);
         }
 
-        fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionCommit failed. error=%d", commitErrorCode));
+        fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionCommit failed. error=%d", commitErrorCode)
+                + SqliteError::lockDetail(commitErrorCode));
 
         return false;
     }

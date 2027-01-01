@@ -7,6 +7,7 @@
 #ifndef MSTNG_SQLITE_LOOKUP_MQH
 #define MSTNG_SQLITE_LOOKUP_MQH
 
+#include <Mstng\Database\Core\SqliteError.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -22,7 +23,9 @@ public:
         ResetLastError();
         int handle = DatabasePrepare(fromDatabase, fromSql);
         if (handle == INVALID_HANDLE) {
-            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
+            int errorCode = GetLastError();
+            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", errorCode)
+                + SqliteError::lockDetail(errorCode));
         } else {
             ResetLastError();
         }
@@ -72,23 +75,30 @@ public:
             return finish(fromHandle, false, fromLogger, fromMethodName, "DatabaseBind");
         }
 
-        ResetLastError();
-        if (!DatabaseRead(fromHandle)) {
-            int readError = GetLastError();
-            DatabaseFinalize(fromHandle);
-            if (readError == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            fromLogger.error(fromMethodName, StringFormat("DatabaseRead failed. error=%d", readError));
-
-            return false;
+        if (!readNext(fromHandle, fromHasRow)) {
+            return finish(fromHandle, false, fromLogger, fromMethodName, "DatabaseRead");
         }
 
-        fromHasRow = true;
+        if (!fromHasRow) {
+            DatabaseFinalize(fromHandle);
+
+            return true;
+        }
+
         ResetLastError();
 
         return true;
+    }
+
+    /**
+     * DatabaseReadBindの単一行取得後またはループ終了時に要求を解放する。
+     * 行がない場合は正常終端だけを成功とし、読込失敗時には解放前の番号を残す。
+     */
+    static bool finishReadBind(const int fromHandle, const bool fromRead,
+            Logger &fromLogger, const string fromMethodName) {
+        bool success = fromRead || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+
+        return finish(fromHandle, success, fromLogger, fromMethodName, "DatabaseReadBind");
     }
 
     /**
@@ -163,7 +173,8 @@ public:
         int errorCode = GetLastError();
         DatabaseFinalize(fromHandle);
         if (!fromSuccess) {
-            fromLogger.error(fromMethodName, StringFormat(fromOperation + " failed. error=%d", errorCode));
+            fromLogger.error(fromMethodName, StringFormat(fromOperation + " failed. error=%d", errorCode)
+                + SqliteError::lockDetail(errorCode));
         }
 
         return fromSuccess;

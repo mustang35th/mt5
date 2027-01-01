@@ -32,7 +32,9 @@ def sql_variable(body, name):
 
 def sql_prepare(body, start):
     found = body.index('"' + start)
-    return literal(body[found:body.index(');', found)])
+    # 操作名など後続の引数をSQL文字列に含めない。
+    expression = re.match(r'(?:"(?:[^"\\]|\\.)*"\s*\+?\s*)+', body[found:])
+    return literal(expression[0])
 
 
 def codec_fixture():

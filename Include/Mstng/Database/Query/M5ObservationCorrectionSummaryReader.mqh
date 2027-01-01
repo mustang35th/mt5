@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Common\M5BarInterval.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionSqlBuilder.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
@@ -233,9 +234,9 @@ private:
         }
 
         while (true) {
-            ResetLastError();
-            if (!DatabaseRead(fromRequest)) {
-                bool completed = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            bool hasRow = false;
+            bool completed = SqliteLookup::readNext(fromRequest, hasRow);
+            if (!completed || !hasRow) {
                 if (measure) {
                     DrawWorkload::recordOperation(workloadCorrectionSql, GetMicrosecondCount() - started - applied);
                     DrawWorkload::recordOperation(workloadCorrectionApply, applied);

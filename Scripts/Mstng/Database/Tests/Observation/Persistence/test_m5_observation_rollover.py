@@ -178,6 +178,71 @@ assert.equal(state.nextAfterRead(search,0,0,'a',true,path),-1);
 assert.equal(state.selectedYear,0);
 """)
 
+    def test_history_year_fallback_stops_on_errors_and_recovers(self):
+        database = ROOT / "Include/Mstng/Database"
+        search = database / "DatabaseYearSearch.mqh"
+        state = database / "DatabaseYearReadState.mqh"
+        search_methods = method(search, "initialize", "fromFirst,fromStart,fromEnd,fromRun,fromPinned,fromNow")
+        search_methods += method(search, "next", "")
+        search_methods += method(search, "nextFile", "fromBaseFile,fromCommon,fromPath").replace(
+            "fromPath =", "fromPath.value =").replace("exists(fromPath,", "exists(fromPath.value,")
+        state_methods = method(state, "reset", "") + method(
+            state, "nextAfterRead", "fromSearch,fromYear,fromCount,fromBaseFile,fromCommon,fromPath")
+        state_methods += method(state, "shouldReload", "fromFirst,fromRun,fromEnd,fromEditing=false")
+        for folder, action in [("ZigZagElliotAlertHistory", "loadYearMarkers"),
+                               ("ZigZagElliotCorrectionHistory", "loadYearIndex")]:
+            with self.subTest(controller=folder):
+                controller = OBS.parents[1] / folder / (folder + "Controller.mqh")
+                body = method(controller, action, "")
+                body = body.replace("DatabaseYearSearch search;", "let search=new Search();")
+                body = body.replace('string path = "";', 'let path = {};').replace("string opened", "let opened")
+                body = body.replace("opened = path;", "opened = path.value;")
+                run_fixture("class Search {\n" + search_methods + "}\nclass State {\n" + state_methods + r"""
+}
+const TimeCurrent=()=>Date.UTC(2028,0,1)/1000, GetTickCount64=()=>tick;
+const latest='2028\\a',previous='2027\\a',files=new Map(),opened=[],reviews=[];
+let tick=1,current='';
+DatabaseYear.exists=name=>files.has(name);
+function open(path){current=path.value;opened.push(current);return files.get(current)!=='openError'}
+class Controller {
+ constructor(){
+  this.config={firstYear:2027,databaseFileName:'a',useCommonFolder:true,runId:0};
+  this.firstYear=2027;this.fileName='a';this.common=true;this.startTime=this.endTime=this.runFilter=0;
+  this.yearState=new State();this.yearState.reset();
+  this.items=this.alertIds=[];
+  const read=()=>{
+   if(files.get(current)==='readError')return false;
+   this.items.length=files.get(current);return true;
+  };
+  this.database={close(){},openReader:open,loadIndex:read};
+  this.reader={open,selectMarkers:read};
+  this.review={configure:name=>reviews.push(name)};
+ }
+""" + body + r"""
+}
+const ctrl=new Controller(),load=()=>{opened.length=0;reviews.length=0;return ctrl.""" + action + r"""()};
+assert(!load());assert.deepEqual(opened,[]);
+files.set(previous,1);assert(load());assert.equal(ctrl.yearState.selectedYear,2027);
+files.set(latest,0);assert(load());assert.deepEqual(opened,[latest,previous]);
+assert.equal(ctrl.yearState.selectedYear,2027);
+if(ctrl.loadYearMarkers)assert.deepEqual(reviews,[previous]);
+for(const failure of ['openError','readError']){
+ files.set(latest,failure);
+ assert(!load());assert.deepEqual(opened,[latest]);assert.deepEqual(reviews,[]);
+ assert.equal(ctrl.yearState.selectedYear,2027);
+ files.set(latest,0);files.set(previous,failure);
+ assert(!load());assert.deepEqual(opened,[latest,previous]);assert.deepEqual(reviews,[]);
+ assert.equal(ctrl.yearState.selectedYear,2027);
+ tick+=60000;assert(ctrl.yearState.shouldReload(2027,0,0),'retry after failed fallback');
+ files.set(previous,1);assert(load());assert.equal(ctrl.yearState.selectedYear,2027);
+}
+files.set(latest,1);ctrl.config.runId=ctrl.runFilter=7;
+assert(load());assert.deepEqual(opened,[previous]);
+ctrl.config.runId=ctrl.runFilter=0;
+assert(load());assert.deepEqual(opened,[latest]);assert.equal(ctrl.yearState.selectedYear,2028);
+if(ctrl.loadYearMarkers)assert.deepEqual(reviews,[latest]);
+""")
+
     def test_alert_pending_snapshot_stays_in_previous_database(self):
         source = OBS.parent / "Alert/Mtf3In3AlertController.mqh"
         methods = method(source, "selectYear", "fromBar") + method(source, "retryPendingSnapshotIfDue", "")
