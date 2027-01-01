@@ -11,6 +11,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_DELTA_EVALUATOR_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_DELTA_EVALUATOR_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 
 /**
@@ -108,7 +110,7 @@ public:
         fromQuoteRank = 0;
         fromGap = 0;
         fromCurrentIndex = -1;
-        if (fromTime <= 0 || fromTime % 300 != 0) {
+        if (!CurrencyStrengthHistoryTime::isM5Start(fromTime)) {
             return false;
         }
 
@@ -163,7 +165,7 @@ public:
         fromCurrentIndex = -1;
         fromPreviousIndex = -1;
 
-        const int frameSeconds = 300;
+        const int frameSeconds = M5_BAR_SECONDS;
         if (fromTime <= 0 || fromTime % frameSeconds != 0
                 || fromCompareSeconds <= 0 || fromCompareSeconds % frameSeconds != 0
                 || fromTime <= fromCompareSeconds) {

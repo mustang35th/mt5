@@ -8,7 +8,7 @@
 | DBMS | MetaTrader 5組み込みSQLite |
 | LIVE集計ルール | `pair-direction-closed-v1`、`pair-direction-weighted-closed-v1` |
 | TESTER集計ルール | `pair-direction-closed-v1`、`pair-direction-weighted-closed-v1` |
-| 最終更新日 | 2026-11-07 |
+| 最終更新日 | 2027-01-01 |
 | 実装 | `CurrencyStrengthElliot`、`CurrencyStrengthYearlyPersistenceService`、`CurrencyStrengthPersistenceService`、`CurrencyStrengthYearlyRankQueryService`、3 Entity・3 DAO |
 
 本書は、通貨強弱集計で使用する3テーブル、1ビュー、インデックス、保存処理および既存DB移行処理を定義します。
@@ -955,6 +955,10 @@ vote_weight INTEGER NOT NULL DEFAULT 1 CHECK(vote_weight IN (1, 2))
 - 自動移行の対象はRunのM5基準時刻列、`source_mode`、表示列、更新時刻列、PairVoteの`vote_weight`、MN1・W1・M5・期間別平均・平均順位のResult列、および旧PairVote順序です。それ以外の列や制約の差異は自動再構築しません。
 - 補完対象は数値0または空文字のレコードだけです。非空の誤値は修正しません。
 - M5基準時刻とPairVoteの日時文字列はMQL5で生成し、更新時刻文字列と既存データ移行時の補完文字列はSQLiteで生成します。
+
+3テーブルの `updated_at` と `updated_at_text` の列追加と、空の日時文字列の補完は `CurrencyStrengthUpdatedAtMigration` にまとめています。更新時刻が0の場合は、集計では計算時刻、結果では親の集計更新時刻、票では親の集計更新時刻と足時刻の順に参照し、いずれも取得できない場合は現在時刻を使用します。
+
+ビュー定義と集計キーの検索では、該当なしを正常として扱います。SQLの準備、値の設定、読み込み、列の取得に失敗した場合はエラーを返します。
 
 ## 12. Entity・DAO対応
 

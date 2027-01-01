@@ -180,8 +180,9 @@ public:
         this.chartVersion = 0;
         this.error = false;
         if (this.queryService == NULL || this.baseCurrency == "" || this.quoteCurrency == ""
-                || fromCacheStartM5Time <= 0 || fromTargetM5Time < fromCacheStartM5Time
-                || fromCacheStartM5Time % 300 != 0 || fromTargetM5Time % 300 != 0) {
+                || fromTargetM5Time < fromCacheStartM5Time
+                || !CurrencyStrengthHistoryTime::isM5Start(fromCacheStartM5Time)
+                || !CurrencyStrengthHistoryTime::isM5Start(fromTargetM5Time)) {
             return this.fail("参照条件エラー");
         }
 
@@ -194,7 +195,7 @@ public:
             if (lastTime >= fromCacheStartM5Time && lastTime <= fromTargetM5Time) {
                 queryStartM5Time = lastTime;
                 if (fromRecheckM5Time >= fromCacheStartM5Time && fromRecheckM5Time < lastTime
-                        && fromRecheckM5Time % 300 == 0) {
+                        && CurrencyStrengthHistoryTime::isM5Start(fromRecheckM5Time)) {
                     queryStartM5Time = fromRecheckM5Time;
                 }
             }
@@ -213,15 +214,11 @@ public:
             this.baseCurrency, this.quoteCurrency, queriedPoints);
         if (shared) {
             queryStatus = CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND;
-        } else if (this.preferLive) {
-            queryStatus = this.queryService.findPairRankPointsInRangePreferLive(
-                queryStartM5Time, fromTargetM5Time, this.calculationVersion, sourceServer, sourceLogin,
-                this.baseCurrency, this.quoteCurrency, (int)maximumPointCount, queriedPoints);
         } else {
-            queryStatus = this.queryService.findPairRankPointsInRange(
+            queryStatus = this.queryService.findHistory(
                 queryStartM5Time, fromTargetM5Time, this.calculationVersion, this.sourceMode,
-                sourceServer, sourceLogin, this.baseCurrency, this.quoteCurrency,
-                (int)maximumPointCount, queriedPoints);
+                sourceServer, sourceLogin, this.preferLive, true, this.baseCurrency, this.quoteCurrency,
+                queriedPoints);
         }
 
         if (queryStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR) {
@@ -379,21 +376,7 @@ private:
     bool sameDisplay(const CurrencyStrengthPairRankPoint &fromLeft,
             const CurrencyStrengthPairRankPoint &fromRight) const {
         return (fromLeft.runId > 0) == (fromRight.runId > 0)
-            && fromLeft.m5BarTime == fromRight.m5BarTime
-            && fromLeft.sourceMode == fromRight.sourceMode
-            && fromLeft.baseLongMediumTermAverageRank == fromRight.baseLongMediumTermAverageRank
-            && fromLeft.baseMediumShortTermAverageRank == fromRight.baseMediumShortTermAverageRank
-            && fromLeft.quoteLongMediumTermAverageRank == fromRight.quoteLongMediumTermAverageRank
-            && fromLeft.quoteMediumShortTermAverageRank == fromRight.quoteMediumShortTermAverageRank;
-    }
-
-    /**
-     * 管理情報を含むすべての値を比較する。
-     */
-    bool samePoint(const CurrencyStrengthPairRankPoint &fromLeft,
-            const CurrencyStrengthPairRankPoint &fromRight) const {
-        return fromLeft.runId == fromRight.runId && fromLeft.updatedAt == fromRight.updatedAt
-            && this.sameDisplay(fromLeft, fromRight);
+            && fromLeft.isSameDisplay(fromRight);
     }
 
     /**
@@ -421,7 +404,7 @@ private:
         fromChanged = false;
         for (int i = 0; i < queryCount; i++) {
             int pointIndex = replaceIndex + i;
-            if (pointIndex < cachedSize && this.samePoint(this.points[pointIndex], fromPoints[i])) {
+            if (pointIndex < cachedSize && this.points[pointIndex].isSame(fromPoints[i])) {
                 continue;
             }
 

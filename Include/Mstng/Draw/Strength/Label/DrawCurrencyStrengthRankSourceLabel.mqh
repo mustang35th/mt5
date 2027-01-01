@@ -13,13 +13,34 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelStyle.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabel.mqh>
+#include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 
 /**
  * 最新通貨強弱順位の取得元をサブパネル右上へ描画する。
  */
 class DrawCurrencyStrengthRankSourceLabel {
 public:
+    /**
+     * 取得元に対応する基本表示を返す。時刻とエラーの表示は各画面で加える。
+     */
+    static void resolveSource(const string fromSourceMode, string &fromText, color &fromColor) {
+        fromText = "SOURCE: -";
+        fromColor = clrDimGray;
+        string liveSourceMode =
+            CurrencyStrengthCalculationProfile::getSourceMode(false);
+        string testerSourceMode =
+            CurrencyStrengthCalculationProfile::getSourceMode(true);
+
+        if (fromSourceMode == liveSourceMode) {
+            fromText = "SOURCE: LIVE";
+            fromColor = clrLime;
+        } else if (fromSourceMode == testerSourceMode) {
+            fromText = "SOURCE: TESTER";
+            fromColor = clrSilver;
+        }
+    }
+
     /**
      * 描画対象チャートとオブジェクト識別子を指定して初期化する。
      *
@@ -32,19 +53,8 @@ public:
         const string fromObjectSuffix,
         ChartRedrawRequest *fromRedrawRequest = NULL
     ) {
-        this.chartId = fromChartId;
-        this.redrawRequest = fromRedrawRequest;
-        this.objectName = Constant::PREFIX_FIXED
-            + "CurrencyStrengthRankSource_"
-            + fromObjectSuffix;
-        this.created = false;
-        this.lastSubWindow = -1;
-        this.lastText = "";
-        this.lastColor = clrNONE;
-        this.lastTooltip = "";
-        this.textReady = false;
-        this.colorReady = false;
-        this.tooltipReady = false;
+        this.label.initialize(fromChartId, Constant::PREFIX_FIXED + "CurrencyStrengthRankSource_" + fromObjectSuffix,
+            68, 10, fromRedrawRequest);
     }
 
     /**
@@ -70,164 +80,24 @@ public:
         const color fromColor,
         const string fromTooltip = ""
     ) {
-        if (fromSubWindow <= 0 || fromText == "") {
-            return false;
-        }
-
         string tooltip = fromTooltip;
         if (tooltip == "") {
             tooltip = "\n";
         }
 
-        if (this.created && this.textReady && this.colorReady && this.tooltipReady
-                && this.lastSubWindow == fromSubWindow
-                && this.lastText == fromText
-                && this.lastColor == fromColor
-                && this.lastTooltip == tooltip) {
-            return true;
-        }
-
-        if (this.redrawRequest != NULL) {
-            this.redrawRequest.request();
-        }
-
-        int objectWindow = ObjectFind(this.chartId, this.objectName);
-        bool initializeProperties = !this.created
-            || this.lastSubWindow != fromSubWindow || objectWindow != fromSubWindow;
-        if (initializeProperties) {
-            this.created = false;
-            this.textReady = false;
-            this.colorReady = false;
-            this.tooltipReady = false;
-        }
-
-        if (objectWindow >= 0 && objectWindow != fromSubWindow) {
-            if (!ObjectDelete(this.chartId, this.objectName)) {
-                return false;
-            }
-
-            objectWindow = -1;
-        }
-
-        if (objectWindow < 0
-                && !ObjectCreate(
-            this.chartId,
-            this.objectName,
-            OBJ_LABEL,
-            fromSubWindow,
-            0,
-            0
-        )) {
-            return false;
-        }
-
-        if (initializeProperties && !this.configureObject()) {
-            return false;
-        }
-
-        this.created = true;
-        this.lastSubWindow = fromSubWindow;
-
-        bool updated = true;
-        if (!this.colorReady || this.lastColor != fromColor) {
-            if (ObjectSetInteger(this.chartId, this.objectName, OBJPROP_COLOR, fromColor)) {
-                this.lastColor = fromColor;
-                this.colorReady = true;
-            } else {
-                updated = false;
-            }
-        }
-
-        if (!this.textReady || this.lastText != fromText) {
-            if (ObjectSetString(this.chartId, this.objectName, OBJPROP_TEXT, fromText)) {
-                this.lastText = fromText;
-                this.textReady = true;
-            } else {
-                updated = false;
-            }
-        }
-
-        if (!this.tooltipReady || this.lastTooltip != tooltip) {
-            if (ObjectSetString(this.chartId, this.objectName, OBJPROP_TOOLTIP, tooltip)) {
-                this.lastTooltip = tooltip;
-                this.tooltipReady = true;
-            } else {
-                updated = false;
-            }
-        }
-
-        if (this.redrawRequest == NULL) {
-            ChartRedraw(this.chartId);
-        }
-
-        return updated;
+        return this.label.draw(fromSubWindow, fromText, fromColor, false, true, tooltip);
     }
 
     /**
      * 最新順位取得元ラベルを削除する。
      */
     void clear() {
-        if (this.redrawRequest != NULL) {
-            this.redrawRequest.request();
-        }
-
-        ObjectDelete(this.chartId, this.objectName);
-        this.created = false;
-        this.lastSubWindow = -1;
-        this.lastText = "";
-        this.lastColor = clrNONE;
-        this.lastTooltip = "";
-        this.textReady = false;
-        this.colorReady = false;
-        this.tooltipReady = false;
-
-        if (this.redrawRequest == NULL) {
-            ChartRedraw(this.chartId);
-        }
+        this.label.clear();
     }
 
 private:
-    /** 描画対象チャートID。 */
-    long chartId;
-
-    /** 呼び出し元が所有する再描画要求の集約先。 */
-    ChartRedrawRequest *redrawRequest;
-
-    /** 最新順位取得元ラベルのオブジェクト名。 */
-    string objectName;
-
-    /** ラベルの固定属性の設定が完了した場合true。 */
-    bool created;
-
-    /** 前回描画したサブウィンドウ番号。 */
-    int lastSubWindow;
-
-    /** 前回描画した文字列。 */
-    string lastText;
-
-    /** 前回描画した文字色。 */
-    color lastColor;
-
-    /** 前回設定に成功したツールチップ。空指定は改行へ正規化して保持する。 */
-    string lastTooltip;
-
-    /** 文字列を一度以上正常に設定できた場合true。 */
-    bool textReady;
-
-    /** 文字色を一度以上正常に設定できた場合true。 */
-    bool colorReady;
-
-    /** ツールチップを一度以上正常に設定できた場合true。 */
-    bool tooltipReady;
-
-    /**
-     * ラベル生成時または設定失敗後の再試行時に固定座標と表示設定を反映する。
-     *
-     * @return 固定の表示設定に成功した場合true。
-     */
-    bool configureObject() {
-        return CurrencyStrengthRankLabelStyle::configure(this.chartId, this.objectName, 68, 10);
-    }
+    /** 表示先と反映済みの内容を保持するラベル。 */
+    CurrencyStrengthRankLabel label;
 };
 
 #endif // MSTNG_DRAW_CURRENCY_STRENGTH_RANK_SOURCE_LABEL_MQH

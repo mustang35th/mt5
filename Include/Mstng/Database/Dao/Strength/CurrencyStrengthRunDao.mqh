@@ -13,7 +13,9 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthUpdatedAtMigration.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -245,86 +247,28 @@ public:
         sql += "AND source_login = ?5 ";
         sql += "ORDER BY id DESC LIMIT 1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        ResetLastError();
-        bool isBound = DatabaseBind(requestHandle, 0, fromM5BarTime);
-
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                1,
-                fromCalculationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 2, fromSourceMode);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 3, fromSourceServer);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 4, fromSourceLogin);
-        }
-
-        if (!isBound) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
+        bool hasRow = false;
+        bool isBound = DatabaseBind(requestHandle, 0, fromM5BarTime)
+            && DatabaseBind(requestHandle, 1, fromCalculationVersion)
+            && DatabaseBind(requestHandle, 2, fromSourceMode)
+            && DatabaseBind(requestHandle, 3, fromSourceServer)
+            && DatabaseBind(requestHandle, 4, fromSourceLogin);
+        if (!SqliteLookup::readFirst(requestHandle, isBound, hasRow, this.logger, __FUNCTION__)) {
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-
-            if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
+        if (!hasRow) {
+            return true;
         }
 
-        ResetLastError();
+        bool success = DatabaseColumnLong(requestHandle, 0, fromRunId);
 
-        if (!DatabaseColumnLong(requestHandle, 0, fromRunId)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return SqliteLookup::finish(requestHandle, success, this.logger, __FUNCTION__, "DatabaseColumnLong");
     }
 
     /**
@@ -599,21 +543,13 @@ private:
      * @return 列追加と既存値の補完に成功した場合true。
      */
     bool migrateUpdatedAtColumns() {
-        if (!this.ensureColumn(
-            "updated_at",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
+        string tableName = "currency_strength_runs";
+        if (!CurrencyStrengthUpdatedAtMigration::addColumns(this.databaseHandle, tableName,
+                "currency strength run", this.logger)) {
             return false;
         }
 
-        if (!this.ensureColumn(
-            "updated_at_text",
-            "TEXT NOT NULL DEFAULT ''"
-        )) {
-            return false;
-        }
-
-        string sql = "UPDATE currency_strength_runs ";
+        string sql = "UPDATE " + tableName + " ";
         sql += "SET updated_at = CASE ";
         sql += "WHEN calculated_at > 0 THEN calculated_at ";
         sql += "ELSE CAST(strftime('%s', 'now') AS INTEGER) END ";
@@ -623,10 +559,7 @@ private:
             return false;
         }
 
-        sql = "UPDATE currency_strength_runs ";
-        sql += "SET updated_at_text = ";
-        sql += "strftime('%Y.%m.%d %H:%M:%S', updated_at, 'unixepoch', 'localtime') ";
-        sql += "WHERE updated_at_text = ''";
+        sql = CurrencyStrengthUpdatedAtMigration::buildTextUpdate(tableName);
 
         return this.executeSql(
             sql,

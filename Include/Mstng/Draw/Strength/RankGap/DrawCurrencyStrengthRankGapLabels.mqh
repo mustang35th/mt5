@@ -11,6 +11,7 @@
 #ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_LABELS_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_LABELS_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Cache\DrawTextSizeCache.mqh>
@@ -200,7 +201,7 @@ public:
                 zeroReady = true;
             }
 
-            datetime rankTime = (datetime)((long)fromBarTime[i] / 300 * 300);
+            datetime rankTime = M5BarInterval::getBarTime((datetime)(long)fromBarTime[i]);
             string tooltip = StringFormat("%s（基軸）%d→%d位 / %s（決済）%d→%d位｜順位差 %+d｜前足比 %+d\n%s SRV",
                 this.baseCurrency, (int)fromBaseRank[i + 1], (int)fromBaseRank[i],
                 this.quoteCurrency, (int)fromQuoteRank[i + 1], (int)fromQuoteRank[i],
@@ -434,7 +435,7 @@ private:
             && fromBaseRank[fromIndex + 1] >= 1 && fromBaseRank[fromIndex + 1] <= 8
             && fromQuoteRank[fromIndex + 1] >= 1 && fromQuoteRank[fromIndex + 1] <= 8
             && fromBarTime[fromIndex + 1] > 0 && fromBarTime[fromIndex] > fromBarTime[fromIndex + 1]
-            && (long)fromBarTime[fromIndex] / 300 != (long)fromBarTime[fromIndex + 1] / 300;
+            && (long)fromBarTime[fromIndex] / M5_BAR_SECONDS != (long)fromBarTime[fromIndex + 1] / M5_BAR_SECONDS;
     }
 
     /**

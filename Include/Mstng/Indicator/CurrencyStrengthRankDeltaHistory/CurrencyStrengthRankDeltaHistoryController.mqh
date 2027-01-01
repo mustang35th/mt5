@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_DELTA_HISTORY_CONTROLLER_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_DELTA_HISTORY_CONTROLLER_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Draw\Cache\DrawChartVisibility.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\Strength\RankDelta\DrawCurrencyStrengthRankDeltaCleanup.mqh>
@@ -571,7 +572,7 @@ private:
      * 表示期間の先頭を求める。
      */
     datetime getDisplayStart(const datetime fromTargetTime) {
-        return CurrencyStrengthHistoryTime::displayStart(fromTargetTime, displayDays, 300);
+        return CurrencyStrengthHistoryTime::displayStart(fromTargetTime, displayDays, M5_BAR_SECONDS);
     }
 
     /**

@@ -134,9 +134,11 @@ public class Timings {
         delta = delta.replace("fromBaseRank, fromQuoteRank, fromGap)", "ref fromBaseRank, ref fromQuoteRank, ref fromGap)")
         direction = extracted_methods(source("CurrencyStrengthRankGapDirectionEvaluator"), ("evaluate", "updateDirection"))
         program = "using System;\n"
-        for name in ("CurrencyStrengthPairRankPoint", "CurrencyStrengthRankGapDirectionInfo"):
-            fields, reset = source(name).split("void reset()", 1)
-            program += struct_fixture(fields + "void reset()" + reset.split("}", 1)[0] + "}\n};", name, "reset")
+        point = source("CurrencyStrengthPairRankPoint").replace(") const {", ") {")
+        program += struct_fixture(point, "CurrencyStrengthPairRankPoint", "reset", ("isSameDisplay", "isSame"))
+        name = "CurrencyStrengthRankGapDirectionInfo"
+        fields, reset = source(name).split("void reset()", 1)
+        program += struct_fixture(fields + "void reset()" + reset.split("}", 1)[0] + "}\n};", name, "reset")
         program += r"""
 public class Gap {
  const int """ + state_values + r""";
@@ -283,11 +285,11 @@ public class Gap {
         path = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaHistoryProvider.mqh"
         source = path.read_text(encoding="utf-8-sig").replace(") const {", ") {")
         methods = extracted_methods(source, ("refreshForChart", "refresh", "replaceRange", "lowerBound", "prune",
-                                             "samePoint", "sameDisplay", "fail"))
+                                             "sameDisplay", "fail"))
         methods = adapt_delta_cache(methods)
         methods = methods.replace("CurrencyStrengthHistoryRefreshPolicy.", "") + rank_policy("unchanged")
         limit = (path.parent / "CurrencyStrengthHistoryTime.mqh").read_text(encoding="utf-8-sig")
-        methods = methods.replace("CurrencyStrengthHistoryTime.", "") + (
+        methods = methods.replace("CurrencyStrengthHistoryTime.pointLimit", "pointLimit") + (
             "long pointLimit(long fromStart,long fromTarget){" + method(limit, "pointLimit") + "}")
         methods = methods.replace("ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS", "int")
         methods = methods.replace("CurrencyStrengthRankDeltaExchange *", "CurrencyStrengthRankDeltaExchange ")
@@ -295,12 +297,11 @@ public class Gap {
         methods = methods.replace("bool fromSkipped,", "ref bool fromSkipped,")
         methods = methods.replace("fromForce, fromChangedStart, fromChanged,", "fromForce, ref fromChangedStart, ref fromChanged,")
         methods = methods.replace("fromTarget, sameConnection)", "fromTarget, ref sameConnection)")
-        methods = methods.replace("this.quoteCurrency, queriedPoints);", "this.quoteCurrency, ref queriedPoints);")
+        methods = re.sub(r",\s*queriedPoints\);", ", ref queriedPoints);", methods)
         methods = methods.replace("long fromChangedStartM5Time,", "ref long fromChangedStartM5Time,")
         methods = methods.replace("bool fromChanged,", "ref bool fromChanged,")
         methods = methods.replace("queriedPoints, rangeChanged,", "queriedPoints, ref rangeChanged, ref")
         methods = methods.replace("CurrencyStrengthPairRankPoint queriedPoints[];", "CurrencyStrengthPairRankPoint[] queriedPoints=null;")
-        methods = methods.replace("maximumPointCount, queriedPoints)", "maximumPointCount, out queriedPoints)")
         methods = methods.replace("ArrayResize(this.points,", "ArrayResize(ref this.points,")
         methods = methods.replace("ArrayFree(this.points);", "Array.Resize(ref this.points, 0);")
         program = self.gap_fixture() + methods + r"""
@@ -326,12 +327,11 @@ public class Gap {
  long AccountInfoInteger(int key){return 1;}
  static int ArrayResize<T>(ref T[] items,int size,int reserve=0){Array.Resize(ref items,size);return size;}
  CurrencyStrengthPairRankPoint[] rows;
- int findPairRankPointsInRangePreferLive(long first,long last,string version,string server,long login,
-        string basis,string quote,int limit,out CurrencyStrengthPairRankPoint[] result){
-  return findPairRankPointsInRange(first,last,version,sourceMode,server,login,basis,quote,limit,out result);
- }
- int findPairRankPointsInRange(long first,long last,string version,string mode,string server,long login,
-        string basis,string quote,int limit,out CurrencyStrengthPairRankPoint[] result){
+ int findHistory(long first,long last,string version,string mode,string server,long login,
+        bool live,bool pair,string basis,string quote,ref CurrencyStrengthPairRankPoint[] result){
+  if(!pair||live!=preferLive||mode!=sourceMode||basis!=baseCurrency||quote!=quoteCurrency)
+   throw new Exception("pair query mode");
+  long limit=pointLimit(first,last);
   queryCount++;queriedStart=first;
   result=Array.FindAll(rows,row=>row.m5BarTime>=first && row.m5BarTime<=last);
   if(last!=targetM5BarTime-300 || result.Length>limit)throw new Exception("query bounds");

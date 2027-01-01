@@ -7,6 +7,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_HISTORY_REFRESH_POLICY_MQH
 #define MSTNG_CURRENCY_STRENGTH_HISTORY_REFRESH_POLICY_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
+
 /**
  * 順位履歴の再取得時刻と未着時の待機時間を決める。
  */
@@ -70,7 +72,7 @@ public:
             return fromStart;
         }
 
-        datetime recent = fromTarget - fromOverlap * 300;
+        datetime recent = fromTarget - fromOverlap * M5_BAR_SECONDS;
         if (recent < fromStart) {
             return fromStart;
         }

@@ -631,20 +631,9 @@ private:
             return false;
         }
 
-        string sourceText = "SOURCE: -";
-        color sourceColor = clrDimGray;
-        string liveSourceMode =
-            CurrencyStrengthCalculationProfile::getSourceMode(false);
-        string testerSourceMode =
-            CurrencyStrengthCalculationProfile::getSourceMode(true);
-
-        if (fromSourceMode == liveSourceMode) {
-            sourceText = "SOURCE: LIVE";
-            sourceColor = clrLime;
-        } else if (fromSourceMode == testerSourceMode) {
-            sourceText = "SOURCE: TESTER";
-            sourceColor = clrSilver;
-        }
+        string sourceText;
+        color sourceColor;
+        DrawCurrencyStrengthRankSourceLabel::resolveSource(fromSourceMode, sourceText, sourceColor);
 
         datetime basis = context.floorToM5(latestRankBarTime);
         if (basis > 0) {

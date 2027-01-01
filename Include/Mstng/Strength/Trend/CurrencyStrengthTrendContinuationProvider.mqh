@@ -9,6 +9,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_PROVIDER_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
 
@@ -57,7 +58,7 @@ public:
         }
 
         if (this.queryService == NULL || fromTargetM5BarTime < 10800
-                || fromTargetM5BarTime % 300 != 0 || !fromCandidates.isRankingReady()) {
+                || fromTargetM5BarTime % M5_BAR_SECONDS != 0 || !fromCandidates.isRankingReady()) {
             fromCandidates.clearContinuation();
 
             return false;
@@ -71,14 +72,14 @@ public:
             this.historyComplete = false;
             ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS status =
                 this.queryService.findAllRankPointsInRangePreferLive(
-                    fromTargetM5BarTime - 10800, fromTargetM5BarTime - 300,
+                    fromTargetM5BarTime - 10800, fromTargetM5BarTime - M5_BAR_SECONDS,
                     this.calculationVersion, this.sourceServer, this.sourceLogin, 36, this.points);
             this.lastAttemptTick = GetTickCount64();
             this.querySucceeded = status != CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
             if (this.querySucceeded && ArraySize(this.points) == 36) {
                 this.historyComplete = true;
                 for (int i = 0; i < 36; i++) {
-                    if (this.points[i].m5BarTime != fromTargetM5BarTime - 10800 + i * 300
+                    if (this.points[i].m5BarTime != fromTargetM5BarTime - 10800 + i * M5_BAR_SECONDS
                             || !this.points[i].isValid()) {
                         this.historyComplete = false;
                         break;

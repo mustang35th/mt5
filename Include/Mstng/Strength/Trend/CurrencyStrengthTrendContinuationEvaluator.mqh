@@ -11,6 +11,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_EVALUATOR_MQH
 #define MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_EVALUATOR_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationInfo.mqh>
@@ -38,7 +39,7 @@ public:
     ) {
         fromResult.reset();
 
-        const int frameSeconds = 300;
+        const int frameSeconds = M5_BAR_SECONDS;
         const int evaluationCount = 36;
         if (fromTargetM5BarTime <= 0
                 || fromTargetM5BarTime % frameSeconds != 0

@@ -13,7 +13,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelStyle.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabel.mqh>
 
 /**
  * 全通貨の最新順位サマリーをサブパネル右上へ描画する。
@@ -32,15 +32,8 @@ public:
         const string fromObjectSuffix,
         ChartRedrawRequest *fromRedrawRequest = NULL
     ) {
-        this.chartId = fromChartId;
-        this.redrawRequest = fromRedrawRequest;
-        this.objectName = Constant::PREFIX_FIXED
-            + "CurrencyStrengthAllRankSummary_"
-            + fromObjectSuffix;
-        this.created = false;
-        this.lastSubWindow = -1;
-        this.lastText = "";
-        this.lastColor = clrNONE;
+        this.label.initialize(fromChartId, Constant::PREFIX_FIXED + "CurrencyStrengthAllRankSummary_" + fromObjectSuffix,
+            38, 10, fromRedrawRequest);
     }
 
     /**
@@ -64,134 +57,19 @@ public:
         const string fromText,
         const color fromColor
     ) {
-        if (fromSubWindow <= 0 || fromText == "") {
-            return false;
-        }
-
-        if (this.created
-                && this.lastSubWindow == fromSubWindow
-                && this.lastText == fromText
-                && this.lastColor == fromColor) {
-            return true;
-        }
-
-        if (this.redrawRequest != NULL) {
-            this.redrawRequest.request();
-        }
-
-        int objectWindow = ObjectFind(this.chartId, this.objectName);
-        bool initializeProperties = !this.created || objectWindow != fromSubWindow;
-        this.created = false;
-
-        if (objectWindow >= 0 && objectWindow != fromSubWindow) {
-            if (!ObjectDelete(this.chartId, this.objectName)) {
-                return false;
-            }
-
-            objectWindow = -1;
-        }
-
-        if (objectWindow < 0
-                && !ObjectCreate(
-            this.chartId,
-            this.objectName,
-            OBJ_LABEL,
-            fromSubWindow,
-            0,
-            0
-        )) {
-            return false;
-        }
-
-        if (initializeProperties && !this.configureObject()) {
-            return false;
-        }
-
-        bool updated = true;
-
-        if (initializeProperties || this.lastColor != fromColor) {
-            updated = ObjectSetInteger(
-                this.chartId,
-                this.objectName,
-                OBJPROP_COLOR,
-                fromColor
-            );
-        }
-
-        if (initializeProperties || this.lastText != fromText) {
-            updated = ObjectSetString(
-                this.chartId,
-                this.objectName,
-                OBJPROP_TEXT,
-                fromText
-            ) && updated;
-        }
-
-        if (!updated) {
-            return false;
-        }
-
-        this.created = true;
-        this.lastSubWindow = fromSubWindow;
-        this.lastText = fromText;
-        this.lastColor = fromColor;
-
-        if (this.redrawRequest == NULL) {
-            ChartRedraw(this.chartId);
-        }
-
-        return true;
+        return this.label.draw(fromSubWindow, fromText, fromColor);
     }
 
     /**
      * 全通貨の最新順位サマリーを削除する。
      */
     void clear() {
-        if (this.redrawRequest != NULL) {
-            this.redrawRequest.request();
-        }
-
-        ObjectDelete(this.chartId, this.objectName);
-        this.created = false;
-        this.lastSubWindow = -1;
-        this.lastText = "";
-        this.lastColor = clrNONE;
-
-        if (this.redrawRequest == NULL) {
-            ChartRedraw(this.chartId);
-        }
+        this.label.clear();
     }
 
 private:
-    /** 描画対象チャートID。 */
-    long chartId;
-
-    /** 呼び出し元が所有する再描画要求の集約先。 */
-    ChartRedrawRequest *redrawRequest;
-
-    /** 最新順位サマリーのオブジェクト名。 */
-    string objectName;
-
-    /** ラベルの設定と描画が完了した場合true。 */
-    bool created;
-
-    /** 前回描画したサブウィンドウ番号。 */
-    int lastSubWindow;
-
-    /** 前回描画した文字列。 */
-    string lastText;
-
-    /** 前回描画した文字色。 */
-    color lastColor;
-
-    /**
-     * ラベル生成時または設定失敗後の再試行時に固定座標と表示設定を反映する。
-     *
-     * @return 固定の表示設定に成功した場合true。
-     */
-    bool configureObject() {
-        return CurrencyStrengthRankLabelStyle::configure(this.chartId, this.objectName, 38, 10);
-    }
+    /** 表示先と反映済みの内容を保持するラベル。 */
+    CurrencyStrengthRankLabel label;
 };
 
 #endif // MSTNG_DRAW_CURRENCY_STRENGTH_ALL_RANK_SUMMARY_LABEL_MQH

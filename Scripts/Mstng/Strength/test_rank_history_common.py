@@ -211,3 +211,122 @@ public class Fixture {
 }
 """
         self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_panel_cleanup_filters_active_and_retries_failures(self):
+        path = ROOT / "Include/Mstng/Draw/Strength/CurrencyStrengthPanelCleanup.mqh"
+        panel = path.read_text(encoding="utf-8-sig")
+        program = """
+using System;
+using System.Collections.Generic;
+public class Fixture {
+ struct Family { public string prefix,active,legacy; }
+ Family[] families = new Family[0];
+ List<string> names = new List<string>{"Pair_1_text","Pair_10_text","Other","Old_3","Score_4","Score_5"};
+ int scans, redraws;
+ bool fail=true;
+ int ObjectsTotal(long chart,int window,int type){scans++;return names.Count;}
+ string ObjectName(long chart,int i,int window,int type){return names[i];}
+ bool ObjectDelete(long chart,string name){return !(fail && name=="Old_3") && names.Remove(name);}
+ void request(long chart){redraws++;}
+ int StringFind(string name,string prefix){return name.IndexOf(prefix,StringComparison.Ordinal);}
+ int ArraySize(Family[] list){return list.Length;}
+ int ArrayResize(ref Family[] list,int size,int reserve){Array.Resize(ref list,size);return size;}
+ bool add(string fromPrefix,string fromActive,string fromLegacy=""){
+""" + method(panel,"add").replace("ArrayResize(this.", "ArrayResize(ref this.") + """
+ }
+ bool isObsolete(string fromName){
+""" + method(panel,"isObsolete") + """
+ }
+ bool execute(long fromChartId){
+""" + method(panel,"execute").replace("DrawChartRedrawBatch::request", "request") + """
+ }
+ public string Run(){
+  if(add("","Pair_1_")||add("Pair_","Wrong_")||!add("Pair_","Pair_1_","Old_")||!add("Score_","Score_4"))
+   throw new Exception("registration");
+  if(execute(0)||scans!=1||redraws!=1||String.Join(",",names)!="Pair_1_text,Other,Old_3,Score_4")
+   throw new Exception("cleanup");
+  fail=false;
+  if(!execute(0)||String.Join(",",names)!="Pair_1_text,Other,Score_4"||!execute(0)||redraws!=2)
+   throw new Exception("retry");
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_label_retries_only_failed_fields_and_restores_missing_period(self):
+        path = ROOT / "Include/Mstng/Draw/Strength/Label/CurrencyStrengthRankLabel.mqh"
+        label = path.read_text(encoding="utf-8-sig")
+        program = """
+using System;
+public class Fixture {
+ int window=-1, lastSubWindow=-1, lastColor, finds, prepares, colors, texts, tips;
+ bool colorReady, textReady, tooltipReady;
+ long chartId=0;
+ string objectName="name", lastText="", lastTooltip="";
+ const int OBJPROP_COLOR=1, OBJPROP_TEXT=2, OBJPROP_TOOLTIP=3;
+ Fixture redrawRequest=null;
+ void request(){}
+ void ChartRedraw(long chart){}
+ int ObjectFind(long chart,string name){finds++;return window;}
+ bool prepare(int target,int previous){prepares++;window=target;return true;}
+ bool ObjectSetInteger(long chart,string name,int field,int value){colors++;return true;}
+ bool ObjectSetString(long chart,string name,int field,string value){
+  if(field==OBJPROP_TEXT)return ++texts>1;
+  tips++;return true;
+ }
+ void reset(){
+""" + method(label, "reset") + """
+ }
+ bool draw(int fromSubWindow,string fromText,int fromColor,bool fromCheckExistence=false,
+           bool fromUseTooltip=false,string fromTooltip=""){
+""" + method(label, "draw").replace("NULL", "null") + """
+ }
+ public string Run(){
+  if(draw(1,"a",7,false,true,"tip")||!draw(1,"a",7,false,true,"tip")
+      ||texts!=2||colors!=1||tips!=1||prepares!=1)throw new Exception("retry");
+  if(!draw(1,"a",7,false,true,"tip")||finds!=2)throw new Exception("unchanged");
+  window=-1;
+  if(!draw(1,"a",7,true)||prepares!=2||texts!=3||colors!=2)throw new Exception("restore");
+  if(!draw(2,"a",7,true)||prepares!=3||window!=2)throw new Exception("move");
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_m5_buffer_cache_is_local_to_each_update(self):
+        base = (RANK / "CurrencyStrengthRankBuffersBase.mqh").read_text(encoding="utf-8-sig")
+        fill = extracted_methods(base, ("fillChangedBuffers",))
+        for arg in ("cachedM5BarTime", "cachedBufferIndex", "cachedPointIndex"):
+            fill = re.sub(r"(?<!int )(?<!long )\b" + arg + r"\b", "ref " + arg, fill)
+        program = """
+using System;
+""" + rank_time() + """
+public class Fixture {
+ long[] values={-1,-1,-1,-1,-1};
+ int reads,copies;
+ int getM5Seconds(){return 300;}
+ void setBufferValues(int index,long time,long target,ref int hint){
+  if(index==0 && hint!=-1)throw new Exception("hint leaked");
+  values[index]=time>target?0:time;
+  hint=index;
+  reads++;
+ }
+ void copyBufferValues(int index,int cached){values[index]=values[cached];copies++;}
+ void setCachedBufferValues(int fromBufferIndex,long fromBarM5Time,long fromTargetM5BarTime,
+        ref long fromCachedM5BarTime,ref int fromCachedBufferIndex,ref int fromCachedPointIndex){
+""" + method(base, "setCachedBufferValues").replace(", fromCachedPointIndex", ", ref fromCachedPointIndex") + """
+ }
+""" + fill + """
+ public string Run(){
+  long[] times={960,900,840,600,540};
+  fillChangedBuffers(5,times,600,600,600,0);
+  if(reads!=2||copies!=2||String.Join(",",values)!="0,0,600,600,-1")throw new Exception("full");
+  fillChangedBuffers(5,times,900,600,900,0);
+  if(reads!=3||copies!=3||String.Join(",",values)!="900,900,600,600,-1")throw new Exception("delta");
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))

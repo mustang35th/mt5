@@ -15,6 +15,7 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthBatchDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthUpdatedAtMigration.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
@@ -1184,21 +1185,13 @@ private:
      * @return 列追加と既存値の補完に成功した場合はtrue。
      */
     bool migrateUpdatedAtColumns() {
-        if (!this.ensureColumn(
-            "updated_at",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
+        string tableName = "currency_strength_results";
+        if (!CurrencyStrengthUpdatedAtMigration::addColumns(this.databaseHandle, tableName,
+                "currency strength result", this.logger)) {
             return false;
         }
 
-        if (!this.ensureColumn(
-            "updated_at_text",
-            "TEXT NOT NULL DEFAULT ''"
-        )) {
-            return false;
-        }
-
-        string sql = "UPDATE currency_strength_results ";
+        string sql = "UPDATE " + tableName + " ";
         sql += "SET updated_at = COALESCE((";
         sql += "SELECT updated_at FROM currency_strength_runs ";
         sql += "WHERE currency_strength_runs.id = ";
@@ -1210,10 +1203,7 @@ private:
             return false;
         }
 
-        sql = "UPDATE currency_strength_results ";
-        sql += "SET updated_at_text = ";
-        sql += "strftime('%Y.%m.%d %H:%M:%S', updated_at, 'unixepoch', 'localtime') ";
-        sql += "WHERE updated_at_text = ''";
+        sql = CurrencyStrengthUpdatedAtMigration::buildTextUpdate(tableName);
 
         return this.executeSql(
             sql,

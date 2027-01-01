@@ -8,6 +8,7 @@
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -91,7 +92,7 @@ public:
         fromResult.waiting = true;
         datetime targetTime = fromExecutionInfo.targetM5BarTime;
         fromResult.targetM5BarTime = targetTime;
-        if (targetTime <= 300 || targetTime % 300 != 0 || !fromExecutionInfo.isExactM5Bar()
+        if (targetTime <= M5_BAR_SECONDS || targetTime % M5_BAR_SECONDS != 0 || !fromExecutionInfo.isExactM5Bar()
                 || fromExecutionInfo.pairRankInfo.runId <= 0
                 || fromExecutionInfo.pairRankInfo.baseCurrency != this.baseCurrency
                 || fromExecutionInfo.pairRankInfo.quoteCurrency != this.quoteCurrency
@@ -262,8 +263,8 @@ private:
      * 現在枠は実行時情報だけを使い、履歴の上限はどちらも直前M5とする。
      */
     bool refreshHistory(const datetime fromTargetTime, bool &fromChanged) {
-        datetime firstTime = (datetime)MathMax(300, (long)fromTargetTime - 30 * 86400);
-        datetime previousTime = fromTargetTime - 300;
+        datetime firstTime = (datetime)MathMax(M5_BAR_SECONDS, (long)fromTargetTime - 30 * 86400);
+        datetime previousTime = fromTargetTime - M5_BAR_SECONDS;
         datetime changedStart = 0;
 
         // 年をまたぐ初回は前年DBの有無と検索エラーも従来どおり確認する。
@@ -273,7 +274,7 @@ private:
                     != CurrencyStrengthDatabaseFileResolver::getYear(previousTime)) {
                 DrawWorkload::recordCheck(strengthGapExtendedYear);
             } else {
-                this.recentHistoryStart = (datetime)MathMax(300, (long)fromTargetTime - 86400);
+                this.recentHistoryStart = (datetime)MathMax(M5_BAR_SECONDS, (long)fromTargetTime - 86400);
             }
         }
 
@@ -344,7 +345,7 @@ private:
 
         datetime expectedTime = fromPreviousTime;
         for (int i = lastIndex - 1; i >= this.history.startIndex; i--) {
-            expectedTime -= 300;
+            expectedTime -= M5_BAR_SECONDS;
             int olderGap = 0;
             if (!CurrencyStrengthRankDeltaEvaluator::getGap(
                     this.history.points[i], expectedTime, fromLongMedium, olderGap)) {
@@ -359,7 +360,7 @@ private:
         }
 
         if (expectedTime > fromFirstTime) {
-            this.rememberBreak(expectedTime - 300);
+            this.rememberBreak(expectedTime - M5_BAR_SECONDS);
 
             return gapHistoryBroken;
         }

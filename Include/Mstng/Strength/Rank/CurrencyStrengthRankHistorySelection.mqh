@@ -7,8 +7,10 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_SELECTION_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_SELECTION_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 
 /**
  * 同一チャートの履歴クリックを順位比較へ渡す表示専用スナップショット。
@@ -102,11 +104,11 @@ struct CurrencyStrengthRankHistorySelection {
         ulong previousGap = 0;
         ulong nextGap = 0;
         if (fromPreviousTime > 0 && fromPreviousTime < fromTime) {
-            previousGap = (ulong)(fromTime - fromPreviousTime) / 300;
+            previousGap = (ulong)(fromTime - fromPreviousTime) / M5_BAR_SECONDS;
         }
 
         if (fromNextTime > fromTime) {
-            nextGap = (ulong)(fromNextTime - fromTime) / 300;
+            nextGap = (ulong)(fromNextTime - fromTime) / M5_BAR_SECONDS;
         }
 
         return "R2" + source + CurrencyStrengthRankHistorySelection::toHex((ulong)StringToInteger(fields[2]), 16)
@@ -121,7 +123,7 @@ struct CurrencyStrengthRankHistorySelection {
      */
     bool decode(const long fromTime, const double fromMode, const string fromPayload,
             const CurrencyStrengthVoteWeightMode fromExpectedMode) {
-        if (fromTime <= 0 || fromTime % 300 != 0
+        if (!CurrencyStrengthHistoryTime::isM5Start(fromTime)
                 || !CurrencyStrengthCalculationProfile::isVoteWeightModeValid(fromExpectedMode)
                 || fromMode != (double)fromExpectedMode || StringLen(fromPayload) > 63) {
             return false;
@@ -217,7 +219,7 @@ private:
                 || nextSourceId == 0 || nextSourceId > 2147483647
                 || !this.readHex(StringSubstr(fromPayload, 43, 8), previousGap)
                 || !this.readHex(StringSubstr(fromPayload, 51, 8), nextGap)
-                || (previousGap > 0 && previousGap * 300 >= (ulong)fromTime)) {
+                || (previousGap > 0 && previousGap * M5_BAR_SECONDS >= (ulong)fromTime)) {
             return false;
         }
 
@@ -239,11 +241,11 @@ private:
 
         this.sourceId = (int)nextSourceId;
         if (previousGap > 0) {
-            this.previousTime = (datetime)(fromTime - (long)previousGap * 300);
+            this.previousTime = (datetime)(fromTime - (long)previousGap * M5_BAR_SECONDS);
         }
 
         if (nextGap > 0) {
-            this.nextTime = (datetime)(fromTime + (long)nextGap * 300);
+            this.nextTime = (datetime)(fromTime + (long)nextGap * M5_BAR_SECONDS);
         }
 
         return true;

@@ -13,6 +13,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -215,33 +216,16 @@ public:
      * @return 旧描画の除去に成功した場合true。
      */
     bool clearOtherInstances() {
-        string familyPrefix = Constant::PREFIX_FIXED + "CurrencySnapshot_";
-        bool succeeded = true;
-        bool changed = false;
-        int total = ObjectsTotal(this.chartId, 0, -1);
-        if (total < 0) {
-            return false;
-        }
+        CurrencyStrengthPanelCleanup cleanup;
 
-        for (int i = total - 1; i >= 0; i--) {
-            string objectName = ObjectName(this.chartId, i, 0, -1);
-            if (StringFind(objectName, familyPrefix) != 0
-                    || StringFind(objectName, this.objectPrefix) == 0) {
-                continue;
-            }
+        return this.registerCleanup(cleanup) && cleanup.execute(this.chartId);
+    }
 
-            if (ObjectDelete(this.chartId, objectName)) {
-                changed = true;
-            } else {
-                succeeded = false;
-            }
-        }
-
-        if (changed) {
-            DrawChartRedrawBatch::request(this.chartId);
-        }
-
-        return succeeded;
+    /**
+     * 単独配置時の一括回収にこのパネルの対象名を登録する。
+     */
+    bool registerCleanup(CurrencyStrengthPanelCleanup &fromCleanup) {
+        return fromCleanup.add(Constant::PREFIX_FIXED + "CurrencySnapshot_", this.objectPrefix);
     }
 
 private:

@@ -21,12 +21,14 @@ PROVIDER = ROOT / 'Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaHistoryP
 class StrengthLoaderTests(unittest.TestCase):
     def test_provider_notifies_metadata_only_when_requested_and_detects_deletion(self):
         source = re.sub(r'\)\s*const\s*\{', ') {', PROVIDER.read_text(encoding='utf-8-sig'))
-        methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'samePoint', 'replaceRange',
+        methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'replaceRange',
                                              'fail', 'getStatusText', 'getBaseStatusText'))
         methods = adapt_delta_cache(methods)
         methods = methods.replace('bool fromChanged,', 'ref bool fromChanged,')
         methods = methods.replace('long fromChangedStartM5Time,', 'ref long fromChangedStartM5Time,')
         methods = methods.replace('ArrayResize(this.points,', 'ArrayResize(ref this.points,')
+        point = PROVIDER.with_name("CurrencyStrengthPairRankPoint.mqh").read_text(encoding="utf-8-sig")
+        comparisons = extracted_methods(point.replace(") const {", ") {"), ("isSameDisplay", "isSame"))
         fixture = r'''
 using System;
 public struct CurrencyStrengthPairRankPoint {
@@ -34,6 +36,7 @@ public struct CurrencyStrengthPairRankPoint {
  public string sourceMode;
  public int baseLongMediumTermAverageRank,quoteLongMediumTermAverageRank,
   baseMediumShortTermAverageRank,quoteMediumShortTermAverageRank;
+''' + comparisons + r'''
 }
 public class ProviderFixture {
  bool ready,error;string statusText="未取得";

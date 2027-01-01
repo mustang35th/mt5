@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_DELTA_EXCHANGE_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_DELTA_EXCHANGE_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 
 /**
@@ -63,7 +64,7 @@ struct CurrencyStrengthRankDeltaRow {
      * 順位や取得元の異常を検出した場合は元のDB検索へ戻す。
      */
     bool valid() const {
-        return this.runId > 0 && (this.source == 1 || this.source == 2) && this.barTime % 300 == 0
+        return this.runId > 0 && (this.source == 1 || this.source == 2) && this.barTime % M5_BAR_SECONDS == 0
             && this.baseLong >= 1 && this.baseLong <= 8 && this.quoteLong >= 1 && this.quoteLong <= 8
             && this.baseShort >= 1 && this.baseShort <= 8 && this.quoteShort >= 1 && this.quoteShort <= 8;
     }
@@ -221,7 +222,7 @@ private:
 
         int count = FileReadInteger(fromHandle);
         CurrencyStrengthRankDeltaRow rows[];
-        if (count < 1 || count > (fromEnd - fromStart) / 300 + 1
+        if (count < 1 || count > (fromEnd - fromStart) / M5_BAR_SECONDS + 1
                 || FileSize(fromHandle) != FileTell(fromHandle) + (ulong)count * sizeof(CurrencyStrengthRankDeltaRow)
                 || ArrayResize(rows, count) != count || FileReadArray(fromHandle, rows, 0, count) != (uint)count) {
             return false;

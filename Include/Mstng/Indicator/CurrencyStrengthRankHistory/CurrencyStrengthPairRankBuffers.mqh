@@ -236,22 +236,8 @@ public:
         ArrayInitialize(this.rankSignalDisplayBuffer, EMPTY_VALUE);
         ArrayInitialize(this.rankSignalColorBuffer, EMPTY_VALUE);
 
-        datetime cachedM5BarTime = 0;
-        int cachedBufferIndex = -1;
-        int cachedPointIndex = -1;
-
-        for (int i = 0; i < fromRatesTotal; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromDisplayStartM5BarTime) {
-                break;
-            }
-
-            setCachedBufferValues(
-                i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
-                cachedPointIndex
-            );
-        }
+        fillChangedBuffers(fromRatesTotal, fromTime, fromDisplayStartM5BarTime,
+            fromDisplayStartM5BarTime, fromTargetM5BarTime);
     }
 
 protected:
@@ -277,57 +263,11 @@ protected:
     }
 
     /**
-     * 同じ更新処理内で同じM5時刻が続く場合は、計算済みの表示値を再利用する。
-     * 欠損・無効順位の空値と塗りの0も再利用し、次の更新処理へは持ち越さない。
-     *
-     * @param fromBufferIndex 設定先のバッファ位置。
-     * @param fromBarM5Time 対象バーのM5時刻。
-     * @param fromTargetM5BarTime 使用可能なM5時刻の上限。
-     * @param fromCachedM5BarTime この更新処理で最後に計算したM5時刻。
-     * @param fromCachedBufferIndex 計算済みのバッファ位置。更新処理の開始時は-1。
-     * @param fromCachedPointIndex 前回検索した履歴位置。更新処理の開始時は-1。
-     */
-    virtual void setCachedBufferValues(
-        const int fromBufferIndex,
-        const datetime fromBarM5Time,
-        const datetime fromTargetM5BarTime,
-        datetime &fromCachedM5BarTime,
-        int &fromCachedBufferIndex,
-        int &fromCachedPointIndex
-    ) {
-        if (fromCachedBufferIndex < 0 || fromCachedM5BarTime != fromBarM5Time) {
-            setBufferValues(
-                fromBufferIndex, fromBarM5Time, fromTargetM5BarTime, fromCachedPointIndex
-            );
-            fromCachedM5BarTime = fromBarM5Time;
-            fromCachedBufferIndex = fromBufferIndex;
-
-            return;
-        }
-
-        this.baseDisplayRankBuffer[fromBufferIndex] = this.baseDisplayRankBuffer[fromCachedBufferIndex];
-        this.quoteDisplayRankBuffer[fromBufferIndex] = this.quoteDisplayRankBuffer[fromCachedBufferIndex];
-        this.baseActualRankBuffer[fromBufferIndex] = this.baseActualRankBuffer[fromCachedBufferIndex];
-        this.quoteActualRankBuffer[fromBufferIndex] = this.quoteActualRankBuffer[fromCachedBufferIndex];
-        this.rankSignalDisplayBuffer[fromBufferIndex] = this.rankSignalDisplayBuffer[fromCachedBufferIndex];
-        this.rankSignalColorBuffer[fromBufferIndex] = this.rankSignalColorBuffer[fromCachedBufferIndex];
-        this.baseRankFillBuffer[fromBufferIndex] = this.baseRankFillBuffer[fromCachedBufferIndex];
-        this.quoteRankFillBuffer[fromBufferIndex] = this.quoteRankFillBuffer[fromCachedBufferIndex];
-    }
-
-private:
-    /** 順位履歴。 */
-    CurrencyStrengthPairRankHistoryProvider *provider;
-
-    /** 設定と共有状態。 */
-    CurrencyStrengthPairRankContext *context;
-
-    /**
      * 指定バーへ対応するM5順位を設定する。
      *
      * @param fromCachedPointIndex 前回検索した履歴位置。検索結果で更新し、欠損時は-1。
      */
-    void setBufferValues(
+    virtual void setBufferValues(
         const int fromBufferIndex,
         const datetime fromBarM5Time,
         const datetime fromTargetM5BarTime,
@@ -387,6 +327,27 @@ private:
             this.quoteRankFillBuffer[fromBufferIndex] = this.quoteDisplayRankBuffer[fromBufferIndex];
         }
     }
+
+    /**
+     * 同じM5足で計算済みの表示値と空値をそのまま複製する。
+     */
+    virtual void copyBufferValues(const int fromBufferIndex, const int fromCachedBufferIndex) {
+        this.baseDisplayRankBuffer[fromBufferIndex] = this.baseDisplayRankBuffer[fromCachedBufferIndex];
+        this.quoteDisplayRankBuffer[fromBufferIndex] = this.quoteDisplayRankBuffer[fromCachedBufferIndex];
+        this.baseActualRankBuffer[fromBufferIndex] = this.baseActualRankBuffer[fromCachedBufferIndex];
+        this.quoteActualRankBuffer[fromBufferIndex] = this.quoteActualRankBuffer[fromCachedBufferIndex];
+        this.rankSignalDisplayBuffer[fromBufferIndex] = this.rankSignalDisplayBuffer[fromCachedBufferIndex];
+        this.rankSignalColorBuffer[fromBufferIndex] = this.rankSignalColorBuffer[fromCachedBufferIndex];
+        this.baseRankFillBuffer[fromBufferIndex] = this.baseRankFillBuffer[fromCachedBufferIndex];
+        this.quoteRankFillBuffer[fromBufferIndex] = this.quoteRankFillBuffer[fromCachedBufferIndex];
+    }
+
+private:
+    /** 順位履歴。 */
+    CurrencyStrengthPairRankHistoryProvider *provider;
+
+    /** 設定と共有状態。 */
+    CurrencyStrengthPairRankContext *context;
 
     /**
      * 売買方向と計算済みの強調判定結果から方向バーの色番号を取得する。

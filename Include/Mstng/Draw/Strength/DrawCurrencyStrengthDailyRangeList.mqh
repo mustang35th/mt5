@@ -11,6 +11,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
 #include <Mstng\Strength\Range\CurrencyStrengthDailyRangeList.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -368,38 +369,16 @@ public:
      * @return 現在の所有描画を除く同系統オブジェクトの整理に成功した場合true。
      */
     bool clearOtherInstances() {
-        string familyPrefix = Constant::PREFIX_FIXED + "CurrencyDailyRange_";
-        int total = ObjectsTotal(this.chartId, 0, -1);
-        if (total < 0) {
-            return false;
-        }
+        CurrencyStrengthPanelCleanup cleanup;
 
-        bool succeeded = true;
-        bool changed = false;
-        for (int i = total - 1; i >= 0; i--) {
-            string objectName = ObjectName(this.chartId, i, 0, -1);
-            if (objectName == "") {
-                succeeded = false;
-                continue;
-            }
+        return this.registerCleanup(cleanup) && cleanup.execute(this.chartId);
+    }
 
-            if (StringFind(objectName, familyPrefix) != 0
-                    || StringFind(objectName, this.objectPrefix) == 0) {
-                continue;
-            }
-
-            if (ObjectDelete(this.chartId, objectName)) {
-                changed = true;
-            } else {
-                succeeded = false;
-            }
-        }
-
-        if (changed) {
-            DrawChartRedrawBatch::request(this.chartId);
-        }
-
-        return succeeded;
+    /**
+     * 単独配置時の一括回収にこのパネルの対象名を登録する。
+     */
+    bool registerCleanup(CurrencyStrengthPanelCleanup &fromCleanup) {
+        return fromCleanup.add(Constant::PREFIX_FIXED + "CurrencyDailyRange_", this.objectPrefix);
     }
 
     /**

@@ -13,9 +13,11 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthBatchDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthUpdatedAtMigration.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -371,66 +373,26 @@ private:
         string sql = "SELECT sql FROM sqlite_master ";
         sql += "WHERE type = 'view' AND name = ?1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromViewName)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
+        bool hasRow = false;
+        bool isBound = DatabaseBind(requestHandle, 0, fromViewName);
+        if (!SqliteLookup::readFirst(requestHandle, isBound, hasRow, this.logger, __FUNCTION__)) {
             return false;
         }
 
-        ResetLastError();
+        if (!hasRow) {
+            return true;
+        }
 
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-
-            if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                return true;
-            }
-
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
+        bool success = DatabaseColumnText(requestHandle, 0, fromViewSql);
+        if (!SqliteLookup::finish(requestHandle, success, this.logger, __FUNCTION__, "DatabaseColumnText")) {
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseColumnText(requestHandle, 0, fromViewSql)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnText failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
         fromIsFound = true;
 
         return true;
@@ -442,21 +404,13 @@ private:
      * @return 列追加と既存値の補完に成功した場合true。
      */
     bool migrateUpdatedAtColumns() {
-        if (!this.ensureColumn(
-            "updated_at",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
+        string tableName = "currency_strength_pair_votes";
+        if (!CurrencyStrengthUpdatedAtMigration::addColumns(this.databaseHandle, tableName,
+                "currency strength pair vote", this.logger)) {
             return false;
         }
 
-        if (!this.ensureColumn(
-            "updated_at_text",
-            "TEXT NOT NULL DEFAULT ''"
-        )) {
-            return false;
-        }
-
-        string sql = "UPDATE currency_strength_pair_votes ";
+        string sql = "UPDATE " + tableName + " ";
         sql += "SET updated_at = COALESCE((";
         sql += "SELECT updated_at FROM currency_strength_runs ";
         sql += "WHERE id = currency_strength_pair_votes.run_id";
@@ -468,28 +422,9 @@ private:
             return false;
         }
 
-        sql = "UPDATE currency_strength_pair_votes ";
-        sql += "SET updated_at_text = ";
-        sql += "strftime('%Y.%m.%d %H:%M:%S', updated_at, 'unixepoch', 'localtime') ";
-        sql += "WHERE updated_at_text = ''";
+        sql = CurrencyStrengthUpdatedAtMigration::buildTextUpdate(tableName);
 
         return this.executeSql(sql, "pair vote updated at text migration");
-    }
-
-    /**
-     * 票内訳テーブルに指定列が存在することを保証する。
-     *
-     * @param fromColumnName 確認・追加する列名。
-     * @param fromColumnDefinition 追加する列定義。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    bool ensureColumn(
-        const string fromColumnName,
-        const string fromColumnDefinition
-    ) {
-        return SqliteTableColumns::addIfMissing(this.databaseHandle, "currency_strength_pair_votes",
-            fromColumnName, fromColumnDefinition, StringFormat("currency strength pair vote column %s", fromColumnName),
-            this.logger);
     }
 
     /**

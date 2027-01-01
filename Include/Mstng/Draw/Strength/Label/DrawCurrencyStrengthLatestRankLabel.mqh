@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_CURRENCY_STRENGTH_LATEST_RANK_LABEL_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_LATEST_RANK_LABEL_MQH
 
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelStyle.mqh>
+
 /**
  * 全通貨と通貨ペアの最新順位を同じ書式で描画する。
  */
@@ -122,38 +124,8 @@ private:
             OBJPROP_BACK,
             false
         ) && configured;
-        configured = ObjectSetInteger(
-            fromChartId,
-            fromObjectName,
-            OBJPROP_SELECTABLE,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            fromChartId,
-            fromObjectName,
-            OBJPROP_SELECTED,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            fromChartId,
-            fromObjectName,
-            OBJPROP_HIDDEN,
-            true
-        ) && configured;
-        configured = ObjectSetInteger(
-            fromChartId,
-            fromObjectName,
-            OBJPROP_ZORDER,
-            2
-        ) && configured;
-        configured = ObjectSetString(
-            fromChartId,
-            fromObjectName,
-            OBJPROP_FONT,
-            "MS Gothic"
-        ) && configured;
 
-        return configured;
+        return CurrencyStrengthRankLabelStyle::configureCommon(fromChartId, fromObjectName) && configured;
     }
 };
 

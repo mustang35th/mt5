@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ENTRY_GAP_DIRECTION_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_GAP_DIRECTION_PROVIDER_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
@@ -66,8 +67,8 @@ public:
             return true;
         }
 
-        if (this.queryService == NULL || fromTargetM5BarTime <= 300
-                || fromTargetM5BarTime % 300 != 0 || !fromCandidates.isRankingReady()
+        if (this.queryService == NULL || fromTargetM5BarTime <= M5_BAR_SECONDS
+                || fromTargetM5BarTime % M5_BAR_SECONDS != 0 || !fromCandidates.isRankingReady()
                 || (fromMode != currencyStrengthEntryGapLongMedium
                     && fromMode != currencyStrengthEntryGapMediumShort
                     && fromMode != currencyStrengthEntryGapBoth)) {
@@ -171,8 +172,8 @@ private:
      * 初回と失敗後は30日分、通常は直前取得末尾を含む範囲を再取得する。
      */
     bool refresh(const datetime fromTargetM5BarTime) {
-        datetime firstTime = (datetime)MathMax(300, (long)fromTargetM5BarTime - 30 * 86400);
-        datetime lastTime = fromTargetM5BarTime - 300;
+        datetime firstTime = (datetime)MathMax(M5_BAR_SECONDS, (long)fromTargetM5BarTime - 30 * 86400);
+        datetime lastTime = fromTargetM5BarTime - M5_BAR_SECONDS;
         datetime queryStartTime = firstTime;
         int pointCount = ArraySize(this.points);
         if (this.historyReady && pointCount > 0
@@ -181,7 +182,7 @@ private:
             queryStartTime = this.points[pointCount - 1].m5BarTime;
         }
 
-        int maximumPointCount = (int)((lastTime - queryStartTime) / 300) + 1;
+        int maximumPointCount = (int)((lastTime - queryStartTime) / M5_BAR_SECONDS) + 1;
         CurrencyStrengthAllRankPoint queriedPoints[];
         // DB再作成・削除時に、前回開いた接続を再利用しない。
         this.queryService.close();
@@ -251,7 +252,7 @@ private:
             return false;
         }
 
-        return this.points[pointCount - 1].m5BarTime == fromTargetM5BarTime - 300
+        return this.points[pointCount - 1].m5BarTime == fromTargetM5BarTime - M5_BAR_SECONDS
             && this.points[pointCount - 1].isValid();
     }
 

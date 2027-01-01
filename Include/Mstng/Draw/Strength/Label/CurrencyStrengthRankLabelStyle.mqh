@@ -47,12 +47,20 @@ public:
             OBJPROP_FONTSIZE,
             fromFontSize
         ) && configured;
-        configured = ObjectSetInteger(
+
+        return CurrencyStrengthRankLabelStyle::configureCommon(fromChartId, fromObjectName) && configured;
+    }
+
+    /**
+     * 固定位置ラベルと最新順位のテキストに共通の属性を設定する。
+     */
+    static bool configureCommon(const long fromChartId, const string fromObjectName) {
+        bool configured = ObjectSetInteger(
             fromChartId,
             fromObjectName,
             OBJPROP_SELECTABLE,
             false
-        ) && configured;
+        );
         configured = ObjectSetInteger(
             fromChartId,
             fromObjectName,

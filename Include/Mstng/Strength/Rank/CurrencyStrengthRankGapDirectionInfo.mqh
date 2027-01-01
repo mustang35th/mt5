@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_INFO_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_INFO_MQH
 
+#include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -96,9 +97,9 @@ struct CurrencyStrengthRankGapDirectionInfo {
      */
     int getLastGapChange() const {
         if (!this.enabled || this.waiting || !this.currentAvailable || !this.hasPrevious
-                || !this.lastChangeAvailable || this.targetM5BarTime % 300 != 0
-                || this.directionChangedAt <= 300 || this.directionChangedAt > this.targetM5BarTime
-                || this.directionChangedAt % 300 != 0 || this.lastChangeAfterGap != this.currentGap
+                || !this.lastChangeAvailable || this.targetM5BarTime % M5_BAR_SECONDS != 0
+                || this.directionChangedAt <= M5_BAR_SECONDS || this.directionChangedAt > this.targetM5BarTime
+                || this.directionChangedAt % M5_BAR_SECONDS != 0 || this.lastChangeAfterGap != this.currentGap
                 || this.lastChangeBeforeGap < -7 || this.lastChangeBeforeGap > 7
                 || this.lastChangeAfterGap < -7 || this.lastChangeAfterGap > 7) {
             return 0;

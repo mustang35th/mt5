@@ -8,6 +8,7 @@
 #define MSTNG_CURRENCY_STRENGTH_ALL_RANK_SELECTION_MQH
 
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankHistorySelection.mqh>
 
 /**
@@ -77,7 +78,7 @@ public:
     void handleRankHistoryNavigation(const long fromTime, const double fromDirection,
             const string fromPayload) {
         string fields[];
-        if (rankHistorySourceId <= 0 || fromTime <= 0 || fromTime % 300 != 0
+        if (rankHistorySourceId <= 0 || !CurrencyStrengthHistoryTime::isM5Start(fromTime)
                 || (fromDirection != -1 && fromDirection != 1)
                 || StringSplit(fromPayload, '|', fields) != 3 || fields[0] != "CSRN1"
                 || fields[1] != IntegerToString(rankHistorySourceId)) {

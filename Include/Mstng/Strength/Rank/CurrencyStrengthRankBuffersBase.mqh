@@ -164,11 +164,40 @@ protected:
     virtual void clearBufferValues(const int fromBufferIndex) = 0;
 
     /**
-     * 同一M5内の値と直前の検索位置を使って順位を反映する。
+     * 順位履歴を検索し、画面ごとのバッファに反映する。
      */
-    virtual void setCachedBufferValues(const int fromBufferIndex, const datetime fromBarM5Time,
-            const datetime fromTargetM5BarTime, datetime &fromCachedM5BarTime,
-            int &fromCachedBufferIndex, int &fromCachedPointIndex) = 0;
+    virtual void setBufferValues(const int fromBufferIndex, const datetime fromBarM5Time,
+            const datetime fromTargetM5BarTime, int &fromCachedPointIndex) = 0;
+
+    /**
+     * 計算済みのバッファを画面ごとの形式で複製する。
+     */
+    virtual void copyBufferValues(const int fromBufferIndex, const int fromCachedBufferIndex) = 0;
+
+private:
+    /**
+     * 同じ更新内で連続するM5足の値だけを再利用し、検索位置は次の足へ引き継ぐ。
+     */
+    void setCachedBufferValues(
+        const int fromBufferIndex,
+        const datetime fromBarM5Time,
+        const datetime fromTargetM5BarTime,
+        datetime &fromCachedM5BarTime,
+        int &fromCachedBufferIndex,
+        int &fromCachedPointIndex
+    ) {
+        if (fromCachedBufferIndex < 0 || fromCachedM5BarTime != fromBarM5Time) {
+            setBufferValues(
+                fromBufferIndex, fromBarM5Time, fromTargetM5BarTime, fromCachedPointIndex
+            );
+            fromCachedM5BarTime = fromBarM5Time;
+            fromCachedBufferIndex = fromBufferIndex;
+
+            return;
+        }
+
+        copyBufferValues(fromBufferIndex, fromCachedBufferIndex);
+    }
 };
 
 #endif // MSTNG_CURRENCY_STRENGTH_RANK_BUFFERS_BASE_MQH

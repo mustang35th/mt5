@@ -52,22 +52,9 @@ public:
         const datetime fromTargetM5BarTime
     ) {
         initializeAllBufferValues();
-        datetime cachedM5BarTime = 0;
-        int cachedBufferIndex = -1;
-        int cachedPointIndex = -1;
 
-        for (int i = 0; i < fromRatesTotal; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromDisplayStartM5BarTime) {
-                break;
-            }
-
-            setCachedBufferValues(
-                i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
-                cachedPointIndex
-            );
-        }
+        fillChangedBuffers(fromRatesTotal, fromTime, fromDisplayStartM5BarTime,
+            fromDisplayStartM5BarTime, fromTargetM5BarTime);
     }
 
     /**
@@ -167,34 +154,80 @@ protected:
     }
 
     /**
-     * 同じ更新処理内で同じM5時刻が続く場合は、計算済みの全16バッファを再利用する。
-     * 欠損・無効順位・未来時刻の空値も再利用し、次の更新処理へは持ち越さない。
+     * 指定バーへ全8通貨の順位を一括設定する。
      *
-     * @param fromBufferIndex 設定先のバッファ位置。
-     * @param fromBarM5Time 対象バーのM5時刻。
-     * @param fromTargetM5BarTime 使用可能なM5時刻の上限。
-     * @param fromCachedM5BarTime この更新処理で最後に計算したM5時刻。
-     * @param fromCachedBufferIndex 計算済みのバッファ位置。更新処理の開始時は-1。
-     * @param fromCachedPointIndex 前回検索した履歴位置。更新処理の開始時は-1。
+     * 一つでも無効な順位があれば全16バッファを空値にする。
+     *
+     * @param fromBufferIndex 設定対象バッファ番号。
+     * @param fromBarM5Time 対応するM5時刻。
+     * @param fromTargetM5BarTime 表示終端M5時刻。
+     * @param fromCachedPointIndex 前回検索した履歴位置。検索結果で更新し、欠損時は-1。
      */
-    virtual void setCachedBufferValues(
+    virtual void setBufferValues(
         const int fromBufferIndex,
         const datetime fromBarM5Time,
         const datetime fromTargetM5BarTime,
-        datetime &fromCachedM5BarTime,
-        int &fromCachedBufferIndex,
         int &fromCachedPointIndex
     ) {
-        if (fromCachedBufferIndex < 0 || fromCachedM5BarTime != fromBarM5Time) {
-            setBufferValues(
-                fromBufferIndex, fromBarM5Time, fromTargetM5BarTime, fromCachedPointIndex
-            );
-            fromCachedM5BarTime = fromBarM5Time;
-            fromCachedBufferIndex = fromBufferIndex;
+        if (fromBarM5Time <= 0 || fromBarM5Time > fromTargetM5BarTime) {
+            fromCachedPointIndex = -1;
+            clearBufferValues(fromBufferIndex);
 
             return;
         }
 
+        CurrencyStrengthAllRankPoint point;
+        int pointIndex = provider.readPoint(fromBarM5Time, point, fromCachedPointIndex);
+        fromCachedPointIndex = pointIndex;
+
+        if (pointIndex < 0) {
+            clearBufferValues(fromBufferIndex);
+
+            return;
+        }
+
+        if (!point.isValid()) {
+            clearBufferValues(fromBufferIndex);
+
+            return;
+        }
+
+        int ranks[8];
+
+        for (int i = 0; i < 8; i++) {
+            string currencyName = context.getCurrencyName(i);
+            ranks[i] = point.getLongMediumRank(currencyName);
+
+            if (context.periodMode
+                    == CURRENCY_STRENGTH_ALL_RANK_PERIOD_MEDIUM_SHORT) {
+                ranks[i] = point.getMediumShortRank(currencyName);
+            }
+
+            if (ranks[i] < 1 || ranks[i] > 8) {
+                clearBufferValues(fromBufferIndex);
+
+                return;
+            }
+        }
+
+        for (int i = 0; i < 8; i++) {
+            setDisplayRankBufferValue(
+                i,
+                fromBufferIndex,
+                getDisplayRankValue(ranks[i])
+            );
+            setActualRankBufferValue(
+                i,
+                fromBufferIndex,
+                getActualRankValue(ranks[i])
+            );
+        }
+    }
+
+    /**
+     * 同じM5足で計算済みの表示値と空値をそのまま複製する。
+     */
+    virtual void copyBufferValues(const int fromBufferIndex, const int fromCachedBufferIndex) {
         usdDisplayRankBuffer[fromBufferIndex] = usdDisplayRankBuffer[fromCachedBufferIndex];
         jpyDisplayRankBuffer[fromBufferIndex] = jpyDisplayRankBuffer[fromCachedBufferIndex];
         eurDisplayRankBuffer[fromBufferIndex] = eurDisplayRankBuffer[fromCachedBufferIndex];
@@ -393,77 +426,6 @@ private:
         ArrayInitialize(nzdActualRankBuffer, EMPTY_VALUE);
         ArrayInitialize(cadActualRankBuffer, EMPTY_VALUE);
         ArrayInitialize(chfActualRankBuffer, EMPTY_VALUE);
-    }
-
-    /**
-     * 指定バーへ全8通貨の順位を一括設定する。
-     *
-     * 一つでも無効な順位があれば全16バッファを空値にする。
-     *
-     * @param fromBufferIndex 設定対象バッファ番号。
-     * @param fromBarM5Time 対応するM5時刻。
-     * @param fromTargetM5BarTime 表示終端M5時刻。
-     * @param fromCachedPointIndex 前回検索した履歴位置。検索結果で更新し、欠損時は-1。
-     */
-    void setBufferValues(
-        const int fromBufferIndex,
-        const datetime fromBarM5Time,
-        const datetime fromTargetM5BarTime,
-        int &fromCachedPointIndex
-    ) {
-        if (fromBarM5Time <= 0 || fromBarM5Time > fromTargetM5BarTime) {
-            fromCachedPointIndex = -1;
-            clearBufferValues(fromBufferIndex);
-
-            return;
-        }
-
-        CurrencyStrengthAllRankPoint point;
-        int pointIndex = provider.readPoint(fromBarM5Time, point, fromCachedPointIndex);
-        fromCachedPointIndex = pointIndex;
-
-        if (pointIndex < 0) {
-            clearBufferValues(fromBufferIndex);
-
-            return;
-        }
-
-        if (!point.isValid()) {
-            clearBufferValues(fromBufferIndex);
-
-            return;
-        }
-
-        int ranks[8];
-
-        for (int i = 0; i < 8; i++) {
-            string currencyName = context.getCurrencyName(i);
-            ranks[i] = point.getLongMediumRank(currencyName);
-
-            if (context.periodMode
-                    == CURRENCY_STRENGTH_ALL_RANK_PERIOD_MEDIUM_SHORT) {
-                ranks[i] = point.getMediumShortRank(currencyName);
-            }
-
-            if (ranks[i] < 1 || ranks[i] > 8) {
-                clearBufferValues(fromBufferIndex);
-
-                return;
-            }
-        }
-
-        for (int i = 0; i < 8; i++) {
-            setDisplayRankBufferValue(
-                i,
-                fromBufferIndex,
-                getDisplayRankValue(ranks[i])
-            );
-            setActualRankBufferValue(
-                i,
-                fromBufferIndex,
-                getActualRankValue(ranks[i])
-            );
-        }
     }
 
     /**

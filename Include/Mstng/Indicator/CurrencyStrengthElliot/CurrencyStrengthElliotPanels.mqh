@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ELLIOT_PANELS_MQH
 #define MSTNG_CURRENCY_STRENGTH_ELLIOT_PANELS_MQH
 
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotContext.mqh>
 
 /**
@@ -76,35 +77,20 @@ public:
         }
 
         DrawChartRedrawBatch redrawBatch;
-        bool scoreCleared = state.drawList.clearOtherInstances();
-        bool headerCleared = state.drawSnapshotHeader.clearOtherInstances();
-        bool dailyRangeCleared = true;
-        if (state.drawDailyRangeList != NULL) {
-            dailyRangeCleared = state.drawDailyRangeList.clearOtherInstances();
+        CurrencyStrengthPanelCleanup cleanup;
+        if (!state.drawList.registerCleanup(cleanup)
+                || !state.drawSnapshotHeader.registerCleanup(cleanup)
+                || (state.drawDailyRangeList != NULL && !state.drawDailyRangeList.registerCleanup(cleanup))
+                || (state.drawRankComparison != NULL && !state.drawRankComparison.registerCleanup(cleanup))
+                || (state.drawRegionRankComparison != NULL && !state.drawRegionRankComparison.registerCleanup(cleanup))
+                || (state.drawEntryCandidateList != NULL && !state.drawEntryCandidateList.registerCleanup(cleanup))) {
+            return false;
         }
 
-        bool rankCleared = true;
-        if (state.drawRankComparison != NULL) {
-            rankCleared = state.drawRankComparison.clearOtherInstances();
-        }
-
-        bool regionCleared = true;
-        if (state.drawRegionRankComparison != NULL) {
-            regionCleared = state.drawRegionRankComparison.clearOtherInstances();
-        }
-
-        bool calendarCleared = true;
-        if (state.drawEconomicCalendarSchedule != NULL) {
-            calendarCleared = state.drawEconomicCalendarSchedule.clearOtherInstances();
-        }
-
-        bool entryCleared = true;
-        if (state.drawEntryCandidateList != NULL) {
-            entryCleared = state.drawEntryCandidateList.clearOtherInstances();
-        }
-
-        if (!scoreCleared || !headerCleared || !dailyRangeCleared || !rankCleared
-                || !regionCleared || !calendarCleared || !entryCleared) {
+        bool panelsCleared = cleanup.execute(0);
+        bool calendarCleared = state.drawEconomicCalendarSchedule == NULL
+            || state.drawEconomicCalendarSchedule.clearOtherInstances();
+        if (!panelsCleared || !calendarCleared) {
             return false;
         }
 

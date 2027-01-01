@@ -13,7 +13,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelStyle.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabel.mqh>
 
 /**
  * 通貨強弱順位の選択期間をサブパネル右上へ描画する。
@@ -32,13 +32,8 @@ public:
         const string fromObjectSuffix,
         ChartRedrawRequest *fromRedrawRequest = NULL
     ) {
-        this.chartId = fromChartId;
-        this.redrawRequest = fromRedrawRequest;
-        this.objectName = Constant::PREFIX_FIXED
-            + "CurrencyStrengthRankPeriod_"
-            + fromObjectSuffix;
-        this.lastSubWindow = -1;
-        this.lastText = "";
+        this.label.initialize(fromChartId, Constant::PREFIX_FIXED + "CurrencyStrengthRankPeriod_" + fromObjectSuffix,
+            8, 10, fromRedrawRequest);
     }
 
     /**
@@ -58,114 +53,19 @@ public:
      * @return 描画または変更なしの確認に成功した場合true。
      */
     bool draw(const int fromSubWindow, const string fromText) {
-        if (fromSubWindow <= 0 || fromText == "") {
-            return false;
-        }
-
-        int objectWindow = ObjectFind(this.chartId, this.objectName);
-
-        if (objectWindow == fromSubWindow
-                && this.lastSubWindow == fromSubWindow
-                && this.lastText == fromText) {
-            return true;
-        }
-
-        if (this.redrawRequest != NULL) {
-            this.redrawRequest.request();
-        }
-
-        bool initializeProperties = objectWindow != fromSubWindow || this.lastSubWindow < 0;
-        this.lastSubWindow = -1;
-        this.lastText = "";
-
-        if (objectWindow >= 0 && objectWindow != fromSubWindow) {
-            if (!ObjectDelete(this.chartId, this.objectName)) {
-                return false;
-            }
-
-            objectWindow = -1;
-        }
-
-        if (objectWindow < 0
-                && !ObjectCreate(
-            this.chartId,
-            this.objectName,
-            OBJ_LABEL,
-            fromSubWindow,
-            0,
-            0
-        )) {
-            return false;
-        }
-
-        if (initializeProperties && !this.configureObject()) {
-            return false;
-        }
-
-        bool configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_COLOR,
-            clrWhiteSmoke
-        );
-        configured = ObjectSetString(
-            this.chartId,
-            this.objectName,
-            OBJPROP_TEXT,
-            fromText
-        ) && configured;
-
-        if (!configured) {
-            return false;
-        }
-
-        this.lastSubWindow = fromSubWindow;
-        this.lastText = fromText;
-
-        if (this.redrawRequest == NULL) {
-            ChartRedraw(this.chartId);
-        }
-
-        return true;
+        return this.label.draw(fromSubWindow, fromText, clrWhiteSmoke, true);
     }
 
     /**
      * 期間名ラベルを削除する。
      */
     void clear() {
-        if (this.redrawRequest != NULL) {
-            this.redrawRequest.request();
-        }
-
-        ObjectDelete(this.chartId, this.objectName);
-        this.lastSubWindow = -1;
-        this.lastText = "";
+        this.label.clear(false);
     }
 
 private:
-    /** 描画対象チャートID。 */
-    long chartId;
-
-    /** 呼び出し元が所有する再描画要求の集約先。 */
-    ChartRedrawRequest *redrawRequest;
-
-    /** 期間名ラベルのオブジェクト名。 */
-    string objectName;
-
-    /** 前回設定が完了したサブウィンドウ番号。 */
-    int lastSubWindow;
-
-    /** 前回設定が完了した文字列。 */
-    string lastText;
-
-    /**
-     * 期間名ラベルの固定座標と表示設定を初期化時・設定失敗後の再試行時に適用する。
-     *
-     * @return すべての設定に成功した場合true。
-     */
-    bool configureObject() {
-        return CurrencyStrengthRankLabelStyle::configure(this.chartId, this.objectName, 8, 10);
-    }
+    /** 表示先と反映済みの内容を保持するラベル。 */
+    CurrencyStrengthRankLabel label;
 };
 
 #endif // MSTNG_DRAW_CURRENCY_STRENGTH_RANK_PERIOD_LABEL_MQH

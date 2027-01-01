@@ -17,7 +17,7 @@ public:
     /**
      * 指定時刻を含むM5足の開始時刻を返す。
      */
-    static datetime floorToM5(const datetime fromTime, const int fromSeconds = 300) {
+    static datetime floorToM5(const datetime fromTime, const int fromSeconds = M5_BAR_SECONDS) {
         if (fromTime <= 0 || fromSeconds <= 0) {
             return 0;
         }
@@ -39,7 +39,7 @@ public:
     /**
      * サーバー時刻が未取得の場合だけチャート足の時刻を使う。
      */
-    static datetime target(const datetime fromFallbackTime, const int fromSeconds = 300) {
+    static datetime target(const datetime fromFallbackTime, const int fromSeconds = M5_BAR_SECONDS) {
         datetime currentTime = TimeCurrent();
         if (currentTime <= 0) {
             currentTime = fromFallbackTime;
@@ -64,7 +64,7 @@ public:
      * 両端のM5足と従来の余裕1件を含めた取得上限を返す。
      */
     static long pointLimit(const datetime fromStart, const datetime fromTarget) {
-        return ((long)fromTarget - (long)fromStart) / 300 + 2;
+        return ((long)fromTarget - (long)fromStart) / M5_BAR_SECONDS + 2;
     }
 };
 
