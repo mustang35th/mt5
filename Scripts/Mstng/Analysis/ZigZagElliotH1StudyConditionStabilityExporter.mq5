@@ -6,10 +6,11 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.01"
+#property version   "1.02"
 #property script_show_inputs
 
 #include <Arrays\ArrayDouble.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudyConditionAggregation.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionCsv.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionRules.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionSource.mqh>
@@ -25,73 +26,6 @@ const int conditionReferenceDimensionCount = 39;
 
 /** 既定R1の条件安定性集計CSV期待行数。 */
 const int conditionReferenceRowCount = 8424;
-
-/** 条件安定性の集計分類。 */
-struct ZigZagElliotH1StudyConditionStabilityDimension {
-    /** 分類種別。 */
-    string dimensionType;
-
-    /** 分類値。 */
-    string dimensionValue;
-
-    /** 全フィールドを初期化する。 */
-    void reset() {
-        this.dimensionType = "";
-        this.dimensionValue = "";
-    }
-};
-
-/**
- * 分類バケットを含む集計行位置を取得する。
- *
- * @param fromDimensionIndex 分類バケット位置。
- * @param fromRuleIndex 条件配置位置。
- * @param fromConfirmationIndex 確認本数配置位置。
- * @param fromHorizonIndex 評価期間配置位置。
- * @param fromSideScopeIndex 方向集計配置位置。
- * @return 集計行配置位置。
- */
-int getConditionRowIndex(
-    const int fromDimensionIndex,
-    const int fromRuleIndex,
-    const int fromConfirmationIndex,
-    const int fromHorizonIndex,
-    const int fromSideScopeIndex
-) {
-    return fromDimensionIndex * conditionRowsPerDimension
-        + getConditionRowIndex(
-            fromRuleIndex,
-            fromConfirmationIndex,
-            fromHorizonIndex,
-            fromSideScopeIndex
-        );
-}
-
-/**
- * 分類種別と分類値に一致する配置位置を取得する。
- *
- * @param fromDimensions 分類一覧。
- * @param fromDimensionType 分類種別。
- * @param fromDimensionValue 分類値。
- * @return 一致位置。存在しない場合は-1。
- */
-int findConditionDimensionIndex(
-    const ZigZagElliotH1StudyConditionStabilityDimension &fromDimensions[],
-    const string fromDimensionType,
-    const string fromDimensionValue
-) {
-    int dimensionCount = ArraySize(fromDimensions);
-
-    for (int i = 0; i < dimensionCount; i++) {
-        if (fromDimensions[i].dimensionType == fromDimensionType
-                && fromDimensions[i].dimensionValue
-                    == fromDimensionValue) {
-            return i;
-        }
-    }
-
-    return -1;
-}
 
 /**
  * 分類一覧へ一意な分類を追加する。
@@ -226,56 +160,6 @@ bool initializeConditionDimensions(
 }
 
 /**
- * Episode開始JSTに対応するYEAR分類位置を取得する。
- *
- * @param fromEpisodeStartJstTime Episode開始JST。
- * @param fromDimensions 分類一覧。
- * @return YEAR分類位置。取得できない場合は-1。
- */
-int findConditionYearDimensionIndex(
-    const datetime fromEpisodeStartJstTime,
-    const ZigZagElliotH1StudyConditionStabilityDimension &fromDimensions[]
-) {
-    MqlDateTime dateParts;
-
-    if (!TimeToStruct(fromEpisodeStartJstTime, dateParts)) {
-        return -1;
-    }
-
-    return findConditionDimensionIndex(
-        fromDimensions,
-        "YEAR",
-        IntegerToString(dateParts.year)
-    );
-}
-
-/**
- * Episode開始JSTに対応するQUARTER分類位置を取得する。
- *
- * @param fromEpisodeStartJstTime Episode開始JST。
- * @param fromDimensions 分類一覧。
- * @return QUARTER分類位置。取得できない場合は-1。
- */
-int findConditionQuarterDimensionIndex(
-    const datetime fromEpisodeStartJstTime,
-    const ZigZagElliotH1StudyConditionStabilityDimension &fromDimensions[]
-) {
-    MqlDateTime dateParts;
-
-    if (!TimeToStruct(fromEpisodeStartJstTime, dateParts)) {
-        return -1;
-    }
-
-    int quarter = (dateParts.mon - 1) / 3 + 1;
-
-    return findConditionDimensionIndex(
-        fromDimensions,
-        "QUARTER",
-        StringFormat("%d-Q%d", dateParts.year, quarter)
-    );
-}
-
-/**
  * 全集計行と中央値サンプル領域を初期化する。
  *
  * @param fromDimensions 分類一覧。
@@ -355,287 +239,6 @@ bool initializeConditionRows(
                     }
                 }
             }
-        }
-    }
-
-    return true;
-}
-
-/**
- * 1候補を4分類、4期間およびALL・売買方向へ集計する。
- *
- * @param fromRows 同一Streamの時系列昇順行。
- * @param fromRuleIndex 条件配列位置。
- * @param fromConfirmationIndex 確認本数配列位置。
- * @param fromEpisodeStartIndex Episode開始位置。
- * @param fromConfirmationRowIndex 確認Observation位置。
- * @param fromSide BUYまたはSELL。
- * @param fromOverallDimensionIndex OVERALL分類位置。
- * @param fromYearDimensionIndex YEAR分類位置。
- * @param fromQuarterDimensionIndex QUARTER分類位置。
- * @param fromSymbolDimensionIndex SYMBOL分類位置。
- * @param fromSummaryRows 集計行配列。
- * @param fromLogger ロガー。
- * @return 集計できた場合true。
- */
-bool aggregateConditionCandidate(
-    const ZigZagElliotH1StudyObservationRow &fromRows[],
-    const int fromRuleIndex,
-    const int fromConfirmationIndex,
-    const int fromEpisodeStartIndex,
-    const int fromConfirmationRowIndex,
-    const string fromSide,
-    const int fromOverallDimensionIndex,
-    const int fromYearDimensionIndex,
-    const int fromQuarterDimensionIndex,
-    const int fromSymbolDimensionIndex,
-    ZigZagElliotH1StudyConditionBreakdownRow &fromSummaryRows[],
-    Logger &fromLogger
-) {
-    int entryIndex = -1;
-    bool isEligible = findConditionEligibleEntryIndex(
-        fromRows,
-        fromEpisodeStartIndex,
-        fromConfirmationRowIndex,
-        entryIndex
-    );
-    double entrySpreadPips = 0.0;
-
-    if (isEligible) {
-        entrySpreadPips = fromRows[entryIndex].spreadPips;
-    }
-
-    int sideScopeIndex = 2;
-
-    if (fromSide == "BUY") {
-        sideScopeIndex = 1;
-    }
-
-    for (int i = 0; i < studyHorizonCount; i++) {
-        ZigZagElliotH1StudyOutcomeCalculationResult result;
-        result.reset();
-
-        if (isEligible) {
-            ZigZagElliotH1StudyOutcomeCalculator::calculate(
-                fromRows,
-                entryIndex,
-                fromSide,
-                getStudyHorizonH1Bars(i),
-                result
-            );
-        }
-
-        for (int dimensionSlot = 0; dimensionSlot < 4; dimensionSlot++) {
-            int dimensionIndex = fromOverallDimensionIndex;
-
-            if (dimensionSlot == 1) {
-                dimensionIndex = fromYearDimensionIndex;
-            } else if (dimensionSlot == 2) {
-                dimensionIndex = fromQuarterDimensionIndex;
-            } else if (dimensionSlot == 3) {
-                dimensionIndex = fromSymbolDimensionIndex;
-            }
-
-            int allRowIndex = getConditionRowIndex(
-                dimensionIndex,
-                fromRuleIndex,
-                fromConfirmationIndex,
-                i,
-                0
-            );
-            int sideRowIndex = getConditionRowIndex(
-                dimensionIndex,
-                fromRuleIndex,
-                fromConfirmationIndex,
-                i,
-                sideScopeIndex
-            );
-
-            if (!addConditionOutcome(
-                    allRowIndex,
-                    isEligible,
-                    entrySpreadPips,
-                    result,
-                    fromSummaryRows,
-                    fromLogger
-                ) || !addConditionOutcome(
-                    sideRowIndex,
-                    isEligible,
-                    entrySpreadPips,
-                    result,
-                    fromSummaryRows,
-                    fromLogger
-                )) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
-/**
- * 1Streamを6条件のルール固有Episodeへ分解して集計する。
- *
- * @param fromStream 取得対象Stream。
- * @param fromQueryService 参照元DB Query Service。
- * @param fromDimensions 分類一覧。
- * @param fromSummaryRows 集計行配列。
- * @param fromCandidateCount 処理済み候補Entry数。
- * @param fromLogger ロガー。
- * @return Streamを集計できた場合true。
- */
-bool processConditionStream(
-    ZigZagElliotH1StudyStreamKey &fromStream,
-    ZigZagElliotH1StudyQueryService &fromQueryService,
-    const ZigZagElliotH1StudyConditionStabilityDimension &fromDimensions[],
-    ZigZagElliotH1StudyConditionBreakdownRow &fromSummaryRows[],
-    long &fromCandidateCount,
-    Logger &fromLogger
-) {
-    int overallDimensionIndex = findConditionDimensionIndex(
-        fromDimensions,
-        "OVERALL",
-        "ALL"
-    );
-    int symbolDimensionIndex = findConditionDimensionIndex(
-        fromDimensions,
-        "SYMBOL",
-        fromStream.symbolName
-    );
-
-    if (overallDimensionIndex < 0 || symbolDimensionIndex < 0) {
-        fromLogger.error(
-            __FUNCTION__,
-            "Stream dimension was not found. symbol=" + fromStream.symbolName
-        );
-
-        return false;
-    }
-
-    ZigZagElliotH1StudyObservationRow rows[];
-
-    if (!fromQueryService.findObservations(fromStream, rows)) {
-        fromLogger.error(
-            __FUNCTION__,
-            "Observation read failed. symbol=" + fromStream.symbolName
-        );
-
-        return false;
-    }
-
-    int rowCount = ArraySize(rows);
-
-    for (int i = 0; i < conditionRuleCount; i++) {
-        int rowIndex = 0;
-
-        while (rowIndex < rowCount) {
-            if (IsStopped()) {
-                fromLogger.error(__FUNCTION__, "Condition export was stopped.");
-
-                return false;
-            }
-
-            string side = classifyConditionSide(rows[rowIndex], i);
-
-            if (side == "") {
-                rowIndex++;
-                continue;
-            }
-
-            int episodeStartIndex = rowIndex;
-            int episodeEndIndex = rowIndex;
-
-            while (episodeEndIndex + 1 < rowCount) {
-                int nextIndex = episodeEndIndex + 1;
-                string nextSide = classifyConditionSide(rows[nextIndex], i);
-
-                if (nextSide != side
-                        || !ZigZagElliotH1StudyOutcomeCalculator::
-                            isConsecutiveMarketH1(
-                                rows[episodeEndIndex].anchorBarTime,
-                                rows[nextIndex].anchorBarTime
-                            )) {
-                    break;
-                }
-
-                episodeEndIndex = nextIndex;
-            }
-
-            datetime episodeStartJstTime =
-                rows[episodeStartIndex].anchorJstTime;
-
-            if (episodeStartJstTime >= studyFromJstTime
-                    && episodeStartJstTime < studyToJstTime) {
-                int yearDimensionIndex = findConditionYearDimensionIndex(
-                    episodeStartJstTime,
-                    fromDimensions
-                );
-                int quarterDimensionIndex =
-                    findConditionQuarterDimensionIndex(
-                        episodeStartJstTime,
-                        fromDimensions
-                    );
-
-                if (yearDimensionIndex < 0 || quarterDimensionIndex < 0) {
-                    fromLogger.error(
-                        __FUNCTION__,
-                        StringFormat(
-                            "Period dimension was not found. time=%s",
-                            TimeToString(
-                                episodeStartJstTime,
-                                TIME_DATE | TIME_SECONDS
-                            )
-                        )
-                    );
-
-                    return false;
-                }
-
-                int confirmationLimit = episodeEndIndex
-                    - episodeStartIndex + 1;
-
-                if (confirmationLimit > conditionConfirmationCount) {
-                    confirmationLimit = conditionConfirmationCount;
-                }
-
-                for (int j = 0; j < confirmationLimit; j++) {
-                    int confirmationRowIndex = episodeStartIndex + j;
-
-                    if (!aggregateConditionCandidate(
-                            rows,
-                            i,
-                            j,
-                            episodeStartIndex,
-                            confirmationRowIndex,
-                            side,
-                            overallDimensionIndex,
-                            yearDimensionIndex,
-                            quarterDimensionIndex,
-                            symbolDimensionIndex,
-                            fromSummaryRows,
-                            fromLogger
-                        )) {
-                        return false;
-                    }
-
-                    fromCandidateCount++;
-
-                    if (fromCandidateCount % (long)progressInterval == 0) {
-                        fromLogger.info(
-                            __FUNCTION__,
-                            StringFormat(
-                                "Condition aggregation progress. candidates=%I64d symbol=%s rule=%s",
-                                fromCandidateCount,
-                                fromStream.symbolName,
-                                getConditionRuleName(i)
-                            )
-                        );
-                    }
-                }
-            }
-
-            rowIndex = episodeEndIndex + 1;
         }
     }
 
@@ -818,40 +421,15 @@ bool validateConditionDimensionRows(
                 sideTotalRow.reset();
                 addConditionRawValues(sideTotalRow, buyRow);
                 addConditionRawValues(sideTotalRow, sellRow);
-                bool isConsistent = allRow.candidateEntryCount
-                        == candidateCount
-                    && allRow.candidateEntryCount
-                        == allRow.ineligibleEntryCount
-                            + allRow.eligibleEntryCount
-                    && allRow.eligibleOutcomeCount
-                        == allRow.calculatedOutcomeCount
-                            + allRow.failedOutcomeCount
-                    && allRow.missingOutcomeCount == 0
-                    && allRow.failedOutcomeCount
-                        == allRow.futureH1GapCount
-                            + allRow.otherFailureCount
-                    && allRow.calculatedOutcomeCount
-                        == allRow.winningCount
-                            + allRow.losingCount
-                            + allRow.breakevenCount
-                    && allRow.candidateEntryCount
-                        == buyRow.candidateEntryCount
-                            + sellRow.candidateEntryCount
-                    && allRow.ineligibleEntryCount
-                        == buyRow.ineligibleEntryCount
-                            + sellRow.ineligibleEntryCount
-                    && allRow.eligibleEntryCount
-                        == buyRow.eligibleEntryCount
-                            + sellRow.eligibleEntryCount
+                bool isConsistent = isConditionGroupConsistent(
+                    allRow,
+                    buyRow,
+                    sellRow,
+                    candidateCount
+                )
                     && allRow.eligibleOutcomeCount
                         == buyRow.eligibleOutcomeCount
                             + sellRow.eligibleOutcomeCount
-                    && allRow.calculatedOutcomeCount
-                        == buyRow.calculatedOutcomeCount
-                            + sellRow.calculatedOutcomeCount
-                    && allRow.failedOutcomeCount
-                        == buyRow.failedOutcomeCount
-                            + sellRow.failedOutcomeCount
                     && allRow.missingOutcomeCount
                         == buyRow.missingOutcomeCount
                             + sellRow.missingOutcomeCount
@@ -861,13 +439,6 @@ bool validateConditionDimensionRows(
                     && allRow.otherFailureCount
                         == buyRow.otherFailureCount
                             + sellRow.otherFailureCount
-                    && allRow.winningCount
-                        == buyRow.winningCount + sellRow.winningCount
-                    && allRow.losingCount
-                        == buyRow.losingCount + sellRow.losingCount
-                    && allRow.breakevenCount
-                        == buyRow.breakevenCount
-                            + sellRow.breakevenCount
                     && isConditionRawValuesEqual(allRow, sideTotalRow);
 
                 if (!isConsistent) {
@@ -1279,6 +850,7 @@ void OnStart() {
                 streams[i],
                 queryService,
                 dimensions,
+                true,
                 rows,
                 candidateCount,
                 logger

@@ -20,6 +20,7 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseConnection.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseRelease.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -107,36 +108,12 @@ public:
      * 接続とDAOを解放する。直前の用途拒否状態は保持する。
      */
     void close() {
-        if (this.persistenceService != NULL) {
-            delete this.persistenceService;
-            this.persistenceService = NULL;
-        }
-
-        if (this.captureMetricsDao != NULL) {
-            delete this.captureMetricsDao;
-            this.captureMetricsDao = NULL;
-        }
-
-        if (this.timeFrameDao != NULL) {
-            delete this.timeFrameDao;
-            this.timeFrameDao = NULL;
-        }
-
-        if (this.observationDao != NULL) {
-            delete this.observationDao;
-            this.observationDao = NULL;
-        }
-
-        if (this.runDao != NULL) {
-            delete this.runDao;
-            this.runDao = NULL;
-        }
-
-        if (this.database != NULL) {
-            this.database.close();
-            delete this.database;
-            this.database = NULL;
-        }
+        ZigZagElliotDatabaseRelease::release(this.persistenceService);
+        ZigZagElliotDatabaseRelease::release(this.captureMetricsDao);
+        ZigZagElliotDatabaseRelease::release(this.timeFrameDao);
+        ZigZagElliotDatabaseRelease::release(this.observationDao);
+        ZigZagElliotDatabaseRelease::release(this.runDao);
+        ZigZagElliotDatabaseRelease::closeDatabase(this.database);
     }
 
     /**

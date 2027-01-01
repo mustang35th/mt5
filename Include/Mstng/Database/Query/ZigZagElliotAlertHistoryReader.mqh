@@ -166,16 +166,8 @@ public:
         }
 
         bool success = true;
-        bool hasRow = false;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
 
+        while (this.readListRow(request, success, fromError)) {
             ZigZagElliotAlertHistoryRun item;
             if (!this.readLongValue(request, 0, item.id)
                     || !this.readTextValue(request, 1, item.startedAtText)
@@ -256,21 +248,12 @@ public:
         }
 
         bool success = true;
-        bool hasRow = false;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
 
+        while (this.readListRow(request, success, fromError)) {
             long alertId = 0;
             long runId = 0;
-            if (!this.readLongValue(request, 0, alertId) || !this.readLongValue(request, 1, runId)
-                    || alertId <= 0 || runId <= 0) {
-                fromError = "アラート一覧の識別情報が不正です。";
+
+            if (!this.readAlertIdentity(request, alertId, runId, fromError)) {
                 success = false;
                 break;
             }
@@ -358,21 +341,12 @@ public:
         }
 
         bool success = true;
-        bool hasRow = false;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
 
+        while (this.readListRow(request, success, fromError)) {
             long alertId = 0;
             long runId = 0;
-            if (!this.readLongValue(request, 0, alertId) || !this.readLongValue(request, 1, runId)
-                    || alertId <= 0 || runId <= 0) {
-                fromError = "アラート一覧の識別情報が不正です。";
+
+            if (!this.readAlertIdentity(request, alertId, runId, fromError)) {
                 success = false;
                 break;
             }
@@ -805,6 +779,33 @@ private:
     }
 
     /**
+     * 次の行がある間だけ処理を続ける。正常な終端では成功状態を維持する。
+     */
+    bool readListRow(const int fromRequest, bool &fromSuccess, string &fromError) {
+        bool hasRow = false;
+        fromSuccess = this.readNext(fromRequest, hasRow, fromError);
+
+        return fromSuccess && hasRow;
+    }
+
+    /**
+     * アラート一覧とマーカー一覧の先頭2列から識別情報を取得する。
+     */
+    bool readAlertIdentity(
+        const int fromRequest, long &fromAlertId, long &fromRunId, string &fromError
+    ) {
+        if (!this.readLongValue(fromRequest, 0, fromAlertId)
+                || !this.readLongValue(fromRequest, 1, fromRunId)
+                || fromAlertId <= 0 || fromRunId <= 0) {
+            fromError = "アラート一覧の識別情報が不正です。";
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * INTEGERを型変換で補完せず読み取る。
      */
     bool readLongValue(const int fromRequest, const int fromColumn, long &fromValue) {
@@ -1048,17 +1049,9 @@ private:
             return false;
         }
 
-        bool hasRow = false;
         bool success = true;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
 
+        while (this.readListRow(request, success, fromError)) {
             ZigZagElliotAlertTimeFrameEntity entity;
             if (!ZigZagElliotAlertTimeFrameMapper::readEntity(request, entity)) {
                 fromReason = "時間足の保存値または型が不正です。";
@@ -1087,15 +1080,7 @@ private:
             return false;
         }
 
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
-
+        while (this.readListRow(request, success, fromError)) {
             ZigZagElliotAlertPointEntity entity;
             if (!ZigZagElliotAlertPointMapper::readEntity(request, entity)
                     || !this.readIntValue(request, DatabaseColumnsCount(request) - 1, entity.timeFrame)) {

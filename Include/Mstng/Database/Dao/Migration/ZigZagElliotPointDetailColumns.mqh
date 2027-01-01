@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_POINT_DETAIL_COLUMNS_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_POINT_DETAIL_COLUMNS_MQH
 
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
+
 /**
  * 観測テーブルの最新ポイント詳細列を新規作成・既存DB更新の両方に提供する。
  */
@@ -47,11 +49,8 @@ public:
             "INTEGER CHECK(latest_point_is_correct IS NULL OR latest_point_is_correct IN (0, 1))"
         };
 
-        int count = ArraySize(columnNames);
-
-        return count == ArraySize(columnDefinitions)
-            && ArrayCopy(fromNames, columnNames) == count
-            && ArrayCopy(fromDefinitions, columnDefinitions) == count;
+        return ZigZagElliotColumnMigration::copyDefinitions(
+            columnNames, columnDefinitions, fromNames, fromDefinitions);
     }
 };
 

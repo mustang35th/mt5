@@ -9,7 +9,7 @@
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionSource.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionStats.mqh>
-#include <Mstng\Common\File\CsvFileWriter.mqh>
+#include <Mstng\Analysis\ZigZagElliotReportCsvWriter.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -71,24 +71,12 @@ public:
         }
 
         string fileName = this.getConditionOutputFileName(fromRunInfo.runId);
-        string temporaryFileName = fileName + ".tmp";
-        this.deleteConditionTemporaryCsv(temporaryFileName);
-        CsvFileWriter fileWriter(
-            temporaryFileName,
-            outputUseCommonFolder,
-            ",",
-            false,
-            true,
-            "",
-            CSV_FILE_WRITE_MODE_OVERWRITE
-        );
+        ZigZagElliotReportCsvWriter fileWriter(fileName, outputUseCommonFolder);
 
-        if (!fileWriter.writeHeader(headerValues, false)) {
-            fileWriter.close();
-            this.deleteConditionTemporaryCsv(temporaryFileName);
+        if (!fileWriter.writeHeader(headerValues)) {
             fromLogger.error(
                 __FUNCTION__,
-                "Temporary CSV header write failed. file=" + temporaryFileName
+                "Temporary CSV header write failed. file=" + fileName
             );
 
             return false;
@@ -105,8 +93,6 @@ public:
                     rowValues,
                     fromLogger
                 ) || !fileWriter.writeRow(rowValues)) {
-                fileWriter.close();
-                this.deleteConditionTemporaryCsv(temporaryFileName);
                 fromLogger.error(
                     __FUNCTION__,
                     StringFormat("Temporary CSV row write failed. index=%d", i)
@@ -116,36 +102,7 @@ public:
             }
         }
 
-        fileWriter.close();
-        int commonFlag = 0;
-
-        if (outputUseCommonFolder) {
-            commonFlag = FILE_COMMON;
-        }
-
-        ResetLastError();
-
-        if (!FileMove(
-                temporaryFileName,
-                commonFlag,
-                fileName,
-                FILE_REWRITE | commonFlag
-            )) {
-            int moveErrorCode = GetLastError();
-            this.deleteConditionTemporaryCsv(temporaryFileName);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "CSV atomic replace failed. file=%s error=%d",
-                    fileName,
-                    moveErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return fileWriter.commit(fromLogger);
     }
 
 private:
@@ -458,23 +415,6 @@ private:
         );
 
         return false;
-    }
-
-    /**
-     * 一時CSVを削除する。
-     *
-     * @param fromTemporaryFileName 一時ファイル名。
-     */
-    void deleteConditionTemporaryCsv(const string fromTemporaryFileName) {
-        int commonFlag = 0;
-
-        if (outputUseCommonFolder) {
-            commonFlag = FILE_COMMON;
-        }
-
-        if (FileIsExist(fromTemporaryFileName, commonFlag)) {
-            FileDelete(fromTemporaryFileName, commonFlag);
-        }
     }
 };
 

@@ -1,14 +1,16 @@
 //+------------------------------------------------------------------+
-//|       ZigZagElliotEntryOutcomeComparisonExporter.mq5             |
+//|                   ZigZagElliotEntryOutcomeComparisonExporter.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.01"
+#property version   "1.02"
 #property script_show_inputs
 
-#include <Mstng\Common\File\CsvFileWriter.mqh>
+#include <Mstng\Analysis\ZigZagElliotReportCsvWriter.mqh>
+#include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -484,29 +486,8 @@ int getComparisonHorizonIndex(const int fromHorizonH1Bars) {
  * @return パス区切り文字などを除去した識別文字列。
  */
 string getComparisonSourceDatabaseToken() {
-    string token = sourceDatabaseFileName;
-    StringReplace(token, ".sqlite", "");
-    StringReplace(token, ".db", "");
-    StringReplace(token, "\\", "-");
-    StringReplace(token, "/", "-");
-    StringReplace(token, ":", "-");
-    StringReplace(token, "*", "-");
-    StringReplace(token, "?", "-");
-    StringReplace(token, "\"", "-");
-    StringReplace(token, "<", "-");
-    StringReplace(token, ">", "-");
-    StringReplace(token, "|", "-");
-    StringReplace(token, ".", "-");
-
-    if (StringLen(token) > 80) {
-        token = StringSubstr(token, 0, 80);
-    }
-
-    if (token == "") {
-        token = "source";
-    }
-
-    return token;
+    return ZigZagElliotReportFileName::databaseToken(
+        sourceDatabaseFileName, "", "source");
 }
 
 /**
@@ -1862,18 +1843,9 @@ bool writeOutcomeComparisonCsv(
     }
 
     string fileName = getComparisonOutputFileName();
-    CsvFileWriter fileWriter(
-        fileName,
-        outputUseCommonFolder,
-        ",",
-        false,
-        true,
-        "",
-        CSV_FILE_WRITE_MODE_OVERWRITE
-    );
+    ZigZagElliotReportCsvWriter fileWriter(fileName, outputUseCommonFolder);
 
-    if (!fileWriter.writeHeader(headerValues, false)) {
-        fileWriter.close();
+    if (!fileWriter.writeHeader(headerValues)) {
         fromLogger.error(
             __FUNCTION__,
             "CSV header write failed. file=" + fileName
@@ -1901,7 +1873,6 @@ bool writeOutcomeComparisonCsv(
                 uncalculatedHorizonList,
                 fromLogger
             ) || !fileWriter.writeRow(rowValues)) {
-            fileWriter.close();
             fromLogger.error(
                 __FUNCTION__,
                 StringFormat(
@@ -1925,9 +1896,7 @@ bool writeOutcomeComparisonCsv(
         );
     }
 
-    fileWriter.close();
-
-    return true;
+    return fileWriter.commit(fromLogger);
 }
 
 /**

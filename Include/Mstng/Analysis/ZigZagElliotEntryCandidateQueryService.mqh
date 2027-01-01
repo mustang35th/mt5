@@ -12,6 +12,7 @@
 
 #include <Mstng\Analysis\ZigZagElliotEntryCandidate.mqh>
 #include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -373,71 +374,8 @@ private:
      * @return テーブル情報の取得に成功した場合true。
      */
     bool inspectRunStatusColumn() {
-        this.hasRunStatusColumn = false;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA table_info(zigzag_elliot_alert_runs)"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-
-            if (!DatabaseRead(requestHandle)) {
-                int readErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseRead failed. error=%d",
-                        readErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            string columnName = "";
-            ResetLastError();
-
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseColumnText failed. error=%d",
-                        columnErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (columnName == "status") {
-                DatabaseFinalize(requestHandle);
-                this.hasRunStatusColumn = true;
-
-                return true;
-            }
-        }
-
-        return false;
+        return ZigZagElliotColumnMigration::hasColumn(this.databaseHandle,
+            "zigzag_elliot_alert_runs", "status", this.hasRunStatusColumn, this.logger);
     }
 
     /**

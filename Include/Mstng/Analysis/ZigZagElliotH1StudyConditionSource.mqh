@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_H1STUDY_CONDITION_SOURCE_MQH
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyQueryService.mqh>
+#include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /** 参照元H1推移DBファイル名。 */
@@ -217,30 +218,8 @@ bool validateConditionSourceRun(
  * @return ファイル名として利用可能な識別子。
  */
 string getConditionDatabaseToken() {
-    string token = sourceDatabaseFileName;
-    StringReplace(token, "mstng-zigzag-elliot-h1-study-", "");
-    StringReplace(token, ".sqlite", "");
-    StringReplace(token, ".db", "");
-    StringReplace(token, "\\", "-");
-    StringReplace(token, "/", "-");
-    StringReplace(token, ":", "-");
-    StringReplace(token, "*", "-");
-    StringReplace(token, "?", "-");
-    StringReplace(token, "\"", "-");
-    StringReplace(token, "<", "-");
-    StringReplace(token, ">", "-");
-    StringReplace(token, "|", "-");
-    StringReplace(token, ".", "-");
-
-    if (StringLen(token) > 80) {
-        token = StringSubstr(token, 0, 80);
-    }
-
-    if (token == "") {
-        token = "source";
-    }
-
-    return token;
+    return ZigZagElliotReportFileName::databaseToken(
+        sourceDatabaseFileName, "mstng-zigzag-elliot-h1-study-", "source");
 }
 
 /**

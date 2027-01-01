@@ -22,6 +22,7 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseConnection.mqh>
+#include <Mstng\Database\ZigZagElliotDatabaseRelease.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -153,50 +154,15 @@ public:
      */
     void close() {
         this.releaseObservation();
-
-        if (this.persistenceService != NULL) {
-            delete this.persistenceService;
-            this.persistenceService = NULL;
-        }
-
-        if (this.correctedPointDao != NULL) {
-            delete this.correctedPointDao;
-            this.correctedPointDao = NULL;
-        }
-        if (this.correctedTimeFrameDao != NULL) {
-            delete this.correctedTimeFrameDao;
-            this.correctedTimeFrameDao = NULL;
-        }
-        if (this.correctionDao != NULL) {
-            delete this.correctionDao;
-            this.correctionDao = NULL;
-        }
-
-        if (this.timeFrameDao != NULL) {
-            delete this.timeFrameDao;
-            this.timeFrameDao = NULL;
-        }
-
-        if (this.runDao != NULL) {
-            delete this.runDao;
-            this.runDao = NULL;
-        }
-
-        if (this.pointDao != NULL) {
-            delete this.pointDao;
-            this.pointDao = NULL;
-        }
-
-        if (this.alertDao != NULL) {
-            delete this.alertDao;
-            this.alertDao = NULL;
-        }
-
-        if (this.database != NULL) {
-            this.database.close();
-            delete this.database;
-            this.database = NULL;
-        }
+        ZigZagElliotDatabaseRelease::release(this.persistenceService);
+        ZigZagElliotDatabaseRelease::release(this.correctedPointDao);
+        ZigZagElliotDatabaseRelease::release(this.correctedTimeFrameDao);
+        ZigZagElliotDatabaseRelease::release(this.correctionDao);
+        ZigZagElliotDatabaseRelease::release(this.timeFrameDao);
+        ZigZagElliotDatabaseRelease::release(this.runDao);
+        ZigZagElliotDatabaseRelease::release(this.pointDao);
+        ZigZagElliotDatabaseRelease::release(this.alertDao);
+        ZigZagElliotDatabaseRelease::closeDatabase(this.database);
     }
 
     /**
@@ -351,20 +317,9 @@ private:
      * Elliott観測関連リソースを解放する。
      */
     void releaseObservation() {
-        if (this.observationPersistenceService != NULL) {
-            delete this.observationPersistenceService;
-            this.observationPersistenceService = NULL;
-        }
-
-        if (this.observationTimeFrameDao != NULL) {
-            delete this.observationTimeFrameDao;
-            this.observationTimeFrameDao = NULL;
-        }
-
-        if (this.observationDao != NULL) {
-            delete this.observationDao;
-            this.observationDao = NULL;
-        }
+        ZigZagElliotDatabaseRelease::release(this.observationPersistenceService);
+        ZigZagElliotDatabaseRelease::release(this.observationTimeFrameDao);
+        ZigZagElliotDatabaseRelease::release(this.observationDao);
     }
 };
 

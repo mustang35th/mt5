@@ -337,6 +337,7 @@ def mapper(key, fields, directory=SPECS):
 def migration_columns(key, block):
     """CSVの保存順と型から、値動き・親波列を既存DBへ追加する定義を生成する。"""
     lines, guard = header(key, "Columns")
+    lines += [r"#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>", ""]
     types = {"int": "INTEGER", "long": "INTEGER", "datetime": "INTEGER", "double": "REAL", "string": "TEXT"}
     movement = key == "PriceMovement"
     status = "'NOT_APPLICABLE', 'UNAVAILABLE', 'AVAILABLE'"
@@ -367,10 +368,8 @@ def migration_columns(key, block):
     for name, values in (("columnNames", [f.column for f in block]),
                          ("columnDefinitions", [definition(f) for f in block])):
         lines += [f"        string {name}[] = {{", ",\n".join(f'            "{v}"' for v in values), "        };"]
-    lines += ["", "        int count = ArraySize(columnNames);", "",
-              "        return count == ArraySize(columnDefinitions)",
-              "            && ArrayCopy(fromNames, columnNames) == count",
-              "            && ArrayCopy(fromDefinitions, columnDefinitions) == count;",
+    lines += ["", "        return ZigZagElliotColumnMigration::copyDefinitions(",
+              "            columnNames, columnDefinitions, fromNames, fromDefinitions);",
               "    }", "};", "", "#endif // " + guard, ""]
     return "\n".join(lines)
 

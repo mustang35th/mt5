@@ -10,6 +10,8 @@
 #ifndef MSTNG_DATABASE_COLUMNS_ZIGZAG_ELLIOT_PARENT_WAVE_COLUMNS_MQH
 #define MSTNG_DATABASE_COLUMNS_ZIGZAG_ELLIOT_PARENT_WAVE_COLUMNS_MQH
 
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
+
 /**
  * 親波の列名と型・制約を時間足の保存順で提供する。
  */
@@ -48,11 +50,8 @@ public:
             "REAL"
         };
 
-        int count = ArraySize(columnNames);
-
-        return count == ArraySize(columnDefinitions)
-            && ArrayCopy(fromNames, columnNames) == count
-            && ArrayCopy(fromDefinitions, columnDefinitions) == count;
+        return ZigZagElliotColumnMigration::copyDefinitions(
+            columnNames, columnDefinitions, fromNames, fromDefinitions);
     }
 };
 

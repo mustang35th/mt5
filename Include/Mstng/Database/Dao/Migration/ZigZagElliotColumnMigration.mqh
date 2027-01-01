@@ -17,6 +17,18 @@
 class ZigZagElliotColumnMigration {
 public:
     /**
+     * 列名と定義の件数が一致し、両方の配列をコピーできた場合だけ成功とする。
+     */
+    static bool copyDefinitions(const string &fromNames[], const string &fromDefinitions[],
+            string &toNames[], string &toDefinitions[]) {
+        int count = ArraySize(fromNames);
+
+        return count == ArraySize(fromDefinitions)
+            && ArrayCopy(toNames, fromNames) == count
+            && ArrayCopy(toDefinitions, fromDefinitions) == count;
+    }
+
+    /**
      * 既知のテーブル名から再構築前の定義を取得する。
      */
     static bool readTableSql(const int fromDatabaseHandle, const string fromTableName,

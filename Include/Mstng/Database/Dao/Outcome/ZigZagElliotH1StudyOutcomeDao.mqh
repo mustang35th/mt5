@@ -15,6 +15,7 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
+#include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeConnection.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunSql.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunStore.mqh>
 #include <Mstng\Database\Entity\Outcome\ZigZagElliotH1StudyOutcomeEntity.mqh>
@@ -46,17 +47,7 @@ public:
             return false;
         }
 
-        if (!this.executeSql(
-                "PRAGMA foreign_keys = ON",
-                "enable foreign keys"
-            ) || !this.isForeignKeysEnabled()) {
-            return false;
-        }
-
-        if (!this.executeSql(
-                "PRAGMA busy_timeout = 5000",
-                "configure busy timeout"
-            )) {
+        if (!ZigZagElliotOutcomeConnection::configure(this.databaseHandle, this.logger)) {
             return false;
         }
 
@@ -1859,27 +1850,6 @@ private:
      */
     bool isBoolean(const int fromValue) {
         return fromValue == 0 || fromValue == 1;
-    }
-
-    /**
-     * 外部キー制約が有効か確認する。
-     *
-     * @return PRAGMA foreign_keysが1の場合true。
-     */
-    bool isForeignKeysEnabled() {
-        long isEnabled = 0;
-        if (!SqliteLookup::readLong(this.databaseHandle, "PRAGMA foreign_keys", isEnabled,
-                this.logger, __FUNCTION__, "PRAGMA foreign_keys")) {
-            return false;
-        }
-
-        if (isEnabled == 1) {
-            return true;
-        }
-
-        this.logger.error(__FUNCTION__, "SQLite foreign keys are disabled.");
-
-        return false;
     }
 
     /**
