@@ -10,6 +10,7 @@
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 
 /**
@@ -100,19 +101,22 @@ private:
      * 月足から判定足までを既存の表示順で設定する。
      */
     static void fillWaves(ElliotAll *fromJudgment, ZigZagElliotAlertHistoryMarker &fromMarker) {
-        ENUM_TIMEFRAMES frames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
-        };
-        for (int i = 0; i < ArraySize(frames); i++) {
+        int frameCount = ElliotTimeFrameRange::countThrough(PERIOD_M5);
+        int displayCount = frameCount;
+        if (fromMarker.timeFrame == PERIOD_H1 || fromMarker.timeFrame == PERIOD_M15) {
+            displayCount = ElliotTimeFrameRange::countThrough((ENUM_TIMEFRAMES)fromMarker.timeFrame);
+        }
+
+        for (int i = 0; i < frameCount; i++) {
             fromMarker.waves[i].clear();
-            if ((fromMarker.timeFrame == PERIOD_H1 && i > 4)
-                    || (fromMarker.timeFrame == PERIOD_M15 && i > 5)) {
+            if (i >= displayCount) {
                 continue;
             }
 
-            Elliot *elliot = fromJudgment.getElliot(frames[i]);
+            ENUM_TIMEFRAMES frame = ElliotTimeFrameRange::at(i);
+            Elliot *elliot = fromJudgment.getElliot(frame);
             if (elliot != NULL) {
-                fillWave(elliot, frames[i], fromMarker.waves[i]);
+                fillWave(elliot, frame, fromMarker.waves[i]);
             }
         }
     }

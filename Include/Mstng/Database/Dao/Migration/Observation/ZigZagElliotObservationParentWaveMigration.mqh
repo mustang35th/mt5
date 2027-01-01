@@ -70,7 +70,8 @@ public:
         for (int i = 0; i < ArraySize(columnNames); i++) {
             if (isAlert && !started) {
                 bool exists = false;
-                if (!hasColumn(fromDatabaseHandle, fromTableName, columnNames[i], exists, logger)) {
+                if (!ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, fromTableName,
+                    columnNames[i], exists, logger)) {
                     return false;
                 }
 
@@ -87,7 +88,8 @@ public:
                 started = true;
             }
 
-            if (!ensureColumn(fromDatabaseHandle, fromTableName, columnNames[i], columnDefinitions[i], logger)) {
+            if (!ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
+                    columnNames[i], columnDefinitions[i], "Parent wave", logger)) {
                 if (started) {
                     DatabaseTransactionRollback(fromDatabaseHandle);
                 }
@@ -104,49 +106,6 @@ public:
         }
 
         return true;
-    }
-
-private:
-    /**
-     * 列を確認し、存在しない場合だけ追加する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 移行対象の固定テーブル名。
-     * @param fromColumnName 追加対象列名。
-     * @param fromColumnDefinition 型・既定値・制約のSQL定義。
-     * @param fromLogger ロガー。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
-            fromColumnName, fromColumnDefinition, "Parent wave", fromLogger);
-    }
-
-    /**
-     * 時間足テーブルに指定列が存在するか確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 確認対象の固定テーブル名。
-     * @param fromColumnName 確認対象列名。
-     * @param fromHasColumn 存在する場合trueを設定する。
-     * @param fromLogger ロガー。
-     * @return テーブル情報の取得に成功した場合true。
-     */
-    static bool hasColumn(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        const string fromColumnName,
-        bool &fromHasColumn,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, fromTableName,
-            fromColumnName, fromHasColumn, fromLogger);
     }
 };
 

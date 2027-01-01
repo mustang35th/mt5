@@ -9,9 +9,11 @@
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Wave\ZigZag\ZigZagLineStyle.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * Alert DBへ保存された最新Waveと判定値だけを描画する。
@@ -1198,18 +1200,19 @@ private:
         }
 
         this.drawTableHeader(panelX, fromPanelTop + 69, compact);
-        int timeFrames[] = { PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5 };
+        int frameCount = ElliotTimeFrameRange::countThrough(PERIOD_M5);
         int rowY = fromPanelTop + 90;
         int second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
             fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
+        for (int i = 0; i < frameCount; i++) {
+            ENUM_TIMEFRAMES frame = ElliotTimeFrameRange::at(i);
             int target = fromSnapshot.correction.correctionTimeFrame;
-            if (timeFrames[i] == second) {
+            if (frame == second) {
                 target = second;
             }
 
             if (fromShowCorrected) {
-                int rowIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, timeFrames[i]);
+                int rowIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, frame);
                 if (rowIndex >= 0) {
                     this.drawTableRow(fromSnapshot.correctedTimeFrames[rowIndex], fromSnapshot.correctedPoints, true,
                         panelX, rowY, compact, target, true);
@@ -1217,7 +1220,7 @@ private:
                 rowY += rowHeight;
             }
             if (fromShowOriginal) {
-                int rowIndex = this.findTimeFrame(fromSnapshot.originalTimeFrames, timeFrames[i]);
+                int rowIndex = this.findTimeFrame(fromSnapshot.originalTimeFrames, frame);
                 if (rowIndex >= 0) {
                     this.drawTableRow(fromSnapshot.originalTimeFrames[rowIndex], fromSnapshot.originalPoints, false,
                         panelX, rowY, compact, 0, fromSnapshot.correctionStatus == "APPLIED");
@@ -1238,8 +1241,7 @@ private:
         const int fromWidth,
         const int fromY
     ) {
-        int timeFrames[] = { PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5 };
-        string labels[] = { "MN1", "W1", "D1", "H4", "H1", "M15", "M5" };
+        int frameCount = ElliotTimeFrameRange::countThrough(PERIOD_M5);
         string originalMode = "元";
         if (fromSnapshot.correctionStatus == "APPLIED") {
             originalMode = "前";
@@ -1247,14 +1249,15 @@ private:
 
         int second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
             fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
+        for (int i = 0; i < frameCount; i++) {
+            ENUM_TIMEFRAMES frame = ElliotTimeFrameRange::at(i);
             int target = fromSnapshot.correction.correctionTimeFrame;
-            if (timeFrames[i] == second) {
+            if (frame == second) {
                 target = second;
             }
 
-            int correctedIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, timeFrames[i]);
-            int originalIndex = this.findTimeFrame(fromSnapshot.originalTimeFrames, timeFrames[i]);
+            int correctedIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, frame);
+            int originalIndex = this.findTimeFrame(fromSnapshot.originalTimeFrames, frame);
             string tooltip = "";
             if (fromShowCorrected && correctedIndex >= 0) {
                 tooltip = this.timeFrameTooltip(fromSnapshot.correctedTimeFrames[correctedIndex],
@@ -1268,9 +1271,9 @@ private:
                     fromSnapshot.originalPoints, this.originalModeLabel(fromSnapshot.correctionStatus), 0);
             }
 
-            string key = "Summary" + IntegerToString(timeFrames[i]);
-            string frameLabel = labels[i];
-            if (fromShowCorrected && timeFrames[i] == target) {
+            string key = "Summary" + IntegerToString(frame);
+            string frameLabel = TimeUtil::convertTimeFrameToString(frame);
+            if (fromShowCorrected && frame == target) {
                 frameLabel += "*";
             }
             int rowY = fromY + i * 18;

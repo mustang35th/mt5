@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.03"
+#property version   "1.04"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeRunQuery.mqh>
@@ -840,26 +840,6 @@ void finalizeComparisonEpisodeRow(
 }
 
 /**
- * ファイル名がCSV拡張子を持つか確認する。
- *
- * @param fromFileName 確認対象。
- * @return 末尾が.csvの場合true。
- */
-bool isComparisonCsvFileName(const string fromFileName) {
-    int fileNameLength = StringLen(fromFileName);
-
-    if (fileNameLength < 5) {
-        return false;
-    }
-
-    return StringCompare(
-        StringSubstr(fromFileName, fileNameLength - 4),
-        ".csv",
-        false
-    ) == 0;
-}
-
-/**
  * DBファイル名から既定CSV名用の識別子を作る。
  *
  * @return ファイル名として使用可能な識別子。
@@ -931,7 +911,7 @@ bool validateComparisonInputs(Logger &fromLogger) {
     }
 
     if (episodeOutputCsvFileName != ""
-            && !isComparisonCsvFileName(episodeOutputCsvFileName)) {
+            && !ZigZagElliotReportFileName::isCsvFileName(episodeOutputCsvFileName)) {
         fromLogger.error(
             __FUNCTION__,
             "episodeOutputCsvFileName must have a .csv extension."
@@ -941,7 +921,7 @@ bool validateComparisonInputs(Logger &fromLogger) {
     }
 
     if (summaryOutputCsvFileName != ""
-            && !isComparisonCsvFileName(summaryOutputCsvFileName)) {
+            && !ZigZagElliotReportFileName::isCsvFileName(summaryOutputCsvFileName)) {
         fromLogger.error(
             __FUNCTION__,
             "summaryOutputCsvFileName must have a .csv extension."
@@ -1377,15 +1357,9 @@ bool findComparisonExpectedEpisodeRowCount(
     string sql = "SELECT COUNT(*) * 4 FROM ";
     sql += "zigzag_elliot_h1_study_entries ";
     sql += "WHERE outcome_run_id = ?1 AND confirmation_h1_count = 2";
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -1981,31 +1955,9 @@ bool writeComparisonEpisodeCsv(
         return false;
     }
 
-    ResetLastError();
-    int requestHandle = DatabasePrepare(
-        fromDatabaseHandle,
-        buildComparisonEpisodeSql()
-    );
-
+    int requestHandle = SqliteLookup::prepareBoundLong(fromDatabaseHandle, buildComparisonEpisodeSql(), fromRunInfo.id,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
-        return false;
-    }
-
-    ResetLastError();
-
-    if (!DatabaseBind(requestHandle, 0, fromRunInfo.id)) {
-        int bindErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-        );
-
         return false;
     }
 
@@ -2251,15 +2203,9 @@ bool aggregateComparisonSummaryCounts(
     sql += " THEN 1 ELSE 0 END)";
     sql += buildComparisonSummaryBaseSql(fromRow.cohortType);
 
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -2479,15 +2425,9 @@ bool findComparisonMedian(
     sql += " AND " + getComparisonCalculatedCondition(fromRow.cohortType);
     sql += " ORDER BY " + normalizedExpression + " ASC,";
     sql += " " + fromOrderIdExpression + " ASC LIMIT ?5 OFFSET ?6";
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -2638,15 +2578,9 @@ bool aggregateComparisonLegSummary(
     sql += buildComparisonSummaryBaseSql(fromRow.cohortType);
     sql += "AND " + getComparisonEligibleCondition(fromRow.cohortType);
     sql += " AND " + getComparisonCalculatedCondition(fromRow.cohortType);
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -2962,15 +2896,9 @@ bool aggregateComparisonDeltaSummary(
     sql += buildComparisonSummaryBaseSql(fromRow.cohortType);
     sql += "AND " + getComparisonEligibleCondition(fromRow.cohortType);
     sql += " AND " + getComparisonCalculatedCondition(fromRow.cohortType);
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -3831,8 +3759,8 @@ bool executeComparisonExport(
     string episodeFileName = getComparisonEpisodeOutputFileName(runInfo.id);
     string summaryFileName = getComparisonSummaryOutputFileName(runInfo.id);
 
-    if (!isComparisonCsvFileName(episodeFileName)
-            || !isComparisonCsvFileName(summaryFileName)
+    if (!ZigZagElliotReportFileName::isCsvFileName(episodeFileName)
+            || !ZigZagElliotReportFileName::isCsvFileName(summaryFileName)
             || StringCompare(episodeFileName, summaryFileName, false) == 0
             || (outputUseCommonFolder == databaseUseCommonFolder
                 && (StringCompare(

@@ -58,6 +58,13 @@ public:
     }
 
     /**
+     * MN1から指定足までの行数を返す。対象外の時間足では0行。
+     */
+    static int countThrough(const ENUM_TIMEFRAMES fromTimeFrame) {
+        return ElliotTimeFrameRange::indexOf(fromTimeFrame) + 1;
+    }
+
+    /**
      * 補正時に元分析と保存行の双方で必要なMN1から現在足までの件数を返す。
      * 補正対象外の時間足では0件とする。
      */

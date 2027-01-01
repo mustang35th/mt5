@@ -10,7 +10,7 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 使い切りの単一行検索を管理する。再利用する検索ハンドルは対象外。
+ * 使い切りの検索の準備・解放と単一行の読込を管理する。再利用する検索ハンドルは対象外。
  */
 class SqliteLookup {
 public:
@@ -25,6 +25,25 @@ public:
             fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
         } else {
             ResetLastError();
+        }
+
+        return handle;
+    }
+
+    /**
+     * 先頭の整数パラメーター1個を設定し、成功時だけ呼び出し元に解放を委ねる。
+     */
+    static int prepareBoundLong(const int fromDatabase, const string fromSql, const long fromValue,
+            Logger &fromLogger, const string fromMethodName) {
+        int handle = prepare(fromDatabase, fromSql, fromLogger, fromMethodName);
+        if (handle == INVALID_HANDLE) {
+            return INVALID_HANDLE;
+        }
+
+        if (!DatabaseBind(handle, 0, fromValue)) {
+            finish(handle, false, fromLogger, fromMethodName, "DatabaseBind");
+
+            return INVALID_HANDLE;
         }
 
         return handle;

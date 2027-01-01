@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.03"
+#property version   "1.04"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeRunQuery.mqh>
@@ -71,26 +71,6 @@ int getBaselineConfirmationH1Count(const int fromIndex) {
 }
 
 /**
- * ファイル名がCSV拡張子を持つか確認する。
- *
- * @param fromFileName 確認対象。
- * @return 末尾が.csvの場合true。
- */
-bool isBaselineCsvFileName(const string fromFileName) {
-    int fileNameLength = StringLen(fromFileName);
-
-    if (fileNameLength < 5) {
-        return false;
-    }
-
-    return StringCompare(
-        StringSubstr(fromFileName, fileNameLength - 4),
-        ".csv",
-        false
-    ) == 0;
-}
-
-/**
  * Script入力を検証する。
  *
  * @param fromLogger ロガー。
@@ -110,7 +90,7 @@ bool validateBaselineInputs(Logger &fromLogger) {
     }
 
     if (outputCsvFileName != ""
-            && !isBaselineCsvFileName(outputCsvFileName)) {
+            && !ZigZagElliotReportFileName::isCsvFileName(outputCsvFileName)) {
         fromLogger.error(
             __FUNCTION__,
             "outputCsvFileName must have a .csv extension."
@@ -228,15 +208,9 @@ bool findBaselineMedian(
     sql += "ORDER BY o.net_profit_pips ASC, o.id ASC ";
     sql += "LIMIT ?5 OFFSET ?6) AS values_row";
 
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -379,15 +353,9 @@ bool aggregateBaselineRow(
     sql += "AND (?2 = 'ALL' OR e.side = ?2) ";
     sql += "AND e.confirmation_h1_count = ?3";
 
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 

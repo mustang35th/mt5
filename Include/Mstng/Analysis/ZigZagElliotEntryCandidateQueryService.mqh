@@ -13,6 +13,7 @@
 #include <Mstng\Analysis\ZigZagElliotEntryCandidate.mqh>
 #include <Mstng\Analysis\ZigZagElliotQueryLog.mqh>
 #include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -82,23 +83,9 @@ public:
             return true;
         }
 
-        if (!ZigZagElliotSourceRunQuery::isSourceRunInfoValid(fromInfo)
-                || fromInfo.runId != fromRunId) {
-            fromInfo.reset();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "source run metadata is invalid. requestedRunId=%I64d",
-                    fromRunId
-                )
-            );
-
-            return false;
-        }
-
-        fromIsFound = true;
-
-        return true;
+        return ZigZagElliotSourceRunQuery::acceptRun(fromRunId, fromInfo,
+            ZigZagElliotSourceRunQuery::isSourceRunInfoValid(fromInfo), fromIsFound, this.logger,
+            __FUNCTION__, "source run metadata is invalid. requestedRunId=%I64d");
     }
 
     /**
@@ -156,22 +143,9 @@ public:
 
         sql += ") ORDER BY runs.id DESC LIMIT ?1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepareBoundLong(this.databaseHandle, sql, fromLimit,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromLimit)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseBind", bindErrorCode);
-
             return false;
         }
 
@@ -278,22 +252,9 @@ public:
 
         sql += "ORDER BY alerts.server_time ASC, alerts.id ASC";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepareBoundLong(this.databaseHandle, sql, fromRunId,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseBind", bindErrorCode);
-
             return false;
         }
 

@@ -23,13 +23,16 @@ def canonical(m5=False):
     enums = dict(MODE_SMA=0, MODE_EMA=1, STO_LOWHIGH=0, PRICE_CLOSE=1,
                  PERIOD_H1=16385, PERIOD_H4=16388, PERIOD_D1=16408,
                  PERIOD_W1=32769, PERIOD_MN1=49153, PERIOD_M15=15, PERIOD_M5=5)
-    overrides = dict(fromProfileVersion="ZIGZAG_ELLIOT_ANALYSIS_PROFILE_V6",
-                     fromAnchorTimeFrame=16385, fromAnalysisStartTimeFrame=49153,
-                     fromTimeFrameCount=5, fromTimeFrameOrderText="49153,32769,16408,16388,16385")
+    anchor = "PERIOD_M5" if m5 else "PERIOD_H1"
+    count_body = source.split("static int getObservationTimeFrameCount(", 1)[1].split("return 0;", 1)[0]
+    count = int(re.search(r"fromAnchorTimeFrame == " + anchor + r"\) \{\s*return (\d+);", count_body)[1])
+    frames = read("Elliot/ElliotTimeFrameRange.mqh")
+    order = re.search(r"supportedTimeFrames\[\]\s*=\s*\{([^}]+)\}", frames)[1]
+    feet = re.findall(r"PERIOD_\w+", order)[:count]
+    overrides = dict(fromAnchorTimeFrame=enums[anchor], fromAnalysisStartTimeFrame=enums["PERIOD_MN1"],
+                     fromTimeFrameCount=count, fromTimeFrameOrderText=",".join(str(enums[foot]) for foot in feet))
     if m5:
-        overrides.update(fromProfileVersion="M5_OBSERVATION_PROFILE_V1",
-                         fromAnchorTimeFrame=5, fromTimeFrameCount=7,
-                         fromTimeFrameOrderText="49153,32769,16408,16388,16385,15,5")
+        overrides["fromProfileVersion"] = "M5_OBSERVATION_PROFILE_V1"
 
     def value(expression):
         expression = re.sub(r"^\(int\)", "", expression.strip())
@@ -67,11 +70,7 @@ def canonical(m5=False):
     if not m5:
         overrides.update(fromProfileVersion=value("getProfileVersion()"),
                          fromAnchorTimeFrame=value("getAnchorTimeFrame()"),
-                         fromAnalysisStartTimeFrame=value("getAnalysisStartTimeFrame()"),
-                         fromTimeFrameCount=value("getObservationTimeFrameCount()"))
-        foot_body = source.split("static ENUM_TIMEFRAMES getObservationTimeFrame(const int fromIndex)", 1)[1]
-        feet = re.findall(r"if \(fromIndex == (\d+)\) \{\s*return (PERIOD_\w+);", foot_body)
-        overrides["fromTimeFrameOrderText"] = ",".join(str(enums[foot]) for _, foot in feet)
+                         fromAnalysisStartTimeFrame=value("getAnalysisStartTimeFrame()"))
     body = source.split("string text = fromProfileVersion;", 1)[1].split("return text;", 1)[0]
     output = overrides["fromProfileVersion"]
     for kind, key, expression in re.findall(
@@ -142,8 +141,12 @@ class ObservationProfileContractTest(unittest.TestCase):
         profile = read("Elliot/Profile/ZigZagElliotObservationProfile.mqh")
         self.assertIn("ENUM_TIMEFRAMES anchorTimeFrame;", profile)
         self.assertNotRegex(profile, r"static\s+ENUM_TIMEFRAMES\s+anchorTimeFrame")
-        self.assertIn("return PERIOD_M15;", profile)
-        self.assertIn("return PERIOD_M5;", profile)
+        for name in ("getObservationTimeFrameCount", "getObservationTimeFrameOrderText", "getObservationTimeFrame"):
+            self.assertIn("ZigZagElliotAnalysisProfile::" + name + "(", profile)
+        self.assertIn("this.anchorTimeFrame", profile)
+        analysis = read("Elliot/Profile/ZigZagElliotAnalysisProfile.mqh")
+        self.assertIn("return ElliotTimeFrameRange::at(fromIndex);", analysis)
+        self.assertIn("IntegerToString((int)ElliotTimeFrameRange::at(i))", analysis)
         self.assertIn('return "M5_OBSERVATION_V4";', profile)
         self.assertNotIn("PERIOD_M30", profile)
 

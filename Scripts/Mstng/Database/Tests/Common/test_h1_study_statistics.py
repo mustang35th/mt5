@@ -118,3 +118,103 @@ public class Study {
 }
 """
         self.assertIn("PASS", run_csharp(source, "[Study]::Run()"))
+
+    def test_episode_boundaries_and_alignment(self):
+        folder = ROOT / "Include/Mstng/Analysis"
+        rules = (folder / "ZigZagElliotH1StudyConditionRules.mqh").read_text(encoding="utf-8-sig")
+        calc = (folder / "ZigZagElliotH1StudyOutcomeCalculator.mqh").read_text(encoding="utf-8-sig")
+        direction = extracted_methods(calc, ("classifyFullAlignmentSide", "isConsecutiveMarketH1"))
+        direction = re.sub(r"TimeToStruct\((\w+), (\w+)\)", r"TimeToStruct(\1, out \2)", direction)
+        episode = extracted_methods(rules, ("isConditionRequiredTimeFramesComplete", "isConditionEmaAligned",
+                                            "classifyConditionSide", "findStudyEpisodeEnd"))
+        episode = episode.replace("int fromRuleIndex, string fromSide)", "int fromRuleIndex, ref string fromSide)")
+        constants = "\n".join(re.findall(r"const int (?:studyFullAlignmentRule|conditionRuleCount) = \d+;", rules))
+        code = """
+using System;
+public class ZigZagElliotH1StudyObservationRow {
+ public long anchorBarTime;
+ public int isRequiredTimeFramesComplete=1,isW1Available=1,isD1Available=1,isH4Available=1,isH1Available=1;
+ public int w1IsBuy=1,d1IsBuy=1,h4IsBuy=1,h1IsBuy=1,h4IsEma200Buy=1,h4IsEma200Sell,h1IsEma200Buy=1,h1IsEma200Sell;
+}
+public class ZigZagElliotH1StudyOutcomeCalculator {
+ struct MqlDateTime {public int day_of_week,hour,min,year,mon,day;}
+ static bool TimeToStruct(long t,out MqlDateTime dt){
+  var d=new DateTime(1970,1,1).AddSeconds(t);
+  dt=new MqlDateTime{day_of_week=(int)d.DayOfWeek,hour=d.Hour,min=d.Minute,year=d.Year,mon=d.Month,day=d.Day};
+  return true;
+ }
+""" + direction + """
+}
+public class Episodes {
+""" + constants + """
+ int ArraySize<T>(T[] a){return a.Length;}
+""" + episode + """
+ ZigZagElliotH1StudyObservationRow Row(int y,int m,int d,int h){
+  return new ZigZagElliotH1StudyObservationRow{anchorBarTime=(long)(new DateTime(y,m,d,h,0,0)-new DateTime(1970,1,1)).TotalSeconds};
+ }
+ public string Run(){
+  string side="";
+  var rows=new[]{Row(2024,1,5,23),Row(2024,1,8,0),Row(2024,1,8,1),Row(2024,1,8,3)};
+  for(int i=0;i<conditionRuleCount;i++){
+   if(findStudyEpisodeEnd(rows,0,i,ref side)!=2||side!="BUY")throw new Exception("weekend or gap");
+  }
+  rows[2].h4IsEma200Buy=0;
+  if(findStudyEpisodeEnd(rows,0,studyFullAlignmentRule,ref side)!=1||side!="BUY")throw new Exception("EMA");
+  if(findStudyEpisodeEnd(rows,0,4,ref side)!=2)throw new Exception("H1 EMA only");
+  rows[1].h1IsBuy=0;
+  if(findStudyEpisodeEnd(rows,0,0,ref side)!=0||findStudyEpisodeEnd(rows,1,0,ref side)!=1||side!="SELL")
+   throw new Exception("direction");
+  rows[1].isW1Available=0;
+  if(findStudyEpisodeEnd(rows,1,0,ref side)!=1||side!="")throw new Exception("missing");
+  rows=new[]{Row(2024,12,24,23),Row(2024,12,26,0),Row(2024,12,31,23),Row(2025,1,2,0)};
+  if(findStudyEpisodeEnd(rows,0,5,ref side)!=1||findStudyEpisodeEnd(rows,2,5,ref side)!=3)
+   throw new Exception("holiday");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "(New-Object Episodes).Run()"))
+
+    def test_report_inputs_counts_and_run_identity(self):
+        def source(name):
+            path = ROOT / "Include/Mstng/Analysis" / ("ZigZagElliot" + name + ".mqh")
+            return path.read_text(encoding="utf-8-sig")
+
+        checks = extracted_methods(source("H1StudyConditionAggregation"), (
+            "validateConditionCandidateCount", "validateConditionProcessedCount", "matchesConditionReferenceTotals"))
+        checks += extracted_methods(source("ReportFileName"), ("isCsvFileName",))
+        checks += extracted_methods(source("SourceRunQuery"), ("acceptRun",)).replace(
+            "bool fromIsFound", "ref bool fromIsFound")
+        constants = source("H1StudyConditionSource") + source("H1StudyReportAxis")
+        code = """
+using System;
+public class RunInfo { public long runId; public void reset(){runId=0;} }
+public class Logger { public int errors; public void error(string caller,string msg){errors++;} }
+public class Validation {
+ static int StringLen(string s){return s.Length;}
+ static string StringSubstr(string s,int offset){return s.Substring(offset);}
+ static int StringCompare(string a,string b,bool exact){return String.Compare(a,b,!exact);}
+ static string StringFormat(string format,params object[] args){return format;}
+ string getConditionRuleName(int index){return "test";}
+ long getConditionReferenceCandidateCount(int rule,int confirmation){return 10*rule+confirmation;}
+""" + "\n".join(re.findall(r"const (?:long conditionReference\w+|int studyHorizonCount) = \d+;", constants)) + checks + """
+ public string Run(){
+  var log=new Logger();var run=new RunInfo{runId=8};bool found=true;
+  if(!isCsvFileName("x.CsV")||isCsvFileName(".csv")||isCsvFileName("x.csv.tmp"))throw new Exception("suffix");
+  if(!validateConditionCandidateCount(true,2,1,21,log,"test")
+    ||validateConditionCandidateCount(true,2,1,22,log,"test")
+    ||!validateConditionCandidateCount(false,2,1,22,log,"test"))throw new Exception("reference");
+  if(!matchesConditionReferenceTotals(604365)||matchesConditionReferenceTotals(604364)
+    ||validateConditionProcessedCount(10,11,log,"test")||!validateConditionProcessedCount(10,10,log,"test"))
+   throw new Exception("totals");
+  if(acceptRun(9,run,true,ref found,log,"test","id")||found||run.runId!=0)throw new Exception("id");
+  run.runId=9;
+  if(acceptRun(9,run,false,ref found,log,"test","meta")||found||run.runId!=0)throw new Exception("metadata");
+  run.runId=9;
+  if(!acceptRun(9,run,true,ref found,log,"test","ok")||!found||run.runId!=9||log.errors!=4)
+   throw new Exception("found");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "(New-Object Validation).Run()"))

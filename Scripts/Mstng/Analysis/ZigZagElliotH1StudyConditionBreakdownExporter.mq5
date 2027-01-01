@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.03"
+#property version   "1.04"
 #property script_show_inputs
 
 #include <Arrays\ArrayDouble.mqh>
@@ -115,6 +115,7 @@ bool validateConditionRows(
         return false;
     }
 
+    bool reference = isConditionReferenceConfiguration(fromRunId);
     long firstHorizonCandidateCount = 0;
 
     for (int i = 0; i < conditionRuleCount; i++) {
@@ -123,23 +124,8 @@ bool validateConditionRows(
             long candidateCount = fromRows[baselineIndex].candidateEntryCount;
             firstHorizonCandidateCount += candidateCount;
 
-            if (isConditionReferenceConfiguration(fromRunId)) {
-                long expectedCount = getConditionReferenceCandidateCount(i, j);
-
-                if (candidateCount != expectedCount) {
-                    fromLogger.error(
-                        __FUNCTION__,
-                        StringFormat(
-                            "Reference candidate count mismatch. rule=%s confirmation=%d expected=%I64d actual=%I64d",
-                            getConditionRuleName(i),
-                            j + 1,
-                            expectedCount,
-                            candidateCount
-                        )
-                    );
-
-                    return false;
-                }
+            if (!validateConditionCandidateCount(reference, i, j, candidateCount, fromLogger, __FUNCTION__)) {
+                return false;
             }
 
             for (int k = 0; k < studyHorizonCount; k++) {
@@ -176,24 +162,12 @@ bool validateConditionRows(
         }
     }
 
-    if (fromProcessedCandidateCount != firstHorizonCandidateCount) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "Processed candidate count mismatch. processed=%I64d grouped=%I64d",
-                fromProcessedCandidateCount,
-                firstHorizonCandidateCount
-            )
-        );
-
+    if (!validateConditionProcessedCount(fromProcessedCandidateCount, firstHorizonCandidateCount,
+            fromLogger, __FUNCTION__)) {
         return false;
     }
 
-    if (isConditionReferenceConfiguration(fromRunId)
-            && (firstHorizonCandidateCount
-                    != conditionReferenceCandidateCount
-                || firstHorizonCandidateCount * studyHorizonCount
-                    != conditionReferenceOutcomeCount)) {
+    if (reference && !matchesConditionReferenceTotals(firstHorizonCandidateCount)) {
         fromLogger.error(
             __FUNCTION__,
             StringFormat(

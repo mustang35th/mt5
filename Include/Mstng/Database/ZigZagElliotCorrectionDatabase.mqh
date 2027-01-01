@@ -12,6 +12,7 @@
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionPanelCodec.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 
 /**
  * 補正履歴の収集種別。loadIndexのSQLに渡す値を固定する。
@@ -719,10 +720,10 @@ private:
                 return false;
             }
 
-            int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
-            for (int i = 0; i < ArraySize(frames); i++) {
-                if (fromRecord.original.frames[i].timeFrame != frames[i]
-                        || fromRecord.corrected.frames[i].timeFrame != frames[i]) {
+            for (int i = 0; i < fromRecord.original.rowCount; i++) {
+                ENUM_TIMEFRAMES frame = ElliotTimeFrameRange::at(i);
+                if (fromRecord.original.frames[i].timeFrame != frame
+                        || fromRecord.corrected.frames[i].timeFrame != frame) {
                     return false;
                 }
             }

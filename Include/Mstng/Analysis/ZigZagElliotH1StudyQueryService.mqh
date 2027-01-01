@@ -13,6 +13,7 @@
 #include <Mstng\Analysis\ZigZagElliotH1StudyObservation.mqh>
 #include <Mstng\Analysis\ZigZagElliotQueryLog.mqh>
 #include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -66,12 +67,9 @@ public:
         sql += "WHERE observations.run_id = runs.id";
         sql += ") ORDER BY runs.id DESC";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
-
             return false;
         }
 
@@ -158,23 +156,9 @@ public:
             return true;
         }
 
-        if (!this.isSourceRunInfoValid(fromInfo)
-                || fromInfo.runId != fromRunId) {
-            fromInfo.reset();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Observation source run metadata is invalid. runId=%I64d",
-                    fromRunId
-                )
-            );
-
-            return false;
-        }
-
-        fromIsFound = true;
-
-        return true;
+        return ZigZagElliotSourceRunQuery::acceptRun(fromRunId, fromInfo,
+            this.isSourceRunInfoValid(fromInfo), fromIsFound, this.logger,
+            __FUNCTION__, "Observation source run metadata is invalid. runId=%I64d");
     }
 
     /**
@@ -207,22 +191,9 @@ public:
         sql += " observations.analysis_version,";
         sql += " observations.analysis_input_hash";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepareBoundLong(this.databaseHandle, sql, fromRunId,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseBind", bindErrorCode);
-
             return false;
         }
 
@@ -316,12 +287,9 @@ public:
         sql += "ORDER BY observations.anchor_bar_time ASC,";
         sql += " observations.id ASC";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
-
             return false;
         }
 

@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_H1_STUDY_OUTCOME_RUN_QUERY_MQH
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -129,28 +130,9 @@ public:
         sql += "WHERE status = 'COMPLETED' AND (?1 = 0 OR id = ?1) ";
         sql += "ORDER BY id ASC";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepareBoundLong(fromDatabaseHandle, sql, fromOutcomeRunId,
+            fromLogger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromOutcomeRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
             return false;
         }
 
@@ -327,41 +309,13 @@ public:
             sql += "OR side_count <> 1))";
         }
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepareBoundLong(fromDatabaseHandle, sql, fromRunInfo.id,
+            fromLogger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunInfo.id)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
+        if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
             return false;
         }
 

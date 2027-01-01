@@ -10,6 +10,8 @@
 #ifndef MSTNG_ELLIOT_ZIGZAG_ELLIOT_ANALYSIS_PROFILE_MQH
 #define MSTNG_ELLIOT_ZIGZAG_ELLIOT_ANALYSIS_PROFILE_MQH
 
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
+
 /**
  * ZigZagElliot分析結果へ影響する設定の単一正本。
  *
@@ -179,54 +181,48 @@ public:
     /** @return H1観測の分析開始時間足。 */
     static ENUM_TIMEFRAMES getAnalysisStartTimeFrame() { return PERIOD_MN1; }
 
-    /** @return H1観測に含める時間足数。 */
-    static int getObservationTimeFrameCount() { return 5; }
+    /**
+     * 観測の保存行数を返す。既定のH1は5行、M5は7行、未対応足は0行。
+     */
+    static int getObservationTimeFrameCount(const ENUM_TIMEFRAMES fromAnchorTimeFrame = PERIOD_H1) {
+        if (fromAnchorTimeFrame == PERIOD_H1) {
+            return 5;
+        }
 
-    /** @return H1観測時間足の固定順序文字列。 */
-    static string getObservationTimeFrameOrderText() {
+        if (fromAnchorTimeFrame == PERIOD_M5) {
+            return 7;
+        }
+
+        return 0;
+    }
+
+    /**
+     * 保存済みProfileと同じ順序・区切りで時間足を連結する。
+     */
+    static string getObservationTimeFrameOrderText(const ENUM_TIMEFRAMES fromAnchorTimeFrame = PERIOD_H1) {
+        int count = getObservationTimeFrameCount(fromAnchorTimeFrame);
         string text = "";
-
-        for (int i = 0; i < getObservationTimeFrameCount(); i++) {
+        for (int i = 0; i < count; i++) {
             if (i > 0) {
                 text += ",";
             }
 
-            text += IntegerToString(
-                (int)getObservationTimeFrame(i)
-            );
+            text += IntegerToString((int)ElliotTimeFrameRange::at(i));
         }
 
         return text;
     }
 
     /**
-     * H1観測の固定順序に対応する時間足を取得する。
-     *
-     * @param fromIndex 0から4の順序Index。
-     * @return 対応時間足。範囲外の場合PERIOD_CURRENT。
+     * 指定した観測の範囲内に限り、MN1からの固定順で時間足を返す。
      */
-    static ENUM_TIMEFRAMES getObservationTimeFrame(const int fromIndex) {
-        if (fromIndex == 0) {
-            return PERIOD_MN1;
+    static ENUM_TIMEFRAMES getObservationTimeFrame(const int fromIndex,
+            const ENUM_TIMEFRAMES fromAnchorTimeFrame = PERIOD_H1) {
+        if (fromIndex < 0 || fromIndex >= getObservationTimeFrameCount(fromAnchorTimeFrame)) {
+            return PERIOD_CURRENT;
         }
 
-        if (fromIndex == 1) {
-            return PERIOD_W1;
-        }
-
-        if (fromIndex == 2) {
-            return PERIOD_D1;
-        }
-
-        if (fromIndex == 3) {
-            return PERIOD_H4;
-        }
-
-        if (fromIndex == 4) {
-            return PERIOD_H1;
-        }
-
-        return PERIOD_CURRENT;
+        return ElliotTimeFrameRange::at(fromIndex);
     }
 
     /** @return ZigZag Depth。 */

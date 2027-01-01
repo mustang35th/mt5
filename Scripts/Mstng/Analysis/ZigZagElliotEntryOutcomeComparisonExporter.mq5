@@ -6,11 +6,12 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.02"
+#property version   "1.03"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotReportCsvWriter.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -505,26 +506,6 @@ string getDefaultComparisonOutputFileName() {
 }
 
 /**
- * 出力ファイル名がCSV拡張子を持つか判定する。
- *
- * @param fromFileName 出力ファイル名。
- * @return 末尾が.csvの場合true。
- */
-bool isComparisonCsvFileName(const string fromFileName) {
-    int fileNameLength = StringLen(fromFileName);
-
-    if (fileNameLength < 5) {
-        return false;
-    }
-
-    return StringCompare(
-        StringSubstr(fromFileName, fileNameLength - 4),
-        ".csv",
-        false
-    ) == 0;
-}
-
-/**
  * Script入力が実行可能な範囲か確認する。
  *
  * @param fromLogger ロガー。
@@ -564,7 +545,7 @@ bool validateComparisonInputs(Logger &fromLogger) {
         resolvedOutputFileName = getDefaultComparisonOutputFileName();
     }
 
-    if (!isComparisonCsvFileName(resolvedOutputFileName)) {
+    if (!ZigZagElliotReportFileName::isCsvFileName(resolvedOutputFileName)) {
         fromLogger.error(
             __FUNCTION__,
             "outputCsvFileName must have a .csv extension."
@@ -695,15 +676,9 @@ bool findComparisonRuns(
     sql += " runs.success_count, runs.failure_count ";
     sql += "ORDER BY runs.horizon_h1_bars ASC, runs.id ASC";
 
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 
@@ -975,15 +950,9 @@ bool findComparisonSourceRows(
     sql += " outcomes.source_alert_id ASC,";
     sql += " runs.horizon_h1_bars ASC, outcomes.id ASC";
 
-    ResetLastError();
-    int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
+        fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-        );
-
         return false;
     }
 

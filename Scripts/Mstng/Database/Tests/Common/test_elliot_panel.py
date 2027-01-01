@@ -592,7 +592,10 @@ def panel_fixture():
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics").replace(
         "    ElliotPanelStatistics()", "    public ElliotPanelStatistics()")
     body += drawing_fixture("ElliotPanelGeneration").replace("    ElliotPanelGeneration()", "    public ElliotPanelGeneration()")
-    body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
+    # The C# table fixture nests the shared value formatter inside ElliotTableFormatter.
+    body += drawing_fixture("ElliotPanelDetailView").replace(
+        "ElliotTableValueFormatter.", "ElliotTableFormatter.ElliotTableValueFormatter.")
+    body += drawing_fixture("ElliotPanelStrengthView")
     enum_source = (DRAW / "Panel/ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
     for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_(?:ACTION|ANALYSIS_MODE)\s*\{([^}]+)\}", code_only(enum_source)):

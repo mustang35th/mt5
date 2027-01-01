@@ -53,7 +53,9 @@ class SavedObservationCorrectionTests(unittest.TestCase):
 
     def test_restore_double_accepts_only_complete_matching_panels(self):
         db = history.DATABASE.read_text(encoding='utf-8-sig')
-        restore = panel.syntax(method(db, 'restoreDoubleObservation'))
+        frames = (ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig")
+        frame_at = method(frames, "at").replace("static ENUM_TIMEFRAMES supportedTimeFrames[]", "int[] supportedTimeFrames")
+        restore = panel.syntax(method(db, 'restoreDoubleObservation')).replace("ElliotTimeFrameRange.at(", "frameAt(")
         restore = restore.replace(', fromRecord.original)', ', ref fromRecord.original)')
         restore = restore.replace(', fromRecord.corrected)', ', ref fromRecord.corrected)')
         code = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
@@ -64,6 +66,7 @@ public class Trial {
  public string originalPanel="",correctedPanel="",state="APPLIED",reason="test";
 }
 public class SavedPair:MqlApi {
+ static int frameAt(int fromIndex){''' + frame_at + r'''}
  static bool restore(Trial fromTrial,ZigZagElliotCorrectionRecord fromRecord){
 ''' + restore + r'''}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}

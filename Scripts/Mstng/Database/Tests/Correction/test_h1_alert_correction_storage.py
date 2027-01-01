@@ -143,6 +143,8 @@ def translate_check(body, arguments):
         order = re.search(r"supportedTimeFrames\[\]\s*=\s*\{([^}]+)\}", frames)[1]
         periods = [CONSTANTS[name] for name in re.findall(r"PERIOD_\w+", order)]
         namespace.update(at=periods.__getitem__, indexOf=periods.index)
+        if "ElliotTimeFrameRange::countThrough" in body:
+            namespace["countThrough"] = translate_check(method(frames, "countThrough"), "fromTimeFrame")
         if "ElliotTimeFrameRange::correctionCount" in body:
             namespace["correctionCount"] = translate_check(method(frames, "correctionCount"), "fromCurrentTimeFrame")
         lines = [line.replace("ElliotTimeFrameRange::", "").replace("(ENUM_TIMEFRAMES)", "") for line in lines]

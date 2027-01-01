@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\ElliotWaveRowData.mqh>
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
 
 /** DB読込とチャート表示で共有する保存観測の最大枠数（上位足は開始時刻ごとに1枠）。 */
@@ -169,10 +170,9 @@ struct M5ObservationHistoryRecord : M5ObservationSummary {
         this.strength.clear();
         this.jpyConversion.clear();
 
-        int timeFrames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < ArraySize(this.frames); i++) {
             this.frames[i].clear();
-            this.frames[i].timeFrame = timeFrames[i];
+            this.frames[i].timeFrame = ElliotTimeFrameRange::at(i);
         }
     }
 

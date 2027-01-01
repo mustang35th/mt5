@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_H1_STUDY_CONDITION_AGGREGATION_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_H1_STUDY_CONDITION_AGGREGATION_MQH
 
+#include <Mstng\Analysis\ZigZagElliotH1StudyConditionRules.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionSource.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyConditionStats.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -312,30 +313,12 @@ bool processConditionStream(
                 return false;
             }
 
-            string side = classifyConditionSide(rows[rowIndex], i);
-
+            int episodeStartIndex = rowIndex;
+            string side = "";
+            int episodeEndIndex = findStudyEpisodeEnd(rows, episodeStartIndex, i, side);
             if (side == "") {
                 rowIndex++;
                 continue;
-            }
-
-            int episodeStartIndex = rowIndex;
-            int episodeEndIndex = rowIndex;
-
-            while (episodeEndIndex + 1 < rowCount) {
-                int nextIndex = episodeEndIndex + 1;
-                string nextSide = classifyConditionSide(rows[nextIndex], i);
-
-                if (nextSide != side
-                        || !ZigZagElliotH1StudyOutcomeCalculator::
-                            isConsecutiveMarketH1(
-                                rows[episodeEndIndex].anchorBarTime,
-                                rows[nextIndex].anchorBarTime
-                            )) {
-                    break;
-                }
-
-                episodeEndIndex = nextIndex;
             }
 
             datetime episodeStartJstTime =
@@ -415,6 +398,51 @@ bool processConditionStream(
     }
 
     return true;
+}
+
+/**
+ * 参照R1だけで条件と確認本数ごとの候補数を照合する。
+ */
+bool validateConditionCandidateCount(const bool fromReference, const int fromRuleIndex,
+        const int fromConfirmationIndex, const long fromCandidateCount,
+        Logger &fromLogger, const string fromMethodName) {
+    if (!fromReference) {
+        return true;
+    }
+
+    long expectedCount = getConditionReferenceCandidateCount(fromRuleIndex, fromConfirmationIndex);
+    if (fromCandidateCount == expectedCount) {
+        return true;
+    }
+
+    fromLogger.error(fromMethodName, StringFormat(
+        "Reference candidate count mismatch. rule=%s confirmation=%d expected=%I64d actual=%I64d",
+        getConditionRuleName(fromRuleIndex), fromConfirmationIndex + 1, expectedCount, fromCandidateCount));
+
+    return false;
+}
+
+/**
+ * 最初の集計期間から求めた候補数を実際の処理件数と照合する。
+ */
+bool validateConditionProcessedCount(const long fromProcessedCount, const long fromGroupedCount,
+        Logger &fromLogger, const string fromMethodName) {
+    if (fromProcessedCount == fromGroupedCount) {
+        return true;
+    }
+
+    fromLogger.error(fromMethodName, StringFormat("Processed candidate count mismatch. processed=%I64d grouped=%I64d",
+        fromProcessedCount, fromGroupedCount));
+
+    return false;
+}
+
+/**
+ * 参照R1の候補総数と全期間のOutcome総数を照合する。
+ */
+bool matchesConditionReferenceTotals(const long fromCandidateCount) {
+    return fromCandidateCount == conditionReferenceCandidateCount
+        && fromCandidateCount * studyHorizonCount == conditionReferenceOutcomeCount;
 }
 
 /**

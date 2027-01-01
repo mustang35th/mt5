@@ -60,6 +60,7 @@ public class Api {
     protected static string lastSql;
     protected static bool DatabaseExecute(int db,string sql){lastSql=sql;code=11;return db==1 && !failLock;}
     protected static int DatabasePrepare(int db,string sql){return ++prepares;}
+    protected static bool DatabaseBind(int handle,int index,long value){code=39;return index==0 && value>0;}
     protected static bool DatabaseRead(int request){code=readError;return readError==0;}
     protected static bool DatabaseColumnLong(int request,int column,ref long value){
         code=22;value=rowId;return !failColumn;
@@ -526,6 +527,11 @@ public class DbCases : Api {
         Check(!Update(log,true) && closes==24,"multiple Runs");
         rowId=1;
         Check(Update(log,true) && closes==26,"one updated Run");
+        Check(SqliteLookup.prepareBoundLong(1,"select",0,log,"dao")==INVALID_HANDLE && closes==27
+            && log.errors.Contains("DatabaseBind failed. error=%d 39"),"bind error before close");
+        handle=SqliteLookup.prepareBoundLong(1,"select",5000000000L,log,"dao");
+        Check(handle!=INVALID_HANDLE && closes==27,"bound query stays open");
+        Check(SqliteLookup.finish(handle,true,log,"dao","read") && closes==28,"bound caller closes once");
     }
 }
 """

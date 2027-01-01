@@ -6,11 +6,13 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.03"
+#property version   "1.04"
 #property script_show_inputs
 
+#include <Mstng\Analysis\ZigZagElliotH1StudyConditionRules.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeCalculator.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyQueryService.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudySource.mqh>
 #include <Mstng\Analysis\ZigZagElliotOutcomeInputs.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotH1StudyOutcomeDao.mqh>
@@ -54,9 +56,6 @@ const string studySpreadModel = "ENTRY_SPREAD_ONCE_V1";
 
 /** 将来成績計算ロジックバージョン。 */
 const string studyEvaluationVersion = "H1_FIXED_HORIZONS_V1";
-
-/** 評価期間一覧のCanonical Text。 */
-const string studyHorizonsText = "6,12,24,48";
 
 /**
  * H1推移研究Outcome構築件数。
@@ -788,36 +787,12 @@ bool processStudyStream(
             return false;
         }
 
-        string side =
-            ZigZagElliotH1StudyOutcomeCalculator::classifyFullAlignmentSide(
-                rows[rowIndex]
-            );
-
+        int episodeStartIndex = rowIndex;
+        string side = "";
+        int episodeEndIndex = findStudyEpisodeEnd(rows, episodeStartIndex, studyFullAlignmentRule, side);
         if (side == "") {
             rowIndex++;
             continue;
-        }
-
-        int episodeStartIndex = rowIndex;
-        int episodeEndIndex = rowIndex;
-
-        while (episodeEndIndex + 1 < rowCount) {
-            int nextIndex = episodeEndIndex + 1;
-            string nextSide =
-                ZigZagElliotH1StudyOutcomeCalculator::classifyFullAlignmentSide(
-                    rows[nextIndex]
-                );
-
-            if (nextSide != side
-                    || !ZigZagElliotH1StudyOutcomeCalculator::
-                        isConsecutiveMarketH1(
-                            rows[episodeEndIndex].anchorBarTime,
-                            rows[nextIndex].anchorBarTime
-                        )) {
-                break;
-            }
-
-            episodeEndIndex = nextIndex;
         }
 
         datetime episodeStartJstTime =

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ANALYSIS_ZIGZAG_ELLIOT_SOURCE_RUN_QUERY_MQH
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_SOURCE_RUN_QUERY_MQH
 
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -33,26 +34,31 @@ public:
     }
 
     /**
+     * 取得済みのRunを照合し、検査に失敗した場合は取得先を初期状態に戻す。
+     * 各研究に固有の必須項目とログ文言は呼び出し側が指定する。
+     */
+    template<typename RunInfo>
+    static bool acceptRun(const long fromRunId, RunInfo &fromInfo, const bool fromMetadataValid,
+            bool &fromIsFound, Logger &fromLogger, const string fromMethodName, const string fromErrorFormat) {
+        fromIsFound = fromMetadataValid && fromInfo.runId == fromRunId;
+        if (!fromIsFound) {
+            fromInfo.reset();
+            fromLogger.error(fromMethodName, StringFormat(fromErrorFormat, fromRunId));
+        }
+
+        return fromIsFound;
+    }
+
+    /**
      * 未該当は正常終了とし、DB操作失敗と区別する。呼出元は検索前に取得先を初期化する。
      */
     template<typename RunInfo>
     static bool readById(const int fromDatabaseHandle, const string fromSql, const long fromRunId,
             RunInfo &fromInfo, bool &fromFound, Logger &fromLogger, const string fromMethodName) {
         fromFound = false;
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, fromSql);
+        int requestHandle = SqliteLookup::prepareBoundLong(fromDatabaseHandle, fromSql, fromRunId,
+            fromLogger, fromMethodName);
         if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
-
-            return false;
-        }
-
-        ResetLastError();
-        if (!DatabaseBind(requestHandle, 0, fromRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(fromMethodName, StringFormat("DatabaseBind failed. error=%d", bindErrorCode));
-
             return false;
         }
 

@@ -62,15 +62,7 @@ public:
      * @return H1は5、M5は7。未対応足は0。
      */
     int getObservationTimeFrameCount() const {
-        if (!this.isValid()) {
-            return 0;
-        }
-
-        if (this.isM5()) {
-            return 7;
-        }
-
-        return ZigZagElliotAnalysisProfile::getObservationTimeFrameCount();
+        return ZigZagElliotAnalysisProfile::getObservationTimeFrameCount(this.anchorTimeFrame);
     }
 
     /**
@@ -80,34 +72,14 @@ public:
      * @return 対応足。範囲外または未対応ProfileはPERIOD_CURRENT。
      */
     ENUM_TIMEFRAMES getObservationTimeFrame(const int fromIndex) const {
-        if (fromIndex < 0 || fromIndex >= this.getObservationTimeFrameCount()) {
-            return PERIOD_CURRENT;
-        }
-
-        if (fromIndex == 5) {
-            return PERIOD_M15;
-        }
-
-        if (fromIndex == 6) {
-            return PERIOD_M5;
-        }
-
-        return ZigZagElliotAnalysisProfile::getObservationTimeFrame(fromIndex);
+        return ZigZagElliotAnalysisProfile::getObservationTimeFrame(fromIndex, this.anchorTimeFrame);
     }
 
     /**
      * @return 保存足の固定順序文字列。
      */
     string getObservationTimeFrameOrderText() const {
-        string text = "";
-        for (int i = 0; i < this.getObservationTimeFrameCount(); i++) {
-            if (i > 0) {
-                text += ",";
-            }
-            text += IntegerToString((int)this.getObservationTimeFrame(i));
-        }
-
-        return text;
+        return ZigZagElliotAnalysisProfile::getObservationTimeFrameOrderText(this.anchorTimeFrame);
     }
 
     /**

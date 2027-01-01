@@ -8,10 +8,30 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_REPORT_FILE_NAME_MQH
 
 /**
- * 研究用CSVの自動ファイル名に使うDB識別子を整形する。
+ * 研究用CSVのファイル名を検証し、自動命名に使うDB識別子を整形する。
  */
 class ZigZagElliotReportFileName {
 public:
+    /**
+     * ファイル名がCSV拡張子を持つか確認する。
+     *
+     * @param fromFileName 確認対象。
+     * @return 末尾が.csvの場合true。
+     */
+    static bool isCsvFileName(const string fromFileName) {
+        int fileNameLength = StringLen(fromFileName);
+
+        if (fileNameLength < 5) {
+            return false;
+        }
+
+        return StringCompare(
+            StringSubstr(fromFileName, fileNameLength - 4),
+            ".csv",
+            false
+        ) == 0;
+    }
+
     /**
      * 個別の接頭辞と空文字の代替名を維持し、禁止文字を置換する。
      */

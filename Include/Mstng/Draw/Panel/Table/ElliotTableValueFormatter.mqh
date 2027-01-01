@@ -30,11 +30,19 @@ public:
      */
     static string numberText(const double fromValue, const bool fromHasValue,
             const int fromDigits, const string fromSuffix = "") {
+        return numberWithDigits(fromValue, fromHasValue, MathMax(0, MathMin(8, fromDigits)), fromSuffix);
+    }
+
+    /**
+     * 詳細表示で指定された桁数を維持し、未取得の値には単位を付けない。
+     */
+    static string numberWithDigits(const double fromValue, const bool fromHasValue,
+            const int fromDigits, const string fromSuffix) {
         if (!fromHasValue) {
             return "未記録";
         }
 
-        return DoubleToString(fromValue, MathMax(0, MathMin(8, fromDigits))) + fromSuffix;
+        return DoubleToString(fromValue, fromDigits) + fromSuffix;
     }
 
     /**

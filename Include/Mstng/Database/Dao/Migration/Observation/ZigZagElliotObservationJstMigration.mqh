@@ -143,20 +143,18 @@ private:
         bool hasJstTimeColumn = false;
         bool hasJstTimeTextColumn = false;
 
-        if (!hasColumn(
+        if (!ZigZagElliotColumnMigration::hasColumn(
                 fromDatabaseHandle,
                 fromTableName,
                 fromJstTimeColumnName,
                 hasJstTimeColumn,
-                fromLogger
-            ) || !hasJstTimeColumn
-                || !hasColumn(
+                fromLogger, true) || !hasJstTimeColumn
+                || !ZigZagElliotColumnMigration::hasColumn(
                     fromDatabaseHandle,
                     fromTableName,
                     fromJstTimeTextColumnName,
                     hasJstTimeTextColumn,
-                    fromLogger
-                ) || !hasJstTimeTextColumn) {
+                    fromLogger, true) || !hasJstTimeTextColumn) {
             fromLogger.error(__FUNCTION__, "Current observation JST columns are required.");
 
             return false;
@@ -209,25 +207,23 @@ private:
             return false;
         }
 
-        if (!ensureColumn(
+        if (!ZigZagElliotColumnMigration::ensureColumn(
                 fromDatabaseHandle,
                 fromTableName,
                 fromJstTimeColumnName,
                 "INTEGER NOT NULL DEFAULT 0",
-                fromLogger
-            )) {
+                "JST migration", fromLogger, true)) {
             SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
         }
 
-        if (!ensureColumn(
+        if (!ZigZagElliotColumnMigration::ensureColumn(
                 fromDatabaseHandle,
                 fromTableName,
                 fromJstTimeTextColumnName,
                 "TEXT NOT NULL DEFAULT ''",
-                fromLogger
-            )) {
+                "JST migration", fromLogger, true)) {
             SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, methodName);
 
             return false;
@@ -274,48 +270,6 @@ private:
     }
 
     /**
-     * 指定列が存在することを保証する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 対象テーブル名。
-     * @param fromColumnName 確認・追加する列名。
-     * @param fromColumnDefinition 追加する列定義。
-     * @param fromLogger ロガー。
-     * @return 列の存在確認または追加に成功した場合true。
-     */
-    static bool ensureColumn(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        const string fromColumnName,
-        const string fromColumnDefinition,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
-            fromColumnName, fromColumnDefinition, "JST migration", fromLogger, true);
-    }
-
-    /**
-     * 対象テーブルに指定列が存在するか確認する。
-     *
-     * @param fromDatabaseHandle SQLiteデータベースハンドル。
-     * @param fromTableName 対象テーブル名。
-     * @param fromColumnName 確認する列名。
-     * @param fromHasColumn 列が存在する場合trueを設定する。
-     * @param fromLogger ロガー。
-     * @return テーブル情報の取得に成功した場合true。
-     */
-    static bool hasColumn(
-        const int fromDatabaseHandle,
-        const string fromTableName,
-        const string fromColumnName,
-        bool &fromHasColumn,
-        Logger &fromLogger
-    ) {
-        return ZigZagElliotColumnMigration::hasColumn(fromDatabaseHandle, fromTableName,
-            fromColumnName, fromHasColumn, fromLogger, true);
-    }
-
-    /**
      * 読み取りだけで移行済みか確認する。
      *
      * 日本時刻列、未補完部分インデックス、未補完0件が揃う場合は、
@@ -338,23 +292,21 @@ private:
         bool hasJstTimeColumn = false;
         bool hasJstTimeTextColumn = false;
 
-        if (!hasColumn(
+        if (!ZigZagElliotColumnMigration::hasColumn(
                 fromDatabaseHandle,
                 fromTableName,
                 fromJstTimeColumnName,
                 hasJstTimeColumn,
-                fromLogger
-            ) || !hasJstTimeColumn) {
+                fromLogger, true) || !hasJstTimeColumn) {
             return false;
         }
 
-        if (!hasColumn(
+        if (!ZigZagElliotColumnMigration::hasColumn(
                 fromDatabaseHandle,
                 fromTableName,
                 fromJstTimeTextColumnName,
                 hasJstTimeTextColumn,
-                fromLogger
-            ) || !hasJstTimeTextColumn) {
+                fromLogger, true) || !hasJstTimeTextColumn) {
             return false;
         }
 

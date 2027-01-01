@@ -11,6 +11,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableValueFormatter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -155,10 +156,10 @@ private:
             return recordedText(fromFrame.row.originalWave);
         }
         if (fromIndex == 3) {
-            return stateText(fromFrame.row.isConfirmed, "確定", "未確定");
+            return ElliotTableValueFormatter::stateText(fromFrame.row.isConfirmed, "確定", "未確定");
         }
         if (fromIndex == 4) {
-            return stateText(fromFrame.row.isAdded, "補完 ★", "通常");
+            return ElliotTableValueFormatter::stateText(fromFrame.row.isAdded, "補完 ★", "通常");
         }
         if (fromIndex == 5) {
             if (fromFrame.row.previousMotiveSubElliotIndex < 0) {
@@ -171,17 +172,17 @@ private:
             return IntegerToString(fromFrame.row.previousMotiveSubElliotIndex) + "副";
         }
         if (fromIndex == 6) {
-            return numberText(fromFrame.row.pointFibonacciPercent, fromFrame.row.hasPointFibonacciPercent, 1, "%");
+            return ElliotTableValueFormatter::numberWithDigits(fromFrame.row.pointFibonacciPercent, fromFrame.row.hasPointFibonacciPercent, 1, "%");
         }
         if (fromIndex == 7) {
-            return numberText(fromFrame.row.pointFibonacciExpansionPercent,
+            return ElliotTableValueFormatter::numberWithDigits(fromFrame.row.pointFibonacciExpansionPercent,
                 fromFrame.row.hasPointFibonacciExpansionPercent, 1, "%");
         }
         if (fromIndex == 8) {
-            return numberText(fromFrame.row.pointPipsDiff, fromFrame.row.hasPointPipsDiff, 1, " pips");
+            return ElliotTableValueFormatter::numberWithDigits(fromFrame.row.pointPipsDiff, fromFrame.row.hasPointPipsDiff, 1, " pips");
         }
         if (fromIndex == 9) {
-            return numberText(fromFrame.row.pointRate, fromFrame.row.hasPointRate, fromDigits, "");
+            return ElliotTableValueFormatter::numberWithDigits(fromFrame.row.pointRate, fromFrame.row.hasPointRate, fromDigits, "");
         }
         if (fromIndex == 10) {
             if (fromFrame.pointJstTime > 0) {
@@ -194,22 +195,10 @@ private:
             return "未記録";
         }
         if (fromIndex == 11) {
-            return stateText(fromFrame.row.isUptrend, "上昇 ▲", "下降 ▼");
+            return ElliotTableValueFormatter::stateText(fromFrame.row.isUptrend, "上昇 ▲", "下降 ▼");
         }
 
         return "";
-    }
-
-    /**
-     * 未取得状態を維持した数値を返す。
-     */
-    static string numberText(const double fromValue, const bool fromHasValue,
-            const int fromDigits, const string fromSuffix) {
-        if (!fromHasValue) {
-            return "未記録";
-        }
-
-        return DoubleToString(fromValue, fromDigits) + fromSuffix;
     }
 
     /**
@@ -221,20 +210,6 @@ private:
         }
 
         return fromText;
-    }
-
-    /**
-     * 三状態のフラグを表示名へ変換する。
-     */
-    static string stateText(const int fromValue, const string fromTrue, const string fromFalse) {
-        if (fromValue == 1) {
-            return fromTrue;
-        }
-        if (fromValue == 0) {
-            return fromFalse;
-        }
-
-        return "未記録";
     }
 };
 

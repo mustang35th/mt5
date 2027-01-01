@@ -44,26 +44,6 @@ const long conditionReferenceCandidateCount = 604365;
 const long conditionReferenceOutcomeCount = 2417460;
 
 /**
- * ファイル名がCSV拡張子を持つか確認する。
- *
- * @param fromFileName 確認対象。
- * @return 末尾が.csvの場合true。
- */
-bool isConditionCsvFileName(const string fromFileName) {
-    int fileNameLength = StringLen(fromFileName);
-
-    if (fileNameLength < 5) {
-        return false;
-    }
-
-    return StringCompare(
-        StringSubstr(fromFileName, fileNameLength - 4),
-        ".csv",
-        false
-    ) == 0;
-}
-
-/**
  * Script入力を検証する。
  *
  * @param fromLogger ロガー。
@@ -90,7 +70,7 @@ bool validateConditionInputs(Logger &fromLogger) {
     }
 
     if (outputCsvFileName != ""
-            && !isConditionCsvFileName(outputCsvFileName)) {
+            && !ZigZagElliotReportFileName::isCsvFileName(outputCsvFileName)) {
         fromLogger.error(
             __FUNCTION__,
             "outputCsvFileName must have a .csv extension."

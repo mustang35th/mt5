@@ -40,6 +40,9 @@ const double conditionProfitZeroEpsilonPips = 0.00000001;
 /** 累積条件ルール数。 */
 const int conditionRuleCount = 6;
 
+/** Outcome生成と累積条件の全方向一致に共通のルール位置。 */
+const int studyFullAlignmentRule = 5;
+
 /** 連続確認本数の種類数。 */
 const int conditionConfirmationCount = 3;
 
@@ -74,7 +77,7 @@ string getConditionRuleName(const int fromRuleIndex) {
         return "W1_D1_H4_H1_DIRECTION_H1_EMA200";
     }
 
-    if (fromRuleIndex == 5) {
+    if (fromRuleIndex == studyFullAlignmentRule) {
         return "FULL_ALIGNMENT";
     }
 
@@ -108,7 +111,7 @@ string getConditionExpression(const int fromRuleIndex) {
         return "W1=D1=H4=H1=H1_EMA200";
     }
 
-    if (fromRuleIndex == 5) {
+    if (fromRuleIndex == studyFullAlignmentRule) {
         return "W1=D1=H4=H1=H4_EMA200=H1_EMA200";
     }
 
@@ -217,13 +220,12 @@ string classifyConditionSide(
     const ZigZagElliotH1StudyObservationRow &fromRow,
     const int fromRuleIndex
 ) {
-    if (!isConditionRequiredTimeFramesComplete(fromRow)) {
-        return "";
+    if (fromRuleIndex == studyFullAlignmentRule) {
+        return ZigZagElliotH1StudyOutcomeCalculator::classifyFullAlignmentSide(fromRow);
     }
 
-    if (fromRuleIndex == 5) {
-        return ZigZagElliotH1StudyOutcomeCalculator::
-            classifyFullAlignmentSide(fromRow);
+    if (!isConditionRequiredTimeFramesComplete(fromRow)) {
+        return "";
     }
 
     string side = "";
@@ -264,6 +266,40 @@ string classifyConditionSide(
     }
 
     return side;
+}
+
+/**
+ * 開始行と同方向で、市場のH1足が連続する区間の末尾を返す。
+ * @param fromSide 開始行の方向。判定できない場合は空文字。
+ * @return 区間の最終行。方向がない場合は開始行のみを消費する。
+ */
+int findStudyEpisodeEnd(const ZigZagElliotH1StudyObservationRow &fromRows[], const int fromStart,
+        const int fromRuleIndex, string &fromSide) {
+    int count = ArraySize(fromRows);
+    fromSide = "";
+    if (fromStart < 0 || fromStart >= count || fromRuleIndex < 0
+            || fromRuleIndex >= conditionRuleCount) {
+        return fromStart;
+    }
+
+    fromSide = classifyConditionSide(fromRows[fromStart], fromRuleIndex);
+    if (fromSide == "") {
+        return fromStart;
+    }
+
+    int endIndex = fromStart;
+    while (endIndex + 1 < count) {
+        int nextIndex = endIndex + 1;
+        if (classifyConditionSide(fromRows[nextIndex], fromRuleIndex) != fromSide
+                || !ZigZagElliotH1StudyOutcomeCalculator::isConsecutiveMarketH1(
+                    fromRows[endIndex].anchorBarTime, fromRows[nextIndex].anchorBarTime)) {
+            break;
+        }
+
+        endIndex = nextIndex;
+    }
+
+    return endIndex;
 }
 
 /**
