@@ -129,13 +129,8 @@ protected:
             return true;
         }
 
-        if (this.isBuy) {
-            return fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank == 1
-                || fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank == 8;
-        }
-
-        return fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank == 8
-            || fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank == 1;
+        return this.matchesExtremeRank(fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank,
+            fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank);
     }
 
     /**

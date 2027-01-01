@@ -153,6 +153,59 @@ public:
         return DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt)
             && DatabaseBind(fromRequestHandle, index++, fromEntity.createdAtText);
     }
+
+    /**
+     * 四本値からATRまでの連続した共通列を保存する。
+     */
+    static bool bindIndicators(const int fromRequestHandle, int &index,
+            const ZigZagElliotTimeFrameEntity &fromEntity) {
+        return bindPrices(fromRequestHandle, index, fromEntity)
+            && bindExpansion(fromRequestHandle, index, fromEntity)
+            && bindOscillators(fromRequestHandle, index, fromEntity)
+            && bindTrend(fromRequestHandle, index, fromEntity);
+    }
+
+    /**
+     * 親波12列を保存する。観測では親情報がないときに比率種別・比率もNULLにする。
+     */
+    static bool bindParentWave(const int fromRequestHandle, int &index,
+            const ZigZagElliotTimeFrameEntity &fromEntity, const bool fromRequireParent) {
+        bool isBound = true;
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
+        }
+        if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveLabel)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentIsUptrend)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentPipsDiff);
+        } else {
+            index += 4;
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioStatus);
+        }
+        if (isBound && (!fromRequireParent || fromEntity.parentInfoStatus == "AVAILABLE") && fromEntity.parentRatioType != "") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioType);
+        } else {
+            index += 1;
+        }
+        if (isBound && (!fromRequireParent || fromEntity.parentInfoStatus == "AVAILABLE") && fromEntity.parentRatioStatus == "AVAILABLE") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatio);
+        } else {
+            index += 1;
+        }
+        if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartTime)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndTime)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartRate)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndRate);
+        } else {
+            index += 4;
+        }
+
+        return isBound;
+    }
 };
 
 #endif // MSTNG_DATABASE_MAPPER_ZIGZAG_ELLIOT_TIME_FRAME_MAPPER_MQH

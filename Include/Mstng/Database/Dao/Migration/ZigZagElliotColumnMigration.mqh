@@ -7,14 +7,81 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_COLUMN_MIGRATION_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_COLUMN_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
  * アラート・観測の既知のテーブルと列だけを対象にする。
- * トランザクションと移行順序は呼び出し側が管理する。
+ * 複数列のトランザクションと移行順序は呼び出し側が管理する。
  */
 class ZigZagElliotColumnMigration {
 public:
+    /**
+     * 既知のテーブル名から再構築前の定義を取得する。
+     */
+    static bool readTableSql(const int fromDatabaseHandle, const string fromTableName,
+            string &fromTableSql, Logger &fromLogger, const string fromMethodName) {
+        fromTableSql = "";
+        string sql = "SELECT sql FROM sqlite_master WHERE type='table' AND name='" + fromTableName + "'";
+        ResetLastError();
+        int request = DatabasePrepare(fromDatabaseHandle, sql);
+        if (request == INVALID_HANDLE) {
+            fromLogger.error(fromMethodName, StringFormat("DatabasePrepare failed. error=%d", GetLastError()));
+
+            return false;
+        }
+
+        ResetLastError();
+        bool success = DatabaseRead(request);
+        if (!success) {
+            fromLogger.error(fromMethodName, StringFormat("DatabaseRead failed. error=%d", GetLastError()));
+        } else {
+            ResetLastError();
+            success = DatabaseColumnText(request, 0, fromTableSql);
+            if (!success) {
+                fromLogger.error(fromMethodName, StringFormat("DatabaseColumnText failed. error=%d", GetLastError()));
+            }
+        }
+
+        DatabaseFinalize(request);
+
+        return success;
+    }
+
+    /**
+     * 単独の列移行では不足時だけ書込ロックを取得し、追加前に存在を再確認する。
+     */
+    static bool migrateSingleColumn(const int fromDatabaseHandle, const string fromTableName,
+            const string fromColumnName, const string fromDefinition, const string fromLogLabel,
+            const string fromLockLabel, Logger &fromLogger, const string fromMethodName) {
+        if (fromDatabaseHandle == INVALID_HANDLE) {
+            fromLogger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
+
+            return false;
+        }
+
+        bool exists = false;
+        if (!hasColumn(fromDatabaseHandle, fromTableName, fromColumnName, exists, fromLogger)) {
+            return false;
+        }
+
+        if (exists) {
+            return true;
+        }
+
+        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName, fromLockLabel, fromLogger, fromMethodName)) {
+            return false;
+        }
+
+        if (!ensureColumn(fromDatabaseHandle, fromTableName, fromColumnName, fromDefinition, fromLogLabel, fromLogger)) {
+            SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, fromMethodName);
+
+            return false;
+        }
+
+        return SqliteTransaction::commitMigration(fromDatabaseHandle, fromLogger, fromMethodName);
+    }
+
     /**
      * 列の検査に成功した場合のみ存在有無を利用できる。SQLの終端とエラーを区別する。
      */

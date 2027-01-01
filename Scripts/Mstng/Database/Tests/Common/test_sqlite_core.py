@@ -125,7 +125,7 @@ class SqliteCoreTests(unittest.TestCase):
             body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
             body = body.replace("ArraySize(fromNames)", "fromNames.Length").replace("ZigZagElliotColumnMigration.", "")
             body = body.replace("ArraySize(fromDefinitions)", "fromDefinitions.Length")
-            return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn)(?=[,)])",
+            return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn|exists|fromTableSql)(?=[,)])",
                           r", ref \1", body)
 
         code = r"""
@@ -166,6 +166,19 @@ public class ColumnFixture {
  bool readNext(int fromRequest,ref bool fromHasRow,ref string fromError){""" + adapt(history,"readNext") + r"""}
  bool tableColumns(int fromHandle,string fromTable,ref string fromColumns,ref string fromError){
  """ + adapt(history,"tableColumns") + r"""}
+ static class SqliteTransaction {
+  public static string steps="";
+  public static bool beginMigration(int db,string table,string label,Logger logger,string methodName){
+   steps+="begin";if(mode==7)present=true;return mode!=8;
+  }
+  public static bool rollback(int db,Logger logger,string methodName){steps+="rollback";return true;}
+  public static bool commitMigration(int db,Logger logger,string methodName){steps+="commit";return true;}
+ }
+ static bool readTableSql(int fromDatabaseHandle,string fromTableName,ref string fromTableSql,
+  Logger fromLogger,string fromMethodName){""" + adapt(migration,"readTableSql") + r"""}
+ static bool migrateSingleColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,
+  string fromDefinition,string fromLogLabel,string fromLockLabel,Logger fromLogger,string fromMethodName){
+  """ + adapt(migration,"migrateSingleColumn") + r"""}
  static bool hasAllColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,ref bool fromHasAllColumns,
   Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasAllColumns") + r"""}
  static bool hasColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,ref bool fromHasColumn,
@@ -181,6 +194,8 @@ public class ColumnFixture {
   string names="",reason="";
   for(mode=0;mode<=3;mode++){
    present=true;reason="";
+   Check(readTableSql(1,"frames",ref names,logger,"schema")==(mode==0));
+   if(mode==0){Check(names=="col");}
    Check(tableColumns(1,"frames",ref names,ref reason)==(mode==0));
    if(mode==0){Check(names==",col,");}else{Check(reason!="");}
    Check(ensureColumn(1,"frames","col","INTEGER","label",logger)==(mode==0) && alters==0);
@@ -207,6 +222,18 @@ public class ColumnFixture {
   Check(ensureAlertColumns(1,new string[0],new string[0],"alerts",logger) && opened==before);
   Check(!ensureAlertColumns(1,new[]{"flag"},new string[0],"alerts",logger) && opened==before);
   Check(ensureAlertColumns(1,new[]{"flag"},new[]{"INTEGER"},"alerts",logger) && alters==6);
+  foreach(int scenario in new[]{0,1,4,5,7,8}){
+   mode=scenario;present=false;SqliteTransaction.steps="";alters=0;
+   bool migrated=migrateSingleColumn(1,"frames","col","INTEGER","label","lock",logger,"migration");
+   Check(migrated==(mode==0 || mode==4 || mode==7));
+   Check(alters==((mode==0 || mode==4 || mode==5)?1:0));
+   Check(SqliteTransaction.steps==(mode==1?"":mode==8?"begin":mode==5?"beginrollback":"begincommit"));
+   if(migrated){
+    SqliteTransaction.steps="";
+    Check(migrateSingleColumn(1,"frames","col","INTEGER","label","lock",logger,"migration"));
+    Check(SqliteTransaction.steps=="");
+   }
+  }
   return "PASS";
  }
 }

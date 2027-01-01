@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_PARENT_WAVE_CALCULATOR_MQH
 
 #include <Mstng\Elliot\Parent\ElliotParentWaveData.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>
 #include <Mstng\Elliot\Wave.mqh>
 
 /**
@@ -94,14 +95,16 @@ public:
         fromRow.parentStartRate = startPoint.rate;
         fromRow.parentEndRate = endPoint.rate;
         fromRow.parentPipsDiff = RateUtil::getDiffPips(startPoint.rate, endPoint.rate, fromWave.marketContext);
-        if (endPoint.elliotIndex == 1) {
+
+        int offset = ElliotParentWavePolicy::referenceOffset(endPoint.elliotIndex);
+        if (offset == 0) {
             return;
         }
 
         // Fは直前の親区間、FEは二つ前の親区間を比較元にする。
         int referenceEndPosition = startPosition;
         int referenceIndex = endPoint.elliotIndex - 1;
-        if (endPoint.elliotIndex % 2 != 0) {
+        if (offset == 2) {
             referenceEndPosition = previousBoundary(fromWave, startPosition, referenceIndex);
             referenceIndex--;
         }

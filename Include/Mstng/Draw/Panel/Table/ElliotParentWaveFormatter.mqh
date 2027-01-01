@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_PARENT_WAVE_FORMATTER_MQH
 
 #include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>
 
 /**
  * 同一時間足の親波の比率・値幅と一覧・詳細用の説明を組み立てる。
@@ -22,17 +23,13 @@ public:
             return "?";
         }
 
-        if (fromRow.parentWaveIndex == 1) {
+        string prefix = ElliotParentWavePolicy::ratioType(fromRow.parentWaveIndex);
+        if (prefix == "") {
             return "—";
         }
 
         if (!fromRow.hasParentRatio) {
             return "?";
-        }
-
-        string prefix = "FE";
-        if (fromRow.parentWaveIndex % 2 == 0) {
-            prefix = "F";
         }
 
         return prefix + DoubleToString(fromRow.parentRatio, 1) + "%";
@@ -89,7 +86,7 @@ public:
         }
 
         string ratio = "FE?";
-        if (fromRow.parentWaveIndex == 1 || fromRow.parentWaveIndex % 2 == 0) {
+        if (ElliotParentWavePolicy::referenceOffset(fromRow.parentWaveIndex) != 2) {
             ratio = "FE—";
         } else if (fromRow.hasParentRatio) {
             ratio = "FE" + DoubleToString(fromRow.parentRatio, 1) + "%";
@@ -128,14 +125,16 @@ public:
 
         text += "\n起点 " + DoubleToString(fromRow.parentStartRate, fromDigits)
             + " → 終点 " + DoubleToString(fromRow.parentEndRate, fromDigits);
-        if (fromRow.parentWaveIndex == 1) {
+
+        int offset = ElliotParentWavePolicy::referenceOffset(fromRow.parentWaveIndex);
+        if (offset == 0) {
             text += "\n第1波はF/FEの比較対象なし";
-        } else if (fromRow.parentWaveIndex % 2 == 0) {
+        } else if (offset == 1) {
             text += "\nF：直前の親区間の値幅との比率";
         } else {
             text += "\nFE：二つ前の親区間の値幅との比率";
         }
-        if (fromRow.parentWaveIndex > 1 && !fromRow.hasParentRatio) {
+        if (offset > 0 && !fromRow.hasParentRatio) {
             text += "\n比較元の区間が不足、または値幅がゼロ";
         }
 

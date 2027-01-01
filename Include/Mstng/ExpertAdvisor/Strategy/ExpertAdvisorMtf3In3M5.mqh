@@ -124,13 +124,8 @@ protected:
             return false;
         }
 
-        if (this.isBuy) {
-            return fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank == 1
-                || fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank == 8;
-        }
-
-        return fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank == 8
-            || fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank == 1;
+        return this.matchesExtremeRank(fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank,
+            fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank);
     }
 
     /**
@@ -156,13 +151,8 @@ protected:
             return false;
         }
 
-        if (this.isBuy) {
-            return fromExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank == 1
-                || fromExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank == 8;
-        }
-
-        return fromExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank == 8
-            || fromExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank == 1;
+        return this.matchesExtremeRank(fromExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank,
+            fromExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank);
     }
 
     /**

@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 #define MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 
+#include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -118,21 +119,18 @@ private:
      * 既存テーブル定義を読み取り、追加列もそのまま保持する。
      */
     static bool readTableSql(const int fromDatabaseHandle, string &fromSql, Logger &fromLogger) {
-        ResetLastError();
-        int request = DatabasePrepare(fromDatabaseHandle,
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='zigzag_elliot_alert_corrections'");
-        if (request == INVALID_HANDLE) {
-            fromLogger.error(__FUNCTION__, StringFormat("table definition prepare failed. error=%d", GetLastError()));
+        if (!ZigZagElliotColumnMigration::readTableSql(fromDatabaseHandle, "zigzag_elliot_alert_corrections",
+                fromSql, fromLogger, __FUNCTION__)) {
             return false;
         }
 
-        bool succeeded = DatabaseRead(request) && DatabaseColumnText(request, 0, fromSql) && fromSql != "";
-        DatabaseFinalize(request);
-        if (!succeeded) {
+        if (fromSql == "") {
             fromLogger.error(__FUNCTION__, "correction table definition is unavailable.");
+
+            return false;
         }
 
-        return succeeded;
+        return true;
     }
 
     /**

@@ -316,59 +316,8 @@ private:
         string &fromTableSql,
         Logger &fromLogger
     ) {
-        fromTableSql = "";
-
-        string sql = "SELECT sql FROM sqlite_master ";
-        sql += "WHERE type = 'table' ";
-        sql += "AND name = 'zigzag_elliot_alerts'";
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(fromDatabaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseRead failed. error=%d",
-                    readErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnText(requestHandle, 0, fromTableSql)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnText failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return ZigZagElliotColumnMigration::readTableSql(fromDatabaseHandle, "zigzag_elliot_alerts",
+            fromTableSql, fromLogger, __FUNCTION__);
     }
 
     /**

@@ -73,7 +73,10 @@ class AlertMapperTests(unittest.TestCase):
                 source = resolve_columns(source)
                 body = method(source, "readEntity")
                 if suffix == "TimeFrame":
-                    self.assertEqual(columns(method(source, "getPriceMovementColumns")), columns(select)[45:53])
+                    movement = columns(method(source, "getPriceMovementColumns"))
+                    self.assertEqual(select.count("getPriceMovementColumns()"), 1)
+                    select = select.replace("getPriceMovementColumns()", '"' + ",".join(movement) + '"')
+                    self.assertEqual(movement, columns(select)[45:53])
                     body += method(source, "readParentWave") + method(source, "readPriceMovement")
                 names = columns(select)
                 self.assertEqual(len(names), count)

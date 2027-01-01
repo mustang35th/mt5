@@ -101,9 +101,7 @@ protected:
             return false;
         }
 
-        double price = h1.oscillator.ema200.ema200Shift1;
-
-        return MathIsValidNumber(price) && price != EMPTY_VALUE && price > 0.0;
+        return Mtf3In3IndicatorEntryFilter::isValidEma200Price(h1.oscillator.ema200.ema200Shift1);
     }
 
     /**

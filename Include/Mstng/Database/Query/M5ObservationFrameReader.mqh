@@ -10,6 +10,7 @@
 #include <Mstng\Database\Query\M5ObservationColumn.mqh>
 #include <Mstng\Database\Query\M5ObservationColumnReader.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>
 
 /**
  * 保存M5観測の時間足行を検証し、該当する枠へ波動情報を復元する。
@@ -173,32 +174,31 @@ private:
         long direction = -1;
         string ratioStatus = "";
         if (fromFrame.parentInfoStatus != "AVAILABLE"
-                || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_PARENT_INDEX, waveIndex) || waveIndex < 1 || waveIndex > INT_MAX
+                || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_PARENT_INDEX, waveIndex)
+                || !ElliotParentWavePolicy::validIndex(waveIndex)
                 || !M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_PARENT_LABEL, fromFrame.parentWaveLabel) || fromFrame.parentWaveLabel == ""
-                || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_PARENT_UP_TREND, direction) || direction < -1 || direction > 1
+                || !M5ObservationColumnReader::readLongValue(fromRequest, M5_OBS_COL_PARENT_UP_TREND, direction)
+                || !ElliotParentWavePolicy::validDirection(direction)
                 || !M5ObservationColumnReader::readDoubleValue(fromRequest, M5_OBS_COL_PARENT_PIPS, fromFrame.parentPipsDiff) || fromFrame.parentPipsDiff < 0.0
                 || !M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_PARENT_RATIO_STATUS, ratioStatus)
-                || !M5ObservationColumnReader::readTimeValue(fromRequest, M5_OBS_COL_PARENT_START_TIME, fromFrame.parentStartTime) || fromFrame.parentStartTime <= 0
+                || !M5ObservationColumnReader::readTimeValue(fromRequest, M5_OBS_COL_PARENT_START_TIME, fromFrame.parentStartTime)
                 || !M5ObservationColumnReader::readTimeValue(fromRequest, M5_OBS_COL_PARENT_END_TIME, fromFrame.parentEndTime)
-                || fromFrame.parentEndTime <= fromFrame.parentStartTime
-                || !M5ObservationColumnReader::readDoubleValue(fromRequest, M5_OBS_COL_PARENT_START_RATE, fromFrame.parentStartRate) || fromFrame.parentStartRate <= 0.0
-                || !M5ObservationColumnReader::readDoubleValue(fromRequest, M5_OBS_COL_PARENT_END_RATE, fromFrame.parentEndRate) || fromFrame.parentEndRate <= 0.0) {
+                || !ElliotParentWavePolicy::validPeriod(fromFrame.parentStartTime, fromFrame.parentEndTime)
+                || !M5ObservationColumnReader::readDoubleValue(fromRequest, M5_OBS_COL_PARENT_START_RATE, fromFrame.parentStartRate)
+                || !M5ObservationColumnReader::readDoubleValue(fromRequest, M5_OBS_COL_PARENT_END_RATE, fromFrame.parentEndRate)
+                || !ElliotParentWavePolicy::validRates(fromFrame.parentStartRate, fromFrame.parentEndRate)) {
             return false;
         }
 
         fromFrame.parentWaveIndex = (int)waveIndex;
         fromFrame.parentIsUptrend = (int)direction;
-        if (waveIndex == 1) {
+        string expectedType = ElliotParentWavePolicy::ratioType(waveIndex);
+        if (expectedType == "") {
             if (ratioStatus != "NOT_APPLICABLE") {
                 return false;
             }
         } else {
             string ratioType = "";
-            string expectedType = "FE";
-            if (waveIndex % 2 == 0) {
-                expectedType = "F";
-            }
-
             if (!M5ObservationColumnReader::readTextValue(fromRequest, M5_OBS_COL_PARENT_RATIO_TYPE, ratioType) || ratioType != expectedType
                     || (ratioStatus != "AVAILABLE" && ratioStatus != "UNAVAILABLE")) {
                 return false;

@@ -10,6 +10,7 @@
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -78,7 +79,7 @@ public:
         if (row.hasParentWave) {
             fromTooltip += "\n起点 SRV " + TimeUtil::formatYyyymmddhhmiss(row.parentStartTime)
                 + "\n終点 SRV " + TimeUtil::formatYyyymmddhhmiss(row.parentEndTime);
-            if (row.parentWaveIndex == 1 || row.parentWaveIndex % 2 == 0) {
+            if (ElliotParentWavePolicy::referenceOffset(row.parentWaveIndex) != 2) {
                 fromTooltip += "\nこの親波はFEの対象外。チャートにはFE—と値幅を表示";
             }
         }

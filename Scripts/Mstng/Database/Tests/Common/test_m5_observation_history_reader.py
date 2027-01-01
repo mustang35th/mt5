@@ -285,6 +285,12 @@ def resolve_result_codes(source):
 
 def run_csharp(source, script, payload=None):
     source = resolve_result_codes(source)
+    source = source.replace("ElliotParentWavePolicy::", "ElliotParentWavePolicy.")
+    if "ElliotParentWavePolicy." in source:
+        policy = (ROOT / "Include/Mstng/Elliot/Parent/ElliotParentWavePolicy.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(policy, ("referenceOffset", "ratioType", "validIndex", "validDirection",
+                                             "validPeriod", "validRates"))
+        source += "\npublic class ElliotParentWavePolicy {\n" + methods.replace("INT_MAX", "int.MaxValue") + "}\n"
     if "M5_BAR_SECONDS" in source:
         interval = (ROOT / "Include/Mstng/Common/M5BarInterval.mqh").read_text(encoding="utf-8-sig")
         seconds = re.search(r"#define M5_BAR_SECONDS (\d+)", interval)[1]
@@ -1618,7 +1624,7 @@ class M5ObservationDetailValueTests(unittest.TestCase):
         adapted += struct_fixture(point_source, "CurrencyStrengthPairRankPoint", "reset")
         adapted += "public class CurrencyStrengthRankDeltaEvaluator {\n"
         adapted += "static int ArraySize<T>(T[] values) { return values.Length; }\n"
-        evaluator = extracted_methods(evaluator_source, ("findIndex", "evaluatePointGap", "getGap", "calculateDelta"))
+        evaluator = extracted_methods(evaluator_source, ("findIndex", "evaluatePointGap", "getGap", "calculateDelta", "validRanks", "calculateGap"))
         evaluator = re.sub(r"\bint (fromBaseRank|fromQuoteRank|fromGap)\b", r"ref int \1", evaluator)
         evaluator = evaluator.replace("baseRank, quoteRank, fromGap)", "ref baseRank, ref quoteRank, ref fromGap)")
         evaluator = re.sub(r"fromPoints\[(\w+)\]\.m5BarTime", r"timeAt(fromPoints,\1)", evaluator)

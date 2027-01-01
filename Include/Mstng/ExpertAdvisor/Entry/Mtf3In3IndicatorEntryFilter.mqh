@@ -24,6 +24,13 @@
 class Mtf3In3IndicatorEntryFilter {
 public:
     /**
+     * 銘柄・方向を確認した実測EMA200が取得済みの正の価格かを判定する。
+     */
+    static bool isValidEma200Price(const double fromPrice) {
+        return MathIsValidNumber(fromPrice) && fromPrice != EMPTY_VALUE && fromPrice > 0.0;
+    }
+
+    /**
      * M1・M5で採用した日足が同一銘柄で、最新波動の方向が売買方向と一致するか確認する。
      */
     static bool matchesDailyWave(ElliotAll *fromAdopted, const string fromSymbol, const bool fromIsBuy) {
@@ -136,7 +143,7 @@ public:
 
         // 初期状態のラベルもNONEのため、実測値の有無を先に確認する。
         double emaPrice = h4.oscillator.ema200.ema200Shift1;
-        if (!MathIsValidNumber(emaPrice) || emaPrice == EMPTY_VALUE || emaPrice <= 0.0) {
+        if (!isValidEma200Price(emaPrice)) {
             return MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE;
         }
 

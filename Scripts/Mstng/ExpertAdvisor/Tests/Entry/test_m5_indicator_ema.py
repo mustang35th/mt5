@@ -157,6 +157,7 @@ public class Mtf3In3HigherTimeFrameDecision : Api {
  }
 }
 public class Mtf3In3IndicatorEntryFilter : Api {
+ static bool isValidEma200Price(double fromPrice){''' + adapted(shared, 'isValidEma200Price') + r'''}
  public static int evaluateEma200(bool fromH1Matched,bool fromRequireH4,Analysis fromSource,string fromSymbol,bool fromIsBuy){
 ''' + adapted(shared, 'evaluateEma200') + r'''
  }

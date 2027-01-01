@@ -194,6 +194,20 @@ public:
     }
 
     /**
+     * 両通貨が8通貨の順位範囲内かを確認する。同順位も有効とする。
+     */
+    static bool validRanks(const int fromBase, const int fromQuote) {
+        return fromBase >= 1 && fromBase <= 8 && fromQuote >= 1 && fromQuote <= 8;
+    }
+
+    /**
+     * 基軸通貨が上位の場合を正とする。
+     */
+    static int calculateGap(const int fromBase, const int fromQuote) {
+        return fromQuote - fromBase;
+    }
+
+    /**
      * 有効な2時点の順位差から増減を求める。同順位・前回比ゼロも有効とする。
      */
     static int calculateDelta(const int fromCurrentGap, const int fromPreviousGap) {
@@ -251,13 +265,13 @@ public:
             quoteRank = fromPoint.quoteLongMediumTermAverageRank;
         }
 
-        if (baseRank < 1 || baseRank > 8 || quoteRank < 1 || quoteRank > 8) {
+        if (!validRanks(baseRank, quoteRank)) {
             return false;
         }
 
         fromBaseRank = baseRank;
         fromQuoteRank = quoteRank;
-        fromGap = quoteRank - baseRank;
+        fromGap = calculateGap(baseRank, quoteRank);
 
         return true;
     }

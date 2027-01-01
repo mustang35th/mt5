@@ -126,7 +126,7 @@ public class Timings {
         load = load.replace("changedStart, ", "ref changedStart, ref ")
         load = re.sub(r"fromLongMedium, (previousGap|olderGap)\)", r"fromLongMedium, ref \1)", load)
         delta = extracted_methods(source("CurrencyStrengthRankDeltaEvaluator"),
-                                  ("findIndex", "evaluateGap", "getGap", "evaluatePointGap"))
+                                  ("findIndex", "evaluateGap", "getGap", "evaluatePointGap", "validRanks", "calculateGap"))
         delta = re.sub(r"\bint (fromBaseRank|fromQuoteRank|fromGap|fromCurrentIndex)\b", r"ref int \1", delta)
         delta = delta.replace("baseRank, quoteRank, fromGap)", "ref baseRank, ref quoteRank, ref fromGap)")
         delta = delta.replace("fromBaseRank, fromQuoteRank, fromGap)", "ref fromBaseRank, ref fromQuoteRank, ref fromGap)")

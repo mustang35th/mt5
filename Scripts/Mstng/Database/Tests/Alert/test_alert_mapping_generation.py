@@ -70,6 +70,12 @@ class AlertMappingGenerationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "TimeFrameReaders"):
             gen.render(self.spec)
 
+    def test_price_movement_projection_must_be_consecutive(self):
+        self.edit("AlertTimeFrame", "isEma200Sell", selectOrder="45")
+        self.edit("AlertTimeFrame", "isPriceMovementValid", selectOrder="44")
+        with self.assertRaisesRegex(ValueError, "8 consecutive price movement columns"):
+            gen.render(self.spec)
+
     def test_column_order_changes_follow_the_spec(self):
         self.edit("AlertRun", "programName", selectOrder="7")
         self.edit("AlertRun", "programVersion", selectOrder="6")

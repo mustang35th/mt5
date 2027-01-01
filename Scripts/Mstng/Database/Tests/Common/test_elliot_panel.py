@@ -2585,6 +2585,9 @@ def live_fixture():
                   r"Convert.ToInt32(\1)", body)
     body = re.sub(r"^(\s{4})(?=static\s+)", r"\1public ", body, flags=re.M)
     result += parent_fixture() + oscillator_adapter_fixture()
+    rank = (DRAW.parent / "Strength/Rank/CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig")
+    result += "public class CurrencyStrengthRankDeltaEvaluator {\n" + extracted_methods(
+        rank, ("validRanks", "calculateGap", "calculateDelta")) + "}\n"
     result += "public class ElliotPanelLiveAdapter : CurrencyStrengthExecutionInfo {\n" + body + "}\n"
     return result
 

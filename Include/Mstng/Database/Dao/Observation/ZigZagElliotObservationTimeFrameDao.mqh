@@ -490,16 +490,7 @@ private:
             );
         }
         if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindPrices(fromRequestHandle, index, fromEntity);
-        }
-        if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindExpansion(fromRequestHandle, index, fromEntity);
-        }
-        if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindOscillators(fromRequestHandle, index, fromEntity);
-        }
-        if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindTrend(fromRequestHandle, index, fromEntity);
+            isBound = ZigZagElliotTimeFrameMapper::bindIndicators(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
             isBound = ZigZagElliotTimeFrameMapper::bindEma200(fromRequestHandle, index, fromEntity);
@@ -517,101 +508,7 @@ private:
         }
 
         if (isBound && this.saveParentWave) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveLabel);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentIsUptrend);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentPipsDiff);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioStatus);
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE" && fromEntity.parentRatioType != "") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioType);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE" && fromEntity.parentRatioStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatio);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartTime);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndTime);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartRate);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
-        }
-
-        if (isBound && this.saveParentWave) {
-            if (fromEntity.parentInfoStatus == "AVAILABLE") {
-                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndRate);
-            } else {
-                // この組み合わせでは常に未バインド（SQL NULL）。
-                index++;
-            }
+            isBound = ZigZagElliotTimeFrameMapper::bindParentWave(fromRequestHandle, index, fromEntity, true);
         }
 
         return isBound && index == this.getInsertParameterCount();

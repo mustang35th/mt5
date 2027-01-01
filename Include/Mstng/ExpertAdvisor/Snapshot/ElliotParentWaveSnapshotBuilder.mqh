@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_PARENT_WAVE_SNAPSHOT_BUILDER_MQH
 
 #include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>
 
 /**
  * アラートと観測の時間足別データに、保存時点の親波情報を設定する。
@@ -50,15 +51,11 @@ public:
         fromEntity.parentStartRate = parent.parentStartRate;
         fromEntity.parentEndRate = parent.parentEndRate;
 
-        if (parent.parentWaveIndex == 1) {
+        fromEntity.parentRatioType = ElliotParentWavePolicy::ratioType(parent.parentWaveIndex);
+        if (fromEntity.parentRatioType == "") {
             fromEntity.parentRatioStatus = "NOT_APPLICABLE";
 
             return;
-        }
-
-        fromEntity.parentRatioType = "FE";
-        if (parent.parentWaveIndex % 2 == 0) {
-            fromEntity.parentRatioType = "F";
         }
 
         if (parent.hasParentRatio) {

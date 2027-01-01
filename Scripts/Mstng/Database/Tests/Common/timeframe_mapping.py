@@ -41,11 +41,19 @@ def frame_bindings(body):
         return body
     mapper = (DB / "Mapper/ZigZagElliotTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
 
+    def expand_parent(match):
+        block = mapper.split("static bool bindParentWave(", 1)[1].split("{", 1)[1].split("\n    }", 1)[0]
+        block = block.split("bool isBound = true;", 1)[1].split("return isBound;", 1)[0]
+        return f"bool fromRequireParent = {match[1]};" + block.replace("\n", "\n    ").rstrip()
+
+    body = re.sub(r"isBound = ZigZagElliotTimeFrameMapper::bindParentWave\(fromRequestHandle, index, fromEntity, (true|false)\);",
+                  expand_parent, body)
+
     def expand(match):
         name = match[1]
         expression = re.search(rf"static bool {name}\([^{{]+\{{\s*return ([^;]+);\s*\}}", mapper)
         if not expression:
             raise AssertionError(f"unrecognized timeframe binding: {name}")
-        return expression[1]
+        return re.sub(r"\b(bind\w+)\(fromRequestHandle, index, fromEntity\)", expand, expression[1])
 
     return re.sub(r"ZigZagElliotTimeFrameMapper::(\w+)\(fromRequestHandle, index, fromEntity\)", expand, body)

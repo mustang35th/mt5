@@ -12,6 +12,7 @@ if TESTS_DIR not in sys.path:
 from Common.test_correction_history import sql_prepare
 from Common.test_m5_observation_history_reader import method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
+from Common.timeframe_mapping import frame_bindings
 
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -95,9 +96,44 @@ public class Fixture : Api {
 }
 """
         run_csharp(source, "(New-Object Fixture).Run()")
-        self.assertEqual(dao.count("index++;"), 10)
         self.assertRegex(dao, r'SqliteExecutor::executeBoundInsert\(\s*this\.insertRequests\[slot\],'
                               r' bound, this\.logger, __FUNCTION__, "insert observation timeframe", this\.saveParentWave')
+
+    def test_parent_binding_depends_on_observation_mode_and_parent_status(self):
+        dao = read(MST / "Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh")
+        bind = frame_bindings(method(dao, "bindEntity"))
+        fields = re.findall(r"index\+\+,\s*fromEntity\.(\w+)\s*\)", bind)
+        self.assertEqual(len(set(fields)), 108)
+        values = "".join(f'public string {name} = "{name}";' for name in fields)
+        source = """
+using System;
+public class Row {""" + values + """}
+public class Fixture {
+ bool savePreviousMotiveSubElliot, savePriceMovement, saveParentWave;
+ bool[] written;
+ bool DatabaseBind(int handle,int index,string value){written[index]=true;return true;}
+ int getInsertParameterCount(){""" + method(dao, "getInsertParameterCount") + """}
+ bool bindEntity(int fromRequestHandle, Row fromEntity){""" + bind + """}
+ public void Run(){
+  foreach(bool m5 in new[]{false,true}){
+   savePreviousMotiveSubElliot=savePriceMovement=saveParentWave=m5;
+   for(int mask=0;mask<8;mask++){
+    written=new bool[m5?108:87];
+    bool parent=(mask&1)!=0, type=(mask&2)!=0, ratio=(mask&4)!=0;
+    var row=new Row{parentInfoStatus=parent?"AVAILABLE":"UNAVAILABLE",
+      parentRatioType=type?"FE":"",parentRatioStatus=ratio?"AVAILABLE":"UNAVAILABLE"};
+    if(!bindEntity(1,row))throw new Exception("bind count");
+    for(int i=0;i<written.Length;i++){
+     int col=i-96;
+     bool expected=col<0 || col==0 || col==5 || (parent && (col!=6 || type) && (col!=7 || ratio));
+     if(written[i]!=expected)throw new Exception("mask="+mask+" index="+i);
+    }
+   }
+  }
+ }
+}
+"""
+        run_csharp(source, "(New-Object Fixture).Run()")
 
     def test_row_cache_recovers_on_recreate_and_same_bar_changes(self):
         draw = read(MST / "Draw/Observation/DrawH1ElliotObservationAllStatus.mqh")

@@ -94,7 +94,14 @@ FRAME_GROUPS = (
     ("CreatedAt", "createdAt", "createdAtText", 2, "作成日時"),
 )
 
-# 親波のNULL判定と対象足の判定は保存先ごとに異なるため、共通バインドには含めない。
+INDICATOR_GROUPS = ("Prices", "Expansion", "Oscillators", "Trend")
+
+
+def check_block(fields, block, size, label):
+    if len(block) != size or fields[fields.index(block[0]):][:size] != block:
+        raise ValueError(f"AlertTimeFrame: expected {size} consecutive {label} columns")
+
+
 def frame_groups(fields):
     names = [f.field for f in fields]
     for name, first, last, count, label in FRAME_GROUPS:
@@ -175,12 +182,29 @@ def frame_mapper(fields):
     lines += [r"#include <Mstng\Database\Entity\ZigZagElliotTimeFrameEntity.mqh>", "",
               "/**", " * 保存先の列順に合わせ、共通の時間足項目をグループ単位でバインドする。",
               " */", "class ZigZagElliotTimeFrameMapper {", "public:"]
+    groups = {}
     for name, block, label in frame_groups(fields):
+        groups[name] = block
         lines += ["    /**", f"     * {label}を保存し、次の列へ進める。", "     */",
                   f"    static bool bind{name}(const int fromRequestHandle, int &index,",
                   "            const ZigZagElliotTimeFrameEntity &fromEntity) {"]
         calls = [f"DatabaseBind(fromRequestHandle, index++, fromEntity.{f.field})" for f in block]
         lines += ["        return " + "\n            && ".join(calls) + ";", "    }", ""]
+    indicators = [f for name in INDICATOR_GROUPS for f in groups[name]]
+    check_block(fields, indicators, 35, "indicator")
+    calls = [f"bind{name}(fromRequestHandle, index, fromEntity)" for name in INDICATOR_GROUPS]
+    lines += ["    /**", "     * 四本値からATRまでの連続した共通列を保存する。", "     */",
+              "    static bool bindIndicators(const int fromRequestHandle, int &index,",
+              "            const ZigZagElliotTimeFrameEntity &fromEntity) {",
+              "        return " + "\n            && ".join(calls) + ";", "    }", ""]
+    parents = [f for f in fields if f.reader == "parent"]
+    check_block(fields, parents, 12, "parent wave")
+    lines += ["    /**", "     * 親波12列を保存する。観測では親情報がないときに比率種別・比率もNULLにする。",
+              "     */", "    static bool bindParentWave(const int fromRequestHandle, int &index,",
+              "            const ZigZagElliotTimeFrameEntity &fromEntity, const bool fromRequireParent) {",
+              "        bool isBound = true;"]
+    lines += bind_fields(parents, {})
+    lines += ["", "        return isBound;", "    }", ""]
     return "\n".join(lines[:-1] + ["};", "", "#endif // " + guard, ""])
 
 
@@ -193,14 +217,25 @@ def binding(entity_name, fields):
     shared = {}
     if entity_name == "ZigZagElliotAlertTimeFrameEntity":
         shared = {f.field: name for name, block, _ in frame_groups(fields) for f in block}
+        shared.update({f.field: "ParentWave" for f in fields if f.reader == "parent"})
+        shared = {field: "Indicators" if group in INDICATOR_GROUPS else group for field, group in shared.items()}
+    lines += bind_fields(fields, shared)
+    return lines + ["", f"        return isBound && index == {len(fields)};", "    }", ""]
+
+
+def bind_fields(fields, shared):
+    lines = []
     for mode, group in groupby(fields, key=lambda f: shared.get(f.field, f.bind)):
         if mode in shared.values():
+            option = ", false" if mode == "ParentWave" else ""
             lines += ["        if (isBound) {",
-                      f"            isBound = ZigZagElliotTimeFrameMapper::bind{mode}(fromRequestHandle, index, fromEntity);",
+                      f"            isBound = ZigZagElliotTimeFrameMapper::bind{mode}(fromRequestHandle, index, fromEntity{option});",
                       "        }"]
             continue
         batch = list(group)
         condition = CONDITIONS.get(mode)
+        if mode in ("ratioType", "ratio"):
+            condition = f"(!fromRequireParent || {CONDITIONS['parent']}) && {condition}"
         for start in range(0, len(batch), 6):
             block = batch[start:start + 6]
             guard = "isBound" + (" && " + condition if condition else "")
@@ -211,13 +246,19 @@ def binding(entity_name, fields):
             if condition:
                 lines += ["        } else {", f"            index += {len(block)};"]
             lines.append("        }")
-    return lines + ["", f"        return isBound && index == {len(fields)};", "    }", ""]
+    return lines
 
 
 def select_method(name, label, fields):
-    text = '"\n            + "'.join(strings(fields, ","))
+    parts = []
+    for movement, group in groupby(fields, lambda f: name == "getSelectColumns" and f.reader == "movement"):
+        if movement:
+            parts.append("getPriceMovementColumns()")
+        else:
+            parts.append('"' + '"\n            + "'.join(strings(group, ",")) + '"')
+    text = '\n            + "," + '.join(parts)
     return ["    /**", "     * " + label, "     */", f"    static string {name}() {{",
-            f'        return "{text}";', "    }", ""]
+            f'        return {text};', "    }", ""]
 
 
 def mapper(key, fields, directory=SPECS):
@@ -229,6 +270,7 @@ def mapper(key, fields, directory=SPECS):
               rf"#include <Mstng\Database\Entity\Alert\{prefix}Entity.mqh>"]
     if key == "AlertTimeFrame":
         lines.append(r"#include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>")
+        lines.append(r"#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>")
         lines.append(r"#include <Mstng\Oscillator\PriceMovementInfo.mqh>")
         modes = list(dict.fromkeys(f.bind for f in written if f.bind in CONDITIONS))
         lines += ["", "/** 時間足INSERTで区別するバインド列の組み合わせ数。 */",
@@ -247,8 +289,8 @@ def mapper(key, fields, directory=SPECS):
         lines += binding_slot(prefix + "Entity", modes)
     lines += binding(prefix + "Entity", written)
     if key == "AlertTimeFrame":
-        lines += select_method("getPriceMovementColumns", "旧DBで一括確認する値動き列を返す。",
-                               [f for f in selected if f.reader == "movement"])
+        movement = [f for f in selected if f.reader == "movement"]
+        lines += select_method("getPriceMovementColumns", "旧DBで一括確認する値動き列を返す。", movement)
     lines += select_method("getSelectColumns", "履歴の読取列を固定順で取得する。", selected)
     lines += ["    /**", "     * 必須列の型と値を確認して履歴を復元する。", "     */",
               f"    static bool readEntity(const int fromRequest, {prefix}Entity &fromEntity) {{",
@@ -269,6 +311,7 @@ def mapper(key, fields, directory=SPECS):
             if len(body) != 2 or not expected or sorted(re.findall(
                     r"\bZZE_ALERT_TF_COL_\w+", body[1].split("\n    }", 1)[0])) != expected:
                 raise ValueError(f"AlertTimeFrame: {group} fields differ from TimeFrameReaders.mqh.in")
+        check_block(selected, movement, 8, "price movement")
         lines += ["        bool isTimeFrameValid = " + expr + ";", "        if (!isTimeFrameValid) {",
                   "            return false;", "        }", "", "        readPriceMovement(fromRequest, fromEntity);",
                   "        readParentWave(fromRequest, fromEntity);", "", "        return true;", "    }", "",

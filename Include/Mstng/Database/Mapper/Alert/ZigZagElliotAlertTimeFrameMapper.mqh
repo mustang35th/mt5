@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWavePolicy.mqh>
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 
 /** 時間足INSERTで区別するバインド列の組み合わせ数。 */
@@ -167,16 +168,7 @@ public:
             isBound = ZigZagElliotTimeFrameMapper::bindWave(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindPrices(fromRequestHandle, index, fromEntity);
-        }
-        if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindExpansion(fromRequestHandle, index, fromEntity);
-        }
-        if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindOscillators(fromRequestHandle, index, fromEntity);
-        }
-        if (isBound) {
-            isBound = ZigZagElliotTimeFrameMapper::bindTrend(fromRequestHandle, index, fromEntity);
+            isBound = ZigZagElliotTimeFrameMapper::bindIndicators(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
             isBound = ZigZagElliotTimeFrameMapper::bindPriceMovement(fromRequestHandle, index, fromEntity);
@@ -191,36 +183,7 @@ public:
             isBound = ZigZagElliotTimeFrameMapper::bindCreatedAt(fromRequestHandle, index, fromEntity);
         }
         if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
-        }
-        if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveLabel)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentIsUptrend)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentPipsDiff);
-        } else {
-            index += 4;
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioStatus);
-        }
-        if (isBound && fromEntity.parentRatioType != "") {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioType);
-        } else {
-            index += 1;
-        }
-        if (isBound && fromEntity.parentRatioStatus == "AVAILABLE") {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatio);
-        } else {
-            index += 1;
-        }
-        if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartTime)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndTime)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartRate)
-                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndRate);
-        } else {
-            index += 4;
+            isBound = ZigZagElliotTimeFrameMapper::bindParentWave(fromRequestHandle, index, fromEntity, false);
         }
 
         return isBound && index == 89;
@@ -249,12 +212,10 @@ public:
             + ",fe1272_price,fe1618_price,fe2000_price,distance_to_fe2000_pips,oscillator_count"
             + ",is_oscillator_buy,stochastic_short_count,stochastic_middle_count,stochastic_long_count"
             + ",gmma_trend_count,gmma_cross_count,ema200_shift1,is_ema200_buy,is_ema200_sell"
-            + ",is_price_movement_valid,price_movement_level,price_movement_average_range_pips"
-            + ",price_movement_reference_atr_pips,price_movement_activity_ratio"
-            + ",is_price_movement_spread_valid,price_movement_range_spread_ratio"
-            + ",price_movement_reference_bar_time,parent_info_status,parent_wave_index,parent_wave_label"
-            + ",parent_is_uptrend,parent_pips_diff,parent_ratio_status,parent_ratio_type,parent_ratio"
-            + ",parent_start_time,parent_end_time,parent_start_rate,parent_end_rate";
+            + "," + getPriceMovementColumns()
+            + "," + "parent_info_status,parent_wave_index,parent_wave_label,parent_is_uptrend,parent_pips_diff"
+            + ",parent_ratio_status,parent_ratio_type,parent_ratio,parent_start_time,parent_end_time"
+            + ",parent_start_rate,parent_end_rate";
     }
 
     /**
@@ -337,21 +298,23 @@ private:
         fromEntity.parentInfoStatus = "UNAVAILABLE";
         if (status != "AVAILABLE" || fromEntity.latestSubElliotLabel == ""
                 || !SqliteColumnReader::readIntValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_WAVE_INDEX, fromEntity.parentWaveIndex)
-                || fromEntity.parentWaveIndex < 1 || fromEntity.parentWaveIndex != fromEntity.latestElliotIndex
+                || !ElliotParentWavePolicy::validIndex(fromEntity.parentWaveIndex) || fromEntity.parentWaveIndex != fromEntity.latestElliotIndex
                 || !SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_WAVE_LABEL, fromEntity.parentWaveLabel) || fromEntity.parentWaveLabel == ""
                 || !SqliteColumnReader::readIntValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_IS_UPTREND, fromEntity.parentIsUptrend)
-                || fromEntity.parentIsUptrend < -1 || fromEntity.parentIsUptrend > 1
+                || !ElliotParentWavePolicy::validDirection(fromEntity.parentIsUptrend)
                 || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_PIPS_DIFF, fromEntity.parentPipsDiff) || fromEntity.parentPipsDiff < 0.0
-                || !SqliteColumnReader::readTimeValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_START_TIME, fromEntity.parentStartTime) || fromEntity.parentStartTime <= 0
+                || !SqliteColumnReader::readTimeValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_START_TIME, fromEntity.parentStartTime)
                 || !SqliteColumnReader::readTimeValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_END_TIME, fromEntity.parentEndTime)
-                || fromEntity.parentEndTime <= fromEntity.parentStartTime
-                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_START_RATE, fromEntity.parentStartRate) || fromEntity.parentStartRate <= 0.0
-                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_END_RATE, fromEntity.parentEndRate) || fromEntity.parentEndRate <= 0.0) {
+                || !ElliotParentWavePolicy::validPeriod(fromEntity.parentStartTime, fromEntity.parentEndTime)
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_START_RATE, fromEntity.parentStartRate)
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_END_RATE, fromEntity.parentEndRate)
+                || !ElliotParentWavePolicy::validRates(fromEntity.parentStartRate, fromEntity.parentEndRate)) {
             return;
         }
 
         fromEntity.parentInfoStatus = "AVAILABLE";
-        if (fromEntity.parentWaveIndex == 1) {
+        string expectedType = ElliotParentWavePolicy::ratioType(fromEntity.parentWaveIndex);
+        if (expectedType == "") {
             fromEntity.parentRatioStatus = "NOT_APPLICABLE";
 
             return;
@@ -359,11 +322,6 @@ private:
 
         // 比率の基準区間がない場合でも親波自体の値幅は表示できる。
         fromEntity.parentRatioStatus = "UNAVAILABLE";
-        string expectedType = "FE";
-        if (fromEntity.parentWaveIndex % 2 == 0) {
-            expectedType = "F";
-        }
-
         string ratioStatus = "";
         if (SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_RATIO_STATUS, ratioStatus) && ratioStatus == "AVAILABLE"
                 && SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_RATIO_TYPE, fromEntity.parentRatioType)

@@ -595,6 +595,17 @@ protected:
     }
 
     /**
+     * 順位の有効性と方向を確認した後、売買方向に合う1位または8位を許可する。
+     */
+    bool matchesExtremeRank(const int fromBaseRank, const int fromQuoteRank) {
+        if (this.isBuy) {
+            return fromBaseRank == 1 || fromQuoteRank == 8;
+        }
+
+        return fromBaseRank == 8 || fromQuoteRank == 1;
+    }
+
+    /**
      * 時間足固有の追加エントリー条件を判定する。
      *
      * @param fromRejectReason 条件未達時の結果コード。

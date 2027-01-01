@@ -180,6 +180,7 @@ public class Mtf3In3HigherTimeFrameDecision : Api {
 public class Mtf3In3IndicatorEntryFilter : Api {
  const double EMPTY_VALUE=double.MaxValue;
  static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+''' + wrap(shared, 'isValidEma200Price', 'static bool isValidEma200Price(double fromPrice)') + r'''
 ''' + wrap(shared, 'evaluateEma200', 'static int evaluateEma200(bool fromH1Matched,bool fromRequireH4,ElliotAll fromSource,string fromSymbol,bool fromIsBuy)') + r'''
 }
 public class Legacy : Api {

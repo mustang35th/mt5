@@ -14,6 +14,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPeriodData.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -288,22 +289,22 @@ private:
             const datetime fromTargetTime, const CurrencyStrengthRankGapDirectionInfo &fromDirection,
             CurrencyStrengthPeriodData &fromPeriod) {
         fromPeriod.clear();
-        fromPeriod.valid = fromBaseRank >= 1 && fromBaseRank <= 8
-            && fromQuoteRank >= 1 && fromQuoteRank <= 8;
+        fromPeriod.valid = CurrencyStrengthRankDeltaEvaluator::validRanks(fromBaseRank, fromQuoteRank);
         if (!fromPeriod.valid) {
             return;
         }
 
         fromPeriod.baseRank = fromBaseRank;
         fromPeriod.quoteRank = fromQuoteRank;
-        fromPeriod.gap = fromQuoteRank - fromBaseRank;
+        fromPeriod.gap = CurrencyStrengthRankDeltaEvaluator::calculateGap(fromBaseRank, fromQuoteRank);
         fromPeriod.comparable = fromDirection.enabled && !fromDirection.waiting
             && fromDirection.currentAvailable && fromDirection.hasPrevious
             && fromTargetTime > 0 && fromDirection.targetM5BarTime == fromTargetTime
             && fromDirection.currentGap == fromPeriod.gap
             && fromDirection.previousGap >= -7 && fromDirection.previousGap <= 7;
         if (fromPeriod.comparable) {
-            fromPeriod.delta = fromDirection.currentGap - fromDirection.previousGap;
+            fromPeriod.delta = CurrencyStrengthRankDeltaEvaluator::calculateDelta(
+                fromDirection.currentGap, fromDirection.previousGap);
         }
     }
 };
