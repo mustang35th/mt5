@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
 from Common.test_m5_observation_history_reader import method, run_csharp
 
 BASE = ROOT / "Include/Mstng"
+VALIDATOR = (BASE / "Strength/Rank/CurrencyStrengthRankValidator.mqh").read_text(encoding="utf-8-sig")
 RANK = (BASE / "Strength/Rank/CurrencyStrengthRankAndSignal.mqh").read_text(encoding="utf-8-sig")
 FORMAT = (BASE / "Draw/Strength/CurrencyStrengthDecisionFormatter.mqh").read_text(encoding="utf-8-sig")
 
@@ -57,10 +58,11 @@ public class Info {
  public int getMediumShortRankDifference(){return pairRankInfo.quoteMediumShortTermAverageRank-pairRankInfo.baseMediumShortTermAverageRank;}
 }
 public class Display {public string text,tooltip;public int textColor;}
+public static class CurrencyStrengthRankValidator {
+""" + wrap(VALIDATOR, "static bool isValidRank(int fromRank)") + """}
 public class CurrencyStrengthRankAndSignal : Api {
 """
     for signature in (
-        "static bool isValidRank(int fromRank)",
         "static int getLongMediumDirection(int fromBaseRank,int fromQuoteRank,int fromMinimumDifference)",
         "static int getMediumShortDirection(int fromBaseRank,int fromQuoteRank,int fromMinimumDifference)",
         "static int getM15LongMediumDirection(int fromBaseRank,int fromQuoteRank)",

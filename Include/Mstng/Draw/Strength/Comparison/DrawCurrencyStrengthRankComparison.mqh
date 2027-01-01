@@ -17,6 +17,7 @@
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthComparisonBase.mqh>
 #include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelPrefix.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankHistorySelection.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
@@ -56,6 +57,7 @@ public:
         this.displayRowCount = 8;
         this.requiredRowCount = 8;
         this.fontName = "MS Gothic";
+        this.suppressLabelTooltip = false;
         this.panelBackgroundColor = C'18,18,18';
         this.headerBackgroundColor = C'56,74,104';
         this.mutedColor = C'130,130,130';
@@ -92,14 +94,8 @@ public:
 
         // 描画前に複数インスタンスが作られた場合も名前を重複させない。
         static int nextInstanceIndex = 0;
-        int instanceIndex = nextInstanceIndex;
-        this.objectPrefix = baseObjectPrefix + IntegerToString(instanceIndex) + "_";
-        while (ObjectFind(this.chartId, this.objectPrefix + "Panel") >= 0) {
-            instanceIndex++;
-            this.objectPrefix = baseObjectPrefix + IntegerToString(instanceIndex) + "_";
-        }
-
-        nextInstanceIndex = instanceIndex + 1;
+        this.objectPrefix = CurrencyStrengthPanelPrefix::allocate(
+            this.chartId, baseObjectPrefix, nextInstanceIndex);
     }
 
     /**
@@ -1366,30 +1362,6 @@ private:
         }
 
         return this.objectPrefix + side + this.currencyNames[fromCurrencyIndex];
-    }
-
-    /**
-     * 固定文字ラベルを生成する。
-     *
-     * @return オブジェクトを生成できた場合true。
-     */
-    bool createLabel(const string fromSuffix, const int fromLeft, const int fromTop,
-            const int fromFontSize, const color fromColor, const string fromText) {
-        string objectName = this.objectPrefix + fromSuffix;
-        if (!ObjectCreate(this.chartId, objectName, OBJ_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        this.configureObject(objectName, 2);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + fromLeft);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + fromTop);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, fromFontSize);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, fromColor);
-        ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, fromText);
-
-        return true;
     }
 
     /**

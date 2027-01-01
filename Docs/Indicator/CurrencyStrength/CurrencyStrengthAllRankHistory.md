@@ -1,4 +1,10 @@
-# CurrencyStrengthAllRankHistory v1.19
+# CurrencyStrengthAllRankHistory v1.20
+
+## 順位履歴の更新と表示（v1.20）
+
+全通貨版とペア版（CurrencyStrengthRankHistory v1.59）は、再取得範囲の先頭を一度だけ検索し、差分比較とキャッシュ置換に使います。順位の表示範囲は1〜8で、`EMPTY_VALUE` は対象外です。期間名と集計方式の表示を順位差版と共通化しました。
+
+古いラベルの回収は各サブウィンドウ内で行います。全通貨版の再読込ボタンは `CurrencyStrengthRankReload_AllRank_` で始まるものに限定します。
 
 ## M5足の再利用と順位ラベル（v1.19）
 

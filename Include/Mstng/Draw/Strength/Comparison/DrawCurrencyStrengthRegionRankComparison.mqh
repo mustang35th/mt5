@@ -17,6 +17,7 @@
 #include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthComparisonBase.mqh>
 #include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthRankComparison.mqh>
 #include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelPrefix.mqh>
 
 /**
  * 同一時点の長中期・中短期を、地域ごとの平均通貨順位で比較する。
@@ -48,6 +49,7 @@ public:
         this.renderPending = true;
         this.selectedRegion = -1;
         this.fontName = "MS Gothic";
+        this.suppressLabelTooltip = true;
         this.backgroundColor = C'18,18,18';
         this.mutedColor = C'130,130,130';
         this.regionNames[0] = "北米";
@@ -81,14 +83,8 @@ public:
         }
 
         static int nextInstanceIndex = 0;
-        int instanceIndex = nextInstanceIndex;
-        this.objectPrefix = basePrefix + IntegerToString(instanceIndex) + "_";
-        while (ObjectFind(this.chartId, this.objectPrefix + "Panel") >= 0) {
-            instanceIndex++;
-            this.objectPrefix = basePrefix + IntegerToString(instanceIndex) + "_";
-        }
-
-        nextInstanceIndex = instanceIndex + 1;
+        this.objectPrefix = CurrencyStrengthPanelPrefix::allocate(
+            this.chartId, basePrefix, nextInstanceIndex);
     }
 
     /**
@@ -713,31 +709,6 @@ private:
         }
 
         return this.objectPrefix + side + IntegerToString(fromRegionIndex);
-    }
-
-    /**
-     * 固定文字ラベルを生成する。
-     *
-     * @return 生成できた場合true。
-     */
-    bool createLabel(const string fromSuffix, const int fromLeft, const int fromTop,
-            const int fromFontSize, const color fromColor, const string fromText) {
-        string objectName = this.objectPrefix + fromSuffix;
-        if (!ObjectCreate(this.chartId, objectName, OBJ_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        this.configureObject(objectName, 2);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + fromLeft);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + fromTop);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, fromFontSize);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, fromColor);
-        ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, fromText);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP, "\n");
-
-        return true;
     }
 
     /**

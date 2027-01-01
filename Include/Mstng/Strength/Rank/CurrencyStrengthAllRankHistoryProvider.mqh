@@ -326,13 +326,18 @@ private:
 
         bool initialLoad = !rankPointCacheReady;
         bool displayRangeChanged = false;
+
+        // 比較と置換には同じ再取得範囲の先頭位置を使う。
+        int replaceStartIndex = CurrencyStrengthHistoryCache::lowerBound(
+            rankPoints, rankPointStartIndex, queryStartM5BarTime);
         bool rangeChanged = isCacheRangeChanged(
-            queryStartM5BarTime,
+            replaceStartIndex,
             queriedPoints,
             displayRangeChanged
         );
 
-        if (rangeChanged && !replaceCacheRange(queryStartM5BarTime, queriedPoints)) {
+        if (rangeChanged && !CurrencyStrengthHistoryCache::replaceTail(
+                rankPoints, replaceStartIndex, queriedPoints, 288)) {
             queryProblem = "更新失敗";
             context.logger.error(__FUNCTION__, "all-rank point cache update failed");
 
@@ -379,21 +384,20 @@ private:
     /**
      * 再取得範囲の内容が現在のキャッシュと異なるか判定する。
      *
-     * @param fromRangeStartM5BarTime 再取得範囲の開始M5時刻。
+     * @param fromReplaceStartIndex 再取得範囲の先頭位置。
      * @param fromPoints 再取得した全通貨順位点。
      * @param fromDisplayChanged 件数・M5時刻・順位・取得元・有効性が異なる場合true。
      * @return 管理情報を含めて異なる場合true。
      */
     bool isCacheRangeChanged(
-        const datetime fromRangeStartM5BarTime,
+        const int fromReplaceStartIndex,
         CurrencyStrengthAllRankPoint &fromPoints[],
         bool &fromDisplayChanged
     ) {
         fromDisplayChanged = false;
-        int keepCount = getCacheKeepCount(fromRangeStartM5BarTime);
-        int cachedTailCount = getRankPointCount() - keepCount;
+
+        int cachedTailCount = ArraySize(rankPoints) - fromReplaceStartIndex;
         int queriedPointCount = ArraySize(fromPoints);
-        int replaceStartIndex = rankPointStartIndex + keepCount;
 
         if (cachedTailCount != queriedPointCount) {
             fromDisplayChanged = true;
@@ -404,13 +408,13 @@ private:
         bool cacheChanged = false;
 
         for (int i = 0; i < queriedPointCount; i++) {
-            if (rankPoints[replaceStartIndex + i].isSame(fromPoints[i])) {
+            if (rankPoints[fromReplaceStartIndex + i].isSame(fromPoints[i])) {
                 continue;
             }
 
             cacheChanged = true;
 
-            if (!isSameRankPointDisplay(rankPoints[replaceStartIndex + i], fromPoints[i])) {
+            if (!isSameRankPointDisplay(rankPoints[fromReplaceStartIndex + i], fromPoints[i])) {
                 fromDisplayChanged = true;
 
                 return true;
@@ -455,40 +459,13 @@ private:
     }
 
     /**
-     * 時刻の昇順を利用し、再取得範囲より前にある有効なキャッシュ件数を二分探索する。
-     *
-     * @param fromRangeStartM5BarTime 再取得範囲の開始M5時刻。
-     * @return 保持するキャッシュ件数。
-     */
-    int getCacheKeepCount(const datetime fromRangeStartM5BarTime) {
-        return CurrencyStrengthHistoryCache::lowerBound(rankPoints, rankPointStartIndex, fromRangeStartM5BarTime) - rankPointStartIndex;
-    }
-
-    /**
-     * 指定範囲以降のキャッシュへ、変更・追加された履歴点だけを反映する。
-     * 保持部分はコピーせず、必要な配列サイズを確保してから検索結果を反映する。
-     * メモリ確保時は予備容量を追加し、少量ずつの履歴追加による再確保を減らす。
-     *
-     * @param fromRangeStartM5BarTime 置換範囲の開始M5時刻。
-     * @param fromPoints 置換する全通貨順位点。
-     * @return キャッシュ更新に成功した場合true。
-     */
-    bool replaceCacheRange(
-        const datetime fromRangeStartM5BarTime,
-        CurrencyStrengthAllRankPoint &fromPoints[]
-    ) {
-        int start = rankPointStartIndex + getCacheKeepCount(fromRangeStartM5BarTime);
-
-        return CurrencyStrengthHistoryCache::replaceTail(rankPoints, start, fromPoints, 288);
-    }
-
-    /**
      * 表示期間より古い全通貨順位点を参照対象から外し、先頭の前詰めをまとめて行う。
      *
      * @param fromDisplayStartM5BarTime 表示開始M5時刻。
      */
     void pruneRankPoints(const datetime fromDisplayStartM5BarTime) {
-        rankPointStartIndex += getCacheKeepCount(fromDisplayStartM5BarTime);
+        rankPointStartIndex = CurrencyStrengthHistoryCache::lowerBound(
+            rankPoints, rankPointStartIndex, fromDisplayStartM5BarTime);
         CurrencyStrengthHistoryCache::compact(rankPoints, rankPointStartIndex);
     }
 

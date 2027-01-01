@@ -12,6 +12,7 @@
 #define MSTNG_CURRENCY_STRENGTH_RANK_AND_SIGNAL_MQH
 
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 長中期と中短期のAND条件、長中期のみの条件、および帯の準備・成立状態を判定する。
@@ -55,7 +56,7 @@ public:
         const int fromMinimumDifference
     ) {
         if (fromMinimumDifference < 1
-                || !isValidRank(fromBaseRank) || !isValidRank(fromQuoteRank)) {
+                || !CurrencyStrengthRankValidator::isValidRank(fromBaseRank) || !CurrencyStrengthRankValidator::isValidRank(fromQuoteRank)) {
             return 0;
         }
 
@@ -115,15 +116,15 @@ public:
         }
 
         if (fromMinimumDifference < 1
-                || !isValidRank(fromPoint.baseLongMediumTermAverageRank)
-                || !isValidRank(fromPoint.quoteLongMediumTermAverageRank)) {
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.baseLongMediumTermAverageRank)
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteLongMediumTermAverageRank)) {
             return 0;
         }
 
         int longMediumDifference = fromPoint.quoteLongMediumTermAverageRank
             - fromPoint.baseLongMediumTermAverageRank;
-        if (!isValidRank(fromPoint.baseMediumShortTermAverageRank)
-                || !isValidRank(fromPoint.quoteMediumShortTermAverageRank)) {
+        if (!CurrencyStrengthRankValidator::isValidRank(fromPoint.baseMediumShortTermAverageRank)
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteMediumShortTermAverageRank)) {
             return 0;
         }
 
@@ -154,8 +155,8 @@ public:
         const CurrencyStrengthPairRankPoint &fromPoint,
         const bool fromLongMediumOnly = false
     ) {
-        if (!isValidRank(fromPoint.baseLongMediumTermAverageRank)
-                || !isValidRank(fromPoint.quoteLongMediumTermAverageRank)) {
+        if (!CurrencyStrengthRankValidator::isValidRank(fromPoint.baseLongMediumTermAverageRank)
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteLongMediumTermAverageRank)) {
             return false;
         }
 
@@ -163,8 +164,8 @@ public:
             return true;
         }
 
-        return isValidRank(fromPoint.baseMediumShortTermAverageRank)
-            && isValidRank(fromPoint.quoteMediumShortTermAverageRank);
+        return CurrencyStrengthRankValidator::isValidRank(fromPoint.baseMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteMediumShortTermAverageRank);
     }
 
     /**
@@ -197,10 +198,10 @@ public:
         }
 
         if (fromMinimumDifference < 1
-                || !isValidRank(fromPoint.baseLongMediumTermAverageRank)
-                || !isValidRank(fromPoint.quoteLongMediumTermAverageRank)
-                || !isValidRank(fromPoint.baseMediumShortTermAverageRank)
-                || !isValidRank(fromPoint.quoteMediumShortTermAverageRank)) {
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.baseLongMediumTermAverageRank)
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteLongMediumTermAverageRank)
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.baseMediumShortTermAverageRank)
+                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteMediumShortTermAverageRank)) {
             return 0;
         }
 
@@ -241,17 +242,6 @@ public:
         }
 
         return 0;
-    }
-
-private:
-    /**
-     * 1位から8位までの有効な順位か判定する。
-     *
-     * @param fromRank 判定する順位。
-     * @return 有効な順位の場合true。
-     */
-    static bool isValidRank(const int fromRank) {
-        return fromRank >= 1 && fromRank <= 8;
     }
 };
 

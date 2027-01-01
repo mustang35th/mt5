@@ -10,6 +10,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthRankReloadButton.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelCleanup.mqh>
 #include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelPosition.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthLatestRankLabels.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthRankPeriodLabel.mqh>
@@ -18,7 +19,8 @@
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankBuffers.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankContext.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankHistoryProvider.mqh>
-#include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankPeriodUtil.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -234,67 +236,8 @@ public:
             return false;
         }
 
-        bool isDeleted = true;
         context.chartRedrawRequest.request();
-
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthLatestBase_",
-            subWindow,
-            OBJ_TEXT
-        ) < 0) {
-            isDeleted = false;
-        }
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthLatestQuote_",
-            subWindow,
-            OBJ_TEXT
-        ) < 0) {
-            isDeleted = false;
-        }
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankAlignment_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankPeriod_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankSignal_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankSource_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankReload_",
-            subWindow,
-            OBJ_BUTTON
-        ) < 0) {
-            isDeleted = false;
-        }
-
+        bool isDeleted = CurrencyStrengthRankLabelCleanup::clear(ChartID(), subWindow, false);
         if (!isDeleted) {
             context.logger.error(__FUNCTION__, "stale rank label cleanup failed");
 
@@ -324,11 +267,8 @@ public:
             return false;
         }
 
-        string labelText = context.getRankPeriodDisplayLabel()
-            + " / "
-            + CurrencyStrengthCalculationProfile::getVoteWeightModeText(
-                context.weightMode
-            );
+        string labelText = CurrencyStrengthRankPeriodUtil::panelTitle(
+            context.getRankPeriodDisplayLabel(), context.weightMode);
 
         return this.rankPeriodLabelDraw.draw(
             subWindow,
@@ -362,8 +302,8 @@ public:
                     break;
                 }
 
-                if (isActualRankBufferValue(buffers.baseActualRankBuffer[i])
-                        && isActualRankBufferValue(buffers.quoteActualRankBuffer[i])) {
+                if (CurrencyStrengthRankValidator::isActualRankBufferValue(buffers.baseActualRankBuffer[i])
+                        && CurrencyStrengthRankValidator::isActualRankBufferValue(buffers.quoteActualRankBuffer[i])) {
                     latestBufferIndex = i;
 
                     break;
@@ -816,18 +756,6 @@ private:
     ) {
         return CurrencyStrengthRankLabelPosition::resolve(fromSubWindow, fromBarTime,
             fromDisplayPosition, fromPixelOffset, 1, fromPositionResolved);
-    }
-
-    /**
-     * データウィンドウ用順位バッファの値が有効か判定する。
-     *
-     * @param fromValue 判定対象値。
-     * @return 1～8の順位の場合true。
-     */
-    bool isActualRankBufferValue(const double fromValue) {
-        return fromValue != EMPTY_VALUE
-            && fromValue >= 1.0
-            && fromValue <= 8.0;
     }
 
     /**

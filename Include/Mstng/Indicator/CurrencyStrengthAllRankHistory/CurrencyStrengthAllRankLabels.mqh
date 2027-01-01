@@ -11,6 +11,7 @@
 #include <Mstng\Draw\Cache\DrawChartVisibility.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthRankReloadButton.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelCleanup.mqh>
 #include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelPosition.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthAllLatestRankLabels.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthAllRankSummaryLabel.mqh>
@@ -18,6 +19,7 @@
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthRankSourceLabel.mqh>
 #include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapSchedule.mqh>
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankBuffers.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankPeriodUtil.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /**
@@ -446,50 +448,8 @@ private:
             return false;
         }
 
-        bool isDeleted = true;
         chartRedrawRequest.request();
-
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthAllLatest_",
-            subWindow,
-            OBJ_TEXT
-        ) < 0) {
-            isDeleted = false;
-        }
-
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthAllRankSummary_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankPeriod_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-
-        if (ObjectsDeleteAll(
-            ChartID(),
-            Constant::PREFIX_FIXED + "CurrencyStrengthRankSource_",
-            subWindow,
-            OBJ_LABEL
-        ) < 0) {
-            isDeleted = false;
-        }
-
-        if (ObjectsDeleteAll(ChartID(), Constant::PREFIX_FIXED + "CurrencyStrengthRankReload_AllRank_",
-                subWindow, OBJ_BUTTON) < 0) {
-            isDeleted = false;
-        }
-
+        bool isDeleted = CurrencyStrengthRankLabelCleanup::clear(ChartID(), subWindow, true);
         if (!isDeleted) {
             context.logger.error(__FUNCTION__, "stale all-rank label cleanup failed");
 
@@ -515,11 +475,8 @@ private:
             return false;
         }
 
-        string labelText = context.getRankPeriodDisplayLabel()
-            + " / "
-            + CurrencyStrengthCalculationProfile::getVoteWeightModeText(
-                context.weightMode
-            );
+        string labelText = CurrencyStrengthRankPeriodUtil::panelTitle(
+            context.getRankPeriodDisplayLabel(), context.weightMode);
 
         if (reloadButton != NULL && !reloadButton.draw(subWindow, "表示期間の順位を再読込", clrWhiteSmoke)) {
             return false;

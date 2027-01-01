@@ -18,6 +18,7 @@
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryGapDirectionEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 #include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationEvaluator.mqh>
 
 /**
@@ -469,11 +470,13 @@ private:
         candidate.quoteLongMediumRank = quoteLongMediumRank;
         candidate.baseMediumShortRank = baseMediumShortRank;
         candidate.quoteMediumShortRank = quoteMediumShortRank;
-        if (this.isValidRank(baseLongMediumRank) && this.isValidRank(quoteLongMediumRank)) {
+        if (CurrencyStrengthRankValidator::isValidRank(baseLongMediumRank)
+                && CurrencyStrengthRankValidator::isValidRank(quoteLongMediumRank)) {
             candidate.longMediumRankDifference = quoteLongMediumRank - baseLongMediumRank;
         }
 
-        if (this.isValidRank(baseMediumShortRank) && this.isValidRank(quoteMediumShortRank)) {
+        if (CurrencyStrengthRankValidator::isValidRank(baseMediumShortRank)
+                && CurrencyStrengthRankValidator::isValidRank(quoteMediumShortRank)) {
             candidate.mediumShortRankDifference = quoteMediumShortRank - baseMediumShortRank;
         }
 
@@ -538,16 +541,6 @@ private:
             fromCurrentCandidate.symbolName,
             fromPreviousCandidate.symbolName
         ) < 0;
-    }
-
-    /**
-     * 順位が主要8通貨の範囲内か判定する。
-     *
-     * @param fromRank 順位。
-     * @return 1位から8位の場合true。
-     */
-    bool isValidRank(const int fromRank) {
-        return fromRank >= 1 && fromRank <= 8;
     }
 };
 

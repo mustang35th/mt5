@@ -70,6 +70,15 @@ public:
     }
 
     /**
+     * 末尾を差し替えるための領域を確保する。件数が同じ場合は再確保しない。
+     */
+    template<typename Point>
+    static bool resizeTail(Point &fromCache[], const int fromRequired, const int fromReserve) {
+        return ArraySize(fromCache) == fromRequired
+            || ArrayResize(fromCache, fromRequired, fromReserve) == fromRequired;
+    }
+
+    /**
      * 先頭の保持分を残して検索結果で末尾を置き換える。確保失敗時は書き込まない。
      */
     template<typename Point>
@@ -77,7 +86,7 @@ public:
         int previous = ArraySize(fromCache);
         int count = ArraySize(fromRows);
         int required = fromIndex + count;
-        if (required != previous && ArrayResize(fromCache, required, fromReserve) != required) {
+        if (!resizeTail(fromCache, required, fromReserve)) {
             return false;
         }
 

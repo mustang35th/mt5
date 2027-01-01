@@ -35,6 +35,10 @@ def rank_policy(*names):
 
 def adapt_delta_cache(methods):
     source = (RANK / "CurrencyStrengthHistoryCache.mqh").read_text(encoding="utf-8-sig")
+    if "CurrencyStrengthHistoryCache.resizeTail" in methods:
+        resize = method(source, "resizeTail").replace("fromCache", "this.points")
+        methods = methods.replace("CurrencyStrengthHistoryCache.resizeTail(this.points, ", "resizeTail(")
+        methods += "bool resizeTail(int fromRequired, int fromReserve){" + resize + "}"
     for name in ("lowerBound", "compact"):
         if "CurrencyStrengthHistoryCache." + name not in methods:
             continue

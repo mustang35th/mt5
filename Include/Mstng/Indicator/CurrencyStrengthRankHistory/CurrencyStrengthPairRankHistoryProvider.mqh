@@ -266,8 +266,12 @@ public:
         bool rangeSourceChanged = false;
         bool rangeRibbonChanged = false;
         bool rangeTooltipChanged = false;
+
+        // 比較と置換には同じ再取得範囲の先頭位置を使う。
+        int replaceStartIndex = CurrencyStrengthHistoryCache::lowerBound(
+            rankPoints, rankPointStartIndex, queryStartM5BarTime);
         bool rangeChanged = isCacheRangeChanged(
-            queryStartM5BarTime,
+            replaceStartIndex,
             queriedPoints,
             rangeBufferChanged,
             rangeSourceChanged,
@@ -275,7 +279,8 @@ public:
             rangeTooltipChanged
         );
 
-        if (rangeChanged && !replaceCacheRange(queryStartM5BarTime, queriedPoints)) {
+        if (rangeChanged && !CurrencyStrengthHistoryCache::replaceTail(
+                rankPoints, replaceStartIndex, queriedPoints, rankPointReserveCount)) {
             this.rankCacheUpdateFailed = true;
             context.logger.error(__FUNCTION__, "rank point cache update failed");
 
@@ -384,7 +389,7 @@ private:
     /**
      * 再取得範囲の内容が現在のキャッシュと異なるか判定する。
      *
-     * @param fromRangeStartM5BarTime 再取得範囲の開始M5時刻。
+     * @param fromReplaceStartIndex 再取得範囲の先頭位置。
      * @param fromPoints 再取得した順位履歴。
      * @param fromBufferChanged 件数・M5時刻・選択期間の順位が異なる場合true。
      * @param fromSourceChanged 件数・M5時刻・取得元が異なる場合true。
@@ -393,7 +398,7 @@ private:
      * @return 管理情報を含めて異なる場合true。
      */
     bool isCacheRangeChanged(
-        const datetime fromRangeStartM5BarTime,
+        const int fromReplaceStartIndex,
         CurrencyStrengthPairRankPoint &fromPoints[],
         bool &fromBufferChanged,
         bool &fromSourceChanged,
@@ -404,10 +409,9 @@ private:
         fromSourceChanged = false;
         fromRibbonChanged = false;
         fromTooltipChanged = false;
-        int keepCount = getCacheKeepCount(fromRangeStartM5BarTime);
-        int cachedTailCount = getRankPointCount() - keepCount;
+
+        int cachedTailCount = ArraySize(rankPoints) - fromReplaceStartIndex;
         int queriedPointCount = ArraySize(fromPoints);
-        int replaceStartIndex = this.rankPointStartIndex + keepCount;
 
         if (cachedTailCount != queriedPointCount) {
             fromBufferChanged = true;
@@ -422,7 +426,7 @@ private:
         bool longMediumOnly = CurrencyStrengthRankAndSignal::isLongMediumOnlyChartPeriod(_Period);
 
         for (int i = 0; i < queriedPointCount; i++) {
-            if (this.rankPoints[replaceStartIndex + i].m5BarTime != fromPoints[i].m5BarTime) {
+            if (this.rankPoints[fromReplaceStartIndex + i].m5BarTime != fromPoints[i].m5BarTime) {
                 fromBufferChanged = true;
                 fromSourceChanged = true;
                 fromRibbonChanged = true;
@@ -431,22 +435,22 @@ private:
                 return true;
             }
 
-            if (!this.rankPoints[replaceStartIndex + i].isSameDisplay(fromPoints[i])) {
+            if (!this.rankPoints[fromReplaceStartIndex + i].isSameDisplay(fromPoints[i])) {
                 cacheChanged = true;
                 fromTooltipChanged = true;
 
                 if (!fromBufferChanged && !isSameRankPointBuffer(
-                    this.rankPoints[replaceStartIndex + i], fromPoints[i]
+                    this.rankPoints[fromReplaceStartIndex + i], fromPoints[i]
                 )) {
                     fromBufferChanged = true;
                 }
 
-                if (this.rankPoints[replaceStartIndex + i].sourceMode != fromPoints[i].sourceMode) {
+                if (this.rankPoints[fromReplaceStartIndex + i].sourceMode != fromPoints[i].sourceMode) {
                     fromSourceChanged = true;
                 }
 
                 if (!fromRibbonChanged && !isSameRankPointRibbon(
-                    this.rankPoints[replaceStartIndex + i], fromPoints[i], longMediumOnly, _Period
+                    this.rankPoints[fromReplaceStartIndex + i], fromPoints[i], longMediumOnly, _Period
                 )) {
                     fromRibbonChanged = true;
                 }
@@ -460,8 +464,8 @@ private:
             }
 
             // 管理情報だけの変更でも後続の表示内容の比較は続ける。
-            if (this.rankPoints[replaceStartIndex + i].runId != fromPoints[i].runId
-                    || this.rankPoints[replaceStartIndex + i].updatedAt != fromPoints[i].updatedAt) {
+            if (this.rankPoints[fromReplaceStartIndex + i].runId != fromPoints[i].runId
+                    || this.rankPoints[fromReplaceStartIndex + i].updatedAt != fromPoints[i].updatedAt) {
                 cacheChanged = true;
             }
         }
@@ -536,50 +540,23 @@ private:
     }
 
     /**
-     * 時刻の昇順を利用し、再取得範囲より前にある有効なキャッシュ件数を二分探索する。
-     *
-     * @param fromRangeStartM5BarTime 再取得範囲の開始M5時刻。
-     * @return 保持するキャッシュ件数。
-     */
-    int getCacheKeepCount(const datetime fromRangeStartM5BarTime) {
-        return CurrencyStrengthHistoryCache::lowerBound(this.rankPoints, this.rankPointStartIndex, fromRangeStartM5BarTime) - this.rankPointStartIndex;
-    }
-
-    /**
-     * 指定範囲以降のキャッシュへ、変更・追加された履歴点だけを反映する。
-     * 保持部分はコピーせず、必要な配列サイズを確保してから検索結果を反映する。
-     * メモリ確保時は予備容量を追加し、少量ずつの履歴追加による再確保を減らす。
-     *
-     * @param fromRangeStartM5BarTime 置換範囲の開始M5時刻。
-     * @param fromPoints 置換する順位履歴。
-     * @return キャッシュ更新に成功した場合true。
-     */
-    bool replaceCacheRange(
-        const datetime fromRangeStartM5BarTime,
-        CurrencyStrengthPairRankPoint &fromPoints[]
-    ) {
-        int start = rankPointStartIndex + getCacheKeepCount(fromRangeStartM5BarTime);
-
-        return CurrencyStrengthHistoryCache::replaceTail(rankPoints, start, fromPoints, rankPointReserveCount);
-    }
-
-    /**
      * 表示期間より古い順位履歴点を参照対象から外し、先頭の前詰めをまとめて行う。
      *
      * @param fromDisplayStartM5BarTime 表示開始M5時刻。
      */
     void pruneRankPoints(const datetime fromDisplayStartM5BarTime) {
         this.rankPointDisplayStartM5BarTime = fromDisplayStartM5BarTime;
-        int expiredPointCount = getCacheKeepCount(fromDisplayStartM5BarTime);
+        int nextStart = CurrencyStrengthHistoryCache::lowerBound(
+            rankPoints, rankPointStartIndex, fromDisplayStartM5BarTime);
 
-        if (expiredPointCount > 0 && context.rankAndRibbonDraw != NULL) {
+        if (nextStart > rankPointStartIndex && context.rankAndRibbonDraw != NULL) {
             context.rankAndRibbonDraw.invalidateDataRange(
                 this.rankPoints[this.rankPointStartIndex].m5BarTime,
-                this.rankPoints[this.rankPointStartIndex + expiredPointCount - 1].m5BarTime
+                this.rankPoints[nextStart - 1].m5BarTime
             );
         }
 
-        this.rankPointStartIndex += expiredPointCount;
+        this.rankPointStartIndex = nextStart;
         CurrencyStrengthHistoryCache::compact(this.rankPoints, this.rankPointStartIndex);
     }
 };

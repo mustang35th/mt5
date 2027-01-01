@@ -14,6 +14,7 @@
 #include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 #include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationInfo.mqh>
 
 /**
@@ -80,10 +81,10 @@ public:
                 quoteLongMediumRank = fromCandidate.quoteLongMediumRank;
                 baseMediumShortRank = fromCandidate.baseMediumShortRank;
                 quoteMediumShortRank = fromCandidate.quoteMediumShortRank;
-                valid = isValidRank(baseLongMediumRank)
-                    && isValidRank(quoteLongMediumRank)
-                    && isValidRank(baseMediumShortRank)
-                    && isValidRank(quoteMediumShortRank);
+                valid = CurrencyStrengthRankValidator::isValidRank(baseLongMediumRank)
+                    && CurrencyStrengthRankValidator::isValidRank(quoteLongMediumRank)
+                    && CurrencyStrengthRankValidator::isValidRank(baseMediumShortRank)
+                    && CurrencyStrengthRankValidator::isValidRank(quoteMediumShortRank);
             } else {
                 // 現在・未来のDB点は使わず、要求時刻と一致する有効点だけを採用する。
                 while (historyIndex >= 0 && fromPoints[historyIndex].m5BarTime >= slotTime) {
@@ -93,10 +94,10 @@ public:
                         quoteLongMediumRank = fromPoints[historyIndex].getLongMediumRank(quoteCurrency);
                         baseMediumShortRank = fromPoints[historyIndex].getMediumShortRank(baseCurrency);
                         quoteMediumShortRank = fromPoints[historyIndex].getMediumShortRank(quoteCurrency);
-                        valid = isValidRank(baseLongMediumRank)
-                            && isValidRank(quoteLongMediumRank)
-                            && isValidRank(baseMediumShortRank)
-                            && isValidRank(quoteMediumShortRank);
+                        valid = CurrencyStrengthRankValidator::isValidRank(baseLongMediumRank)
+                            && CurrencyStrengthRankValidator::isValidRank(quoteLongMediumRank)
+                            && CurrencyStrengthRankValidator::isValidRank(baseMediumShortRank)
+                            && CurrencyStrengthRankValidator::isValidRank(quoteMediumShortRank);
                         supplemented = fromPoints[historyIndex].sourceMode == "TESTER";
                     }
 
@@ -153,17 +154,6 @@ public:
         } else if (totalDifferenceChange <= -3) {
             fromResult.gapChange = -1;
         }
-    }
-
-private:
-    /**
-     * 順位が主要8通貨の範囲内か判定する。
-     *
-     * @param fromRank 判定する順位。
-     * @return 1位から8位の場合true。
-     */
-    static bool isValidRank(const int fromRank) {
-        return fromRank >= 1 && fromRank <= 8;
     }
 };
 

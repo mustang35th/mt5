@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.19"
+#property version   "1.20"
 #property indicator_separate_window
 #property indicator_buffers 16
 #property indicator_plots   16

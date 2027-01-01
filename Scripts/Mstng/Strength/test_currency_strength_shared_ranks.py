@@ -14,7 +14,7 @@ METHODS = ("findLatestPairRanksAtOrBefore", "findAllRankPointsInRange", "findPai
 
 def query(method, shared):
     """Use the DAO SQL literals, including the chosen account predicate."""
-    function = DAO.split("bool " + method + "(", 1)[1].split("DatabasePrepare(", 1)[0]
+    function = DAO.split("bool " + method + "(", 1)[1].split("SqliteLookup::prepare(", 1)[0]
     before, after = function.split("sql += this.buildRankSourceFilter(", 1)
     helper = DAO.split("string buildRankSourceFilter(", 1)[1].split("return sql;", 1)[0]
     strict, fallback = helper.split("string sql =", 1)

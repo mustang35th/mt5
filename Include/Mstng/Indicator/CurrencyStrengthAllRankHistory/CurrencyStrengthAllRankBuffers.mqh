@@ -10,6 +10,7 @@
 #include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankHistoryProvider.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankBuffersBase.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 8通貨の描画位置とデータウィンドウ用実順位を同期して更新する。
@@ -83,7 +84,7 @@ public:
             bool allRanksValid = true;
 
             for (int j = 0; j < 8; j++) {
-                if (!isActualRankBufferValue(
+                if (!CurrencyStrengthRankValidator::isActualRankBufferValue(
                     getActualRankBufferValue(j, i)
                 )) {
                     allRanksValid = false;
@@ -534,18 +535,6 @@ private:
         }
 
         return (double)fromRank;
-    }
-
-    /**
-     * データウィンドウ用の実順位が有効か判定する。
-     *
-     * @param fromValue 判定対象値。
-     * @return 1から8の順位の場合true。
-     */
-    bool isActualRankBufferValue(const double fromValue) {
-        return fromValue != EMPTY_VALUE
-            && fromValue >= 1.0
-            && fromValue <= 8.0;
     }
 };
 

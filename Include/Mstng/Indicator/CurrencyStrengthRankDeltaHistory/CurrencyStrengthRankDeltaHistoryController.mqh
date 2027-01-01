@@ -127,9 +127,7 @@ public:
             periodMode == CURRENCY_STRENGTH_RANK_DELTA_MEDIUM_SHORT);
 
 
-        panelTitle = periodText + " / "
-            + CurrencyStrengthCalculationProfile::getVoteWeightModeText(fromWeightMode)
-            + "｜順位差";
+        panelTitle = CurrencyStrengthRankPeriodUtil::panelTitle(periodText, fromWeightMode) + "｜順位差";
         string shortName = "Rank Gap " + baseCurrency + "/" + quoteCurrency + " " + panelTitle;
         IndicatorSetString(INDICATOR_SHORTNAME, shortName);
         IndicatorSetInteger(INDICATOR_DIGITS, 0);

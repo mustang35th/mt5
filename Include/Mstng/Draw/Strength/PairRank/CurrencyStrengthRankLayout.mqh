@@ -10,6 +10,7 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 順位表示の座標、予約領域と配置結果を各描画部品で共有する。
@@ -220,7 +221,7 @@ public:
      * @return 1位から8位の場合true。
      */
     bool isValidRank(const int fromRank) {
-        return fromRank >= 1 && fromRank <= 8;
+        return CurrencyStrengthRankValidator::isValidRank(fromRank);
     }
 };
 

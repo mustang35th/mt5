@@ -33,6 +33,37 @@ protected:
     /** パネル幅。 */
     int panelWidth;
 
+    /** 地域順位比較では既定のツールチップを表示しない。 */
+    bool suppressLabelTooltip;
+
+    /**
+     * 固定文字ラベルを生成する。
+     *
+     * @return オブジェクトを生成できた場合true。
+     */
+    bool createLabel(const string fromSuffix, const int fromLeft, const int fromTop,
+            const int fromFontSize, const color fromColor, const string fromText) {
+        string objectName = this.objectPrefix + fromSuffix;
+        if (!ObjectCreate(this.chartId, objectName, OBJ_LABEL, 0, 0, 0)) {
+            return false;
+        }
+
+        this.configureObject(objectName, 2);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + fromLeft);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + fromTop);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, fromFontSize);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, fromColor);
+        ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
+        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, fromText);
+
+        if (this.suppressLabelTooltip) {
+            ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP, "\n");
+        }
+
+        return true;
+    }
+
     /**
      * 固定矩形を生成する。
      *

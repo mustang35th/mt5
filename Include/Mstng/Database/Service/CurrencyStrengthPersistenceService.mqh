@@ -11,6 +11,7 @@
 #define MSTNG_CURRENCY_STRENGTH_PERSISTENCE_SERVICE_MQH
 
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
@@ -620,29 +621,13 @@ private:
         string sql = "SELECT CAST(strftime('%s', 'now') AS INTEGER), ";
         sql += "strftime('%Y.%m.%d %H:%M:%S', 'now', 'localtime')";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        ResetLastError();
-
         if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
+            return SqliteLookup::finish(requestHandle, false, this.logger, __FUNCTION__, "DatabaseRead");
         }
 
         long updatedAt = 0;
@@ -657,21 +642,9 @@ private:
             );
         }
 
-        if (!isRead) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumn read failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
+        if (!SqliteLookup::finish(requestHandle, isRead, this.logger, __FUNCTION__, "DatabaseColumn read")) {
             return false;
         }
-
-        DatabaseFinalize(requestHandle);
 
         if (updatedAt <= 0 || fromUpdatedAtText == "") {
             this.logger.error(__FUNCTION__, "database updated time is invalid.");

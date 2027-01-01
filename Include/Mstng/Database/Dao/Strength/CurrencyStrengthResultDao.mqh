@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthBatchDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthUpdatedAtMigration.mqh>
@@ -232,57 +233,17 @@ public:
         sql += "ORDER BY runs.m5_bar_time DESC, (runs.source_login = ?7) DESC, ";
         sql += "runs.updated_at DESC, runs.id DESC LIMIT 1";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
-        ResetLastError();
-        bool isBound = DatabaseBind(
-            requestHandle,
-            0,
-            fromBaseCurrency
-        );
-
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 1, fromQuoteCurrency);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 2, fromTargetM5BarTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                3,
-                fromCalculationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 4, fromSourceMode);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 5, fromSourceServer);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 6, fromSourceLogin);
-        }
-
+        bool isBound = this.bindPair(requestHandle, fromBaseCurrency, fromQuoteCurrency)
+            && DatabaseBind(requestHandle, 2, fromTargetM5BarTime)
+            && this.bindRankSource(requestHandle, 3, fromCalculationVersion, fromSourceMode,
+                fromSourceServer, fromSourceLogin);
         if (!isBound) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
+            return SqliteLookup::finish(requestHandle, false, this.logger, __FUNCTION__, "DatabaseBind");
         }
 
         ResetLastError();
@@ -348,28 +309,9 @@ public:
         sql += "WHERE run_id = ?1 ";
         sql += "ORDER BY currency_name ASC";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepareBoundLong(
+            this.databaseHandle, sql, fromRunId, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
             return false;
         }
 
@@ -513,58 +455,16 @@ public:
         sql += "HAVING COUNT(DISTINCT rank_result.currency_name) = 8 ";
         sql += "ORDER BY runs.m5_bar_time ASC LIMIT ?7";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
         int readLimit = fromMaximumPointCount + 1;
-        ResetLastError();
-        bool isBound = DatabaseBind(
-            requestHandle,
-            0,
-            fromStartM5BarTime
-        );
-
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 1, fromEndM5BarTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                2,
-                fromCalculationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 3, fromSourceMode);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 4, fromSourceServer);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 5, fromSourceLogin);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 6, readLimit);
-        }
-
+        bool isBound = this.bindRankRange(requestHandle, 0, fromStartM5BarTime, fromEndM5BarTime,
+            fromCalculationVersion, fromSourceMode, fromSourceServer, fromSourceLogin, readLimit);
         if (!isBound) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
+            return SqliteLookup::finish(requestHandle, false, this.logger, __FUNCTION__, "DatabaseBind");
         }
 
         while (true) {
@@ -703,60 +603,17 @@ public:
         sql += this.buildRankSourceFilter(fromSourceServer, fromSourceLogin, fromSourceMode);
         sql += "ORDER BY runs.m5_bar_time ASC LIMIT ?9";
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        int requestHandle = SqliteLookup::prepare(this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
         int readLimit = fromMaximumPointCount + 1;
-        ResetLastError();
-        bool isBound = DatabaseBind(requestHandle, 0, fromBaseCurrency);
-
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 1, fromQuoteCurrency);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 2, fromStartM5BarTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 3, fromEndM5BarTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                4,
-                fromCalculationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 5, fromSourceMode);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 6, fromSourceServer);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 7, fromSourceLogin);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 8, readLimit);
-        }
-
+        bool isBound = this.bindPair(requestHandle, fromBaseCurrency, fromQuoteCurrency)
+            && this.bindRankRange(requestHandle, 2, fromStartM5BarTime, fromEndM5BarTime,
+                fromCalculationVersion, fromSourceMode, fromSourceServer, fromSourceLogin, readLimit);
         if (!isBound) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
+            return SqliteLookup::finish(requestHandle, false, this.logger, __FUNCTION__, "DatabaseBind");
         }
 
         // 空の検索結果では配列を確保せず、2件目以降は出力配列へ直接読み込む。
@@ -1006,6 +863,38 @@ protected:
     }
 
 private:
+    /**
+     * ペア検索では先頭2項目に基軸通貨と決済通貨を設定する。
+     */
+    bool bindPair(const int fromHandle, const string fromBaseCurrency, const string fromQuoteCurrency) {
+        return DatabaseBind(fromHandle, 0, fromBaseCurrency)
+            && DatabaseBind(fromHandle, 1, fromQuoteCurrency);
+    }
+
+    /**
+     * 全通貨は先頭、ペアは通貨名の直後から期間・取得元・上限を設定する。
+     */
+    bool bindRankRange(const int fromHandle, const int fromOffset, const datetime fromStartM5BarTime,
+            const datetime fromEndM5BarTime, const string fromCalculationVersion, const string fromSourceMode,
+            const string fromSourceServer, const long fromSourceLogin, const int fromReadLimit) {
+        return DatabaseBind(fromHandle, fromOffset, fromStartM5BarTime)
+            && DatabaseBind(fromHandle, fromOffset + 1, fromEndM5BarTime)
+            && this.bindRankSource(fromHandle, fromOffset + 2, fromCalculationVersion, fromSourceMode,
+                fromSourceServer, fromSourceLogin)
+            && DatabaseBind(fromHandle, fromOffset + 6, fromReadLimit);
+    }
+
+    /**
+     * 取得元の検索条件をSQLのプレースホルダー順に設定する。失敗時の解放は呼び出し元が行う。
+     */
+    bool bindRankSource(const int fromHandle, const int fromOffset, const string fromCalculationVersion,
+            const string fromSourceMode, const string fromSourceServer, const long fromSourceLogin) {
+        return DatabaseBind(fromHandle, fromOffset, fromCalculationVersion)
+            && DatabaseBind(fromHandle, fromOffset + 1, fromSourceMode)
+            && DatabaseBind(fromHandle, fromOffset + 2, fromSourceServer)
+            && DatabaseBind(fromHandle, fromOffset + 3, fromSourceLogin);
+    }
+
     /**
      * 順位参照専用の条件。計算方式・モード・サーバー・口座の順でバインドする。
      * 同一配信を前提とするサーバーだけ、同じM5時刻の完了Runを口座間で共有する。

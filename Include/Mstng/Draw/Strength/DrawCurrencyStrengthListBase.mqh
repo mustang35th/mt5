@@ -30,6 +30,90 @@ protected:
     /** フォント名。 */
     string fontName;
 
+    /** パネル幅。 */
+    int panelWidth;
+
+    /** タイトル背景の高さ。 */
+    int headerHeight;
+
+    /** 列ヘッダーのY位置。 */
+    int columnHeaderYDistance;
+
+    /** ヘッダー区切り線のY位置。 */
+    int separatorYDistance;
+
+    /** データ先頭行のY位置。 */
+    int firstRowYDistance;
+
+    /** 1行の高さ。 */
+    int rowHeight;
+
+    /** パネル下部余白。 */
+    int bottomPadding;
+
+    /** タイトル文字サイズ。 */
+    int titleFontSize;
+
+    /** 本文文字サイズ。 */
+    int bodyFontSize;
+
+    /** パネル背景色。 */
+    color panelBackgroundColor;
+
+    /** タイトル背景色。 */
+    color headerBackgroundColor;
+
+    /** 枠線色。 */
+    color borderColor;
+
+    /** タイトル文字色。 */
+    color titleColor;
+
+    /** 列ヘッダー文字色。 */
+    color headerColor;
+
+    /** 通常文字色。 */
+    color normalColor;
+
+    /** 補助文字色。 */
+    color mutedColor;
+
+    /** 強い方向の文字色。 */
+    color buyColor;
+
+    /** 弱い方向の文字色。 */
+    color sellColor;
+
+    /** 取得不足の文字色。 */
+    color warningColor;
+
+    /**
+     * 一覧ごとに異なる列見出しの位置を基準に共通の行間・配色を設定する。
+     */
+    void initializeListStyle(const int fromHeaderTop) {
+        this.headerHeight = 25;
+        this.columnHeaderYDistance = fromHeaderTop;
+        this.separatorYDistance = fromHeaderTop + 19;
+        this.firstRowYDistance = fromHeaderTop + 26;
+        this.rowHeight = 19;
+        this.bottomPadding = 10;
+
+        this.fontName = "MS Gothic";
+        this.titleFontSize = 11;
+        this.bodyFontSize = 10;
+
+        this.panelBackgroundColor = C'18,18,18';
+        this.headerBackgroundColor = C'56,74,104';
+        this.borderColor = clrDimGray;
+        this.titleColor = clrWhite;
+        this.headerColor = C'180,180,180';
+        this.normalColor = clrWhiteSmoke;
+        this.mutedColor = C'130,130,130';
+        this.buyColor = clrAqua;
+        this.sellColor = clrHotPink;
+        this.warningColor = clrGold;
+    }
+
     /**
      * 矩形ラベルを生成する。
      *

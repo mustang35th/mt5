@@ -43,7 +43,11 @@ public class Fixture {
  ulong lastQueryTickCount, now;
  int rankPointStartIndex=0, calls, status=1;
  long revision=1, last;
- struct Point {public long m5BarTime; public bool isValid(){return true;}}
+ struct Point {
+    public long m5BarTime;
+    public bool isValid(){return true;}
+    public bool isSame(Point other){return m5BarTime==other.m5BarTime;}
+ }
  Point[] rankPoints=new Point[0];
  int ArraySize(Point[] points){return points.Length;}
  int getRankPointCount(){return rankPoints.Length;}
@@ -54,18 +58,22 @@ public class Fixture {
  long getObservationDataVersion(long begin,long end,ref bool sameConnection){
     sameConnection=same;return revision;
  }
- bool isCacheRangeChanged(long begin,Point[] rows,ref bool displayRangeChanged){
-    displayRangeChanged=true;return true;
- }
- bool replaceCacheRange(long begin,Point[] rows){
-    rankPoints=rows;return true;
- }
+ bool isSameRankPointDisplay(Point left,Point right){return left.isSame(right);}
+ int ArrayResize(ref Point[] rows,int count,int reserve){Array.Resize(ref rows,count);return count;}
  void pruneRankPoints(long begin){}
  static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
 '''
         service = (MSTNG / "Database/Service/CurrencyStrengthYearlyRankQueryService.mqh").read_text(encoding="utf-8-sig")
         source += "long getHistoryVersion(bool fromFullLoad,bool fromTester,long fromStart,long fromTarget,ref bool fromSameConnection){" + method(
             service, "getHistoryVersion").replace("fromTarget, fromSameConnection", "fromTarget, ref fromSameConnection") + "}"
+        cache = (MSTNG / "Strength/Rank/CurrencyStrengthHistoryCache.mqh").read_text(encoding='utf-8-sig')
+        source += "int lowerBound(Point[] fromPoints,int fromStart,long fromTime){" + method(cache, "lowerBound") + "}"
+        source += "bool isCacheRangeChanged(int fromReplaceStartIndex,Point[] fromPoints,ref bool fromDisplayChanged){" + method(
+            PROVIDER, "isCacheRangeChanged") + "}"
+        source += "bool resizeTail(ref Point[] fromCache,int fromRequired,int fromReserve){" + method(
+            cache, "resizeTail").replace("ArrayResize(fromCache,", "ArrayResize(ref fromCache,") + "}"
+        source += "bool replaceTail(ref Point[] fromCache,int fromIndex,Point[] fromRows,int fromReserve){" + method(
+            cache, "replaceTail").replace("resizeTail(fromCache,", "resizeTail(ref fromCache,") + "}"
         source += rank_policy("unchanged", "due", "waitingInterval", "recheckStart").replace("unchanged(", "unchangedRange(")
         for name, signature in [
                 ('canSkipQuery', 'bool canSkipQuery(bool fromSameConnection,long fromVersion,long fromStart,long fromTarget)'),
@@ -75,6 +83,8 @@ public class Fixture {
                 ('loadRankPoints', 'bool loadRankPoints(long fromDisplayStartM5BarTime,long fromTargetM5BarTime,ref long fromChangedStartM5BarTime,ref bool fromDataChanged,bool fromForce)')]:
             body = method(PROVIDER, name).replace("CurrencyStrengthHistoryRefreshPolicy::", "").replace("unchanged(", "unchangedRange(")
             if name == 'loadRankPoints':
+                body = body.replace("CurrencyStrengthHistoryCache::", "")
+                body = body.replace("rankPoints, replaceStartIndex,", "ref rankPoints, replaceStartIndex,")
                 # Replace only the DB fetch and logging. The production guards and cache commit run below.
                 body = body[:body.index('CurrencyStrengthAllRankPoint queriedPoints')] + '''
                 calls++;
@@ -100,7 +110,12 @@ public class Fixture {
     Check(getRecheckStart(2700,3000,3000)==2700,"bounded by display");
     last=3000;
     Check(Fetch(3000,false)&&successfulStart==300,"initial");
+    rankPoints=new Point[]{new Point{m5BarTime=300},new Point{m5BarTime=1800},new Point{m5BarTime=2700}};
+    rankPointStartIndex=1;
     Check(Fetch(3000,false)&&successfulStart==2400&&calls==2,"changed range");
+    Check(rankPoints.Length==3 && rankPoints[1].m5BarTime==1800 && rankPoints[2].m5BarTime==3000,"retain active prefix");
+    rankPoints=new Point[]{rankPoints[2]};
+    rankPointStartIndex=0;
     Check(Fetch(3000,false)&&calls==2&&unchanged==1,"skip unchanged");
     same=false;Check(Fetch(3000,false)&&calls==3,"connection changed");
     same=true;revision=0;Check(Fetch(3000,false)&&Fetch(3000,false)&&calls==5,"unavailable version");

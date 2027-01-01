@@ -397,7 +397,7 @@ private:
             removedTime = this.points[nextSize].m5BarTime;
         }
 
-        if (nextSize != cachedSize && ArrayResize(this.points, nextSize, 288) != nextSize) {
+        if (!CurrencyStrengthHistoryCache::resizeTail(this.points, nextSize, 288)) {
             return false;
         }
 

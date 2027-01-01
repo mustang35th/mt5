@@ -15,6 +15,7 @@
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelPrefix.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthListBase.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryAndTracker.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
@@ -56,15 +57,9 @@ public:
                 + "_";
         }
 
-        int instanceIndex = 0;
-        this.objectPrefix = baseObjectPrefix + IntegerToString(instanceIndex) + "_";
-
-        while (ObjectFind(this.chartId, this.objectPrefix + "Panel") >= 0) {
-            instanceIndex++;
-            this.objectPrefix = baseObjectPrefix
-                + IntegerToString(instanceIndex)
-                + "_";
-        }
+        int nextInstanceIndex = 0;
+        this.objectPrefix = CurrencyStrengthPanelPrefix::allocate(
+            this.chartId, baseObjectPrefix, nextInstanceIndex);
 
         this.created = false;
         this.pairSelectionEnabled = false;
@@ -82,25 +77,7 @@ public:
         this.maximumCount = fromMaximumCount;
         this.gmoSymbolNameInfoAll.setGmo();
         this.panelWidth = 500;
-        this.headerHeight = 25;
-        this.columnHeaderYDistance = 87;
-        this.separatorYDistance = 106;
-        this.firstRowYDistance = 113;
-        this.rowHeight = 19;
-        this.bottomPadding = 10;
-        this.fontName = "MS Gothic";
-        this.titleFontSize = 11;
-        this.bodyFontSize = 10;
-        this.panelBackgroundColor = C'18,18,18';
-        this.headerBackgroundColor = C'56,74,104';
-        this.borderColor = clrDimGray;
-        this.titleColor = clrWhite;
-        this.headerColor = C'180,180,180';
-        this.normalColor = clrWhiteSmoke;
-        this.mutedColor = C'130,130,130';
-        this.buyColor = clrAqua;
-        this.sellColor = clrHotPink;
-        this.warningColor = clrGold;
+        this.initializeListStyle(87);
         this.selectionBackgroundColor = C'29,44,58';
     }
 
@@ -613,63 +590,6 @@ private:
 
     /** 最大表示件数。 */
     int maximumCount;
-
-    /** パネル幅。 */
-    int panelWidth;
-
-    /** タイトル背景の高さ。 */
-    int headerHeight;
-
-    /** 列ヘッダーのY位置。 */
-    int columnHeaderYDistance;
-
-    /** ヘッダー区切り線のY位置。 */
-    int separatorYDistance;
-
-    /** データ先頭行のY位置。 */
-    int firstRowYDistance;
-
-    /** 1行の高さ。 */
-    int rowHeight;
-
-    /** パネル下部余白。 */
-    int bottomPadding;
-
-    /** タイトル文字サイズ。 */
-    int titleFontSize;
-
-    /** 本文文字サイズ。 */
-    int bodyFontSize;
-
-    /** パネル背景色。 */
-    color panelBackgroundColor;
-
-    /** タイトル背景色。 */
-    color headerBackgroundColor;
-
-    /** 枠線色。 */
-    color borderColor;
-
-    /** タイトル文字色。 */
-    color titleColor;
-
-    /** 列ヘッダー文字色。 */
-    color headerColor;
-
-    /** 通常文字色。 */
-    color normalColor;
-
-    /** 補助文字色。 */
-    color mutedColor;
-
-    /** BUY候補文字色。 */
-    color buyColor;
-
-    /** SELL候補文字色。 */
-    color sellColor;
-
-    /** 注意表示文字色。 */
-    color warningColor;
 
     /** 選択行の背景色。BUY・SELLの文字色は変更しない。 */
     color selectionBackgroundColor;

@@ -162,8 +162,11 @@ public class Fixture {
  int findExact(Point[] fromPoints,int fromStart,long fromM5BarTime,int fromPreviousPointIndex,int fromSeconds){
 """ + method(cache, "findExact") + """
  }
+ bool resizeTail(ref Point[] fromCache,int fromRequired,int fromReserve){
+""" + method(cache, "resizeTail").replace("ArrayResize(fromCache,", "ArrayResize(ref fromCache,") + """
+ }
  bool replaceTail(ref Point[] fromCache,int fromIndex,Point[] fromRows,int fromReserve){
-""" + method(cache, "replaceTail").replace("ArrayResize(fromCache,", "ArrayResize(ref fromCache,") + """
+""" + method(cache, "replaceTail").replace("resizeTail(fromCache,", "resizeTail(ref fromCache,") + """
  }
  public string Run(){
   var rows=new Point[6];
@@ -329,4 +332,86 @@ public class Fixture {
  }
 }
 """
+        self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_rank_boundaries_and_stale_label_cleanup(self):
+        draw = ROOT / "Include/Mstng/Draw/Strength"
+        validator = (RANK / "CurrencyStrengthRankValidator.mqh").read_text(encoding="utf-8-sig")
+        cleanup = (draw / "Label/CurrencyStrengthRankLabelCleanup.mqh").read_text(encoding="utf-8-sig")
+        prefix = (draw / "CurrencyStrengthPanelPrefix.mqh").read_text(encoding="utf-8-sig")
+        program = """
+using System;
+public class Fixture {
+ const double EMPTY_VALUE=double.MaxValue;
+ const int OBJ_TEXT=1,OBJ_LABEL=2,OBJ_BUTTON=3;
+ static class Constant {public const string PREFIX_FIXED="P_";}
+ static string removed="";
+ static int ObjectsDeleteAll(long chart,string name,int window,int type){
+  if(chart!=7 || window!=2 || !name.StartsWith("P_CurrencyStrength"))throw new Exception("scope");
+  removed+=name.Substring("P_CurrencyStrength".Length)+type+",";
+  return name.EndsWith("LatestBase_") ? -1 : 0;
+ }
+ static string IntegerToString(int value){return value.ToString();}
+ static int ObjectFind(long chart,string name){
+  return name=="A_0_Panel" || name=="A_1_Title" ? 0 : -1;
+ }
+""" + extracted_methods(validator, ("isValidRank", "isActualRankBufferValue")) + """
+""" + extracted_methods(cleanup, ("clear", "remove")).replace("ENUM_OBJECT", "int") + """
+""" + extracted_methods(prefix, ("allocate",)).replace("int fromNextIndex", "ref int fromNextIndex") + """
+ public string Run(){
+  if(isValidRank(0)||!isValidRank(1)||!isValidRank(8)||isValidRank(9)
+    ||isActualRankBufferValue(EMPTY_VALUE)||isActualRankBufferValue(0.9)||!isActualRankBufferValue(1)
+    ||!isActualRankBufferValue(3.5)||!isActualRankBufferValue(8)||isActualRankBufferValue(8.1))
+    throw new Exception("rank bounds");
+  int next=0;
+  if(allocate(7,"A_",ref next,"Title")!="A_2_"||allocate(7,"A_",ref next)!="A_3_")
+    throw new Exception("prefix collision");
+  if(clear(7,0,true)||removed!=""||!clear(7,2,true)
+    ||removed!="AllLatest_1,AllRankSummary_2,RankPeriod_2,RankSource_2,RankReload_AllRank_3,")
+    throw new Exception("all ranks");
+  removed="";
+  if(clear(7,2,false)
+    ||removed!="LatestBase_1,LatestQuote_1,RankAlignment_2,RankSignal_2,RankPeriod_2,RankSource_2,RankReload_3,")
+    throw new Exception("pair cleanup after error");
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_rank_query_binding_order_and_failure(self):
+        path = ROOT / "Include/Mstng/Database/Dao/Strength/CurrencyStrengthResultDao.mqh"
+        dao = path.read_text(encoding="utf-8-sig")
+        program = """
+using System;
+public class Fixture {
+ int failAt, next;
+ string[] expected;
+ bool DatabaseBind(int handle,int index,object value){
+  if(handle!=17 || index!=next++ || value.ToString()!=expected[index])throw new Exception("binding order");
+  return index!=failAt;
+ }
+""" + extracted_methods(dao, ("bindPair", "bindRankRange", "bindRankSource")) + """
+ public string Run(){
+  const int requestHandle=17,fromMaximumPointCount=9;
+  const long fromStartM5BarTime=300,fromEndM5BarTime=900,fromTargetM5BarTime=900,fromSourceLogin=4400000000;
+  const string fromBaseCurrency="USD",fromQuoteCurrency="JPY",fromCalculationVersion="weighted",
+      fromSourceMode="LIVE",fromSourceServer="server";
+"""
+        for name, first, last in [
+                ("findLatestPairRanksAtOrBefore", "USD,JPY,900", ""),
+                ("findAllRankPointsInRange", "300,900", ",10"),
+                ("findPairRankPointsInRange", "USD,JPY,300,900", ",10")]:
+            body = method(dao, name)
+            start = "int readLimit =" if last else "bool isBound ="
+            binds = body[body.index(start):body.index("if (!isBound)")]
+            program += 'expected="' + first + ',weighted,LIVE,server,4400000000' + last + '''".Split(',');
+  for(failAt=-1;failAt<expected.Length;failAt++){
+    next=0;
+''' + binds + '''
+    if(isBound!=(failAt<0)||next!=(failAt<0 ? expected.Length : failAt+1))
+      throw new Exception("failure did not stop bindings");
+  }
+'''
+        program += 'return "OK";}}'
         self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))

@@ -14,6 +14,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelPrefix.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -57,15 +58,8 @@ public:
 
         // 描画前に複数生成された場合にも名前を重複させない。
         static int nextInstanceIndex = 0;
-        int instanceIndex = nextInstanceIndex;
-        this.objectPrefix = baseObjectPrefix + IntegerToString(instanceIndex) + "_";
-        while (ObjectFind(this.chartId, this.objectPrefix + "Panel") >= 0
-                || ObjectFind(this.chartId, this.objectPrefix + "Text") >= 0) {
-            instanceIndex++;
-            this.objectPrefix = baseObjectPrefix + IntegerToString(instanceIndex) + "_";
-        }
-
-        nextInstanceIndex = instanceIndex + 1;
+        this.objectPrefix = CurrencyStrengthPanelPrefix::allocate(
+            this.chartId, baseObjectPrefix, nextInstanceIndex, "Text");
     }
 
     /**

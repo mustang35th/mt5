@@ -7,6 +7,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_PERIOD_UTIL_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_PERIOD_UTIL_MQH
 
+#include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+
 /**
  * 各インジケーターの入力列挙値を維持して期間名を統一する。
  */
@@ -32,6 +34,13 @@ public:
         }
 
         return "長中期";
+    }
+
+    /**
+     * 履歴パネルの期間名と重み付け方式を連結する。
+     */
+    static string panelTitle(const string fromPeriodLabel, const CurrencyStrengthVoteWeightMode fromWeightMode) {
+        return fromPeriodLabel + " / " + CurrencyStrengthCalculationProfile::getVoteWeightModeText(fromWeightMode);
     }
 };
 

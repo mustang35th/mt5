@@ -12,6 +12,7 @@
 #define MSTNG_CURRENCY_STRENGTH_ALL_RANK_POINT_MQH
 
 #include <Mstng\Constant\ConstantCurrency.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 全8通貨の通貨強弱順位を時系列の1点として保持する。
@@ -91,22 +92,22 @@ struct CurrencyStrengthAllRankPoint {
             return false;
         }
 
-        return this.isValidRank(this.usdLongMediumTermAverageRank)
-            && this.isValidRank(this.usdMediumShortTermAverageRank)
-            && this.isValidRank(this.jpyLongMediumTermAverageRank)
-            && this.isValidRank(this.jpyMediumShortTermAverageRank)
-            && this.isValidRank(this.eurLongMediumTermAverageRank)
-            && this.isValidRank(this.eurMediumShortTermAverageRank)
-            && this.isValidRank(this.gbpLongMediumTermAverageRank)
-            && this.isValidRank(this.gbpMediumShortTermAverageRank)
-            && this.isValidRank(this.audLongMediumTermAverageRank)
-            && this.isValidRank(this.audMediumShortTermAverageRank)
-            && this.isValidRank(this.nzdLongMediumTermAverageRank)
-            && this.isValidRank(this.nzdMediumShortTermAverageRank)
-            && this.isValidRank(this.cadLongMediumTermAverageRank)
-            && this.isValidRank(this.cadMediumShortTermAverageRank)
-            && this.isValidRank(this.chfLongMediumTermAverageRank)
-            && this.isValidRank(this.chfMediumShortTermAverageRank);
+        return CurrencyStrengthRankValidator::isValidRank(this.usdLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.usdMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.jpyLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.jpyMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.eurLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.eurMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.gbpLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.gbpMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.audLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.audMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.nzdLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.nzdMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.cadLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.cadMediumShortTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.chfLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidRank(this.chfMediumShortTermAverageRank);
     }
 
     /**
@@ -262,17 +263,6 @@ struct CurrencyStrengthAllRankPoint {
         this.cadMediumShortTermAverageRank = 0;
         this.chfLongMediumTermAverageRank = 0;
         this.chfMediumShortTermAverageRank = 0;
-    }
-
-private:
-    /**
-     * 順位が使用可能な範囲か判定する。
-     *
-     * @param fromRank 順位。
-     * @return 1～8の場合true。
-     */
-    bool isValidRank(const int fromRank) const {
-        return fromRank >= 1 && fromRank <= 8;
     }
 };
 

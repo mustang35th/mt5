@@ -78,6 +78,7 @@ public class ChartViewApi : MqlApi {
 class ChartViewTests(unittest.TestCase):
     def test_pair_rank_avoids_panel_only_if_it_fits_above_controls(self):
         from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
+        validator = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankValidator.mqh"
         path = ROOT / "Include/Mstng/Draw/Strength/PairRank/CurrencyStrengthRankLayout.mqh"
         methods = extracted_methods(path.read_text(encoding='utf-8-sig'), (
             'initialize', 'reserve', 'calculateYDistance', 'getColumnCenter', 'getRankTopOffset',
@@ -85,6 +86,8 @@ class ChartViewTests(unittest.TestCase):
         ))
         source = r'''
 using System;
+public static class CurrencyStrengthRankValidator {
+''' + extracted_methods(validator.read_text(encoding='utf-8-sig'), ('isValidRank',)) + r'''}
 public class DrawZigZagElliotInfoLayout {
  public static int getStrengthTop(){return 100;}
  public static int getMinimumRightDistance(){return 12;}

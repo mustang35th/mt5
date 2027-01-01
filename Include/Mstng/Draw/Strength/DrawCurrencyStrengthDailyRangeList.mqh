@@ -12,6 +12,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Strength\CurrencyStrengthPanelCleanup.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthPanelPrefix.mqh>
 #include <Mstng\Strength\Range\CurrencyStrengthDailyRangeList.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -55,15 +56,8 @@ public:
         }
 
         static int nextInstanceIndex = 0;
-        int instanceIndex = nextInstanceIndex;
-        this.objectPrefix = basePrefix + IntegerToString(instanceIndex) + "_";
-        while (ObjectFind(this.chartId, this.objectPrefix + "Panel") >= 0
-                || ObjectFind(this.chartId, this.objectPrefix + "Title") >= 0) {
-            instanceIndex++;
-            this.objectPrefix = basePrefix + IntegerToString(instanceIndex) + "_";
-        }
-
-        nextInstanceIndex = instanceIndex + 1;
+        this.objectPrefix = CurrencyStrengthPanelPrefix::allocate(
+            this.chartId, basePrefix, nextInstanceIndex, "Title");
     }
 
     /**
