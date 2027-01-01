@@ -96,14 +96,14 @@ public:
             ElliotTableRowData &fromRow) {
         fromRow.clear();
         fromRow.timeFrameLabel = fromTimeFrame;
-        fromRow.hasData = fromFrame.hasData;
-        fromRow.mainWave = fromFrame.mainWave;
-        fromRow.subWave = fromFrame.subWave;
-        fromRow.originalWave = fromFrame.originalWave;
-        fromRow.isUptrend = fromFrame.isUptrend;
-        fromRow.isBuy = fromFrame.isBuy;
-        fromRow.isConfirmed = fromFrame.isConfirmed;
-        fromRow.isAdded = fromFrame.isAdded;
+
+        fromRow.setWaveState(fromFrame.hasData, fromFrame.isBuy, fromFrame.isUptrend,
+            fromFrame.isConfirmed, fromFrame.isAdded);
+        fromRow.setWaveLabels(fromFrame.mainWave, fromFrame.subWave, fromFrame.originalWave,
+            fromFrame.originalWaveIndex, fromFrame.previousMotiveSubElliotIndex);
+        fromRow.setPointValues(fromFrame.pointPipsDiff, fromFrame.pointFibonacciPercent,
+            fromFrame.pointFibonacciExpansionPercent, fromFrame.pointRate, fromFrame.hasPointPipsDiff,
+            fromFrame.hasPointFibonacciPercent, fromFrame.hasPointFibonacciExpansionPercent, fromFrame.hasPointRate);
 
         ElliotPanelOscillatorAdapter::fillEma200(fromFrame.isEma200Buy, fromFrame.isEma200Sell, fromRow);
         ElliotPanelOscillatorAdapter::fillMovement(fromFrame.isPriceMovementValid, fromFrame.priceMovementLevel,
@@ -111,16 +111,6 @@ public:
         ElliotPanelOscillatorAdapter::fillGmma(fromFrame.gmmaTrendCount, fromFrame.hasGmmaTrendCount,
             fromFrame.gmmaCrossCount, fromFrame.hasGmmaCrossCount, fromRow);
 
-        fromRow.originalWaveIndex = fromFrame.originalWaveIndex;
-        fromRow.previousMotiveSubElliotIndex = fromFrame.previousMotiveSubElliotIndex;
-        fromRow.pointPipsDiff = fromFrame.pointPipsDiff;
-        fromRow.hasPointPipsDiff = fromFrame.hasPointPipsDiff;
-        fromRow.pointFibonacciPercent = fromFrame.pointFibonacciPercent;
-        fromRow.hasPointFibonacciPercent = fromFrame.hasPointFibonacciPercent;
-        fromRow.pointFibonacciExpansionPercent = fromFrame.pointFibonacciExpansionPercent;
-        fromRow.hasPointFibonacciExpansionPercent = fromFrame.hasPointFibonacciExpansionPercent;
-        fromRow.pointRate = fromFrame.pointRate;
-        fromRow.hasPointRate = fromFrame.hasPointRate;
         ElliotPanelParentAdapter::fillValues(fromFrame, fromFrame.parentInfoStatus,
             fromFrame.hasParentWave, fromFrame.hasParentRatio, fromRow);
     }

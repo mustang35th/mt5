@@ -445,8 +445,16 @@ public class Points : SqliteInsertDao {
         helpers = helpers.replace("IntegerToString(fromTimeoutMilliseconds)", "fromTimeoutMilliseconds.ToString()")
         helpers = helpers.replace("                actualTimeout,\n                fromLogger", "                ref actualTimeout,\n                fromLogger")
         helpers = re.sub(r"(\b0,\s+)fromTimeoutMilliseconds\s*\)", r"\1ref fromTimeoutMilliseconds)", helpers)
+        store = (ROOT / "Include/Mstng/Database/Dao/Outcome/ZigZagElliotOutcomeRunStore.mqh").read_text(encoding="utf-8-sig")
+        update = method(store, "executeUpdate").replace("::", ".").replace('", changedCount,', '", ref changedCount,')
         code = API + production_classes() + helpers + r"""
 public class DbCases : Api {
+    static bool Update(Logger fromLogger, bool fromBound) {
+        const int fromDatabaseHandle=1, fromRequestHandle=8;
+        const long fromRunId=25;
+        const string fromMethodName="completeRun", fromOperation="complete entry outcome run", fromAction="completion";
+""" + update + r"""
+    }
     static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
     public static void Run(){
         var log=new Logger();
@@ -499,6 +507,25 @@ public class DbCases : Api {
         readError=0;
         rowId=0;
         Check(SqliteLookup.readLong(1,"SELECT changes()",ref count,log,"dao","changes()") && closes==15 && count==0,"zero changes");
+        readError=ERR_DATABASE_NO_MORE_DATA;
+        Check(!SqliteLookup.readRequired(8,log,"dao") && closes==16,"missing required row closes request");
+        readError=47;
+        Check(!SqliteLookup.readRequired(8,log,"dao","Median DatabaseRead") && closes==17,"required read error");
+        Check(log.errors.Contains("Median DatabaseRead failed. error=%d 47"),"original error before close");
+        readError=0;
+        Check(SqliteLookup.readRequired(8,log,"dao") && closes==17,"required row stays open for columns");
+        Check(SqliteLookup.finish(8,true,log,"dao","DatabaseColumn") && closes==18,"caller closes once");
+        code=21;
+        Check(!Update(log,false) && closes==19 && log.errors.Contains("DatabaseBind failed. error=%d 21"),"update bind");
+        readError=46;
+        Check(!Update(log,true) && closes==20,"update execution failed");
+        readError=0;
+        rowId=0;
+        Check(!Update(log,true) && closes==22,"missing Run");
+        rowId=2;
+        Check(!Update(log,true) && closes==24,"multiple Runs");
+        rowId=1;
+        Check(Update(log,true) && closes==26,"one updated Run");
     }
 }
 """

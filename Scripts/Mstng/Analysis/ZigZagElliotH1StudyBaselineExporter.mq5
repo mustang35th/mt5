@@ -6,13 +6,16 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.02"
+#property version   "1.03"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeRunQuery.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudyStatistics.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudyStatisticsCsv.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportCsvWriter.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -39,7 +42,7 @@ const string baselineCsvSchemaVersion = "H1_STUDY_BASELINE_V2";
 const double baselineProfitZeroEpsilonPips = 0.00000001;
 
 /** 基準成績CSVの列数。 */
-const int baselineCsvFieldCount = 49;
+const int baselineCsvFieldCount = 16 + h1StudyStatisticsFieldCount;
 
 /** 連続確認本数の種類数。 */
 const int baselineConfirmationCount = 3;
@@ -47,145 +50,10 @@ const int baselineConfirmationCount = 3;
 /** 出力対象グループ数。 */
 const int baselineExpectedRowCount = 36;
 
-/** 1グループの基準成績。 */
-struct ZigZagElliotH1StudyBaselineRow {
-    /** ALL、BUYまたはSELL。 */
-    string sideScope;
-
-    /** 連続確認H1本数。 */
-    int confirmationH1Count;
-
-    /** 評価H1本数。 */
-    int horizonH1Bars;
-
-    /** 研究対象外を含む候補Entry数。 */
-    long candidateEntryCount;
-
-    /** 研究対象外Entry数。 */
-    long ineligibleEntryCount;
-
-    /** 研究対象Entry数。 */
-    long eligibleEntryCount;
-
-    /** 研究対象Entryに存在するOutcome数。 */
-    long eligibleOutcomeCount;
-
-    /** 計算成功Outcome数。 */
-    long calculatedOutcomeCount;
-
-    /** 計算不能Outcome数。 */
-    long failedOutcomeCount;
-
-    /** 存在しないOutcome数。 */
-    long missingOutcomeCount;
-
-    /** 将来H1 Gapによる計算不能数。 */
-    long futureH1GapCount;
-
-    /** 将来H1 Gap以外による計算不能数。 */
-    long otherFailureCount;
-
-    /** 研究対象に対する計算成功率。 */
-    double calculationCoveragePercent;
-
-    /** 研究対象に対する将来H1 Gap率。 */
-    double dataGapRatePercent;
-
-    /** Spread控除後損益が正の件数。 */
-    long winningCount;
-
-    /** Spread控除後損益が負の件数。 */
-    long losingCount;
-
-    /** Spread控除後損益が0の件数。 */
-    long breakevenCount;
-
-    /** 計算成功Outcomeに対する勝率。 */
-    double winRatePercent;
-
-    /** 成績統計を計算可能な場合true。 */
-    bool isStatisticsAvailable;
-
-    /** Spread控除後損益の合計。 */
-    double netProfitSumPips;
-
-    /** 方向別損益の平均。 */
-    double averageGrossProfitPips;
-
-    /** Spread控除後損益の平均。 */
-    double averageNetProfitPips;
-
-    /** Spread控除後損益の中央値。 */
-    double medianNetProfitPips;
-
-    /** 正のSpread控除後損益合計。 */
-    double winningNetProfitSumPips;
-
-    /** 負のSpread控除後損益の絶対値合計。 */
-    double losingNetProfitAbsSumPips;
-
-    /** Profit Factor。 */
-    double profitFactor;
-
-    /** AVAILABLE、INFINITE_NO_LOSS、NO_VARIATIONまたはNO_SAMPLE。 */
-    string profitFactorStatus;
-
-    /** MFE平均。 */
-    double averageMfePips;
-
-    /** MAE平均。 */
-    double averageMaePips;
-
-    /** 方向別損益のATR換算平均。 */
-    double averageGrossProfitAtr;
-
-    /** Spread控除後損益のATR換算平均。 */
-    double averageNetProfitAtr;
-
-    /** 最大利益へ最初に到達するまでのH1本数平均。 */
-    double averageMaxProfitH1Bars;
-
-    /** 研究対象Entryの取得時Spread平均。 */
-    double averageEntrySpreadPips;
-
-    /**
-     * 全フィールドを初期化する。
-     */
-    void reset() {
-        this.sideScope = "";
-        this.confirmationH1Count = 0;
-        this.horizonH1Bars = 0;
-        this.candidateEntryCount = 0;
-        this.ineligibleEntryCount = 0;
-        this.eligibleEntryCount = 0;
-        this.eligibleOutcomeCount = 0;
-        this.calculatedOutcomeCount = 0;
-        this.failedOutcomeCount = 0;
-        this.missingOutcomeCount = 0;
-        this.futureH1GapCount = 0;
-        this.otherFailureCount = 0;
-        this.calculationCoveragePercent = 0.0;
-        this.dataGapRatePercent = 0.0;
-        this.winningCount = 0;
-        this.losingCount = 0;
-        this.breakevenCount = 0;
-        this.winRatePercent = 0.0;
-        this.isStatisticsAvailable = false;
-        this.netProfitSumPips = 0.0;
-        this.averageGrossProfitPips = 0.0;
-        this.averageNetProfitPips = 0.0;
-        this.medianNetProfitPips = 0.0;
-        this.winningNetProfitSumPips = 0.0;
-        this.losingNetProfitAbsSumPips = 0.0;
-        this.profitFactor = 0.0;
-        this.profitFactorStatus = "NO_SAMPLE";
-        this.averageMfePips = 0.0;
-        this.averageMaePips = 0.0;
-        this.averageGrossProfitAtr = 0.0;
-        this.averageNetProfitAtr = 0.0;
-        this.averageMaxProfitH1Bars = 0.0;
-        this.averageEntrySpreadPips = 0.0;
-    }
+/**
+ * 1グループの基準成績。集計結果の全項目は条件別集計と共通。
+ */
+struct ZigZagElliotH1StudyBaselineRow : ZigZagElliotH1StudyStatistics {
 };
 
 /**
@@ -409,33 +277,13 @@ bool findBaselineMedian(
         return false;
     }
 
-    ResetLastError();
-
-    if (!DatabaseRead(requestHandle)) {
-        int readErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("Median DatabaseRead failed. error=%d", readErrorCode)
-        );
-
+    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__, "Median DatabaseRead")) {
         return false;
     }
 
     ResetLastError();
     bool isRead = DatabaseColumnDouble(requestHandle, 0, fromMedian);
-    int columnErrorCode = GetLastError();
-    DatabaseFinalize(requestHandle);
-
-    if (!isRead) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "Median DatabaseColumnDouble failed. error=%d",
-                columnErrorCode
-            )
-        );
-
+    if (!SqliteLookup::finish(requestHandle, isRead, fromLogger, __FUNCTION__, "Median DatabaseColumnDouble")) {
         return false;
     }
 
@@ -555,16 +403,7 @@ bool aggregateBaselineRow(
         return false;
     }
 
-    ResetLastError();
-
-    if (!DatabaseRead(requestHandle)) {
-        int readErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-        );
-
+    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
         return false;
     }
 
@@ -707,15 +546,7 @@ bool aggregateBaselineRow(
         );
     }
 
-    int columnErrorCode = GetLastError();
-    DatabaseFinalize(requestHandle);
-
-    if (!isRead) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseColumn read failed. error=%d", columnErrorCode)
-        );
-
+    if (!SqliteLookup::finish(requestHandle, isRead, fromLogger, __FUNCTION__, "DatabaseColumn read")) {
         return false;
     }
 
@@ -723,35 +554,9 @@ bool aggregateBaselineRow(
         - fromRow.eligibleOutcomeCount;
     fromRow.otherFailureCount = fromRow.failedOutcomeCount
         - fromRow.futureH1GapCount;
-    fromRow.isStatisticsAvailable =
-        fromRow.calculatedOutcomeCount > 0;
 
-    if (fromRow.eligibleEntryCount > 0) {
-        fromRow.calculationCoveragePercent = 100.0
-            * (double)fromRow.calculatedOutcomeCount
-            / (double)fromRow.eligibleEntryCount;
-        fromRow.dataGapRatePercent = 100.0
-            * (double)fromRow.futureH1GapCount
-            / (double)fromRow.eligibleEntryCount;
-    }
-
-    if (fromRow.isStatisticsAvailable) {
-        fromRow.winRatePercent = 100.0
-            * (double)fromRow.winningCount
-            / (double)fromRow.calculatedOutcomeCount;
-    }
-
-    if (fromRow.calculatedOutcomeCount <= 0) {
-        fromRow.profitFactorStatus = "NO_SAMPLE";
-    } else if (fromRow.losingNetProfitAbsSumPips > 0.0) {
-        fromRow.profitFactorStatus = "AVAILABLE";
-        fromRow.profitFactor = fromRow.winningNetProfitSumPips
-            / fromRow.losingNetProfitAbsSumPips;
-    } else if (fromRow.winningNetProfitSumPips > 0.0) {
-        fromRow.profitFactorStatus = "INFINITE_NO_LOSS";
-    } else {
-        fromRow.profitFactorStatus = "NO_VARIATION";
-    }
+    fromRow.calculateCoverage();
+    ZigZagElliotH1StudyStatistics::calculateProfit(fromRow, fromRow.calculatedOutcomeCount);
 
     bool isConsistent = fromRow.candidateEntryCount
             == fromRow.ineligibleEntryCount + fromRow.eligibleEntryCount
@@ -899,7 +704,12 @@ bool setBaselineHeaderValues(
     string &fromValues[],
     Logger &fromLogger
 ) {
-    ArrayResize(fromValues, baselineCsvFieldCount);
+    if (ArrayResize(fromValues, baselineCsvFieldCount) != baselineCsvFieldCount) {
+        fromLogger.error(__FUNCTION__, "CSV field allocation failed.");
+
+        return false;
+    }
+
     int index = 0;
     fromValues[index++] = "csv_schema_version";
     fromValues[index++] = "outcome_database_file_name";
@@ -917,39 +727,7 @@ bool setBaselineHeaderValues(
     fromValues[index++] = "evaluation_version";
     fromValues[index++] = "horizons_text";
     fromValues[index++] = "profit_zero_epsilon_pips";
-    fromValues[index++] = "side_scope";
-    fromValues[index++] = "confirmation_h1_count";
-    fromValues[index++] = "horizon_h1_bars";
-    fromValues[index++] = "candidate_entry_count";
-    fromValues[index++] = "ineligible_entry_count";
-    fromValues[index++] = "eligible_entry_count";
-    fromValues[index++] = "eligible_outcome_count";
-    fromValues[index++] = "calculated_outcome_count";
-    fromValues[index++] = "failed_outcome_count";
-    fromValues[index++] = "missing_outcome_count";
-    fromValues[index++] = "future_h1_gap_count";
-    fromValues[index++] = "other_failure_count";
-    fromValues[index++] = "calculation_coverage_percent";
-    fromValues[index++] = "data_gap_rate_percent";
-    fromValues[index++] = "winning_count";
-    fromValues[index++] = "losing_count";
-    fromValues[index++] = "breakeven_count";
-    fromValues[index++] = "win_rate_percent";
-    fromValues[index++] = "is_statistics_available";
-    fromValues[index++] = "net_profit_sum_pips";
-    fromValues[index++] = "average_gross_profit_pips";
-    fromValues[index++] = "average_net_profit_pips";
-    fromValues[index++] = "median_net_profit_pips";
-    fromValues[index++] = "winning_net_profit_sum_pips";
-    fromValues[index++] = "losing_net_profit_abs_sum_pips";
-    fromValues[index++] = "profit_factor";
-    fromValues[index++] = "profit_factor_status";
-    fromValues[index++] = "average_mfe_pips";
-    fromValues[index++] = "average_mae_pips";
-    fromValues[index++] = "average_gross_profit_atr";
-    fromValues[index++] = "average_net_profit_atr";
-    fromValues[index++] = "average_max_profit_h1_bars";
-    fromValues[index++] = "average_entry_spread_pips";
+    ZigZagElliotH1StudyStatisticsCsv::appendHeader(fromValues, index);
 
     if (index == baselineCsvFieldCount) {
         return true;
@@ -968,26 +746,6 @@ bool setBaselineHeaderValues(
 }
 
 /**
- * 利用可能なdouble値をCSV文字列へ変換する。
- *
- * @param fromValue 数値。
- * @param fromIsAvailable 利用可能な場合true。
- * @param fromDigits 小数桁数。
- * @return 利用不能時は空文字、それ以外は数値文字列。
- */
-string formatBaselineOptionalDouble(
-    const double fromValue,
-    const bool fromIsAvailable,
-    const int fromDigits
-) {
-    if (!fromIsAvailable) {
-        return "";
-    }
-
-    return DoubleToString(fromValue, fromDigits);
-}
-
-/**
  * CSVデータ行を構築する。
  *
  * @param fromRunInfo Outcome Run情報。
@@ -1002,11 +760,13 @@ bool setBaselineRowValues(
     string &fromValues[],
     Logger &fromLogger
 ) {
-    ArrayResize(fromValues, baselineCsvFieldCount);
+    if (ArrayResize(fromValues, baselineCsvFieldCount) != baselineCsvFieldCount) {
+        fromLogger.error(__FUNCTION__, "CSV field allocation failed.");
+
+        return false;
+    }
+
     int index = 0;
-    bool isRateAvailable = fromRow.eligibleEntryCount > 0;
-    bool isProfitFactorAvailable =
-        fromRow.profitFactorStatus == "AVAILABLE";
     fromValues[index++] = baselineCsvSchemaVersion;
     fromValues[index++] = outcomeDatabaseFileName;
     fromValues[index++] = StringFormat("%I64d", fromRunInfo.id);
@@ -1032,108 +792,7 @@ bool setBaselineRowValues(
         baselineProfitZeroEpsilonPips,
         10
     );
-    fromValues[index++] = fromRow.sideScope;
-    fromValues[index++] = IntegerToString(fromRow.confirmationH1Count);
-    fromValues[index++] = IntegerToString(fromRow.horizonH1Bars);
-    fromValues[index++] = StringFormat("%I64d", fromRow.candidateEntryCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.ineligibleEntryCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.eligibleEntryCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.eligibleOutcomeCount);
-    fromValues[index++] = StringFormat(
-        "%I64d",
-        fromRow.calculatedOutcomeCount
-    );
-    fromValues[index++] = StringFormat("%I64d", fromRow.failedOutcomeCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.missingOutcomeCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.futureH1GapCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.otherFailureCount);
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.calculationCoveragePercent,
-        isRateAvailable,
-        6
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.dataGapRatePercent,
-        isRateAvailable,
-        6
-    );
-    fromValues[index++] = StringFormat("%I64d", fromRow.winningCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.losingCount);
-    fromValues[index++] = StringFormat("%I64d", fromRow.breakevenCount);
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.winRatePercent,
-        fromRow.isStatisticsAvailable,
-        6
-    );
-    fromValues[index++] = IntegerToString(
-        (int)fromRow.isStatisticsAvailable
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.netProfitSumPips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageGrossProfitPips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageNetProfitPips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.medianNetProfitPips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.winningNetProfitSumPips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.losingNetProfitAbsSumPips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.profitFactor,
-        isProfitFactorAvailable,
-        8
-    );
-    fromValues[index++] = fromRow.profitFactorStatus;
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageMfePips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageMaePips,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageGrossProfitAtr,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageNetProfitAtr,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageMaxProfitH1Bars,
-        fromRow.isStatisticsAvailable,
-        8
-    );
-    fromValues[index++] = formatBaselineOptionalDouble(
-        fromRow.averageEntrySpreadPips,
-        isRateAvailable,
-        8
-    );
+    ZigZagElliotH1StudyStatisticsCsv::appendRow(fromRow, fromValues, index);
 
     if (index == baselineCsvFieldCount) {
         return true;

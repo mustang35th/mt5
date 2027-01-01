@@ -6,13 +6,15 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.02"
+#property version   "1.03"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeRunQuery.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudyStatistics.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportCsvWriter.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -2272,16 +2274,7 @@ bool aggregateComparisonSummaryCounts(
         return false;
     }
 
-    ResetLastError();
-
-    if (!DatabaseRead(requestHandle)) {
-        int readErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-        );
-
+    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
         return false;
     }
 
@@ -2313,15 +2306,7 @@ bool aggregateComparisonSummaryCounts(
         );
     }
 
-    int columnErrorCode = GetLastError();
-    DatabaseFinalize(requestHandle);
-
-    if (!isRead) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseColumn read failed. error=%d", columnErrorCode)
-        );
-
+    if (!SqliteLookup::finish(requestHandle, isRead, fromLogger, __FUNCTION__, "DatabaseColumn read")) {
         return false;
     }
 
@@ -2676,16 +2661,7 @@ bool aggregateComparisonLegSummary(
         return false;
     }
 
-    ResetLastError();
-
-    if (!DatabaseRead(requestHandle)) {
-        int readErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-        );
-
+    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
         return false;
     }
 
@@ -2756,24 +2732,7 @@ bool aggregateComparisonLegSummary(
         return false;
     }
 
-    fromSummary.isStatisticsAvailable = sampleCount > 0;
-
-    if (sampleCount > 0) {
-        fromSummary.winRatePercent = 100.0
-            * (double)fromSummary.winningCount / (double)sampleCount;
-    }
-
-    if (sampleCount <= 0) {
-        fromSummary.profitFactorStatus = "NO_SAMPLE";
-    } else if (fromSummary.losingNetProfitAbsSumPips > 0.0) {
-        fromSummary.profitFactorStatus = "AVAILABLE";
-        fromSummary.profitFactor = fromSummary.winningNetProfitSumPips
-            / fromSummary.losingNetProfitAbsSumPips;
-    } else if (fromSummary.winningNetProfitSumPips > 0.0) {
-        fromSummary.profitFactorStatus = "INFINITE_NO_LOSS";
-    } else {
-        fromSummary.profitFactorStatus = "NO_VARIATION";
-    }
+    ZigZagElliotH1StudyStatistics::calculateProfit(fromSummary, sampleCount);
 
     return findComparisonMedian(
         fromDatabaseHandle,
@@ -3026,16 +2985,7 @@ bool aggregateComparisonDeltaSummary(
         return false;
     }
 
-    ResetLastError();
-
-    if (!DatabaseRead(requestHandle)) {
-        int readErrorCode = GetLastError();
-        DatabaseFinalize(requestHandle);
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-        );
-
+    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
         return false;
     }
 

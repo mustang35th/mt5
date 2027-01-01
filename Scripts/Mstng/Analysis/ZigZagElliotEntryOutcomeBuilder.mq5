@@ -6,12 +6,13 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.03"
+#property version   "1.04"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotEntryCandidateQueryService.mqh>
 #include <Mstng\Analysis\ZigZagElliotEntryHistoryValidator.mqh>
 #include <Mstng\Analysis\ZigZagElliotEntryOutcomeCalculator.mqh>
+#include <Mstng\Analysis\ZigZagElliotOutcomeInputs.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotEntryOutcomeDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -186,34 +187,8 @@ bool validateOutcomeInputs(Logger &fromLogger) {
         return false;
     }
 
-    if (sourceDatabaseFileName == "") {
-        fromLogger.error(__FUNCTION__, "sourceDatabaseFileName is empty.");
-
-        return false;
-    }
-
-    if (outcomeDatabaseFileName == "") {
-        fromLogger.error(__FUNCTION__, "outcomeDatabaseFileName is empty.");
-
-        return false;
-    }
-
-    if (StringCompare(
-            sourceDatabaseFileName,
-            outcomeDatabaseFileName,
-            false
-        ) == 0) {
-        fromLogger.error(
-            __FUNCTION__,
-            "Source DB and Outcome DB must be different files."
-        );
-
-        return false;
-    }
-
-    if (sourceRunId < 0) {
-        fromLogger.error(__FUNCTION__, "sourceRunId must not be negative.");
-
+    if (!ZigZagElliotOutcomeInputs::validate(sourceDatabaseFileName, outcomeDatabaseFileName,
+            sourceRunId, fromLogger, __FUNCTION__)) {
         return false;
     }
 

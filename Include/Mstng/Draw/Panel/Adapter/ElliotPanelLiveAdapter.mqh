@@ -100,26 +100,12 @@ public:
             return false;
         }
 
-        fromRow.hasData = true;
-        fromRow.isBuy = (int)fromElliot.isBuy;
-        fromRow.isUptrend = (int)fromWave.isUptrend;
-        fromRow.isConfirmed = (int)fromWave.isConfirmed;
-        fromRow.isAdded = (int)point.isAddedPoint;
-        fromRow.mainWave = point.elliotLabel;
-        fromRow.subWave = point.subElliotLabel;
-        fromRow.subWaveIndex = point.subElliotIndex;
-        fromRow.originalWave = point.orgElliotLabel;
-        fromRow.originalWaveIndex = point.orgElliotIndex;
-        fromRow.previousMotiveSubElliotIndex = fromWave.getPreviousMotiveSubElliotIndex();
+        fromRow.setWaveState(true, (int)fromElliot.isBuy, (int)fromWave.isUptrend,
+            (int)fromWave.isConfirmed, (int)point.isAddedPoint);
+        fromRow.setWaveLabels(point.elliotLabel, point.subElliotLabel, point.orgElliotLabel,
+            point.orgElliotIndex, fromWave.getPreviousMotiveSubElliotIndex(), point.subElliotIndex);
+        fromRow.setPointValues(point.pipsDiff, point.fibonacciPercent, point.fibonacciExpansionPercent, point.rate);
 
-        fromRow.pointPipsDiff = point.pipsDiff;
-        fromRow.hasPointPipsDiff = true;
-        fromRow.pointFibonacciPercent = point.fibonacciPercent;
-        fromRow.hasPointFibonacciPercent = true;
-        fromRow.pointFibonacciExpansionPercent = point.fibonacciExpansionPercent;
-        fromRow.hasPointFibonacciExpansionPercent = true;
-        fromRow.pointRate = point.rate;
-        fromRow.hasPointRate = true;
         ElliotPanelParentAdapter::fill(fromWave, fromRow);
 
         ElliotPanelOscillatorAdapter::fillEma200((int)fromElliot.oscillator.ema200.isBuy,

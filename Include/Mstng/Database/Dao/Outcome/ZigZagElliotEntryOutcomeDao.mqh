@@ -13,7 +13,6 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
-#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeConnection.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunSql.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunStore.mqh>
@@ -441,45 +440,8 @@ public:
             isBound = DatabaseBind(requestHandle, index++, fromRunId);
         }
 
-        if (!isBound || index != 7) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "complete entry outcome run"
-        );
-
-        DatabaseFinalize(requestHandle);
-
-        if (!isExecuted) {
-            return false;
-        }
-
-        long changedCount = 0;
-
-        if (!this.readChanges(changedCount) || changedCount != 1) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Run completion row count is invalid. runId=%I64d changed=%I64d",
-                    fromRunId,
-                    changedCount
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return ZigZagElliotOutcomeRunStore::executeUpdate(this.databaseHandle, requestHandle,
+            isBound && index == 7, fromRunId, this.logger, __FUNCTION__, "complete entry outcome run", "completion");
     }
 
 private:
@@ -1093,17 +1055,6 @@ private:
      */
     bool isBoolean(const int fromValue) {
         return fromValue == 0 || fromValue == 1;
-    }
-
-    /**
-     * SQLite changes()を取得する。
-     *
-     * @param fromChangedCount 変更行数の格納先。
-     * @return 変更行数を取得できた場合true。
-     */
-    bool readChanges(long &fromChangedCount) {
-        return SqliteLookup::readLong(this.databaseHandle, "SELECT changes()", fromChangedCount,
-            this.logger, __FUNCTION__, "changes()");
     }
 
     /**

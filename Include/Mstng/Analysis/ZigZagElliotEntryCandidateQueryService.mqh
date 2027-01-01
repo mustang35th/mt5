@@ -11,6 +11,7 @@
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_ENTRY_CANDIDATE_QUERY_SERVICE_MQH
 
 #include <Mstng\Analysis\ZigZagElliotEntryCandidate.mqh>
+#include <Mstng\Analysis\ZigZagElliotQueryLog.mqh>
 #include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -159,7 +160,7 @@ public:
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
 
         if (requestHandle == INVALID_HANDLE) {
-            this.logPrepareError(__FUNCTION__);
+            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
 
             return false;
         }
@@ -169,7 +170,7 @@ public:
         if (!DatabaseBind(requestHandle, 0, fromLimit)) {
             int bindErrorCode = GetLastError();
             DatabaseFinalize(requestHandle);
-            this.logBindError(__FUNCTION__, bindErrorCode);
+            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseBind", bindErrorCode);
 
             return false;
         }
@@ -189,7 +190,7 @@ public:
                 }
 
                 ArrayResize(fromInfos, 0);
-                this.logReadError(__FUNCTION__, readErrorCode);
+                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
 
                 return false;
             }
@@ -281,7 +282,7 @@ public:
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
 
         if (requestHandle == INVALID_HANDLE) {
-            this.logPrepareError(__FUNCTION__);
+            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabasePrepare", GetLastError());
 
             return false;
         }
@@ -291,7 +292,7 @@ public:
         if (!DatabaseBind(requestHandle, 0, fromRunId)) {
             int bindErrorCode = GetLastError();
             DatabaseFinalize(requestHandle);
-            this.logBindError(__FUNCTION__, bindErrorCode);
+            ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseBind", bindErrorCode);
 
             return false;
         }
@@ -311,7 +312,7 @@ public:
                 }
 
                 ArrayResize(fromEntries, 0);
-                this.logReadError(__FUNCTION__, readErrorCode);
+                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
 
                 return false;
             }
@@ -502,59 +503,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * SQL準備失敗を記録する。
-     *
-     * @param fromMethodName 呼び出し元メソッド名。
-     */
-    void logPrepareError(const string fromMethodName) {
-        this.logger.error(
-            fromMethodName,
-            StringFormat(
-                "DatabasePrepare failed. error=%d",
-                GetLastError()
-            )
-        );
-    }
-
-    /**
-     * SQLパラメーター設定失敗を記録する。
-     *
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromErrorCode エラーコード。
-     */
-    void logBindError(
-        const string fromMethodName,
-        const int fromErrorCode
-    ) {
-        this.logger.error(
-            fromMethodName,
-            StringFormat(
-                "DatabaseBind failed. error=%d",
-                fromErrorCode
-            )
-        );
-    }
-
-    /**
-     * SQL結果読取失敗を記録する。
-     *
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromErrorCode エラーコード。
-     */
-    void logReadError(
-        const string fromMethodName,
-        const int fromErrorCode
-    ) {
-        this.logger.error(
-            fromMethodName,
-            StringFormat(
-                "DatabaseReadBind failed. error=%d",
-                fromErrorCode
-            )
-        );
     }
 };
 

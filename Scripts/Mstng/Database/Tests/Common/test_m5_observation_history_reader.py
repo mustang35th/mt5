@@ -374,7 +374,9 @@ def table_fixture():
     """Execute the neutral row defaults, palette and production shared formatter."""
     directory = ROOT / "Include/Mstng/Draw"
     source = (directory / "Panel/Table/ElliotTableRowData.mqh").read_text(encoding="utf-8-sig")
-    result = struct_fixture(source, "ElliotTableRowData")
+    result = struct_fixture(source, "ElliotTableRowData", extra_methods=(
+        "setWaveState", "setWaveLabels", "setPointValues",
+    ))
     palette_body = source[source.index("struct ElliotTablePalette"):]
     fields = re.findall(r"^\s*color\s+(\w+);", palette_body, re.M)
     result += "public class ElliotTablePalette {\n"

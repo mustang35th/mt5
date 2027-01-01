@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_H1STUDY_CONDITION_SOURCE_MQH
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyQueryService.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudySource.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -120,57 +121,8 @@ bool selectConditionSourceRun(
     ZigZagElliotH1StudySourceRunInfo &fromRunInfo,
     Logger &fromLogger
 ) {
-    fromRunInfo.reset();
-
-    if (sourceRunId > 0) {
-        bool isFound = false;
-
-        if (!fromQueryService.findRun(sourceRunId, fromRunInfo, isFound)) {
-            fromLogger.error(__FUNCTION__, "Source Run read failed.");
-
-            return false;
-        }
-
-        if (!isFound) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Source Run was not found. runId=%I64d",
-                    sourceRunId
-                )
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    ZigZagElliotH1StudySourceRunInfo runInfos[];
-
-    if (!fromQueryService.findRuns(runInfos)) {
-        fromLogger.error(__FUNCTION__, "Source Run list read failed.");
-
-        return false;
-    }
-
-    int runCount = ArraySize(runInfos);
-
-    if (runCount != 1) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "sourceRunId=0 requires exactly one Run. count=%d",
-                runCount
-            )
-        );
-
-        return false;
-    }
-
-    fromRunInfo = runInfos[0];
-
-    return true;
+    return ZigZagElliotH1StudySource::selectRun(fromQueryService, sourceRunId, fromRunInfo,
+        false, fromLogger, __FUNCTION__);
 }
 
 /**

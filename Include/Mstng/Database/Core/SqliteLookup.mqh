@@ -63,6 +63,20 @@ public:
     }
 
     /**
+     * 集計など必ず1行必要な検索を読み進める。行なしも失敗として解放する。
+     * 成功時だけ呼び出し元が列を取得して解放する。
+     */
+    static bool readRequired(const int fromHandle, Logger &fromLogger, const string fromMethodName,
+            const string fromOperation = "DatabaseRead") {
+        ResetLastError();
+        if (!DatabaseRead(fromHandle)) {
+            return finish(fromHandle, false, fromLogger, fromMethodName, fromOperation);
+        }
+
+        return true;
+    }
+
+    /**
      * COUNT(*) の単一結果を読み取る。取得失敗や行なしを件数0と区別する。
      */
     static bool readCount(const int fromDatabase, const string fromSql, long &fromCount,

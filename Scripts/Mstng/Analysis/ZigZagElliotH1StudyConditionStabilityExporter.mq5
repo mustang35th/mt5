@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.02"
+#property version   "1.03"
 #property script_show_inputs
 
 #include <Arrays\ArrayDouble.mqh>
@@ -18,6 +18,7 @@
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeCalculator.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyQueryService.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudySource.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -781,38 +782,14 @@ void OnStart() {
 
     ZigZagElliotH1StudyStreamKey streams[];
 
-    if (!queryService.findStreams(runInfo.runId, streams)) {
-        logger.error(__FUNCTION__, "Observation Stream list read failed.");
+    if (!ZigZagElliotH1StudySource::loadStreams(queryService, runInfo.runId, streams, logger,
+            __FUNCTION__)) {
         rollbackConditionReadTransaction(databaseHandle, logger);
 
         return;
     }
 
     int streamCount = ArraySize(streams);
-
-    if (streamCount <= 0) {
-        logger.error(__FUNCTION__, "Source Run has no Observation Stream.");
-        rollbackConditionReadTransaction(databaseHandle, logger);
-
-        return;
-    }
-
-    for (int i = 0; i < streamCount; i++) {
-        if (streams[i].anchorTimeFrame != PERIOD_H1) {
-            logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Non-H1 Stream is not supported. symbol=%s timeFrame=%d",
-                    streams[i].symbolName,
-                    streams[i].anchorTimeFrame
-                )
-            );
-            rollbackConditionReadTransaction(databaseHandle, logger);
-
-            return;
-        }
-    }
-
     ZigZagElliotH1StudyConditionStabilityDimension dimensions[];
 
     if (!initializeConditionDimensions(streams, dimensions, logger)) {

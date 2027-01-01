@@ -51,6 +51,48 @@ struct ElliotTableRowData : public ElliotWaveRowData {
         this.rangeWarning = false;
         this.rangeWarningText = "";
     }
+
+    /**
+     * 方向と確定状態を設定する。保存時に不明だった値はそのまま引き継ぐ。
+     */
+    void setWaveState(const bool fromHasData, const int fromIsBuy, const int fromIsUptrend,
+            const int fromIsConfirmed, const int fromIsAdded) {
+        this.hasData = fromHasData;
+        this.isBuy = fromIsBuy;
+        this.isUptrend = fromIsUptrend;
+        this.isConfirmed = fromIsConfirmed;
+        this.isAdded = fromIsAdded;
+    }
+
+    /**
+     * 主波・副波・元波と判定に使う番号を設定する。保存行にない副波番号は不明とする。
+     */
+    void setWaveLabels(const string fromMainWave, const string fromSubWave, const string fromOriginalWave,
+            const int fromOriginalWaveIndex, const int fromPreviousMotiveSubElliotIndex, const int fromSubWaveIndex = -1) {
+        this.mainWave = fromMainWave;
+        this.subWave = fromSubWave;
+        this.originalWave = fromOriginalWave;
+        this.originalWaveIndex = fromOriginalWaveIndex;
+        this.previousMotiveSubElliotIndex = fromPreviousMotiveSubElliotIndex;
+        this.subWaveIndex = fromSubWaveIndex;
+    }
+
+    /**
+     * 最新点の値幅・比率・価格を設定する。保存行は項目別に取得有無を指定する。
+     */
+    void setPointValues(const double fromPipsDiff, const double fromFibonacciPercent,
+            const double fromFibonacciExpansionPercent, const double fromRate,
+            const bool fromHasPipsDiff = true, const bool fromHasFibonacciPercent = true,
+            const bool fromHasFibonacciExpansionPercent = true, const bool fromHasRate = true) {
+        this.pointPipsDiff = fromPipsDiff;
+        this.hasPointPipsDiff = fromHasPipsDiff;
+        this.pointFibonacciPercent = fromFibonacciPercent;
+        this.hasPointFibonacciPercent = fromHasFibonacciPercent;
+        this.pointFibonacciExpansionPercent = fromFibonacciExpansionPercent;
+        this.hasPointFibonacciExpansionPercent = fromHasFibonacciExpansionPercent;
+        this.pointRate = fromRate;
+        this.hasPointRate = fromHasRate;
+    }
 };
 
 /**

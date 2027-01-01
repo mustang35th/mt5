@@ -6,11 +6,13 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.02"
+#property version   "1.03"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeCalculator.mqh>
 #include <Mstng\Analysis\ZigZagElliotH1StudyQueryService.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudySource.mqh>
+#include <Mstng\Analysis\ZigZagElliotOutcomeInputs.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotH1StudyOutcomeDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -146,34 +148,8 @@ bool isNonNegativeStudyNumber(const double fromValue) {
  * @return 実行可能な場合true。
  */
 bool validateStudyInputs(Logger &fromLogger) {
-    if (sourceDatabaseFileName == "") {
-        fromLogger.error(__FUNCTION__, "sourceDatabaseFileName is empty.");
-
-        return false;
-    }
-
-    if (outcomeDatabaseFileName == "") {
-        fromLogger.error(__FUNCTION__, "outcomeDatabaseFileName is empty.");
-
-        return false;
-    }
-
-    if (StringCompare(
-            sourceDatabaseFileName,
-            outcomeDatabaseFileName,
-            false
-        ) == 0) {
-        fromLogger.error(
-            __FUNCTION__,
-            "Source DB and Outcome DB must be different files."
-        );
-
-        return false;
-    }
-
-    if (sourceRunId < 0) {
-        fromLogger.error(__FUNCTION__, "sourceRunId must not be negative.");
-
+    if (!ZigZagElliotOutcomeInputs::validate(sourceDatabaseFileName, outcomeDatabaseFileName,
+            sourceRunId, fromLogger, __FUNCTION__)) {
         return false;
     }
 
@@ -209,81 +185,8 @@ bool selectStudySourceRun(
     ZigZagElliotH1StudySourceRunInfo &fromRunInfo,
     Logger &fromLogger
 ) {
-    fromRunInfo.reset();
-
-    if (sourceRunId > 0) {
-        bool isFound = false;
-
-        if (!fromQueryService.findRun(
-                sourceRunId,
-                fromRunInfo,
-                isFound
-            )) {
-            fromLogger.error(__FUNCTION__, "Source Run read failed.");
-
-            return false;
-        }
-
-        if (!isFound) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Source Run was not found. runId=%I64d",
-                    sourceRunId
-                )
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    ZigZagElliotH1StudySourceRunInfo runInfos[];
-
-    if (!fromQueryService.findRuns(runInfos)) {
-        fromLogger.error(__FUNCTION__, "Source Run list read failed.");
-
-        return false;
-    }
-
-    int runCount = ArraySize(runInfos);
-
-    if (runCount != 1) {
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "sourceRunId=0 requires exactly one Run. count=%d",
-                runCount
-            )
-        );
-
-        for (int i = 0; i < runCount; i++) {
-            fromLogger.info(
-                __FUNCTION__,
-                StringFormat(
-                    "Source Run candidate. runId=%I64d uid=%s status=%s",
-                    runInfos[i].runId,
-                    runInfos[i].runUid,
-                    runInfos[i].status
-                )
-            );
-        }
-
-        return false;
-    }
-
-    fromRunInfo = runInfos[0];
-    fromLogger.info(
-        __FUNCTION__,
-        StringFormat(
-            "Source Run was selected automatically. runId=%I64d uid=%s",
-            fromRunInfo.runId,
-            fromRunInfo.runUid
-        )
-    );
-
-    return true;
+    return ZigZagElliotH1StudySource::selectRun(fromQueryService, sourceRunId, fromRunInfo,
+        true, fromLogger, __FUNCTION__);
 }
 
 /**
@@ -999,35 +902,12 @@ void OnStart() {
 
     ZigZagElliotH1StudyStreamKey streams[];
 
-    if (!queryService.findStreams(sourceRunInfo.runId, streams)) {
-        logger.error(__FUNCTION__, "Observation Stream list read failed.");
-
+    if (!ZigZagElliotH1StudySource::loadStreams(queryService, sourceRunInfo.runId, streams, logger,
+            __FUNCTION__, "anchorTimeFrame")) {
         return;
     }
 
     int streamCount = ArraySize(streams);
-
-    if (streamCount <= 0) {
-        logger.error(__FUNCTION__, "Source Run has no Observation Stream.");
-
-        return;
-    }
-
-    for (int i = 0; i < streamCount; i++) {
-        if (streams[i].anchorTimeFrame != PERIOD_H1) {
-            logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Non-H1 Stream is not supported. symbol=%s anchorTimeFrame=%d",
-                    streams[i].symbolName,
-                    streams[i].anchorTimeFrame
-                )
-            );
-
-            return;
-        }
-    }
-
     SqliteDatabase outcomeDatabase(
         outcomeDatabaseFileName,
         databaseUseCommonFolder

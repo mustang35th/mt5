@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_OUTCOME_RUN_STORE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_OUTCOME_RUN_STORE_MQH
 
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -78,6 +79,35 @@ public:
             && DatabaseBind(fromRequestHandle, fromIndex++, fromEntity.sourceTesterFrom)
             && DatabaseBind(fromRequestHandle, fromIndex++, fromEntity.sourceTesterTo)
             && DatabaseBind(fromRequestHandle, fromIndex++, fromEntity.sourceTesterModel);
+    }
+
+    /**
+     * Runの完了または失敗を保存し、同じ接続で更新行が1件であることを確認する。
+     * バインド失敗を含む全経路で引き受けたリクエストを解放する。
+     */
+    static bool executeUpdate(const int fromDatabaseHandle, const int fromRequestHandle, const bool fromBound,
+            const long fromRunId, Logger &fromLogger, const string fromMethodName,
+            const string fromOperation, const string fromAction) {
+        if (!fromBound) {
+            return SqliteLookup::finish(fromRequestHandle, false, fromLogger, fromMethodName, "DatabaseBind");
+        }
+
+        bool executed = SqliteExecutor::executeRequest(fromLogger, fromRequestHandle, fromMethodName, fromOperation);
+        DatabaseFinalize(fromRequestHandle);
+        if (!executed) {
+            return false;
+        }
+
+        long changedCount = 0;
+        if (!SqliteLookup::readLong(fromDatabaseHandle, "SELECT changes()", changedCount,
+                fromLogger, fromMethodName, "changes()") || changedCount != 1) {
+            fromLogger.error(fromMethodName, StringFormat("Run %s row count is invalid. runId=%I64d changed=%I64d",
+                fromAction, fromRunId, changedCount));
+
+            return false;
+        }
+
+        return true;
     }
 };
 

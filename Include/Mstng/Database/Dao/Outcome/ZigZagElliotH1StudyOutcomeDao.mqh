@@ -716,42 +716,8 @@ public:
             isBound = DatabaseBind(requestHandle, index++, fromRunId);
         }
 
-        if (!isBound || index != 3) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logBindError(__FUNCTION__, bindErrorCode);
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "fail H1 study outcome run"
-        );
-
-        DatabaseFinalize(requestHandle);
-
-        if (!isExecuted) {
-            return false;
-        }
-
-        long changedCount = 0;
-
-        if (!this.readChanges(changedCount) || changedCount != 1) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Run failure row count is invalid. runId=%I64d changed=%I64d",
-                    fromRunId,
-                    changedCount
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return ZigZagElliotOutcomeRunStore::executeUpdate(this.databaseHandle, requestHandle,
+            isBound && index == 3, fromRunId, this.logger, __FUNCTION__, "fail H1 study outcome run", "failure");
     }
 
     /**
@@ -861,42 +827,8 @@ public:
             isBound = DatabaseBind(requestHandle, index++, fromRunId);
         }
 
-        if (!isBound || index != 11) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logBindError(__FUNCTION__, bindErrorCode);
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "complete H1 study outcome run"
-        );
-
-        DatabaseFinalize(requestHandle);
-
-        if (!isExecuted) {
-            return false;
-        }
-
-        long changedCount = 0;
-
-        if (!this.readChanges(changedCount) || changedCount != 1) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Run completion row count is invalid. runId=%I64d changed=%I64d",
-                    fromRunId,
-                    changedCount
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return ZigZagElliotOutcomeRunStore::executeUpdate(this.databaseHandle, requestHandle,
+            isBound && index == 11, fromRunId, this.logger, __FUNCTION__, "complete H1 study outcome run", "completion");
     }
 
 private:
@@ -1850,17 +1782,6 @@ private:
      */
     bool isBoolean(const int fromValue) {
         return fromValue == 0 || fromValue == 1;
-    }
-
-    /**
-     * SQLite changes()を取得する。
-     *
-     * @param fromChangedCount 変更行数の格納先。
-     * @return 変更行数を取得できた場合true。
-     */
-    bool readChanges(long &fromChangedCount) {
-        return SqliteLookup::readLong(this.databaseHandle, "SELECT changes()", fromChangedCount,
-            this.logger, __FUNCTION__, "changes()");
     }
 
     /**
