@@ -10,6 +10,7 @@
 #ifndef MSTNG_DATABASE_SQLITE_DATABASE_MQH
 #define MSTNG_DATABASE_SQLITE_DATABASE_MQH
 
+#include <Mstng\Database\Core\SqlitePragma.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -154,17 +155,8 @@ public:
      * 他接続のコミットで変わる更新番号を同一接続内で比較する。取得失敗時は0を返す。
      */
     static long readDataVersion(const int fromHandle) {
-        int request = DatabasePrepare(fromHandle, "PRAGMA data_version");
-        if (request == INVALID_HANDLE) {
-            return 0;
-        }
-
         long version = 0;
-        if (!DatabaseRead(request) || !DatabaseColumnLong(request, 0, version)) {
-            version = 0;
-        }
-
-        DatabaseFinalize(request);
+        SqlitePragma::read(fromHandle, "PRAGMA data_version", version);
 
         return version;
     }

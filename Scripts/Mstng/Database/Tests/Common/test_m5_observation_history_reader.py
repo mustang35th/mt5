@@ -115,6 +115,20 @@ def table_column_source():
     return (ROOT / "Include/Mstng/Draw/Panel/Table/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
 
 
+def pragma_read_fixture():
+    """Use the production integer PRAGMA reader in both version probes."""
+    pragma = (ROOT / "Include/Mstng/Database/Core/SqlitePragma.mqh").read_text(encoding="utf-8-sig")
+    read = method(pragma, "read").replace("fromValue, operation, errorCode", "ref fromValue, ref operation, ref errorCode")
+    value = method(pragma, "readValue").replace("request, 0, value", "request, 0, ref value")
+    return """
+ const int DATABASE_FIELD_TYPE_INTEGER=1;
+ int DatabaseColumnType(int request,int column){return DATABASE_FIELD_TYPE_INTEGER;}
+ bool read(int fromHandle,string fromSql,ref long fromValue){""" + read + """}
+ bool readValue(int fromHandle,string fromSql,ref long fromValue,ref string fromOperation,
+                ref int fromErrorCode){""" + value + """}
+"""
+
+
 def history_read_fixture(ref_error=True):
     """Use the actual read transaction methods alongside the reader's simulated DB API."""
     query = (ROOT / "Include/Mstng/Database/Query/ZigZagElliotHistoryQuery.mqh").read_text(encoding="utf-8-sig")

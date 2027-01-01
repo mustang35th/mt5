@@ -20,13 +20,39 @@ public:
      */
     static bool addColumns(const int fromDatabase, const string fromTableName,
             const string fromLabel, Logger &fromLogger) {
-        if (!SqliteTableColumns::addIfMissing(fromDatabase, fromTableName, "updated_at",
-                "INTEGER NOT NULL DEFAULT 0", fromLabel + " column updated_at", fromLogger)) {
+        string names[];
+        string definitions[];
+
+        return addColumns(fromDatabase, fromTableName, fromLabel, fromLogger, names, definitions);
+    }
+
+    /**
+     * 既存の移行列と更新日時2列をまとめて照合する。
+     */
+    static bool addColumns(const int fromDatabase, const string fromTableName, const string fromLabel,
+            Logger &fromLogger, const string &fromNames[], const string &fromDefinitions[]) {
+        int count = ArraySize(fromNames);
+        string names[];
+        string definitions[];
+        if (count != ArraySize(fromDefinitions) || ArrayResize(names, count + 2) != count + 2
+                || ArrayResize(definitions, count + 2) != count + 2) {
+            fromLogger.error(__FUNCTION__, fromLabel + " invalid column definitions.");
+
             return false;
         }
 
-        return SqliteTableColumns::addIfMissing(fromDatabase, fromTableName, "updated_at_text",
-            "TEXT NOT NULL DEFAULT ''", fromLabel + " column updated_at_text", fromLogger);
+        for (int i = 0; i < count; i++) {
+            names[i] = fromNames[i];
+            definitions[i] = fromDefinitions[i];
+        }
+
+        names[count] = "updated_at";
+        definitions[count] = "INTEGER NOT NULL DEFAULT 0";
+        names[count + 1] = "updated_at_text";
+        definitions[count + 1] = "TEXT NOT NULL DEFAULT ''";
+
+        return SqliteTableColumns::addMissingColumns(fromDatabase, fromTableName, names, definitions,
+            fromLabel, fromLogger);
     }
 
     /**

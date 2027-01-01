@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_SQLITE_CONNECTION_CHECK_MQH
 #define MSTNG_DATABASE_SQLITE_CONNECTION_CHECK_MQH
 
+#include <Mstng\Database\Core\SqlitePragma.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -47,52 +48,11 @@ public:
             return false;
         }
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            fromDatabaseHandle,
-            "PRAGMA foreign_keys"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                fromMethodName,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
+        long isEnabled = 0;
+        if (!SqlitePragma::readChecked(fromDatabaseHandle, "PRAGMA foreign_keys", isEnabled,
+                fromLogger, fromMethodName)) {
             return false;
         }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                fromMethodName,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        int isEnabled = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnInteger(requestHandle, 0, isEnabled)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseColumnInteger failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
 
         if (isEnabled != 1) {
             fromLogger.error(fromMethodName, "foreign key setting is disabled.");

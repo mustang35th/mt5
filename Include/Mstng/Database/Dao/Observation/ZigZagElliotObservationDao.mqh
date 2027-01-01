@@ -15,6 +15,7 @@
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Core\SqliteInsertDao.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqliteRequestStats.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPipSizeMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationSpreadMigration.mqh>
@@ -260,6 +261,25 @@ public:
         long &fromRunId,
         string &fromSnapshotHash
     ) {
+        ulong started = GetMicrosecondCount();
+        bool success = this.lookupNaturalKey(fromEntity, fromObservationId, fromRunId, fromSnapshotHash);
+
+        return this.lookupStats.recordOperation("observation.naturalKey", started, success);
+    }
+
+private:
+    /** 観測の重複確認時間。 */
+    SqliteRequestStats lookupStats;
+
+    /**
+     * 自然キーで登録済みの観測を検索する。該当なしは正常終了とする。
+     */
+    bool lookupNaturalKey(
+        ZigZagElliotObservationEntity &fromEntity,
+        long &fromObservationId,
+        long &fromRunId,
+        string &fromSnapshotHash
+    ) {
         fromObservationId = 0;
         fromRunId = 0;
         fromSnapshotHash = "";
@@ -294,7 +314,6 @@ public:
         return SqliteLookup::finish(requestHandle, columnsRead, this.logger, __FUNCTION__, "DatabaseColumn read");
     }
 
-private:
     /** データベースハンドル。 */
     int databaseHandle;
 
@@ -520,7 +539,7 @@ private:
         ResetLastError();
         int requestHandle = this.changesRequest.prepare(
             this.databaseHandle,
-            "SELECT changes()"
+            SqliteExecutor::changesSql()
         );
 
         if (requestHandle == INVALID_HANDLE) {
@@ -532,29 +551,12 @@ private:
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            this.changesRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
         long changedCount = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, changedCount)) {
-            int columnErrorCode = GetLastError();
+        string operation = "";
+        if (!SqliteExecutor::readChanges(requestHandle, changedCount, operation)) {
+            int errorCode = GetLastError();
             this.changesRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
+            this.logger.error(__FUNCTION__, StringFormat("%s failed. error=%d", operation, errorCode));
 
             return false;
         }

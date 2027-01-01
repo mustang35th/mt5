@@ -47,10 +47,15 @@ public:
     }
 
     /**
-     * 固定SQLを接続ごとの初回のみ準備する。
+     * 接続とSQL本文が一致する場合のみ準備済み要求を再利用する。
      */
     int prepare(const int fromDatabase, const string fromSql) {
-        if (this.getHandleFor(fromDatabase) == INVALID_HANDLE) {
+        if (this.handle != INVALID_HANDLE && (this.database != fromDatabase || this.sql != fromSql)) {
+            this.close();
+        }
+
+        if (this.handle == INVALID_HANDLE) {
+            this.sql = fromSql;
             this.database = fromDatabase;
             this.handle = DatabasePrepare(fromDatabase, fromSql);
         }
@@ -78,9 +83,13 @@ public:
         }
 
         this.database = INVALID_HANDLE;
+        this.sql = "";
     }
 
 private:
+    /** 値をバインドする前のSQL。 */
+    string sql;
+
     /** 準備時の接続。 */
     int database;
 

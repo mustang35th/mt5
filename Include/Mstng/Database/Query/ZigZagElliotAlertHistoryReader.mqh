@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
+#include <Mstng\Database\Core\SqlitePragma.mqh>
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertCorrectionMapper.mqh>
@@ -622,18 +623,10 @@ private:
      */
     bool prepareAlertColumnCache(string &fromError) {
         this.alertColumnCacheActive = false;
-        int request = this.prepare("PRAGMA main.schema_version", fromError);
-        if (request == INVALID_HANDLE) {
-            this.clearAlertColumnCache();
-
-            return false;
-        }
-
-        bool hasRow = false;
         long schemaVersion = -1;
-        bool success = this.readNext(request, hasRow, fromError) && hasRow
-            && this.readLongValue(request, 0, schemaVersion) && schemaVersion >= 0;
-        DatabaseFinalize(request);
+        Logger logger;
+        bool success = SqlitePragma::readChecked(this.database.getHandle(), "PRAGMA main.schema_version",
+            schemaVersion, logger, __FUNCTION__) && schemaVersion >= 0;
         if (!success) {
             this.clearAlertColumnCache();
             if (fromError == "") {

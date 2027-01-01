@@ -25,7 +25,7 @@ class SelectedStrengthTests(unittest.TestCase):
         code = re.sub(r", (databaseExists|previousDatabaseExists|fromDatabaseExists), ", r", ref \1, ", code)
         code = re.sub(r"(fromYear|fromInfo),\s*(resolvedFileName|isFound)\s*\)", r"\1, ref \2)", code)
         code = code.replace("SqliteDatabase *", "SqliteDatabase ").replace("__FUNCTION__", '"test"')
-        code = re.sub(r"delete ([\w.]+);", r"\1.dispose();", code)
+        code = code.replace("SqliteContextResources.closeDatabase(", "SqliteContextResources.closeDatabase(ref ")
         code = code.replace("CurrencyStrengthResultDao resultDao(this.database.getHandle());", "var resultDao=this.database;")
         program = r"""
 using System;
@@ -66,6 +66,18 @@ public class Timings {
  int activeYear;
  string activeFileName,baseFileName="strength";
  SqliteDatabase database,retainedDatabase;string retainedFileName="";
+ static ulong GetMicrosecondCount(){return clock;}
+ class Stats {public bool recordOperation(string name,ulong started,bool success){return success;}}
+ Stats switchStats=new Stats();
+ static class SqliteContextResources {
+  public static SqliteDatabase openDatabase(string file,bool common,bool readOnly){
+   if(!readOnly)throw new Exception("read only");
+   var db=new SqliteDatabase(file,common);
+   if(db.openReadOnly())return db;
+   db.dispose();return null;
+  }
+  public static void closeDatabase(ref SqliteDatabase db){if(db!=null)db.dispose();db=null;}
+ }
  Timings logger;
  void error(string method,string text){}
  void info(string method,string text){}

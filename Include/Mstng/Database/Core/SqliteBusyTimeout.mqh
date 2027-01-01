@@ -8,6 +8,7 @@
 #define MSTNG_SQLITE_BUSY_TIMEOUT_MQH
 
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqlitePragma.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -77,6 +78,30 @@ public:
     }
 
     /**
+     * テーブル準備・移行中だけ60秒待機する。設定確認に失敗した場合も元に戻す。
+     */
+    static bool beginExtended(const int fromHandle, const int fromRestore, Logger &fromLogger,
+            const string fromOperation = "") {
+        if (!setBusyTimeout(fromHandle, 60000, fromLogger, fromOperation)) {
+            setBusyTimeout(fromHandle, fromRestore, fromLogger, fromOperation);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 本処理の成否にかかわらず待機時間を復元し、両方成功したときだけtrueを返す。
+     */
+    static bool finishExtended(const int fromHandle, const int fromRestore, Logger &fromLogger,
+            const bool fromSuccess, const string fromOperation = "") {
+        bool restored = setBusyTimeout(fromHandle, fromRestore, fromLogger, fromOperation);
+
+        return restored && fromSuccess;
+    }
+
+    /**
      * SQLite接続のbusy_timeoutを取得する。
      *
      * @param fromDatabaseHandle SQLiteデータベースハンドル。
@@ -89,59 +114,8 @@ public:
         long &fromTimeoutMilliseconds,
         Logger &fromLogger
     ) {
-        fromTimeoutMilliseconds = 0;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            fromDatabaseHandle,
-            "PRAGMA busy_timeout"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(
-                requestHandle,
-                0,
-                fromTimeoutMilliseconds
-            )) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnLong failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return SqlitePragma::readChecked(fromDatabaseHandle, "PRAGMA busy_timeout", fromTimeoutMilliseconds,
+            fromLogger, __FUNCTION__);
     }
 };
 

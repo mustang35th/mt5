@@ -14,6 +14,7 @@
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqliteQueryRows.mqh>
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthBatchDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthUpdatedAtMigration.mqh>
@@ -90,19 +91,7 @@ public:
             return false;
         }
 
-        if (!this.migrateTimeFrameColumns()) {
-            return false;
-        }
-
-        if (!this.migrateAverageScoreColumns()) {
-            return false;
-        }
-
-        if (!this.migrateAverageRankColumns()) {
-            return false;
-        }
-
-        if (!this.migrateUpdatedAtColumns()) {
+        if (!this.migrateResultColumns()) {
             return false;
         }
 
@@ -299,41 +288,24 @@ public:
             return false;
         }
 
+        bool success = true;
+        bool hasRow = false;
         while (true) {
             CurrencyStrengthRankInfo rankInfo;
-            rankInfo.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, rankInfo);
-            if (!isRead) {
-                if (SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
-                    fromIsFound = ArraySize(fromRanks) > 0;
-
-                    return true;
-                }
-
-                ArrayResize(fromRanks, 0);
-
-                return false;
+            success = SqliteQueryRows::readNext(requestHandle, rankInfo, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
-            int rankIndex = ArraySize(fromRanks);
-
-            if (ArrayResize(fromRanks, rankIndex + 1, 8) != rankIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromRanks, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ArrayResize failed. requested=%d",
-                        rankIndex + 1
-                    )
-                );
-
-                return false;
+            if (!SqliteQueryRows::append(fromRanks, rankInfo, 8, this.logger, __FUNCTION__)) {
+                success = false;
+                break;
             }
-
-            fromRanks[rankIndex] = rankInfo;
         }
+
+        fromIsFound = success && ArraySize(fromRanks) > 0;
+
+        return SqliteQueryRows::finish(requestHandle, fromRanks, success);
     }
 
     /**
@@ -440,61 +412,29 @@ public:
             return SqliteLookup::finish(requestHandle, false, this.logger, __FUNCTION__, "DatabaseBind");
         }
 
+        bool success = true;
+        bool hasRow = false;
         while (true) {
             CurrencyStrengthAllRankPoint point;
-            point.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, point);
-            if (!isRead) {
-                if (SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
-                    return true;
-                }
-
-                ArrayResize(fromPoints, 0);
-
-                return false;
+            success = SqliteQueryRows::readNext(requestHandle, point, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
             if (!point.isValid()) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromPoints, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "currency rank point is invalid. runId=%I64d m5=%s",
-                        point.runId,
-                        TimeToString(
-                            point.m5BarTime,
-                            TIME_DATE | TIME_MINUTES
-                        )
-                    )
-                );
-
-                return false;
+                this.logger.error(__FUNCTION__, StringFormat("currency rank point is invalid. runId=%I64d m5=%s",
+                    point.runId, TimeToString(point.m5BarTime, TIME_DATE | TIME_MINUTES)));
+                success = false;
+                break;
             }
 
-            int pointIndex = ArraySize(fromPoints);
-
-            if (ArrayResize(
-                fromPoints,
-                pointIndex + 1,
-                readLimit
-            ) != pointIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromPoints, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ArrayResize failed. requested=%d",
-                        pointIndex + 1
-                    )
-                );
-
-                return false;
+            if (!SqliteQueryRows::append(fromPoints, point, readLimit, this.logger, __FUNCTION__)) {
+                success = false;
+                break;
             }
-
-            fromPoints[pointIndex] = point;
         }
+
+        return SqliteQueryRows::finish(requestHandle, fromPoints, success);
     }
 
     /**
@@ -580,56 +520,37 @@ public:
 
         // 空の検索結果では配列を確保せず、2件目以降は出力配列へ直接読み込む。
         CurrencyStrengthPairRankPoint firstPoint;
-        firstPoint.reset();
         int pointCount = 0;
 
+        bool success = true;
+        bool hasRow = false;
         while (true) {
-            ResetLastError();
-            bool isRead = false;
             if (pointCount == 0) {
-                isRead = DatabaseReadBind(requestHandle, firstPoint);
+                success = SqliteQueryRows::readNext(requestHandle, firstPoint, hasRow, this.logger, __FUNCTION__);
             } else {
-                fromPoints[pointCount].reset();
-                isRead = DatabaseReadBind(requestHandle, fromPoints[pointCount]);
+                success = SqliteQueryRows::readNext(requestHandle, fromPoints[pointCount], hasRow, this.logger, __FUNCTION__);
             }
 
-            if (!isRead) {
-                if (SqliteLookup::finishReadBind(requestHandle, isRead, this.logger, __FUNCTION__)) {
-                    // 次の読み込み用に確保した末尾は取得結果に含めない。
-                    ArrayResize(fromPoints, pointCount);
-
-                    return true;
-                }
-
-                ArrayResize(fromPoints, 0);
-
-                return false;
+            if (!success || !hasRow) {
+                break;
             }
 
             pointCount++;
-
-            if (ArrayResize(
-                fromPoints,
-                pointCount + 1,
-                readLimit
-            ) != pointCount + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromPoints, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ArrayResize failed. requested=%d",
-                        pointCount + 1
-                    )
-                );
-
-                return false;
+            if (!SqliteQueryRows::resize(fromPoints, pointCount + 1, readLimit, this.logger, __FUNCTION__)) {
+                success = false;
+                break;
             }
 
             if (pointCount == 1) {
                 fromPoints[0] = firstPoint;
             }
         }
+
+        if (success && pointCount > 0) {
+            success = SqliteQueryRows::resize(fromPoints, pointCount, readLimit, this.logger, __FUNCTION__);
+        }
+
+        return SqliteQueryRows::finish(requestHandle, fromPoints, success);
     }
 
 protected:
@@ -902,132 +823,37 @@ private:
     }
 
     /**
-     * 既存の通貨別集計結果テーブルへMN1・W1・M5列を追加する。
-     *
-     * @return 列の存在確認または追加に成功した場合はtrue。
+     * 時間足、平均スコア・順位、更新日時の18列を一括検査してから更新時刻を補完する。
      */
-    bool migrateTimeFrameColumns() {
-        if (!this.ensureColumn("mn1_score", "INTEGER NOT NULL DEFAULT 0")) {
-            return false;
-        }
-
-        if (!this.ensureColumn("w1_score", "INTEGER NOT NULL DEFAULT 0")) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "mn1_sample_count",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "w1_sample_count",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn("m5_score", "INTEGER NOT NULL DEFAULT 0")) {
-            return false;
-        }
-
-        return this.ensureColumn(
-            "m5_sample_count",
-            "INTEGER NOT NULL DEFAULT 0"
-        );
-    }
-
-    /**
-     * 既存の通貨別集計結果テーブルへ期間別平均スコア列を追加する。
-     *
-     * @return 列の存在確認または追加に成功した場合はtrue。
-     */
-    bool migrateAverageScoreColumns() {
-        if (!this.ensureColumn(
-            "long_term_average_score",
-            "REAL NOT NULL DEFAULT 0.0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "long_medium_term_average_score",
-            "REAL NOT NULL DEFAULT 0.0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "medium_term_average_score",
-            "REAL NOT NULL DEFAULT 0.0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "medium_short_term_average_score",
-            "REAL NOT NULL DEFAULT 0.0"
-        )) {
-            return false;
-        }
-
-        return this.ensureColumn(
-            "short_term_average_score",
-            "REAL NOT NULL DEFAULT 0.0"
-        );
-    }
-
-    /**
-     * 既存の通貨別集計結果テーブルへ期間別平均スコア順位列を追加する。
-     *
-     * @return 列の存在確認または追加に成功した場合はtrue。
-     */
-    bool migrateAverageRankColumns() {
-        if (!this.ensureColumn(
-            "long_term_average_rank",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "long_medium_term_average_rank",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "medium_term_average_rank",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
-            return false;
-        }
-
-        if (!this.ensureColumn(
-            "medium_short_term_average_rank",
-            "INTEGER NOT NULL DEFAULT 0"
-        )) {
-            return false;
-        }
-
-        return this.ensureColumn(
-            "short_term_average_rank",
-            "INTEGER NOT NULL DEFAULT 0"
-        );
-    }
-
-    /**
-     * 既存の通貨別集計結果テーブルへレコード更新時刻列を追加して値を補完する。
-     *
-     * @return 列追加と既存値の補完に成功した場合はtrue。
-     */
-    bool migrateUpdatedAtColumns() {
+    bool migrateResultColumns() {
         string tableName = "currency_strength_results";
+        string names[] = {
+            "mn1_score", "w1_score",
+            "mn1_sample_count", "w1_sample_count",
+            "m5_score", "m5_sample_count",
+            "long_term_average_score", "long_medium_term_average_score",
+            "medium_term_average_score", "medium_short_term_average_score",
+            "short_term_average_score", "long_term_average_rank",
+            "long_medium_term_average_rank", "medium_term_average_rank",
+            "medium_short_term_average_rank", "short_term_average_rank"
+        };
+        string definitions[];
+        int count = ArraySize(names);
+        if (ArrayResize(definitions, count) != count) {
+            this.logger.error(__FUNCTION__, "ArrayResize failed.");
+
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            definitions[i] = "INTEGER NOT NULL DEFAULT 0";
+            if (StringFind(names[i], "_average_score") >= 0) {
+                definitions[i] = "REAL NOT NULL DEFAULT 0.0";
+            }
+        }
+
         if (!CurrencyStrengthUpdatedAtMigration::addColumns(this.databaseHandle, tableName,
-                "currency strength result", this.logger)) {
+                "currency strength result", this.logger, names, definitions)) {
             return false;
         }
 
@@ -1049,22 +875,6 @@ private:
             sql,
             "currency strength result updated at text migration"
         );
-    }
-
-    /**
-     * 通貨別集計結果テーブルに指定列が存在することを保証する。
-     *
-     * @param fromColumnName 確認・追加する列名。
-     * @param fromColumnDefinition 追加する列の定義。
-     * @return 列の存在確認または追加に成功した場合はtrue。
-     */
-    bool ensureColumn(
-        const string fromColumnName,
-        const string fromColumnDefinition
-    ) {
-        return SqliteTableColumns::addIfMissing(this.databaseHandle, "currency_strength_results",
-            fromColumnName, fromColumnDefinition, StringFormat("currency strength result column %s", fromColumnName),
-            this.logger);
     }
 
     /**

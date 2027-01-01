@@ -53,15 +53,17 @@ def migrate(db, fail_after=None):
         db.execute(next(guard.sql_assignments(method(PREVIOUS, "execute"))))
     assert "ZigZagElliotColumnMigration::ensureColumns(" in method(MIGRATION, "execute")
     migration = guard.source(guard.DAO / "Migration/ZigZagElliotColumnMigration.mqh")
-    assert "ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i]," in method(migration, "ensureColumns")
-    alter = method(migration, "ensureColumn")
+    assert "SqliteTableColumns::addMissingColumns(" in method(migration, "ensureColumns")
+    helper = guard.source(guard.DAO.parent / "Core/SqliteTableColumns.mqh")
+    assert "addColumn(fromHandle, fromTable, fromNames[i]," in method(helper, "addMissingColumns")
+    alter = method(helper, "addColumn")
     alter = alter[alter.index("string sql ="):alter.index("ResetLastError();")]
     added = 0
     for name, definition in movement_definitions():
         if name in columns(db):
             continue
         sql = next(guard.sql_assignments(alter, dict(
-            fromTableName=TABLE, fromColumnName=name, fromColumnDefinition=definition)))
+            fromTable=TABLE, fromName=name, fromDefinition=definition)))
         db.execute(sql)
         added += 1
         if added == fail_after:

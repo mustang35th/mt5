@@ -17,7 +17,7 @@ def production_classes():
     db = ROOT / "Include/Mstng/Database"
     source = csharp_class(db / "SqliteReusableRequest.mqh", "SqliteReusableRequest")
     source = source.replace("int prepare(", "public int prepare(")
-    for name in ("SqliteError", "SqliteExecutor", "SqliteConnectionCheck", "SqliteTransaction"):
+    for name in ("SqliteError", "SqlitePragma", "SqliteExecutor", "SqliteConnectionCheck", "SqliteTransaction"):
         source += "\n" + csharp_class(db / f"Core/{name}.mqh", name)
     source = source.replace("::", ".").replace("static string lockDetail(", "public static string lockDetail(")
     source = source.replace("int getHandle()", "public int getHandle()")
@@ -26,12 +26,16 @@ def production_classes():
     source = source.replace("static bool ", "public static bool ")
     source = source.replace("Logger &", "Logger ").replace("SqliteReusableRequest &", "SqliteReusableRequest ")
     source = source.replace("SqliteReusableRequest request;", "var request = new SqliteReusableRequest();")
+    source = source.replace("long &fromValue", "ref long fromValue").replace("long &fromChanges", "ref long fromChanges")
+    source = source.replace("string &fromOperation", "ref string fromOperation")
+    source = source.replace("fromSql, fromValue, operation, errorCode", "fromSql, ref fromValue, ref operation, ref errorCode")
+    source = source.replace('"PRAGMA foreign_keys", isEnabled,', '"PRAGMA foreign_keys", ref isEnabled,')
     source = source.replace("int &fromErrorCode", "ref int fromErrorCode")
     source = re.sub(r"(try(?:Begin|Commit)\(fromDatabaseHandle, )", r"\1ref ", source)
     source = source.replace("long &fromInsertId", "ref long fromInsertId")
     source = source.replace("fromDatabaseHandle, insertId, fromLogger", "fromDatabaseHandle, ref insertId, fromLogger")
     source = source.replace(", fromInsertId, fromLogger", ", ref fromInsertId, fromLogger")
-    return re.sub(r", 0, (fromInsertId|isEnabled)\)", r", 0, ref \1)", source)
+    return re.sub(r", 0, (fromInsertId|value|fromChanges)\)", r", 0, ref \1)", source)
 
 
 def insert_dao_class():
@@ -54,6 +58,9 @@ public class Logger {
 }
 public class Api {
     protected const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99, ERR_DATABASE_BUSY=5605, ERR_DATABASE_LOCKED=5606;
+    protected const int DATABASE_FIELD_TYPE_INTEGER=1;
+    protected static int columnType=1;
+    protected static int DatabaseColumnType(int request,int column){return columnType;}
     protected static int code,readError,prepares,closes,resets,foreignKeys=1,rollbacks;
     protected static bool failColumn,failCommit,failRollback,noRow;
     protected static long rowId=12;
@@ -86,10 +93,10 @@ public class Checks : Api {
             && SqliteError.lockDetail(0)=="" && SqliteError.lockDetail(99)=="","lock classification");
         Check(!SqliteConnectionCheck.isDatabaseReady(-1,log,"dao","bad handle"),"invalid handle");
         Check(log.errors.Contains("dao bad handle"),"custom diagnostic");
-        Check(SqliteConnectionCheck.enableForeignKeys(1,log,"dao"),"foreign keys");
-        foreignKeys=0;
+        rowId=1;Check(SqliteConnectionCheck.enableForeignKeys(1,log,"dao"),"foreign keys");
+        rowId=0;
         Check(!SqliteConnectionCheck.enableForeignKeys(1,log,"dao") && closes==2,"foreign keys off");
-        prepares=closes=0;
+        rowId=12;prepares=closes=0;
         Check(!SqliteExecutor.executeSql(-1,"sql","update",log,"caller"),"execute failure");
         Check(log.errors.Contains("caller DatabaseExecute failed.") && log.errors.Contains("update 11"),"operation");
         readError=ERR_DATABASE_NO_MORE_DATA;
@@ -106,6 +113,13 @@ public class Checks : Api {
               "write retains lock code");
         readError=17;
         Check(!SqliteExecutor.executeRequest(log,1,"caller","write"),"read error");
+        long changed=0;string stage="";
+        Check(!SqliteExecutor.readChanges(7,ref changed,ref stage) && stage=="DatabaseRead","changes read error");
+        readError=0;rowId=0;
+        Check(SqliteExecutor.readChanges(7,ref changed,ref stage) && changed==0,"zero changes");
+        failColumn=true;
+        Check(!SqliteExecutor.readChanges(7,ref changed,ref stage) && stage=="DatabaseColumnLong","changes column");
+        failColumn=false;rowId=12;readError=17;
         long id=0;
         var request=new SqliteReusableRequest();
         Check(!SqliteExecutor.getLastInsertId(1,ref id,log,"id",request,true) && closes==1,"read cleanup");
@@ -145,6 +159,13 @@ public class Checks : Api {
         rowId=0;
         request.prepare(1,"insert");
         Check(!SqliteExecutor.insertRun(request,true,1,ref run,log,"dao","run") && run==74,"invalid run id");
+        var ids=new SqliteReusableRequest();
+        request.prepare(1,"frame");rowId=91;
+        Check(SqliteExecutor.executeBoundInsertWithId(request,true,1,ids,ref id,log,"dao","save",false)
+              && id==91 && ids.getHandle()==-1 && request.getHandle()==-1,"single-use frame and id");
+        request.prepare(1,"frame");
+        Check(SqliteExecutor.executeBoundInsertWithId(request,true,1,ids,ref id,log,"dao","save",true)
+              && ids.getHandle()!=-1 && request.getHandle()!=-1,"reuse frame and id");
     }
 }
 """
@@ -159,6 +180,7 @@ class SqliteCoreTests(unittest.TestCase):
         timed = timed.replace("int getPrepareError()", "public int getPrepareError()")
         timed = re.sub(r'"\s*\n\s*"', '" + "', timed)
         timed = timed.replace("SqliteReusableRequest request;", "SqliteReusableRequest request=new SqliteReusableRequest();")
+        timed = timed.replace("Logger operationLogger;", "Logger operationLogger=new Logger();")
         timed = timed.replace("Logger logger;", "Logger logger=new Logger();").replace("__FUNCTION__", '"finish"')
         timed = timed.replace("(int)this.reused", "Convert.ToInt32(this.reused)")
         timed = timed.replace("(int)fromSuccess", "Convert.ToInt32(fromSuccess)")
@@ -202,6 +224,18 @@ public class Timed : Api {
         int reports=Logger.totals;
         req.close();
         Check(reports==Logger.totals,"no duplicate report");
+        var reusable=new SqliteReusableRequest();
+        int first=reusable.prepare(1,"A"),before=closes;
+        reusable.finish(true);
+        Check(reusable.prepare(1,"A")==first && closes==before,"reuse same SQL");
+        reusable.finish(true);
+        Check(reusable.prepare(1,"B")!=first && closes==before+1,"replace SQL on same connection");
+        reusable.close();
+        var operation=new SqliteRequestStats();
+        Check(operation.recordOperation("rank",now-50,true),"operation success");
+        Check(!operation.recordOperation("rank",now-80,false),"operation failure");
+        operation.close();
+        Check(Logger.summary.EndsWith("rank 2 130 80 1"),"operation "+Logger.summary);
     }
 }
 """
@@ -215,14 +249,27 @@ public class Timed : Api {
         migration = (db / "Dao/Migration/ZigZagElliotColumnMigration.mqh").read_text(encoding="utf-8-sig")
         alerts = (db / "Dao/Migration/ZigZagElliotAlertDecisionColumns.mqh").read_text(encoding="utf-8-sig")
 
+        result = (db / "Dao/Strength/CurrencyStrengthResultDao.mqh").read_text(encoding="utf-8-sig")
+        updated = (db / "Dao/Strength/CurrencyStrengthUpdatedAtMigration.mqh").read_text(encoding="utf-8-sig")
+        updated = updated[updated.rindex("static bool addColumns("):]
+
         def adapt(source, name):
             body = method(source, name).replace("__FUNCTION__", f'"{name}"').replace("::", ".")
+            body = body.replace("CurrencyStrengthUpdatedAtMigration.", "")
+            body = body.replace("string names[] =", "string[] names =")
+            body = re.sub(r"string (names|definitions)\[\];", r"string[] \1=null;", body)
+            body = re.sub(r"ArrayResize\((names|definitions),", r"ArrayResize(ref \1,", body)
+            body = body.replace("ArraySize(names)", "names.Length")
             body = body.replace("string columns[1];", "string[] columns=new string[1];")
             body = body.replace("string definitions[1];", "string[] definitions=new string[1];")
+            body = body.replace("SqliteTableColumns.add", "add").replace("bool found[];", "bool[] found=null;")
+            body = body.replace("ArrayResize(fromFound,", "ArrayResize(ref fromFound,")
+            body = body.replace("ArrayInitialize(fromFound, false);", "Array.Clear(fromFound,0,fromFound.Length);")
+            body = body.replace("static SqliteRequestStats stats;", "var stats=new SqliteRequestStats();")
             body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
             body = body.replace("ArraySize(fromNames)", "fromNames.Length").replace("ZigZagElliotColumnMigration.", "")
             body = body.replace("ArraySize(fromDefinitions)", "fromDefinitions.Length")
-            return re.sub(r",\s+(columnName|name|hasRow|fromHasRow|fromColumns|columnFailed|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn|exists|fromTableSql)(?=[,)])",
+            return re.sub(r",\s+(columnName|name|hasRow|fromHasRow|fromColumns|columnFailed|fromError|found|complete|fromHasAllColumns|fromHasColumn|exists|fromTableSql)(?=[,)])",
                           r", ref \1", body)
 
         code = r"""
@@ -235,7 +282,21 @@ public class Logger {
 public class ColumnFixture {
  const int INVALID_HANDLE=-1, ERR_DATABASE_NO_MORE_DATA=99, ERR_DATABASE_BUSY=5605, ERR_DATABASE_LOCKED=5606;
  static int error,opened,closed,row,mode,alters;
+ static ulong GetMicrosecondCount(){return 0;}
+ class SqliteRequestStats {public bool recordOperation(string name,ulong started,bool ok){return ok;}}
+ static class SqliteError {public static string lockDetail(int code){return "";}}
+ static int ArrayResize(ref bool[] values,int count){Array.Resize(ref values,count);return count;}
  static bool present;
+ static string[] resultColumns;
+ static string lastAlter;
+ int databaseHandle=1;
+ static int StringFind(string text,string part){return text.IndexOf(part);}
+ static int ArrayResize(ref string[] values,int count){Array.Resize(ref values,count);return count;}
+ bool executeSql(string sql,string label){return sql.StartsWith("UPDATE currency_strength_results ");}
+ bool migrateResultColumns(){""" + adapt(result,"migrateResultColumns") + r"""}
+ static string buildTextUpdate(string fromTableName){""" + adapt(updated,"buildTextUpdate") + r"""}
+ static bool addColumns(int fromDatabase,string fromTableName,string fromLabel,Logger fromLogger,
+   string[] fromNames,string[] fromDefinitions){""" + adapt(updated,"addColumns") + r"""}
  Logger logger=new Logger();
  string label="DB",logName="history",columnError="invalid";
  static void ResetLastError(){error=0;}
@@ -245,15 +306,17 @@ public class ColumnFixture {
  static void DatabaseFinalize(int req){closed++;error=0;}
  static bool DatabaseRead(int req){
   if(mode==2){error=20;return false;}
+  if(mode==9){if(row<resultColumns.Length){row++;return true;}error=99;return false;}
   if(mode==6 && row<4){row++;return true;}
   if(row++==0 && present)return true;
   error=99;return false;
  }
- static bool DatabaseColumnText(int req,int col,ref string text){text=mode==6?"col"+row:"col";error=30;return mode!=3;}
+ static bool DatabaseColumnText(int req,int col,ref string text){text=mode==9?resultColumns[row-1]:mode==6?"col"+row:"col";error=30;return mode!=3;}
  static class SqliteColumnReader {
   public static bool readTextValue(int req,int col,ref string text){return DatabaseColumnText(req,col,ref text);}
  }
  static bool DatabaseExecute(int db,string sql){
+  if(mode==9){alters++;lastAlter=sql;return true;}
   if(sql!="ALTER TABLE frames ADD COLUMN col INTEGER" &&
      sql!="ALTER TABLE zigzag_elliot_alerts ADD COLUMN flag INTEGER")throw new Exception(sql);
   alters++;present=mode!=5;error=40;return mode==0;
@@ -286,6 +349,16 @@ public class ColumnFixture {
  static bool migrateColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,
   string[] fromDefinitions,string fromLogLabel,string fromLockLabel,Logger fromLogger,string fromMethodName){
   """ + adapt(migration,"migrateColumns") + r"""}
+ static bool checkColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,ref bool[] fromFound,
+  ref bool fromHasAllColumns,Logger fromLogger,bool fromLogTable){""" + adapt(columns,"checkColumns") + r"""}
+ static bool inspectColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,bool[] fromFound,
+  ref bool fromHasAllColumns,Logger fromLogger,bool fromLogTable){""" + adapt(columns,"inspectColumns") + r"""}
+ static bool addColumn(int fromHandle,string fromTable,string fromName,string fromDefinition,string fromOperation,
+  Logger fromLogger,bool fromLogConcurrentAdd,bool fromLogAdded){""" + adapt(columns,"addColumn") + r"""}
+ static bool addIfMissing(int fromHandle,string fromTable,string fromName,string fromDefinition,string fromOperation,
+  Logger fromLogger,bool fromLogConcurrentAdd=false,bool fromLogAdded=false){""" + adapt(columns,"addIfMissing") + r"""}
+ static bool addMissingColumns(int fromHandle,string fromTable,string[] fromNames,string[] fromDefinitions,
+  string fromLabel,Logger fromLogger,bool fromLogAdded=false){""" + adapt(columns,"addMissingColumns") + r"""}
  static bool hasAllColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,ref bool fromHasAllColumns,
   Logger fromLogger,bool fromLogTable=false){""" + adapt(columns,"hasAllColumns") + r"""}
  static bool hasColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,ref bool fromHasColumn,
@@ -298,6 +371,17 @@ public class ColumnFixture {
   string fromLogLabel,Logger fromLogger){""" + adapt(alerts,"ensureColumns") + r"""}
  static void Check(bool ok){if(!ok || opened!=closed)throw new Exception("mode "+mode+" handles "+opened+"/"+closed);}
  public string Run(){
+  mode=9;
+  resultColumns=("mn1_score w1_score m5_score mn1_sample_count w1_sample_count m5_sample_count "+
+    "long_term_average_score medium_term_average_score short_term_average_score "+
+    "long_term_average_rank medium_term_average_rank short_term_average_rank "+
+    "long_medium_term_average_score long_medium_term_average_rank medium_short_term_average_score "+
+    "medium_short_term_average_rank updated_at updated_at_text").Split(' ');
+  Check(migrateResultColumns() && opened==1 && alters==0);
+  resultColumns[6]="unrelated";
+  Check(migrateResultColumns() && opened==2 && alters==1 &&
+    lastAlter=="ALTER TABLE currency_strength_results ADD COLUMN long_term_average_score REAL NOT NULL DEFAULT 0.0");
+  alters=0;
   string names="",reason="";
   for(mode=0;mode<=3;mode++){
    present=true;reason="";
@@ -312,6 +396,9 @@ public class ColumnFixture {
   int before=opened;
   Check(hasAllColumns(1,"frames",new[]{"col4","col2"},ref complete,logger) && complete && opened==before+1);
   Check(hasAllColumns(1,"frames",new[]{"col4","col5"},ref complete,logger) && !complete && opened==before+2);
+  before=opened;
+  Check(addMissingColumns(1,"frames",new[]{"col1","col3"},new[]{"TEXT","INTEGER"},"schema",logger)
+    && opened==before+1 && alters==0);
   mode=0;present=false;
   Check(tableColumns(1,"frames",ref names,ref reason) && names==",");
   Check(ensureColumn(1,"frames","col","INTEGER","label",logger) && alters==1);
@@ -531,7 +618,8 @@ public class Points : SqliteInsertDao {
         helpers = helpers.replace("handle, true, fromValue,", "handle, true, ref fromValue,")
         helpers = helpers.replace("IntegerToString(fromTimeoutMilliseconds)", "fromTimeoutMilliseconds.ToString()")
         helpers = helpers.replace("                actualTimeout,\n                fromLogger", "                ref actualTimeout,\n                fromLogger")
-        helpers = re.sub(r"(\b0,\s+)fromTimeoutMilliseconds\s*\)", r"\1ref fromTimeoutMilliseconds)", helpers)
+        helpers = helpers.replace('"PRAGMA busy_timeout", fromTimeoutMilliseconds,',
+                                  '"PRAGMA busy_timeout", ref fromTimeoutMilliseconds,')
         store = (ROOT / "Include/Mstng/Database/Dao/Outcome/ZigZagElliotOutcomeRunStore.mqh").read_text(encoding="utf-8-sig")
         update = method(store, "executeUpdate").replace("::", ".").replace('", changedCount,', '", ref changedCount,')
         code = API + production_classes() + helpers + r"""
@@ -623,6 +711,15 @@ public class DbCases : Api {
         Check(!SqliteBusyTimeout.setBusyTimeout(1,0,log),"no wait must match exactly");
         rowId=0;
         Check(SqliteBusyTimeout.setBusyTimeout(1,0,log),"no wait");
+        rowId=60000;
+        Check(SqliteBusyTimeout.beginExtended(1,5000,log),"extended wait");
+        rowId=5000;
+        Check(!SqliteBusyTimeout.finishExtended(1,5000,log,false) && lastSql.EndsWith("5000"),"restore on error");
+        Check(!SqliteBusyTimeout.beginExtended(1,5000,log) && lastSql.EndsWith("5000"),"restore after setup failure");
+        Check(!SqliteBusyTimeout.finishExtended(1,100,log,true),"restore mismatch");
+        columnType=0;
+        Check(!SqliteBusyTimeout.readBusyTimeout(1,ref previous,log) && previous==0,"invalid pragma");
+        columnType=1;
         int closed=closes;
         code=0;
         Check(SqliteLookup.finishReadBind(11,true,log,"ranks"),"read one");

@@ -11,6 +11,8 @@
 #define MSTNG_CURRENCY_STRENGTH_YEARLY_RANK_QUERY_SERVICE_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Database\Core\SqliteContextResources.mqh>
+#include <Mstng\Database\Core\SqliteRequestStats.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
@@ -465,10 +467,7 @@ public:
      */
     void close() {
         this.releaseRankSource();
-        if (this.database != NULL) {
-            delete this.database;
-            this.database = NULL;
-        }
+        SqliteContextResources::closeDatabase(this.database);
 
         this.activeYear = 0;
         this.activeFileName = "";
@@ -520,13 +519,19 @@ public:
      */
     void releaseRankSource() {
         this.retainedFileName = "";
-        if (this.retainedDatabase != NULL) {
-            delete this.retainedDatabase;
-            this.retainedDatabase = NULL;
-        }
+        SqliteContextResources::closeDatabase(this.retainedDatabase);
     }
 
 private:
+    /** 全通貨の履歴検索時間。 */
+    SqliteRequestStats allStats;
+
+    /** 通貨ペアの履歴検索時間。 */
+    SqliteRequestStats pairStats;
+
+    /** 年別DBの取得時間。保持済み接続への切替も含む。 */
+    SqliteRequestStats switchStats;
+
     /** 年を付与する前のファイル名。 */
     string baseFileName;
 
@@ -993,7 +998,8 @@ private:
 
         CurrencyStrengthResultDao resultDao(this.database.getHandle());
 
-        return resultDao.findAllRankPointsInRange(
+        ulong started = GetMicrosecondCount();
+        bool success = resultDao.findAllRankPointsInRange(
             fromStartM5BarTime,
             fromEndM5BarTime,
             fromCalculationVersion,
@@ -1003,6 +1009,8 @@ private:
             fromMaximumPointCount,
             fromPoints
         );
+
+        return this.allStats.recordOperation("rank.all.range", started, success);
     }
 
     /**
@@ -1040,7 +1048,8 @@ private:
 
         CurrencyStrengthResultDao resultDao(this.database.getHandle());
 
-        return resultDao.findPairRankPointsInRange(
+        ulong started = GetMicrosecondCount();
+        bool success = resultDao.findPairRankPointsInRange(
             fromStartM5BarTime,
             fromEndM5BarTime,
             fromCalculationVersion,
@@ -1052,6 +1061,8 @@ private:
             fromMaximumPointCount,
             fromPoints
         );
+
+        return this.pairStats.recordOperation("rank.pair.range", started, success);
     }
 
     /**
@@ -1271,7 +1282,9 @@ private:
             return true;
         }
 
+        ulong switchStarted = GetMicrosecondCount();
         SqliteDatabase *nextDatabase = this.acquireDatabase(resolvedFileName, fromCurrentRanks);
+        this.switchStats.recordOperation("rank.year.acquire", switchStarted, nextDatabase != NULL);
         if (nextDatabase == NULL) {
             return false;
         }
@@ -1287,10 +1300,7 @@ private:
         this.activeFileName = resolvedFileName;
         fromDatabaseExists = true;
 
-        if (previousDatabase != NULL) {
-            delete previousDatabase;
-            previousDatabase = NULL;
-        }
+        SqliteContextResources::closeDatabase(previousDatabase);
 
         this.logger.info(
             __FUNCTION__,
@@ -1321,21 +1331,12 @@ private:
             started = DrawWorkload::startStrengthPart();
         }
 
-        SqliteDatabase *nextDatabase = new SqliteDatabase(
-            fromFileName,
-            this.useCommonFolder
-        );
-        bool opened = nextDatabase != NULL && nextDatabase.openReadOnly();
+        SqliteDatabase *nextDatabase = SqliteContextResources::openDatabase(fromFileName, this.useCommonFolder, true);
         if (fromCurrentRanks) {
             DrawWorkload::recordStrengthPart(workloadStrengthOpen, started);
         }
 
-        if (!opened) {
-            if (nextDatabase != NULL) {
-                delete nextDatabase;
-                nextDatabase = NULL;
-            }
-
+        if (nextDatabase == NULL) {
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(

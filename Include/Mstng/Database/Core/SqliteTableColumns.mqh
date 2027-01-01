@@ -8,8 +8,9 @@
 #define MSTNG_SQLITE_TABLE_COLUMNS_MQH
 
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
-#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteError.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqliteRequestStats.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -81,6 +82,122 @@ public:
     static bool hasAllColumns(const int fromDatabaseHandle, const string fromTableName,
             const string &fromColumnNames[], bool &fromHasAllColumns, Logger &fromLogger,
             const bool fromLogTable = false) {
+        bool found[];
+
+        return checkColumns(fromDatabaseHandle, fromTableName, fromColumnNames, found, fromHasAllColumns,
+            fromLogger, fromLogTable);
+    }
+
+    /**
+     * 列一覧を一度だけ調べ、不足した列を定義順に追加する。結果は接続間で保持しない。
+     */
+    static bool addMissingColumns(const int fromHandle, const string fromTable, const string &fromNames[],
+            const string &fromDefinitions[], const string fromLabel, Logger &fromLogger,
+            const bool fromLogAdded = false) {
+        int count = ArraySize(fromNames);
+        if (count == 0 || count != ArraySize(fromDefinitions)) {
+            fromLogger.error(__FUNCTION__, fromLabel + " invalid column definitions.");
+
+            return false;
+        }
+
+        bool found[];
+        bool complete = false;
+        if (!checkColumns(fromHandle, fromTable, fromNames, found, complete, fromLogger, false)) {
+            return false;
+        }
+
+        if (complete) {
+            return true;
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (!found[i] && !addColumn(fromHandle, fromTable, fromNames[i], fromDefinitions[i], fromLabel,
+                    fromLogger, false, fromLogAdded)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 列不足と照会エラーを区別し、不足時だけ追加を試みる。
+     */
+    static bool addIfMissing(const int fromHandle, const string fromTable, const string fromName,
+            const string fromDefinition, const string fromOperation, Logger &fromLogger,
+            const bool fromLogConcurrentAdd = false, const bool fromLogAdded = false) {
+        bool found = false;
+        if (!hasColumn(fromHandle, fromTable, fromName, found, fromLogger, fromLogConcurrentAdd)) {
+            return false;
+        }
+
+        return found || addColumn(fromHandle, fromTable, fromName, fromDefinition, fromOperation,
+            fromLogger, fromLogConcurrentAdd, fromLogAdded);
+    }
+
+private:
+    /**
+     * 列ごとの照合結果と全列の有無を同じ検査で取得する。
+     */
+    static bool checkColumns(const int fromDatabaseHandle, const string fromTableName,
+            const string &fromColumnNames[], bool &fromFound[], bool &fromHasAllColumns,
+            Logger &fromLogger, const bool fromLogTable) {
+        fromHasAllColumns = false;
+        if (ArrayResize(fromFound, ArraySize(fromColumnNames)) != ArraySize(fromColumnNames)) {
+            fromLogger.error(__FUNCTION__, "ArrayResize failed.");
+
+            return false;
+        }
+
+        ArrayInitialize(fromFound, false);
+        static SqliteRequestStats stats;
+        ulong started = GetMicrosecondCount();
+        bool success = inspectColumns(fromDatabaseHandle, fromTableName, fromColumnNames, fromFound, fromHasAllColumns,
+            fromLogger, fromLogTable);
+
+        return stats.recordOperation("schema.columns", started, success);
+    }
+
+    /**
+     * ALTER失敗時には別接続による追加済みかを再確認し、失敗時は元のエラーを残す。
+     */
+    static bool addColumn(const int fromHandle, const string fromTable, const string fromName,
+            const string fromDefinition, const string fromOperation, Logger &fromLogger,
+            const bool fromLogConcurrentAdd, const bool fromLogAdded) {
+        string sql = "ALTER TABLE " + fromTable + " ADD COLUMN " + fromName + " " + fromDefinition;
+        ResetLastError();
+        if (DatabaseExecute(fromHandle, sql)) {
+            if (fromLogAdded && !fromLogConcurrentAdd) {
+                fromLogger.info(__FUNCTION__, fromOperation + " column added. table=" + fromTable + " column=" + fromName);
+            }
+
+            return true;
+        }
+
+        int alterError = GetLastError();
+        bool found = false;
+        if (hasColumn(fromHandle, fromTable, fromName, found, fromLogger, fromLogConcurrentAdd) && found) {
+            if (fromLogConcurrentAdd) {
+                fromLogger.info(__FUNCTION__, StringFormat(
+                    "Column was added by another connection. table=%s column=%s", fromTable, fromName));
+            }
+
+            return true;
+        }
+
+        fromLogger.error(__FUNCTION__, StringFormat("ALTER TABLE failed. table=%s column=%s error=%d",
+            fromTable, fromName, alterError) + SqliteError::lockDetail(alterError));
+
+        return false;
+    }
+
+    /**
+     * 対象列がすべて見つかるか終端に達するまで検査する。
+     */
+    static bool inspectColumns(const int fromDatabaseHandle, const string fromTableName,
+            const string &fromColumnNames[], bool &fromFound[], bool &fromHasAllColumns,
+            Logger &fromLogger, const bool fromLogTable) {
         int total = ArraySize(fromColumnNames);
         int matched = 0;
         fromHasAllColumns = false;
@@ -119,7 +236,8 @@ public:
             }
 
             for (int i = 0; i < total; i++) {
-                if (columnName == fromColumnNames[i]) {
+                if (!fromFound[i] && columnName == fromColumnNames[i]) {
+                    fromFound[i] = true;
                     matched++;
                 }
             }
@@ -133,25 +251,6 @@ public:
         fromHasAllColumns = success && matched == total;
 
         return success;
-    }
-
-    /**
-     * 未登録の列を追加し、実行結果をそのまま返す。
-     */
-    static bool addIfMissing(const int fromHandle, const string fromTable, const string fromName,
-            const string fromDefinition, const string fromOperation, Logger &fromLogger) {
-        bool found = false;
-        if (!hasColumn(fromHandle, fromTable, fromName, found, fromLogger)) {
-            return false;
-        }
-
-        if (found) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE " + fromTable + " ADD COLUMN " + fromName + " " + fromDefinition;
-
-        return SqliteExecutor::executeSql(fromHandle, sql, fromOperation, fromLogger, "executeSql");
     }
 };
 

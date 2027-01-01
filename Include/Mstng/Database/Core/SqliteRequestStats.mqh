@@ -22,6 +22,23 @@ public:
     }
 
     /**
+     * 所有元の終了時に未報告分を出力する。
+     */
+    ~SqliteRequestStats() {
+        this.close();
+    }
+
+    /**
+     * 複数処理を含む操作の所要時間を記録する。SQL準備・再利用の集計とは分ける。
+     */
+    bool recordOperation(const string fromOperation, const ulong fromStarted, const bool fromSuccess) {
+        this.operationOnly = true;
+        this.record(fromOperation, fromStarted, GetMicrosecondCount(), false, true, fromSuccess, 0);
+
+        return fromSuccess;
+    }
+
+    /**
      * 準備失敗も1回として記録する。要求の準備からリセットまでの時間を含む。
      */
     void record(const string fromOperation, const ulong fromStarted, const ulong fromNow,
@@ -72,6 +89,9 @@ public:
     }
 
 private:
+    /** 操作単位の計測ではSQL単位の件数を表示しない。 */
+    bool operationOnly;
+
     /** SQL本文を含まない固定の操作名。 */
     string operation;
 
@@ -112,6 +132,15 @@ private:
      * 初回準備を除く再準備回数には、エラー後の再試行を含める。
      */
     void report() {
+        if (this.operationOnly) {
+            Logger operationLogger;
+            operationLogger.info(__FUNCTION__, StringFormat("DB operation. operation=%s calls=%I64u totalUs=%I64u "
+                "maxUs=%I64u failures=%I64u", this.operation, this.calls, this.totalUs, this.maxUs, this.failures));
+            this.reportedCalls = this.calls;
+
+            return;
+        }
+
         ulong prepares = this.calls - this.hits;
         double reusePercent = 100.0 * this.hits / this.calls;
         Logger logger;
@@ -128,6 +157,7 @@ private:
      */
     void reset() {
         this.operation = "";
+        this.operationOnly = false;
         this.calls = 0;
         this.hits = 0;
         this.failures = 0;

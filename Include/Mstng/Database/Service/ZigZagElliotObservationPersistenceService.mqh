@@ -95,20 +95,13 @@ public:
             return false;
         }
 
-        if (!SqliteBusyTimeout::setBusyTimeout(this.databaseHandle, 60000, this.logger)) {
-            SqliteBusyTimeout::setBusyTimeout(this.databaseHandle, 5000, this.logger);
-
+        if (!SqliteBusyTimeout::beginExtended(this.databaseHandle, 5000, this.logger)) {
             return false;
         }
 
-        bool isSucceeded = this.createTablesWithExtendedTimeout();
-        bool isTimeoutRestored = SqliteBusyTimeout::setBusyTimeout(this.databaseHandle, 5000, this.logger);
+        bool success = this.createTablesWithExtendedTimeout();
 
-        if (!isTimeoutRestored) {
-            return false;
-        }
-
-        return isSucceeded;
+        return SqliteBusyTimeout::finishExtended(this.databaseHandle, 5000, this.logger, success);
     }
 
     /**
@@ -213,7 +206,7 @@ public:
     int compareStoredSnapshot(const ZigZagElliotObservationEntity &fromEntity) {
         int request = this.verifyRequest.prepare(this.databaseHandle,
             "SELECT snapshot_hash FROM zigzag_elliot_observations WHERE id=? AND run_id=? "
-            "AND symbol_name=? AND anchor_bar_time=?");
+            "AND symbol_name=? AND anchor_bar_time=?", "observation.verify");
         if (request == INVALID_HANDLE) {
             return -1;
         }
@@ -256,7 +249,7 @@ private:
     Logger logger;
 
     /** 補正保存直前の元観測照合。照合結果は再利用しない。 */
-    SqliteReusableRequest verifyRequest;
+    SqliteTimedRequest verifyRequest;
 
     /** 同一Run・M5基準足で連続して新規保存した件数。 */
     int savedGroupCount;

@@ -103,8 +103,10 @@ def migrate(connection, table, fail_after=None):
     assert "SqliteTransaction::rollback(" in batch and "SqliteTransaction::commitMigration(" in batch
     begin = method(source("Database/Core/SqliteTransaction.mqh"), "beginMigration")
     lock = re.search(r'"UPDATE " \+ fromTableName \+ "[^"\n]+"', begin)[0]
-    assert "ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i]," in method(migration, "ensureColumns")
-    alter = method(migration, "ensureColumn")
+    assert "SqliteTableColumns::addMissingColumns(" in method(migration, "ensureColumns")
+    helper = source("Database/Core/SqliteTableColumns.mqh")
+    assert "addColumn(fromHandle, fromTable, fromNames[i]," in method(helper, "addMissingColumns")
+    alter = method(helper, "addColumn")
     alter = alter[alter.index('string sql ='):alter.index('ResetLastError();', alter.index('string sql ='))]
     connection.execute("BEGIN")
     try:
@@ -113,8 +115,8 @@ def migrate(connection, table, fail_after=None):
         for name, definition in additions:
             if name in columns(connection, table):
                 continue
-            connection.execute(sql_assignments(alter, fromTableName=table,
-                                                fromColumnName=name, fromColumnDefinition=definition))
+            connection.execute(sql_assignments(alter, fromTable=table,
+                                                fromName=name, fromDefinition=definition))
             added += 1
             if fail_after == added:
                 raise sqlite3.OperationalError("injected failure during ALTER sequence")

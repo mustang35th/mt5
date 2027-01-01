@@ -320,7 +320,7 @@ Check(plan.readStartTime==3900,"do not extend before requested range");
         source = READER.read_text(encoding='utf-8-sig')
         self.assertIn('SqliteDatabase::readDataVersion(this.database.getHandle())', method(source, 'getDataVersion'))
         database = (READER.parents[1] / 'SqliteDatabase.mqh').read_text(encoding='utf-8-sig')
-        sql = re.search(r'DatabasePrepare\(fromHandle, "([^"]+)"', method(database, 'readDataVersion'))[1]
+        sql = re.search(r'SqlitePragma::read\(fromHandle, "([^"]+)"', method(database, 'readDataVersion'))[1]
         schema_sql = re.search(r'this.readVersion\("([^"]+)"', method(source, 'prepareQueries'))[1]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'observations.sqlite'

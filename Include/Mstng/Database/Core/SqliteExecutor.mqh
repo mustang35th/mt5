@@ -146,16 +146,41 @@ public:
     }
 
     /**
+     * 同一接続で直前の更新件数を確認するSQLを返す。
+     */
+    static string changesSql() {
+        return "SELECT changes()";
+    }
+
+    /**
+     * 更新件数の取得だけを行う。0件の意味と要求の再利用は所有元が決める。
+     */
+    static bool readChanges(const int fromRequest, long &fromChanges, string &fromOperation) {
+        fromChanges = 0;
+        fromOperation = "DatabaseRead";
+        ResetLastError();
+        if (!DatabaseRead(fromRequest)) {
+            return false;
+        }
+
+        fromOperation = "DatabaseColumnLong";
+        ResetLastError();
+
+        return DatabaseColumnLong(fromRequest, 0, fromChanges);
+    }
+
+    /**
      * 登録成功時だけ、同じ接続の採番専用リクエストで登録IDを取得する。
      */
     static bool executeBoundInsertWithId(SqliteReusableRequest &fromRequest, const bool fromBound,
             const int fromDatabaseHandle, SqliteReusableRequest &fromIdRequest, long &fromInsertId,
-            Logger &fromLogger, const string fromMethodName, const string fromOperationName) {
-        if (!executeBoundInsert(fromRequest, fromBound, fromLogger, fromMethodName, fromOperationName)) {
+            Logger &fromLogger, const string fromMethodName, const string fromOperationName,
+            const bool fromReuse = true) {
+        if (!executeBoundInsert(fromRequest, fromBound, fromLogger, fromMethodName, fromOperationName, fromReuse)) {
             return false;
         }
 
-        return getLastInsertId(fromDatabaseHandle, fromInsertId, fromLogger, "getLastInsertId", fromIdRequest, true);
+        return getLastInsertId(fromDatabaseHandle, fromInsertId, fromLogger, "getLastInsertId", fromIdRequest, fromReuse);
     }
 
     /**

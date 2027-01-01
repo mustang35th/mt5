@@ -11,7 +11,7 @@ if TESTS_DIR not in sys.path:
 from Panel.test_currency_strength_rank_display import pair_fixture, panel_text_fixture, read_settings_fixture
 from Common.rank_history_fixture import adapt_delta_cache
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
-from Common.test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
+from Common.test_m5_observation_history_reader import m5_bar_time_fixture, pragma_read_fixture, resolve_refresh_intervals
 
 
 LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh'
@@ -97,7 +97,8 @@ public class ProviderFixture {
         source = yearly.read_text(encoding='utf-8-sig')
         body = method(source, "getObservationDataVersion").replace("::", ".").replace("NULL", "null")
         database = (ROOT / "Include/Mstng/Database/SqliteDatabase.mqh").read_text(encoding="utf-8-sig")
-        version = method(database, "readDataVersion").replace("request, 0, version", "request, 0, ref version")
+        version = method(database, "readDataVersion").replace("SqlitePragma::read(", "read(")
+        version = version.replace('", version);', '", ref version);')
         body = body.replace("year, exists", "year, ref exists").replace("SqliteDatabase.readDataVersion", "readDataVersion")
         fixture = r'''
 using System;
@@ -122,6 +123,9 @@ public class Probe {
  bool DatabaseRead(int request){return !failRead;}
  bool DatabaseColumnLong(int request,int column,ref long value){value=7;return true;}
  void DatabaseFinalize(int request){finalized++;}
+ void ResetLastError(){}
+ int GetLastError(){return 0;}
+''' + pragma_read_fixture() + r'''
  long readDataVersion(int fromHandle){''' + version + r'''}
  long getObservationDataVersion(long fromStartM5Time,long fromTargetM5Time,ref bool fromSameConnection){
 ''' + body + r'''

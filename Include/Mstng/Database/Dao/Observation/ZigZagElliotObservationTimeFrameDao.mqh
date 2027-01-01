@@ -201,15 +201,8 @@ public:
         }
 
         bool bound = this.bindEntity(requestHandle, fromEntity);
-        bool isExecuted = SqliteExecutor::executeBoundInsert(
-            this.insertRequests[slot], bound, this.logger, __FUNCTION__, "insert observation timeframe", this.saveParentWave
-        );
-
-        if (!isExecuted) {
-            return false;
-        }
-
-        return this.getLastInsertId(fromEntity.id);
+        return SqliteExecutor::executeBoundInsertWithId(this.insertRequests[slot], bound, this.databaseHandle,
+            this.idRequest, fromEntity.id, this.logger, __FUNCTION__, "insert observation timeframe", this.saveParentWave);
     }
 
 private:
@@ -505,17 +498,6 @@ private:
         }
 
         return count;
-    }
-
-    /**
-     * 直前に追加したレコードIDを取得する。
-     *
-     * @param fromInsertId 取得したIDの格納先。
-     * @return IDを取得できた場合true。
-     */
-    bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
-            this.idRequest, this.saveParentWave);
     }
 
     /**

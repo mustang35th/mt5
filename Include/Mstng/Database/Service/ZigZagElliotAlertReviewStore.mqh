@@ -124,13 +124,14 @@ public:
             return this.fail("保存", fromError, errorCode);
         }
 
-        request = this.changesRequest.prepare(this.database.getHandle(), "SELECT changes()", "review.changes");
+        request = this.changesRequest.prepare(this.database.getHandle(), SqliteExecutor::changesSql(), "review.changes");
         if (request == INVALID_HANDLE) {
             return this.fail("保存確認", fromError, this.changesRequest.getPrepareError());
         }
 
         long changes = 0;
-        success = DatabaseRead(request) && DatabaseColumnLong(request, 0, changes);
+        string operation = "";
+        success = SqliteExecutor::readChanges(request, changes, operation);
         errorCode = GetLastError();
         this.changesRequest.finish(success);
         if (!success) {

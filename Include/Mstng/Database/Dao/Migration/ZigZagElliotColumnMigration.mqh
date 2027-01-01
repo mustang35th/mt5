@@ -142,63 +142,8 @@ public:
         Logger &fromLogger,
         const bool fromLogConcurrentAdd = false
     ) {
-        bool hasColumnValue = false;
-
-        if (!hasColumn(
-                fromDatabaseHandle,
-                fromTableName,
-                fromColumnName,
-                hasColumnValue,
-                fromLogger, fromLogConcurrentAdd)) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE " + fromTableName + " ADD COLUMN ";
-        sql += fromColumnName + " " + fromColumnDefinition;
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, sql)) {
-            if (!fromLogConcurrentAdd) {
-                fromLogger.info(__FUNCTION__, fromLogLabel + " column added. table=" + fromTableName
-                    + " column=" + fromColumnName);
-            }
-
-            return true;
-        }
-
-        int alterErrorCode = GetLastError();
-        bool hasColumnAfterFailure = false;
-
-        if (hasColumn(
-                fromDatabaseHandle,
-                fromTableName,
-                fromColumnName,
-                hasColumnAfterFailure,
-                fromLogger, fromLogConcurrentAdd) && hasColumnAfterFailure) {
-            if (fromLogConcurrentAdd) {
-                fromLogger.info(__FUNCTION__, StringFormat(
-                    "Column was added by another connection. table=%s column=%s", fromTableName, fromColumnName
-                ));
-            }
-
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "ALTER TABLE failed. table=%s column=%s error=%d",
-                fromTableName,
-                fromColumnName,
-                alterErrorCode
-            )
-        );
-
-        return false;
+        return SqliteTableColumns::addIfMissing(fromDatabaseHandle, fromTableName, fromColumnName,
+            fromColumnDefinition, fromLogLabel, fromLogger, fromLogConcurrentAdd, true);
     }
 
     /**
@@ -207,20 +152,8 @@ public:
     static bool ensureColumns(const int fromDatabaseHandle, const string fromTableName,
             const string &fromColumnNames[], const string &fromDefinitions[], const string fromLogLabel,
             Logger &fromLogger) {
-        int total = ArraySize(fromColumnNames);
-        if (total == 0 || total != ArraySize(fromDefinitions)) {
-            fromLogger.error(__FUNCTION__, fromLogLabel + " invalid column definitions.");
-            return false;
-        }
-
-        for (int i = 0; i < total; i++) {
-            if (!ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i],
-                    fromDefinitions[i], fromLogLabel, fromLogger)) {
-                return false;
-            }
-        }
-
-        return true;
+        return SqliteTableColumns::addMissingColumns(fromDatabaseHandle, fromTableName,
+            fromColumnNames, fromDefinitions, fromLogLabel, fromLogger, true);
     }
 
     /**

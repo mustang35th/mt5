@@ -88,13 +88,8 @@ public:
 
         int originalBusyTimeoutMilliseconds = (int)originalBusyTimeout;
 
-        if (!SqliteBusyTimeout::setBusyTimeout(fromDatabaseHandle, 60000, logger, "JST migration busy timeout")) {
-            SqliteBusyTimeout::setBusyTimeout(
-                fromDatabaseHandle,
-                originalBusyTimeoutMilliseconds,
-                logger, "JST migration busy timeout"
-            );
-
+        string operation = "JST migration busy timeout";
+        if (!SqliteBusyTimeout::beginExtended(fromDatabaseHandle, originalBusyTimeoutMilliseconds, logger, operation)) {
             return false;
         }
 
@@ -107,17 +102,8 @@ public:
             logger
         );
 
-        bool isTimeoutRestored = SqliteBusyTimeout::setBusyTimeout(
-            fromDatabaseHandle,
-            originalBusyTimeoutMilliseconds,
-            logger, "JST migration busy timeout"
-        );
-
-        if (!isTimeoutRestored) {
-            return false;
-        }
-
-        return isSucceeded;
+        return SqliteBusyTimeout::finishExtended(fromDatabaseHandle, originalBusyTimeoutMilliseconds,
+            logger, isSucceeded, operation);
     }
 
 private:

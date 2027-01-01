@@ -8,24 +8,24 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_VERSION_MQH
 
 /** ZigZagElliot のプログラム版。 */
-#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.47"
+#define ZIGZAG_ELLIOT_PROGRAM_VERSION "4.48"
 
 /** ZigZagElliotList のプログラム版。 */
-#define ZIGZAG_ELLIOT_LIST_VERSION "1.64"
+#define ZIGZAG_ELLIOT_LIST_VERSION "1.65"
 
 /** ZigZagElliotMonitor のプログラム版。 */
-#define ZIGZAG_ELLIOT_MONITOR_VERSION "1.59"
+#define ZIGZAG_ELLIOT_MONITOR_VERSION "1.60"
 
 /** ZigZagElliotH1ObservationAll のプログラム版。 */
-#define ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION "1.20"
+#define ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION "1.21"
 
 /** ZigZagElliotM5ObservationAll のプログラム版。 */
-#define ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION "1.31"
+#define ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION "1.32"
 
 /** ZigZagElliotAlertHistory のプログラム版。 */
-#define ZIGZAG_ELLIOT_ALERT_HISTORY_VERSION "1.41"
+#define ZIGZAG_ELLIOT_ALERT_HISTORY_VERSION "1.42"
 
 /** ZigZagElliotCorrectionHistory のプログラム版。 */
-#define ZIGZAG_ELLIOT_CORRECTION_HISTORY_VERSION "1.14"
+#define ZIGZAG_ELLIOT_CORRECTION_HISTORY_VERSION "1.15"
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_VERSION_MQH

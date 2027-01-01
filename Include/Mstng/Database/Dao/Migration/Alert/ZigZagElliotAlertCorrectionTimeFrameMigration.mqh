@@ -8,6 +8,7 @@
 #define MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 
 #include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqlitePragma.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -133,16 +134,15 @@ private:
      * 呼出元接続の外部キー設定を取得する。
      */
     static bool readForeignKeys(const int fromDatabaseHandle, int &fromValue, Logger &fromLogger) {
-        int request = DatabasePrepare(fromDatabaseHandle, "PRAGMA foreign_keys");
-        if (request == INVALID_HANDLE) {
-            fromLogger.error(__FUNCTION__, "foreign_keys prepare failed.");
+        long enabled = 0;
+        if (!SqlitePragma::readChecked(fromDatabaseHandle, "PRAGMA foreign_keys", enabled, fromLogger, __FUNCTION__)
+                || (enabled != 0 && enabled != 1)) {
             return false;
         }
 
-        bool succeeded = DatabaseRead(request) && DatabaseColumnInteger(request, 0, fromValue);
-        DatabaseFinalize(request);
+        fromValue = (int)enabled;
 
-        return succeeded;
+        return true;
     }
 
     /**

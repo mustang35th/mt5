@@ -102,8 +102,9 @@ public class Fixture : Api {
 }
 """
         run_csharp(source, "(New-Object Fixture).Run()")
-        self.assertRegex(dao, r'SqliteExecutor::executeBoundInsert\(\s*this\.insertRequests\[slot\],'
-                              r' bound, this\.logger, __FUNCTION__, "insert observation timeframe", this\.saveParentWave')
+        self.assertRegex(dao, r'SqliteExecutor::executeBoundInsertWithId\(this\.insertRequests\[slot\], bound,'
+                              r' this\.databaseHandle,\s+this\.idRequest, fromEntity\.id, this\.logger,'
+                              r' __FUNCTION__, "insert observation timeframe", this\.saveParentWave\)')
 
     def test_parent_binding_depends_on_observation_mode_and_parent_status(self):
         dao = read(MST / "Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh")

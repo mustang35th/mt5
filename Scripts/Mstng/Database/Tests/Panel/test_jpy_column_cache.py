@@ -10,13 +10,13 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import history_read_fixture, ROOT, method, run_csharp, extracted_methods
+from Common.test_m5_observation_history_reader import history_read_fixture, pragma_read_fixture, ROOT, method, run_csharp, extracted_methods
 
 
 class JpyColumnCacheTests(unittest.TestCase):
     def test_sqlite_schema_version_matches_the_read_snapshot(self):
         source = (ROOT / 'Include/Mstng/Database/Query/ZigZagElliotAlertHistoryReader.mqh').read_text(encoding='utf-8-sig')
-        sql = re.search(r'this.prepare\("([^"]+)"', method(source, 'prepareAlertColumnCache'))[1]
+        sql = re.search(r'SqlitePragma::readChecked\(this.database.getHandle\(\), "([^"]+)"', method(source, 'prepareAlertColumnCache'))[1]
         with tempfile.TemporaryDirectory(prefix='jpy-schema-') as directory:
             path = Path(directory) / 'fixture.sqlite'
             with closing(sqlite3.connect(path)) as writer:
@@ -37,7 +37,7 @@ class JpyColumnCacheTests(unittest.TestCase):
     def test_snapshot_cache_schema_changes_reconnection_and_failures(self):
         path = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotAlertHistoryReader.mqh'
         source = path.read_text(encoding='utf-8-sig')
-        methods = history_read_fixture()
+        methods = history_read_fixture() + pragma_read_fixture()
         for name, signature in (
             ('clearAlertColumnCache', 'void clearAlertColumnCache()'),
             ('prepareAlertColumnCache', 'bool prepareAlertColumnCache(ref string fromError)'),
@@ -46,6 +46,9 @@ class JpyColumnCacheTests(unittest.TestCase):
             ('close', 'void close()'),
         ):
             body = method(source, name).replace('NULL', 'null')
+            if name == 'prepareAlertColumnCache':
+                body = body.replace("Logger logger;", "").replace("SqlitePragma::readChecked(", "read(")
+                body = body.replace("schemaVersion, logger, __FUNCTION__", "schemaVersion")
             if name == 'tableColumns':
                 query = (ROOT / 'Include/Mstng/Database/Query/ZigZagElliotHistoryQuery.mqh').read_text(encoding='utf-8-sig')
                 scan = method(query, 'tableColumns').replace('this.prepare(fromHandle, ', 'this.prepare(')
@@ -93,7 +96,8 @@ public class Fixture {
   if(columnFailure){hasRow=false;error="column failure";return false;}
   hasRow=position++<columns.Length;return true;
  }
- bool readLongValue(int request,int offset,ref long value){value=version;return true;}
+ int DatabasePrepare(int handle,string sql){return prepare(sql,ref activeError);}
+ bool DatabaseColumnLong(int request,int offset,ref long value){value=version;return true;}
  bool readTextValue(int request,int offset,ref string value){value=columns[position-1];return true;}
  void DatabaseFinalize(int request){}
  bool DatabaseExecute(int handle,string sql){return sql!="COMMIT" || !commitFailure;}

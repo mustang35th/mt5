@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 #define MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 
+#include <Mstng\Database\Core\SqlitePragma.mqh>
 #include <Mstng\Database\Query\M5ObservationColumn.mqh>
 #include <Mstng\Database\Query\M5ObservationColumnReader.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
@@ -405,20 +406,8 @@ private:
      * 同じ接続の更新番号またはスキーマ番号を取得する。取得できない場合は再利用しない。
      */
     long readVersion(const string fromPragma) {
-        string error = "";
-        int request = this.prepare(fromPragma, error);
-        if (request == INVALID_HANDLE) {
-            return 0;
-        }
-
         long version = 0;
-        bool hasRow = false;
-        if (!this.readNext(request, hasRow, error) || !hasRow
-                || !M5ObservationColumnReader::readLongValue(request, 0, version)) {
-            version = 0;
-        }
-
-        DatabaseFinalize(request);
+        SqlitePragma::read(this.database.getHandle(), fromPragma, version);
 
         return version;
     }

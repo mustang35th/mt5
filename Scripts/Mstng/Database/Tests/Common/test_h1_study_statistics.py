@@ -13,12 +13,13 @@ from Common.test_m5_observation_history_reader import ROOT, extracted_methods, r
 class H1StudyStatisticsTests(unittest.TestCase):
     def test_query_rows_discard_partial_results_and_finalize(self):
         folder = ROOT / "Include/Mstng/Analysis"
-        rows = (folder / "ZigZagElliotQueryRows.mqh").read_text(encoding="utf-8-sig")
+        rows = (folder.parent / "Database/Core/SqliteQueryRows.mqh").read_text(encoding="utf-8-sig")
         runs = (folder / "ZigZagElliotSourceRunQuery.mqh").read_text(encoding="utf-8-sig")
-        methods = extracted_methods(rows, ("readNext", "append", "finish"))
+        methods = extracted_methods(rows, ("readNext", "resize", "append", "finish"))
         methods += extracted_methods(runs, ("collectRuns", "appendRun"))
         methods = methods.replace("ZigZagElliotQueryRows.", "").replace("RunInfo", "Row")
         methods = methods.replace("Row[] from", "ref Row[] from").replace("bool fromHasRow", "ref bool fromHasRow")
+        methods = methods.replace("resize(fromRows,", "resize(ref fromRows,")
         methods = methods.replace("ArrayResize(fromRows,", "ArrayResize(ref fromRows,")
         methods = methods.replace("fromRequest, fromInfos,", "fromRequest, ref fromInfos,")
         methods = methods.replace("(fromInfos,", "(ref fromInfos,").replace("info, hasRow,", "info, ref hasRow,")
@@ -30,9 +31,7 @@ class H1StudyStatisticsTests(unittest.TestCase):
 using System;
 public struct Row { public int id; public void reset(){id=0;} }
 public class Logger { public int errors; public void error(string name,string text){errors++;} }
-public class ZigZagElliotQueryLog {
- public static void error(Logger log,string name,string action,int number){log.error(name,action);}
-}
+public static class SqliteError {public static string lockDetail(int code){return "";}}
 public class Query {
  const int ERR_DATABASE_NO_MORE_DATA=99;
  static int mode,reads,closed,last;
