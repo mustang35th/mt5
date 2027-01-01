@@ -14,6 +14,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 実行時通貨強弱情報の取得状態。
@@ -174,18 +175,10 @@ struct CurrencyStrengthExecutionInfo {
             return false;
         }
 
-        if (this.pairRankInfo.baseLongMediumTermAverageRank < 1
-                || this.pairRankInfo.baseLongMediumTermAverageRank > 8
-                || this.pairRankInfo.baseMediumShortTermAverageRank < 1
-                || this.pairRankInfo.baseMediumShortTermAverageRank > 8
-                || this.pairRankInfo.quoteLongMediumTermAverageRank < 1
-                || this.pairRankInfo.quoteLongMediumTermAverageRank > 8
-                || this.pairRankInfo.quoteMediumShortTermAverageRank < 1
-                || this.pairRankInfo.quoteMediumShortTermAverageRank > 8) {
-            return false;
-        }
-
-        return true;
+        return CurrencyStrengthRankValidator::isValidPair(this.pairRankInfo.baseLongMediumTermAverageRank,
+                this.pairRankInfo.quoteLongMediumTermAverageRank)
+            && CurrencyStrengthRankValidator::isValidPair(this.pairRankInfo.baseMediumShortTermAverageRank,
+                this.pairRankInfo.quoteMediumShortTermAverageRank);
     }
 
     /**
@@ -194,10 +187,8 @@ struct CurrencyStrengthExecutionInfo {
     bool hasValidLongMediumRanks() const {
         return this.pairRankInfo.baseCurrency != "" && this.pairRankInfo.quoteCurrency != ""
             && this.pairRankInfo.baseCurrency != this.pairRankInfo.quoteCurrency
-            && this.pairRankInfo.baseLongMediumTermAverageRank >= 1
-            && this.pairRankInfo.baseLongMediumTermAverageRank <= 8
-            && this.pairRankInfo.quoteLongMediumTermAverageRank >= 1
-            && this.pairRankInfo.quoteLongMediumTermAverageRank <= 8;
+            && CurrencyStrengthRankValidator::isValidPair(this.pairRankInfo.baseLongMediumTermAverageRank,
+                this.pairRankInfo.quoteLongMediumTermAverageRank);
     }
 
     /**
@@ -230,10 +221,8 @@ struct CurrencyStrengthExecutionInfo {
     bool hasValidMediumShortRanks() const {
         return this.pairRankInfo.baseCurrency != "" && this.pairRankInfo.quoteCurrency != ""
             && this.pairRankInfo.baseCurrency != this.pairRankInfo.quoteCurrency
-            && this.pairRankInfo.baseMediumShortTermAverageRank >= 1
-            && this.pairRankInfo.baseMediumShortTermAverageRank <= 8
-            && this.pairRankInfo.quoteMediumShortTermAverageRank >= 1
-            && this.pairRankInfo.quoteMediumShortTermAverageRank <= 8;
+            && CurrencyStrengthRankValidator::isValidPair(this.pairRankInfo.baseMediumShortTermAverageRank,
+                this.pairRankInfo.quoteMediumShortTermAverageRank);
     }
 
     /**

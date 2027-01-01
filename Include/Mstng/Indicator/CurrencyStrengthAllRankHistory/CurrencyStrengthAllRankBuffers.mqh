@@ -204,7 +204,7 @@ protected:
                 ranks[i] = point.getMediumShortRank(currencyName);
             }
 
-            if (ranks[i] < 1 || ranks[i] > 8) {
+            if (!CurrencyStrengthRankValidator::isValidRank(ranks[i])) {
                 clearBufferValues(fromBufferIndex);
 
                 return;
@@ -507,34 +507,6 @@ private:
                 chfActualRankBuffer[fromBufferIndex] = fromValue;
                 break;
         }
-    }
-
-    /**
-     * DB順位を1位が上になる表示位置へ変換する。
-     *
-     * @param fromRank DB順位。
-     * @return 1位を-1、8位を-8とした表示位置。無効時は空値。
-     */
-    double getDisplayRankValue(const int fromRank) {
-        if (fromRank < 1 || fromRank > 8) {
-            return EMPTY_VALUE;
-        }
-
-        return (double)(0 - fromRank);
-    }
-
-    /**
-     * DB順位をデータウィンドウ用の実順位へ変換する。
-     *
-     * @param fromRank DB順位。
-     * @return 1から8の実順位。無効時は空値。
-     */
-    double getActualRankValue(const int fromRank) {
-        if (fromRank < 1 || fromRank > 8) {
-            return EMPTY_VALUE;
-        }
-
-        return (double)fromRank;
     }
 };
 

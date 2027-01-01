@@ -14,6 +14,7 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthRankCanvas.mqh>
 #include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapCoordinates.mqh>
 #include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapSnapshot.mqh>
 
@@ -73,8 +74,6 @@ public:
         int width = coordinates.viewport.width;
         int height = coordinates.viewport.height;
         int offset = coordinates.viewport.offset;
-        int firstVisible = coordinates.viewport.firstVisible;
-        int visibleBars = coordinates.viewport.visibleBars;
         int count = MathMin(ArraySize(fromGap), ArraySize(fromBarTime));
         string viewKey = coordinates.viewport.key(count);
         bool objectReady = this.created && this.windowIndex == fromSubWindow
@@ -83,8 +82,8 @@ public:
             return true;
         }
 
-        int newest = MathMax(0, firstVisible - visibleBars - 1);
-        int fillOldest = MathMin(count - 1, firstVisible + 1);
+        int newest = coordinates.viewport.newestIndex();
+        int fillOldest = coordinates.viewport.oldestIndex(count);
         color previousFillColor = this.getPreviousFillColor(fromGap, fromBarTime, count, fillOldest);
         if (objectReady && this.lastViewKey == viewKey
                 && this.snapshot.matches(fromGap, fromBarTime, newest, fillOldest)
@@ -99,7 +98,7 @@ public:
         }
 
         // 順位文字が線との重なり判定に使う、可視範囲の古い側の隣まで共用する。
-        int oldest = MathMin(count - 1, firstVisible + 2);
+        int oldest = MathMin(count - 1, fillOldest + 1);
         if (!coordinates.prepare(this.chartId, fromSubWindow, viewKey, fromGap, fromBarTime,
                 newest, oldest, offset)) {
             this.lastViewKey = "";
@@ -108,8 +107,8 @@ public:
         }
 
         this.canvas.Erase(0);
-        bool rendered = this.renderSegments(fromGap, fromBarTime, count, firstVisible,
-            visibleBars, width, height, coordinates, previousFillColor);
+        bool rendered = this.renderSegments(fromGap, fromBarTime, newest, fillOldest,
+            width, height, coordinates, previousFillColor);
         ResetLastError();
         this.canvas.Update(false);
         bool updated = GetLastError() == 0;
@@ -176,8 +175,8 @@ private:
             const bool fromObjectReady) {
         if (!fromObjectReady) {
             this.clear();
-            if (!this.canvas.CreateBitmapLabel(this.chartId, fromSubWindow, this.objectName,
-                    0, 0, fromWidth, fromHeight, COLOR_FORMAT_ARGB_NORMALIZE)) {
+            if (!CurrencyStrengthRankCanvas::create(this.canvas, this.chartId, this.objectName,
+                    fromSubWindow, 0, fromWidth, fromHeight)) {
                 this.canvas.Destroy();
                 ObjectDelete(this.chartId, this.objectName);
 
@@ -186,12 +185,8 @@ private:
 
             this.created = true;
             this.windowIndex = fromSubWindow;
-            if (!ObjectSetInteger(this.chartId, this.objectName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_BACK, true)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_SELECTABLE, false)
+            if (!CurrencyStrengthRankCanvas::configure(this.chartId, this.objectName, true)
                     || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_SELECTED, false)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_HIDDEN, true)
                     || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_ZORDER, 0)
                     || !ObjectSetString(this.chartId, this.objectName, OBJPROP_TOOLTIP, "\n")) {
                 this.clear();
@@ -214,28 +209,22 @@ private:
      * 同値では直前の色を維持し、欠損区間では方向をリセットする。
      */
     bool renderSegments(const double &fromGap[], const double &fromBarTime[],
-            const int fromCount, const int fromFirstVisible, const int fromVisibleBars,
+            const int fromNewest, const int fromOldest,
             const int fromWidth, const int fromHeight, DrawCurrencyStrengthRankGapCoordinates &fromCoordinates,
             const color fromPreviousFillColor) {
-        int oldest = MathMin(fromCount - 1, fromFirstVisible + 1);
-        int newest = MathMax(0, fromFirstVisible - fromVisibleBars - 1);
         bool result = true;
         bool zeroReady = false;
         int zeroY = 0;
         color fillColor = fromPreviousFillColor;
-        for (int i = oldest - 1; i >= newest; i--) {
+        for (int i = fromOldest - 1; i >= fromNewest; i--) {
             if (!this.isSegmentAvailable(fromGap, fromBarTime, i)) {
                 fillColor = C'38,38,38';
                 continue;
             }
 
-            if (fromGap[i] > fromGap[i + 1]) {
-                fillColor = C'0,51,51';
-            } else if (fromGap[i] < fromGap[i + 1]) {
-                fillColor = C'51,21,36';
-            }
+            fillColor = this.segmentColor(fromGap[i], fromGap[i + 1], fillColor);
 
-            int pointIndex = i - newest;
+            int pointIndex = i - fromNewest;
             if (!fromCoordinates.points[pointIndex].valid || !fromCoordinates.points[pointIndex + 1].valid) {
                 result = false;
                 continue;
@@ -259,6 +248,21 @@ private:
     }
 
     /**
+     * 順位差の変化に応じた色を返す。同値の場合は指定された色を引き継ぐ。
+     */
+    color segmentColor(const double fromNewer, const double fromOlder, const color fromFlat) const {
+        if (fromNewer > fromOlder) {
+            return C'0,51,51';
+        }
+
+        if (fromNewer < fromOlder) {
+            return C'51,21,36';
+        }
+
+        return fromFlat;
+    }
+
+    /**
      * 可視範囲の左端へ引き継ぐ色を、保持済みの古い隣接足から求める。
      * 最初の変化または欠損で探索を止め、方向不明なら灰色を返す。
      */
@@ -273,12 +277,9 @@ private:
                 break;
             }
 
-            if (fromGap[i] > fromGap[i + 1]) {
-                return C'0,51,51';
-            }
-
-            if (fromGap[i] < fromGap[i + 1]) {
-                return C'51,21,36';
+            color changed = this.segmentColor(fromGap[i], fromGap[i + 1], clrNONE);
+            if (changed != clrNONE) {
+                return changed;
             }
         }
 

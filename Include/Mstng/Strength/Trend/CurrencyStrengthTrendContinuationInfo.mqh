@@ -11,6 +11,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_INFO_MQH
 #define MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_INFO_MQH
 
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationPolicy.mqh>
+
 /**
  * 直近3時間の通貨強弱方向の継続判定を保持する。
  */
@@ -64,8 +66,7 @@ struct CurrencyStrengthTrendContinuationInfo {
      */
     bool isQualified() const {
         return this.available
-            && this.matchedCount * 100 >= 36 * 80
-            && this.consecutiveSeconds >= 1800;
+            && CurrencyStrengthTrendContinuationPolicy::qualifies(this.matchedCount, this.consecutiveSeconds);
     }
 };
 

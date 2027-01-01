@@ -9,7 +9,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 def wrap(path, name, signature):
-    code = (ROOT / path).read_text(encoding='utf-8-sig').replace('color getPreviousFillColor(', 'int getPreviousFillColor(')
+    code = (ROOT / path).read_text(encoding='utf-8-sig').replace('color ', 'int ').replace('clrNONE', '-1')
     body = method(code, name)
     body = body.replace('(datetime)', '(long)').replace('datetime ', 'long ').replace('color ', 'int ')
     body = body.replace("C'38,38,38'", '1').replace("C'0,51,51'", '2').replace("C'51,21,36'", '3')
@@ -55,6 +55,8 @@ public class Viewport : Api {
         view = 'Include/Mstng/Draw/Strength/RankGap/CurrencyStrengthRankGapViewport.mqh'
         source += wrap(view, 'load', 'bool load(long fromChartId,int fromSubWindow)').replace(
             '(bool)ChartGetInteger(this.chartId, CHART_SHIFT)', 'ChartGetInteger(this.chartId, CHART_SHIFT)!=0')
+        source += wrap(view, 'newestIndex', 'int newestIndex()')
+        source += wrap(view, 'oldestIndex', 'int oldestIndex(int fromCount)')
         source += wrap(view, 'reset', 'void reset()')
         source += r'''}
 public class Coordinates : Api {
@@ -73,7 +75,8 @@ public class Fill : Api {
  void fillSegment(int olderX,int olderY,int newerX,int newerY,int zeroY,int width,int height,int color){segments.Add(olderX+","+olderY+","+newerX+","+newerY+","+zeroY+","+color);}
 '''
         for name, signature in [
-            ('renderSegments', 'bool renderSegments(double[] fromGap,double[] fromBarTime,int fromCount,int fromFirstVisible,int fromVisibleBars,int fromWidth,int fromHeight,Coordinates fromCoordinates,int fromPreviousFillColor)'),
+            ('segmentColor', 'int segmentColor(double fromNewer,double fromOlder,int fromFlat)'),
+            ('renderSegments', 'bool renderSegments(double[] fromGap,double[] fromBarTime,int fromNewest,int fromOldest,int fromWidth,int fromHeight,Coordinates fromCoordinates,int fromPreviousFillColor)'),
             ('getPreviousFillColor', 'int getPreviousFillColor(double[] fromGap,double[] fromBarTime,int fromCount,int fromIndex)'),
             ('isSegmentAvailable', 'bool isSegmentAvailable(double[] fromGap,double[] fromBarTime,int fromIndex)')]:
             source += wrap(fill, name, signature)
@@ -106,7 +109,10 @@ public class Fixture : Api {
    for(int i=0;i<count;i++){gap[i]=random.Next(-7,8);if(random.Next(0,9)==0)gap[i]=EMPTY_VALUE;}
    int first=run%110,visible=40,newest=Math.Max(0,first-visible-1),oldest=Math.Min(count-1,first+2);
    var shared=new Coordinates();Check(shared.prepare(1,1,"view",gap,time,newest,oldest,200),"prepare including empty view");
-   var actual=new Fill();var expected=new Fill();Check(actual.renderSegments(gap,time,count,first,visible,1400,140,shared,actual.getPreviousFillColor(gap,time,count,Math.Min(count-1,first+1))),"shared render");expected.legacy(gap,time,first,visible,200);
+   shared.viewport.firstVisible=first;shared.viewport.visibleBars=visible;
+   Check(shared.viewport.newestIndex()==newest && shared.viewport.oldestIndex(count)==Math.Min(count-1,first+1)
+     && shared.viewport.oldestIndex(count-1)==Math.Min(count-2,first+1),"fill and label bounds");
+   var actual=new Fill();var expected=new Fill();Check(actual.renderSegments(gap,time,shared.viewport.newestIndex(),shared.viewport.oldestIndex(count),1400,140,shared,actual.getPreviousFillColor(gap,time,count,Math.Min(count-1,first+1))),"shared render");expected.legacy(gap,time,first,visible,200);
    Check(string.Join("|",actual.segments.ToArray())==string.Join("|",expected.segments.ToArray()),"identical segment endpoints, zero, colors across missing/flat/crossing gaps");
    int before=calls;Check(shared.prepare(1,1,"view",gap,time,newest,oldest,200) && calls==before,"label consumer shares without transforms");
    for(int i=0;i<shared.points.Length;i++){
@@ -116,7 +122,7 @@ public class Fixture : Api {
    }
   }
   calls=0;var times=Times(102);var gaps=new double[102];var cache=new Coordinates();
-  Check(cache.prepare(1,1,"a",gaps,times,0,101,200),"dense view");var fill=new Fill();fill.renderSegments(gaps,times,102,100,100,1400,140,cache,fill.getPreviousFillColor(gaps,times,102,101));
+  Check(cache.prepare(1,1,"a",gaps,times,0,101,200),"dense view");var fill=new Fill();fill.renderSegments(gaps,times,0,101,1400,140,cache,fill.getPreviousFillColor(gaps,times,102,101));
   int zero=0;Check(cache.prepare(1,1,"a",gaps,times,0,101,200) && cache.getZeroY(60000,ref zero) && calls==103,"102 vertices and one zero conversion across both consumers");
   gaps[0]=7;cache.beginFrame();Check(cache.prepare(1,1,"a",gaps,times,0,101,200) && cache.points[0].top==58,"next event observes data change despite identical viewport");
   viewShift=30;int beforeView=calls;Check(cache.prepare(1,1,"scroll",gaps,times,0,101,200) && calls==beforeView+102 && cache.points[0].left==1030,"view-key change recomputes geometry");

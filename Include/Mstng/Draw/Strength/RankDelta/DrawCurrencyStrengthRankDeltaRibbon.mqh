@@ -10,6 +10,7 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthRankCanvas.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -311,19 +312,15 @@ private:
     bool prepareCanvas(const int fromWidth, const int fromTop, const bool fromReady) {
         if (!fromReady) {
             this.clear();
-            if (!this.canvas.CreateBitmapLabel(this.chartId, 0, this.objectName, 0, fromTop,
-                    fromWidth, CanvasHeight, COLOR_FORMAT_ARGB_NORMALIZE)) {
+            if (!CurrencyStrengthRankCanvas::create(this.canvas, this.chartId, this.objectName,
+                    0, fromTop, fromWidth, CanvasHeight)) {
                 ObjectDelete(this.chartId, this.objectName);
 
                 return false;
             }
 
             this.created = true;
-            if (!ObjectSetInteger(this.chartId, this.objectName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_BACK, false)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_SELECTABLE, false)
-                    || !ObjectSetInteger(this.chartId, this.objectName, OBJPROP_HIDDEN, true)
+            if (!CurrencyStrengthRankCanvas::configure(this.chartId, this.objectName, false)
                     || !ObjectSetString(this.chartId, this.objectName, OBJPROP_TOOLTIP, "\n")
                     || !this.canvas.FontSet("MS Gothic", 12)) {
                 return false;

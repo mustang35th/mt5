@@ -27,6 +27,11 @@ public:
     }
 
     /**
+     * 候補の順位差・継続率で履歴が不足した場合の再取得間隔を返す。
+     */
+    static ulong candidateRetryMilliseconds() { return 60000; }
+
+    /**
      * 全通貨は未着時だけ再照会までの待機を最大5秒とする。
      */
     static ulong waitingInterval(const ulong fromNormal, const bool fromWaiting) {

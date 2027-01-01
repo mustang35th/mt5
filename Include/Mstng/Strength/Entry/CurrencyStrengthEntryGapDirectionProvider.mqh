@@ -11,6 +11,9 @@
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryCache.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 
 /**
  * 候補一覧の両集計期間の増減判定に使う、過去30日の全通貨M5順位を共通で保持する。
@@ -89,7 +92,7 @@ public:
         ulong nowTick = GetTickCount64();
         bool targetChanged = this.targetM5BarTime != fromTargetM5BarTime;
         bool retry = !this.tester && this.retryNeeded
-            && nowTick - this.lastAttemptTick >= 60000;
+            && nowTick - this.lastAttemptTick >= CurrencyStrengthHistoryRefreshPolicy::candidateRetryMilliseconds();
         if (targetChanged || retry) {
             this.targetM5BarTime = fromTargetM5BarTime;
             this.querySucceeded = this.refresh(fromTargetM5BarTime);
@@ -172,7 +175,7 @@ private:
      * 初回と失敗後は30日分、通常は直前取得末尾を含む範囲を再取得する。
      */
     bool refresh(const datetime fromTargetM5BarTime) {
-        datetime firstTime = (datetime)MathMax(M5_BAR_SECONDS, (long)fromTargetM5BarTime - 30 * 86400);
+        datetime firstTime = CurrencyStrengthHistoryTime::gapHistoryStart(fromTargetM5BarTime);
         datetime lastTime = fromTargetM5BarTime - M5_BAR_SECONDS;
         datetime queryStartTime = firstTime;
         int pointCount = ArraySize(this.points);
@@ -211,36 +214,18 @@ private:
      */
     bool replaceHistory(const datetime fromFirstTime, const datetime fromQueryStartTime,
             const CurrencyStrengthAllRankPoint &fromQueriedPoints[]) {
-        int pointCount = ArraySize(this.points);
-        int firstIndex = 0;
-        while (firstIndex < pointCount && this.points[firstIndex].m5BarTime < fromFirstTime) {
-            firstIndex++;
-        }
+        int firstIndex = CurrencyStrengthHistoryCache::lowerBound(this.points, 0, fromFirstTime);
+        int replaceIndex = CurrencyStrengthHistoryCache::lowerBound(this.points, firstIndex, fromQueryStartTime);
+        int retainedCount = replaceIndex - firstIndex;
 
-        int retainedCount = 0;
-        for (int i = firstIndex; i < pointCount; i++) {
-            if (this.points[i].m5BarTime >= fromQueryStartTime) {
-                break;
+        // 評価側は先頭から全件を使う。期限切れの点がある場合だけ残す範囲を前へ詰める。
+        if (firstIndex > 0) {
+            for (int i = 0; i < retainedCount; i++) {
+                this.points[i] = this.points[firstIndex + i];
             }
-
-            if (retainedCount != i) {
-                this.points[retainedCount] = this.points[i];
-            }
-
-            retainedCount++;
         }
 
-        int queriedCount = ArraySize(fromQueriedPoints);
-        int totalCount = retainedCount + queriedCount;
-        if (ArrayResize(this.points, totalCount) != totalCount) {
-            return false;
-        }
-
-        for (int i = 0; i < queriedCount; i++) {
-            this.points[retainedCount + i] = fromQueriedPoints[i];
-        }
-
-        return true;
+        return CurrencyStrengthHistoryCache::replaceTail(this.points, retainedCount, fromQueriedPoints, 0);
     }
 
     /**

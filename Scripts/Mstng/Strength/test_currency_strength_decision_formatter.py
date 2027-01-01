@@ -59,10 +59,16 @@ public class Info {
 }
 public class Display {public string text,tooltip;public int textColor;}
 public static class CurrencyStrengthRankValidator {
-""" + wrap(VALIDATOR, "static bool isValidRank(int fromRank)") + """}
+""" + wrap(VALIDATOR, "static bool isValidRank(int fromRank)") + wrap(VALIDATOR, "static bool isValidPair(int fromBaseRank,int fromQuoteRank)") + """}
 public class CurrencyStrengthRankAndSignal : Api {
 """
     for signature in (
+        "static int extremeForValidRanks(int fromBaseRank,int fromQuoteRank)",
+        "static int directionForValidRanks(int fromBaseRank,int fromQuoteRank,int fromMinimumDifference)",
+        "static int getExtremeDirection(int fromBaseRank,int fromQuoteRank)",
+        "static bool hasValidRibbonRanks(Ranks fromPoint,bool fromLongMediumOnly=false)",
+        "static int getDirection(Ranks fromPoint,int fromMinimumDifference,bool fromLongMediumOnly=false)",
+        "static int getRibbonState(Ranks fromPoint,int fromMinimumDifference,bool fromLongMediumOnly,int fromChartPeriod)",
         "static int getLongMediumDirection(int fromBaseRank,int fromQuoteRank,int fromMinimumDifference)",
         "static int getMediumShortDirection(int fromBaseRank,int fromQuoteRank,int fromMinimumDifference)",
         "static int getM15LongMediumDirection(int fromBaseRank,int fromQuoteRank)",
@@ -84,6 +90,81 @@ public class Formatter : Api {
 
 
 class DecisionTests(unittest.TestCase):
+    def test_ribbon_and_strict_signal_all_rank_combinations(self):
+        code = fixture() + """
+public class Ribbon {
+ static bool Valid(int b,int q){return b>=1 && q>=1 && b<=8 && q<=8 && b!=q;}
+ static bool Ready(int b,int q,int n){
+  return n>0 && Valid(b,q) && (Math.Abs(q-b)>=n || Math.Min(b,q)==1 || Math.Max(b,q)==8);
+ }
+ public static void Run(){
+  var p=new Ranks();
+  for(int b=0;b<=9;b++)for(int q=0;q<=9;q++)for(int s=0;s<=9;s++)for(int t=0;t<=9;t++){
+   p.baseLongMediumTermAverageRank=b;p.quoteLongMediumTermAverageRank=q;
+   p.baseMediumShortTermAverageRank=s;p.quoteMediumShortTermAverageRank=t;
+   int sign=Math.Sign(q-b);
+   bool same=Valid(b,q) && Valid(s,t) && sign==Math.Sign(t-s);
+   for(int n=0;n<=8;n++){
+    int count=(Ready(b,q,n)?1:0)+(Ready(s,t,n)?1:0);
+    int strict=same && n>0 && Math.Abs(q-b)>=n && Math.Abs(t-s)>=n ? sign : 0;
+    if(CurrencyStrengthRankAndSignal.getRibbonState(p,n,false,5)!=(same?sign*count:0)
+       || CurrencyStrengthRankAndSignal.getRibbonState(p,n,true,60)!=(Ready(b,q,n)?sign*2:0)
+       || CurrencyStrengthRankAndSignal.getRibbonState(p,n,false,15)!=(Ready(b,q,2)?sign*2:0)
+       || CurrencyStrengthRankAndSignal.getDirection(p,n)!=strict)
+     throw new Exception(String.Format("ranks {0}/{1} {2}/{3} threshold {4}",b,q,s,t,n));
+   }
+  }
+ }
+}
+"""
+        run_csharp(code, "[Ribbon]::Run()")
+
+    def test_candidate_directions_and_continuation_thresholds(self):
+        candidate = (BASE / "Strength/Entry/CurrencyStrengthEntryCandidate.mqh").read_text(encoding="utf-8-sig")
+        policy = (BASE / "Strength/Trend/CurrencyStrengthTrendContinuationPolicy.mqh").read_text(encoding="utf-8-sig")
+        code = fixture() + """
+public class Checks {
+ int baseLongMediumRank,quoteLongMediumRank,baseMediumShortRank,quoteMediumShortRank;
+ bool isBuy;
+"""
+        for signature in (
+            "bool matchesRankDirection(int fromDirection)",
+            "bool isLongMediumExtremeRankMatched()", "bool isMediumShortExtremeRankMatched()",
+            "bool isLongMediumRankConditionMatched(int fromMinimumRankDifference)",
+            "bool isMediumShortRankConditionMatched(int fromMinimumRankDifference)",
+        ):
+            code += wrap(candidate, signature)
+        for signature in (
+            "static int hours()", "static int evaluationCount()", "static int averageCount()",
+            "static bool qualifies(int fromMatched,int fromSeconds)", "static int gapDirection(int fromTotalChange)",
+        ):
+            code += wrap(policy, signature)
+        code += """
+ public void Run(){
+  for(int b=0;b<=9;b++)for(int q=0;q<=9;q++)foreach(bool buy in new[]{true,false}){
+   isBuy=buy;
+   baseLongMediumRank=quoteMediumShortRank=b;
+   quoteLongMediumRank=baseMediumShortRank=q;
+   bool valid=b>=1 && b<=8 && q>=1 && q<=8;
+   bool extreme=b==1 || q==1 || b==8 || q==8;
+   int gap=buy?q-b:b-q;
+   if(isLongMediumExtremeRankMatched()!=(valid && gap>0 && extreme)
+      || isMediumShortExtremeRankMatched()!=(valid && gap<0 && extreme))throw new Exception("extreme");
+   for(int n=0;n<=8;n++){
+    bool ready=valid && n>=1 && n<=7 && (Math.Abs(gap)>=n || extreme);
+    if(isLongMediumRankConditionMatched(n)!=(ready && gap>0)
+       || isMediumShortRankConditionMatched(n)!=(ready && gap<0))throw new Exception("candidate");
+   }
+  }
+  if(evaluationCount()!=36 || qualifies(28,1800) || qualifies(29,1799) || !qualifies(29,1800))
+   throw new Exception("continuation");
+  if(gapDirection(2)!=0 || gapDirection(-2)!=0 || gapDirection(3)!=1 || gapDirection(-3)!=-1)
+   throw new Exception("average change");
+ }
+}
+"""
+        run_csharp(code, "(New-Object Checks).Run()")
+
     def test_rank_thresholds_reference_period_and_stale_results(self):
         code = fixture() + r"""
 public class Checks {

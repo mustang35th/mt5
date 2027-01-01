@@ -61,6 +61,13 @@ public:
     }
 
     /**
+     * 順位差の増減をたどる過去30日の開始時刻を返す。時刻0は履歴に含めない。
+     */
+    static datetime gapHistoryStart(const datetime fromTarget) {
+        return displayStart(fromTarget, 30, M5_BAR_SECONDS);
+    }
+
+    /**
      * 両端のM5足と従来の余裕1件を含めた取得上限を返す。
      */
     static long pointLimit(const datetime fromStart, const datetime fromTarget) {

@@ -19,6 +19,8 @@
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthListBase.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryAndTracker.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationPolicy.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -174,7 +176,7 @@ public:
         }
 
         if (this.continuationMode && this.continuationStatus != "") {
-            summary += "   3h：" + this.continuationStatus;
+            summary += "   " + IntegerToString(CurrencyStrengthTrendContinuationPolicy::hours()) + "h：" + this.continuationStatus;
         }
 
         this.updateSummary(summary, StringFormat("全足 %d件     H1のみ %d件     M1のみ %d件",
@@ -868,14 +870,15 @@ private:
      * 候補区分は単一選択、GMO絞り込み・3時間の参考表示は個別に切り替える。
      */
     void updateFilterButtons() {
-        string labels[] = {"全て", "全足一致", "H1のみ", "M1のみ", "GMO", "継続3h"};
+        string hours = IntegerToString(CurrencyStrengthTrendContinuationPolicy::hours());
+        string labels[] = {"全て", "全足一致", "H1のみ", "M1のみ", "GMO", "継続" + hours + "h"};
         string hints[] = {
             "全足・H1のみ・M1のみの候補を表示します",
             "長中期と中短期の両方がEMA200方向と一致したペアを表示します",
             "長中期だけがEMA200方向と一致したペアを表示します",
             "中短期だけがEMA200方向と一致したペアを表示します",
             "GMO対象の通貨ペアだけを表示します",
-            "過去3時間の方向維持率を参考表示します。候補の絞り込みには使いません。"
+            "過去" + hours + "時間の方向維持率を参考表示します。候補の絞り込みには使いません。"
         };
         for (int i = 0; i < ArraySize(labels); i++) {
             string name = this.objectPrefix + "Filter" + IntegerToString(i);
@@ -1112,13 +1115,13 @@ private:
         string detail = "\n";
         if (this.continuationMode) {
             percent = "―";
-            detail = "過去3時間の順位履歴を取得できません";
+            detail = "過去" + IntegerToString(CurrencyStrengthTrendContinuationPolicy::hours()) + "時間の順位履歴を取得できません";
             if (fromCandidate.continuation.available && fromCandidate.continuation.validCount > 0) {
                 percent = StringFormat("%.0f%%", 100.0 * fromCandidate.continuation.matchedCount
                     / fromCandidate.continuation.validCount);
-                detail = StringFormat("両期間の方向維持 %d/%d本（全36本）\n直近の継続 %d分",
+                detail = StringFormat("両期間の方向維持 %d/%d本（全%d本）\n直近の継続 %d分",
                     fromCandidate.continuation.matchedCount, fromCandidate.continuation.validCount,
-                    fromCandidate.continuation.consecutiveSeconds / 60);
+                    CurrencyStrengthTrendContinuationPolicy::evaluationCount(), fromCandidate.continuation.consecutiveSeconds / 60);
                 if (fromCandidate.continuation.supplemented) {
                     detail += "\nTESTER補完あり";
                 }
@@ -1134,7 +1137,7 @@ private:
      */
     string drawRank(const int fromRow, const int fromColumn, const int fromBase, const int fromQuote) {
         string detail = this.getHeaderText(fromColumn) + "  ";
-        if (fromBase < 1 || fromBase > 8 || fromQuote < 1 || fromQuote > 8) {
+        if (!CurrencyStrengthRankValidator::isValidPair(fromBase, fromQuote)) {
             detail += "順位未取得";
             this.setCell(fromRow, fromColumn, "―", this.mutedColor);
             this.setCellTooltip(fromRow, fromColumn, detail);
@@ -1440,7 +1443,8 @@ private:
      * 継続率を有効にした場合のみ参考列の見出しを表示する。
      */
     string getHeaderText(const int fromColumnIndex) {
-        string labels[] = {"通貨ペア", "売買", "長中期", "中短期", "候補", "3h"};
+        string labels[] = {"通貨ペア", "売買", "長中期", "中短期", "候補",
+            IntegerToString(CurrencyStrengthTrendContinuationPolicy::hours()) + "h"};
         if (fromColumnIndex == 5 && !this.continuationMode) {
             return " ";
         }

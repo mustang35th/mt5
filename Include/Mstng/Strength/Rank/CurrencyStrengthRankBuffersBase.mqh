@@ -8,6 +8,7 @@
 #define MSTNG_CURRENCY_STRENGTH_RANK_BUFFERS_BASE_MQH
 
 #include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 時系列順の順位バッファで、更新・失効する足だけを走査する。
@@ -153,6 +154,34 @@ public:
     }
 
 protected:
+    /**
+     * DB順位を1位が上になる表示位置へ変換する。
+     *
+     * @param fromRank DB順位。
+     * @return 1位を-1、8位を-8とした表示位置。無効時は空値。
+     */
+    double getDisplayRankValue(const int fromRank) {
+        if (!CurrencyStrengthRankValidator::isValidRank(fromRank)) {
+            return EMPTY_VALUE;
+        }
+
+        return (double)(0 - fromRank);
+    }
+
+    /**
+     * DB順位をデータウィンドウ用の実順位へ変換する。
+     *
+     * @param fromRank DB順位。
+     * @return 1から8の実順位。無効時は空値。
+     */
+    double getActualRankValue(const int fromRank) {
+        if (!CurrencyStrengthRankValidator::isValidRank(fromRank)) {
+            return EMPTY_VALUE;
+        }
+
+        return (double)fromRank;
+    }
+
     /**
      * 初期化済みの集計間隔を返す。
      */

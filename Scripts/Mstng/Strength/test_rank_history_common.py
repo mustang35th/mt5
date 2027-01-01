@@ -139,6 +139,9 @@ public class Fixture {
         self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
 
     def test_exact_search_and_tail_replacement(self):
+        entry = (RANK.parent / "Entry/CurrencyStrengthEntryGapDirectionProvider.mqh").read_text(encoding="utf-8-sig")
+        replace_history = method(entry, "replaceHistory").replace("CurrencyStrengthHistoryCache::", "")
+        replace_history = replace_history.replace("replaceTail(this.points,", "replaceTail(ref this.points,")
         cache = (RANK / "CurrencyStrengthHistoryCache.mqh").read_text(encoding="utf-8-sig")
         source = """
 using System;
@@ -168,6 +171,10 @@ public class Fixture {
  bool replaceTail(ref Point[] fromCache,int fromIndex,Point[] fromRows,int fromReserve){
 """ + method(cache, "replaceTail").replace("resizeTail(fromCache,", "resizeTail(ref fromCache,") + """
  }
+ Point[] points;
+ bool replaceHistory(long fromFirstTime,long fromQueryStartTime,Point[] fromQueriedPoints){
+""" + replace_history + """
+ }
  public string Run(){
   var rows=new Point[6];
   long[] times={300,600,1200,1500,1800,2100};
@@ -178,6 +185,11 @@ public class Fixture {
     if(findExact(rows,start,bar,previous,step)!=expected)throw new Exception("expired or missing point");
    }
   var tail=new[]{new Point{m5BarTime=1500,revision=4},new Point{m5BarTime=2400,revision=1}};
+  points=(Point[])rows.Clone();
+  if(!replaceHistory(600,1500,tail) || points.Length!=4 || points[0].m5BarTime!=600 ||
+     points[1].m5BarTime!=1200 || points[2].revision!=4 || points[3].m5BarTime!=2400)
+   throw new Exception("expiry and overlapping query");
+  if(!replaceHistory(600,600,new Point[0]) || points.Length!=0)throw new Exception("empty refresh");
   fail=true;
   if(replaceTail(ref rows,3,tail,288)||rows.Length!=6||rows[3].revision!=0)throw new Exception("resize failure");
   fail=false;

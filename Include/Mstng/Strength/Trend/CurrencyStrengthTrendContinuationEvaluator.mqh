@@ -16,6 +16,7 @@
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 #include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationInfo.mqh>
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationPolicy.mqh>
 
 /**
  * 全通貨のM5順位履歴から候補方向の継続性を評価する。
@@ -41,7 +42,8 @@ public:
         fromResult.reset();
 
         const int frameSeconds = M5_BAR_SECONDS;
-        const int evaluationCount = 36;
+        const int evaluationCount = CurrencyStrengthTrendContinuationPolicy::evaluationCount();
+        const int averageCount = CurrencyStrengthTrendContinuationPolicy::averageCount();
         if (fromTargetM5BarTime <= 0
                 || fromTargetM5BarTime % frameSeconds != 0
                 || StringLen(fromCandidate.symbolName) != 6) {
@@ -81,10 +83,8 @@ public:
                 quoteLongMediumRank = fromCandidate.quoteLongMediumRank;
                 baseMediumShortRank = fromCandidate.baseMediumShortRank;
                 quoteMediumShortRank = fromCandidate.quoteMediumShortRank;
-                valid = CurrencyStrengthRankValidator::isValidRank(baseLongMediumRank)
-                    && CurrencyStrengthRankValidator::isValidRank(quoteLongMediumRank)
-                    && CurrencyStrengthRankValidator::isValidRank(baseMediumShortRank)
-                    && CurrencyStrengthRankValidator::isValidRank(quoteMediumShortRank);
+                valid = CurrencyStrengthRankValidator::isValidPair(baseLongMediumRank, quoteLongMediumRank)
+                    && CurrencyStrengthRankValidator::isValidPair(baseMediumShortRank, quoteMediumShortRank);
             } else {
                 // 現在・未来のDB点は使わず、要求時刻と一致する有効点だけを採用する。
                 while (historyIndex >= 0 && fromPoints[historyIndex].m5BarTime >= slotTime) {
@@ -94,10 +94,8 @@ public:
                         quoteLongMediumRank = fromPoints[historyIndex].getLongMediumRank(quoteCurrency);
                         baseMediumShortRank = fromPoints[historyIndex].getMediumShortRank(baseCurrency);
                         quoteMediumShortRank = fromPoints[historyIndex].getMediumShortRank(quoteCurrency);
-                        valid = CurrencyStrengthRankValidator::isValidRank(baseLongMediumRank)
-                            && CurrencyStrengthRankValidator::isValidRank(quoteLongMediumRank)
-                            && CurrencyStrengthRankValidator::isValidRank(baseMediumShortRank)
-                            && CurrencyStrengthRankValidator::isValidRank(quoteMediumShortRank);
+                        valid = CurrencyStrengthRankValidator::isValidPair(baseLongMediumRank, quoteLongMediumRank)
+                            && CurrencyStrengthRankValidator::isValidPair(baseMediumShortRank, quoteMediumShortRank);
                         supplemented = fromPoints[historyIndex].sourceMode == "TESTER";
                     }
 
@@ -121,10 +119,10 @@ public:
                     fromResult.matchedCount++;
                 }
 
-                if (i < 6) {
+                if (i < averageCount) {
                     recentValidCount++;
                     recentDifferenceTotal += mediumShortDifference;
-                } else if (i < 12) {
+                } else if (i < 2 * averageCount) {
                     previousValidCount++;
                     previousDifferenceTotal += mediumShortDifference;
                 }
@@ -140,20 +138,15 @@ public:
         }
 
         fromResult.available = fromResult.validCount == evaluationCount;
-        fromResult.gapAvailable = recentValidCount == 6 && previousValidCount == 6;
+        fromResult.gapAvailable = recentValidCount == averageCount && previousValidCount == averageCount;
         if (!fromResult.gapAvailable) {
             return;
         }
 
-        fromResult.recentAverageDifference = (double)recentDifferenceTotal / 6.0;
-        fromResult.previousAverageDifference = (double)previousDifferenceTotal / 6.0;
-        // 各6枠なので合計差3が平均差0.5に相当し、浮動小数点の境界誤差も避ける。
-        int totalDifferenceChange = recentDifferenceTotal - previousDifferenceTotal;
-        if (totalDifferenceChange >= 3) {
-            fromResult.gapChange = 1;
-        } else if (totalDifferenceChange <= -3) {
-            fromResult.gapChange = -1;
-        }
+        fromResult.recentAverageDifference = (double)recentDifferenceTotal / averageCount;
+        fromResult.previousAverageDifference = (double)previousDifferenceTotal / averageCount;
+        fromResult.gapChange = CurrencyStrengthTrendContinuationPolicy::gapDirection(
+            recentDifferenceTotal - previousDifferenceTotal);
     }
 };
 

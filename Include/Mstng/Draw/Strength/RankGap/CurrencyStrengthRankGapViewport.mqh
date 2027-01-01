@@ -69,6 +69,20 @@ public:
     }
 
     /**
+     * 右端の隣接足を含めた最新側の添字を返す。
+     */
+    int newestIndex() const {
+        return MathMax(0, this.firstVisible - this.visibleBars - 1);
+    }
+
+    /**
+     * 利用可能な本数内で左端の隣接足を含めた最古側の添字を返す。
+     */
+    int oldestIndex(const int fromCount) const {
+        return MathMin(fromCount - 1, this.firstVisible + 1);
+    }
+
+    /**
      * バッファの有効件数を含めた描画キーを返す。
      */
     string key(const int fromCount) const {

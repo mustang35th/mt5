@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -22,6 +23,7 @@
 #include <Mstng\Strength\CurrencyStrengthClosedH1Vote.mqh>
 #include <Mstng\Strength\CurrencyStrengthInfo.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairVote.mqh>
+#include <Mstng\Strength\CurrencyStrengthSymbolResolver.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
@@ -1360,64 +1362,7 @@ private:
             }
         }
 
-        string expectedBaseCurrency = StringSubstr(fromCanonicalSymbolName, 0, 3);
-        string expectedProfitCurrency = StringSubstr(fromCanonicalSymbolName, 3, 3);
-        string resolvedSymbolName = "";
-        int resolvedLength = 0;
-        bool resolvedWasSelected = false;
-        int total = SymbolsTotal(false);
-
-        for (int i = 0; i < total; i++) {
-            string candidateSymbolName = SymbolName(i, false);
-
-            if (candidateSymbolName == ""
-                    || StringFind(candidateSymbolName, fromCanonicalSymbolName) < 0) {
-                continue;
-            }
-
-            bool candidateWasSelected = (bool)SymbolInfoInteger(
-                candidateSymbolName,
-                SYMBOL_SELECT
-            );
-
-            if (!SymbolSelect(candidateSymbolName, true)) {
-                continue;
-            }
-
-            string baseCurrency = SymbolInfoString(
-                candidateSymbolName,
-                SYMBOL_CURRENCY_BASE
-            );
-            string profitCurrency = SymbolInfoString(
-                candidateSymbolName,
-                SYMBOL_CURRENCY_PROFIT
-            );
-
-            if (baseCurrency != expectedBaseCurrency
-                    || profitCurrency != expectedProfitCurrency) {
-                if (!candidateWasSelected) {
-                    SymbolSelect(candidateSymbolName, false);
-                }
-
-                continue;
-            }
-
-            int candidateLength = StringLen(candidateSymbolName);
-
-            if (resolvedSymbolName == "" || candidateLength < resolvedLength) {
-                if (resolvedSymbolName != "" && !resolvedWasSelected) {
-                    SymbolSelect(resolvedSymbolName, false);
-                }
-
-                resolvedSymbolName = candidateSymbolName;
-                resolvedLength = candidateLength;
-                resolvedWasSelected = candidateWasSelected;
-            } else if (!candidateWasSelected) {
-                SymbolSelect(candidateSymbolName, false);
-            }
-        }
-
-        return resolvedSymbolName;
+        return CurrencyStrengthSymbolResolver::findShortest(fromCanonicalSymbolName);
     }
 };
 

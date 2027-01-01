@@ -14,6 +14,7 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthRankCanvas.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankAndSignal.mqh>
 
@@ -878,19 +879,15 @@ private:
             this.cachedBuyTextWidth = 0;
             this.cachedSellTextWidth = 0;
 
-            if (!this.canvas.CreateBitmapLabel(this.chartId, 0, this.objectName,
-                    0, top, fromWidth, this.canvasHeight, COLOR_FORMAT_ARGB_NORMALIZE)) {
+            if (!CurrencyStrengthRankCanvas::create(this.canvas, this.chartId, this.objectName,
+                    0, top, fromWidth, this.canvasHeight)) {
                 return false;
             }
 
             this.created = true;
             this.lastTop = top;
-            ObjectSetInteger(this.chartId, this.objectName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-            ObjectSetInteger(this.chartId, this.objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-            ObjectSetInteger(this.chartId, this.objectName, OBJPROP_BACK, false);
-            ObjectSetInteger(this.chartId, this.objectName, OBJPROP_SELECTABLE, false);
+            CurrencyStrengthRankCanvas::configure(this.chartId, this.objectName, false);
             ObjectSetInteger(this.chartId, this.objectName, OBJPROP_SELECTED, false);
-            ObjectSetInteger(this.chartId, this.objectName, OBJPROP_HIDDEN, true);
             ObjectSetInteger(this.chartId, this.objectName, OBJPROP_ZORDER, 0);
         } else if (this.canvas.Width() != fromWidth) {
             this.cachedBuyTextWidth = 0;

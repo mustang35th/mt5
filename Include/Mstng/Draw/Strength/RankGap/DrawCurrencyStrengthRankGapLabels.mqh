@@ -129,8 +129,6 @@ public:
         int width = coordinates.viewport.width;
         int height = coordinates.viewport.height;
         int offset = coordinates.viewport.offset;
-        int firstVisible = coordinates.viewport.firstVisible;
-        int visibleBars = coordinates.viewport.visibleBars;
         double minimum = coordinates.viewport.minimum;
         double maximum = coordinates.viewport.maximum;
         int count = MathMin(MathMin(ArraySize(fromGap), ArraySize(fromBarTime)),
@@ -144,8 +142,8 @@ public:
         }
 
         viewKey += ":" + this.textSizeCache.getContextKey();
-        int newest = MathMax(0, firstVisible - visibleBars - 1);
-        int oldest = MathMin(count - 2, firstVisible + 1);
+        int newest = coordinates.viewport.newestIndex();
+        int oldest = coordinates.viewport.oldestIndex(count - 1);
         int pointOldest = MathMin(count - 1, oldest + 1);
         if (this.lastViewKey == viewKey && this.objectsReady(fromSubWindow)
                 && (!fromDataChanged || (this.snapshot.matches(fromGap, fromBarTime, newest, pointOldest)
@@ -155,7 +153,7 @@ public:
 
         this.candidateStorageReady = true;
         if (!coordinates.prepare(this.chartId, fromSubWindow, coordinateViewKey, fromGap, fromBarTime,
-                newest, MathMin(count - 1, oldest + 1), offset)
+                newest, pointOldest, offset)
                 || !this.prepareSegmentIndex(coordinates.points)) {
             this.lastViewKey = "";
 

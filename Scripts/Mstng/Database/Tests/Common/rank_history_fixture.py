@@ -25,7 +25,7 @@ def rank_time():
     time = (RANK / "CurrencyStrengthHistoryTime.mqh").read_text(encoding="utf-8-sig")
     return ("static class M5BarInterval {" + extracted_methods(interval, ("getBarTime",)) + "}\n"
             + "static class CurrencyStrengthHistoryTime {"
-            + extracted_methods(time, ("floorToM5", "displayStart", "isM5Start")) + "}\n")
+            + extracted_methods(time, ("floorToM5", "displayStart", "gapHistoryStart", "isM5Start")) + "}\n")
 
 
 def rank_policy(*names):

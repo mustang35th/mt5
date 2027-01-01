@@ -9,6 +9,7 @@
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Strength\CurrencyStrengthSymbolResolver.mqh>
 #include <Mstng\Strength\Range\CurrencyStrengthDailyRangeInfo.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -545,70 +546,21 @@ private:
     }
 
     /**
-     * 正規名とメタデータが一致するシンボルを選択する。
-     * 不一致だった未選択シンボルは元の非表示へ戻す。
-     */
-    bool selectMatchingSymbol(const string fromSymbolName, const string fromCanonicalSymbol) {
-        bool isCustom = false;
-        if (!SymbolExist(fromSymbolName, isCustom)) {
-            return false;
-        }
-
-        bool wasSelected = (bool)SymbolInfoInteger(fromSymbolName, SYMBOL_SELECT);
-        if (!SymbolSelect(fromSymbolName, true)) {
-            return false;
-        }
-
-        if (SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_BASE) == StringSubstr(fromCanonicalSymbol, 0, 3)
-                && SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_PROFIT) == StringSubstr(fromCanonicalSymbol, 3, 3)) {
-            return true;
-        }
-
-        if (!wasSelected) {
-            SymbolSelect(fromSymbolName, false);
-        }
-
-        return false;
-    }
-
-    /**
      * 基準チャートの接頭辞・接尾辞、完全一致、最短の一致候補の順で解決する。
      */
     string resolveSymbolName(const string fromCanonicalSymbol) {
         string preferredSymbol = this.symbolPrefix + fromCanonicalSymbol + this.symbolSuffix;
-        if (this.selectMatchingSymbol(preferredSymbol, fromCanonicalSymbol)) {
+        bool wasSelected = false;
+        if (CurrencyStrengthSymbolResolver::selectMatchingSymbol(preferredSymbol, fromCanonicalSymbol, wasSelected)) {
             return preferredSymbol;
         }
 
         if (preferredSymbol != fromCanonicalSymbol
-                && this.selectMatchingSymbol(fromCanonicalSymbol, fromCanonicalSymbol)) {
+                && CurrencyStrengthSymbolResolver::selectMatchingSymbol(fromCanonicalSymbol, fromCanonicalSymbol, wasSelected)) {
             return fromCanonicalSymbol;
         }
 
-        string resolvedSymbol = "";
-        bool resolvedWasSelected = false;
-        int total = SymbolsTotal(false);
-        for (int i = 0; i < total; i++) {
-            string candidate = SymbolName(i, false);
-            if (candidate == "" || StringFind(candidate, fromCanonicalSymbol) < 0
-                    || (resolvedSymbol != "" && StringLen(candidate) >= StringLen(resolvedSymbol))) {
-                continue;
-            }
-
-            bool wasSelected = (bool)SymbolInfoInteger(candidate, SYMBOL_SELECT);
-            if (!this.selectMatchingSymbol(candidate, fromCanonicalSymbol)) {
-                continue;
-            }
-
-            if (resolvedSymbol != "" && !resolvedWasSelected) {
-                SymbolSelect(resolvedSymbol, false);
-            }
-
-            resolvedSymbol = candidate;
-            resolvedWasSelected = wasSelected;
-        }
-
-        return resolvedSymbol;
+        return CurrencyStrengthSymbolResolver::findShortest(fromCanonicalSymbol);
     }
 };
 

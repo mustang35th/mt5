@@ -12,6 +12,8 @@
 #include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationPolicy.mqh>
 
 /**
  * 継続候補用の直近3時間の全通貨順位を読み取り専用で保持する。
@@ -57,7 +59,9 @@ public:
             return false;
         }
 
-        if (this.queryService == NULL || fromTargetM5BarTime < 10800
+        const int count = CurrencyStrengthTrendContinuationPolicy::evaluationCount();
+        const int durationSeconds = count * M5_BAR_SECONDS;
+        if (this.queryService == NULL || fromTargetM5BarTime < durationSeconds
                 || fromTargetM5BarTime % M5_BAR_SECONDS != 0 || !fromCandidates.isRankingReady()) {
             fromCandidates.clearContinuation();
 
@@ -66,20 +70,22 @@ public:
 
         ulong nowTick = GetTickCount64();
         bool targetChanged = this.targetM5BarTime != fromTargetM5BarTime;
-        if (targetChanged || (!this.historyComplete && nowTick - this.lastAttemptTick >= 60000)) {
+        if (targetChanged || (!this.historyComplete
+                && nowTick - this.lastAttemptTick >= CurrencyStrengthHistoryRefreshPolicy::candidateRetryMilliseconds())) {
+            datetime firstTime = fromTargetM5BarTime - durationSeconds;
             this.targetM5BarTime = fromTargetM5BarTime;
             this.querySucceeded = false;
             this.historyComplete = false;
             ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS status =
                 this.queryService.findAllRankPointsInRangePreferLive(
-                    fromTargetM5BarTime - 10800, fromTargetM5BarTime - M5_BAR_SECONDS,
-                    this.calculationVersion, this.sourceServer, this.sourceLogin, 36, this.points);
+                    firstTime, fromTargetM5BarTime - M5_BAR_SECONDS,
+                    this.calculationVersion, this.sourceServer, this.sourceLogin, count, this.points);
             this.lastAttemptTick = GetTickCount64();
             this.querySucceeded = status != CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-            if (this.querySucceeded && ArraySize(this.points) == 36) {
+            if (this.querySucceeded && ArraySize(this.points) == count) {
                 this.historyComplete = true;
-                for (int i = 0; i < 36; i++) {
-                    if (this.points[i].m5BarTime != fromTargetM5BarTime - 10800 + i * M5_BAR_SECONDS
+                for (int i = 0; i < count; i++) {
+                    if (this.points[i].m5BarTime != firstTime + i * M5_BAR_SECONDS
                             || !this.points[i].isValid()) {
                         this.historyComplete = false;
                         break;

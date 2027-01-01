@@ -42,6 +42,17 @@ public:
     }
 
     /**
+     * 強い側が1位または弱い側が8位のとき、順位差の大きさを問わず方向を返す。
+     */
+    static int getExtremeDirection(const int fromBaseRank, const int fromQuoteRank) {
+        if (!CurrencyStrengthRankValidator::isValidPair(fromBaseRank, fromQuoteRank)) {
+            return 0;
+        }
+
+        return extremeForValidRanks(fromBaseRank, fromQuoteRank);
+    }
+
+    /**
      * 長中期の順位差または方向に合う1位・8位から強調方向を取得する。
      * 帯と順位線・方向バー・ラベルで同じ長中期条件を使用する。
      *
@@ -55,25 +66,11 @@ public:
         const int fromQuoteRank,
         const int fromMinimumDifference
     ) {
-        if (fromMinimumDifference < 1
-                || !CurrencyStrengthRankValidator::isValidRank(fromBaseRank) || !CurrencyStrengthRankValidator::isValidRank(fromQuoteRank)) {
+        if (fromMinimumDifference < 1 || !CurrencyStrengthRankValidator::isValidPair(fromBaseRank, fromQuoteRank)) {
             return 0;
         }
 
-        int rankDifference = fromQuoteRank - fromBaseRank;
-        if (rankDifference > 0
-                && (rankDifference >= fromMinimumDifference
-                    || fromBaseRank == 1 || fromQuoteRank == 8)) {
-            return 1;
-        }
-
-        if (rankDifference < 0
-                && (rankDifference <= -fromMinimumDifference
-                    || fromBaseRank == 8 || fromQuoteRank == 1)) {
-            return -1;
-        }
-
-        return 0;
+        return directionForValidRanks(fromBaseRank, fromQuoteRank, fromMinimumDifference);
     }
 
     /**
@@ -115,19 +112,12 @@ public:
             );
         }
 
-        if (fromMinimumDifference < 1
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.baseLongMediumTermAverageRank)
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteLongMediumTermAverageRank)) {
+        if (fromMinimumDifference < 1 || !hasValidRibbonRanks(fromPoint)) {
             return 0;
         }
 
         int longMediumDifference = fromPoint.quoteLongMediumTermAverageRank
             - fromPoint.baseLongMediumTermAverageRank;
-        if (!CurrencyStrengthRankValidator::isValidRank(fromPoint.baseMediumShortTermAverageRank)
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteMediumShortTermAverageRank)) {
-            return 0;
-        }
-
         int mediumShortDifference = fromPoint.quoteMediumShortTermAverageRank
             - fromPoint.baseMediumShortTermAverageRank;
 
@@ -155,17 +145,10 @@ public:
         const CurrencyStrengthPairRankPoint &fromPoint,
         const bool fromLongMediumOnly = false
     ) {
-        if (!CurrencyStrengthRankValidator::isValidRank(fromPoint.baseLongMediumTermAverageRank)
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteLongMediumTermAverageRank)) {
-            return false;
-        }
-
-        if (fromLongMediumOnly) {
-            return true;
-        }
-
-        return CurrencyStrengthRankValidator::isValidRank(fromPoint.baseMediumShortTermAverageRank)
-            && CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteMediumShortTermAverageRank);
+        return CurrencyStrengthRankValidator::isValidPair(fromPoint.baseLongMediumTermAverageRank,
+                fromPoint.quoteLongMediumTermAverageRank)
+            && (fromLongMediumOnly || CurrencyStrengthRankValidator::isValidPair(
+                fromPoint.baseMediumShortTermAverageRank, fromPoint.quoteMediumShortTermAverageRank));
     }
 
     /**
@@ -197,11 +180,7 @@ public:
             return getDirection(fromPoint, fromMinimumDifference, true) * 2;
         }
 
-        if (fromMinimumDifference < 1
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.baseLongMediumTermAverageRank)
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteLongMediumTermAverageRank)
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.baseMediumShortTermAverageRank)
-                || !CurrencyStrengthRankValidator::isValidRank(fromPoint.quoteMediumShortTermAverageRank)) {
+        if (fromMinimumDifference < 1 || !hasValidRibbonRanks(fromPoint)) {
             return 0;
         }
 
@@ -209,36 +188,45 @@ public:
             - fromPoint.baseLongMediumTermAverageRank;
         int mediumShortDifference = fromPoint.quoteMediumShortTermAverageRank
             - fromPoint.baseMediumShortTermAverageRank;
-        if (longMediumDifference > 0 && mediumShortDifference > 0) {
-            bool isLongMediumReady = longMediumDifference >= fromMinimumDifference
-                || fromPoint.baseLongMediumTermAverageRank == 1
-                || fromPoint.quoteLongMediumTermAverageRank == 8;
-            bool isMediumShortReady = mediumShortDifference >= fromMinimumDifference
-                || fromPoint.baseMediumShortTermAverageRank == 1
-                || fromPoint.quoteMediumShortTermAverageRank == 8;
-            if (isLongMediumReady && isMediumShortReady) {
-                return 2;
-            }
-
-            if (isLongMediumReady || isMediumShortReady) {
-                return 1;
-            }
+        if (longMediumDifference * mediumShortDifference <= 0) {
+            return 0;
         }
 
-        if (longMediumDifference < 0 && mediumShortDifference < 0) {
-            bool isLongMediumReady = longMediumDifference <= -fromMinimumDifference
-                || fromPoint.baseLongMediumTermAverageRank == 8
-                || fromPoint.quoteLongMediumTermAverageRank == 1;
-            bool isMediumShortReady = mediumShortDifference <= -fromMinimumDifference
-                || fromPoint.baseMediumShortTermAverageRank == 8
-                || fromPoint.quoteMediumShortTermAverageRank == 1;
-            if (isLongMediumReady && isMediumShortReady) {
-                return -2;
-            }
+        // 同方向に限り、片方の成立で準備（±1）、両方の成立で確定（±2）とする。
+        return directionForValidRanks(fromPoint.baseLongMediumTermAverageRank,
+                fromPoint.quoteLongMediumTermAverageRank, fromMinimumDifference)
+            + directionForValidRanks(fromPoint.baseMediumShortTermAverageRank,
+                fromPoint.quoteMediumShortTermAverageRank, fromMinimumDifference);
+    }
 
-            if (isLongMediumReady || isMediumShortReady) {
-                return -1;
-            }
+private:
+    /**
+     * 有効な順位と正の基準値で、順位差または端順位から方向を求める。
+     */
+    static int directionForValidRanks(const int fromBaseRank, const int fromQuoteRank,
+            const int fromMinimumDifference) {
+        int rankDifference = fromQuoteRank - fromBaseRank;
+        if (rankDifference >= fromMinimumDifference) {
+            return 1;
+        }
+
+        if (rankDifference <= -fromMinimumDifference) {
+            return -1;
+        }
+
+        return extremeForValidRanks(fromBaseRank, fromQuoteRank);
+    }
+
+    /**
+     * 検査済みの順位で、同順位を除いた1位・8位の方向を求める。
+     */
+    static int extremeForValidRanks(const int fromBaseRank, const int fromQuoteRank) {
+        if (fromBaseRank < fromQuoteRank && (fromBaseRank == 1 || fromQuoteRank == 8)) {
+            return 1;
+        }
+
+        if (fromBaseRank > fromQuoteRank && (fromBaseRank == 8 || fromQuoteRank == 1)) {
+            return -1;
         }
 
         return 0;

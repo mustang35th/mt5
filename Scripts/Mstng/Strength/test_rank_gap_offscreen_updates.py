@@ -15,7 +15,7 @@ def read(name):
 class OffscreenUpdateTests(unittest.TestCase):
     def test_skip_conditions_keep_visible_and_inherited_color_changes(self):
         snapshot = read('Snapshot')
-        fill = read('Fill').replace('color getPreviousFillColor(', 'int getPreviousFillColor(')
+        fill = read('Fill').replace('color ', 'int ').replace('clrNONE', '-1')
         labels = read('Labels')
 
         def wrap(code, name, signature):
@@ -51,6 +51,7 @@ public class Draw : Api {
  public Snapshot snapshot=new Snapshot();public string lastViewKey="view";public int lastPreviousFillColor=1;public bool objects=true;
  bool objectsReady(int window){return objects;}
 '''
+        source += wrap(fill, 'segmentColor', 'int segmentColor(double fromNewer,double fromOlder,int fromFlat)')
         source += wrap(fill, 'getPreviousFillColor', 'int getPreviousFillColor(double[] fromGap,double[] fromBarTime,int fromCount,int fromIndex)')
         source += wrap(fill, 'isSegmentAvailable', 'bool isSegmentAvailable(double[] fromGap,double[] fromBarTime,int fromIndex)')
         fill_gate = re.search(r'if \((objectReady && this.lastViewKey == viewKey.*?)\) \{\s*return true;', method(fill, 'draw'), re.S).group(1)

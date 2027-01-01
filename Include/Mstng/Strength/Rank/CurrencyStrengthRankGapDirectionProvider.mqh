@@ -12,6 +12,7 @@
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
@@ -263,7 +264,7 @@ private:
      * 現在枠は実行時情報だけを使い、履歴の上限はどちらも直前M5とする。
      */
     bool refreshHistory(const datetime fromTargetTime, bool &fromChanged) {
-        datetime firstTime = (datetime)MathMax(M5_BAR_SECONDS, (long)fromTargetTime - 30 * 86400);
+        datetime firstTime = CurrencyStrengthHistoryTime::gapHistoryStart(fromTargetTime);
         datetime previousTime = fromTargetTime - M5_BAR_SECONDS;
         datetime changedStart = 0;
 

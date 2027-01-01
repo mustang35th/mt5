@@ -13,6 +13,7 @@
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankHistoryProvider.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankBuffersBase.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 通貨ペアの順位、順位差、方向を8本の表示バッファへ反映する。
@@ -297,10 +298,7 @@ protected:
             quoteRank = provider.rankPoints[pointIndex].quoteMediumShortTermAverageRank;
         }
 
-        if (baseRank < 1
-                || baseRank > 8
-                || quoteRank < 1
-                || quoteRank > 8) {
+        if (!CurrencyStrengthRankValidator::isValidPair(baseRank, quoteRank)) {
             clearBufferValues(fromBufferIndex);
 
             return;
@@ -377,34 +375,6 @@ private:
         }
 
         return (int)rankSignal;
-    }
-
-    /**
-     * DB順位を1位が上になる表示位置へ変換する。
-     *
-     * @param fromRank DB順位。
-     * @return 1位を-1、8位を-8とした表示位置。それ以外は空値。
-     */
-    double getDisplayRankValue(const int fromRank) {
-        if (fromRank < 1 || fromRank > 8) {
-            return EMPTY_VALUE;
-        }
-
-        return (double)(0 - fromRank);
-    }
-
-    /**
-     * DB順位をデータウィンドウ用の実順位へ変換する。
-     *
-     * @param fromRank DB順位。
-     * @return 1～8の場合は実順位、それ以外は空値。
-     */
-    double getActualRankValue(const int fromRank) {
-        if (fromRank < 1 || fromRank > 8) {
-            return EMPTY_VALUE;
-        }
-
-        return (double)fromRank;
     }
 };
 

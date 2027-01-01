@@ -11,7 +11,9 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ENTRY_CANDIDATE_MQH
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_CANDIDATE_MQH
 
+#include <Mstng\Strength\Rank\CurrencyStrengthRankAndSignal.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 #include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationInfo.mqh>
 
 /**
@@ -197,10 +199,8 @@ struct CurrencyStrengthEntryCandidate {
      * 必要な期間だけ順位の有効性を確認する。同順位は取得済みの不一致として扱う。
      */
     bool hasFrameData(const ENUM_TIMEFRAMES fromFrame) const {
-        bool longValid = this.baseLongMediumRank >= 1 && this.baseLongMediumRank <= 8
-            && this.quoteLongMediumRank >= 1 && this.quoteLongMediumRank <= 8;
-        bool shortValid = this.baseMediumShortRank >= 1 && this.baseMediumShortRank <= 8
-            && this.quoteMediumShortRank >= 1 && this.quoteMediumShortRank <= 8;
+        bool longValid = CurrencyStrengthRankValidator::isValidPair(this.baseLongMediumRank, this.quoteLongMediumRank);
+        bool shortValid = CurrencyStrengthRankValidator::isValidPair(this.baseMediumShortRank, this.quoteMediumShortRank);
 
         return this.h4EmaAvailable && this.h1EmaAvailable
             && (fromFrame == PERIOD_M1 || longValid) && (fromFrame == PERIOD_H1 || shortValid);
@@ -352,18 +352,10 @@ struct CurrencyStrengthEntryCandidate {
      * @return 候補方向と一致する端順位の場合true。同順位と無効順位は除く。
      */
     bool isLongMediumExtremeRankMatched() {
-        if (this.baseLongMediumRank < 1 || this.baseLongMediumRank > 8
-                || this.quoteLongMediumRank < 1 || this.quoteLongMediumRank > 8) {
-            return false;
-        }
+        int direction = CurrencyStrengthRankAndSignal::getExtremeDirection(
+            this.baseLongMediumRank, this.quoteLongMediumRank);
 
-        if (this.isBuy) {
-            return this.baseLongMediumRank < this.quoteLongMediumRank
-                && (this.baseLongMediumRank == 1 || this.quoteLongMediumRank == 8);
-        }
-
-        return this.baseLongMediumRank > this.quoteLongMediumRank
-            && (this.baseLongMediumRank == 8 || this.quoteLongMediumRank == 1);
+        return this.matchesRankDirection(direction);
     }
 
     /**
@@ -373,20 +365,14 @@ struct CurrencyStrengthEntryCandidate {
      * @return 順位差の基準または方向に合う1位・8位を満たす場合true。
      */
     bool isLongMediumRankConditionMatched(const int fromMinimumRankDifference) {
-        if (fromMinimumRankDifference < 1 || fromMinimumRankDifference > 7
-                || this.baseLongMediumRank < 1 || this.baseLongMediumRank > 8
-                || this.quoteLongMediumRank < 1 || this.quoteLongMediumRank > 8) {
+        if (fromMinimumRankDifference < 1 || fromMinimumRankDifference > 7) {
             return false;
         }
 
-        int rankDifference = this.quoteLongMediumRank - this.baseLongMediumRank;
-        if (this.isBuy) {
-            return rankDifference >= fromMinimumRankDifference
-                || this.isLongMediumExtremeRankMatched();
-        }
+        int direction = CurrencyStrengthRankAndSignal::getLongMediumDirection(
+            this.baseLongMediumRank, this.quoteLongMediumRank, fromMinimumRankDifference);
 
-        return rankDifference <= 0 - fromMinimumRankDifference
-            || this.isLongMediumExtremeRankMatched();
+        return this.matchesRankDirection(direction);
     }
 
     /**
@@ -395,18 +381,10 @@ struct CurrencyStrengthEntryCandidate {
      * @return 候補方向と一致する端順位の場合true。同順位と無効順位は除く。
      */
     bool isMediumShortExtremeRankMatched() {
-        if (this.baseMediumShortRank < 1 || this.baseMediumShortRank > 8
-                || this.quoteMediumShortRank < 1 || this.quoteMediumShortRank > 8) {
-            return false;
-        }
+        int direction = CurrencyStrengthRankAndSignal::getExtremeDirection(
+            this.baseMediumShortRank, this.quoteMediumShortRank);
 
-        if (this.isBuy) {
-            return this.baseMediumShortRank < this.quoteMediumShortRank
-                && (this.baseMediumShortRank == 1 || this.quoteMediumShortRank == 8);
-        }
-
-        return this.baseMediumShortRank > this.quoteMediumShortRank
-            && (this.baseMediumShortRank == 8 || this.quoteMediumShortRank == 1);
+        return this.matchesRankDirection(direction);
     }
 
     /**
@@ -416,20 +394,14 @@ struct CurrencyStrengthEntryCandidate {
      * @return 順位差の基準または方向に合う1位・8位を満たす場合true。
      */
     bool isMediumShortRankConditionMatched(const int fromMinimumRankDifference) {
-        if (fromMinimumRankDifference < 1 || fromMinimumRankDifference > 7
-                || this.baseMediumShortRank < 1 || this.baseMediumShortRank > 8
-                || this.quoteMediumShortRank < 1 || this.quoteMediumShortRank > 8) {
+        if (fromMinimumRankDifference < 1 || fromMinimumRankDifference > 7) {
             return false;
         }
 
-        int rankDifference = this.quoteMediumShortRank - this.baseMediumShortRank;
-        if (this.isBuy) {
-            return rankDifference >= fromMinimumRankDifference
-                || this.isMediumShortExtremeRankMatched();
-        }
+        int direction = CurrencyStrengthRankAndSignal::getMediumShortDirection(
+            this.baseMediumShortRank, this.quoteMediumShortRank, fromMinimumRankDifference);
 
-        return rankDifference <= 0 - fromMinimumRankDifference
-            || this.isMediumShortExtremeRankMatched();
+        return this.matchesRankDirection(direction);
     }
 
     /**
@@ -601,6 +573,13 @@ struct CurrencyStrengthEntryCandidate {
     }
 
 private:
+    /**
+     * 同順位・無効順位の方向0を候補方向と一致させない。
+     */
+    bool matchesRankDirection(const int fromDirection) {
+        return (this.isBuy && fromDirection == 1) || (!this.isBuy && fromDirection == -1);
+    }
+
     /**
      * 1集計期間の取得状態と増減方向・根拠時刻が有効か判定する。
      */

@@ -20,6 +20,13 @@ public:
     }
 
     /**
+     * 基軸通貨と決済通貨の順位がともに有効か判定する。同順位も有効値とする。
+     */
+    static bool isValidPair(const int fromBaseRank, const int fromQuoteRank) {
+        return isValidRank(fromBaseRank) && isValidRank(fromQuoteRank);
+    }
+
+    /**
      * 未設定値を除き、小数のまま表示範囲を判定する。
      */
     static bool isActualRankBufferValue(const double fromValue) {

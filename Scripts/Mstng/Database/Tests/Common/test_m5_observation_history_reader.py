@@ -300,6 +300,11 @@ def run_csharp(source, script, payload=None):
         source += "\npublic class ElliotCorrectionReason {\n" + methods + "}\n"
         source = source.replace("ElliotCorrectionReason::", "ElliotCorrectionReason.")
     source = resolve_result_codes(source)
+    source = source.replace("CurrencyStrengthRankValidator::", "CurrencyStrengthRankValidator.")
+    if "CurrencyStrengthRankValidator.isValidPair(" in source and "class CurrencyStrengthRankValidator" not in source:
+        validator = (ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankValidator.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(validator, ("isValidRank", "isValidPair"))
+        source += "\npublic static class CurrencyStrengthRankValidator {\n" + methods + "}\n"
     source = source.replace("ElliotParentWavePolicy::", "ElliotParentWavePolicy.")
     if "ElliotParentWavePolicy." in source:
         policy = (ROOT / "Include/Mstng/Elliot/Parent/ElliotParentWavePolicy.mqh").read_text(encoding="utf-8-sig")
