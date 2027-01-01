@@ -211,11 +211,8 @@ public:
         string sourceServer = AccountInfoString(ACCOUNT_SERVER);
         long sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
         bool sameConnection = false;
-        long version = 0;
-        if (!fromForceFullRange && !Util::isStrategyTester()) {
-            version = this.rankQueryService.getObservationDataVersion(
-                queryStartM5BarTime, fromTargetM5BarTime, sameConnection);
-        }
+        long version = rankQueryService.getHistoryVersion(fromForceFullRange, Util::isStrategyTester(),
+            queryStartM5BarTime, fromTargetM5BarTime, sameConnection);
 
         if (this.rankPointCacheReady && this.rankPointDisplayStartM5BarTime == fromDisplayStartM5BarTime
                 && this.queryServer == sourceServer && this.queryLogin == sourceLogin
@@ -231,11 +228,6 @@ public:
         this.rankDataVersion = 0;
         CurrencyStrengthPairRankPoint queriedPoints[];
         // 検索範囲の両端のM5足と従来の余裕1件を含め、DAOの予約容量を抑える。
-        int maximumPointCount = (int)CurrencyStrengthHistoryTime::pointLimit(queryStartM5BarTime, fromTargetM5BarTime);
-
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus =
-            CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-
         this.rankQueryAttempted = true;
         this.lastRankQueryAttemptAt = TimeCurrent();
         this.lastRankQueryStartM5BarTime = queryStartM5BarTime;
@@ -243,32 +235,10 @@ public:
         this.rankCacheUpdateFailed = false;
         this.rankSourceStatusDirty = true;
 
-        if (context.usesLiveThenTesterDatabaseProfile()) {
-            queryStatus = this.rankQueryService.findPairRankPointsInRangePreferLive(
-                queryStartM5BarTime,
-                fromTargetM5BarTime,
-                this.calculationVersion,
-                sourceServer,
-                sourceLogin,
-                context.baseCurrency,
-                context.quoteCurrency,
-                maximumPointCount,
-                queriedPoints
-            );
-        } else {
-            queryStatus = this.rankQueryService.findPairRankPointsInRange(
-                queryStartM5BarTime,
-                fromTargetM5BarTime,
-                this.calculationVersion,
-                context.sourceMode,
-                sourceServer,
-                sourceLogin,
-                context.baseCurrency,
-                context.quoteCurrency,
-                maximumPointCount,
-                queriedPoints
-            );
-        }
+        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus = rankQueryService.findHistory(
+            queryStartM5BarTime, fromTargetM5BarTime, this.calculationVersion, context.sourceMode,
+            sourceServer, sourceLogin, context.usesLiveThenTesterDatabaseProfile(),
+            true, context.baseCurrency, context.quoteCurrency, queriedPoints);
 
         this.lastRankQueryStatus = queryStatus;
         if (queryStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_FOUND
@@ -397,44 +367,8 @@ public:
         const datetime fromM5BarTime,
         const int fromPreviousPointIndex = -1
     ) {
-        int leftIndex = this.rankPointStartIndex;
-        int rightIndex = ArraySize(this.rankPoints) - 1;
-
-        if (fromPreviousPointIndex > leftIndex && fromPreviousPointIndex <= rightIndex) {
-            if (this.rankPoints[fromPreviousPointIndex - 1].m5BarTime == fromM5BarTime) {
-                return fromPreviousPointIndex - 1;
-            }
-
-            long timeDifference = (long)this.rankPoints[fromPreviousPointIndex].m5BarTime
-                - (long)fromM5BarTime;
-            if (context.m5Seconds > 0 && timeDifference > context.m5Seconds
-                    && timeDifference % context.m5Seconds == 0) {
-                long pointOffset = timeDifference / context.m5Seconds;
-                if (pointOffset <= fromPreviousPointIndex - leftIndex) {
-                    int candidateIndex = fromPreviousPointIndex - (int)pointOffset;
-                    if (this.rankPoints[candidateIndex].m5BarTime == fromM5BarTime) {
-                        return candidateIndex;
-                    }
-                }
-            }
-        }
-
-        while (leftIndex <= rightIndex) {
-            int middleIndex = leftIndex + ((rightIndex - leftIndex) / 2);
-            datetime pointM5BarTime = this.rankPoints[middleIndex].m5BarTime;
-
-            if (pointM5BarTime == fromM5BarTime) {
-                return middleIndex;
-            }
-
-            if (pointM5BarTime < fromM5BarTime) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex - 1;
-            }
-        }
-
-        return -1;
+        return CurrencyStrengthHistoryCache::findExact(rankPoints, rankPointStartIndex,
+            fromM5BarTime, fromPreviousPointIndex, context.m5Seconds);
     }
 
 private:
@@ -497,7 +431,7 @@ private:
                 return true;
             }
 
-            if (!isSameRankPointDisplay(this.rankPoints[replaceStartIndex + i], fromPoints[i])) {
+            if (!this.rankPoints[replaceStartIndex + i].isSameDisplay(fromPoints[i])) {
                 cacheChanged = true;
                 fromTooltipChanged = true;
 
@@ -533,45 +467,6 @@ private:
         }
 
         return cacheChanged;
-    }
-
-    /**
-     * 2つの順位履歴点が同じか判定する。
-     *
-     * @param fromLeft 比較対象1。
-     * @param fromRight 比較対象2。
-     * @return 同じ場合true。
-     */
-    bool isSameRankPoint(
-        const CurrencyStrengthPairRankPoint &fromLeft,
-        const CurrencyStrengthPairRankPoint &fromRight
-    ) {
-        return fromLeft.runId == fromRight.runId
-            && fromLeft.updatedAt == fromRight.updatedAt
-            && isSameRankPointDisplay(fromLeft, fromRight);
-    }
-
-    /**
-     * 2つの順位履歴点の表示に使う内容が同じか判定する。
-     *
-     * @param fromLeft 比較対象1。
-     * @param fromRight 比較対象2。
-     * @return M5時刻・順位・取得元が同じ場合true。
-     */
-    bool isSameRankPointDisplay(
-        const CurrencyStrengthPairRankPoint &fromLeft,
-        const CurrencyStrengthPairRankPoint &fromRight
-    ) {
-        return fromLeft.m5BarTime == fromRight.m5BarTime
-            && fromLeft.sourceMode == fromRight.sourceMode
-            && fromLeft.baseLongMediumTermAverageRank
-                == fromRight.baseLongMediumTermAverageRank
-            && fromLeft.baseMediumShortTermAverageRank
-                == fromRight.baseMediumShortTermAverageRank
-            && fromLeft.quoteLongMediumTermAverageRank
-                == fromRight.quoteLongMediumTermAverageRank
-            && fromLeft.quoteMediumShortTermAverageRank
-                == fromRight.quoteMediumShortTermAverageRank;
     }
 
     /**
@@ -663,30 +558,9 @@ private:
         const datetime fromRangeStartM5BarTime,
         CurrencyStrengthPairRankPoint &fromPoints[]
     ) {
-        int cachedArraySize = ArraySize(this.rankPoints);
-        int keepCount = getCacheKeepCount(fromRangeStartM5BarTime);
-        int queriedPointCount = ArraySize(fromPoints);
-        int replaceStartIndex = this.rankPointStartIndex + keepCount;
-        int nextArraySize = replaceStartIndex + queriedPointCount;
+        int start = rankPointStartIndex + getCacheKeepCount(fromRangeStartM5BarTime);
 
-        if (nextArraySize != cachedArraySize
-                && ArrayResize(this.rankPoints, nextArraySize, rankPointReserveCount)
-                    != nextArraySize) {
-            return false;
-        }
-
-        for (int i = 0; i < queriedPointCount; i++) {
-            int pointIndex = replaceStartIndex + i;
-
-            if (pointIndex < cachedArraySize
-                    && isSameRankPoint(this.rankPoints[pointIndex], fromPoints[i])) {
-                continue;
-            }
-
-            this.rankPoints[pointIndex] = fromPoints[i];
-        }
-
-        return true;
+        return CurrencyStrengthHistoryCache::replaceTail(rankPoints, start, fromPoints, rankPointReserveCount);
     }
 
     /**

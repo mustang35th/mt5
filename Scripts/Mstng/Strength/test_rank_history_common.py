@@ -137,3 +137,77 @@ public class Fixture {
 }
 """
         self.assertIn("OK", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_exact_search_and_tail_replacement(self):
+        cache = (RANK / "CurrencyStrengthHistoryCache.mqh").read_text(encoding="utf-8-sig")
+        source = """
+using System;
+using datetime = System.Int64;
+public class Fixture {
+ struct Point {
+  public long m5BarTime;
+  public int revision;
+  public bool isSame(Point other){return m5BarTime==other.m5BarTime && revision==other.revision;}
+ }
+ bool fail;
+ int ArraySize(Point[] rows){return rows.Length;}
+ int ArrayResize(ref Point[] rows,int count,int reserve){
+  if(fail)return -1;
+  Array.Resize(ref rows,count);
+  return count;
+ }
+ int lowerBound(Point[] fromPoints,int fromStart,long fromTime){
+""" + method(cache, "lowerBound") + """
+ }
+ int findExact(Point[] fromPoints,int fromStart,long fromM5BarTime,int fromPreviousPointIndex,int fromSeconds){
+""" + method(cache, "findExact") + """
+ }
+ bool replaceTail(ref Point[] fromCache,int fromIndex,Point[] fromRows,int fromReserve){
+""" + method(cache, "replaceTail").replace("ArrayResize(fromCache,", "ArrayResize(ref fromCache,") + """
+ }
+ public string Run(){
+  var rows=new Point[6];
+  long[] times={300,600,1200,1500,1800,2100};
+  for(int i=0;i<times.Length;i++)rows[i].m5BarTime=times[i];
+  foreach(int step in new[]{0,300})for(int start=0;start<=rows.Length;start++)
+   for(int previous=-1;previous<=rows.Length;previous++)for(long bar=0;bar<=2400;bar+=300){
+    int expected=Array.IndexOf(times,bar,start);
+    if(findExact(rows,start,bar,previous,step)!=expected)throw new Exception("expired or missing point");
+   }
+  var tail=new[]{new Point{m5BarTime=1500,revision=4},new Point{m5BarTime=2400,revision=1}};
+  fail=true;
+  if(replaceTail(ref rows,3,tail,288)||rows.Length!=6||rows[3].revision!=0)throw new Exception("resize failure");
+  fail=false;
+  if(!replaceTail(ref rows,3,tail,288)||rows.Length!=5||rows[2].m5BarTime!=1200||
+     rows[3].revision!=4||rows[4].m5BarTime!=2400)throw new Exception("replace");
+  if(!replaceTail(ref rows,3,new Point[0],288)||rows.Length!=3)throw new Exception("clear tail");
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_history_controller_refresh_rules(self):
+        path = ROOT / "Include/Mstng/Indicator/CurrencyStrengthRankHistory"
+        base = (path / "CurrencyStrengthRankHistoryControllerBase.mqh").read_text(encoding="utf-8-sig")
+        source = """
+using System;
+public class Fixture {
+ long lastDisplayStartM5BarTime=300,lastCalculatedBarTime=900;
+ bool needsFullRefresh(int fromTotal,int fromPrevious,long fromStart){
+""" + method(base, "needsFullRefresh") + """
+ }
+ bool chartChanged(int fromTotal,int fromPrevious,long fromBar,long fromStart){
+""" + method(base, "chartChanged") + """
+ }
+ public string Run(){
+  if(!needsFullRefresh(4,0,300)||!needsFullRefresh(4,5,300)||!needsFullRefresh(4,4,0))
+   throw new Exception("initial or extended history");
+  if(needsFullRefresh(4,4,600)||chartChanged(4,4,900,300))throw new Exception("unchanged");
+  if(!chartChanged(4,4,1200,300)||!chartChanged(4,4,900,600)||!chartChanged(5,4,900,300))
+   throw new Exception("chart change");
+  return "OK";
+ }
+}
+"""
+        self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))

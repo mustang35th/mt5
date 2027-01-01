@@ -33,6 +33,67 @@ public:
     }
 
     /**
+     * 直前の検索位置と足間隔から候補を検査し、不一致なら二分探索する。
+     * 欠測したM5は補間しない。
+     */
+    template<typename Point>
+    static int findExact(const Point &fromPoints[], const int fromStart, const datetime fromM5BarTime,
+            const int fromPreviousPointIndex, const int fromSeconds) {
+        int leftIndex = fromStart;
+        int rightIndex = ArraySize(fromPoints) - 1;
+
+        if (fromPreviousPointIndex > leftIndex && fromPreviousPointIndex <= rightIndex) {
+            if (fromPoints[fromPreviousPointIndex - 1].m5BarTime == fromM5BarTime) {
+                return fromPreviousPointIndex - 1;
+            }
+
+            long timeDifference = (long)fromPoints[fromPreviousPointIndex].m5BarTime
+                - (long)fromM5BarTime;
+            if (fromSeconds > 0 && timeDifference > fromSeconds
+                    && timeDifference % fromSeconds == 0) {
+                long pointOffset = timeDifference / fromSeconds;
+                if (pointOffset <= fromPreviousPointIndex - leftIndex) {
+                    int candidateIndex = fromPreviousPointIndex - (int)pointOffset;
+                    if (fromPoints[candidateIndex].m5BarTime == fromM5BarTime) {
+                        return candidateIndex;
+                    }
+                }
+            }
+        }
+
+        int index = lowerBound(fromPoints, fromStart, fromM5BarTime);
+        if (index > rightIndex || fromPoints[index].m5BarTime != fromM5BarTime) {
+            return -1;
+        }
+
+        return index;
+    }
+
+    /**
+     * 先頭の保持分を残して検索結果で末尾を置き換える。確保失敗時は書き込まない。
+     */
+    template<typename Point>
+    static bool replaceTail(Point &fromCache[], const int fromIndex, const Point &fromRows[], const int fromReserve) {
+        int previous = ArraySize(fromCache);
+        int count = ArraySize(fromRows);
+        int required = fromIndex + count;
+        if (required != previous && ArrayResize(fromCache, required, fromReserve) != required) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            int index = fromIndex + i;
+            if (index < previous && fromCache[index].isSame(fromRows[i])) {
+                continue;
+            }
+
+            fromCache[index] = fromRows[i];
+        }
+
+        return true;
+    }
+
+    /**
      * 期限切れが1日分または有効件数以上になった時だけ配列を詰める。
      */
     template<typename Point>

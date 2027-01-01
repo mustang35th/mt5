@@ -10,6 +10,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthRankReloadButton.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelPosition.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthLatestRankLabels.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthRankPeriodLabel.mqh>
 #include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthRankSignalLabel.mqh>
@@ -824,44 +825,8 @@ private:
         const int fromPixelOffset,
         bool &fromPositionResolved
     ) {
-        fromPositionResolved = false;
-        int barX = 0;
-        int barY = 0;
-
-        if (ChartTimePriceToXY(
-            ChartID(),
-            fromSubWindow,
-            fromBarTime,
-            fromDisplayPosition,
-            barX,
-            barY
-        )) {
-            int resolvedSubWindow = -1;
-            datetime resolvedTime = 0;
-            double resolvedPosition = 0.0;
-
-            if (ChartXYToTimePrice(
-                ChartID(),
-                barX + fromPixelOffset,
-                barY,
-                resolvedSubWindow,
-                resolvedTime,
-                resolvedPosition
-            ) && resolvedSubWindow == fromSubWindow
-                    && resolvedTime > fromBarTime) {
-                fromPositionResolved = true;
-
-                return resolvedTime;
-            }
-        }
-
-        int periodSeconds = PeriodSeconds(_Period);
-
-        if (periodSeconds <= 0) {
-            periodSeconds = 60;
-        }
-
-        return fromBarTime + periodSeconds;
+        return CurrencyStrengthRankLabelPosition::resolve(fromSubWindow, fromBarTime,
+            fromDisplayPosition, fromPixelOffset, 1, fromPositionResolved);
     }
 
     /**

@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -644,23 +645,9 @@ private:
         const string fromColumnName,
         const string fromColumnDefinition
     ) {
-        bool hasColumn = false;
-
-        if (!this.hasColumn(fromColumnName, hasColumn)) {
-            return false;
-        }
-
-        if (hasColumn) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE currency_strength_runs ADD COLUMN ";
-        sql += fromColumnName + " " + fromColumnDefinition;
-
-        return this.executeSql(
-            sql,
-            StringFormat("currency strength run column %s", fromColumnName)
-        );
+        return SqliteTableColumns::addIfMissing(this.databaseHandle, "currency_strength_runs",
+            fromColumnName, fromColumnDefinition, StringFormat("currency strength run column %s", fromColumnName),
+            this.logger);
     }
 
     /**
@@ -674,69 +661,8 @@ private:
         const string fromColumnName,
         bool &fromHasColumn
     ) {
-        fromHasColumn = false;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA table_info(currency_strength_runs)"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-
-            if (!DatabaseRead(requestHandle)) {
-                int readErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode != ERR_DATABASE_NO_MORE_DATA) {
-                    this.logger.error(
-                        __FUNCTION__,
-                        StringFormat(
-                            "DatabaseRead failed. error=%d",
-                            readErrorCode
-                        )
-                    );
-
-                    return false;
-                }
-
-                return true;
-            }
-
-            string columnName = "";
-            ResetLastError();
-
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseColumnText failed. error=%d",
-                        columnErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (columnName == fromColumnName) {
-                fromHasColumn = true;
-                DatabaseFinalize(requestHandle);
-
-                return true;
-            }
-        }
+        return SqliteTableColumns::hasColumn(this.databaseHandle, "currency_strength_runs",
+            fromColumnName, fromHasColumn, this.logger);
     }
 
     /**

@@ -115,26 +115,26 @@ public:
             return false;
         }
 
-        int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
-        int height = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, fromSubWindow);
-        int offset = (int)ChartGetInteger(this.chartId, CHART_WINDOW_YDISTANCE, fromSubWindow);
-        int firstVisible = (int)ChartGetInteger(this.chartId, CHART_FIRST_VISIBLE_BAR);
-        int visibleBars = (int)ChartGetInteger(this.chartId, CHART_VISIBLE_BARS);
-        int scale = (int)ChartGetInteger(this.chartId, CHART_SCALE);
-        double minimum = ChartGetDouble(this.chartId, CHART_PRICE_MIN, fromSubWindow);
-        double maximum = ChartGetDouble(this.chartId, CHART_PRICE_MAX, fromSubWindow);
-        double shiftSize = ChartGetDouble(this.chartId, CHART_SHIFT_SIZE);
-        bool shifted = (bool)ChartGetInteger(this.chartId, CHART_SHIFT);
-        if (width <= 0 || height <= 0 || offset < 0 || firstVisible < 0 || visibleBars <= 0
-                || !MathIsValidNumber(minimum) || !MathIsValidNumber(maximum) || maximum <= minimum) {
+        DrawCurrencyStrengthRankGapCoordinates localCoordinates;
+        DrawCurrencyStrengthRankGapCoordinates *coordinates = fromCoordinates;
+        if (coordinates == NULL) {
+            coordinates = GetPointer(localCoordinates);
+        }
+
+        if (!coordinates.viewport.load(this.chartId, fromSubWindow)) {
             return false;
         }
 
+        int width = coordinates.viewport.width;
+        int height = coordinates.viewport.height;
+        int offset = coordinates.viewport.offset;
+        int firstVisible = coordinates.viewport.firstVisible;
+        int visibleBars = coordinates.viewport.visibleBars;
+        double minimum = coordinates.viewport.minimum;
+        double maximum = coordinates.viewport.maximum;
         int count = MathMin(MathMin(ArraySize(fromGap), ArraySize(fromBarTime)),
             MathMin(ArraySize(fromBaseRank), ArraySize(fromQuoteRank)));
-        string viewKey = StringFormat("%d:%d:%d:%d:%d:%d:%d:%d:%.12f:%.12f:%.8f:%d",
-            fromSubWindow, width, height, offset, firstVisible, visibleBars, scale, count,
-            minimum, maximum, shiftSize, (int)shifted);
+        string viewKey = coordinates.viewport.key(count);
         string coordinateViewKey = viewKey;
         if (!this.textSizeCache.prepare("MS Gothic", -90) || !this.prepareObstacles(fromSubWindow, width, viewKey)) {
             this.lastViewKey = "";
@@ -153,12 +153,6 @@ public:
         }
 
         this.candidateStorageReady = true;
-        DrawCurrencyStrengthRankGapCoordinates localCoordinates;
-        DrawCurrencyStrengthRankGapCoordinates *coordinates = fromCoordinates;
-        if (coordinates == NULL) {
-            coordinates = GetPointer(localCoordinates);
-        }
-
         if (!coordinates.prepare(this.chartId, fromSubWindow, coordinateViewKey, fromGap, fromBarTime,
                 newest, MathMin(count - 1, oldest + 1), offset)
                 || !this.prepareSegmentIndex(coordinates.points)) {

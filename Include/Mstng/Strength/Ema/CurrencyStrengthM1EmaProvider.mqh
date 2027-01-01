@@ -14,6 +14,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\Ema200.mqh>
+#include <Mstng\Strength\Ema\CurrencyStrengthEmaStore.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
@@ -22,22 +23,8 @@
  * 対象時刻までに確定した最新M1足の共通EMA200判定を取得し、
  * シンボル別M1ハンドルを保持する。
  */
-class CurrencyStrengthM1EmaProvider {
+class CurrencyStrengthM1EmaProvider : public CurrencyStrengthEmaStore {
 public:
-    /**
-     * シンボル別のEMA200保持領域を初期化する。
-     */
-    CurrencyStrengthM1EmaProvider() {
-        ArrayResize(this.ema200Values, 0);
-    }
-
-    /**
-     * 保持するM1 EMA200とハンドルを解放する。
-     */
-    ~CurrencyStrengthM1EmaProvider() {
-        this.clear();
-    }
-
     /**
      * 対象時刻までに確定した最新M1足の共通EMA200判定を候補へ反映する。
      *
@@ -123,7 +110,12 @@ public:
             return false;
         }
 
-        Ema200 *ema200 = this.getOrCreate(symbolName);
+        int index = this.getOrCreate(symbolName, PERIOD_M1);
+        if (index < 0) {
+            return false;
+        }
+
+        Ema200 *ema200 = this.ema200Values[index];
         if (ema200 == NULL) {
             return false;
         }
@@ -154,57 +146,6 @@ public:
         fromCandidate.m1EmaSlopePips = ema200.slopePips;
 
         return true;
-    }
-
-    /**
-     * シンボル別EMA200と所有ハンドルをすべて解放する。
-     */
-    void clear() {
-        for (int i = 0; i < ArraySize(this.ema200Values); i++) {
-            if (this.ema200Values[i] != NULL) {
-                delete this.ema200Values[i];
-                this.ema200Values[i] = NULL;
-            }
-        }
-
-        ArrayResize(this.ema200Values, 0);
-    }
-
-private:
-    /** 実シンボルごとにM1ハンドルを所有する共通EMA200。 */
-    Ema200 *ema200Values[];
-
-    /**
-     * 実シンボルのM1 EMA200を取得し、未登録なら生成する。
-     *
-     * @param fromSymbolName ブローカー上の実シンボル名。
-     * @return 対象の共通EMA200。生成失敗の場合NULL。
-     */
-    Ema200 *getOrCreate(const string fromSymbolName) {
-        int valueCount = ArraySize(this.ema200Values);
-        for (int i = 0; i < valueCount; i++) {
-            if (this.ema200Values[i] != NULL
-                    && this.ema200Values[i].marketContext.symbolName
-                        == fromSymbolName) {
-                return this.ema200Values[i];
-            }
-        }
-
-        MarketContext context(fromSymbolName, PERIOD_M1);
-        Ema200 *ema200 = new Ema200(context);
-        if (ema200 == NULL) {
-            return NULL;
-        }
-
-        if (ArrayResize(this.ema200Values, valueCount + 1) != valueCount + 1) {
-            delete ema200;
-
-            return NULL;
-        }
-
-        this.ema200Values[valueCount] = ema200;
-
-        return ema200;
     }
 };
 

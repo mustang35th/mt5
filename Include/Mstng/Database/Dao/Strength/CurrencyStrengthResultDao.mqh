@@ -13,6 +13,8 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthBatchDao.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
@@ -23,7 +25,7 @@
 /**
  * 通貨単位の通貨強弱集計結果をSQLiteへ保存・参照するDAO。
  */
-class CurrencyStrengthResultDao {
+class CurrencyStrengthResultDao : public CurrencyStrengthBatchDao<CurrencyStrengthResultEntity> {
 public:
     /**
      * 使用するデータベースハンドルを指定して初期化する。
@@ -149,69 +151,7 @@ public:
 
         string sql = SqliteInsertBuilder::build("currency_strength_results", columns);
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        for (int i = 0; i < entityCount; i++) {
-            if (i > 0) {
-                ResetLastError();
-
-                if (!DatabaseReset(requestHandle)) {
-                    int resetErrorCode = GetLastError();
-                    DatabaseFinalize(requestHandle);
-                    this.logger.error(
-                        __FUNCTION__,
-                        StringFormat(
-                            "DatabaseReset failed. index=%d error=%d",
-                            i,
-                            resetErrorCode
-                        )
-                    );
-
-                    return false;
-                }
-            }
-
-            ResetLastError();
-
-            if (!this.bindEntity(requestHandle, fromEntities[i])) {
-                int bindErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseBind failed. index=%d error=%d",
-                        i,
-                        bindErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (!SqliteExecutor::executeRequest(
-                this.logger, requestHandle,
-                __FUNCTION__,
-                StringFormat("insert result index=%d", i)
-            )) {
-                DatabaseFinalize(requestHandle);
-
-                return false;
-            }
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return this.insertRows(sql, fromEntities, "insert result", __FUNCTION__);
     }
 
     /**
@@ -221,47 +161,7 @@ public:
      * @return 削除処理に成功した場合true。
      */
     bool deleteByRunId(const long fromRunId) {
-        if (!this.isDatabaseReady(__FUNCTION__)) {
-            return false;
-        }
-
-        string sql = "DELETE FROM currency_strength_results ";
-        sql += "WHERE run_id = ?1";
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunId)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "delete results by run id"
-        );
-
-        DatabaseFinalize(requestHandle);
-
-        return isExecuted;
+        return this.deleteRows(fromRunId, "currency_strength_results", "delete results by run id", __FUNCTION__);
     }
 
     /**
@@ -923,13 +823,188 @@ public:
         }
     }
 
+protected:
+    /**
+     * 通貨別集計結果レコードのパラメーターをバインドする。
+     *
+     * @param fromRequestHandle リクエストハンドル。
+     * @param fromEntity バインド対象エンティティ。
+     * @return 全パラメーターのバインドに成功した場合はtrue。
+     */
+    virtual bool bindRow(
+        const int fromRequestHandle,
+        CurrencyStrengthResultEntity &fromEntity
+    ) {
+        bool isBound = DatabaseBind(fromRequestHandle, 0, fromEntity.runId);
+
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 1, fromEntity.currencyName);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 2, fromEntity.totalScore);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                3,
+                fromEntity.totalSampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                4,
+                fromEntity.longMediumTermAverageScore
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                5,
+                fromEntity.longMediumTermAverageRank
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                6,
+                fromEntity.mediumShortTermAverageScore
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                7,
+                fromEntity.mediumShortTermAverageRank
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                8,
+                fromEntity.longTermAverageScore
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                9,
+                fromEntity.longTermAverageRank
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                10,
+                fromEntity.mediumTermAverageScore
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                11,
+                fromEntity.mediumTermAverageRank
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                12,
+                fromEntity.shortTermAverageScore
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                13,
+                fromEntity.shortTermAverageRank
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 14, fromEntity.mn1Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 15, fromEntity.w1Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 16, fromEntity.d1Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 17, fromEntity.h4Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 18, fromEntity.h1Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 19, fromEntity.m15Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 20, fromEntity.m5Score);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                21,
+                fromEntity.mn1SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                22,
+                fromEntity.w1SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                23,
+                fromEntity.d1SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                24,
+                fromEntity.h4SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                25,
+                fromEntity.h1SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                26,
+                fromEntity.m15SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                27,
+                fromEntity.m5SampleCount
+            );
+        }
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, 28, fromEntity.updatedAt);
+        }
+        if (isBound) {
+            isBound = DatabaseBind(
+                fromRequestHandle,
+                29,
+                fromEntity.updatedAtText
+            );
+        }
+
+        return isBound;
+    }
+
 private:
-    /** データベースハンドル。 */
-    int databaseHandle;
-
-    /** ロガー。 */
-    Logger logger;
-
     /**
      * 順位参照専用の条件。計算方式・モード・サーバー・口座の順でバインドする。
      * 同一配信を前提とするサーバーだけ、同じM5時刻の完了Runを口座間で共有する。
@@ -1157,281 +1232,9 @@ private:
         const string fromColumnName,
         const string fromColumnDefinition
     ) {
-        bool hasColumnValue = false;
-
-        if (!this.hasColumn(fromColumnName, hasColumnValue)) {
-            return false;
-        }
-
-        if (hasColumnValue) {
-            return true;
-        }
-
-        string sql = "ALTER TABLE currency_strength_results ADD COLUMN ";
-        sql += fromColumnName;
-        sql += " ";
-        sql += fromColumnDefinition;
-
-        return this.executeSql(
-            sql,
-            StringFormat("currency strength result column %s", fromColumnName)
-        );
-    }
-
-    /**
-     * 通貨別集計結果テーブルに指定列が存在するか確認する。
-     *
-     * @param fromColumnName 確認する列名。
-     * @param fromHasColumn 列が存在する場合にtrueを設定する。
-     * @return テーブル情報の取得に成功した場合はtrue。
-     */
-    bool hasColumn(
-        const string fromColumnName,
-        bool &fromHasColumn
-    ) {
-        fromHasColumn = false;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA table_info(currency_strength_results)"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        while (true) {
-            ResetLastError();
-
-            if (!DatabaseRead(requestHandle)) {
-                int readErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode != ERR_DATABASE_NO_MORE_DATA) {
-                    this.logger.error(
-                        __FUNCTION__,
-                        StringFormat(
-                            "DatabaseRead failed. error=%d",
-                            readErrorCode
-                        )
-                    );
-
-                    return false;
-                }
-
-                return true;
-            }
-
-            string columnName = "";
-            ResetLastError();
-
-            if (!DatabaseColumnText(requestHandle, 1, columnName)) {
-                int columnErrorCode = GetLastError();
-                DatabaseFinalize(requestHandle);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "DatabaseColumnText failed. error=%d",
-                        columnErrorCode
-                    )
-                );
-
-                return false;
-            }
-
-            if (columnName == fromColumnName) {
-                fromHasColumn = true;
-                DatabaseFinalize(requestHandle);
-
-                return true;
-            }
-        }
-    }
-
-    /**
-     * 通貨別集計結果レコードのパラメーターをバインドする。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromEntity バインド対象エンティティ。
-     * @return 全パラメーターのバインドに成功した場合はtrue。
-     */
-    bool bindEntity(
-        const int fromRequestHandle,
-        CurrencyStrengthResultEntity &fromEntity
-    ) {
-        bool isBound = DatabaseBind(fromRequestHandle, 0, fromEntity.runId);
-
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 1, fromEntity.currencyName);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 2, fromEntity.totalScore);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                3,
-                fromEntity.totalSampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                4,
-                fromEntity.longMediumTermAverageScore
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                5,
-                fromEntity.longMediumTermAverageRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                6,
-                fromEntity.mediumShortTermAverageScore
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                7,
-                fromEntity.mediumShortTermAverageRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                8,
-                fromEntity.longTermAverageScore
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                9,
-                fromEntity.longTermAverageRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                10,
-                fromEntity.mediumTermAverageScore
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                11,
-                fromEntity.mediumTermAverageRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                12,
-                fromEntity.shortTermAverageScore
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                13,
-                fromEntity.shortTermAverageRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 14, fromEntity.mn1Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 15, fromEntity.w1Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 16, fromEntity.d1Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 17, fromEntity.h4Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 18, fromEntity.h1Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 19, fromEntity.m15Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 20, fromEntity.m5Score);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                21,
-                fromEntity.mn1SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                22,
-                fromEntity.w1SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                23,
-                fromEntity.d1SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                24,
-                fromEntity.h4SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                25,
-                fromEntity.h1SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                26,
-                fromEntity.m15SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                27,
-                fromEntity.m5SampleCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, 28, fromEntity.updatedAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                29,
-                fromEntity.updatedAtText
-            );
-        }
-
-        return isBound;
+        return SqliteTableColumns::addIfMissing(this.databaseHandle, "currency_strength_results",
+            fromColumnName, fromColumnDefinition, StringFormat("currency strength result column %s", fromColumnName),
+            this.logger);
     }
 
     /**
@@ -1446,16 +1249,6 @@ private:
         const string fromOperationName
     ) {
         return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
-    }
-
-    /**
-     * データベースハンドルが利用可能か確認する。
-     *
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @return 利用可能な場合はtrue。
-     */
-    bool isDatabaseReady(const string fromMethodName) {
-        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

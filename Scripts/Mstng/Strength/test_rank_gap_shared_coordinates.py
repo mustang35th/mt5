@@ -43,7 +43,22 @@ public class Api {
  }
  public static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 }
+public class Viewport : Api {
+ public int reads,width,height,offset,firstVisible,visibleBars,scale,window;
+ long chartId;double minimum,maximum,shiftSize;bool shifted,valid;
+ const int CHART_WIDTH_IN_PIXELS=0,CHART_HEIGHT_IN_PIXELS=1,CHART_WINDOW_YDISTANCE=2,
+  CHART_FIRST_VISIBLE_BAR=3,CHART_VISIBLE_BARS=4,CHART_SCALE=5,CHART_SHIFT=6,
+  CHART_PRICE_MIN=7,CHART_PRICE_MAX=8,CHART_SHIFT_SIZE=9;
+ long ChartGetInteger(long id,int key,int sub=0){reads++;return 1;}
+ double ChartGetDouble(long id,int key,int sub=0){reads++;return key;}
+'''
+        view = 'Include/Mstng/Draw/Strength/RankGap/CurrencyStrengthRankGapViewport.mqh'
+        source += wrap(view, 'load', 'bool load(long fromChartId,int fromSubWindow)').replace(
+            '(bool)ChartGetInteger(this.chartId, CHART_SHIFT)', 'ChartGetInteger(this.chartId, CHART_SHIFT)!=0')
+        source += wrap(view, 'reset', 'void reset()')
+        source += r'''}
 public class Coordinates : Api {
+ public Viewport viewport=new Viewport();
  public CurrencyStrengthRankGapLinePoint[] points=new CurrencyStrengthRankGapLinePoint[0];
  bool ready,zeroReady;long chartId;int subWindow,newest,oldest,offset,zeroY;string viewKey;
 '''
@@ -80,6 +95,11 @@ public class Fill : Api {
 public class Fixture : Api {
  static double[] Times(int count){var values=new double[count];for(int i=0;i<count;i++)values[i]=60000-i*60;return values;}
  public static string Run(){
+  var frame=new Coordinates();
+  Check(frame.viewport.load(1,1) && frame.viewport.load(1,1) && frame.viewport.reads==10,"one read per frame");
+  Check(frame.viewport.load(1,2) && frame.viewport.reads==20,"window changed");
+  frame.beginFrame();
+  Check(frame.viewport.load(1,2) && frame.viewport.reads==30,"frame changed");
   var random=new Random(9834);
   for(int run=0;run<200;run++){
    int count=run<3?run:100;var time=Times(count);var gap=new double[count];

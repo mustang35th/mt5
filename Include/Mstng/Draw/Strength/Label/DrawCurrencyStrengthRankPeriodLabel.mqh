@@ -13,6 +13,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\Label\CurrencyStrengthRankLabelStyle.mqh>
 
 /**
  * 通貨強弱順位の選択期間をサブパネル右上へ描画する。
@@ -163,68 +164,7 @@ private:
      * @return すべての設定に成功した場合true。
      */
     bool configureObject() {
-        bool configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_CORNER,
-            CORNER_RIGHT_UPPER
-        );
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_ANCHOR,
-            ANCHOR_RIGHT_UPPER
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_XDISTANCE,
-            48
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_YDISTANCE,
-            8
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_FONTSIZE,
-            10
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_SELECTABLE,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_SELECTED,
-            false
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_HIDDEN,
-            true
-        ) && configured;
-        configured = ObjectSetInteger(
-            this.chartId,
-            this.objectName,
-            OBJPROP_ZORDER,
-            2
-        ) && configured;
-        configured = ObjectSetString(
-            this.chartId,
-            this.objectName,
-            OBJPROP_FONT,
-            "MS Gothic"
-        ) && configured;
-
-        return configured;
+        return CurrencyStrengthRankLabelStyle::configure(this.chartId, this.objectName, 8, 10);
     }
 };
 

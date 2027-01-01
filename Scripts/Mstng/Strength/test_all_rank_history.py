@@ -63,6 +63,9 @@ public class Fixture {
  void pruneRankPoints(long begin){}
  static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
 '''
+        service = (MSTNG / "Database/Service/CurrencyStrengthYearlyRankQueryService.mqh").read_text(encoding="utf-8-sig")
+        source += "long getHistoryVersion(bool fromFullLoad,bool fromTester,long fromStart,long fromTarget,ref bool fromSameConnection){" + method(
+            service, "getHistoryVersion").replace("fromTarget, fromSameConnection", "fromTarget, ref fromSameConnection") + "}"
         source += rank_policy("unchanged", "due", "waitingInterval", "recheckStart").replace("unchanged(", "unchangedRange(")
         for name, signature in [
                 ('canSkipQuery', 'bool canSkipQuery(bool fromSameConnection,long fromVersion,long fromStart,long fromTarget)'),

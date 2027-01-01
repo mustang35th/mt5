@@ -289,12 +289,8 @@ private:
 
         // 読込中にコミットがあった場合に次回必ず取得するため、検索前の番号を使う。
         bool sameConnection = false;
-        long version = 0;
-        if (!fullLoad && !context.tester) {
-            version = rankQueryService.getObservationDataVersion(
-                queryStartM5BarTime, fromTargetM5BarTime, sameConnection
-            );
-        }
+        long version = rankQueryService.getHistoryVersion(fullLoad, context.tester,
+            queryStartM5BarTime, fromTargetM5BarTime, sameConnection);
 
         if (canSkipQuery(sameConnection, version, queryStartM5BarTime, fromTargetM5BarTime)) {
             context.timing.unchanged++;
@@ -303,34 +299,10 @@ private:
         }
 
         CurrencyStrengthAllRankPoint queriedPoints[];
-        // 検索範囲の両端のM5足と従来の余裕1件を含め、DAOの予約容量を抑える。
-        int maximumPointCount = (int)CurrencyStrengthHistoryTime::pointLimit(queryStartM5BarTime, fromTargetM5BarTime);
-
-        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus =
-            CURRENCY_STRENGTH_PAIR_RANK_QUERY_ERROR;
-
-        if (usesLiveThenTesterDatabaseProfile()) {
-            queryStatus = rankQueryService.findAllRankPointsInRangePreferLive(
-                queryStartM5BarTime,
-                fromTargetM5BarTime,
-                calculationVersion,
-                AccountInfoString(ACCOUNT_SERVER),
-                AccountInfoInteger(ACCOUNT_LOGIN),
-                maximumPointCount,
-                queriedPoints
-            );
-        } else {
-            queryStatus = rankQueryService.findAllRankPointsInRange(
-                queryStartM5BarTime,
-                fromTargetM5BarTime,
-                calculationVersion,
-                sourceMode,
-                AccountInfoString(ACCOUNT_SERVER),
-                AccountInfoInteger(ACCOUNT_LOGIN),
-                maximumPointCount,
-                queriedPoints
-            );
-        }
+        ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS queryStatus = rankQueryService.findHistory(
+            queryStartM5BarTime, fromTargetM5BarTime, calculationVersion, sourceMode,
+            AccountInfoString(ACCOUNT_SERVER), AccountInfoInteger(ACCOUNT_LOGIN),
+            usesLiveThenTesterDatabaseProfile(), false, "", "", queriedPoints);
 
         if (queryStatus == CURRENCY_STRENGTH_PAIR_RANK_QUERY_DATABASE_NOT_FOUND) {
             queryProblem = "DBなし";
@@ -505,30 +477,9 @@ private:
         const datetime fromRangeStartM5BarTime,
         CurrencyStrengthAllRankPoint &fromPoints[]
     ) {
-        const int rankPointReserveCount = 288;
-        int cachedArraySize = ArraySize(rankPoints);
-        int keepCount = getCacheKeepCount(fromRangeStartM5BarTime);
-        int queriedPointCount = ArraySize(fromPoints);
-        int replaceStartIndex = rankPointStartIndex + keepCount;
-        int nextArraySize = replaceStartIndex + queriedPointCount;
+        int start = rankPointStartIndex + getCacheKeepCount(fromRangeStartM5BarTime);
 
-        if (nextArraySize != cachedArraySize
-                && ArrayResize(rankPoints, nextArraySize, rankPointReserveCount)
-                    != nextArraySize) {
-            return false;
-        }
-
-        for (int i = 0; i < queriedPointCount; i++) {
-            int pointIndex = replaceStartIndex + i;
-
-            if (pointIndex < cachedArraySize && rankPoints[pointIndex].isSame(fromPoints[i])) {
-                continue;
-            }
-
-            rankPoints[pointIndex] = fromPoints[i];
-        }
-
-        return true;
+        return CurrencyStrengthHistoryCache::replaceTail(rankPoints, start, fromPoints, 288);
     }
 
     /**
@@ -553,30 +504,8 @@ private:
         const datetime fromM5BarTime,
         const int fromPreviousPointIndex = -1
     ) {
-        int leftIndex = rankPointStartIndex;
-        int rightIndex = ArraySize(rankPoints) - 1;
-
-        if (fromPreviousPointIndex > leftIndex && fromPreviousPointIndex <= rightIndex
-                && rankPoints[fromPreviousPointIndex - 1].m5BarTime == fromM5BarTime) {
-            return fromPreviousPointIndex - 1;
-        }
-
-        while (leftIndex <= rightIndex) {
-            int middleIndex = leftIndex + ((rightIndex - leftIndex) / 2);
-            datetime pointM5BarTime = rankPoints[middleIndex].m5BarTime;
-
-            if (pointM5BarTime == fromM5BarTime) {
-                return middleIndex;
-            }
-
-            if (pointM5BarTime < fromM5BarTime) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex - 1;
-            }
-        }
-
-        return -1;
+        return CurrencyStrengthHistoryCache::findExact(rankPoints, rankPointStartIndex,
+            fromM5BarTime, fromPreviousPointIndex, 0);
     }
 };
 

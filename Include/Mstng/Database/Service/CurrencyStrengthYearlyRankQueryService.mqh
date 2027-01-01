@@ -18,6 +18,7 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankInfo.mqh>
@@ -401,6 +402,37 @@ public:
         return this.queryRangePreferLive(
             fromStartM5BarTime, fromEndM5BarTime, fromCalculationVersion, fromSourceServer,
             fromSourceLogin, true, fromBaseCurrency, fromQuoteCurrency, fromMaximumPointCount, fromPoints);
+    }
+
+    /**
+     * 通常の差分検索だけで照会前の更新番号を読む。テスターと強制更新は必ず照会する。
+     */
+    long getHistoryVersion(const bool fromFullLoad, const bool fromTester, const datetime fromStart,
+            const datetime fromTarget, bool &fromSameConnection) {
+        fromSameConnection = false;
+        if (fromFullLoad || fromTester) {
+            return 0;
+        }
+
+        return this.getObservationDataVersion(fromStart, fromTarget, fromSameConnection);
+    }
+
+    /**
+     * ペア・全通貨の順位履歴で共通の件数上限と優先順位を適用する。
+     */
+    template<typename Point>
+    ENUM_CURRENCY_STRENGTH_PAIR_RANK_QUERY_STATUS findHistory(
+            const datetime fromStart, const datetime fromTarget, const string fromVersion,
+            const string fromMode, const string fromServer, const long fromLogin, const bool fromPreferLive,
+            const bool fromPair, const string fromBase, const string fromQuote, Point &fromPoints[]) {
+        int limit = (int)CurrencyStrengthHistoryTime::pointLimit(fromStart, fromTarget);
+        if (fromPreferLive) {
+            return this.queryRangePreferLive(fromStart, fromTarget, fromVersion, fromServer, fromLogin,
+                fromPair, fromBase, fromQuote, limit, fromPoints);
+        }
+
+        return this.queryRange(fromStart, fromTarget, fromVersion, fromMode, fromServer, fromLogin,
+            fromPair, fromBase, fromQuote, limit, fromPoints);
     }
 
     /**

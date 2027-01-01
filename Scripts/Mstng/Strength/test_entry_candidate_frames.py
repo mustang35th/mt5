@@ -214,13 +214,72 @@ public class Provider {
 """
         self.assertIn("PASS", run_csharp(fixture, "(New-Object Provider).Run()"))
 
+    def test_snapshot_persistence_after_controller_split(self):
+        db = (BASE / "Indicator/CurrencyStrengthElliot/CurrencyStrengthElliotDatabase.mqh").read_text(encoding="utf-8-sig")
+        db = db.replace("CurrencyStrengthExecutionStatus saveSnapshot(", "int saveSnapshot(").replace("NULL", "null")
+        save = method(db, "saveSnapshot").replace("CurrencyStrengthCalculationProfile::", "")
+        save = save.replace("__FUNCTION__", '"saveSnapshot"').replace("datetime ", "long ")
+        fixture = """
+using System;
+public class Fixture {
+ const int currencyStrengthExecutionSucceeded=1,currencyStrengthExecutionFailed=2,currencyStrengthExecutionNotReady=3;
+ const int ACCOUNT_LOGIN=0,ACCOUNT_SERVER=0,voteWeightMode=0;
+ Fixture persistenceService,calculator,state,config,logger;
+ int validPairCount=28,testerPersistedSnapshotCount,saves,cleanups,errors;
+ long lastSavedM5BarTime,savedAt;
+ bool databaseEnabled=true,databaseSavePartialRuns,databaseSaveEveryRefresh,fail;
+ int getExpectedPairCount(){return 28;}
+ long TimeCurrent(){return 600;}
+ long TimeLocal(){return 900;}
+ int ChartID(){return 1;}
+ int AccountInfoInteger(int id){return 2;}
+ string AccountInfoString(int id){return "server";}
+ string getCalculationVersion(bool tester,int mode){return "v";}
+ string getSourceMode(bool tester){return tester?"TESTER":"LIVE";}
+ void cleanupDatabase(long at){cleanups++;}
+ void error(string method,string message){errors++;}
+ bool save(long at,long bar,string version,string mode,string server,int login,int chart,Fixture calc){
+  saves++;savedAt=at;return !fail;
+ }
+ bool shouldSaveDatabase(long fromM5BarTime){
+""" + method(db, "shouldSaveDatabase") + """
+ }
+ int snapshot(long m5BarTime,bool isTester,bool isComplete){
+""" + save.replace("state.config.voteWeightMode", "voteWeightMode") + """
+ }
+ public string Run(){
+  persistenceService=calculator=state=config=logger=this;
+  if(snapshot(300,false,true)!=1 || saves!=1 || savedAt!=600)throw new Exception("live");
+  snapshot(300,false,true);
+  if(saves!=1 || cleanups!=2)throw new Exception("duplicate");
+  databaseSaveEveryRefresh=true;
+  snapshot(300,false,true);
+  if(saves!=2)throw new Exception("refresh");
+  validPairCount=27;
+  if(snapshot(900,true,false)!=3 || saves!=2)throw new Exception("incomplete");
+  databaseSavePartialRuns=true;fail=true;
+  if(snapshot(900,true,false)!=2 || testerPersistedSnapshotCount!=0 || errors!=1)throw new Exception("retry");
+  fail=false;
+  if(snapshot(900,true,false)!=1 || testerPersistedSnapshotCount!=1 || savedAt!=900 || cleanups!=3)
+   throw new Exception("tester");
+  databaseEnabled=false;persistenceService=null;
+  if(snapshot(1200,true,false)!=3 || snapshot(1200,true,true)!=1 || saves!=4)throw new Exception("disabled");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+
     def test_ema_cache_and_refresh_boundaries(self):
-        self.assertIn("marketContext.timeFrame == fromFrame", method(EMA, "getOrCreate"))
+        store = (BASE / "Strength/Ema/CurrencyStrengthEmaStore.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("marketContext.timeFrame == fromFrame", method(store, "getOrCreate"))
         indicator = (ROOT / "Indicators/CurrencyStrengthElliot.mq5").read_text(encoding="utf-8-sig")
         self.assertNotIn("updateM1Ema", indicator)
         self.assertNotIn("entryCandidateMinRankDifference", indicator)
         self.assertNotIn("refreshEntryGapDirections", indicator)
-        self.assertNotIn("calculateAt(", method(indicator, "retryEntryEma"))
+        module = BASE / "Indicator/CurrencyStrengthElliot"
+        live = (module / "CurrencyStrengthElliotLive.mqh").read_text(encoding="utf-8-sig")
+        self.assertNotIn("calculateAt(", method(live, "retryEntryEma"))
         draw = method(DRAW, "draw")
         self.assertLess(draw.index("trackCandidate("), draw.index("this.gmoOnly"))
         self.assertLess(draw.index("this.gmoOnly"), draw.index("groupCounts[group]++"))

@@ -54,6 +54,30 @@ struct CurrencyStrengthPairRankPoint {
         this.quoteLongMediumTermAverageRank = 0;
         this.quoteMediumShortTermAverageRank = 0;
     }
+
+    /**
+     * 表示に使う時刻、集計元、両通貨の順位を比較する。
+     */
+    bool isSameDisplay(const CurrencyStrengthPairRankPoint &fromPoint) const {
+        return this.m5BarTime == fromPoint.m5BarTime
+            && this.sourceMode == fromPoint.sourceMode
+            && this.baseLongMediumTermAverageRank
+                == fromPoint.baseLongMediumTermAverageRank
+            && this.baseMediumShortTermAverageRank
+                == fromPoint.baseMediumShortTermAverageRank
+            && this.quoteLongMediumTermAverageRank
+                == fromPoint.quoteLongMediumTermAverageRank
+            && this.quoteMediumShortTermAverageRank
+                == fromPoint.quoteMediumShortTermAverageRank;
+    }
+
+    /**
+     * キャッシュ更新時は集計IDと更新日時も比較する。
+     */
+    bool isSame(const CurrencyStrengthPairRankPoint &fromPoint) const {
+        return this.runId == fromPoint.runId && this.updatedAt == fromPoint.updatedAt
+            && this.isSameDisplay(fromPoint);
+    }
 };
 
 #endif // MSTNG_CURRENCY_STRENGTH_PAIR_RANK_POINT_MQH

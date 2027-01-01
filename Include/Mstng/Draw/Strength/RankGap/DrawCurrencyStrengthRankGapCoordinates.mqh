@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_COORDINATES_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_COORDINATES_MQH
 
+#include <Mstng\Draw\Strength\RankGap\CurrencyStrengthRankGapViewport.mqh>
+
 /**
  * 塗りと文字との重なり判定に共用する、可視範囲とその隣の折れ線頂点。
  */
@@ -33,6 +35,9 @@ public:
     /** prepareで指定した開始添字から古い足へ並ぶ頂点。ready後だけ参照する。 */
     CurrencyStrengthRankGapLinePoint points[];
 
+    /** 今回の描画だけで共有するチャート表示範囲。 */
+    CurrencyStrengthRankGapViewport viewport;
+
     /**
      * 未取得状態で初期化する。
      */
@@ -44,6 +49,7 @@ public:
      * 新しい描画処理を開始する。配列領域を保持し、座標の有効性だけを解除する。
      */
     void beginFrame() {
+        this.viewport.reset();
         this.ready = false;
         this.zeroReady = false;
     }
@@ -69,7 +75,8 @@ public:
             return true;
         }
 
-        this.beginFrame();
+        this.ready = false;
+        this.zeroReady = false;
         int count = MathMax(0, fromOldest - fromNewest + 1);
         if (fromNewest < 0 || fromOldest >= MathMin(ArraySize(fromGap), ArraySize(fromBarTime))
                 || ArrayResize(this.points, count) != count) {

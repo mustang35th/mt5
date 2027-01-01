@@ -15,28 +15,15 @@
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\Ema200.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairVote.mqh>
+#include <Mstng\Strength\Ema\CurrencyStrengthEmaStore.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
 /**
  * 取引銘柄と時間足ごとに、H1票と同時点のH4・H1確定足の共通EMA200判定を保持する。
  */
-class CurrencyStrengthH1EmaProvider {
+class CurrencyStrengthH1EmaProvider : public CurrencyStrengthEmaStore {
 public:
-    /**
-     * シンボル別のEMA200保持領域を初期化する。
-     */
-    CurrencyStrengthH1EmaProvider() {
-        ArrayResize(this.ema200Values, 0);
-    }
-
-    /**
-     * 保持するEMA200とハンドルを解放する。
-     */
-    ~CurrencyStrengthH1EmaProvider() {
-        this.clear();
-    }
-
     /**
      * H1は集計で使用した確定票、H4は対象M5を含む足の直前の確定足を使用する。
      * 新しいH4足が未生成の場合は前々足で代用しない。
@@ -72,28 +59,7 @@ public:
             && this.readClosed(symbolName, PERIOD_H1, fromPairVote.barTime, fromCandidate);
     }
 
-    /**
-     * シンボル別EMA200と所有ハンドルをすべて解放する。
-     */
-    void clear() {
-        for (int i = 0; i < ArraySize(this.ema200Values); i++) {
-            if (this.ema200Values[i] != NULL) {
-                delete this.ema200Values[i];
-                this.ema200Values[i] = NULL;
-            }
-        }
-
-        ArrayResize(this.ema200Values, 0);
-        ArrayResize(this.cachedTimes, 0);
-    }
-
 private:
-    /** 銘柄・時間足ごとのハンドルと最後に成功した分析値。 */
-    Ema200 *ema200Values[];
-
-    /** 同じ添字の分析値を再利用できる確定足時刻。0は未取得。 */
-    datetime cachedTimes[];
-
     /**
      * 同じ確定足で取得済みならハンドルの分析値を再利用する。
      * 更新失敗時は過去の判定を使用せず、次の更新で再試行する。
@@ -196,41 +162,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * 銘柄と時間足に対応するEMA200の保持位置を返す。生成失敗時は-1。
-     */
-    int getOrCreate(const string fromSymbolName, const ENUM_TIMEFRAMES fromFrame) {
-        int valueCount = ArraySize(this.ema200Values);
-
-        for (int i = 0; i < valueCount; i++) {
-            if (this.ema200Values[i] != NULL
-                    && this.ema200Values[i].marketContext.symbolName
-                        == fromSymbolName
-                    && this.ema200Values[i].marketContext.timeFrame == fromFrame) {
-                return i;
-            }
-        }
-
-        MarketContext context(fromSymbolName, fromFrame);
-        Ema200 *ema200 = new Ema200(context);
-
-        if (ema200 == NULL) {
-            return -1;
-        }
-
-        if (ArrayResize(this.cachedTimes, valueCount + 1) != valueCount + 1
-                || ArrayResize(this.ema200Values, valueCount + 1) != valueCount + 1) {
-            delete ema200;
-
-            return -1;
-        }
-
-        this.ema200Values[valueCount] = ema200;
-        this.cachedTimes[valueCount] = 0;
-
-        return valueCount;
     }
 };
 

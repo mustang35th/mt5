@@ -9,11 +9,12 @@
 
 #include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankBuffersBase.mqh>
 
 /**
  * 8通貨の描画位置とデータウィンドウ用実順位を同期して更新する。
  */
-class CurrencyStrengthAllRankBuffers {
+class CurrencyStrengthAllRankBuffers : public CurrencyStrengthRankBuffersBase {
 public:
     /**
      * 履歴と描画設定を紐付け、表示・実順位の順で16本を登録する。
@@ -44,7 +45,7 @@ public:
      * @param fromDisplayStartM5BarTime 表示開始M5時刻。
      * @param fromTargetM5BarTime 表示終端M5時刻。
      */
-    void fillAllBuffers(
+    virtual void fillAllBuffers(
         const int fromRatesTotal,
         const datetime &fromTime[],
         const datetime fromDisplayStartM5BarTime,
@@ -66,135 +67,6 @@ public:
                 i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
                 cachedPointIndex
             );
-        }
-    }
-
-    /**
-     * 新規または再計算対象バーの表示値を設定する。
-     *
-     * @param fromRatesTotal チャートバー総数。
-     * @param fromPreviousCalculated 前回計算済みバー数。
-     * @param fromTime チャートバー時刻配列。
-     * @param fromDisplayStartM5BarTime 表示開始M5時刻。
-     * @param fromTargetM5BarTime 表示終端M5時刻。
-     * @return 先頭から更新した件数。表示期限切れでクリアしたバーを含む。
-     */
-    int fillNewBars(
-        const int fromRatesTotal,
-        const int fromPreviousCalculated,
-        const datetime &fromTime[],
-        const datetime fromDisplayStartM5BarTime,
-        const datetime fromTargetM5BarTime
-    ) {
-        int calculationCount = fromRatesTotal - fromPreviousCalculated + 1;
-
-        if (calculationCount < 1) {
-            calculationCount = 1;
-        }
-
-        if (calculationCount > fromRatesTotal) {
-            calculationCount = fromRatesTotal;
-        }
-
-        datetime cachedM5BarTime = 0;
-        int cachedBufferIndex = -1;
-        int cachedPointIndex = -1;
-
-        for (int i = 0; i < calculationCount; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromDisplayStartM5BarTime) {
-                clearBufferValues(i);
-
-                continue;
-            }
-
-            setCachedBufferValues(
-                i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
-                cachedPointIndex
-            );
-        }
-
-        return calculationCount;
-    }
-
-    /**
-     * DB再取得で変更された範囲のうち、先頭の更新済みバーを除いて表示値を更新する。
-     *
-     * @param fromRatesTotal チャートバー総数。
-     * @param fromTime チャートバー時刻配列。
-     * @param fromChangedStartM5BarTime 変更範囲開始M5時刻。
-     * @param fromDisplayStartM5BarTime 表示開始M5時刻。
-     * @param fromTargetM5BarTime 表示終端M5時刻。
-     * @param fromStartBufferIndex 更新開始位置。新規足の更新済み件数を指定する。
-     */
-    void fillChangedBuffers(
-        const int fromRatesTotal,
-        const datetime &fromTime[],
-        const datetime fromChangedStartM5BarTime,
-        const datetime fromDisplayStartM5BarTime,
-        const datetime fromTargetM5BarTime,
-        const int fromStartBufferIndex = 0
-    ) {
-        datetime cachedM5BarTime = 0;
-        int cachedBufferIndex = -1;
-        int cachedPointIndex = -1;
-
-        for (int i = fromStartBufferIndex; i < fromRatesTotal; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromChangedStartM5BarTime
-                    || barM5Time < fromDisplayStartM5BarTime) {
-                break;
-            }
-
-            setCachedBufferValues(
-                i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
-                cachedPointIndex
-            );
-        }
-    }
-
-    /**
-     * 表示期間から外れたバーを空値へ戻す。
-     *
-     * @param fromRatesTotal チャートバー総数。
-     * @param fromTime チャートバー時刻配列。
-     * @param fromPreviousStartM5BarTime 前回表示開始M5時刻。
-     * @param fromDisplayStartM5BarTime 現在表示開始M5時刻。
-     */
-    void clearExpiredBuffers(
-        const int fromRatesTotal,
-        const datetime &fromTime[],
-        const datetime fromPreviousStartM5BarTime,
-        const datetime fromDisplayStartM5BarTime
-    ) {
-        if (fromPreviousStartM5BarTime <= 0
-                || fromDisplayStartM5BarTime <= fromPreviousStartM5BarTime) {
-            return;
-        }
-
-        int boundaryIndex = iBarShift(
-            _Symbol,
-            _Period,
-            fromDisplayStartM5BarTime,
-            false
-        );
-
-        if (boundaryIndex < 0) {
-            return;
-        }
-
-        for (int i = boundaryIndex; i < fromRatesTotal; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromPreviousStartM5BarTime) {
-                break;
-            }
-
-            if (barM5Time < fromDisplayStartM5BarTime) {
-                clearBufferValues(i);
-            }
         }
     }
 
@@ -272,6 +144,73 @@ public:
         }
 
         return EMPTY_VALUE;
+    }
+
+protected:
+    /**
+     * 順位取得に使用するM5の秒数を返す。
+     */
+    virtual int getM5Seconds() {
+        return M5_BAR_SECONDS;
+    }
+
+    /**
+     * 指定バーの全16バッファを空値へ戻す。
+     *
+     * @param fromBufferIndex 対象バッファ番号。
+     */
+    virtual void clearBufferValues(const int fromBufferIndex) {
+        for (int i = 0; i < 8; i++) {
+            setDisplayRankBufferValue(i, fromBufferIndex, EMPTY_VALUE);
+            setActualRankBufferValue(i, fromBufferIndex, EMPTY_VALUE);
+        }
+    }
+
+    /**
+     * 同じ更新処理内で同じM5時刻が続く場合は、計算済みの全16バッファを再利用する。
+     * 欠損・無効順位・未来時刻の空値も再利用し、次の更新処理へは持ち越さない。
+     *
+     * @param fromBufferIndex 設定先のバッファ位置。
+     * @param fromBarM5Time 対象バーのM5時刻。
+     * @param fromTargetM5BarTime 使用可能なM5時刻の上限。
+     * @param fromCachedM5BarTime この更新処理で最後に計算したM5時刻。
+     * @param fromCachedBufferIndex 計算済みのバッファ位置。更新処理の開始時は-1。
+     * @param fromCachedPointIndex 前回検索した履歴位置。更新処理の開始時は-1。
+     */
+    virtual void setCachedBufferValues(
+        const int fromBufferIndex,
+        const datetime fromBarM5Time,
+        const datetime fromTargetM5BarTime,
+        datetime &fromCachedM5BarTime,
+        int &fromCachedBufferIndex,
+        int &fromCachedPointIndex
+    ) {
+        if (fromCachedBufferIndex < 0 || fromCachedM5BarTime != fromBarM5Time) {
+            setBufferValues(
+                fromBufferIndex, fromBarM5Time, fromTargetM5BarTime, fromCachedPointIndex
+            );
+            fromCachedM5BarTime = fromBarM5Time;
+            fromCachedBufferIndex = fromBufferIndex;
+
+            return;
+        }
+
+        usdDisplayRankBuffer[fromBufferIndex] = usdDisplayRankBuffer[fromCachedBufferIndex];
+        jpyDisplayRankBuffer[fromBufferIndex] = jpyDisplayRankBuffer[fromCachedBufferIndex];
+        eurDisplayRankBuffer[fromBufferIndex] = eurDisplayRankBuffer[fromCachedBufferIndex];
+        gbpDisplayRankBuffer[fromBufferIndex] = gbpDisplayRankBuffer[fromCachedBufferIndex];
+        audDisplayRankBuffer[fromBufferIndex] = audDisplayRankBuffer[fromCachedBufferIndex];
+        nzdDisplayRankBuffer[fromBufferIndex] = nzdDisplayRankBuffer[fromCachedBufferIndex];
+        cadDisplayRankBuffer[fromBufferIndex] = cadDisplayRankBuffer[fromCachedBufferIndex];
+        chfDisplayRankBuffer[fromBufferIndex] = chfDisplayRankBuffer[fromCachedBufferIndex];
+        usdActualRankBuffer[fromBufferIndex] = usdActualRankBuffer[fromCachedBufferIndex];
+        jpyActualRankBuffer[fromBufferIndex] = jpyActualRankBuffer[fromCachedBufferIndex];
+        eurActualRankBuffer[fromBufferIndex] = eurActualRankBuffer[fromCachedBufferIndex];
+        gbpActualRankBuffer[fromBufferIndex] = gbpActualRankBuffer[fromCachedBufferIndex];
+        audActualRankBuffer[fromBufferIndex] = audActualRankBuffer[fromCachedBufferIndex];
+        nzdActualRankBuffer[fromBufferIndex] = nzdActualRankBuffer[fromCachedBufferIndex];
+        cadActualRankBuffer[fromBufferIndex] = cadActualRankBuffer[fromCachedBufferIndex];
+        chfActualRankBuffer[fromBufferIndex] = chfActualRankBuffer[fromCachedBufferIndex];
     }
 
 private:
@@ -457,53 +396,6 @@ private:
     }
 
     /**
-     * 同じ更新処理内で同じM5時刻が続く場合は、計算済みの全16バッファを再利用する。
-     * 欠損・無効順位・未来時刻の空値も再利用し、次の更新処理へは持ち越さない。
-     *
-     * @param fromBufferIndex 設定先のバッファ位置。
-     * @param fromBarM5Time 対象バーのM5時刻。
-     * @param fromTargetM5BarTime 使用可能なM5時刻の上限。
-     * @param fromCachedM5BarTime この更新処理で最後に計算したM5時刻。
-     * @param fromCachedBufferIndex 計算済みのバッファ位置。更新処理の開始時は-1。
-     * @param fromCachedPointIndex 前回検索した履歴位置。更新処理の開始時は-1。
-     */
-    void setCachedBufferValues(
-        const int fromBufferIndex,
-        const datetime fromBarM5Time,
-        const datetime fromTargetM5BarTime,
-        datetime &fromCachedM5BarTime,
-        int &fromCachedBufferIndex,
-        int &fromCachedPointIndex
-    ) {
-        if (fromCachedBufferIndex < 0 || fromCachedM5BarTime != fromBarM5Time) {
-            setBufferValues(
-                fromBufferIndex, fromBarM5Time, fromTargetM5BarTime, fromCachedPointIndex
-            );
-            fromCachedM5BarTime = fromBarM5Time;
-            fromCachedBufferIndex = fromBufferIndex;
-
-            return;
-        }
-
-        usdDisplayRankBuffer[fromBufferIndex] = usdDisplayRankBuffer[fromCachedBufferIndex];
-        jpyDisplayRankBuffer[fromBufferIndex] = jpyDisplayRankBuffer[fromCachedBufferIndex];
-        eurDisplayRankBuffer[fromBufferIndex] = eurDisplayRankBuffer[fromCachedBufferIndex];
-        gbpDisplayRankBuffer[fromBufferIndex] = gbpDisplayRankBuffer[fromCachedBufferIndex];
-        audDisplayRankBuffer[fromBufferIndex] = audDisplayRankBuffer[fromCachedBufferIndex];
-        nzdDisplayRankBuffer[fromBufferIndex] = nzdDisplayRankBuffer[fromCachedBufferIndex];
-        cadDisplayRankBuffer[fromBufferIndex] = cadDisplayRankBuffer[fromCachedBufferIndex];
-        chfDisplayRankBuffer[fromBufferIndex] = chfDisplayRankBuffer[fromCachedBufferIndex];
-        usdActualRankBuffer[fromBufferIndex] = usdActualRankBuffer[fromCachedBufferIndex];
-        jpyActualRankBuffer[fromBufferIndex] = jpyActualRankBuffer[fromCachedBufferIndex];
-        eurActualRankBuffer[fromBufferIndex] = eurActualRankBuffer[fromCachedBufferIndex];
-        gbpActualRankBuffer[fromBufferIndex] = gbpActualRankBuffer[fromCachedBufferIndex];
-        audActualRankBuffer[fromBufferIndex] = audActualRankBuffer[fromCachedBufferIndex];
-        nzdActualRankBuffer[fromBufferIndex] = nzdActualRankBuffer[fromCachedBufferIndex];
-        cadActualRankBuffer[fromBufferIndex] = cadActualRankBuffer[fromCachedBufferIndex];
-        chfActualRankBuffer[fromBufferIndex] = chfActualRankBuffer[fromCachedBufferIndex];
-    }
-
-    /**
      * 指定バーへ全8通貨の順位を一括設定する。
      *
      * 一つでも無効な順位があれば全16バッファを空値にする。
@@ -535,7 +427,6 @@ private:
 
             return;
         }
-
 
         if (!point.isValid()) {
             clearBufferValues(fromBufferIndex);
@@ -572,18 +463,6 @@ private:
                 fromBufferIndex,
                 getActualRankValue(ranks[i])
             );
-        }
-    }
-
-    /**
-     * 指定バーの全16バッファを空値へ戻す。
-     *
-     * @param fromBufferIndex 対象バッファ番号。
-     */
-    void clearBufferValues(const int fromBufferIndex) {
-        for (int i = 0; i < 8; i++) {
-            setDisplayRankBufferValue(i, fromBufferIndex, EMPTY_VALUE);
-            setActualRankBufferValue(i, fromBufferIndex, EMPTY_VALUE);
         }
     }
 

@@ -12,11 +12,12 @@
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankContext.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankHistoryProvider.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankBuffersBase.mqh>
 
 /**
  * 通貨ペアの順位、順位差、方向を8本の表示バッファへ反映する。
  */
-class CurrencyStrengthPairRankBuffers {
+class CurrencyStrengthPairRankBuffers : public CurrencyStrengthRankBuffersBase {
 public:
     /** 基軸通貨の表示順位。 */
     double baseDisplayRankBuffer[];
@@ -219,7 +220,7 @@ public:
     /**
      * 全表示バッファを再構築する。
      */
-    void fillAllBuffers(
+    virtual void fillAllBuffers(
         const int fromRatesTotal,
         const datetime &fromTime[],
         const datetime fromDisplayStartM5BarTime,
@@ -253,126 +254,27 @@ public:
         }
     }
 
+protected:
     /**
-     * 新規・再計算対象バーの表示値を設定する。
-     *
-     * @return 先頭から更新した件数。表示期限切れでクリアしたバーを含む。
+     * 順位取得に使用するM5の秒数を返す。
      */
-    int fillNewBars(
-        const int fromRatesTotal,
-        const int fromPreviousCalculated,
-        const datetime &fromTime[],
-        const datetime fromDisplayStartM5BarTime,
-        const datetime fromTargetM5BarTime
-    ) {
-        int calculationCount = fromRatesTotal - fromPreviousCalculated + 1;
-
-        if (calculationCount < 1) {
-            calculationCount = 1;
-        }
-
-        if (calculationCount > fromRatesTotal) {
-            calculationCount = fromRatesTotal;
-        }
-
-        datetime cachedM5BarTime = 0;
-        int cachedBufferIndex = -1;
-        int cachedPointIndex = -1;
-
-        for (int i = 0; i < calculationCount; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromDisplayStartM5BarTime) {
-                clearBufferValues(i);
-
-                continue;
-            }
-
-            setCachedBufferValues(
-                i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
-                cachedPointIndex
-            );
-        }
-
-        return calculationCount;
+    virtual int getM5Seconds() {
+        return context.m5Seconds;
     }
 
     /**
-     * DB再取得で変更された範囲のうち、先頭の更新済みバーを除いて表示値を更新する。
-     *
-     * @param fromStartBufferIndex 更新開始位置。新規足の更新済み件数を指定する。
+     * 指定バーの表示値と実順位を空値へ戻す。
      */
-    void fillChangedBuffers(
-        const int fromRatesTotal,
-        const datetime &fromTime[],
-        const datetime fromChangedStartM5BarTime,
-        const datetime fromDisplayStartM5BarTime,
-        const datetime fromTargetM5BarTime,
-        const int fromStartBufferIndex = 0
-    ) {
-        datetime cachedM5BarTime = 0;
-        int cachedBufferIndex = -1;
-        int cachedPointIndex = -1;
-
-        for (int i = fromStartBufferIndex; i < fromRatesTotal; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromChangedStartM5BarTime
-                    || barM5Time < fromDisplayStartM5BarTime) {
-                break;
-            }
-
-            setCachedBufferValues(
-                i, barM5Time, fromTargetM5BarTime, cachedM5BarTime, cachedBufferIndex,
-                cachedPointIndex
-            );
-        }
+    virtual void clearBufferValues(const int fromBufferIndex) {
+        this.baseRankFillBuffer[fromBufferIndex] = 0.0;
+        this.quoteRankFillBuffer[fromBufferIndex] = 0.0;
+        this.baseDisplayRankBuffer[fromBufferIndex] = EMPTY_VALUE;
+        this.quoteDisplayRankBuffer[fromBufferIndex] = EMPTY_VALUE;
+        this.baseActualRankBuffer[fromBufferIndex] = EMPTY_VALUE;
+        this.quoteActualRankBuffer[fromBufferIndex] = EMPTY_VALUE;
+        this.rankSignalDisplayBuffer[fromBufferIndex] = EMPTY_VALUE;
+        this.rankSignalColorBuffer[fromBufferIndex] = EMPTY_VALUE;
     }
-
-    /**
-     * 表示期間から外れたバーを空値へ戻す。
-     */
-    void clearExpiredBuffers(
-        const int fromRatesTotal,
-        const datetime &fromTime[],
-        const datetime fromPreviousStartM5BarTime,
-        const datetime fromDisplayStartM5BarTime
-    ) {
-        if (fromPreviousStartM5BarTime <= 0
-                || fromDisplayStartM5BarTime <= fromPreviousStartM5BarTime) {
-            return;
-        }
-
-        int boundaryIndex = iBarShift(
-            _Symbol,
-            _Period,
-            fromDisplayStartM5BarTime,
-            false
-        );
-
-        if (boundaryIndex < 0) {
-            return;
-        }
-
-        for (int i = boundaryIndex; i < fromRatesTotal; i++) {
-            datetime barM5Time = context.floorToM5(fromTime[i]);
-
-            if (barM5Time < fromPreviousStartM5BarTime) {
-                break;
-            }
-
-            if (barM5Time < fromDisplayStartM5BarTime) {
-                clearBufferValues(i);
-            }
-        }
-    }
-
-private:
-    /** 順位履歴。 */
-    CurrencyStrengthPairRankHistoryProvider *provider;
-
-    /** 設定と共有状態。 */
-    CurrencyStrengthPairRankContext *context;
 
     /**
      * 同じ更新処理内で同じM5時刻が続く場合は、計算済みの表示値を再利用する。
@@ -385,7 +287,7 @@ private:
      * @param fromCachedBufferIndex 計算済みのバッファ位置。更新処理の開始時は-1。
      * @param fromCachedPointIndex 前回検索した履歴位置。更新処理の開始時は-1。
      */
-    void setCachedBufferValues(
+    virtual void setCachedBufferValues(
         const int fromBufferIndex,
         const datetime fromBarM5Time,
         const datetime fromTargetM5BarTime,
@@ -412,6 +314,13 @@ private:
         this.baseRankFillBuffer[fromBufferIndex] = this.baseRankFillBuffer[fromCachedBufferIndex];
         this.quoteRankFillBuffer[fromBufferIndex] = this.quoteRankFillBuffer[fromCachedBufferIndex];
     }
+
+private:
+    /** 順位履歴。 */
+    CurrencyStrengthPairRankHistoryProvider *provider;
+
+    /** 設定と共有状態。 */
+    CurrencyStrengthPairRankContext *context;
 
     /**
      * 指定バーへ対応するM5順位を設定する。
@@ -477,20 +386,6 @@ private:
             this.baseRankFillBuffer[fromBufferIndex] = this.baseDisplayRankBuffer[fromBufferIndex];
             this.quoteRankFillBuffer[fromBufferIndex] = this.quoteDisplayRankBuffer[fromBufferIndex];
         }
-    }
-
-    /**
-     * 指定バーの表示値と実順位を空値へ戻す。
-     */
-    void clearBufferValues(const int fromBufferIndex) {
-        this.baseRankFillBuffer[fromBufferIndex] = 0.0;
-        this.quoteRankFillBuffer[fromBufferIndex] = 0.0;
-        this.baseDisplayRankBuffer[fromBufferIndex] = EMPTY_VALUE;
-        this.quoteDisplayRankBuffer[fromBufferIndex] = EMPTY_VALUE;
-        this.baseActualRankBuffer[fromBufferIndex] = EMPTY_VALUE;
-        this.quoteActualRankBuffer[fromBufferIndex] = EMPTY_VALUE;
-        this.rankSignalDisplayBuffer[fromBufferIndex] = EMPTY_VALUE;
-        this.rankSignalColorBuffer[fromBufferIndex] = EMPTY_VALUE;
     }
 
     /**

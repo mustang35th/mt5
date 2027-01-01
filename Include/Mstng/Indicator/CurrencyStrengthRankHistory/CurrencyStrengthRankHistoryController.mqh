@@ -13,6 +13,7 @@
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankContext.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankHistoryProvider.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankLabels.mqh>
+#include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthRankHistoryControllerBase.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
@@ -21,7 +22,7 @@
 /**
  * 通貨ペア順位履歴の初期化とイベントごとの取得・表示を制御する。
  */
-class CurrencyStrengthRankHistoryController {
+class CurrencyStrengthRankHistoryController : public CurrencyStrengthRankHistoryControllerBase {
 public:
     /**
      * 初回取得前と初期化失敗時の状態を設定する。
@@ -318,56 +319,16 @@ public:
             );
         }
 
-        bool fullRefresh = previousCalculated <= 0
-            || previousCalculated > ratesTotal
-            || this.lastDisplayStartM5BarTime <= 0
-            || displayStartM5BarTime < this.lastDisplayStartM5BarTime;
-        bool chartBarChanged = time[0] != this.lastCalculatedBarTime
-            || ratesTotal != previousCalculated;
-        bool displayRangeChanged = displayStartM5BarTime != this.lastDisplayStartM5BarTime;
-
-        bool updateBuffers = fullRefresh || bufferChanged || chartBarChanged
-            || displayRangeChanged;
-
+        bool fullRefresh = needsFullRefresh(ratesTotal, previousCalculated, displayStartM5BarTime);
+        bool updateBuffers = fullRefresh || bufferChanged
+            || chartChanged(ratesTotal, previousCalculated, time[0], displayStartM5BarTime);
         if (fullRefresh) {
             labels.latestRankPositionKey = "";
-            buffers.fillAllBuffers(
-                ratesTotal,
-                time,
-                displayStartM5BarTime,
-                targetM5BarTime
-            );
-        } else if (updateBuffers) {
-            int updatedBarCount = buffers.fillNewBars(
-                ratesTotal,
-                previousCalculated,
-                time,
-                displayStartM5BarTime,
-                targetM5BarTime
-            );
-
-            if (bufferChanged) {
-                buffers.fillChangedBuffers(
-                    ratesTotal,
-                    time,
-                    changedStartM5BarTime,
-                    displayStartM5BarTime,
-                    targetM5BarTime,
-                    updatedBarCount
-                );
-            }
-
-            buffers.clearExpiredBuffers(
-                ratesTotal,
-                time,
-                this.lastDisplayStartM5BarTime,
-                displayStartM5BarTime
-            );
         }
 
         if (updateBuffers) {
-            this.lastDisplayStartM5BarTime = displayStartM5BarTime;
-            this.lastCalculatedBarTime = time[0];
+            refreshBuffers(buffers, ratesTotal, previousCalculated, time, displayStartM5BarTime,
+                targetM5BarTime, fullRefresh, bufferChanged, changedStartM5BarTime);
             labels.drawLatestRankLabels(ratesTotal, time, displayStartM5BarTime);
         } else if (sourceChanged || provider.rankSourceStatusDirty) {
             labels.drawLatestRankSourceLabel();
@@ -513,12 +474,6 @@ private:
 
     /** 前回の確認でこのインスタンスがAND帯の描画担当だった場合true。 */
     bool rankAndRibbonOwner;
-
-    /** 前回の表示先頭。 */
-    datetime lastDisplayStartM5BarTime;
-
-    /** 最後に表示バッファを更新したチャート足の開始時刻。 */
-    datetime lastCalculatedBarTime;
 
     /**
      * 表示中の全期間を取得し、ティックを待たず順位線・ラベル・帯へ反映する。

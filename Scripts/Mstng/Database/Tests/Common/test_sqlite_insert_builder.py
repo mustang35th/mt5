@@ -39,7 +39,7 @@ def insert_bodies():
             if "SqliteInsertBuilder::build(" not in body:
                 continue
             code = body[body.index("string columns ="):]
-            code = re.split(r"ResetLastError\(\);|SqliteReusableRequest request;", code, maxsplit=1)[0]
+            code = re.split(r"ResetLastError\(\);|SqliteReusableRequest request;|return this\.insertRows\(", code, maxsplit=1)[0]
             mapped = re.search(r"string columns = (\w+Mapper)::getInsertColumns\(\);", code)
             if mapped:
                 mapper = DB / "Mapper" / path.parent.name / (mapped[1] + ".mqh")

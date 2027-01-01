@@ -15,6 +15,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthComparisonBase.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankHistorySelection.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
@@ -24,7 +25,7 @@
  * 同一時点の長中期と中短期の通貨順位を、固定位置の接続線で比較する。
  * 同順位は実順位を保ち、通貨名順の別行へ表示する。
  */
-class DrawCurrencyStrengthRankComparison {
+class DrawCurrencyStrengthRankComparison : public DrawCurrencyStrengthComparisonBase {
 public:
     /**
      * 描画対象と固定位置を指定して初期化する。
@@ -754,12 +755,6 @@ private:
     /** 選択順位の計算方式。 */
     CurrencyStrengthVoteWeightMode historyVoteWeightMode;
 
-    /** 描画対象チャートID。 */
-    long chartId;
-
-    /** 専用オブジェクト名プレフィックス。 */
-    string objectPrefix;
-
     /** パネル生成済みの場合true。 */
     bool created;
 
@@ -768,15 +763,6 @@ private:
 
     /** 順位・待機状態・描画オブジェクトが変わり、通常更新で再描画が必要な場合true。 */
     bool comparisonDirty;
-
-    /** パネル左位置。 */
-    int xDistance;
-
-    /** パネル上位置。 */
-    int yDistance;
-
-    /** パネル幅。 */
-    int panelWidth;
 
     /** パネル高さ。 */
     int panelHeight;
@@ -808,17 +794,11 @@ private:
     /** 接続線用の透明Canvas。 */
     CCanvas lineCanvas;
 
-    /** 表示フォント。 */
-    string fontName;
-
     /** パネル背景色。 */
     color panelBackgroundColor;
 
     /** タイトル背景色。 */
     color headerBackgroundColor;
-
-    /** 補助文字色。 */
-    color mutedColor;
 
     /** 色とオブジェクト名を固定する主要8通貨。 */
     string currencyNames[8];
@@ -911,7 +891,7 @@ private:
 
         if (!this.createLabel("Title", 14, 5, 11, clrWhite, "通貨順位比較")
                 || !this.createLabel("Status", 14, 32, 10, clrGold, "WAITING DATA")
-                || !this.createClearSelectionButton()
+                || !this.createSelectionButton("地域・手動選択・候補ペア・READY＋H1強調をすべて解除します")
                 || !this.createLabel("LeftHeader", 14, 55, 10, C'180,180,180', "LONG-MID")
                 || !this.createLabel("RightHeader", this.panelWidth - 96, 55, 10, C'180,180,180', "MID-SHORT")
                 || !this.createLabel("Footer", 14, footerTop + 9, 10, this.mutedColor,
@@ -1410,31 +1390,6 @@ private:
     }
 
     /**
-     * 固定矩形を生成する。
-     *
-     * @return オブジェクトを生成できた場合true。
-     */
-    bool createRectangle(const string fromSuffix, const int fromLeft, const int fromTop,
-            const int fromWidth, const int fromHeight, const color fromBackground,
-            const color fromBorder) {
-        string objectName = this.objectPrefix + fromSuffix;
-        if (!ObjectCreate(this.chartId, objectName, OBJ_RECTANGLE_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        this.configureObject(objectName, 0);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + fromLeft);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + fromTop);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, fromWidth);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, fromHeight);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, fromBackground);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_TYPE, BORDER_FLAT);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, fromBorder);
-
-        return true;
-    }
-
-    /**
      * 固定文字ラベルを生成する。
      *
      * @return オブジェクトを生成できた場合true。
@@ -1520,51 +1475,6 @@ private:
         ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, tooltip);
 
         return true;
-    }
-
-    /**
-     * 集計状態の右側へ、手動選択と候補ペアの強調をすべて解除するボタンを生成する。
-     *
-     * @return ボタンを生成できた場合true。
-     */
-    bool createClearSelectionButton() {
-        string objectName = this.objectPrefix + "ClearSelection";
-        if (!ObjectCreate(this.chartId, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return false;
-        }
-
-        this.configureObject(objectName, 3);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE,
-            this.xDistance + this.panelWidth - 66);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + 29);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, 52);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, 22);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, 10);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, this.mutedColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, C'35,35,35');
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, clrDimGray);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-        ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, "解除");
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP,
-            "地域・手動選択・候補ペア・READY＋H1強調をすべて解除します");
-
-        return true;
-    }
-
-    /**
-     * チャートの移動や拡縮から独立したオブジェクト属性を設定する。
-     *
-     * @param fromObjectName 対象名。
-     * @param fromZOrder クリックの優先度。
-     */
-    void configureObject(const string fromObjectName, const int fromZOrder) {
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_ZORDER, fromZOrder);
     }
 
     /**

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_COLUMN_MIGRATION_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_COLUMN_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -114,10 +115,8 @@ public:
      */
     static bool hasColumn(const int fromDatabaseHandle, const string fromTableName, const string fromColumnName,
             bool &fromHasColumn, Logger &fromLogger, const bool fromLogTable = false) {
-        string columns[1];
-        columns[0] = fromColumnName;
-
-        return hasAllColumns(fromDatabaseHandle, fromTableName, columns, fromHasColumn, fromLogger, fromLogTable);
+        return SqliteTableColumns::hasColumn(fromDatabaseHandle, fromTableName, fromColumnName,
+            fromHasColumn, fromLogger, fromLogTable);
     }
 
     /**
@@ -127,58 +126,8 @@ public:
     static bool hasAllColumns(const int fromDatabaseHandle, const string fromTableName,
             const string &fromColumnNames[], bool &fromHasAllColumns, Logger &fromLogger,
             const bool fromLogTable = false) {
-        int total = ArraySize(fromColumnNames);
-        int matched = 0;
-        fromHasAllColumns = false;
-        string context = "";
-        if (fromLogTable) {
-            context = " table=" + fromTableName;
-        }
-
-        ResetLastError();
-        int request = DatabasePrepare(fromDatabaseHandle, "PRAGMA table_info(" + fromTableName + ")");
-        if (request == INVALID_HANDLE) {
-            fromLogger.error(__FUNCTION__, StringFormat("DatabasePrepare failed.%s error=%d", context, GetLastError()));
-
-            return false;
-        }
-
-        bool success = true;
-        while (true) {
-            ResetLastError();
-            if (!DatabaseRead(request)) {
-                int readError = GetLastError();
-                if (readError != ERR_DATABASE_NO_MORE_DATA) {
-                    fromLogger.error(__FUNCTION__, StringFormat("DatabaseRead failed.%s error=%d", context, readError));
-                    success = false;
-                }
-                break;
-            }
-
-            string columnName = "";
-            ResetLastError();
-            if (!DatabaseColumnText(request, 1, columnName)) {
-                int columnError = GetLastError();
-                fromLogger.error(__FUNCTION__, StringFormat("DatabaseColumnText failed.%s error=%d", context, columnError));
-                success = false;
-                break;
-            }
-
-            for (int i = 0; i < total; i++) {
-                if (columnName == fromColumnNames[i]) {
-                    matched++;
-                }
-            }
-
-            if (matched == total) {
-                break;
-            }
-        }
-
-        DatabaseFinalize(request);
-        fromHasAllColumns = success && matched == total;
-
-        return success;
+        return SqliteTableColumns::hasAllColumns(fromDatabaseHandle, fromTableName, fromColumnNames,
+            fromHasAllColumns, fromLogger, fromLogTable);
     }
 
     /**

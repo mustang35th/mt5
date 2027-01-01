@@ -1,5 +1,20 @@
 # CurrencyStrengthElliot
 
+## 第10〜19弾の共通化と本体の分離（v1.43）
+
+入力18項目の名前、並び順、初期値は維持します。MT5の各イベントは [Controller](../../../Include/Mstng/Indicator/CurrencyStrengthElliot/CurrencyStrengthElliotController.mqh) から各担当へ渡します。実行状態はインジケーターごとに保持します。
+
+| 担当クラス（CurrencyStrengthElliot以降の名前） | 役割 |
+|---|---|
+| Config、Context | 入力設定とイベントをまたいで保持する状態 |
+| Controller、ChartEvents | 初期化・解放、タイマー・計算の振り分け、チャート操作 |
+| Live、Tester | 通常時の更新と再試行、テスターの履歴準備とM5ごとの実行 |
+| Snapshot、Database | 確定票の確認、集計と表示、年別DBへの保存と保持期限管理 |
+| History、Panels、Settings | 履歴の選択と前後移動、パネル描画、表示設定の復元と保存 |
+| Timing | 通常チャートの処理時間と診断ログ |
+
+スコア一覧と候補一覧でセル名と背景・文字の生成を共通化しました。通貨比較と地域比較の解除ボタンは画面ごとに説明文と解除対象を維持します。EMA200は取得担当ごとに実銘柄と時間足で保持します。H1・H4では同じ確定足の成功値を再利用し、M1は更新時に再判定します。
+
 ## 共通化（v1.42）
 
 テスターで時間足ごとの履歴準備状況を集計し、最も達成率の低い時間足を特定する処理をZigZagElliotと共通化しました。

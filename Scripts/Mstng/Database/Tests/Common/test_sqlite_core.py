@@ -128,6 +128,7 @@ class SqliteCoreTests(unittest.TestCase):
     def test_history_columns_and_migration_handle_errors_and_concurrent_add(self):
         db = ROOT / "Include/Mstng/Database"
         history = (db / "Query/ZigZagElliotHistoryQuery.mqh").read_text(encoding="utf-8-sig")
+        columns = (db / "Core/SqliteTableColumns.mqh").read_text(encoding="utf-8-sig")
         migration = (db / "Dao/Migration/ZigZagElliotColumnMigration.mqh").read_text(encoding="utf-8-sig")
         alerts = (db / "Dao/Migration/ZigZagElliotAlertDecisionColumns.mqh").read_text(encoding="utf-8-sig")
 
@@ -196,9 +197,9 @@ public class ColumnFixture {
   string[] fromDefinitions,string fromLogLabel,string fromLockLabel,Logger fromLogger,string fromMethodName){
   """ + adapt(migration,"migrateColumns") + r"""}
  static bool hasAllColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,ref bool fromHasAllColumns,
-  Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasAllColumns") + r"""}
+  Logger fromLogger,bool fromLogTable=false){""" + adapt(columns,"hasAllColumns") + r"""}
  static bool hasColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,ref bool fromHasColumn,
-  Logger fromLogger,bool fromLogTable=false){""" + adapt(migration,"hasColumn") + r"""}
+  Logger fromLogger,bool fromLogTable=false){""" + adapt(columns,"hasColumn") + r"""}
  static bool ensureColumn(int fromDatabaseHandle,string fromTableName,string fromColumnName,
   string fromColumnDefinition,string fromLogLabel,Logger fromLogger,bool fromLogConcurrentAdd=false){""" + adapt(migration,"ensureColumn") + r"""}
  static bool ensureColumns(int fromDatabaseHandle,string fromTableName,string[] fromColumnNames,

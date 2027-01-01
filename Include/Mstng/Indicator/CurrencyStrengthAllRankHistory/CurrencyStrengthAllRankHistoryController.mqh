@@ -9,12 +9,13 @@
 
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankLabels.mqh>
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankSelection.mqh>
+#include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthRankHistoryControllerBase.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
  * 全通貨順位履歴のイベントを振り分け、履歴と表示の反映順を制御する。
  */
-class CurrencyStrengthAllRankHistoryController {
+class CurrencyStrengthAllRankHistoryController : public CurrencyStrengthRankHistoryControllerBase {
 public:
     /**
      * 設定検査後に履歴、バッファ、クリック連携、表示の順で準備する。
@@ -121,15 +122,9 @@ public:
             statusChanged = previousProblem != provider.problem();
         }
 
-        bool fullRefresh = reload || previousCalculated <= 0
-            || previousCalculated > ratesTotal
-            || lastDisplayStartM5BarTime <= 0
-            || displayStartM5BarTime < lastDisplayStartM5BarTime;
-        bool chartBarChanged = time[0] != lastCalculatedBarTime
-            || ratesTotal != previousCalculated;
-        bool displayRangeChanged = displayStartM5BarTime != lastDisplayStartM5BarTime;
-
-        if (!fullRefresh && !dataChanged && !chartBarChanged && !displayRangeChanged) {
+        bool fullRefresh = reload || needsFullRefresh(ratesTotal, previousCalculated, displayStartM5BarTime);
+        if (!fullRefresh && !dataChanged
+                && !chartChanged(ratesTotal, previousCalculated, time[0], displayStartM5BarTime)) {
             if (statusChanged) {
                 labels.updateStatus(false);
             } else {
@@ -140,44 +135,9 @@ public:
         }
 
         ulong bufferStart = GetMicrosecondCount();
-        if (fullRefresh) {
-            buffers.fillAllBuffers(
-                ratesTotal,
-                time,
-                displayStartM5BarTime,
-                targetM5BarTime
-            );
-        } else {
-            int updatedBarCount = buffers.fillNewBars(
-                ratesTotal,
-                previousCalculated,
-                time,
-                displayStartM5BarTime,
-                targetM5BarTime
-            );
-
-            if (dataChanged) {
-                buffers.fillChangedBuffers(
-                    ratesTotal,
-                    time,
-                    changedStartM5BarTime,
-                    displayStartM5BarTime,
-                    targetM5BarTime,
-                    updatedBarCount
-                );
-            }
-
-            buffers.clearExpiredBuffers(
-                ratesTotal,
-                time,
-                lastDisplayStartM5BarTime,
-                displayStartM5BarTime
-            );
-        }
-
+        refreshBuffers(buffers, ratesTotal, previousCalculated, time, displayStartM5BarTime,
+            targetM5BarTime, fullRefresh, dataChanged, changedStartM5BarTime);
         context.timing.buffers.record(bufferStart);
-        lastDisplayStartM5BarTime = displayStartM5BarTime;
-        lastCalculatedBarTime = time[0];
         labels.drawLatestRankLabels(ratesTotal, time, displayStartM5BarTime);
 
         return ratesTotal;
@@ -242,12 +202,6 @@ private:
 
     /** 通貨強弱パネルとの連携。 */
     CurrencyStrengthAllRankSelection selection;
-
-    /** 前回の表示期間の開始時刻。 */
-    datetime lastDisplayStartM5BarTime;
-
-    /** 前回計算した最新チャート足の開始時刻。 */
-    datetime lastCalculatedBarTime;
 
     /** 端末の足更新後に全期間を再取得する場合true。 */
     bool reloadPending;
