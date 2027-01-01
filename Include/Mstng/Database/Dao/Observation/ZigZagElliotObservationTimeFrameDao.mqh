@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteInsertDao.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationAddedPointMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
@@ -30,7 +31,7 @@
 /**
  * ZigZagElliot観測の時間足別分析をSQLiteへ保存するDAO。
  */
-class ZigZagElliotObservationTimeFrameDao {
+class ZigZagElliotObservationTimeFrameDao : public SqliteInsertDao {
 public:
     /**
      * データベースハンドルを指定して初期化する。
@@ -193,13 +194,10 @@ public:
         fromEntity.id = 0;
 
         int slot = this.getInsertSlot(fromEntity);
-        int requestHandle = this.insertRequests[slot].getHandle();
+        int requestHandle = this.getOrPrepareInsert(this.insertRequests[slot], this.databaseHandle,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            requestHandle = SqliteExecutor::prepareInsert(this.insertRequests[slot], this.databaseHandle,
-                this.buildInsertSql(), this.logger, __FUNCTION__);
-            if (requestHandle == INVALID_HANDLE) {
-                return false;
-            }
+            return false;
         }
 
         bool bound = this.bindEntity(requestHandle, fromEntity);
@@ -491,16 +489,19 @@ private:
      * @return H1は87、M5は108。
      */
     int getInsertParameterCount() {
-        int count = 87;
+        // 観測固有のID・基準足フラグと最新ポイント19列を共通列に加える。
+        const int observationColumnCount = 2 + 19;
+        int count = observationColumnCount + ZigZagElliotTimeFrameMapper::getBaseParameterCount();
+
         if (this.savePreviousMotiveSubElliot) {
             count++;
         }
         if (this.savePriceMovement) {
-            count += 8;
+            count += ZigZagElliotTimeFrameMapper::getPriceMovementParameterCount();
         }
 
         if (this.saveParentWave) {
-            count += 12;
+            count += ZigZagElliotTimeFrameMapper::getParentWaveParameterCount();
         }
 
         return count;

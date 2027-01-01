@@ -24,10 +24,16 @@ SOURCE = guard.source(guard.DAO / "Migration/Observation/ZigZagElliotObservation
 
 
 def definitions():
-    names = frame_columns("getParentWaveColumns").split(",")
-    body = re.search(r"string columnDefinitions\[\]\s*=\s*\{([^}]+)\}", SOURCE)[1]
-    return list(zip(names, json.loads("[" + body + "]"), strict=True))
+    assert "ZigZagElliotParentWaveColumns::load(columnNames, columnDefinitions)" in SOURCE
+    source = guard.source(guard.DAO / "Migration/ZigZagElliotParentWaveColumns.mqh")
 
+    def array(name):
+        body = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", source)[1]
+        return json.loads("[" + body + "]")
+
+    names = array("columnNames")
+    assert names == frame_columns("getParentWaveColumns").split(",")
+    return list(zip(names, array("columnDefinitions"), strict=True))
 
 
 def migrate(db, fail_after=None):

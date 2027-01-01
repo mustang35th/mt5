@@ -1,4 +1,4 @@
-"""Generate the ZigZagElliot alert entities and mappers. No database access."""
+﻿"""Generate the ZigZagElliot alert entities and mappers. No database access."""
 import argparse
 import csv
 import re
@@ -120,7 +120,7 @@ def header(key, kind):
     lines = ["//+" + "-" * 66 + "+"]
     for text in (name, "Copyright 2026, MetaQuotes Ltd.", "https://www.mql5.com"):
         lines.append(f"//|{text:>65} |")
-    spec = "AlertTimeFrame" if key == "TimeFrame" else key
+    spec = "AlertTimeFrame" if key == "TimeFrame" or kind == "Columns" else key
     lines += [lines[0], "", f"// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/{spec}.csv",
               "// generate_alert_mappings.py で再生成する。", ""]
     if kind == "Entity" and key != "AlertCorrection":
@@ -199,6 +199,12 @@ def frame_mapper(fields):
               "        return " + "\n            && ".join(calls) + ";", "    }", ""]
     parents = [f for f in fields if f.reader == "parent"]
     check_block(fields, parents, 12, "parent wave")
+    base_count = sum(len(block) for name, block in groups.items() if name != "PriceMovement")
+    for name, count, label in (("Base", base_count, "値動き・親波を除く共通項目"),
+                               ("PriceMovement", len(groups["PriceMovement"]), "値動き"),
+                               ("ParentWave", len(parents), "親波")):
+        lines += ["    /**", f"     * {label}のバインド枠数を返す。NULLの枠も含む。", "     */",
+                  f"    static int get{name}ParameterCount() {{", f"        return {count};", "    }", ""]
     # 観測のINSERTはアラートと列群の配置が異なる。各群の列順は同じCSVから生成する。
     for name, block in (("Indicator", indicators), ("Ema200", groups["Ema200"]),
                         ("PriceMovement", groups["PriceMovement"]), ("ParentWave", parents)):
@@ -328,6 +334,47 @@ def mapper(key, fields, directory=SPECS):
     return "\n".join(lines + ["};", "", "#endif // " + guard, ""])
 
 
+def migration_columns(key, block):
+    """CSVの保存順と型から、値動き・親波列を既存DBへ追加する定義を生成する。"""
+    lines, guard = header(key, "Columns")
+    types = {"int": "INTEGER", "long": "INTEGER", "datetime": "INTEGER", "double": "REAL", "string": "TEXT"}
+    movement = key == "PriceMovement"
+    status = "'NOT_APPLICABLE', 'UNAVAILABLE', 'AVAILABLE'"
+    checks = {
+        "isPriceMovementValid": "0, 1",
+        "priceMovementLevel": "0, 1, 2, 3",
+        "isPriceMovementSpreadValid": "0, 1",
+    } if movement else {
+        "parentInfoStatus": status, "parentIsUptrend": "-1, 0, 1", "parentRatioStatus": status,
+    }
+    if not checks.keys() <= {f.field for f in block}:
+        raise ValueError(f"AlertTimeFrame: missing {key} CHECK field")
+
+    def definition(f):
+        value = types[f.type]
+        if movement:
+            value += " NOT NULL DEFAULT 0"
+        if f.field in checks:
+            nullable = "" if movement else f"{f.column} IS NULL OR "
+            value += f" CHECK({nullable}{f.column} IN ({checks[f.field]}))"
+        return value
+
+    label = "値動き" if movement else "親波"
+    lines += ["/**", f" * {label}の列名と型・制約を時間足の保存順で提供する。", " */",
+              f"class ZigZagElliot{key}Columns {{", "public:", "    /**",
+              "     * 列名と定義の両方を準備できた場合だけ成功とする。", "     */",
+              "    static bool load(string &fromNames[], string &fromDefinitions[]) {"]
+    for name, values in (("columnNames", [f.column for f in block]),
+                         ("columnDefinitions", [definition(f) for f in block])):
+        lines += [f"        string {name}[] = {{", ",\n".join(f'            "{v}"' for v in values), "        };"]
+    lines += ["", "        int count = ArraySize(columnNames);", "",
+              "        return count == ArraySize(columnDefinitions)",
+              "            && ArrayCopy(fromNames, columnNames) == count",
+              "            && ArrayCopy(fromDefinitions, columnDefinitions) == count;",
+              "    }", "};", "", "#endif // " + guard, ""]
+    return "\n".join(lines)
+
+
 def render(directory=SPECS):
     outputs = {}
     for key in TABLES:
@@ -338,6 +385,10 @@ def render(directory=SPECS):
     frames = load_fields("AlertTimeFrame", directory)
     for kind, text in (("Entity", entity("TimeFrame", frames)), ("Mapper", frame_mapper(frames))):
         outputs[Path(kind) / f"ZigZagElliotTimeFrame{kind}.mqh"] = text.replace("\n", "\r\n").encode("utf-8-sig")
+    for key, reader in (("PriceMovement", "movement"), ("ParentWave", "parent")):
+        text = migration_columns(key, [f for f in frames if f.reader == reader])
+        path = Path("Dao/Migration") / f"ZigZagElliot{key}Columns.mqh"
+        outputs[path] = text.replace("\n", "\r\n").encode("utf-8-sig")
     return outputs
 
 

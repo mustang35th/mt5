@@ -94,11 +94,14 @@ def migrate(connection, table, fail_after=None):
     additions = migration_columns()
     if all(name in columns(connection, table) for name, _ in additions):
         return
-    assert "SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName," in method(MIGRATION, "execute")
+    assert "ZigZagElliotColumnMigration::migrateColumns(" in method(MIGRATION, "execute")
+    migration = source("Database/Dao/Migration/ZigZagElliotColumnMigration.mqh")
+    batch = method(migration, "migrateColumns")
+    assert "SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName," in batch
+    assert "ensureColumns(fromDatabaseHandle, fromTableName," in batch
+    assert "SqliteTransaction::rollback(" in batch and "SqliteTransaction::commitMigration(" in batch
     begin = method(source("Database/Core/SqliteTransaction.mqh"), "beginMigration")
     lock = re.search(r'"UPDATE " \+ fromTableName \+ "[^"\n]+"', begin)[0]
-    assert "ZigZagElliotColumnMigration::ensureColumns(" in method(MIGRATION, "execute")
-    migration = source("Database/Dao/Migration/ZigZagElliotColumnMigration.mqh")
     assert "ensureColumn(fromDatabaseHandle, fromTableName, fromColumnNames[i]," in method(migration, "ensureColumns")
     alter = method(migration, "ensureColumn")
     alter = alter[alter.index('string sql ='):alter.index('ResetLastError();', alter.index('string sql ='))]

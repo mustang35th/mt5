@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteInsertDao.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertPriceMovementMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
@@ -26,7 +27,7 @@
 /**
  * ZigZagElliotアラートの時間足別分析をSQLiteへ保存するDAO。
  */
-class ZigZagElliotAlertTimeFrameDao {
+class ZigZagElliotAlertTimeFrameDao : public SqliteInsertDao {
 public:
     /**
      * 使用するデータベースハンドルを指定して初期化する。
@@ -143,13 +144,10 @@ public:
         fromEntity.id = 0;
 
         int slot = ZigZagElliotAlertTimeFrameMapper::bindingSlot(fromEntity);
-        int requestHandle = this.insertRequests[slot].getHandle();
+        int requestHandle = this.getOrPrepareInsert(this.insertRequests[slot], this.databaseHandle,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            requestHandle = SqliteExecutor::prepareInsert(this.insertRequests[slot], this.databaseHandle,
-                this.buildInsertSql(), this.logger, __FUNCTION__);
-            if (requestHandle == INVALID_HANDLE) {
-                return false;
-            }
+            return false;
         }
 
         ResetLastError();

@@ -13,7 +13,9 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunSql.mqh>
+#include <Mstng\Database\Dao\Outcome\ZigZagElliotOutcomeRunStore.mqh>
 #include <Mstng\Database\Entity\Outcome\ZigZagElliotEntryOutcomeEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -533,100 +535,8 @@ private:
         ZigZagElliotEntryOutcomeRunEntity &fromEntity
     ) {
         int index = 0;
-        bool isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.runKey);
+        bool isBound = ZigZagElliotOutcomeRunStore::bindSourceRun(fromRequestHandle, fromEntity, index);
 
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceDatabaseFileName
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.sourceRunId);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.sourceRunUid);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.sourceMode);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.sourceServer);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.sourceLogin);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceProgramName
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceProgramVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceStrategy
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceStrategyVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceAnalysisVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceAnalysisInputHash
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceInputHash
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceTesterFrom
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceTesterTo
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.sourceTesterModel
-            );
-        }
         if (isBound) {
             isBound = DatabaseBind(
                 fromRequestHandle,
@@ -1019,65 +929,8 @@ private:
      * @return Run IDを取得できた場合true。
      */
     bool findRunIdByKey(const string fromRunKey, long &fromRunId) {
-        fromRunId = 0;
-
-        string sql = "SELECT id FROM zigzag_elliot_entry_outcome_runs ";
-        sql += "WHERE run_key = ?1 LIMIT 1";
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseBind(requestHandle, 0, fromRunKey)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromRunId)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return fromRunId > 0;
+        return ZigZagElliotOutcomeRunStore::findRunIdByKey(this.databaseHandle,
+            "zigzag_elliot_entry_outcome_runs", fromRunKey, fromRunId, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1166,32 +1019,9 @@ private:
      * @return 保存可能な場合true。
      */
     bool isRunValid(ZigZagElliotEntryOutcomeRunEntity &fromEntity) {
-        if (fromEntity.runKey == ""
-                || fromEntity.sourceDatabaseFileName == ""
-                || fromEntity.sourceRunId <= 0
-                || fromEntity.sourceRunUid == ""
-                || fromEntity.sourceMode == ""
-                || fromEntity.sourceServer == ""
-                || fromEntity.sourceProgramName == ""
-                || fromEntity.sourceProgramVersion == ""
-                || fromEntity.sourceStrategy == ""
-                || fromEntity.horizonH1Bars <= 0
-                || fromEntity.priceModel == ""
-                || fromEntity.evaluationVersion == ""
-                || fromEntity.status != "RUNNING"
-                || fromEntity.startedAt <= 0
-                || fromEntity.createdAt <= 0
-                || fromEntity.updatedAt <= 0) {
-            return false;
-        }
-
-        if (fromEntity.sourceTesterFrom > 0
-                && fromEntity.sourceTesterTo > 0
-                && fromEntity.sourceTesterTo < fromEntity.sourceTesterFrom) {
-            return false;
-        }
-
-        return true;
+        return ZigZagElliotOutcomeRunStore::isRunValid(fromEntity)
+            && fromEntity.horizonH1Bars > 0
+            && fromEntity.priceModel != "";
     }
 
     /**
@@ -1280,49 +1110,11 @@ private:
      * @return PRAGMA foreign_keysが1の場合true。
      */
     bool isForeignKeysEnabled() {
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA foreign_keys"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
+        long isEnabled = 0;
+        if (!SqliteLookup::readLong(this.databaseHandle, "PRAGMA foreign_keys", isEnabled,
+                this.logger, __FUNCTION__, "PRAGMA foreign_keys")) {
             return false;
         }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        int isEnabled = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnInteger(requestHandle, 0, isEnabled)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnInteger failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
 
         if (isEnabled != 1) {
             this.logger.error(__FUNCTION__, "Foreign keys are disabled.");
@@ -1340,52 +1132,8 @@ private:
      * @return 変更行数を取得できた場合true。
      */
     bool readChanges(long &fromChangedCount) {
-        fromChangedCount = 0;
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "SELECT changes()"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromChangedCount)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        return true;
+        return SqliteLookup::readLong(this.databaseHandle, "SELECT changes()", fromChangedCount,
+            this.logger, __FUNCTION__, "changes()");
     }
 
     /**

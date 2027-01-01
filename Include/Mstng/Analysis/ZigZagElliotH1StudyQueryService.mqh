@@ -739,13 +739,7 @@ private:
     bool isSourceRunInfoValid(
         ZigZagElliotH1StudySourceRunInfo &fromInfo
     ) {
-        return fromInfo.runId > 0
-            && fromInfo.runUid != ""
-            && fromInfo.schemaVersion > 0
-            && fromInfo.sourceMode != ""
-            && fromInfo.source != ""
-            && fromInfo.programName != ""
-            && fromInfo.strategy != ""
+        return ZigZagElliotSourceRunQuery::isSourceRunInfoValid(fromInfo)
             && fromInfo.sourceServer != ""
             && fromInfo.status != "";
     }

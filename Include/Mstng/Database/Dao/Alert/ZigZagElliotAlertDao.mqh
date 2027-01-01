@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteInsertDao.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertH1DirectionAlignmentMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertW1ConfirmationMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertDecisionColumns.mqh>
@@ -25,7 +26,7 @@
 /**
  * ZigZagElliotアラート本体をSQLiteへ保存するDAO。
  */
-class ZigZagElliotAlertDao {
+class ZigZagElliotAlertDao : public SqliteInsertDao {
 public:
     /**
      * 使用するデータベースハンドルを指定して初期化する。
@@ -221,13 +222,10 @@ public:
 
         fromEntity.id = 0;
 
-        int requestHandle = this.insertRequest.getHandle();
+        int requestHandle = this.getOrPrepareInsert(this.insertRequest, this.databaseHandle,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            requestHandle = SqliteExecutor::prepareInsert(this.insertRequest, this.databaseHandle,
-                this.buildInsertSql(), this.logger, __FUNCTION__);
-            if (requestHandle == INVALID_HANDLE) {
-                return false;
-            }
+            return false;
         }
 
         ResetLastError();

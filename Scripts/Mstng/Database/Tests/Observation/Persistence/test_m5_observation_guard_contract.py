@@ -240,9 +240,8 @@ class M5ObservationGuardContractTest(unittest.TestCase):
                 columns = frame_insert_columns(body)
                 self.assertEqual(len(columns), count)
                 self.assertEqual(columns, bound_columns[:count])
-        self.assertIn("int count = 87;", dao)
-        self.assertRegex(dao, r"if \(this.savePreviousMotiveSubElliot\) \{\s*count\+\+;")
-        self.assertRegex(dao, r"if \(this.savePriceMovement\) \{\s*count \+= 8;")
+        for group in ("Base", "PriceMovement", "ParentWave"):
+            self.assertIn(f"ZigZagElliotTimeFrameMapper::get{group}ParameterCount()", dao)
 
     def test_previous_motive_sub_migration_preserves_history_and_guards_schema(self):
         table = "zigzag_elliot_observation_timeframes"

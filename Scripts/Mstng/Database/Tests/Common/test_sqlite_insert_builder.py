@@ -114,6 +114,17 @@ class SqliteInsertBuilderTests(unittest.TestCase):
             nulls = set()
             if table.endswith("outcome_runs"):
                 nulls.add("completed_at")
+                folder = DB / "Dao/Outcome"
+                study = table == "zigzag_elliot_h1_study_outcome_runs"
+                name = "H1Study" if study else "Entry"
+                store = (folder / "ZigZagElliotOutcomeRunStore.mqh").read_text(encoding="utf-8-sig")
+                dao = (folder / f"ZigZagElliot{name}OutcomeDao.mqh").read_text(encoding="utf-8-sig")
+                shared = store.split("static bool bindSourceRun(", 1)[1].split("\n    }", 1)[0]
+                local = dao.split("bool bindRun(", 1)[1].split("\n    }", 1)[0]
+                self.assertIn("ZigZagElliotOutcomeRunStore::bindSourceRun(fromRequestHandle, fromEntity, index)", local)
+                fields = re.findall(r"fromEntity\.(\w+)", shared + local)
+                actual = [re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", field).lower() for field in fields]
+                self.assertEqual(actual, [c for c in columns if c != "completed_at"], table)
             if table.endswith("_outcomes") and "NULL" in markers:
                 if table.endswith("entry_outcomes"):
                     nulls.update("mfe_pips mfe_r mae_pips mae_r profit_pips profit_r exit_time exit_price bars_held_m1 bars_held_h1".split())

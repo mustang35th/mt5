@@ -11,7 +11,7 @@
 #define MSTNG_ZZE_OBSERVATION_PARENT_WAVE_MIGRATION_MQH
 
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
-#include <Mstng\Database\Mapper\ZigZagElliotTimeFrameMapper.mqh>
+#include <Mstng\Database\Dao\Migration\ZigZagElliotParentWaveColumns.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -49,23 +49,9 @@ public:
         }
 
         string columnNames[];
-        string columnDefinitions[] = {
-            "TEXT CHECK(parent_info_status IS NULL OR parent_info_status IN ('NOT_APPLICABLE', 'UNAVAILABLE', 'AVAILABLE'))",
-            "INTEGER",
-            "TEXT",
-            "INTEGER CHECK(parent_is_uptrend IS NULL OR parent_is_uptrend IN (-1, 0, 1))",
-            "REAL",
-            "TEXT CHECK(parent_ratio_status IS NULL OR parent_ratio_status IN ('NOT_APPLICABLE', 'UNAVAILABLE', 'AVAILABLE'))",
-            "TEXT",
-            "REAL",
-            "INTEGER",
-            "INTEGER",
-            "REAL",
-            "REAL"
-        };
-        string parentColumns = ZigZagElliotTimeFrameMapper::getParentWaveColumns();
-        if (StringSplit(parentColumns, ',', columnNames) != ArraySize(columnDefinitions)) {
-            logger.error(__FUNCTION__, "Parent wave column count mismatch.");
+        string columnDefinitions[];
+        if (!ZigZagElliotParentWaveColumns::load(columnNames, columnDefinitions)) {
+            logger.error(__FUNCTION__, "Parent wave columns unavailable.");
 
             return false;
         }

@@ -4,16 +4,19 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-#ifndef MSTNG_ZIG_ZAG_ELLIOT_PRICE_MOVEMENT_COLUMNS_MQH
-#define MSTNG_ZIG_ZAG_ELLIOT_PRICE_MOVEMENT_COLUMNS_MQH
+// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/AlertTimeFrame.csv
+// generate_alert_mappings.py で再生成する。
+
+#ifndef MSTNG_DATABASE_COLUMNS_ZIGZAG_ELLIOT_PRICE_MOVEMENT_COLUMNS_MQH
+#define MSTNG_DATABASE_COLUMNS_ZIGZAG_ELLIOT_PRICE_MOVEMENT_COLUMNS_MQH
 
 /**
- * 通常・補正後アラートと観測の時間足テーブルで共有する値動き列。
+ * 値動きの列名と型・制約を時間足の保存順で提供する。
  */
 class ZigZagElliotPriceMovementColumns {
 public:
     /**
-     * 全列を同じ順序で返す。配列を準備できない場合は移行を開始しない。
+     * 列名と定義の両方を準備できた場合だけ成功とする。
      */
     static bool load(string &fromNames[], string &fromDefinitions[]) {
         string columnNames[] = {
@@ -45,4 +48,4 @@ public:
     }
 };
 
-#endif // MSTNG_ZIG_ZAG_ELLIOT_PRICE_MOVEMENT_COLUMNS_MQH
+#endif // MSTNG_DATABASE_COLUMNS_ZIGZAG_ELLIOT_PRICE_MOVEMENT_COLUMNS_MQH

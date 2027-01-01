@@ -67,29 +67,47 @@ public:
      */
     static bool readCount(const int fromDatabase, const string fromSql, long &fromCount,
             Logger &fromLogger, const string fromMethodName) {
-        fromCount = 0;
+        return readLong(fromDatabase, fromSql, fromCount, fromLogger, fromMethodName, "COUNT(*)");
+    }
+
+    /**
+     * 単一の整数を取得する。行がない場合や失敗時は格納先を0に戻す。
+     */
+    static bool readLong(const int fromDatabase, const string fromSql, long &fromValue,
+            Logger &fromLogger, const string fromMethodName, const string fromLabel) {
+        fromValue = 0;
         int handle = prepare(fromDatabase, fromSql, fromLogger, fromMethodName);
         if (handle == INVALID_HANDLE) {
             return false;
         }
 
+        return readBoundLong(handle, true, fromValue, fromLogger, fromMethodName, fromLabel);
+    }
+
+    /**
+     * 準備済みの単発検索から必須の1列目を読み、バインド失敗時もハンドルを解放する。
+     */
+    static bool readBoundLong(const int handle, const bool fromBound, long &fromValue,
+            Logger &fromLogger, const string fromMethodName, const string fromLabel) {
+        fromValue = 0;
         bool hasRow = false;
-        if (!readFirst(handle, true, hasRow, fromLogger, fromMethodName)) {
+        if (!readFirst(handle, fromBound, hasRow, fromLogger, fromMethodName)) {
             return false;
         }
 
         if (!hasRow) {
-            fromLogger.error(fromMethodName, "COUNT(*) returned no row.");
+            fromLogger.error(fromMethodName, fromLabel + " returned no row.");
+
             return false;
         }
 
-        long count = 0;
-        bool success = DatabaseColumnLong(handle, 0, count);
+        long value = 0;
+        bool success = DatabaseColumnLong(handle, 0, value);
         if (!finish(handle, success, fromLogger, fromMethodName, "DatabaseColumnLong")) {
             return false;
         }
 
-        fromCount = count;
+        fromValue = value;
 
         return true;
     }

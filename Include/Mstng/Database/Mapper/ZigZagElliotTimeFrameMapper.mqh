@@ -166,6 +166,27 @@ public:
     }
 
     /**
+     * 値動き・親波を除く共通項目のバインド枠数を返す。NULLの枠も含む。
+     */
+    static int getBaseParameterCount() {
+        return 66;
+    }
+
+    /**
+     * 値動きのバインド枠数を返す。NULLの枠も含む。
+     */
+    static int getPriceMovementParameterCount() {
+        return 8;
+    }
+
+    /**
+     * 親波のバインド枠数を返す。NULLの枠も含む。
+     */
+    static int getParentWaveParameterCount() {
+        return 12;
+    }
+
+    /**
      * IndicatorのINSERT列をバインド順に返す。
      */
     static string getIndicatorInsertColumns() {

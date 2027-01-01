@@ -10,7 +10,6 @@
 #ifndef MSTNG_ZZE_ALERT_PRICE_MOVEMENT_MIGRATION_MQH
 #define MSTNG_ZZE_ALERT_PRICE_MOVEMENT_MIGRATION_MQH
 
-#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotPriceMovementColumns.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -57,29 +56,9 @@ public:
             return false;
         }
 
-        bool complete = false;
-        if (!ZigZagElliotColumnMigration::hasAllColumns(fromDatabaseHandle, fromTableName,
-                columnNames, complete, logger)) {
-            return false;
-        }
-
-        if (complete) {
-            return true;
-        }
-
-        if (!SqliteTransaction::beginMigration(fromDatabaseHandle, fromTableName,
-                "alert price movement migration write lock", logger, __FUNCTION__)) {
-            return false;
-        }
-
-        if (!ZigZagElliotColumnMigration::ensureColumns(fromDatabaseHandle, fromTableName,
-                columnNames, columnDefinitions, "Alert price movement", logger)) {
-            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
-
-            return false;
-        }
-
-        return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
+        return ZigZagElliotColumnMigration::migrateColumns(fromDatabaseHandle, fromTableName,
+            columnNames, columnDefinitions, "Alert price movement",
+            "alert price movement migration write lock", logger, __FUNCTION__);
     }
 };
 

@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteInsertDao.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPipSizeMigration.mqh>
@@ -24,7 +25,7 @@
 /**
  * ZigZagElliot観測本体をSQLiteへ保存するDAO。
  */
-class ZigZagElliotObservationDao {
+class ZigZagElliotObservationDao : public SqliteInsertDao {
 public:
     /**
      * データベースハンドルを指定して初期化する。
@@ -220,13 +221,10 @@ public:
             return false;
         }
 
-        int requestHandle = this.insertRequest.getHandle();
+        int requestHandle = this.getOrPrepareInsert(this.insertRequest, this.databaseHandle,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            requestHandle = SqliteExecutor::prepareInsert(this.insertRequest, this.databaseHandle,
-                this.buildInsertSql(), this.logger, __FUNCTION__);
-            if (requestHandle == INVALID_HANDLE) {
-                return false;
-            }
+            return false;
         }
 
         bool bound = this.bindEntity(requestHandle, fromEntity);

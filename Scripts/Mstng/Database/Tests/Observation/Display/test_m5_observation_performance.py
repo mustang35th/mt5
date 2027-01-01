@@ -104,6 +104,12 @@ public class Fixture : Api {
         bind = frame_bindings(method(dao, "bindEntity"))
         fields = re.findall(r"index\+\+,\s*fromEntity\.(\w+)\s*\)", bind)
         self.assertEqual(len(set(fields)), 108)
+        counts = method(dao, "getInsertParameterCount")
+        mapper = read(MST / "Database/Mapper/ZigZagElliotTimeFrameMapper.mqh")
+        for group in ("Base", "PriceMovement", "ParentWave"):
+            name = f"get{group}ParameterCount"
+            value = re.fullmatch(r"\s*return (\d+);\s*", method(mapper, name))[1]
+            counts = counts.replace(f"ZigZagElliotTimeFrameMapper::{name}()", value)
         values = "".join(f'public string {name} = "{name}";' for name in fields)
         source = """
 using System;
@@ -112,7 +118,7 @@ public class Fixture {
  bool savePreviousMotiveSubElliot, savePriceMovement, saveParentWave;
  bool[] written;
  bool DatabaseBind(int handle,int index,string value){written[index]=true;return true;}
- int getInsertParameterCount(){""" + method(dao, "getInsertParameterCount") + """}
+ int getInsertParameterCount(){""" + counts + """}
  bool bindEntity(int fromRequestHandle, Row fromEntity){""" + bind + """}
  public void Run(){
   foreach(bool m5 in new[]{false,true}){

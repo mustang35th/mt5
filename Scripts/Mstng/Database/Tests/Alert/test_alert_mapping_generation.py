@@ -30,11 +30,11 @@ class AlertMappingGenerationTests(unittest.TestCase):
 
     def test_checked_in_sources_match_generation(self):
         self.assertEqual(gen.generate(check=True), [])
-        self.assertEqual(len(gen.render()), 12)
+        self.assertEqual(len(gen.render()), 14)
 
     def test_fresh_generation_and_read_only_drift_check(self):
         files = gen.generate(False, self.spec, self.output)
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 14)
         for relative in files:
             data = (self.output / relative).read_bytes()
             self.assertTrue(data.startswith(b"\xef\xbb\xbf"))
@@ -75,6 +75,15 @@ class AlertMappingGenerationTests(unittest.TestCase):
         self.edit("AlertTimeFrame", "isPriceMovementValid", selectOrder="44")
         with self.assertRaisesRegex(ValueError, "8 consecutive price movement columns"):
             gen.render(self.spec)
+
+    def test_migration_checks_follow_column_names(self):
+        self.edit("AlertTimeFrame", "parentIsUptrend", column="parent_trend")
+        self.edit("AlertTimeFrame", "priceMovementLevel", column="movement_level")
+        fields = gen.load_fields("AlertTimeFrame", self.spec)
+        parent = gen.migration_columns("ParentWave", [f for f in fields if f.reader == "parent"])
+        movement = gen.migration_columns("PriceMovement", [f for f in fields if f.reader == "movement"])
+        self.assertIn("INTEGER CHECK(parent_trend IS NULL OR parent_trend IN (-1, 0, 1))", parent)
+        self.assertIn("INTEGER NOT NULL DEFAULT 0 CHECK(movement_level IN (0, 1, 2, 3))", movement)
 
     def test_column_order_changes_follow_the_spec(self):
         self.edit("AlertRun", "programName", selectOrder="7")

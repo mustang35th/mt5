@@ -30,6 +30,18 @@ def production_classes():
     return re.sub(r", 0, (fromInsertId|isEnabled)\)", r", 0, ref \1)", source)
 
 
+def insert_dao_class():
+    source = (ROOT / "Include/Mstng/Database/Core/SqliteInsertDao.mqh").read_text(encoding="utf-8-sig")
+    lookup = method(source, "getOrPrepareInsert").replace("::", ".")
+    return """
+public abstract class SqliteInsertDao : Api {
+    protected abstract string buildInsertSql();
+    protected int getOrPrepareInsert(SqliteReusableRequest fromRequest, int fromDatabaseHandle,
+            Logger fromLogger, string fromMethodName) {""" + lookup + """}
+}
+"""
+
+
 API = r"""
 using System;
 public class Logger {
@@ -305,7 +317,7 @@ public class Lookup : Api {
         last = last.replace(", fromInsertId,", ", ref fromInsertId,")
         core = production_classes()
         # リセット時にバインド値を消さず、親波の有無が変わっても前の値が混入しないことを検証する。
-        code = API + core + r"""
+        code = API + core + insert_dao_class() + r"""
 public class Frame {public long id;""" + values + r"""}
 public class ZigZagElliotAlertTimeFrameMapper : Api {
  public static int bindingSlot(Frame fromEntity){""" + method(mapper, "bindingSlot") + r"""}
@@ -316,13 +328,13 @@ public class ZigZagElliotAlertTimeFrameMapper : Api {
  }
  public static bool bindEntity(int fromRequestHandle,Frame fromEntity){""" + bind + r"""}
 }
-public class Frames : Api {
+public class Frames : SqliteInsertDao {
  int databaseHandle=1;
  Logger logger=new Logger();
  SqliteReusableRequest[] insertRequests=new SqliteReusableRequest[8];
  SqliteReusableRequest idRequest=new SqliteReusableRequest();
  bool isDatabaseReady(string name){return true;}
- string buildInsertSql(){return "INSERT";}
+ protected override string buildInsertSql(){return "INSERT";}
  bool insert(Frame fromEntity){""" + insert + r"""}
  bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
  public string Run(){
@@ -369,7 +381,7 @@ public class Frames : Api {
         core = production_classes()
         api = API.replace("resets++;return true;", "resets++;return !failReset;")
         api = api.replace("protected static bool failColumn", "protected static bool failReset,failColumn")
-        code = api + core + r"""
+        code = api + core + insert_dao_class() + r"""
 public class Point {public long id;public int seed;""" + values + r"""}
 public class ZigZagElliotAlertPointMapper : Api {
  public static int seed,binds,failAt=-1;
@@ -379,13 +391,13 @@ public class ZigZagElliotAlertPointMapper : Api {
  }
  public static bool bindEntity(int fromRequestHandle,Point fromEntity){""" + bind + r"""}
 }
-public class Points : Api {
+public class Points : SqliteInsertDao {
  int databaseHandle=1;
  Logger logger=new Logger();
  SqliteReusableRequest insertRequest=new SqliteReusableRequest(),idRequest=new SqliteReusableRequest();
  int builds;
  bool isDatabaseReady(string name){return true;}
- string buildInsertSql(){builds++;return "INSERT";}
+ protected override string buildInsertSql(){builds++;return "INSERT";}
  bool insert(Point fromEntity){""" + insert + r"""}
  bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
  static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
@@ -425,8 +437,10 @@ public class Points : Api {
         helpers = re.sub(r"    static (int|bool) ", r"    public static \1 ", helpers)
         helpers = helpers.replace("__FUNCTION__", '"lookup"').replace("::", ".")
         helpers = helpers.replace("Logger &", "Logger ").replace("bool &", "ref bool ").replace("long &", "ref long ")
-        helpers = helpers.replace("readFirst(handle, true, hasRow,", "readFirst(handle, true, ref hasRow,")
-        helpers = helpers.replace("DatabaseColumnLong(handle, 0, count)", "DatabaseColumnLong(handle, 0, ref count)")
+        helpers = helpers.replace("readFirst(handle, fromBound, hasRow,", "readFirst(handle, fromBound, ref hasRow,")
+        helpers = helpers.replace("DatabaseColumnLong(handle, 0, value)", "DatabaseColumnLong(handle, 0, ref value)")
+        helpers = helpers.replace("fromSql, fromCount,", "fromSql, ref fromCount,")
+        helpers = helpers.replace("handle, true, fromValue,", "handle, true, ref fromValue,")
         helpers = helpers.replace("IntegerToString(fromTimeoutMilliseconds)", "fromTimeoutMilliseconds.ToString()")
         helpers = helpers.replace("                actualTimeout,\n                fromLogger", "                ref actualTimeout,\n                fromLogger")
         helpers = re.sub(r"(\b0,\s+)fromTimeoutMilliseconds\s*\)", r"\1ref fromTimeoutMilliseconds)", helpers)
@@ -475,6 +489,15 @@ public class DbCases : Api {
         Check(SqliteLookup.readCount(1,"count",ref count,log,"dao") && closes==11 && count==0,"zero count");
         rowId=123;
         Check(SqliteLookup.readCount(1,"count",ref count,log,"dao") && closes==12 && count==123,"positive count");
+        handle=SqliteLookup.prepare(1,"select id",log,"dao");
+        code=37;
+        Check(!SqliteLookup.readBoundLong(handle,false,ref count,log,"dao","ID") && closes==13 && count==0,"failed ID bind");
+        Check(log.errors.Contains("DatabaseBind failed. error=%d 37"),"ID bind diagnostic");
+        readError=ERR_DATABASE_NO_MORE_DATA;
+        Check(!SqliteLookup.readLong(1,"SELECT changes()",ref count,log,"dao","changes()") && closes==14,"missing changes");
+        readError=0;
+        rowId=0;
+        Check(SqliteLookup.readLong(1,"SELECT changes()",ref count,log,"dao","changes()") && closes==15 && count==0,"zero changes");
     }
 }
 """

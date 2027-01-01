@@ -11,10 +11,27 @@
 
 /**
  * エントリー評価・H1推移研究の分析元RunをIDで1件取得する。
- * 検索条件と取得後のデータ検証は分析ごとに行う。
+ * 共通項目を検査し、検索条件と追加の検査は分析ごとに行う。
  */
 class ZigZagElliotSourceRunQuery {
 public:
+    /**
+     * Runメタデータが最低限の整合性を満たすか判定する。
+     *
+     * @param fromInfo 判定対象。
+     * @return 利用可能な場合true。
+     */
+    template<typename RunInfo>
+    static bool isSourceRunInfoValid(RunInfo &fromInfo) {
+        return fromInfo.runId > 0
+            && fromInfo.runUid != ""
+            && fromInfo.schemaVersion > 0
+            && fromInfo.sourceMode != ""
+            && fromInfo.source != ""
+            && fromInfo.programName != ""
+            && fromInfo.strategy != "";
+    }
+
     /**
      * 未該当は正常終了とし、DB操作失敗と区別する。呼出元は検索前に取得先を初期化する。
      */

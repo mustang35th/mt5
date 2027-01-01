@@ -13,6 +13,7 @@
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteInsertDao.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertPointMapper.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
@@ -21,7 +22,7 @@
 /**
  * ZigZagElliotアラートのWave構成ポイントをSQLiteへ保存するDAO。
  */
-class ZigZagElliotAlertPointDao {
+class ZigZagElliotAlertPointDao : public SqliteInsertDao {
 public:
     /**
      * 使用するデータベースハンドルを指定して初期化する。
@@ -156,13 +157,10 @@ public:
         fromEntity.id = 0;
 
         // 通常・補正のテーブルはDAOごとに固定。Mapperで毎回全33列を設定する。
-        int requestHandle = this.insertRequest.getHandle();
+        int requestHandle = this.getOrPrepareInsert(this.insertRequest, this.databaseHandle,
+            this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            requestHandle = SqliteExecutor::prepareInsert(this.insertRequest, this.databaseHandle,
-                this.buildInsertSql(), this.logger, __FUNCTION__);
-            if (requestHandle == INVALID_HANDLE) {
-                return false;
-            }
+            return false;
         }
 
         ResetLastError();

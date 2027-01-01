@@ -80,7 +80,7 @@ public:
             return true;
         }
 
-        if (!this.isSourceRunInfoValid(fromInfo)
+        if (!ZigZagElliotSourceRunQuery::isSourceRunInfoValid(fromInfo)
                 || fromInfo.runId != fromRunId) {
             fromInfo.reset();
             this.logger.error(
@@ -193,7 +193,7 @@ public:
                 return false;
             }
 
-            if (!this.isSourceRunInfoValid(info)) {
+            if (!ZigZagElliotSourceRunQuery::isSourceRunInfoValid(info)) {
                 DatabaseFinalize(requestHandle);
                 ArrayResize(fromInfos, 0);
                 this.logger.error(
@@ -474,22 +474,6 @@ private:
         sql += "FROM zigzag_elliot_alert_runs AS runs ";
 
         return sql;
-    }
-
-    /**
-     * Runメタデータが最低限の整合性を満たすか判定する。
-     *
-     * @param fromInfo 判定対象。
-     * @return 利用可能な場合true。
-     */
-    bool isSourceRunInfoValid(SourceRunInfo &fromInfo) {
-        return fromInfo.runId > 0
-            && fromInfo.runUid != ""
-            && fromInfo.schemaVersion > 0
-            && fromInfo.sourceMode != ""
-            && fromInfo.source != ""
-            && fromInfo.programName != ""
-            && fromInfo.strategy != "";
     }
 
     /**
