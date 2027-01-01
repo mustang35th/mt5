@@ -66,8 +66,7 @@ public:
         }
 
         if (!this.processor.isAnalysisSeriesReady(fromIndex)) {
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 "MN1-" + this.symbols.anchorTimeFrameText + "系列を準備中"
@@ -100,8 +99,7 @@ public:
 
         if (!this.writer.enqueue(queueItem)) {
             delete queueItem;
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "ERR",
                 "Snapshotをキューへ追加できません"

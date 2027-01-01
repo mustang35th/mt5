@@ -49,59 +49,28 @@ public:
             drawerInstanceIndex = 1;
         }
 
-        this.drawer = new DrawAlignedElliotAllList(
-            0,
-            drawerInstanceIndex,
-            fromSortType
-        );
-
+        this.drawer = this.createDrawer(drawerInstanceIndex, fromSortType, "list", fromLogger);
         if (this.drawer == NULL) {
-            fromLogger.error(__FUNCTION__, "failed to create list drawer");
-
             return false;
         }
 
         if (fromIndependent) {
-            this.h1Drawer = new DrawAlignedElliotAllList(
-                0,
-                0,
-                ELLIOT_LIST_SORT_H1_D1_ENTRY
-            );
-
+            this.h1Drawer = this.createDrawer(0, ELLIOT_LIST_SORT_H1_D1_ENTRY, "H1 list", fromLogger);
             if (this.h1Drawer == NULL) {
-                fromLogger.error(
-                    __FUNCTION__,
-                    "failed to create H1 list drawer"
-                );
-
                 return false;
             }
 
-            this.h1Drawer.setMinimumPanelWidth(900);
-            this.h1Drawer.setSectionTitle("H1 ENVIRONMENT");
-            this.h1Drawer.setEntryLegendEnabled(false);
+            this.configureIndependent(this.h1Drawer, "H1 ENVIRONMENT");
             this.h1Drawer.setH1RunnerUpEnabled(false);
-            this.drawer.setMinimumPanelWidth(900);
-            this.drawer.setSectionTitle("M5 INDEPENDENT");
-            this.drawer.setEntryLegendEnabled(false);
+            this.configureIndependent(this.drawer, "M5 INDEPENDENT");
         }
 
         if (fromM15Groups) {
             this.drawer.setM15AlignmentGroup(m15ElliotAlignmentAll);
 
             for (int i = 0; i < ArraySize(this.m15Drawers); i++) {
-                this.m15Drawers[i] = new DrawAlignedElliotAllList(
-                    0,
-                    i + 1,
-                    fromSortType
-                );
-
+                this.m15Drawers[i] = this.createDrawer(i + 1, fromSortType, "M15 alignment group", fromLogger);
                 if (this.m15Drawers[i] == NULL) {
-                    fromLogger.error(
-                        __FUNCTION__,
-                        "failed to create M15 alignment group drawer"
-                    );
-
                     return false;
                 }
 
@@ -260,6 +229,28 @@ private:
 
     /** M15を方向一致状態別の4段で表示する場合true。 */
     bool m15AlignmentGroupsEnabled;
+
+    /**
+     * 各一覧の描画インスタンスを生成し、失敗した場合は対象名を記録する。
+     */
+    DrawAlignedElliotAllList *createDrawer(const int fromIndex, const ElliotListSortType fromSortType,
+            const string fromName, Logger &fromLogger) {
+        DrawAlignedElliotAllList *panel = new DrawAlignedElliotAllList(0, fromIndex, fromSortType);
+        if (panel == NULL) {
+            fromLogger.error(__FUNCTION__, "failed to create " + fromName + " drawer");
+        }
+
+        return panel;
+    }
+
+    /**
+     * H1・M5独立表示の幅と凡例をそろえる。
+     */
+    void configureIndependent(DrawAlignedElliotAllList *fromDrawer, const string fromTitle) {
+        fromDrawer.setMinimumPanelWidth(900);
+        fromDrawer.setSectionTitle(fromTitle);
+        fromDrawer.setEntryLegendEnabled(false);
+    }
 
     /**
      * 初回描画前にチャートへ保存された旧インスタンスの一覧を除去する。

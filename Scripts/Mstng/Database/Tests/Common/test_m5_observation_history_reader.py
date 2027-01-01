@@ -115,6 +115,16 @@ def table_column_source():
     return (ROOT / "Include/Mstng/Draw/Panel/Table/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
 
 
+def history_read_fixture(ref_error=True):
+    """Use the actual read transaction methods alongside the reader's simulated DB API."""
+    query = (ROOT / "Include/Mstng/Database/Query/ZigZagElliotHistoryQuery.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(query, ("beginRead", "finishRead"))
+    if ref_error:
+        methods = methods.replace("string fromError", "ref string fromError")
+        methods = methods.replace("databaseError(fromOperation, fromError)", "databaseError(fromOperation, ref fromError)")
+    return methods
+
+
 def extracted_methods(source, names):
     """Keep builder/formatter branches; adapt only MQL parameter/array syntax."""
     result = []

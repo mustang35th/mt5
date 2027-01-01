@@ -427,8 +427,7 @@ public:
             return false;
         }
 
-        if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
-            this.databaseError("begin marker changes", fromError);
+        if (!this.historyQuery.beginRead(this.database.getHandle(), "begin marker changes", fromError)) {
             AlertDisplayTiming::mark(fromTiming, alertDisplayRange);
 
             return false;
@@ -463,12 +462,8 @@ public:
                 fromSourceMode, fromSourceServer, fromKnownTime, fromTimeFrame, fromAllRuns, fromReadStart);
         }
 
-        if (success && !DatabaseExecute(this.database.getHandle(), "COMMIT")) {
-            this.databaseError("end marker changes", fromError);
-            success = false;
-        }
+        success = this.historyQuery.finishRead(this.database.getHandle(), success, "end marker changes", fromError);
         if (!success) {
-            DatabaseExecute(this.database.getHandle(), "ROLLBACK");
             ArrayFree(fromMarkers);
             fromResolvedRunId = 0;
             fromReadStart = 0;
@@ -498,25 +493,15 @@ public:
             return false;
         }
 
-        ResetLastError();
-        if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
-            this.databaseError("begin snapshot", fromError);
+        if (!this.historyQuery.beginRead(this.database.getHandle(), "begin snapshot", fromError)) {
             return false;
         }
 
         bool success = this.prepareAlertColumnCache(fromError)
             && this.loadSnapshotRows(fromAlertId, fromSnapshot, fromError);
 
-        if (success) {
-            ResetLastError();
-            success = DatabaseExecute(this.database.getHandle(), "COMMIT");
-            if (!success) {
-                this.databaseError("end snapshot", fromError);
-            }
-        }
-
+        success = this.historyQuery.finishRead(this.database.getHandle(), success, "end snapshot", fromError);
         if (!success) {
-            DatabaseExecute(this.database.getHandle(), "ROLLBACK");
             fromSnapshot.clear();
             this.clearAlertColumnCache();
         }

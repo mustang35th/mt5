@@ -162,7 +162,6 @@ public:
         this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
         this.symbols.currentAnchorBarTimes[fromIndex] =
             fromCurrentAnchorBarTime;
-        this.symbols.symbolRetryCounts[fromIndex]++;
 
         if (fromCurrentAnchorBarTime > 0) {
             this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] =
@@ -172,7 +171,7 @@ public:
         if (fromCurrentAnchorBarTime > this.symbols.currentBatchAnchorBarTime) {
             this.symbols.currentBatchAnchorBarTime = fromCurrentAnchorBarTime;
         }
-        this.symbols.setSymbolStatus(
+        this.symbols.markObservationRetry(
             fromIndex,
             "WAIT",
             this.symbols.anchorTimeFrameText + "境界更新後にTESTER事前分析を再試行"
@@ -228,8 +227,7 @@ public:
             return;
         }
 
-        this.symbols.symbolRetryCounts[fromIndex]++;
-        this.symbols.setSymbolStatus(
+        this.symbols.markObservationRetry(
             fromIndex,
             "RETRY",
             this.symbols.anchorTimeFrameText + "時刻の再確認待ち"

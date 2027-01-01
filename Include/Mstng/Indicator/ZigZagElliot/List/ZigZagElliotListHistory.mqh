@@ -11,6 +11,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotHistoryWarmUpProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
@@ -219,14 +220,10 @@ public:
             }
 
             for (int j = 0; j < warmUpTimeFrameTotal; j++) {
-                ENUM_TIMEFRAMES timeFrame =
-                    this.historyWarmUpTimeFrames[j];
-                int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
-                int availableBars = Bars(info.symbolName, timeFrame);
-                progress.record(timeFrame, availableBars, requiredBars, info.symbolName);
+                int availableBars = 0;
                 totalSeries++;
-
-                if (availableBars >= requiredBars) {
+                if (ElliotHistoryWarmUpProgress::recordSeries(progress, info.symbolName,
+                        this.historyWarmUpTimeFrames[j], availableBars, true)) {
                     readySeries++;
                 }
             }

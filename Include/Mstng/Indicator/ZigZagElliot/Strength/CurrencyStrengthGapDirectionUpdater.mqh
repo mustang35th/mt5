@@ -30,14 +30,21 @@ public:
             return;
         }
 
-        bool isMediumShortRequired = fromRequirements.needsMediumShortHistory();
+        loadDirections(fromInfo, fromProvider, fromRequirements.needsMediumShortHistory());
+    }
+
+    /**
+     * 判定用とMonitor表示用で順位差の取得と結果反映を共通化する。
+     */
+    static void loadDirections(CurrencyStrengthExecutionInfo &fromInfo,
+            CurrencyStrengthRankGapDirectionProvider *fromProvider, const bool fromMediumShortRequired) {
         CurrencyStrengthRankGapDirectionInfo result;
         CurrencyStrengthRankGapDirectionInfo mediumShortResult;
         prepareGapDirection(result, true, fromInfo.targetM5BarTime);
-        prepareGapDirection(mediumShortResult, isMediumShortRequired, fromInfo.targetM5BarTime);
+        prepareGapDirection(mediumShortResult, fromMediumShortRequired, fromInfo.targetM5BarTime);
 
         if (fromProvider != NULL) {
-            if (isMediumShortRequired) {
+            if (fromMediumShortRequired) {
                 fromProvider.load(fromInfo, result, mediumShortResult);
             } else {
                 fromProvider.load(fromInfo, result);

@@ -96,8 +96,7 @@ public:
             }
 
             if (this.databaseRun.sourceServer == "") {
-                this.symbols.symbolRetryCounts[fromIndex]++;
-                this.symbols.setSymbolStatus(
+                this.symbols.markObservationRetry(
                     fromIndex,
                     "RETRY",
                     "取引サーバー情報を取得待ち"

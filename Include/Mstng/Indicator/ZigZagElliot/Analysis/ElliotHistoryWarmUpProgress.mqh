@@ -53,11 +53,9 @@ public:
         ArrayResize(availableBarsByTimeFrame, total);
 
         for (int i = 0; i < total; i++) {
-            ENUM_TIMEFRAMES timeFrame = fromTimeFrames[i];
-            int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
-            int availableBars = Bars(fromSymbolName, timeFrame);
+            int availableBars = 0;
+            recordSeries(result, fromSymbolName, fromTimeFrames[i], availableBars);
             availableBarsByTimeFrame[i] = availableBars;
-            result.record(timeFrame, availableBars, requiredBars);
         }
 
         int overallProgress = result.getOverallProgress();
@@ -67,6 +65,23 @@ public:
         }
 
         return result.isReady;
+    }
+
+    /**
+     * 1系列の取得本数を集計し、必要本数を満たしたか返す。List版は最低達成率の銘柄も記録する。
+     */
+    static bool recordSeries(HistoryWarmUpResult &fromResult, const string fromSymbolName,
+            const ENUM_TIMEFRAMES fromTimeFrame, int &fromAvailableBars, const bool fromRecordSymbol = false) {
+        int requiredBars = ElliotTimeFrameRange::requiredBars(fromTimeFrame);
+        fromAvailableBars = Bars(fromSymbolName, fromTimeFrame);
+        string symbolName = "";
+        if (fromRecordSymbol) {
+            symbolName = fromSymbolName;
+        }
+
+        fromResult.record(fromTimeFrame, fromAvailableBars, requiredBars, symbolName);
+
+        return fromAvailableBars >= requiredBars;
     }
 
 private:

@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Reports"))
 
 import export_elliot_panel_statistics as exporter
+from panel_statistics_rows import catalog_lines
 
 
 class CatalogTests(unittest.TestCase):
@@ -40,6 +41,19 @@ class CatalogTests(unittest.TestCase):
                                  [row[key] for key in ('count','median','mean','p75','p90')])
                 count+=1
         self.assertEqual(count,644)
+
+    def test_h4_catalog_preserves_order_and_rejects_invalid_rows(self):
+        target = exporter.TARGET.with_name('ElliotH4WaveStatisticsData.mqh')
+        body = target.read_text(encoding='utf-8-sig').split('static string getRows', 1)[1]
+        symbols = re.findall(r'fromSymbol == "([A-Z]{6})"\) \{\s*return "([^"]*)";', body)
+        self.assertEqual(len(symbols), 28)
+        for symbol, packed in symbols:
+            rows = [line.split('|') for line in packed.split(';')]
+            self.assertIn('\n'.join(catalog_lines(symbol, rows)), body)
+        for invalid in (rows[:-1], rows[:-1] + [rows[0]], [rows[0][:-1]] + rows[1:],
+                        [rows[0][:-1] + ['1;2']] + rows[1:]):
+            with self.assertRaises(ValueError):
+                catalog_lines(symbol, invalid)
 
     def test_changed_source_hash_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

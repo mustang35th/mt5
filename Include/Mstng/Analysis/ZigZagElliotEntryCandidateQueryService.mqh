@@ -149,59 +149,28 @@ public:
             return false;
         }
 
+        SourceRunInfo info;
+        bool hasRow = false;
+        bool success = true;
         while (true) {
-            SourceRunInfo info;
-            info.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, info);
-            int readErrorCode = GetLastError();
-
-            if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                ArrayResize(fromInfos, 0);
-                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
-
-                return false;
+            success = ZigZagElliotSourceRunQuery::readNext(requestHandle, info, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
-            if (!ZigZagElliotSourceRunQuery::isSourceRunInfoValid(info)) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromInfos, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    "source run metadata is invalid."
-                );
-
-                return false;
+            if (!ZigZagElliotSourceRunQuery::appendRun(fromInfos, info, ZigZagElliotSourceRunQuery::isSourceRunInfoValid(info),
+                    fromLimit, this.logger, __FUNCTION__, "source run metadata is invalid.")) {
+                success = false;
+                break;
             }
-
-            int infoIndex = ArraySize(fromInfos);
-
-            if (ArrayResize(
-                fromInfos,
-                infoIndex + 1,
-                fromLimit
-            ) != infoIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromInfos, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ArrayResize failed. requested=%d",
-                        infoIndex + 1
-                    )
-                );
-
-                return false;
-            }
-
-            fromInfos[infoIndex] = info;
         }
+
+        DatabaseFinalize(requestHandle);
+        if (!success) {
+            ArrayResize(fromInfos, 0);
+        }
+
+        return success;
     }
 
     /**

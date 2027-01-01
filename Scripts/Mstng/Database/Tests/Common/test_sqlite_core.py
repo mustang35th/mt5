@@ -314,9 +314,7 @@ public class Lookup : Api {
         self.assertEqual(len(set(fields)), 89)
         values = "".join(f'public string {field} = "{field}";' for field in fields)
         insert = method(dao, "insert").replace("::", ".").replace("__FUNCTION__", '"insert"')
-        insert = insert.replace("getLastInsertId(fromEntity.id)", "getLastInsertId(ref fromEntity.id)")
-        last = method(dao, "getLastInsertId").replace("::", ".").replace("__FUNCTION__", '"id"')
-        last = last.replace(", fromInsertId,", ", ref fromInsertId,")
+        insert = insert.replace("this.idRequest, fromEntity.id,", "this.idRequest, ref fromEntity.id,")
         core = production_classes()
         # リセット時にバインド値を消さず、親波の有無が変わっても前の値が混入しないことを検証する。
         code = API + core + insert_dao_class() + r"""
@@ -338,7 +336,6 @@ public class Frames : SqliteInsertDao {
  bool isDatabaseReady(string name){return true;}
  protected override string buildInsertSql(){return "INSERT";}
  bool insert(Frame fromEntity){""" + insert + r"""}
- bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
  public string Run(){
   for(int i=0;i<8;i++)insertRequests[i]=new SqliteReusableRequest();
   foreach(int mask in new[]{7,0,5,2,6,1,4,3,0,7,0}){
@@ -377,9 +374,7 @@ public class Frames : SqliteInsertDao {
         # 各列を行固有の整数で代用し、同じリクエストへの全列再設定を検証する。
         values = "".join(f"public int {field}{{get{{return seed+{i};}}}}" for i, field in enumerate(fields))
         insert = method(dao, "insert").replace("::", ".").replace("__FUNCTION__", '"insert"')
-        insert = insert.replace("getLastInsertId(fromEntity.id)", "getLastInsertId(ref fromEntity.id)")
-        last = method(dao, "getLastInsertId").replace("::", ".").replace("__FUNCTION__", '"id"')
-        last = last.replace(", fromInsertId,", ", ref fromInsertId,")
+        insert = insert.replace("this.idRequest, fromEntity.id,", "this.idRequest, ref fromEntity.id,")
         core = production_classes()
         api = API.replace("resets++;return true;", "resets++;return !failReset;")
         api = api.replace("protected static bool failColumn", "protected static bool failReset,failColumn")
@@ -401,7 +396,6 @@ public class Points : SqliteInsertDao {
  bool isDatabaseReady(string name){return true;}
  protected override string buildInsertSql(){builds++;return "INSERT";}
  bool insert(Point fromEntity){""" + insert + r"""}
- bool getLastInsertId(ref long fromInsertId){""" + last + r"""}
  static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
  bool save(int n){
   var p=new Point();p.id=-1;p.seed=ZigZagElliotAlertPointMapper.seed=n*100;

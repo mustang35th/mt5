@@ -73,49 +73,28 @@ public:
             return false;
         }
 
+        ZigZagElliotH1StudySourceRunInfo info;
+        bool hasRow = false;
+        bool success = true;
         while (true) {
-            ZigZagElliotH1StudySourceRunInfo info;
-            info.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, info);
-            int readErrorCode = GetLastError();
-
-            if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                ArrayResize(fromInfos, 0);
-                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
-
-                return false;
+            success = ZigZagElliotSourceRunQuery::readNext(requestHandle, info, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
-            if (!this.isSourceRunInfoValid(info)) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromInfos, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    "Observation source run metadata is invalid."
-                );
-
-                return false;
+            if (!ZigZagElliotSourceRunQuery::appendRun(fromInfos, info, this.isSourceRunInfoValid(info),
+                    64, this.logger, __FUNCTION__, "Observation source run metadata is invalid.")) {
+                success = false;
+                break;
             }
-
-            int infoIndex = ArraySize(fromInfos);
-
-            if (ArrayResize(fromInfos, infoIndex + 1, 64) != infoIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromInfos, 0);
-                this.logArrayResizeError(__FUNCTION__, infoIndex + 1);
-
-                return false;
-            }
-
-            fromInfos[infoIndex] = info;
         }
+
+        DatabaseFinalize(requestHandle);
+        if (!success) {
+            ArrayResize(fromInfos, 0);
+        }
+
+        return success;
     }
 
     /**

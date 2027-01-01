@@ -9,6 +9,7 @@
 #property version   "1.03"
 #property script_show_inputs
 
+#include <Mstng\Analysis\ZigZagElliotH1StudyReportAxis.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportCsvWriter.mqh>
 #include <Mstng\Analysis\ZigZagElliotReportFileName.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
@@ -67,9 +68,6 @@ const string comparisonNextM1OpenEvaluationVersion =
 /** 比較CSVのスキーマバージョン。 */
 const string comparisonCsvSchemaVersion =
     "ENTRY_OUTCOME_COMPARISON_V1";
-
-/** 比較対象のH1本数。 */
-const int comparisonHorizonCount = 4;
 
 /** 比較CSVの列数。 */
 const int comparisonCsvFieldCount = 60;
@@ -440,48 +438,6 @@ struct OutcomeComparisonExportSummary {
 };
 
 /**
- * 比較対象のH1本数を配列位置から取得する。
- *
- * @param fromIndex 配列位置。
- * @return 対応するH1本数。範囲外の場合0。
- */
-int getComparisonHorizon(const int fromIndex) {
-    if (fromIndex == 0) {
-        return 6;
-    }
-
-    if (fromIndex == 1) {
-        return 12;
-    }
-
-    if (fromIndex == 2) {
-        return 24;
-    }
-
-    if (fromIndex == 3) {
-        return 48;
-    }
-
-    return 0;
-}
-
-/**
- * H1本数に対応する配列位置を取得する。
- *
- * @param fromHorizonH1Bars H1本数。
- * @return 対応する配列位置。対象外の場合-1。
- */
-int getComparisonHorizonIndex(const int fromHorizonH1Bars) {
-    for (int i = 0; i < comparisonHorizonCount; i++) {
-        if (getComparisonHorizon(i) == fromHorizonH1Bars) {
-            return i;
-        }
-    }
-
-    return -1;
-}
-
-/**
  * Alert DBファイル名を既定CSV名へ使用可能な文字列にする。
  *
  * @return パス区切り文字などを除去した識別文字列。
@@ -670,7 +626,7 @@ bool findComparisonRuns(
     sql += "AND runs.price_model = ?3 ";
     sql += "AND runs.evaluation_version = ?4 ";
     sql += "AND runs.status = 'COMPLETED' ";
-    sql += "AND runs.horizon_h1_bars IN (6, 12, 24, 48) ";
+    sql += "AND runs.horizon_h1_bars IN (" + getStudyHorizonsText(", ") + ") ";
     sql += "GROUP BY runs.id, runs.source_run_uid,";
     sql += " runs.horizon_h1_bars, runs.total_count,";
     sql += " runs.success_count, runs.failure_count ";
@@ -721,7 +677,7 @@ bool findComparisonRuns(
         if (ArrayResize(
                 fromRunInfos,
                 runIndex + 1,
-                comparisonHorizonCount
+                studyHorizonCount
             ) != runIndex + 1) {
             DatabaseFinalize(requestHandle);
             ArrayResize(fromRunInfos, 0);
@@ -749,13 +705,13 @@ bool validateComparisonRuns(
 ) {
     fromSourceRunUid = "";
     int horizonCounts[];
-    ArrayResize(horizonCounts, comparisonHorizonCount);
+    ArrayResize(horizonCounts, studyHorizonCount);
     ArrayInitialize(horizonCounts, 0);
     int runCount = ArraySize(fromRunInfos);
     bool isValid = true;
 
     for (int i = 0; i < runCount; i++) {
-        int horizonIndex = getComparisonHorizonIndex(
+        int horizonIndex = getStudyHorizonIndex(
             fromRunInfos[i].horizonH1Bars
         );
 
@@ -869,7 +825,7 @@ bool validateComparisonRuns(
         }
     }
 
-    for (int i = 0; i < comparisonHorizonCount; i++) {
+    for (int i = 0; i < studyHorizonCount; i++) {
         if (horizonCounts[i] == 1) {
             continue;
         }
@@ -878,7 +834,7 @@ bool validateComparisonRuns(
             __FUNCTION__,
             StringFormat(
                 "Completed Outcome Run count must be one. horizonH1=%d count=%d",
-                getComparisonHorizon(i),
+                getStudyHorizonH1Bars(i),
                 horizonCounts[i]
             )
         );
@@ -959,10 +915,10 @@ bool findComparisonSourceRows(
     ResetLastError();
     bool isBound = true;
 
-    for (int i = 0; i < comparisonHorizonCount; i++) {
+    for (int i = 0; i < studyHorizonCount; i++) {
         long outcomeRunId = getComparisonOutcomeRunId(
             fromRunInfos,
-            getComparisonHorizon(i)
+            getStudyHorizonH1Bars(i)
         );
 
         if (outcomeRunId <= 0
@@ -1026,7 +982,7 @@ bool findComparisonSourceRows(
                     && sourceRow.calculatedRiskPips <= 0.0)
                 || sourceRow.runHorizonH1Bars
                     != sourceRow.outcomeHorizonH1Bars
-                || getComparisonHorizonIndex(
+                || getStudyHorizonIndex(
                     sourceRow.runHorizonH1Bars
                 ) < 0
                 || (sourceRow.isCalculated != 0
@@ -1879,8 +1835,8 @@ string buildComparisonRunText(
 ) {
     string result = "";
 
-    for (int i = 0; i < comparisonHorizonCount; i++) {
-        int horizonH1Bars = getComparisonHorizon(i);
+    for (int i = 0; i < studyHorizonCount; i++) {
+        int horizonH1Bars = getStudyHorizonH1Bars(i);
         long outcomeRunId = getComparisonOutcomeRunId(
             fromRunInfos,
             horizonH1Bars

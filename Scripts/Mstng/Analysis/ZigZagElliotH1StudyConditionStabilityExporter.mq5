@@ -739,27 +739,9 @@ void OnStart() {
     ZigZagElliotH1StudyQueryService queryService(sourceDatabase.getHandle());
     int databaseHandle = sourceDatabase.getHandle();
 
-    if (!DatabaseTransactionBegin(databaseHandle)) {
-        logger.error(__FUNCTION__, "Read transaction could not be started.");
-
-        return;
-    }
-
     ZigZagElliotH1StudySourceRunInfo runInfo;
-
-    if (!selectConditionSourceRun(queryService, runInfo, logger)
-            || !validateConditionSourceRun("stability", runInfo, logger)) {
-        rollbackConditionReadTransaction(databaseHandle, logger);
-
-        return;
-    }
-
     ZigZagElliotH1StudyStreamKey streams[];
-
-    if (!ZigZagElliotH1StudySource::loadStreams(queryService, runInfo.runId, streams, logger,
-            __FUNCTION__)) {
-        rollbackConditionReadTransaction(databaseHandle, logger);
-
+    if (!beginConditionRead(databaseHandle, queryService, "stability", runInfo, streams, logger, __FUNCTION__)) {
         return;
     }
 

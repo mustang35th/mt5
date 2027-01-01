@@ -290,10 +290,8 @@ private:
      * Run選択と観測取得の読取時点を固定する。
      */
     bool beginSnapshot(string &fromError) {
-        ResetLastError();
-        if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
+        if (!this.historyQuery.beginRead(this.database.getHandle(), "begin snapshot", fromError)) {
             this.clearQueryCache();
-            this.databaseError("begin snapshot", fromError);
 
             return false;
         }
@@ -382,16 +380,8 @@ private:
      * 読取が成功したときだけ確定し、失敗時は照合情報も破棄する。
      */
     bool finishSnapshot(const bool fromSuccess, string &fromError) {
-        bool success = fromSuccess;
-        if (success) {
-            ResetLastError();
-            success = DatabaseExecute(this.database.getHandle(), "COMMIT");
-            if (!success) {
-                this.databaseError("commit snapshot", fromError);
-            }
-        }
+        bool success = this.historyQuery.finishRead(this.database.getHandle(), fromSuccess, "commit snapshot", fromError);
         if (!success) {
-            DatabaseExecute(this.database.getHandle(), "ROLLBACK");
             this.clearQueryCache();
         }
 

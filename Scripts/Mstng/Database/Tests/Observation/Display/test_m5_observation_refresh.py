@@ -12,7 +12,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods, observation_limit_fixture
+from Common.test_m5_observation_history_reader import history_read_fixture, ROOT, method, run_csharp, extracted_methods, observation_limit_fixture
 from Common.test_m5_observation_history_reader import m5_bar_time_fixture, projection_fixture, qualify_projection, resolve_refresh_intervals
 from Observation.Display.test_m5_observation_update_timing import with_read_paths
 
@@ -174,6 +174,7 @@ public class StateFixture {
         reader = READER.read_text(encoding='utf-8-sig')
         methods = extracted_methods(reader, ('readRecords', 'validateRequest', 'beginSnapshot',
                                              'resolveRun', 'prepareReadPlan', 'finishSnapshot', 'acceptReadResult'))
+        methods = history_read_fixture(False) + methods.replace('this.historyQuery.', 'this.')
         methods = methods.replace('M5ObservationReadSnapshot state = {};', 'var state=new M5ObservationReadSnapshot();')
         methods = methods.replace('ZeroMemory(fromResult);', 'fromResult=new M5ObservationReadResult();')
         methods = methods.replace('M5ObservationReadResult fromResult', 'ref M5ObservationReadResult fromResult')

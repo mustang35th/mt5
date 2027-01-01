@@ -10,7 +10,7 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods
+from Common.test_m5_observation_history_reader import history_read_fixture, ROOT, method, run_csharp, extracted_methods
 
 
 class JpyColumnCacheTests(unittest.TestCase):
@@ -37,7 +37,7 @@ class JpyColumnCacheTests(unittest.TestCase):
     def test_snapshot_cache_schema_changes_reconnection_and_failures(self):
         path = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotAlertHistoryReader.mqh'
         source = path.read_text(encoding='utf-8-sig')
-        methods = ''
+        methods = history_read_fixture()
         for name, signature in (
             ('clearAlertColumnCache', 'void clearAlertColumnCache()'),
             ('prepareAlertColumnCache', 'bool prepareAlertColumnCache(ref string fromError)'),
@@ -54,6 +54,7 @@ class JpyColumnCacheTests(unittest.TestCase):
                 methods += 'bool scanColumns(string fromTable,ref string fromColumns,ref string fromError){' + scan + '}\n'
                 body = body.replace('this.historyQuery.tableColumns(this.database.getHandle(), fromTable, fromColumns,',
                                     'this.scanColumns(fromTable, ref fromColumns,')
+            body = body.replace('this.historyQuery.', 'this.')
             body = body.replace('delete this.database;', 'this.database.Dispose();')
             body = re.sub(r'(?<=[,(])\s*(fromError|hasRow|schemaVersion|columnName)(?=\s*[,\)])', r' ref \1', body)
             methods += 'public ' + signature + '{' + body + '}\n'

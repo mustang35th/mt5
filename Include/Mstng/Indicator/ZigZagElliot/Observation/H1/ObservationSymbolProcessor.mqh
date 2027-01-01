@@ -80,8 +80,7 @@ public:
                 this.symbols.analysisReadyFlags[fromIndex] = false;
                 this.symbols.testerPreflightAnchorBarTimes[fromIndex] = 0;
             }
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 this.symbols.anchorTimeFrameText + "系列を取得待ち"
@@ -165,8 +164,7 @@ private:
         }
 
         if (!this.isAnalysisSeriesReady(fromIndex)) {
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 "TESTER履歴を準備中"
@@ -185,8 +183,7 @@ private:
      */
     void prepareLiveBaseline(const int fromIndex) {
         if (!this.isAnalysisSeriesReady(fromIndex)) {
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 "LIVE履歴を準備中"
@@ -204,8 +201,7 @@ private:
 
         if (currentAnchorBarTime <= 0) {
             this.symbols.currentAnchorBarTimes[fromIndex] = 0;
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 this.symbols.anchorTimeFrameText + "系列を取得待ち"

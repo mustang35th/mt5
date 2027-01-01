@@ -10,6 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
@@ -99,11 +100,7 @@ public:
         }
 
         if (this.gapProvider != NULL) {
-            CurrencyStrengthRankGapDirectionInfo longMedium;
-            CurrencyStrengthRankGapDirectionInfo mediumShort;
-            this.gapProvider.load(fromInfo, longMedium, mediumShort);
-            fromInfo.longMediumGapDirection = longMedium;
-            fromInfo.mediumShortGapDirection = mediumShort;
+            CurrencyStrengthGapDirectionUpdater::loadDirections(fromInfo, this.gapProvider, true);
         }
 
         return true;

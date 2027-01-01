@@ -165,11 +165,8 @@ public:
 
         ResetLastError();
         bool bound = ZigZagElliotAlertPointMapper::bindEntity(requestHandle, fromEntity);
-        if (!SqliteExecutor::executeBoundInsert(this.insertRequest, bound, this.logger, __FUNCTION__, "insert alert point")) {
-            return false;
-        }
-
-        return this.getLastInsertId(fromEntity.id);
+        return SqliteExecutor::executeBoundInsertWithId(this.insertRequest, bound, this.databaseHandle,
+            this.idRequest, fromEntity.id, this.logger, __FUNCTION__, "insert alert point");
     }
 
 private:
@@ -200,17 +197,6 @@ private:
         string columns = ZigZagElliotAlertPointMapper::getInsertColumns();
 
         return SqliteInsertBuilder::build(this.tableName, columns);
-    }
-
-    /**
-     * 直前に追加したレコードIDを取得する。
-     *
-     * @param fromInsertId 取得したIDの格納先。
-     * @return IDを取得できた場合はtrue。
-     */
-    bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
-            this.idRequest, true);
     }
 
     /**

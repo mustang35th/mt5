@@ -41,6 +41,10 @@ def syntax(source):
     source = re.sub(r"\b(MarketContext|Logger)\s+(\w+)\s*;", r"\1 \2 = new \1();", source)
     source = source.replace("this.marketContext = fromMarketContext;",
                             "this.marketContext = new MarketContext(fromMarketContext.symbolName,fromMarketContext.timeFrame);")
+    source = source.replace("recordSeries(HistoryWarmUpResult fromResult,", "recordSeries(ref HistoryWarmUpResult fromResult,")
+    source = source.replace("int fromAvailableBars, bool fromRecordSymbol", "ref int fromAvailableBars, bool fromRecordSymbol")
+    source = source.replace("recordSeries(result, fromSymbolName, fromTimeFrames[i], availableBars)",
+                            "recordSeries(ref result, fromSymbolName, fromTimeFrames[i], ref availableBars)")
     return source
 
 

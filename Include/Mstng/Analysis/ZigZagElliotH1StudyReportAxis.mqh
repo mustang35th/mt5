@@ -13,9 +13,6 @@ const int studySideScopeCount = 3;
 /** H1研究の評価期間の種類数。 */
 const int studyHorizonCount = 4;
 
-/** 保存済みRunの照合とCSV出力に使う評価期間一覧。 */
-const string studyHorizonsText = "6,12,24,48";
-
 /**
  * 配列位置に対応する集計方向を取得する。
  *
@@ -63,5 +60,37 @@ int getStudyHorizonH1Bars(const int fromIndex) {
 
     return 0;
 }
+
+/**
+ * H1本数に対応する配列位置を返す。対象外は-1。
+ */
+int getStudyHorizonIndex(const int fromHorizonH1Bars) {
+    for (int i = 0; i < studyHorizonCount; i++) {
+        if (getStudyHorizonH1Bars(i) == fromHorizonH1Bars) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+/**
+ * 保存済みRun、CSV、SQLの評価期間一覧を同じ順序で組み立てる。
+ */
+string getStudyHorizonsText(const string fromSeparator = ",") {
+    string result = "";
+    for (int i = 0; i < studyHorizonCount; i++) {
+        if (i > 0) {
+            result += fromSeparator;
+        }
+
+        result += IntegerToString(getStudyHorizonH1Bars(i));
+    }
+
+    return result;
+}
+
+/** 保存済みRunの照合とCSV出力に使う評価期間一覧。 */
+const string studyHorizonsText = getStudyHorizonsText();
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_H1STUDY_REPORT_AXIS_MQH

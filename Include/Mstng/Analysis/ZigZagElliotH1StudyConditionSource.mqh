@@ -170,6 +170,31 @@ void rollbackConditionReadTransaction(
 }
 
 /**
+ * 条件集計の読込を開始し、対象Runとストリームを取得する。
+ * 成功時は呼び出し側が集計完了後にトランザクションを終了する。
+ */
+bool beginConditionRead(const int fromDatabaseHandle, ZigZagElliotH1StudyQueryService &fromQueryService,
+        const string fromReport, ZigZagElliotH1StudySourceRunInfo &fromRunInfo,
+        ZigZagElliotH1StudyStreamKey &fromStreams[], Logger &fromLogger, const string fromMethodName) {
+    if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
+        fromLogger.error(fromMethodName, "Read transaction could not be started.");
+
+        return false;
+    }
+
+    if (!selectConditionSourceRun(fromQueryService, fromRunInfo, fromLogger)
+            || !validateConditionSourceRun(fromReport, fromRunInfo, fromLogger)
+            || !ZigZagElliotH1StudySource::loadStreams(fromQueryService, fromRunInfo.runId, fromStreams,
+                fromLogger, fromMethodName)) {
+        rollbackConditionReadTransaction(fromDatabaseHandle, fromLogger);
+
+        return false;
+    }
+
+    return true;
+}
+
+/**
  * 現在の入力が既知の2024-2025 R1条件か判定する。
  *
  * @param fromRunId Source Run ID。

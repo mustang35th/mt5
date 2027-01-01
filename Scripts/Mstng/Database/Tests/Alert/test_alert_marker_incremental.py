@@ -12,7 +12,7 @@ if not __package__:
 
 from Alert import test_m1_alert_display as display_tests
 from Common.test_elliot_panel import syntax
-from Common.test_m5_observation_history_reader import method, run_csharp
+from Common.test_m5_observation_history_reader import history_read_fixture, method, run_csharp
 
 
 LOADER = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertMarkerLoader.mqh').read_text(encoding='utf-8-sig')
@@ -587,7 +587,8 @@ public class Fixture {
         body = body.replace("fromKnownTime, fromReadStart, fromError)", "fromKnownTime, ref fromReadStart, ref fromError)")
         body = body.replace("fromEntryOnly, fromResolvedRunId, alertIds, fromMarkers, fromError,",
                             "fromEntryOnly, ref fromResolvedRunId, ref alertIds, ref fromMarkers, ref fromError,")
-        body = re.sub(r'databaseError\(("[^"]+"), fromError\)', r'databaseError(\1, ref fromError)', body)
+        body = body.replace('this.historyQuery.', 'this.')
+        body = re.sub(r'(".*?marker changes"), fromError\)', r'\1, ref fromError)', body)
         source = r'''
 using System;using System.Collections.Generic;
 public class ZigZagElliotAlertHistoryMarker { public long alertId; }
@@ -619,6 +620,8 @@ public class Fixture {
  void clearAlertColumnCache(){cleared=true;alertColumnCacheActive=false;}
  void ArrayFree<T>(ref T[] values){values=new T[0];}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ void ResetLastError(){}
+'''+history_read_fixture()+r'''
  bool selectMarkerChanges(string fromSymbol,long fromRunId,long fromStartTime,long fromEndTime,bool fromEntryOnly,
   string fromSourceMode,string fromSourceServer,long fromKnownTime,int fromTimeFrame,bool fromAllRuns,
   long fromRefreshTime,long fromPreviousKnownTime,long fromPreviousMaxId,long fromPreviousSchemaVersion,

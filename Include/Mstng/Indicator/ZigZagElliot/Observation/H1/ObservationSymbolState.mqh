@@ -168,6 +168,14 @@ public:
     }
 
     /**
+     * 観測の再試行を1回記録し、呼び出し元が決めた待機・再試行・エラー状態を表示する。
+     */
+    void markObservationRetry(const int fromIndex, const string fromStatusCode, const string fromMessage) {
+        this.symbolRetryCounts[fromIndex]++;
+        this.setSymbolStatus(fromIndex, fromStatusCode, fromMessage);
+    }
+
+    /**
      * 保存失敗時は対象通貨の待ち件数を維持して再試行回数を反映する。
      */
     void markSaveRetry(const string fromSymbolName, const int fromRetryCount) {

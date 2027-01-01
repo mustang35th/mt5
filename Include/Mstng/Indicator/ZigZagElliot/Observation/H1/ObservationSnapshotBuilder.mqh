@@ -217,8 +217,7 @@ private:
             this.oscillatorHandleManager.getPoolByIndex(fromIndex);
 
         if (handlePool == NULL) {
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "ERR",
                 "オシレーターハンドルがありません"
@@ -230,8 +229,7 @@ private:
         ElliotAll *elliotAll = this.acquireAnalysis(fromIndex, marketContext);
 
         if (elliotAll == NULL) {
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "ERR",
                 "分析オブジェクトを生成できません"
@@ -270,8 +268,7 @@ private:
                 symbolName, targetAnchorBarTime, quoteTick, boundaryChanged, currentBarTime)) {
             delete elliotAll;
             if (!boundaryChanged) {
-                this.symbols.symbolRetryCounts[fromIndex]++;
-                this.symbols.setSymbolStatus(fromIndex, "RETRY", "有効な同一気配を取得待ち");
+                this.symbols.markObservationRetry(fromIndex, "RETRY", "有効な同一気配を取得待ち");
             }
 
             return false;
@@ -301,8 +298,7 @@ private:
         if (!elliotAll.isAnalysisSucceeded
                 || elliotAll.elliotCurrent == NULL) {
             delete elliotAll;
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 "Elliott分析を再試行"
@@ -335,8 +331,7 @@ private:
 
         if (queueItem == NULL) {
             delete elliotAll;
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "ERR",
                 "Snapshot領域を確保できません"
@@ -381,8 +376,7 @@ private:
         if (!isBuilt) {
             delete elliotAll;
             delete queueItem;
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
+            this.symbols.markObservationRetry(
                 fromIndex,
                 "RETRY",
                 "Snapshot生成を再試行"

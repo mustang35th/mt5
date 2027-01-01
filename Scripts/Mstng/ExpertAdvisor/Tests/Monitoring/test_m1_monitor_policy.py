@@ -34,7 +34,10 @@ public class Pair {
  public int baseMediumShortTermAverageRank=1,quoteMediumShortTermAverageRank=2;
  public long m5BarTime;
 }
-public class CurrencyStrengthRankGapDirectionInfo {public bool enabled,waiting;public int direction;public long targetM5BarTime;}
+public class CurrencyStrengthRankGapDirectionInfo {
+ public bool enabled,waiting;public int direction;public long targetM5BarTime;
+ public void reset(){enabled=waiting=false;direction=0;targetM5BarTime=0;}
+}
 public class CurrencyStrengthExecutionInfo : Api {
  public int status;public long targetM5BarTime;public Pair pairRankInfo;
  public bool longMediumGapDirectionFilterEnabled,mediumShortGapDirectionFilterEnabled,gapDirectionMailEnabled;
@@ -56,10 +59,22 @@ public class CurrentProvider : Api {
 }
 public class GapProvider {
  public int calls,direction;public bool waiting;
+ public void load(CurrencyStrengthExecutionInfo info,CurrencyStrengthRankGapDirectionInfo first){
+  throw new Exception("Monitor needs both periods");
+ }
  public void load(CurrencyStrengthExecutionInfo info,CurrencyStrengthRankGapDirectionInfo first,CurrencyStrengthRankGapDirectionInfo second){
   calls++;first.enabled=second.enabled=true;first.waiting=second.waiting=waiting;
   first.direction=second.direction=direction;first.targetM5BarTime=second.targetM5BarTime=info.targetM5BarTime;
  }
+}
+public static class CurrencyStrengthGapDirectionUpdater {
+'''
+        updater = MONITOR.parent / 'ZigZagElliot/Strength/CurrencyStrengthGapDirectionUpdater.mqh'
+        source += wrap(updater, 'prepareGapDirection',
+                       'static void prepareGapDirection(CurrencyStrengthRankGapDirectionInfo fromResult,bool fromRequired,long fromTargetM5BarTime)')
+        source += wrap(updater, 'loadDirections',
+                       'static void loadDirections(CurrencyStrengthExecutionInfo fromInfo,GapProvider fromProvider,bool fromMediumShortRequired)')
+        source += r'''
 }
 public class Provider : Api {
  public CurrentProvider executionProvider=new CurrentProvider();public GapProvider gapProvider=new GapProvider();public object marketContext=new object();

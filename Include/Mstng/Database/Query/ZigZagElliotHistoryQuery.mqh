@@ -62,6 +62,38 @@ public:
     }
 
     /**
+     * 一連の履歴検索を同じスナップショットで読み取る。
+     */
+    bool beginRead(const int fromHandle, const string fromOperation, string &fromError) {
+        ResetLastError();
+        if (!DatabaseExecute(fromHandle, "BEGIN")) {
+            this.databaseError(fromOperation, fromError);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 読込または確定に失敗した場合は元のエラーを保持して取り消す。
+     */
+    bool finishRead(const int fromHandle, const bool fromSuccess, const string fromOperation, string &fromError) {
+        if (fromSuccess) {
+            ResetLastError();
+            if (DatabaseExecute(fromHandle, "COMMIT")) {
+                return true;
+            }
+
+            this.databaseError(fromOperation, fromError);
+        }
+
+        DatabaseExecute(fromHandle, "ROLLBACK");
+
+        return false;
+    }
+
+    /**
      * 読み取り用のSQLを準備する。
      */
     int prepare(const int fromHandle, const string fromSql, string &fromError) {

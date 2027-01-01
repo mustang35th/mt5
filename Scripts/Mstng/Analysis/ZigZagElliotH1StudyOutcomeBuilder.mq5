@@ -632,8 +632,6 @@ bool saveStudyEpisode(
         confirmationLimit = 3;
     }
 
-    int horizons[4] = {6, 12, 24, 48};
-
     for (int i = 1; i <= confirmationLimit; i++) {
         if (IsStopped()) {
             fromLogger.error(__FUNCTION__, "Study build was stopped.");
@@ -673,13 +671,14 @@ bool saveStudyEpisode(
             fromCounters.researchEligibleEntryCount++;
         }
 
-        for (int j = 0; j < 4; j++) {
+        for (int j = 0; j < studyHorizonCount; j++) {
             if (IsStopped()) {
                 fromLogger.error(__FUNCTION__, "Study build was stopped.");
 
                 return false;
             }
 
+            int horizonH1Bars = getStudyHorizonH1Bars(j);
             ZigZagElliotH1StudyOutcomeCalculationResult result;
             result.reset();
 
@@ -688,7 +687,7 @@ bool saveStudyEpisode(
                     fromRows,
                     entryIndex,
                     fromSide,
-                    horizons[j],
+                    horizonH1Bars,
                     result
                 );
             } else {
@@ -699,7 +698,7 @@ bool saveStudyEpisode(
             ZigZagElliotH1StudyOutcomeEntity outcomeEntity;
             buildStudyOutcomeEntity(
                 entryEntity.id,
-                horizons[j],
+                horizonH1Bars,
                 result,
                 outcomeEntity
             );
@@ -710,7 +709,7 @@ bool saveStudyEpisode(
                     StringFormat(
                         "Outcome save failed. entryId=%I64d horizon=%d",
                         entryEntity.id,
-                        horizons[j]
+                        horizonH1Bars
                     )
                 );
 

@@ -8,6 +8,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from panel_statistics_rows import STAT_FIELDS, catalog_lines
+
 ROOT=Path(__file__).resolve().parents[4]
 SOURCE=ROOT/'Docs/Analysis/H1WavePips28Pairs20210601To20260930'
 TARGET=ROOT/'Include/Mstng/Analysis/ElliotWaveStatisticsData.mqh'
@@ -55,21 +57,16 @@ def build(source=SOURCE):
         '    static string getRows(const string fromSymbol) {'])
     for symbol in verification['symbols']:
         selected=[row for row in rows if row['symbol']==symbol]
-        if len(selected)!=23:
-            raise ValueError('Unexpected number of rows: '+symbol)
-        keys=set()
-        encoded=[]
+        catalog = []
         for row in selected:
             number=row['parent_number']
             if number in ('','ALL'):
                 number='-1'
             kind='P' if row['kind']=='PARENT' else 'S'
-            key=(kind,number,row['wave'])
-            if key in keys or row['unit']!='NATIVE_PIPS' or row['period']!='COMMON':
-                raise ValueError('Invalid/duplicate catalog row')
-            keys.add(key)
-            encoded.append('|'.join([kind,number,row['wave'],row['count'],*[row[k] for k in ('median','mean','p75','p90')]]))
-        lines.extend([f'        if (fromSymbol == "{symbol}") {{', '            return "'+';'.join(encoded)+'";','        }',''])
+            if row['unit']!='NATIVE_PIPS' or row['period']!='COMMON':
+                raise ValueError('Invalid catalog row')
+            catalog.append([kind, number, row['wave'], row['count'], *[row[k] for k in STAT_FIELDS]])
+        lines.extend(catalog_lines(symbol, catalog))
     lines.extend(['','        return "";','    }','};','','#endif // MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_DATA_MQH',''])
     return '\n'.join(lines)
 

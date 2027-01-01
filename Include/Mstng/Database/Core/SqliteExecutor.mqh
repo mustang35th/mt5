@@ -110,6 +110,19 @@ public:
     }
 
     /**
+     * 登録成功時だけ、同じ接続の採番専用リクエストで登録IDを取得する。
+     */
+    static bool executeBoundInsertWithId(SqliteReusableRequest &fromRequest, const bool fromBound,
+            const int fromDatabaseHandle, SqliteReusableRequest &fromIdRequest, long &fromInsertId,
+            Logger &fromLogger, const string fromMethodName, const string fromOperationName) {
+        if (!executeBoundInsert(fromRequest, fromBound, fromLogger, fromMethodName, fromOperationName)) {
+            return false;
+        }
+
+        return getLastInsertId(fromDatabaseHandle, fromInsertId, fromLogger, "getLastInsertId", fromIdRequest, true);
+    }
+
+    /**
      * 挿入した接続で直前の採番を取得する。再利用しない場合はリクエストを都度解放する。
      */
     static bool getLastInsertId(
