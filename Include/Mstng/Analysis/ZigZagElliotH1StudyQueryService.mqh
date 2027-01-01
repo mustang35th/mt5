@@ -12,6 +12,7 @@
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyObservation.mqh>
 #include <Mstng\Analysis\ZigZagElliotQueryLog.mqh>
+#include <Mstng\Analysis\ZigZagElliotQueryRows.mqh>
 #include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
@@ -73,28 +74,8 @@ public:
             return false;
         }
 
-        ZigZagElliotH1StudySourceRunInfo info;
-        bool hasRow = false;
-        bool success = true;
-        while (true) {
-            success = ZigZagElliotSourceRunQuery::readNext(requestHandle, info, hasRow, this.logger, __FUNCTION__);
-            if (!success || !hasRow) {
-                break;
-            }
-
-            if (!ZigZagElliotSourceRunQuery::appendRun(fromInfos, info, this.isSourceRunInfoValid(info),
-                    64, this.logger, __FUNCTION__, "Observation source run metadata is invalid.")) {
-                success = false;
-                break;
-            }
-        }
-
-        DatabaseFinalize(requestHandle);
-        if (!success) {
-            ArrayResize(fromInfos, 0);
-        }
-
-        return success;
+        return ZigZagElliotSourceRunQuery::collectRuns(requestHandle, fromInfos, 64, this.logger,
+            __FUNCTION__, "Observation source run metadata is invalid.");
     }
 
     /**
@@ -125,19 +106,8 @@ public:
         sql += "WHERE observations.run_id = runs.id";
         sql += ") ORDER BY runs.id DESC LIMIT 1";
 
-        bool found = false;
-        if (!ZigZagElliotSourceRunQuery::readById(this.databaseHandle, sql, fromRunId,
-                fromInfo, found, this.logger, __FUNCTION__)) {
-            return false;
-        }
-
-        if (!found) {
-            return true;
-        }
-
-        return ZigZagElliotSourceRunQuery::acceptRun(fromRunId, fromInfo,
-            this.isSourceRunInfoValid(fromInfo), fromIsFound, this.logger,
-            __FUNCTION__, "Observation source run metadata is invalid. runId=%I64d");
+        return ZigZagElliotSourceRunQuery::findRun(this.databaseHandle, sql, fromRunId, fromInfo,
+            fromIsFound, this.logger, __FUNCTION__, "Observation source run metadata is invalid. runId=%I64d");
     }
 
     /**
@@ -176,56 +146,29 @@ public:
             return false;
         }
 
+        bool success = true;
+        bool hasRow = false;
         while (true) {
             ZigZagElliotH1StudyStreamKey stream;
-            stream.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, stream);
-            int readErrorCode = GetLastError();
-
-            if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                ArrayResize(fromStreams, 0);
-                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
-
-                return false;
+            success = ZigZagElliotQueryRows::readNext(requestHandle, stream, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
             if (!this.isStreamKeyValid(stream) || stream.runId != fromRunId) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromStreams, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "Observation stream key is invalid. runId=%I64d",
-                        fromRunId
-                    )
-                );
-
-                return false;
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "Observation stream key is invalid. runId=%I64d", fromRunId));
+                success = false;
+                break;
             }
 
-            int streamIndex = ArraySize(fromStreams);
-
-            if (ArrayResize(
-                fromStreams,
-                streamIndex + 1,
-                64
-            ) != streamIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromStreams, 0);
-                this.logArrayResizeError(__FUNCTION__, streamIndex + 1);
-
-                return false;
+            if (!ZigZagElliotQueryRows::append(fromStreams, stream, 64, this.logger, __FUNCTION__)) {
+                success = false;
+                break;
             }
-
-            fromStreams[streamIndex] = stream;
         }
+
+        return ZigZagElliotQueryRows::finish(requestHandle, fromStreams, success);
     }
 
     /**
@@ -278,52 +221,29 @@ public:
             return false;
         }
 
+        bool success = true;
+        bool hasRow = false;
         while (true) {
             ZigZagElliotH1StudyObservationRow row;
-            row.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, row);
-            int readErrorCode = GetLastError();
-
-            if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                ArrayResize(fromRows, 0);
-                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
-
-                return false;
+            success = ZigZagElliotQueryRows::readNext(requestHandle, row, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
             if (!this.isObservationRowValid(row, fromStream)) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromRows, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "Observation row is invalid. observationId=%I64d",
-                        row.observationId
-                    )
-                );
-
-                return false;
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "Observation row is invalid. observationId=%I64d", row.observationId));
+                success = false;
+                break;
             }
 
-            int rowIndex = ArraySize(fromRows);
-
-            if (ArrayResize(fromRows, rowIndex + 1, 1024) != rowIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromRows, 0);
-                this.logArrayResizeError(__FUNCTION__, rowIndex + 1);
-
-                return false;
+            if (!ZigZagElliotQueryRows::append(fromRows, row, 1024, this.logger, __FUNCTION__)) {
+                success = false;
+                break;
             }
-
-            fromRows[rowIndex] = row;
         }
+
+        return ZigZagElliotQueryRows::finish(requestHandle, fromRows, success);
     }
 
 private:
@@ -611,20 +531,6 @@ private:
     }
 
     /**
-     * Source Run情報が最低限の整合性を満たすか判定する。
-     *
-     * @param fromInfo 判定対象。
-     * @return 利用可能な場合true。
-     */
-    bool isSourceRunInfoValid(
-        ZigZagElliotH1StudySourceRunInfo &fromInfo
-    ) {
-        return ZigZagElliotSourceRunQuery::isSourceRunInfoValid(fromInfo)
-            && fromInfo.sourceServer != ""
-            && fromInfo.status != "";
-    }
-
-    /**
      * Streamキーが検索に利用可能か判定する。
      *
      * @param fromStream 判定対象。
@@ -739,25 +645,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * 配列拡張失敗を記録する。
-     *
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromRequestedSize 要求した要素数。
-     */
-    void logArrayResizeError(
-        const string fromMethodName,
-        const int fromRequestedSize
-    ) {
-        this.logger.error(
-            fromMethodName,
-            StringFormat(
-                "ArrayResize failed. requested=%d",
-                fromRequestedSize
-            )
-        );
     }
 };
 

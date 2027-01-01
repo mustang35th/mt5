@@ -27,6 +27,18 @@ public:
     }
 
     /**
+     * 売買方向に対応する強い側の1位または弱い側の8位を調べる。
+     * 順位の有効性・同順位・方向の判定は呼び出し元の条件を使用する。
+     */
+    static bool hasExtremeForSide(const int fromBaseRank, const int fromQuoteRank, const bool fromIsBuy) {
+        if (fromIsBuy) {
+            return fromBaseRank == 1 || fromQuoteRank == 8;
+        }
+
+        return fromBaseRank == 8 || fromQuoteRank == 1;
+    }
+
+    /**
      * 未設定値を除き、小数のまま表示範囲を判定する。
      */
     static bool isActualRankBufferValue(const double fromValue) {

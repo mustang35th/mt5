@@ -7,7 +7,9 @@
 #ifndef MSTNG_ANALYSIS_ZIGZAG_ELLIOT_SOURCE_RUN_QUERY_MQH
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_SOURCE_RUN_QUERY_MQH
 
-#include <Mstng\Analysis\ZigZagElliotQueryLog.mqh>
+#include <Mstng\Analysis\ZigZagElliotEntryCandidate.mqh>
+#include <Mstng\Analysis\ZigZagElliotH1StudyObservation.mqh>
+#include <Mstng\Analysis\ZigZagElliotQueryRows.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -17,6 +19,52 @@
  */
 class ZigZagElliotSourceRunQuery {
 public:
+    /**
+     * 分析元の種類に応じた必須項目を検査して指定Runを返す。未検出は正常終了とする。
+     */
+    template<typename RunInfo>
+    static bool findRun(const int fromDatabaseHandle, const string fromSql, const long fromRunId,
+            RunInfo &fromInfo, bool &fromIsFound, Logger &fromLogger, const string fromMethodName,
+            const string fromErrorFormat) {
+        fromIsFound = false;
+        bool found = false;
+        if (!readById(fromDatabaseHandle, fromSql, fromRunId, fromInfo, found, fromLogger, fromMethodName)) {
+            return false;
+        }
+
+        if (!found) {
+            return true;
+        }
+
+        return acceptRun(fromRunId, fromInfo, isEligible(fromInfo), fromIsFound, fromLogger,
+            fromMethodName, fromErrorFormat);
+    }
+
+    /**
+     * 準備済みの検索要求を引き取り、検査を通過したRunの一覧を返す。
+     */
+    template<typename RunInfo>
+    static bool collectRuns(const int fromRequest, RunInfo &fromInfos[], const int fromReserve,
+            Logger &fromLogger, const string fromMethodName, const string fromInvalidMessage) {
+        RunInfo info;
+        bool hasRow = false;
+        bool success = true;
+        while (true) {
+            success = readNext(fromRequest, info, hasRow, fromLogger, fromMethodName);
+            if (!success || !hasRow) {
+                break;
+            }
+
+            if (!appendRun(fromInfos, info, isEligible(info), fromReserve, fromLogger,
+                    fromMethodName, fromInvalidMessage)) {
+                success = false;
+                break;
+            }
+        }
+
+        return ZigZagElliotQueryRows::finish(fromRequest, fromInfos, success);
+    }
+
     /**
      * Runメタデータが最低限の整合性を満たすか判定する。
      *
@@ -56,21 +104,7 @@ public:
     template<typename RunInfo>
     static bool readNext(const int fromRequest, RunInfo &fromInfo, bool &fromHasRow,
             Logger &fromLogger, const string fromMethodName) {
-        fromInfo.reset();
-        ResetLastError();
-        fromHasRow = DatabaseReadBind(fromRequest, fromInfo);
-        int readErrorCode = GetLastError();
-        if (fromHasRow) {
-            return true;
-        }
-
-        if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-            return true;
-        }
-
-        ZigZagElliotQueryLog::error(fromLogger, fromMethodName, "DatabaseReadBind", readErrorCode);
-
-        return false;
+        return ZigZagElliotQueryRows::readNext(fromRequest, fromInfo, fromHasRow, fromLogger, fromMethodName);
     }
 
     /**
@@ -85,16 +119,7 @@ public:
             return false;
         }
 
-        int infoIndex = ArraySize(fromInfos);
-        if (ArrayResize(fromInfos, infoIndex + 1, fromReserve) != infoIndex + 1) {
-            fromLogger.error(fromMethodName, StringFormat("ArrayResize failed. requested=%d", infoIndex + 1));
-
-            return false;
-        }
-
-        fromInfos[infoIndex] = fromInfo;
-
-        return true;
+        return ZigZagElliotQueryRows::append(fromInfos, fromInfo, fromReserve, fromLogger, fromMethodName);
     }
 
     /**
@@ -125,6 +150,20 @@ public:
         }
 
         return true;
+    }
+private:
+    /**
+     * エントリー評価のRunは共通項目だけを検査する。
+     */
+    static bool isEligible(SourceRunInfo &fromInfo) {
+        return isSourceRunInfoValid(fromInfo);
+    }
+
+    /**
+     * H1研究は観測元サーバーと実行状態も必要とする。
+     */
+    static bool isEligible(ZigZagElliotH1StudySourceRunInfo &fromInfo) {
+        return isSourceRunInfoValid(fromInfo) && fromInfo.sourceServer != "" && fromInfo.status != "";
     }
 };
 

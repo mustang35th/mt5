@@ -20,7 +20,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from Observation.Persistence import test_m5_observation_guard_contract as guard
-from Alert.test_alert_price_movement_storage import FIELDS, SAMPLE, method, mql_expression
+from Alert.test_alert_price_movement_storage import FIELDS, HASH_FIELDS, SAMPLE, method, mql_expression
 from Observation.Persistence.test_m5_observation_profile_contract import canonical
 
 
@@ -231,9 +231,9 @@ class M5ObservationPriceMovementStorageTest(unittest.TestCase):
         common = method(BUILDER, "appendTimeFrameHashValues")
         self.assertNotIn("priceMovement", common)
         self.assertNotIn("PriceMovement", common)
-        added = method(BUILDER, "appendPriceMovementHashValues")
+        added = method(HASH_FIELDS, "appendPriceMovementHashValues")
         self.assertEqual(list(FIELDS.values()), re.findall(r"fromEntity\.(\w+)", added))
-        self.assertEqual(4, len(re.findall(r"DoubleToString\(fromEntity\.\w+, 16\)", added)))
+        self.assertEqual(4, len(re.findall(r"appendDouble\(fromSourceText, fromEntity\.\w+, 16\)", added)))
 
     def test_new_calculation_profile_keeps_old_rows_as_separate_analysis(self):
         self.seed_old()

@@ -60,13 +60,7 @@ private:
      * 順位差の待機中は再利用せず、方向が同じでも変化前後の値と時刻を比較する。
      */
     static bool sameGap(const CurrencyStrengthRankGapDirectionInfo &fromLeft, const CurrencyStrengthRankGapDirectionInfo &fromRight) {
-        return !fromLeft.waiting && !fromRight.waiting && fromLeft.enabled == fromRight.enabled
-            && fromLeft.currentAvailable == fromRight.currentAvailable && fromLeft.hasPrevious == fromRight.hasPrevious
-            && fromLeft.direction == fromRight.direction && fromLeft.currentGap == fromRight.currentGap
-            && fromLeft.previousGap == fromRight.previousGap && fromLeft.lastChangeAvailable == fromRight.lastChangeAvailable
-            && fromLeft.lastChangeBeforeGap == fromRight.lastChangeBeforeGap
-            && fromLeft.lastChangeAfterGap == fromRight.lastChangeAfterGap
-            && fromLeft.targetM5BarTime == fromRight.targetM5BarTime && fromLeft.directionChangedAt == fromRight.directionChangedAt;
+        return !fromLeft.waiting && !fromRight.waiting && fromLeft.isSameState(fromRight);
     }
 };
 

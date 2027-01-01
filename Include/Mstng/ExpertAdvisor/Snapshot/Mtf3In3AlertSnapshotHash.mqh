@@ -7,6 +7,7 @@
 #ifndef MSTNG_MTF3_IN3_ALERT_SNAPSHOT_HASH_MQH
 #define MSTNG_MTF3_IN3_ALERT_SNAPSHOT_HASH_MQH
 
+#include <Mstng\ExpertAdvisor\Snapshot\ElliotTimeFrameHashFields.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshot.mqh>
 
 /**
@@ -120,6 +121,7 @@ public:
         sourceText += "|" + fromEntity.elliotCsvText;
         sourceText += "|" + fromEntity.alertText;
 
+        ElliotTimeFrameHashFields fields(false);
         for (int i = 0; i < ArraySize(fromTimeFrameEntities); i++) {
             sourceText += "|TF:";
             sourceText += IntegerToString(
@@ -129,8 +131,8 @@ public:
                 fromTimeFrameEntities[i].timeFrameOrder
             );
             sourceText += ":" + fromTimeFrameEntities[i].rawCsvText;
-            appendPriceMovementHashValues(fromTimeFrameEntities[i], sourceText);
-            appendParentWaveHashValues(fromTimeFrameEntities[i], sourceText);
+            fields.appendPriceMovementHashValues(sourceText, fromTimeFrameEntities[i]);
+            fields.appendParentWaveHashValues(sourceText, fromTimeFrameEntities[i]);
         }
 
         for (int i = 0; i < ArraySize(fromPointEntities); i++) {
@@ -246,7 +248,7 @@ private:
      * 区切り文字を含む値も区別できるよう、文字数と値を連結する。
      */
     static void appendHashValue(const string fromValue, string &fromText) {
-        fromText += "|" + IntegerToString(StringLen(fromValue)) + ":" + fromValue;
+        ElliotTimeFrameHashFields::appendAlertValue(fromText, fromValue);
     }
 
     /**
@@ -287,117 +289,18 @@ private:
     }
 
     /**
-     * CSVに含めない値動き8項目を保存スナップショットの比較対象へ追加する。
-     *
-     * @param fromEntity 時間足別分析。
-     * @param fromText ハッシュ入力文字列。
-     */
-    static void appendPriceMovementHashValues(
-        ZigZagElliotAlertTimeFrameEntity &fromEntity,
-        string &fromText
-    ) {
-        appendHashValue(IntegerToString((long)fromEntity.isPriceMovementValid), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.priceMovementLevel), fromText);
-        appendHashValue(DoubleToString(fromEntity.priceMovementAverageRangePips, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.priceMovementReferenceAtrPips, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.priceMovementActivityRatio, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isPriceMovementSpreadValid), fromText);
-        appendHashValue(DoubleToString(fromEntity.priceMovementRangeSpreadRatio, 16), fromText);
-        appendHashValue(IntegerToString(fromEntity.priceMovementReferenceBarTime), fromText);
-    }
-
-    /**
-     * 元分析・補正分析の親区間と取得状態を保存内容の比較に含める。
-     */
-    static void appendParentWaveHashValues(ZigZagElliotAlertTimeFrameEntity &fromEntity, string &fromText) {
-        appendHashValue(fromEntity.parentInfoStatus, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.parentWaveIndex), fromText);
-        appendHashValue(fromEntity.parentWaveLabel, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.parentIsUptrend), fromText);
-        appendHashValue(DoubleToString(fromEntity.parentPipsDiff, 16), fromText);
-        appendHashValue(fromEntity.parentRatioStatus, fromText);
-        appendHashValue(fromEntity.parentRatioType, fromText);
-        appendHashValue(DoubleToString(fromEntity.parentRatio, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.parentStartTime), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.parentEndTime), fromText);
-        appendHashValue(DoubleToString(fromEntity.parentStartRate, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.parentEndRate, 16), fromText);
-    }
-
-    /**
      * 時間足分析の値を比較ハッシュの入力へ連結する。
      */
     static void appendTimeFrameHashValues(
         ZigZagElliotAlertTimeFrameEntity &fromEntity,
         string &fromText
     ) {
-        appendHashValue(IntegerToString((long)fromEntity.timeFrame), fromText);
-        appendHashValue(fromEntity.timeFrameText, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.timeFrameOrder), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isCurrentTimeFrame), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isBuy), fromText);
-        appendHashValue(fromEntity.buySellLabel, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.waveCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.latestWaveIndex), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isWaveConfirmed), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isWaveMotive), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isWaveUptrend), fromText);
-        appendHashValue(fromEntity.waveTrendLabel, fromText);
-        appendHashValue(fromEntity.previousLastElliotLabel, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.pointCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.latestElliotIndex), fromText);
-        appendHashValue(fromEntity.latestElliotLabel, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.latestSubElliotIndex), fromText);
-        appendHashValue(fromEntity.latestSubElliotLabel, fromText);
-        appendHashValue(DoubleToString(fromEntity.previousOpen, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.previousHigh, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.previousLow, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.previousClose, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.currentOpen, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.currentHigh, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.currentLow, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.currentClose, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isFiboExpansionAvailable), fromText);
-        appendHashValue(DoubleToString(fromEntity.fe618Price, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.fe1000Price, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.fe1272Price, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.fe1618Price, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.fe2000Price, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.distanceToFe2000Pips, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.oscillatorCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isOscillatorBuy), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.stochasticMainOrder), fromText);
-        appendHashValue(fromEntity.stochasticMainOrderText, fromText);
-        appendHashValue(fromEntity.stochasticMainDirectionText, fromText);
-        appendHashValue(IntegerToString((long)fromEntity.stochasticShortCount), fromText);
-        appendHashValue(DoubleToString(fromEntity.stochasticShortMain, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.stochasticShortSignal, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.stochasticMiddleCount), fromText);
-        appendHashValue(DoubleToString(fromEntity.stochasticMiddleMain, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.stochasticMiddleSignal, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.stochasticLongCount), fromText);
-        appendHashValue(DoubleToString(fromEntity.stochasticLongMain, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.stochasticLongSignal, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.gmmaTrendCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.gmmaCrossCount), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema30, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema60, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema30Ema60DiffPips, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.atr14Pips, 16), fromText);
-        appendPriceMovementHashValues(fromEntity, fromText);
-        appendParentWaveHashValues(fromEntity, fromText);
-        appendHashValue(DoubleToString(fromEntity.ema200Close1, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema200Shift1, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema200Compare, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema200SlopePips, 16), fromText);
-        appendHashValue(DoubleToString(fromEntity.ema200CloseDiffPips, 16), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.ema200ClosePosition), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.ema200SlopeDirection), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.ema200UpCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.ema200DownCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.ema200TrendCount), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isEma200Buy), fromText);
-        appendHashValue(IntegerToString((long)fromEntity.isEma200Sell), fromText);
+        ElliotTimeFrameHashFields fields(false);
+        fields.appendWave(fromText, fromEntity, fromEntity.isCurrentTimeFrame);
+        fields.appendIndicators(fromText, fromEntity);
+        fields.appendPriceMovementHashValues(fromText, fromEntity);
+        fields.appendParentWaveHashValues(fromText, fromEntity);
+        fields.appendEma200(fromText, fromEntity);
         appendHashValue(fromEntity.rawCsvText, fromText);
     }
 

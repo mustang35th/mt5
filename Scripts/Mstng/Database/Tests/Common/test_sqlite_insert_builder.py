@@ -103,6 +103,33 @@ def generated_statements():
 
 
 class SqliteInsertBuilderTests(unittest.TestCase):
+    def test_outcome_run_columns_and_h1_constraints(self):
+        unit = (DB / "Dao/Outcome/ZigZagElliotOutcomeRunSql.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(unit, ("sourceColumns", "sourceDefinitions"))
+        code = "public class Runs {\n" + methods + "\n}"
+        result = run_csharp(code, "[Runs]::sourceColumns(); [Runs]::sourceDefinitions($false); "
+                                  "[Runs]::sourceDefinitions($true)")
+        columns, entry, study = result.splitlines()
+        expected = [name.strip() for name in columns.split(",")]
+        self.assertEqual(len(expected), 17)
+        with closing(sqlite3.connect(":memory:")) as db:
+            for name, definitions in (("entry", entry), ("study", study)):
+                db.execute(f"CREATE TABLE {name} ({definitions} extra INTEGER)")
+                actual = [row[1] for row in db.execute(f"PRAGMA table_info({name})")]
+                self.assertEqual(actual, expected + ["extra"])
+                insert = f"INSERT INTO {name} ({columns}) VALUES (" + ",".join("?" for _ in expected) + ")"
+                values = dict.fromkeys(expected, 1)
+                values.update(source_tester_from=0, source_tester_to=0)
+                db.execute(insert, tuple(values.values()))
+                for field, invalid in (("source_run_id", 0), ("source_tester_from", -1), ("source_tester_to", -1)):
+                    row = dict(values, run_key=field)
+                    row[field] = invalid
+                    if name == "study":
+                        with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK"):
+                            db.execute(insert, tuple(row.values()))
+                    else:
+                        db.execute(insert, tuple(row.values()))
+
     def test_parameter_order_nulls_and_conflict_updates(self):
         counts = {}
         for sql in generated_statements():

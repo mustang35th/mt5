@@ -293,6 +293,11 @@ def resolve_result_codes(source):
     return source
 
 
+def gap_methods(*names):
+    path = ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankGapDirectionInfo.mqh"
+    return extracted_methods(path.read_text(encoding="utf-8-sig").replace(") const {", ") {"), names)
+
+
 def run_csharp(source, script, payload=None):
     if re.search(r"ElliotCorrectionReason(?:::|\.)(?:emaLabel|isNotApplicable)\(", source):
         definitions = (ROOT / "Include/Mstng/Common/ElliotCorrectionReason.mqh").read_text(encoding="utf-8-sig")
@@ -300,6 +305,10 @@ def run_csharp(source, script, payload=None):
         source += "\npublic class ElliotCorrectionReason {\n" + methods + "}\n"
         source = source.replace("ElliotCorrectionReason::", "ElliotCorrectionReason.")
     source = resolve_result_codes(source)
+    source = source.replace("CurrencyStrengthRankDeltaEvaluator::", "CurrencyStrengthRankDeltaEvaluator.")
+    if "CurrencyStrengthRankDeltaEvaluator.calculateGap(" in source and "class CurrencyStrengthRankDeltaEvaluator" not in source:
+        delta = (ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig")
+        source += " public static class CurrencyStrengthRankDeltaEvaluator {" + extracted_methods(delta, ("calculateGap",)) + "}"
     source = source.replace("CurrencyStrengthRankValidator::", "CurrencyStrengthRankValidator.")
     if "CurrencyStrengthRankValidator.isValidPair(" in source and "class CurrencyStrengthRankValidator" not in source:
         validator = (ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankValidator.mqh").read_text(encoding="utf-8-sig")

@@ -14,6 +14,7 @@
 #include <Mstng\Common\M5BarInterval.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 通貨ペアのM5順位履歴から、各足の順位差と指定時間前に対する変化を評価する。
@@ -199,7 +200,7 @@ public:
      * 両通貨が8通貨の順位範囲内かを確認する。同順位も有効とする。
      */
     static bool validRanks(const int fromBase, const int fromQuote) {
-        return fromBase >= 1 && fromBase <= 8 && fromQuote >= 1 && fromQuote <= 8;
+        return CurrencyStrengthRankValidator::isValidPair(fromBase, fromQuote);
     }
 
     /**

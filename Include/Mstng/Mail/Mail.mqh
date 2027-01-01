@@ -813,18 +813,13 @@ private:
      */
     static string formatCurrencyStrengthGapText(const CurrencyStrengthExecutionInfo &fromInfo,
             const CurrencyStrengthRankGapDirectionInfo &fromDirection, const int fromCurrentGap) {
-        if (!fromInfo.isExactM5Bar() || !fromDirection.enabled || fromDirection.waiting
-                || !fromDirection.currentAvailable || !fromDirection.hasPrevious
-                || fromDirection.targetM5BarTime != fromInfo.targetM5BarTime
-                || fromDirection.currentGap != fromCurrentGap
-                || fromDirection.previousGap < -7 || fromDirection.previousGap > 7) {
+        if (!fromInfo.isExactM5Bar()
+                || !fromDirection.canComparePrevious(fromInfo.targetM5BarTime, fromCurrentGap)) {
             return "増減（M5）：--\n直近方向：不明（データ不足・未評価）\n直近増減：--\n";
         }
 
         int change = fromDirection.currentGap - fromDirection.previousGap;
-        bool directionAvailable = (fromDirection.direction == 1 || fromDirection.direction == -1)
-            && fromDirection.directionChangedAt > 0
-            && fromDirection.directionChangedAt <= fromDirection.targetM5BarTime;
+        bool directionAvailable = fromDirection.hasValidDirection();
         string directionText = "横ばい／方向不明";
         if (change != 0) {
             directionText = formatCurrencyStrengthGapChange(fromDirection.previousGap,

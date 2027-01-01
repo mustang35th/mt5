@@ -11,7 +11,7 @@
 #define MSTNG_ANALYSIS_ZIGZAG_ELLIOT_ENTRY_CANDIDATE_QUERY_SERVICE_MQH
 
 #include <Mstng\Analysis\ZigZagElliotEntryCandidate.mqh>
-#include <Mstng\Analysis\ZigZagElliotQueryLog.mqh>
+#include <Mstng\Analysis\ZigZagElliotQueryRows.mqh>
 #include <Mstng\Analysis\ZigZagElliotSourceRunQuery.mqh>
 #include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
@@ -73,19 +73,8 @@ public:
         sql += this.getEligibleRunStatusCondition();
         sql += "ORDER BY runs.id DESC LIMIT 1";
 
-        bool found = false;
-        if (!ZigZagElliotSourceRunQuery::readById(this.databaseHandle, sql, fromRunId,
-                fromInfo, found, this.logger, __FUNCTION__)) {
-            return false;
-        }
-
-        if (!found) {
-            return true;
-        }
-
-        return ZigZagElliotSourceRunQuery::acceptRun(fromRunId, fromInfo,
-            ZigZagElliotSourceRunQuery::isSourceRunInfoValid(fromInfo), fromIsFound, this.logger,
-            __FUNCTION__, "source run metadata is invalid. requestedRunId=%I64d");
+        return ZigZagElliotSourceRunQuery::findRun(this.databaseHandle, sql, fromRunId, fromInfo,
+            fromIsFound, this.logger, __FUNCTION__, "source run metadata is invalid. requestedRunId=%I64d");
     }
 
     /**
@@ -149,28 +138,8 @@ public:
             return false;
         }
 
-        SourceRunInfo info;
-        bool hasRow = false;
-        bool success = true;
-        while (true) {
-            success = ZigZagElliotSourceRunQuery::readNext(requestHandle, info, hasRow, this.logger, __FUNCTION__);
-            if (!success || !hasRow) {
-                break;
-            }
-
-            if (!ZigZagElliotSourceRunQuery::appendRun(fromInfos, info, ZigZagElliotSourceRunQuery::isSourceRunInfoValid(info),
-                    fromLimit, this.logger, __FUNCTION__, "source run metadata is invalid.")) {
-                success = false;
-                break;
-            }
-        }
-
-        DatabaseFinalize(requestHandle);
-        if (!success) {
-            ArrayResize(fromInfos, 0);
-        }
-
-        return success;
+        return ZigZagElliotSourceRunQuery::collectRuns(requestHandle, fromInfos, fromLimit, this.logger,
+            __FUNCTION__, "source run metadata is invalid.");
     }
 
     /**
@@ -227,63 +196,29 @@ public:
             return false;
         }
 
+        bool success = true;
+        bool hasRow = false;
         while (true) {
             EntryCandidate candidate;
-            candidate.reset();
-            ResetLastError();
-            bool isRead = DatabaseReadBind(requestHandle, candidate);
-            int readErrorCode = GetLastError();
-
-            if (!isRead) {
-                DatabaseFinalize(requestHandle);
-
-                if (readErrorCode == ERR_DATABASE_NO_MORE_DATA) {
-                    return true;
-                }
-
-                ArrayResize(fromEntries, 0);
-                ZigZagElliotQueryLog::error(this.logger, __FUNCTION__, "DatabaseReadBind", readErrorCode);
-
-                return false;
+            success = ZigZagElliotQueryRows::readNext(requestHandle, candidate, hasRow, this.logger, __FUNCTION__);
+            if (!success || !hasRow) {
+                break;
             }
 
             if (!this.isEntryCandidateValid(candidate, fromRunId)) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromEntries, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "entry candidate is invalid. alertId=%I64d runId=%I64d",
-                        candidate.alertId,
-                        candidate.runId
-                    )
-                );
-
-                return false;
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "entry candidate is invalid. alertId=%I64d runId=%I64d", candidate.alertId, candidate.runId));
+                success = false;
+                break;
             }
 
-            int entryIndex = ArraySize(fromEntries);
-
-            if (ArrayResize(
-                fromEntries,
-                entryIndex + 1,
-                64
-            ) != entryIndex + 1) {
-                DatabaseFinalize(requestHandle);
-                ArrayResize(fromEntries, 0);
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ArrayResize failed. requested=%d",
-                        entryIndex + 1
-                    )
-                );
-
-                return false;
+            if (!ZigZagElliotQueryRows::append(fromEntries, candidate, 64, this.logger, __FUNCTION__)) {
+                success = false;
+                break;
             }
-
-            fromEntries[entryIndex] = candidate;
         }
+
+        return ZigZagElliotQueryRows::finish(requestHandle, fromEntries, success);
     }
 
 private:

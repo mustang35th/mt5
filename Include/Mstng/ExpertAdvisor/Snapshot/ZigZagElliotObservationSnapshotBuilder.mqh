@@ -15,6 +15,7 @@
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotSnapshotValue.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ElliotTimeFrameHashFields.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotTimeFrameSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Util\RateUtil.mqh>
@@ -572,28 +573,30 @@ private:
         ZigZagElliotObservationTimeFrameEntity &fromTimeFrameEntities[],
         const ZigZagElliotObservationProfile &fromProfile
     ) {
+        ElliotTimeFrameHashFields fields(true);
         string sourceText = fromProfile.getSnapshotHashVersion();
-        appendText(sourceText, fromEntity.sourceMode);
-        appendText(sourceText, fromEntity.sourceServer);
-        appendText(sourceText, fromEntity.symbolName);
-        appendInteger(sourceText, fromEntity.anchorTimeFrame);
-        appendDateTime(sourceText, fromEntity.anchorBarTime);
-        appendText(sourceText, fromEntity.capturePhase);
-        appendDouble(sourceText, fromEntity.spreadPips);
-        appendDouble(sourceText, fromEntity.pipSize);
-        appendText(sourceText, fromEntity.analysisVersion);
-        appendText(sourceText, fromEntity.analysisInputHash);
-        appendInteger(sourceText, ArraySize(fromTimeFrameEntities));
+        fields.appendText(sourceText, fromEntity.sourceMode);
+        fields.appendText(sourceText, fromEntity.sourceServer);
+        fields.appendText(sourceText, fromEntity.symbolName);
+        fields.appendInteger(sourceText, fromEntity.anchorTimeFrame);
+        fields.appendDateTime(sourceText, fromEntity.anchorBarTime);
+        fields.appendText(sourceText, fromEntity.capturePhase);
+        fields.appendDouble(sourceText, fromEntity.spreadPips);
+        fields.appendDouble(sourceText, fromEntity.pipSize);
+        fields.appendText(sourceText, fromEntity.analysisVersion);
+        fields.appendText(sourceText, fromEntity.analysisInputHash);
+        fields.appendInteger(sourceText, ArraySize(fromTimeFrameEntities));
 
         for (int i = 0; i < ArraySize(fromTimeFrameEntities); i++) {
             appendTimeFrameHashValues(
+                fields,
                 sourceText,
                 fromTimeFrameEntities[i]
             );
             if (fromProfile.isM5()) {
-                appendInteger(sourceText, fromTimeFrameEntities[i].previousMotiveSubElliotIndex);
-                appendPriceMovementHashValues(sourceText, fromTimeFrameEntities[i]);
-                appendParentWaveHashValues(sourceText, fromTimeFrameEntities[i]);
+                fields.appendInteger(sourceText, fromTimeFrameEntities[i].previousMotiveSubElliotIndex);
+                fields.appendPriceMovementHashValues(sourceText, fromTimeFrameEntities[i]);
+                fields.appendParentWaveHashValues(sourceText, fromTimeFrameEntities[i]);
             }
         }
 
@@ -621,201 +624,51 @@ private:
     }
 
     /**
-     * M5親波の保存値と取得状態をハッシュに含める。
-     */
-    static void appendParentWaveHashValues(string &fromSourceText,
-            ZigZagElliotObservationTimeFrameEntity &fromEntity) {
-        appendText(fromSourceText, fromEntity.parentInfoStatus);
-        appendInteger(fromSourceText, fromEntity.parentWaveIndex);
-        appendText(fromSourceText, fromEntity.parentWaveLabel);
-        appendInteger(fromSourceText, fromEntity.parentIsUptrend);
-        fromSourceText += "|D" + DoubleToString(fromEntity.parentPipsDiff, 16);
-        appendText(fromSourceText, fromEntity.parentRatioStatus);
-        appendText(fromSourceText, fromEntity.parentRatioType);
-        fromSourceText += "|D" + DoubleToString(fromEntity.parentRatio, 16);
-        appendDateTime(fromSourceText, fromEntity.parentStartTime);
-        appendDateTime(fromSourceText, fromEntity.parentEndTime);
-        fromSourceText += "|D" + DoubleToString(fromEntity.parentStartRate, 16);
-        fromSourceText += "|D" + DoubleToString(fromEntity.parentEndRate, 16);
-    }
-
-    /**
-     * M5だけの値動きを保存値の精度でハッシュ元へ追加する。
-     *
-     * @param fromSourceText ハッシュ元文字列。
-     * @param fromEntity 時間足別観測。
-     */
-    static void appendPriceMovementHashValues(
-        string &fromSourceText,
-        ZigZagElliotObservationTimeFrameEntity &fromEntity
-    ) {
-        appendInteger(fromSourceText, fromEntity.isPriceMovementValid);
-        appendInteger(fromSourceText, fromEntity.priceMovementLevel);
-        fromSourceText += "|D" + DoubleToString(fromEntity.priceMovementAverageRangePips, 16);
-        fromSourceText += "|D" + DoubleToString(fromEntity.priceMovementReferenceAtrPips, 16);
-        fromSourceText += "|D" + DoubleToString(fromEntity.priceMovementActivityRatio, 16);
-        appendInteger(fromSourceText, fromEntity.isPriceMovementSpreadValid);
-        fromSourceText += "|D" + DoubleToString(fromEntity.priceMovementRangeSpreadRatio, 16);
-        appendDateTime(fromSourceText, (datetime)fromEntity.priceMovementReferenceBarTime);
-    }
-
-    /**
      * 1時間足分の全構造化スカラーをハッシュ元へ追加する。
      *
+     * @param fromFields 観測用の連結処理
      * @param fromSourceText ハッシュ元文字列
      * @param fromEntity 時間足別分析Entity
      */
     static void appendTimeFrameHashValues(
+        ElliotTimeFrameHashFields &fromFields,
         string &fromSourceText,
         ZigZagElliotObservationTimeFrameEntity &fromEntity
     ) {
-        appendInteger(fromSourceText, fromEntity.timeFrame);
-        appendText(fromSourceText, fromEntity.timeFrameText);
-        appendInteger(fromSourceText, fromEntity.timeFrameOrder);
-        appendInteger(fromSourceText, fromEntity.isAnchorTimeFrame);
-        appendInteger(fromSourceText, fromEntity.isBuy);
-        appendText(fromSourceText, fromEntity.buySellLabel);
-        appendInteger(fromSourceText, fromEntity.waveCount);
-        appendInteger(fromSourceText, fromEntity.latestWaveIndex);
-        appendInteger(fromSourceText, fromEntity.isWaveConfirmed);
-        appendInteger(fromSourceText, fromEntity.isWaveMotive);
-        appendInteger(fromSourceText, fromEntity.isWaveUptrend);
-        appendText(fromSourceText, fromEntity.waveTrendLabel);
-        appendText(fromSourceText, fromEntity.previousLastElliotLabel);
-        appendInteger(fromSourceText, fromEntity.pointCount);
-        appendInteger(fromSourceText, fromEntity.latestElliotIndex);
-        appendText(fromSourceText, fromEntity.latestElliotLabel);
-        appendInteger(fromSourceText, fromEntity.latestSubElliotIndex);
-        appendText(fromSourceText, fromEntity.latestSubElliotLabel);
-        appendDateTime(fromSourceText, fromEntity.latestPointTime);
-        appendDouble(fromSourceText, fromEntity.latestPointRate);
-        appendInteger(fromSourceText, fromEntity.latestPointIsAdded);
-        appendInteger(fromSourceText, fromEntity.latestPointBarIndex);
-        appendDateTime(fromSourceText, fromEntity.latestPointTimeNext);
-        appendInteger(
+        fromFields.appendWave(fromSourceText, fromEntity, fromEntity.isAnchorTimeFrame);
+        fromFields.appendDateTime(fromSourceText, fromEntity.latestPointTime);
+        fromFields.appendDouble(fromSourceText, fromEntity.latestPointRate);
+        fromFields.appendInteger(fromSourceText, fromEntity.latestPointIsAdded);
+        fromFields.appendInteger(fromSourceText, fromEntity.latestPointBarIndex);
+        fromFields.appendDateTime(fromSourceText, fromEntity.latestPointTimeNext);
+        fromFields.appendInteger(
             fromSourceText,
             fromEntity.latestPointWaveBarsFromStart
         );
-        appendInteger(fromSourceText, fromEntity.latestPointIsPeak);
-        appendDouble(fromSourceText, fromEntity.latestPointPipsDiff);
-        appendDouble(
+        fromFields.appendInteger(fromSourceText, fromEntity.latestPointIsPeak);
+        fromFields.appendDouble(fromSourceText, fromEntity.latestPointPipsDiff);
+        fromFields.appendDouble(
             fromSourceText,
             fromEntity.latestPointFibonacciPercent
         );
-        appendInteger(fromSourceText, fromEntity.latestPointFiboDepthZone);
-        appendText(
+        fromFields.appendInteger(fromSourceText, fromEntity.latestPointFiboDepthZone);
+        fromFields.appendText(
             fromSourceText,
             fromEntity.latestPointFiboDepthZoneLabel
         );
-        appendDouble(
+        fromFields.appendDouble(
             fromSourceText,
             fromEntity.latestPointFibonacciExpansionPercent
         );
-        appendInteger(
+        fromFields.appendInteger(
             fromSourceText,
             fromEntity.latestPointIsElliotAlphabet
         );
-        appendInteger(fromSourceText, fromEntity.latestPointOrgElliotIndex);
-        appendText(fromSourceText, fromEntity.latestPointOrgElliotLabel);
-        appendInteger(fromSourceText, fromEntity.latestPointIsCorrect);
-        appendDouble(fromSourceText, fromEntity.previousOpen);
-        appendDouble(fromSourceText, fromEntity.previousHigh);
-        appendDouble(fromSourceText, fromEntity.previousLow);
-        appendDouble(fromSourceText, fromEntity.previousClose);
-        appendDouble(fromSourceText, fromEntity.currentOpen);
-        appendDouble(fromSourceText, fromEntity.currentHigh);
-        appendDouble(fromSourceText, fromEntity.currentLow);
-        appendDouble(fromSourceText, fromEntity.currentClose);
-        appendInteger(fromSourceText, fromEntity.isFiboExpansionAvailable);
-        appendDouble(fromSourceText, fromEntity.fe618Price);
-        appendDouble(fromSourceText, fromEntity.fe1000Price);
-        appendDouble(fromSourceText, fromEntity.fe1272Price);
-        appendDouble(fromSourceText, fromEntity.fe1618Price);
-        appendDouble(fromSourceText, fromEntity.fe2000Price);
-        appendDouble(fromSourceText, fromEntity.distanceToFe2000Pips);
-        appendInteger(fromSourceText, fromEntity.oscillatorCount);
-        appendInteger(fromSourceText, fromEntity.isOscillatorBuy);
-        appendInteger(fromSourceText, fromEntity.stochasticMainOrder);
-        appendText(fromSourceText, fromEntity.stochasticMainOrderText);
-        appendText(fromSourceText, fromEntity.stochasticMainDirectionText);
-        appendInteger(fromSourceText, fromEntity.stochasticShortCount);
-        appendDouble(fromSourceText, fromEntity.stochasticShortMain);
-        appendDouble(fromSourceText, fromEntity.stochasticShortSignal);
-        appendInteger(fromSourceText, fromEntity.stochasticMiddleCount);
-        appendDouble(fromSourceText, fromEntity.stochasticMiddleMain);
-        appendDouble(fromSourceText, fromEntity.stochasticMiddleSignal);
-        appendInteger(fromSourceText, fromEntity.stochasticLongCount);
-        appendDouble(fromSourceText, fromEntity.stochasticLongMain);
-        appendDouble(fromSourceText, fromEntity.stochasticLongSignal);
-        appendInteger(fromSourceText, fromEntity.gmmaTrendCount);
-        appendInteger(fromSourceText, fromEntity.gmmaCrossCount);
-        appendDouble(fromSourceText, fromEntity.ema30);
-        appendDouble(fromSourceText, fromEntity.ema60);
-        appendDouble(fromSourceText, fromEntity.ema30Ema60DiffPips);
-        appendDouble(fromSourceText, fromEntity.atr14Pips);
-        appendDouble(fromSourceText, fromEntity.ema200Close1);
-        appendDouble(fromSourceText, fromEntity.ema200Shift1);
-        appendDouble(fromSourceText, fromEntity.ema200Compare);
-        appendDouble(fromSourceText, fromEntity.ema200SlopePips);
-        appendDouble(fromSourceText, fromEntity.ema200CloseDiffPips);
-        appendInteger(fromSourceText, fromEntity.ema200ClosePosition);
-        appendInteger(fromSourceText, fromEntity.ema200SlopeDirection);
-        appendInteger(fromSourceText, fromEntity.ema200UpCount);
-        appendInteger(fromSourceText, fromEntity.ema200DownCount);
-        appendInteger(fromSourceText, fromEntity.ema200TrendCount);
-        appendInteger(fromSourceText, fromEntity.isEma200Buy);
-        appendInteger(fromSourceText, fromEntity.isEma200Sell);
-    }
-
-    /**
-     * 文字列を長さ付きでハッシュ元へ追加する。
-     *
-     * @param fromSourceText ハッシュ元文字列
-     * @param fromValue 追加する値
-     */
-    static void appendText(string &fromSourceText, const string fromValue) {
-        string value = ElliotSnapshotValue::normalizeText(fromValue);
-        fromSourceText += "|S" + IntegerToString(StringLen(value));
-        fromSourceText += ":" + value;
-    }
-
-    /**
-     * 整数値をハッシュ元へ追加する。
-     *
-     * @param fromSourceText ハッシュ元文字列
-     * @param fromValue 追加する値
-     */
-    static void appendInteger(
-        string &fromSourceText,
-        const int fromValue
-    ) {
-        fromSourceText += "|I" + IntegerToString(fromValue);
-    }
-
-    /**
-     * 日時値をハッシュ元へ追加する。
-     *
-     * @param fromSourceText ハッシュ元文字列
-     * @param fromValue 追加する値
-     */
-    static void appendDateTime(
-        string &fromSourceText,
-        const datetime fromValue
-    ) {
-        fromSourceText += "|T" + StringFormat("%I64d", (long)fromValue);
-    }
-
-    /**
-     * 小数値を固定精度でハッシュ元へ追加する。
-     *
-     * @param fromSourceText ハッシュ元文字列
-     * @param fromValue 追加する値
-     */
-    static void appendDouble(
-        string &fromSourceText,
-        const double fromValue
-    ) {
-        fromSourceText += "|D" + DoubleToString(fromValue, 8);
+        fromFields.appendInteger(fromSourceText, fromEntity.latestPointOrgElliotIndex);
+        fromFields.appendText(fromSourceText, fromEntity.latestPointOrgElliotLabel);
+        fromFields.appendInteger(fromSourceText, fromEntity.latestPointIsCorrect);
+        fromFields.appendIndicators(fromSourceText, fromEntity);
+        fromFields.appendEma200(fromSourceText, fromEntity);
     }
 };
 

@@ -11,6 +11,62 @@ from Common.test_m5_observation_history_reader import ROOT, extracted_methods, r
 
 
 class H1StudyStatisticsTests(unittest.TestCase):
+    def test_query_rows_discard_partial_results_and_finalize(self):
+        folder = ROOT / "Include/Mstng/Analysis"
+        rows = (folder / "ZigZagElliotQueryRows.mqh").read_text(encoding="utf-8-sig")
+        runs = (folder / "ZigZagElliotSourceRunQuery.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(rows, ("readNext", "append", "finish"))
+        methods += extracted_methods(runs, ("collectRuns", "appendRun"))
+        methods = methods.replace("ZigZagElliotQueryRows.", "").replace("RunInfo", "Row")
+        methods = methods.replace("Row[] from", "ref Row[] from").replace("bool fromHasRow", "ref bool fromHasRow")
+        methods = methods.replace("ArrayResize(fromRows,", "ArrayResize(ref fromRows,")
+        methods = methods.replace("fromRequest, fromInfos,", "fromRequest, ref fromInfos,")
+        methods = methods.replace("(fromInfos,", "(ref fromInfos,").replace("info, hasRow,", "info, ref hasRow,")
+        methods = methods.replace("Row info;", "Row info = new Row();")
+        methods = methods.replace("int fromRequest, Row fromRow", "int fromRequest, ref Row fromRow")
+        methods = methods.replace("readNext(fromRequest, info,", "readNext(fromRequest, ref info,")
+        methods = methods.replace("DatabaseReadBind(fromRequest, fromRow)", "DatabaseReadBind(fromRequest, ref fromRow)")
+        code = """
+using System;
+public struct Row { public int id; public void reset(){id=0;} }
+public class Logger { public int errors; public void error(string name,string text){errors++;} }
+public class ZigZagElliotQueryLog {
+ public static void error(Logger log,string name,string action,int number){log.error(name,action);}
+}
+public class Query {
+ const int ERR_DATABASE_NO_MORE_DATA=99;
+ static int mode,reads,closed,last;
+ static void ResetLastError(){last=0;}
+ static int GetLastError(){return last;}
+ static bool DatabaseReadBind(int request,ref Row row){
+  if(row.id!=0 || last!=0)throw new Exception("reset");
+  if(++reads==1){row.id=1;return true;}
+  last=mode==1?5:ERR_DATABASE_NO_MORE_DATA;
+  return false;
+ }
+ static void DatabaseFinalize(int request){if(request==17)closed++;}
+ static string StringFormat(string format,int size){return format;}
+ static bool isEligible(Row info){return mode!=2;}
+ static int ArraySize(Row[] rows){return rows.Length;}
+ static int ArrayResize(ref Row[] rows,int size,int reserve=0){
+  if(mode==3 && size>0)return -1;
+  Array.Resize(ref rows,size);return size;
+ }
+""" + methods + """
+ public static string Run(){
+  for(mode=0;mode<4;mode++){
+   reads=closed=0;var log=new Logger();var rows=new Row[0];
+   bool ok=collectRuns(17,ref rows,16,log,"test","invalid");
+   if(ok!=(mode==0) || closed!=1 || rows.Length!=(ok?1:0) || log.errors!=(ok?0:1))
+    throw new Exception("mode "+mode);
+   if(ok && rows[0].id!=1)throw new Exception("row");
+  }
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, "[Query]::Run()"))
+
     def test_profit_states_and_csv_availability(self):
         folder = ROOT / "Include/Mstng/Analysis"
         name = "ZigZagElliotH1StudyStatistics"

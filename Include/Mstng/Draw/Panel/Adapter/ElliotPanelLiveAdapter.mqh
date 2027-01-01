@@ -283,11 +283,7 @@ private:
         fromPeriod.baseRank = fromBaseRank;
         fromPeriod.quoteRank = fromQuoteRank;
         fromPeriod.gap = CurrencyStrengthRankDeltaEvaluator::calculateGap(fromBaseRank, fromQuoteRank);
-        fromPeriod.comparable = fromDirection.enabled && !fromDirection.waiting
-            && fromDirection.currentAvailable && fromDirection.hasPrevious
-            && fromTargetTime > 0 && fromDirection.targetM5BarTime == fromTargetTime
-            && fromDirection.currentGap == fromPeriod.gap
-            && fromDirection.previousGap >= -7 && fromDirection.previousGap <= 7;
+        fromPeriod.comparable = fromTargetTime > 0 && fromDirection.canComparePrevious(fromTargetTime, fromPeriod.gap);
         if (fromPeriod.comparable) {
             fromPeriod.delta = CurrencyStrengthRankDeltaEvaluator::calculateDelta(
                 fromDirection.currentGap, fromDirection.previousGap);

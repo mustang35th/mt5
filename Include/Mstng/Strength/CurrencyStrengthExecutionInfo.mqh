@@ -12,6 +12,7 @@
 #define MSTNG_CURRENCY_STRENGTH_EXECUTION_INFO_MQH
 
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
@@ -285,10 +286,9 @@ struct CurrencyStrengthExecutionInfo {
      */
     bool isM1LongMediumPullbackApplied(const bool fromIsBuy) const {
         return this.longMediumGapDirectionFilterEnabled && this.mediumShortGapDirectionFilterEnabled
-            && this.longMediumGapDirection.targetM5BarTime == this.targetM5BarTime
-            && this.longMediumGapDirection.isM1LongMediumPullbackAllowed(fromIsBuy)
             && this.isExactM5Bar()
-            && this.longMediumGapDirection.currentGap == this.getLongMediumRankDifference();
+            && this.longMediumGapDirection.matchesCurrent(this.targetM5BarTime, this.getLongMediumRankDifference())
+            && this.longMediumGapDirection.isM1LongMediumPullbackAllowed(fromIsBuy);
     }
 
     /**
@@ -321,8 +321,8 @@ struct CurrencyStrengthExecutionInfo {
             return 0;
         }
 
-        return this.pairRankInfo.quoteLongMediumTermAverageRank
-            - this.pairRankInfo.baseLongMediumTermAverageRank;
+        return CurrencyStrengthRankDeltaEvaluator::calculateGap(
+            this.pairRankInfo.baseLongMediumTermAverageRank, this.pairRankInfo.quoteLongMediumTermAverageRank);
     }
 
     /**
@@ -335,8 +335,8 @@ struct CurrencyStrengthExecutionInfo {
             return 0;
         }
 
-        return this.pairRankInfo.quoteMediumShortTermAverageRank
-            - this.pairRankInfo.baseMediumShortTermAverageRank;
+        return CurrencyStrengthRankDeltaEvaluator::calculateGap(
+            this.pairRankInfo.baseMediumShortTermAverageRank, this.pairRankInfo.quoteMediumShortTermAverageRank);
     }
 
     /**

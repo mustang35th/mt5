@@ -59,7 +59,8 @@ public class Info {
 }
 public class Display {public string text,tooltip;public int textColor;}
 public static class CurrencyStrengthRankValidator {
-""" + wrap(VALIDATOR, "static bool isValidRank(int fromRank)") + wrap(VALIDATOR, "static bool isValidPair(int fromBaseRank,int fromQuoteRank)") + """}
+""" + wrap(VALIDATOR, "static bool isValidRank(int fromRank)") + wrap(VALIDATOR, "static bool isValidPair(int fromBaseRank,int fromQuoteRank)") + wrap(
+        VALIDATOR, "static bool hasExtremeForSide(int fromBaseRank,int fromQuoteRank,bool fromIsBuy)") + """}
 public class CurrencyStrengthRankAndSignal : Api {
 """
     for signature in (
@@ -148,6 +149,8 @@ public class Checks {
    bool valid=b>=1 && b<=8 && q>=1 && q<=8;
    bool extreme=b==1 || q==1 || b==8 || q==8;
    int gap=buy?q-b:b-q;
+   bool legacy=buy?(b==1 || q==8):(b==8 || q==1);
+   if(CurrencyStrengthRankValidator.hasExtremeForSide(b,q,buy)!=legacy)throw new Exception("EA side");
    if(isLongMediumExtremeRankMatched()!=(valid && gap>0 && extreme)
       || isMediumShortExtremeRankMatched()!=(valid && gap<0 && extreme))throw new Exception("extreme");
    for(int n=0;n<=8;n++){

@@ -37,6 +37,7 @@ READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
 MOVEMENT = source("ExpertAdvisor/Snapshot/ElliotPriceMovementSnapshotBuilder.mqh")
 BUILDER = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh")
 HASH = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotHash.mqh")
+HASH_FIELDS = source("ExpertAdvisor/Snapshot/ElliotTimeFrameHashFields.mqh")
 TABLES = ("zigzag_elliot_alert_timeframes", "zigzag_elliot_alert_corrected_timeframes")
 FIELDS = {
     "is_price_movement_valid": "isPriceMovementValid",
@@ -259,6 +260,45 @@ def extracted_reader():
 
 
 class PriceMovementStorageTests(unittest.TestCase):
+    def test_frame_hash_field_formats(self):
+        from Common.test_m5_observation_history_reader import extracted_methods, run_csharp
+
+        methods = extracted_methods(HASH_FIELDS, ("appendAlertValue", "appendText", "appendInteger",
+                                                  "appendDateTime", "appendDouble"))
+        methods = methods.replace("string fromText,", "ref string fromText,")
+        methods = methods.replace("appendAlertValue(fromText,", "appendAlertValue(ref fromText,")
+        normalize = extracted_methods(source("ExpertAdvisor/Snapshot/ElliotSnapshotValue.mqh"), ("normalizeText",))
+        code = """
+using System;
+public class ElliotSnapshotValue {""" + normalize.replace("NULL", "null") + """
+}
+public class Fields {
+ bool observation;
+ static int StringLen(string s){return s.Length;}
+ static string IntegerToString(long n){return n.ToString();}
+ static string StringFormat(string format,long n){return n.ToString();}
+ static string DoubleToString(double n,int digits){
+  return n.ToString("F"+digits,System.Globalization.CultureInfo.InvariantCulture);
+ }
+""" + methods + """
+ public string Format(bool obs){
+  observation=obs;
+  string text="";
+  appendText(ref text,"波|:");
+  appendInteger(ref text,-1);
+  appendDateTime(ref text,3000000000L);
+  appendDouble(ref text,1.5);
+  appendDouble(ref text,0.25,16);
+  return text;
+ }
+}
+"""
+        result = run_csharp(code, "$f=New-Object Fields; $f.Format($false); $f.Format($true)")
+        self.assertEqual(result.splitlines(), [
+            "|3:波|:|2:-1|10:3000000000|18:1.5000000000000000|18:0.2500000000000000",
+            "|S3:波|:|I-1|T3000000000|D1.50000000|D0.2500000000000000",
+        ])
+
     def test_snapshot_csv_and_comparison_hash_keep_legacy_order(self):
         from Common.test_m5_observation_history_reader import run_csharp
 
@@ -376,7 +416,7 @@ public class Fixture {
             for index, field in enumerate(parent, 53):
                 target = {53: "status", 58: "ratioStatus"}.get(index, "fromEntity." + field)
                 self.assertIn(f"(fromRequest, {index}, {target})", read)
-                self.assertIn("fromEntity." + field, method(HASH, "appendParentWaveHashValues"))
+                self.assertIn("fromEntity." + field, method(HASH_FIELDS, "appendParentWaveHashValues"))
                 if field != "parentRatioType":
                     self.assertIn("fromSource." + field, alert_frame + values)
 

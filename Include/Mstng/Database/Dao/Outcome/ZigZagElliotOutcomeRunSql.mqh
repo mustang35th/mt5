@@ -13,6 +13,43 @@
 class ZigZagElliotOutcomeRunSql {
 public:
     /**
+     * Runキーと分析元の列定義をバインド順に返す。H1研究だけの制約を維持する。
+     */
+    static string sourceDefinitions(const bool fromH1Study) {
+        string sql = "run_key TEXT NOT NULL UNIQUE,";
+        sql += "source_database_file_name TEXT NOT NULL,";
+        sql += "source_run_id INTEGER NOT NULL";
+        if (fromH1Study) {
+            sql += " CHECK(source_run_id > 0)";
+        }
+
+        sql += ",source_run_uid TEXT NOT NULL,";
+        sql += "source_mode TEXT NOT NULL,";
+        sql += "source_server TEXT NOT NULL,";
+        sql += "source_login INTEGER NOT NULL,";
+        sql += "source_program_name TEXT NOT NULL,";
+        sql += "source_program_version TEXT NOT NULL,";
+        sql += "source_strategy TEXT NOT NULL,";
+        sql += "source_strategy_version TEXT NOT NULL,";
+        sql += "source_analysis_version TEXT NOT NULL,";
+        sql += "source_analysis_input_hash TEXT NOT NULL,";
+        sql += "source_input_hash TEXT NOT NULL,";
+        sql += "source_tester_from INTEGER NOT NULL";
+        if (fromH1Study) {
+            sql += " CHECK(source_tester_from >= 0)";
+        }
+
+        sql += ",source_tester_to INTEGER NOT NULL";
+        if (fromH1Study) {
+            sql += " CHECK(source_tester_to >= 0)";
+        }
+
+        sql += ",source_tester_model TEXT NOT NULL,";
+
+        return sql;
+    }
+
+    /**
      * Runキーと分析元16列をバインド順に返す。
      */
     static string sourceColumns() {

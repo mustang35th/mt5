@@ -7,6 +7,7 @@ import unittest
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Common.test_m5_observation_history_reader import gap_methods
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
 
 
@@ -71,6 +72,7 @@ class IdleAnalysisTests(unittest.TestCase):
  public struct Rank {public string currencyName;public int longMediumTermAverageRank,mediumShortTermAverageRank;}
  class Pair {public int runId=7,updatedAt=11;public string baseCurrency="USD",quoteCurrency="JPY";}
  class CurrencyStrengthRankGapDirectionInfo {
+""" + gap_methods("isSameState") + r"""
   public bool waiting=false,enabled=false,currentAvailable=false,hasPrevious=false,lastChangeAvailable=false;
   public int direction=0,currentGap=0,previousGap=0,lastChangeBeforeGap=0,lastChangeAfterGap=0,targetM5BarTime=0,directionChangedAt=0;
  }

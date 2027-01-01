@@ -24,6 +24,7 @@
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationResult.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 複数時間足のElliott波動、GMMAおよびEMA200を使用してエントリーを判定する。
@@ -609,11 +610,7 @@ protected:
      * 順位の有効性と方向を確認した後、売買方向に合う1位または8位を許可する。
      */
     bool matchesExtremeRank(const int fromBaseRank, const int fromQuoteRank) {
-        if (this.isBuy) {
-            return fromBaseRank == 1 || fromQuoteRank == 8;
-        }
-
-        return fromBaseRank == 8 || fromQuoteRank == 1;
+        return CurrencyStrengthRankValidator::hasExtremeForSide(fromBaseRank, fromQuoteRank, this.isBuy);
     }
 
     /**

@@ -24,6 +24,8 @@
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * アラートマーカーの抽出条件と前回の差分読込位置。
@@ -1339,12 +1341,12 @@ private:
         }
 
         if (value.baseCurrency == "" || value.quoteCurrency == "" || value.baseCurrency == value.quoteCurrency
-                || value.baseLongMediumRank < 1 || value.baseLongMediumRank > 8
-                || value.quoteLongMediumRank < 1 || value.quoteLongMediumRank > 8
-                || value.baseMediumShortRank < 1 || value.baseMediumShortRank > 8
-                || value.quoteMediumShortRank < 1 || value.quoteMediumShortRank > 8
-                || value.longMediumRankDifference != value.quoteLongMediumRank - value.baseLongMediumRank
-                || value.mediumShortRankDifference != value.quoteMediumShortRank - value.baseMediumShortRank
+                || !CurrencyStrengthRankValidator::isValidPair(value.baseLongMediumRank, value.quoteLongMediumRank)
+                || !CurrencyStrengthRankValidator::isValidPair(value.baseMediumShortRank, value.quoteMediumShortRank)
+                || value.longMediumRankDifference != CurrencyStrengthRankDeltaEvaluator::calculateGap(
+                    value.baseLongMediumRank, value.quoteLongMediumRank)
+                || value.mediumShortRankDifference != CurrencyStrengthRankDeltaEvaluator::calculateGap(
+                    value.baseMediumShortRank, value.quoteMediumShortRank)
                 || value.currencyStrengthM5BarTime <= 0
                 || value.currencyStrengthM5BarTime > value.currencyStrengthTargetM5BarTime
                 || value.currencyStrengthTargetM5BarTime > value.serverTime) {

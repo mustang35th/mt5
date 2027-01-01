@@ -69,6 +69,44 @@ struct CurrencyStrengthRankGapDirectionInfo {
     }
 
     /**
+     * 直近方向と変化時刻が表示対象のM5までに確定しているか確認する。
+     */
+    bool hasValidDirection() const {
+        return (this.direction == 1 || this.direction == -1)
+            && this.directionChangedAt > 0 && this.directionChangedAt <= this.targetM5BarTime;
+    }
+
+    /**
+     * 取得待ちを除き、対象時刻と現在の順位差が一致するか確認する。
+     */
+    bool matchesCurrent(const datetime fromTargetTime, const int fromGap) const {
+        return this.enabled && !this.waiting && this.currentAvailable
+            && this.targetM5BarTime == fromTargetTime && this.currentGap == fromGap;
+    }
+
+    /**
+     * パネルと通知で直前M5との増減を表示できるか確認する。
+     */
+    bool canComparePrevious(const datetime fromTargetTime, const int fromGap) const {
+        return this.matchesCurrent(fromTargetTime, fromGap)
+            && this.hasPrevious && this.previousGap >= -7 && this.previousGap <= 7;
+    }
+
+    /**
+     * 再描画と分析結果の再利用で参照する増減情報を比較する。
+     * 取得待ち中の再利用可否は呼び出し側で判定する。
+     */
+    bool isSameState(const CurrencyStrengthRankGapDirectionInfo &fromOther) const {
+        return this.enabled == fromOther.enabled && this.waiting == fromOther.waiting
+            && this.currentAvailable == fromOther.currentAvailable && this.hasPrevious == fromOther.hasPrevious
+            && this.direction == fromOther.direction && this.currentGap == fromOther.currentGap
+            && this.previousGap == fromOther.previousGap && this.lastChangeAvailable == fromOther.lastChangeAvailable
+            && this.lastChangeBeforeGap == fromOther.lastChangeBeforeGap
+            && this.lastChangeAfterGap == fromOther.lastChangeAfterGap
+            && this.targetM5BarTime == fromOther.targetM5BarTime && this.directionChangedAt == fromOther.directionChangedAt;
+    }
+
+    /**
      * 現在の順位差と、横ばいへ引き継いだ直近増減方向が売買方向に合うか返す。
      *
      * @param fromIsBuy BUYの判定である場合true。

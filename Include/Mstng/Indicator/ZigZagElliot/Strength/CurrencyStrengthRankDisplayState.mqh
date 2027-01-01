@@ -103,18 +103,7 @@ private:
      */
     bool isGapDirectionInfoChanged(const CurrencyStrengthRankGapDirectionInfo &fromCurrent,
             const CurrencyStrengthRankGapDirectionInfo &fromPrevious) const {
-        return fromCurrent.enabled != fromPrevious.enabled
-            || fromCurrent.waiting != fromPrevious.waiting
-            || fromCurrent.currentAvailable != fromPrevious.currentAvailable
-            || fromCurrent.hasPrevious != fromPrevious.hasPrevious
-            || fromCurrent.direction != fromPrevious.direction
-            || fromCurrent.currentGap != fromPrevious.currentGap
-            || fromCurrent.previousGap != fromPrevious.previousGap
-            || fromCurrent.lastChangeAvailable != fromPrevious.lastChangeAvailable
-            || fromCurrent.lastChangeBeforeGap != fromPrevious.lastChangeBeforeGap
-            || fromCurrent.lastChangeAfterGap != fromPrevious.lastChangeAfterGap
-            || fromCurrent.targetM5BarTime != fromPrevious.targetM5BarTime
-            || fromCurrent.directionChangedAt != fromPrevious.directionChangedAt;
+        return !fromCurrent.isSameState(fromPrevious);
     }
 };
 

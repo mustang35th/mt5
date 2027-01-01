@@ -221,11 +221,13 @@ private:
      * 検査済みの順位で、同順位を除いた1位・8位の方向を求める。
      */
     static int extremeForValidRanks(const int fromBaseRank, const int fromQuoteRank) {
-        if (fromBaseRank < fromQuoteRank && (fromBaseRank == 1 || fromQuoteRank == 8)) {
+        if (fromBaseRank < fromQuoteRank
+                && CurrencyStrengthRankValidator::hasExtremeForSide(fromBaseRank, fromQuoteRank, true)) {
             return 1;
         }
 
-        if (fromBaseRank > fromQuoteRank && (fromBaseRank == 8 || fromQuoteRank == 1)) {
+        if (fromBaseRank > fromQuoteRank
+                && CurrencyStrengthRankValidator::hasExtremeForSide(fromBaseRank, fromQuoteRank, false)) {
             return -1;
         }
 

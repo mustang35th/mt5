@@ -14,6 +14,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common.test_chart_view_cache import chart_view_fixture
+from Common.test_m5_observation_history_reader import gap_methods
 from Common.test_m5_observation_history_reader import (
     ROOT, block_end, code_only, resolve_audit_settings, method, run_csharp, table_fixture, extracted_methods,
     table_renderer_source, table_layout_fixture, frame_fixture, strength_fixture, observation_drawer_source, saved_adapter_methods, oscillator_adapter_fixture, parent_fixture,
@@ -2577,7 +2578,9 @@ public class CurrencyStrengthExecutionInfo : MqlApi {
 def live_fixture():
     execution = (ROOT / "Include/Mstng/Strength/CurrencyStrengthExecutionInfo.mqh").read_text(encoding="utf-8-sig")
     execution = execution.replace(") const {", ") {")
-    result = LIVE_API + extracted_methods(execution, ("hasValidRanks", "isAvailable", "isExactM5Bar")) + "}\n"
+    api = LIVE_API.replace("public class CurrencyStrengthRankGapDirectionInfo {",
+                           "public class CurrencyStrengthRankGapDirectionInfo {" + gap_methods("matchesCurrent", "canComparePrevious"))
+    result = api + extracted_methods(execution, ("hasValidRanks", "isAvailable", "isExactM5Bar")) + "}\n"
     source = (DRAW / "Panel/Adapter/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
     opening = source.index("class ElliotPanelLiveAdapter {") + len("class ElliotPanelLiveAdapter {")
     body = source[opening:block_end(code_only(source), opening - 1)]

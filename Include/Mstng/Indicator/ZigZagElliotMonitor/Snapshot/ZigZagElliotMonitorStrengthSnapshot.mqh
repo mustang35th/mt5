@@ -10,7 +10,9 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankValidator.mqh>
 
 /**
  * 監視一覧に表示する通貨ペア順位と両期間の増減情報だけを保持する。
@@ -117,7 +119,7 @@ public:
             quoteRank = this.pairRankInfo.quoteMediumShortTermAverageRank;
         }
 
-        return baseRank >= 1 && baseRank <= 8 && quoteRank >= 1 && quoteRank <= 8;
+        return CurrencyStrengthRankValidator::isValidPair(baseRank, quoteRank);
     }
 
     /**
@@ -132,12 +134,12 @@ public:
         }
 
         if (fromLongMedium) {
-            return this.pairRankInfo.quoteLongMediumTermAverageRank
-                - this.pairRankInfo.baseLongMediumTermAverageRank;
+            return CurrencyStrengthRankDeltaEvaluator::calculateGap(
+                this.pairRankInfo.baseLongMediumTermAverageRank, this.pairRankInfo.quoteLongMediumTermAverageRank);
         }
 
-        return this.pairRankInfo.quoteMediumShortTermAverageRank
-            - this.pairRankInfo.baseMediumShortTermAverageRank;
+        return CurrencyStrengthRankDeltaEvaluator::calculateGap(
+            this.pairRankInfo.baseMediumShortTermAverageRank, this.pairRankInfo.quoteMediumShortTermAverageRank);
     }
 
     /**
@@ -218,9 +220,7 @@ private:
      */
     bool isGapInfoWaiting(const CurrencyStrengthRankGapDirectionInfo &fromGapInfo,
             const int fromRankDifference) const {
-        return !fromGapInfo.enabled || !fromGapInfo.currentAvailable
-            || fromGapInfo.targetM5BarTime != this.targetM5BarTime
-            || fromGapInfo.currentGap != fromRankDifference || fromGapInfo.waiting;
+        return !fromGapInfo.matchesCurrent(this.targetM5BarTime, fromRankDifference);
     }
 
     /**
@@ -230,9 +230,7 @@ private:
      * @return 有効な上昇1・下降-1。それ以外は0。
      */
     int getValidDirection(const CurrencyStrengthRankGapDirectionInfo &fromGapInfo) const {
-        if (!fromGapInfo.hasPrevious || fromGapInfo.directionChangedAt <= 0
-                || fromGapInfo.directionChangedAt > this.targetM5BarTime
-                || (fromGapInfo.direction != 1 && fromGapInfo.direction != -1)) {
+        if (!fromGapInfo.hasPrevious || !fromGapInfo.hasValidDirection()) {
             return 0;
         }
 
