@@ -457,19 +457,7 @@ public:
             }
         }
 
-        int request = DatabasePrepare(this.database.getHandle(), "PRAGMA data_version");
-        if (request == INVALID_HANDLE) {
-            return 0;
-        }
-
-        long version = 0;
-        if (!DatabaseRead(request) || !DatabaseColumnLong(request, 0, version)) {
-            version = 0;
-        }
-
-        DatabaseFinalize(request);
-
-        return version;
+        return SqliteDatabase::readDataVersion(this.database.getHandle());
     }
 
     /**
@@ -1279,13 +1267,7 @@ private:
             return true;
         }
 
-        int fileFlags = 0;
-
-        if (this.useCommonFolder) {
-            fileFlags = FILE_COMMON;
-        }
-
-        if (!FileIsExist(resolvedFileName, fileFlags)) {
+        if (!DatabaseYear::exists(resolvedFileName, this.useCommonFolder)) {
             return true;
         }
 

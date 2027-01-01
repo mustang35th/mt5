@@ -7,7 +7,9 @@
 #ifndef MSTNG_SQLITE_TABLE_COLUMNS_MQH
 #define MSTNG_SQLITE_TABLE_COLUMNS_MQH
 
+#include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -15,6 +17,52 @@
  */
 class SqliteTableColumns {
 public:
+    /**
+     * 固定名のテーブルが存在するか検査する。未作成と照会失敗を区別する。
+     */
+    static bool hasTable(const int fromHandle, const string fromTable, bool &fromExists,
+            Logger &fromLogger, const string fromMethodName) {
+        fromExists = false;
+        int request = SqliteLookup::prepare(fromHandle,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", fromLogger, fromMethodName);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        long count = 0;
+        bool bound = DatabaseBind(request, 0, fromTable);
+        if (!SqliteLookup::readBoundLong(request, bound, count, fromLogger, fromMethodName, "table count")
+                || count < 0) {
+            return false;
+        }
+
+        fromExists = count > 0;
+
+        return true;
+    }
+
+    /**
+     * table_infoの列名一覧を読み取る。要求の解放と空テーブルの扱いは呼び出し側が決める。
+     */
+    static bool readNames(const int fromRequest, string &fromColumns, bool &fromColumnFailed) {
+        fromColumnFailed = false;
+        fromColumns = ",";
+        ResetLastError();
+        while (DatabaseRead(fromRequest)) {
+            string name = "";
+            if (!SqliteColumnReader::readTextValue(fromRequest, 1, name)) {
+                fromColumnFailed = true;
+
+                return false;
+            }
+
+            fromColumns += name + ",";
+            ResetLastError();
+        }
+
+        return GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+    }
+
     /**
      * 列の検査に成功した場合のみ存在有無を利用できる。SQLの終端とエラーを区別する。
      */

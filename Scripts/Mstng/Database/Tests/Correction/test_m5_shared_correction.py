@@ -28,7 +28,7 @@ class SharedCorrectionTests(unittest.TestCase):
         self.assertLess(save.index('this.saveDoubleObservation('), save.index('this.linkRequest.prepare('))
         insert = sql_prepare(method(source, 'saveDoubleObservation'), 'INSERT INTO elliot_correction_double_observations ')
         link = sql_prepare(save, 'INSERT INTO elliot_correction_observation_links ')
-        allowed = sql_prepare(method(source, 'isDedicatedDatabase'), 'SELECT COUNT(*) FROM sqlite_master')
+        allowed = sql_variable(method(source, 'isDedicatedDatabase'), 'sql')
         for mode in ('LIVE', 'TESTER'):
             fixture = CorrectionHistoryTests()
             db = fixture.create_db()

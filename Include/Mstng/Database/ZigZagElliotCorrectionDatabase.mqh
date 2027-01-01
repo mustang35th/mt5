@@ -8,6 +8,13 @@
 #define MSTNG_CORRECTION_DATABASE_MQH
 
 #include <Mstng\Common\ElliotCorrectionState.mqh>
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteContextResources.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
+#include <Mstng\Database\Core\SqliteTimedRequest.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
@@ -189,7 +196,7 @@ public:
             "CHECK((state='APPLIED' AND length(original_panel)>0 AND length(corrected_panel)>0) OR "
             "(state<>'APPLIED' AND original_panel='' AND corrected_panel='')),"
             "UNIQUE(run_id,symbol_name,time_frame,bar_time))";
-        if (!DatabaseExecute(handle, "PRAGMA foreign_keys=ON")
+        if (!SqliteConnectionCheck::enableForeignKeys(handle, this.logger, __FUNCTION__)
                 || !DatabaseExecute(handle, runs) || !DatabaseExecute(handle, records)) {
             this.close();
             return false;
@@ -243,14 +250,9 @@ public:
             return false;
         }
 
-        request = DatabasePrepare(handle, "SELECT last_insert_rowid()");
-        success = request != INVALID_HANDLE && DatabaseRead(request)
-            && DatabaseColumnLong(request, 0, this.runId) && this.runId > 0;
-        if (request != INVALID_HANDLE) {
-            DatabaseFinalize(request);
-        }
-        if (!success) {
+        if (!SqliteExecutor::getLastInsertId(handle, this.runId, this.logger, __FUNCTION__)) {
             this.close();
+
             return false;
         }
 
@@ -264,13 +266,9 @@ public:
      */
     bool openReader(const string fromFileName, const bool fromCommon) {
         this.close();
-        this.database = new SqliteDatabase(fromFileName, fromCommon);
-        if (this.database == NULL || !this.database.openReadOnly()) {
-            this.close();
-            return false;
-        }
+        this.database = SqliteContextResources::openDatabase(fromFileName, fromCommon, true);
 
-        return true;
+        return this.database != NULL;
     }
 
     /**
@@ -288,6 +286,7 @@ public:
      * 実行を閉じて接続を解放する。CLOSEDはテスト全期間の完了を意味しない。
      */
     void close() {
+        this.observationLookup.close();
         this.correctionRequest.close();
         this.linkRequest.close();
         this.doubleRequest.close();
@@ -382,9 +381,9 @@ public:
         }
 
         int handle = this.database.getHandle();
-        ResetLastError();
-        if (!DatabaseTransactionBegin(handle)) {
-            return this.failSave("transaction.begin", GetLastError());
+        int errorCode = 0;
+        if (!SqliteTransaction::tryBegin(handle, errorCode)) {
+            return this.failSave("transaction.begin", errorCode);
         }
 
         bool success = this.save(fromRecord, true);
@@ -420,14 +419,17 @@ public:
             success = this.executeSave(request, success, "link");
         }
         this.linkRequest.finish(success);
-        if (success && !DatabaseTransactionCommit(handle)) {
-            success = this.failSave("transaction.commit", GetLastError());
+
+        if (success && !SqliteTransaction::tryCommit(handle, errorCode)) {
+            success = this.failSave("transaction.commit", errorCode);
         }
+
         if (!success) {
             this.correctionRequest.close();
             this.linkRequest.close();
             this.doubleRequest.close();
-            DatabaseTransactionRollback(handle);
+            SqliteTransaction::rollback(handle, this.logger, __FUNCTION__);
+
             return false;
         }
 
@@ -513,7 +515,7 @@ public:
         }
 
         // Runごとに観測の複合索引、関連情報の主キーの順で検索し、未収録時の全件走査を避ける。
-        int request = DatabasePrepare(this.database.getHandle(),
+        int request = this.observationLookup.prepare(this.database.getHandle(),
             "SELECT o.id FROM elliot_correction_runs r CROSS JOIN elliot_correction_observations o "
             "CROSS JOIN elliot_correction_observation_links l "
             "WHERE o.run_id=r.id AND l.correction_id=o.id "
@@ -539,7 +541,8 @@ public:
                 success = DatabaseColumnLong(request, 0, id);
             }
         }
-        DatabaseFinalize(request);
+
+        this.observationLookup.finish(success, "correction.lookup");
         if (!success) {
             return -1;
         }
@@ -627,6 +630,12 @@ public:
     }
 
 private:
+    /** 観測IDの検索用の要求。 */
+    SqliteTimedRequest observationLookup;
+
+    /** DB操作の失敗を記録するロガー。 */
+    Logger logger;
+
     /** 所有するSQLite接続。 */
     SqliteDatabase *database;
 
@@ -802,54 +811,38 @@ private:
      * 既存の専用DBへ異なる実行モードや未知の版を混在させない。既存V1はTESTERのみ。
      */
     bool isSourceModeCompatible(const int fromHandle, const string fromMode) {
-        int request = DatabasePrepare(fromHandle,
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='elliot_correction_runs'");
-        if (request == INVALID_HANDLE) {
+        bool exists = false;
+        if (!SqliteTableColumns::hasTable(fromHandle, "elliot_correction_runs", exists, this.logger, __FUNCTION__)) {
             return false;
         }
 
-        int count = -1;
-        bool success = DatabaseRead(request) && DatabaseColumnInteger(request, 0, count);
-        DatabaseFinalize(request);
-        if (!success || count < 0) {
-            return false;
-        }
-
-        if (count == 0) {
+        if (!exists) {
             return true;
         }
 
-        request = DatabasePrepare(fromHandle, "SELECT COUNT(*) FROM elliot_correction_runs "
+        int request = DatabasePrepare(fromHandle, "SELECT COUNT(*) FROM elliot_correction_runs "
             "WHERE source_mode<>? OR schema_version NOT IN (1,2) OR (schema_version=1 AND source_mode<>'TESTER')");
         if (request == INVALID_HANDLE) {
             return false;
         }
 
-        count = -1;
-        success = DatabaseBind(request, 0, fromMode) && DatabaseRead(request)
-            && DatabaseColumnInteger(request, 0, count);
-        DatabaseFinalize(request);
+        long count = 0;
+        bool bound = DatabaseBind(request, 0, fromMode);
 
-        return success && count == 0;
+        return SqliteLookup::readBoundLong(request, bound, count, this.logger, __FUNCTION__, "COUNT(*)")
+            && count == 0;
     }
 
     /**
      * 観測DB・Alert DBを誤指定してもテーブルを追加しない。
      */
     bool isDedicatedDatabase(const int fromHandle) {
-        int request = DatabasePrepare(fromHandle,
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT IN "
+        string sql = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT IN "
             "('elliot_correction_runs','elliot_correction_observations','elliot_correction_observation_links',"
-            "'elliot_correction_double_observations','sqlite_sequence')");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
+            "'elliot_correction_double_observations','sqlite_sequence')";
+        long count = 0;
 
-        int count = -1;
-        bool success = DatabaseRead(request) && DatabaseColumnInteger(request, 0, count);
-        DatabaseFinalize(request);
-
-        return success && count == 0;
+        return SqliteLookup::readCount(fromHandle, sql, count, this.logger, __FUNCTION__) && count == 0;
     }
 
     /**
@@ -867,11 +860,7 @@ private:
      * 読み取りの正常終端を判定する。
      */
     bool readNext(const int fromRequest, bool &fromHasRow) {
-        ResetLastError();
-        fromHasRow = DatabaseRead(fromRequest);
-        int error = GetLastError();
-
-        return fromHasRow || error == ERR_DATABASE_NO_MORE_DATA;
+        return SqliteLookup::readNext(fromRequest, fromHasRow);
     }
 };
 

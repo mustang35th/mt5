@@ -164,6 +164,10 @@ public class HourSql {
         builder = observation.READER.with_name('M5ObservationCorrectionSqlBuilder.mqh').read_text(encoding='utf-8-sig')
         methods = methods.replace('M5ObservationCorrectionSqlBuilder.build(', 'buildSql(')
         methods = methods.replace('M5ObservationCorrectionSqlBuilder.bind(', 'bind(')
+        database = (ROOT / 'Include/Mstng/Database/SqliteDatabase.mqh').read_text(encoding='utf-8-sig')
+        methods += observation.extracted_methods(database, ('openReadOnlyHandle',)).replace('static int openReadOnlyHandle', 'int openReadOnlyHandle')
+        methods = methods.replace('SqliteDatabase.openReadOnlyHandle(', 'openReadOnlyHandle(').replace('ResetLastError();', '')
+        methods = methods.replace('DatabaseYear.exists(', 'fileExists(')
         methods = methods.replace('SqliteDatabase.readDataVersion(this.handle)', 'readDataVersion()')
         methods += summary_sql_fixture(builder)
         methods += observation.extracted_methods(builder, ('bind',))
@@ -189,7 +193,7 @@ public class Refresh {
  int secondFrame;
  string fileName,observationFile,mode,symbol;
  static int ArraySize<T>(T[] rows){return rows.Length;}
- bool FileIsExist(string file,int folder){existenceChecks++;return !missing;}
+ bool fileExists(string file,bool common){existenceChecks++;return !missing;}
  int DatabaseOpen(string file,uint flags){if(openError)return INVALID_HANDLE;opens++;return opens;}
  long readDataVersion(){return version;}
  static string IntegerToString(long time){return time.ToString();}
@@ -571,6 +575,7 @@ public class Lookup {
         reads = observation.extracted_methods(source, ('update', 'invalidate', 'close', 'disconnect', 'clearRecent',
                                                        'reloadComparison', 'load', 'restoreRecent'))
         reads = reads.replace('DrawElliotPanel *', 'DrawElliotPanel ')
+        reads = reads.replace('DatabaseYear.exists(', 'fileExists(')
         reads = re.sub(r'DrawWorkload\.recordCheck\((correctionDetail\w+)\);', r'\1++;', reads)
         reads = reads.replace('ZigZagElliotCorrectionRecord record;', 'var record = new ZigZagElliotCorrectionRecord();')
         reads = reads.replace('fromSource.symbol, verifiedUid,', 'fromSource.symbol, ref verifiedUid,')
@@ -621,7 +626,7 @@ public class CachedReader:MqlApi {
       correctionDetailHits,correctionDetailReads,correctionDetailErrors,correctionDetailUnversioned));
  }
  bool exists=true;int checks,lastFolder;
- bool FileIsExist(string file,int folder){checks++;lastFolder=folder;return exists;}
+ bool fileExists(string file,bool common){checks++;lastFolder=common?FILE_COMMON:0;return exists;}
  public static int copies;
  struct M5ObservationCorrectionCacheState {
   long observationId,runId,barTime;int correctionTimeFrame;string snapshotHash,runUid,correctionState,symbolName;ulong loadedTick;

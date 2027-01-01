@@ -44,6 +44,15 @@ public:
     }
 
     /**
+     * バインド済みの更新SQLを実行する。正常終端も成功とし、失敗時は直後のエラーを残す。
+     */
+    static bool executeDml(const int fromRequestHandle) {
+        ResetLastError();
+
+        return DatabaseRead(fromRequestHandle) || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+    }
+
+    /**
      * 結果行を必要としない準備済みリクエストを実行する。
      */
     static bool executeRequest(
@@ -52,12 +61,8 @@ public:
         const string fromMethodName,
         const string fromOperationName
     ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        // 結果行のないINSERT・UPDATE・DELETEは正常終了時もNO_MORE_DATAになる。
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
+        if (!executeDml(fromRequestHandle)) {
+            int errorCode = GetLastError();
             fromLogger.error(
                 fromMethodName,
                 StringFormat(
@@ -107,6 +112,26 @@ public:
         fromRequest.finish(executed && fromReuse);
 
         return executed;
+    }
+
+    /**
+     * 1回限りのRun登録を実行し、正のIDを取得できた場合だけ結果に反映する。
+     */
+    static bool insertRun(SqliteReusableRequest &fromRequest, const bool fromBound,
+            const int fromDatabaseHandle, long &fromInsertId, Logger &fromLogger,
+            const string fromMethodName, const string fromOperationName) {
+        if (!executeBoundInsert(fromRequest, fromBound, fromLogger, fromMethodName, fromOperationName, false)) {
+            return false;
+        }
+
+        long insertId = 0;
+        if (!getLastInsertId(fromDatabaseHandle, insertId, fromLogger, "getLastInsertId")) {
+            return false;
+        }
+
+        fromInsertId = insertId;
+
+        return true;
     }
 
     /**

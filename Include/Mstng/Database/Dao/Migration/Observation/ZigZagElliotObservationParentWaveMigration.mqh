@@ -10,6 +10,7 @@
 #ifndef MSTNG_ZZE_OBSERVATION_PARENT_WAVE_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_PARENT_WAVE_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotParentWaveColumns.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -79,9 +80,7 @@ public:
                     continue;
                 }
 
-                if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
-                    logger.error(__FUNCTION__, StringFormat("DatabaseTransactionBegin failed. error=%d", GetLastError()));
-
+                if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
                     return false;
                 }
 
@@ -91,21 +90,14 @@ public:
             if (!ZigZagElliotColumnMigration::ensureColumn(fromDatabaseHandle, fromTableName,
                     columnNames[i], columnDefinitions[i], "Parent wave", logger)) {
                 if (started) {
-                    DatabaseTransactionRollback(fromDatabaseHandle);
+                    SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
                 }
 
                 return false;
             }
         }
 
-        if (started && !DatabaseTransactionCommit(fromDatabaseHandle)) {
-            logger.error(__FUNCTION__, StringFormat("DatabaseTransactionCommit failed. error=%d", GetLastError()));
-            DatabaseTransactionRollback(fromDatabaseHandle);
-
-            return false;
-        }
-
-        return true;
+        return !started || SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
     }
 };
 

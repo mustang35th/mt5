@@ -49,8 +49,11 @@ class JpyColumnCacheTests(unittest.TestCase):
             if name == 'tableColumns':
                 query = (ROOT / 'Include/Mstng/Database/Query/ZigZagElliotHistoryQuery.mqh').read_text(encoding='utf-8-sig')
                 scan = method(query, 'tableColumns').replace('this.prepare(fromHandle, ', 'this.prepare(')
-                scan = scan.replace('SqliteColumnReader::', 'this.').replace('this.columnError', '"column error"')
-                scan = re.sub(r', (name|hasRow|fromError)(?=[,)])', r', ref \1', scan)
+                columns = (ROOT / 'Include/Mstng/Database/Core/SqliteTableColumns.mqh').read_text(encoding='utf-8-sig')
+                names = method(columns, 'readNames').replace('SqliteColumnReader::', 'this.').replace(', name)', ', ref name)')
+                methods += 'bool readNames(int fromRequest,ref string fromColumns,ref bool fromColumnFailed){' + names + '}\n'
+                scan = scan.replace('SqliteTableColumns::', 'this.').replace('this.columnError', '"column error"')
+                scan = re.sub(r', (columnFailed|fromColumns|fromError)(?=[,)])', r', ref \1', scan)
                 methods += 'bool scanColumns(string fromTable,ref string fromColumns,ref string fromError){' + scan + '}\n'
                 body = body.replace('this.historyQuery.tableColumns(this.database.getHandle(), fromTable, fromColumns,',
                                     'this.scanColumns(fromTable, ref fromColumns,')
@@ -68,7 +71,17 @@ public class Fixture {
  int tableReads,position;long version=1;string[] columns={"id"};
  bool schemaFailure,rowFailure,commitFailure,columnFailure;
  string activeSql="";
- void ResetLastError(){}
+ const int ERR_DATABASE_NO_MORE_DATA=99;
+ int errorCode;
+ void ResetLastError(){errorCode=0;}
+ int GetLastError(){return errorCode;}
+ bool DatabaseRead(int request){
+  bool hasRow=false;
+  if(!readNext(request,ref hasRow,ref activeError)){errorCode=1;return false;}
+  if(!hasRow)errorCode=ERR_DATABASE_NO_MORE_DATA;
+  return hasRow;
+ }
+ string activeError="";
  bool isOpen(ref string error){return database!=null;}
  void databaseError(string operation,ref string error){error=operation;}
  int prepare(string sql,ref string error){activeSql=sql;position=0;if(sql.StartsWith("PRAGMA table_info"))tableReads++;return 1;}

@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 #define MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotColumnMigration.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -61,10 +62,9 @@ public:
             return false;
         }
 
-        ResetLastError();
-        if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
-            logger.error(__FUNCTION__, StringFormat("migration begin failed. error=%d", GetLastError()));
+        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
             restoreForeignKeys(fromDatabaseHandle, foreignKeys, logger);
+
             return false;
         }
 
@@ -73,14 +73,9 @@ public:
             && rebuildTable(fromDatabaseHandle, tableSql, logger);
 
         if (succeeded) {
-            ResetLastError();
-            succeeded = DatabaseTransactionCommit(fromDatabaseHandle);
-            if (!succeeded) {
-                logger.error(__FUNCTION__, StringFormat("migration commit failed. error=%d", GetLastError()));
-            }
-        }
-        if (!succeeded) {
-            DatabaseTransactionRollback(fromDatabaseHandle);
+            succeeded = SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
+        } else {
+            SqliteTransaction::rollback(fromDatabaseHandle, logger, __FUNCTION__);
         }
 
         bool restored = restoreForeignKeys(fromDatabaseHandle, foreignKeys, logger);

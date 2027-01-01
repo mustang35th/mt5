@@ -39,7 +39,7 @@ class AlertSnapshotWriterTests(unittest.TestCase):
         service = (ROOT / "Include/Mstng/Database/Service/ZigZagElliotAlertPersistenceService.mqh").read_text(encoding="utf-8-sig")
         context = (ROOT / "Include/Mstng/Database/ZigZagElliotAlertDatabaseContext.mqh").read_text(encoding="utf-8-sig")
         no_wait = syntax(method(context, "disableBusyWaitForFinalSaveBeforeClose")).replace(
-            "SqliteBusyTimeout.readBusyTimeout(databaseHandle, busyTimeout, this.logger)", "readBusyTimeout(databaseHandle, ref busyTimeout)")
+            "SqliteBusyTimeout.setBusyTimeout(this.database.getHandle(), 0, this.logger)", "setBusyTimeout(this.database.getHandle(), 0)")
         timer = re.compile(r"AlertSaveTiming timing\(alertSave\w+\);")
         internal = timer.sub("", method(service, "saveSnapshotInternal"))
         conversion = syntax(internal[internal.index("JpyPipConversion conversion;"):
@@ -155,6 +155,10 @@ public class ZigZagElliotAlertDatabaseContext {
  bool isReady(){return ready;}
  class Connection {public int getHandle(){return 11;}}
  Connection database=new Connection();
+ bool setBusyTimeout(int handle,int wait){
+  long actual=-1;
+  return DatabaseExecute(handle,"PRAGMA busy_timeout = "+wait) && readBusyTimeout(handle,ref actual) && actual==wait;
+ }
  bool DatabaseExecute(int handle,string sql){
   if(handle!=11||sql!="PRAGMA busy_timeout = 0")throw new Exception("unexpected timeout change");
   changes++;return canSet;

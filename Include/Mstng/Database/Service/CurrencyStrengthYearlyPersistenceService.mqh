@@ -10,9 +10,11 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_YEARLY_PERSISTENCE_SERVICE_MQH
 #define MSTNG_CURRENCY_STRENGTH_YEARLY_PERSISTENCE_SERVICE_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseContext.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
@@ -361,13 +363,7 @@ private:
             return false;
         }
 
-        int fileFlags = 0;
-
-        if (this.useCommonFolder) {
-            fileFlags = FILE_COMMON;
-        }
-
-        if (!FileIsExist(fileName, fileFlags)) {
+        if (!DatabaseYear::exists(fileName, this.useCommonFolder)) {
             return true;
         }
 
@@ -377,20 +373,8 @@ private:
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseExecute(
-            cleanupDatabase.getHandle(),
-            "PRAGMA foreign_keys = ON"
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "foreign key activation failed. fileName=%s error=%d",
-                    fileName,
-                    GetLastError()
-                )
-            );
+        if (!SqliteConnectionCheck::enableForeignKeys(cleanupDatabase.getHandle(), this.logger, __FUNCTION__)) {
+            this.logger.error(__FUNCTION__, "foreign key activation failed. fileName=" + fileName);
             cleanupDatabase.close();
 
             return false;

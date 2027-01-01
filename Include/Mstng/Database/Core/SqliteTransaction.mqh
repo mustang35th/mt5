@@ -16,12 +16,34 @@
 class SqliteTransaction {
 public:
     /**
+     * 保存側が失敗段階を記録する場合、開始結果とエラー番号を返す。
+     */
+    static bool tryBegin(const int fromDatabaseHandle, int &fromErrorCode) {
+        ResetLastError();
+        bool success = DatabaseTransactionBegin(fromDatabaseHandle);
+        fromErrorCode = GetLastError();
+
+        return success;
+    }
+
+    /**
+     * ロールバックやログ出力の前に確定結果とエラー番号を返す。
+     */
+    static bool tryCommit(const int fromDatabaseHandle, int &fromErrorCode) {
+        ResetLastError();
+        bool success = DatabaseTransactionCommit(fromDatabaseHandle);
+        fromErrorCode = GetLastError();
+
+        return success;
+    }
+
+    /**
      * トランザクションを開始する。
      */
     static bool begin(const int fromDatabaseHandle, Logger &fromLogger, const string fromMethodName) {
-        ResetLastError();
-        if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
-            fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionBegin failed. error=%d", GetLastError()));
+        int errorCode = 0;
+        if (!tryBegin(fromDatabaseHandle, errorCode)) {
+            fromLogger.error(fromMethodName, StringFormat("DatabaseTransactionBegin failed. error=%d", errorCode));
 
             return false;
         }
@@ -87,12 +109,11 @@ private:
         const string fromMethodName,
         const bool fromRollbackOnFailure
     ) {
-        ResetLastError();
-        if (DatabaseTransactionCommit(fromDatabaseHandle)) {
+        int commitErrorCode = 0;
+        if (tryCommit(fromDatabaseHandle, commitErrorCode)) {
             return true;
         }
 
-        int commitErrorCode = GetLastError();
         if (fromRollbackOnFailure) {
             rollback(fromDatabaseHandle, fromLogger, fromMethodName);
         }

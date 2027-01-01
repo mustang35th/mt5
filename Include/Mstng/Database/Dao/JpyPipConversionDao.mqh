@@ -8,6 +8,9 @@
 #define MSTNG_JPY_PIP_CONVERSION_DAO_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
+#include <Mstng\Database\Core\SqliteTimedRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -50,7 +53,7 @@ public:
      * 新規親行に換算情報を保存する。呼出元のSnapshotトランザクションに参加する。
      */
     static bool save(const int fromDatabase, const string fromTable, const long fromId,
-            const JpyPipConversion &fromValue) {
+            const JpyPipConversion &fromValue, SqliteTimedRequest &fromRequest) {
         if (!allowedTable(fromTable) || fromId <= 0) {
             return false;
         }
@@ -58,7 +61,7 @@ public:
         string sql = "UPDATE " + fromTable + " SET jpy_conversion_status=?1,jpy_conversion_rate=?2,"
             + "jpy_conversion_pip_size=?3,jpy_conversion_rate_time=?4,jpy_conversion_captured_time=?5,"
             + "jpy_conversion_symbol=?6 WHERE id=?7 AND jpy_conversion_status IS NULL";
-        int request = DatabasePrepare(fromDatabase, sql);
+        int request = fromRequest.prepare(fromDatabase, sql);
         if (request == INVALID_HANDLE) {
             reportError("prepare save", fromTable);
 
@@ -70,17 +73,26 @@ public:
             && DatabaseBind(request, 4, (long)fromValue.capturedTime) && DatabaseBind(request, 5, fromValue.symbolName)
             && DatabaseBind(request, 6, fromId);
         if (success) {
-            ResetLastError();
-            success = DatabaseRead(request) || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            success = SqliteExecutor::executeDml(request);
         }
 
         if (!success) {
             reportError("save", fromTable);
         }
 
-        DatabaseFinalize(request);
+        fromRequest.finish(success, "jpy.save");
 
         return success;
+    }
+
+    /**
+     * 単発保存では要求を呼び出し内で解放する。
+     */
+    static bool save(const int fromDatabase, const string fromTable, const long fromId,
+            const JpyPipConversion &fromValue) {
+        SqliteTimedRequest request;
+
+        return save(fromDatabase, fromTable, fromId, fromValue, request);
     }
 
     /**
@@ -179,20 +191,8 @@ private:
             return false;
         }
 
-        bool success = true;
-        ResetLastError();
-        while (DatabaseRead(request)) {
-            string name = "";
-            if (!DatabaseColumnText(request, 1, name)) {
-                success = false;
-                break;
-            }
-
-            fromColumns += name + ",";
-            ResetLastError();
-        }
-
-        success = success && GetLastError() == ERR_DATABASE_NO_MORE_DATA && fromColumns != ",";
+        bool columnFailed = false;
+        bool success = SqliteTableColumns::readNames(request, fromColumns, columnFailed) && fromColumns != ",";
         DatabaseFinalize(request);
 
         return success;

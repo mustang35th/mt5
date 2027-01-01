@@ -8,6 +8,9 @@
 #define MSTNG_H1_RANGE_WARNING_DAO_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
+#include <Mstng\Database\Core\SqliteTimedRequest.mqh>
 
 /**
  * アラート保存時のH1値幅注意を独立した付随テーブルへ保存する。
@@ -32,7 +35,8 @@ public:
     /**
      * 新規アラートのSnapshotトランザクション内で保存する。旧呼出元は行を追加しない。
      */
-    static bool save(const int fromDatabase, const long fromAlertId, const H1RangeWarning &fromValue) {
+    static bool save(const int fromDatabase, const long fromAlertId, const H1RangeWarning &fromValue,
+            SqliteTimedRequest &fromRequest, SqliteTimedRequest &fromStatisticsRequest) {
         if (fromValue.status == "" || fromValue.status == "UNRECORDED") {
             return true;
         }
@@ -40,7 +44,7 @@ public:
         string sql = "INSERT INTO zigzag_elliot_alert_h1_range_warnings "
             "(alert_id,version,status,is_warning,enabled,threshold_jpy_pips,entry_direction,h1_wave_direction,"
             "has_pips,h1_pips,has_jpy_pips,h1_jpy_pips) VALUES(?1,?12,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)";
-        int request = DatabasePrepare(fromDatabase, sql);
+        int request = fromRequest.prepare(fromDatabase, sql);
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -60,16 +64,25 @@ public:
             && DatabaseBind(request, 9, (int)fromValue.hasJpyPips) && DatabaseBind(request, 10, fromValue.jpyPips)
             && DatabaseBind(request, 11, version);
         if (success) {
-            ResetLastError();
-            success = DatabaseRead(request) || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            success = SqliteExecutor::executeDml(request);
         }
 
-        DatabaseFinalize(request);
+        fromRequest.finish(success, "warning.save");
         if (success && version == 2) {
-            success = saveStatistics(fromDatabase, fromAlertId, fromValue);
+            success = saveStatistics(fromDatabase, fromAlertId, fromValue, fromStatisticsRequest);
         }
 
         return success;
+    }
+
+    /**
+     * 単発保存では要求を呼び出し内で解放する。
+     */
+    static bool save(const int fromDatabase, const long fromAlertId, const H1RangeWarning &fromValue) {
+        SqliteTimedRequest request;
+        SqliteTimedRequest statisticsRequest;
+
+        return save(fromDatabase, fromAlertId, fromValue, request, statisticsRequest);
     }
 
     /**
@@ -78,20 +91,15 @@ public:
     static bool load(const int fromDatabase, const long fromAlertId, const JpyPipConversion &fromConversion,
             H1RangeWarning &fromValue) {
         fromValue.clear();
-        int request = DatabasePrepare(fromDatabase,
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='zigzag_elliot_alert_h1_range_warnings'");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        int count = 0;
-        bool success = DatabaseRead(request) && DatabaseColumnInteger(request, 0, count);
-        DatabaseFinalize(request);
-        if (!success || count == 0) {
+        Logger logger;
+        bool exists = false;
+        bool success = SqliteTableColumns::hasTable(fromDatabase, "zigzag_elliot_alert_h1_range_warnings",
+            exists, logger, __FUNCTION__);
+        if (!success || !exists) {
             return success;
         }
 
-        request = DatabasePrepare(fromDatabase, "SELECT version,status,is_warning,enabled,threshold_jpy_pips,"
+        int request = DatabasePrepare(fromDatabase, "SELECT version,status,is_warning,enabled,threshold_jpy_pips,"
             "entry_direction,h1_wave_direction,has_pips,h1_pips,has_jpy_pips,h1_jpy_pips "
             "FROM zigzag_elliot_alert_h1_range_warnings WHERE alert_id=?1");
         if (request == INVALID_HANDLE) {
@@ -162,11 +170,12 @@ private:
     /**
      * 同じSnapshotトランザクションで閾値と比較母集団を凍結する。
      */
-    static bool saveStatistics(const int fromDatabase, const long fromAlertId, const H1RangeWarning &fromValue) {
+    static bool saveStatistics(const int fromDatabase, const long fromAlertId, const H1RangeWarning &fromValue,
+            SqliteTimedRequest &fromRequest) {
         string sql = "INSERT INTO zigzag_elliot_alert_h1_range_statistics "
             "(alert_id,mode,unit,parent_wave,sample_count,period,threshold_pips,p50,p75,p90) "
             "VALUES(?1,?2,'PIPS',?3,?4,?5,?6,?7,?8,?9)";
-        int request = DatabasePrepare(fromDatabase, sql);
+        int request = fromRequest.prepare(fromDatabase, sql);
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -177,11 +186,10 @@ private:
             && DatabaseBind(request, 6, fromValue.p50) && DatabaseBind(request, 7, fromValue.p75)
             && DatabaseBind(request, 8, fromValue.p90);
         if (success) {
-            ResetLastError();
-            success = DatabaseRead(request) || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            success = SqliteExecutor::executeDml(request);
         }
 
-        DatabaseFinalize(request);
+        fromRequest.finish(success, "warning.statistics");
 
         return success;
     }

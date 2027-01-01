@@ -198,12 +198,7 @@ public:
             return false;
         }
 
-        int databaseHandle = this.database.getHandle();
-        long busyTimeout = -1;
-
-        return DatabaseExecute(databaseHandle, "PRAGMA busy_timeout = 0")
-            && SqliteBusyTimeout::readBusyTimeout(databaseHandle, busyTimeout, this.logger)
-            && busyTimeout == 0;
+        return SqliteBusyTimeout::setBusyTimeout(this.database.getHandle(), 0, this.logger);
     }
 
 private:

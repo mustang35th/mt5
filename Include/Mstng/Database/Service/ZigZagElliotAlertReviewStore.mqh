@@ -7,6 +7,9 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_REVIEW_STORE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_REVIEW_STORE_MQH
 
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqliteTimedRequest.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 
 /**
@@ -38,6 +41,9 @@ public:
      */
     void close() {
         if (this.database != NULL) {
+            this.loadRequest.close();
+            this.saveRequest.close();
+            this.changesRequest.close();
             delete this.database;
             this.database = NULL;
         }
@@ -55,7 +61,7 @@ public:
             return false;
         }
 
-        int request = DatabasePrepare(this.database.getHandle(),
+        int request = this.loadRequest.prepare(this.database.getHandle(),
             "SELECT status,note,revision FROM alert_reviews WHERE run_uid=? AND alert_id=?");
         if (request == INVALID_HANDLE) {
             return this.fail("読取準備", fromError);
@@ -63,9 +69,9 @@ public:
 
         bool success = DatabaseBind(request, 0, fromRunUid) && DatabaseBind(request, 1, fromAlertId);
         if (success) {
-            ResetLastError();
-            bool hasRow = DatabaseRead(request);
-            if (hasRow) {
+            bool hasRow = false;
+            success = SqliteLookup::readNext(request, hasRow);
+            if (success && hasRow) {
                 long status = -1;
                 success = DatabaseColumnType(request, 0) == DATABASE_FIELD_TYPE_INTEGER
                     && DatabaseColumnLong(request, 0, status) && status >= 0 && status <= 2
@@ -74,14 +80,13 @@ public:
                     && DatabaseColumnType(request, 2) == DATABASE_FIELD_TYPE_INTEGER
                     && DatabaseColumnLong(request, 2, fromRevision) && fromRevision > 0;
                 fromStatus = (int)status;
-            } else {
-                success = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
             }
         }
 
-        DatabaseFinalize(request);
+        int errorCode = GetLastError();
+        this.loadRequest.finish(success, "review.load");
         if (!success) {
-            return this.fail("読取（保存値不正を含む）", fromError);
+            return this.fail("読取（保存値不正を含む）", fromError, errorCode);
         }
 
         return true;
@@ -101,7 +106,7 @@ public:
             return false;
         }
 
-        int request = DatabasePrepare(this.database.getHandle(), this.saveSql());
+        int request = this.saveRequest.prepare(this.database.getHandle(), this.saveSql());
         if (request == INVALID_HANDLE) {
             return this.fail("保存準備", fromError);
         }
@@ -110,26 +115,26 @@ public:
             && DatabaseBind(request, 2, fromStatus) && DatabaseBind(request, 3, fromNote)
             && DatabaseBind(request, 4, (long)TimeLocal()) && DatabaseBind(request, 5, fromRevision);
         if (success) {
-            ResetLastError();
-            bool hasRow = DatabaseRead(request);
-            success = hasRow || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            success = SqliteExecutor::executeDml(request);
         }
 
-        DatabaseFinalize(request);
+        int errorCode = GetLastError();
+        this.saveRequest.finish(success, "review.save");
         if (!success) {
-            return this.fail("保存", fromError);
+            return this.fail("保存", fromError, errorCode);
         }
 
-        request = DatabasePrepare(this.database.getHandle(), "SELECT changes()");
+        request = this.changesRequest.prepare(this.database.getHandle(), "SELECT changes()");
         if (request == INVALID_HANDLE) {
             return this.fail("保存確認", fromError);
         }
 
         long changes = 0;
         success = DatabaseRead(request) && DatabaseColumnLong(request, 0, changes);
-        DatabaseFinalize(request);
+        errorCode = GetLastError();
+        this.changesRequest.finish(success, "review.changes");
         if (!success) {
-            return this.fail("保存確認", fromError);
+            return this.fail("保存確認", fromError, errorCode);
         }
 
         if (changes != 1) {
@@ -160,9 +165,9 @@ public:
 
         bool success = DatabaseBind(request, 0, fromRunUid);
         while (success) {
-            ResetLastError();
-            if (!DatabaseRead(request)) {
-                success = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+            bool hasRow = false;
+            success = SqliteLookup::readNext(request, hasRow);
+            if (!success || !hasRow) {
                 break;
             }
 
@@ -187,18 +192,28 @@ public:
             fromStates[count] = (int)status;
         }
 
+        int errorCode = GetLastError();
         DatabaseFinalize(request);
         if (!success) {
             ArrayFree(fromIds);
             ArrayFree(fromStates);
 
-            return this.fail("状態一覧読取", fromError);
+            return this.fail("状態一覧読取", fromError, errorCode);
         }
 
         return true;
     }
 
 private:
+    /** メモの読取用の要求。 */
+    SqliteTimedRequest loadRequest;
+
+    /** メモの保存用の要求。 */
+    SqliteTimedRequest saveRequest;
+
+    /** 保存件数の確認用の要求。 */
+    SqliteTimedRequest changesRequest;
+
     /** メモ専用の接続。 */
     SqliteDatabase *database;
 
@@ -235,9 +250,10 @@ private:
         }
 
         if (!this.database.open() || !DatabaseExecute(this.database.getHandle(), this.createSql())) {
+            int errorCode = GetLastError();
             this.database.close();
 
-            return this.fail("初期化", fromError);
+            return this.fail("初期化", fromError, errorCode);
         }
 
         return true;
@@ -258,8 +274,13 @@ private:
     /**
      * メモ本文をログへ出さず、処理名とエラーだけを返す。
      */
-    bool fail(const string fromOperation, string &fromError) {
-        fromError = "メモDB " + fromOperation + "に失敗しました。error=" + IntegerToString(GetLastError());
+    bool fail(const string fromOperation, string &fromError, const int fromCode = -1) {
+        int errorCode = fromCode;
+        if (errorCode == -1) {
+            errorCode = GetLastError();
+        }
+
+        fromError = "メモDB " + fromOperation + "に失敗しました。error=" + IntegerToString(errorCode);
 
         return false;
     }

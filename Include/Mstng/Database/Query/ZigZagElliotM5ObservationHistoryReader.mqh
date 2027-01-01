@@ -162,7 +162,7 @@ public:
             return 0;
         }
 
-        return this.readVersion("PRAGMA data_version");
+        return SqliteDatabase::readDataVersion(this.database.getHandle());
     }
 
     /**

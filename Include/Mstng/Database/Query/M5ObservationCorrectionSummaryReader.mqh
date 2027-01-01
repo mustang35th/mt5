@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawWorkload.mqh>
 #include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Common\M5BarInterval.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionSqlBuilder.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
@@ -79,12 +80,7 @@ public:
             && fromStart == this.startTime && fromEnd == this.endTime
             && fromObservationFile == this.observationFile && fromMode == this.mode
             && fromSymbol == this.symbol && fromSeconds == this.displaySeconds;
-        int folder = 0;
-        if (fromCommon) {
-            folder = FILE_COMMON;
-        }
-
-        bool missing = count > 0 && (fromFile == "" || !FileIsExist(fromFile, folder));
+        bool missing = count > 0 && (fromFile == "" || !DatabaseYear::exists(fromFile, fromCommon));
         if (missing && this.missingFileCleared && sameTarget) {
             return M5_CORRECTION_SUMMARY_UNCHANGED;
         }
@@ -206,13 +202,8 @@ private:
             return true;
         }
 
-        uint flags = DATABASE_OPEN_READONLY;
-        if (fromCommon) {
-            flags |= DATABASE_OPEN_COMMON;
-        }
-
         this.close();
-        this.handle = DatabaseOpen(fromFile, flags);
+        this.handle = SqliteDatabase::openReadOnlyHandle(fromFile, fromCommon);
         this.fileName = fromFile;
         this.common = fromCommon;
 

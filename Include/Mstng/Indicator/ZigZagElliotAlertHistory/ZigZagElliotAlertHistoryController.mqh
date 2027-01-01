@@ -829,12 +829,8 @@ private:
             }
 
             opened = path;
-            this.yearState.selectedYear = year;
-            if (ArraySize(this.alertIds) > 0) {
-                break;
-            }
-
-            year = search.nextFile(this.config.databaseFileName, this.config.useCommonFolder, path);
+            year = this.yearState.nextAfterRead(search, year, ArraySize(this.alertIds),
+                this.config.databaseFileName, this.config.useCommonFolder, path);
         }
 
         if (opened == "") {

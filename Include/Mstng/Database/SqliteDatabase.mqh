@@ -58,32 +58,25 @@ public:
             flags = flags | DATABASE_OPEN_COMMON;
         }
 
+        ulong started = GetMicrosecondCount();
         ResetLastError();
         this.databaseHandle = DatabaseOpen(this.fileName, flags);
 
-        if (this.databaseHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseOpen failed. fileName=%s error=%d",
-                    this.fileName,
-                    GetLastError()
-                )
-            );
+        return this.reportOpen(false, started, __FUNCTION__);
+    }
 
-            return false;
+    /**
+     * 読取専用のハンドルを取得する。接続の所有者がDatabaseCloseで解放する。
+     */
+    static int openReadOnlyHandle(const string fromFileName, const bool fromCommon) {
+        uint flags = DATABASE_OPEN_READONLY;
+        if (fromCommon) {
+            flags |= DATABASE_OPEN_COMMON;
         }
 
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "Database opened. fileName=%s common=%d",
-                this.fileName,
-                (int)this.useCommonFolder
-            )
-        );
+        ResetLastError();
 
-        return true;
+        return DatabaseOpen(fromFileName, flags);
     }
 
     /**
@@ -98,38 +91,10 @@ public:
             return true;
         }
 
-        uint flags = DATABASE_OPEN_READONLY;
+        ulong started = GetMicrosecondCount();
+        this.databaseHandle = openReadOnlyHandle(this.fileName, this.useCommonFolder);
 
-        if (this.useCommonFolder) {
-            flags = flags | DATABASE_OPEN_COMMON;
-        }
-
-        ResetLastError();
-        this.databaseHandle = DatabaseOpen(this.fileName, flags);
-
-        if (this.databaseHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseOpen failed. fileName=%s readOnly=1 error=%d",
-                    this.fileName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "Database opened. fileName=%s common=%d readOnly=1",
-                this.fileName,
-                (int)this.useCommonFolder
-            )
-        );
-
-        return true;
+        return this.reportOpen(true, started, __FUNCTION__);
     }
 
     /**
@@ -223,6 +188,30 @@ public:
     }
 
 private:
+    /**
+     * 接続時の情報と所要時間を1行で記録する。失敗時は計測前にエラーを退避する。
+     */
+    bool reportOpen(const bool fromReadOnly, const ulong fromStarted, const string fromMethodName) {
+        int errorCode = GetLastError();
+        ulong elapsed = GetMicrosecondCount() - fromStarted;
+        string mode = "";
+        if (fromReadOnly) {
+            mode = " readOnly=1";
+        }
+
+        if (this.databaseHandle == INVALID_HANDLE) {
+            this.logger.error(fromMethodName, StringFormat("DatabaseOpen failed. fileName=%s%s error=%d elapsedUs=%I64u",
+                this.fileName, mode, errorCode, elapsed));
+
+            return false;
+        }
+
+        this.logger.info(fromMethodName, StringFormat("Database opened. fileName=%s common=%d%s elapsedUs=%I64u",
+            this.fileName, (int)this.useCommonFolder, mode, elapsed));
+
+        return true;
+    }
+
     /** データベースファイル名。 */
     string fileName;
 

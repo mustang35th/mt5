@@ -345,12 +345,8 @@ private:
             }
 
             opened = true;
-            this.yearState.selectedYear = year;
-            if (ArraySize(this.items) > 0) {
-                break;
-            }
-
-            year = search.nextFile(this.fileName, this.common, path);
+            year = this.yearState.nextAfterRead(search, year, ArraySize(this.items),
+                this.fileName, this.common, path);
         }
 
         return opened;

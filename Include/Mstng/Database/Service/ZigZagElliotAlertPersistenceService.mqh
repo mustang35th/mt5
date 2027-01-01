@@ -13,6 +13,7 @@
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Common\AlertSaveTiming.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteTimedRequest.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertDao.mqh>
@@ -286,6 +287,15 @@ public:
     }
 
 private:
+    /** 円換算の更新用の要求。 */
+    SqliteTimedRequest jpyRequest;
+
+    /** H1警告の保存用の要求。 */
+    SqliteTimedRequest warningRequest;
+
+    /** H1統計の保存用の要求。 */
+    SqliteTimedRequest statisticsRequest;
+
     /** データベースハンドル。 */
     int databaseHandle;
 
@@ -421,12 +431,13 @@ private:
             }
 
             AlertSaveTiming timing(alertSaveExtra);
-            isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_alerts", fromAlertEntity.id, conversion);
+            isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_alerts", fromAlertEntity.id, conversion, this.jpyRequest);
         }
 
         if (isSaved) {
             AlertSaveTiming timing(alertSaveExtra);
-            isSaved = H1RangeWarningDao::save(this.databaseHandle, fromAlertEntity.id, fromAlertEntity.h1RangeWarning);
+            isSaved = H1RangeWarningDao::save(this.databaseHandle, fromAlertEntity.id, fromAlertEntity.h1RangeWarning,
+                this.warningRequest, this.statisticsRequest);
         }
 
         int timeFrameCount = ArraySize(fromTimeFrameEntities);

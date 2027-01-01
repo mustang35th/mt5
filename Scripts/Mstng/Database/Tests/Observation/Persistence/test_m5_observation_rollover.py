@@ -142,6 +142,7 @@ assert.deepEqual(years(0,0,0,-1,0),[0,-1,-1,-1]);
         methods += method(search, "nextFile", "fromBaseFile,fromCommon,fromPath").replace("fromPath =", "fromPath.value =").replace(
             "exists(fromPath,", "exists(fromPath.value,")
         checks = method(state, "reset", "") + method(state, "shouldReload", "fromFirst,fromRun,fromEnd,fromEditing=false")
+        checks += method(state, "nextAfterRead", "fromSearch,fromYear,fromCount,fromBaseFile,fromCommon,fromPath")
         configure = method(database / "DatabaseYear.mqh", "configure", "fromEnabled,fromFirst,fromResolved")
         configure = configure.replace("fromResolved =", "fromResolved.value =").replace("!validStart(", "!this.validStart(")
         run_fixture("class Search {\n" + methods + "}\nclass State {\n" + checks + "}\nclass Y extends DatabaseYear {static " + configure + r"""
@@ -165,6 +166,16 @@ assert.equal(search.nextFile('a',true,path),2027);assert.equal(path.value,'2027\
 assert.equal(search.nextFile('a',true,path),-1);
 search.initialize(0,0,0,0,-1,midnight);
 assert.equal(search.nextFile('a',false,path),0);assert.equal(path.value,'a');
+DatabaseYear.exists=()=>true;
+search.initialize(2027,0,0,0,-1,Date.UTC(2028,0,1)/1000);
+assert.equal(search.nextFile('a',true,path),2028);
+assert.equal(state.nextAfterRead(search,2028,0,'a',true,path),2027);
+assert.equal(state.selectedYear,2028);assert.equal(path.value,'2027\\a');
+assert.equal(state.nextAfterRead(search,2027,1,'a',true,path),-1);
+assert.equal(state.selectedYear,2027);assert.equal(path.value,'2027\\a');
+assert.equal(search.next(),0);
+assert.equal(state.nextAfterRead(search,0,0,'a',true,path),-1);
+assert.equal(state.selectedYear,0);
 """)
 
     def test_alert_pending_snapshot_stays_in_previous_database(self):

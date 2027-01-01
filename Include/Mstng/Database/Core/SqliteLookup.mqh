@@ -50,6 +50,16 @@ public:
     }
 
     /**
+     * 1行進めて正常終端と失敗を区別する。要求は呼び出し元で解放する。
+     */
+    static bool readNext(const int fromRequest, bool &fromHasRow) {
+        ResetLastError();
+        fromHasRow = DatabaseRead(fromRequest);
+
+        return fromHasRow || GetLastError() == ERR_DATABASE_NO_MORE_DATA;
+    }
+
+    /**
      * 失敗または該当なしの場合は解放する。行がある場合だけ呼び出し側でfinishする。
      *
      * @param fromHasRow 列を取得できる行がある場合true。

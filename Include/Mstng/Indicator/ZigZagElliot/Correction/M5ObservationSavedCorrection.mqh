@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 
 #include <Mstng\Common\DrawWorkload.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -145,12 +146,8 @@ private:
             return;
         }
 
-        int folder = 0;
-        if (fromSource.useCommonFolder) {
-            folder = FILE_COMMON;
-        }
-
-        if (fromSource.correctionFile == "" || !FileIsExist(fromSource.correctionFile, folder)) {
+        if (fromSource.correctionFile == ""
+                || !DatabaseYear::exists(fromSource.correctionFile, fromSource.useCommonFolder)) {
             this.disconnect();
             this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, true);
 

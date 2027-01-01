@@ -16,12 +16,24 @@
 class SqliteContextResources {
 public:
     /**
-     * 書込用の接続を作成する。接続失敗時に未使用のDBを残さない。
+     * 書込用または読取専用の接続を作成する。接続失敗時に未使用のDBを残さない。
      */
-    static SqliteDatabase *openDatabase(const string fromFileName, const bool fromUseCommonFolder) {
+    static SqliteDatabase *openDatabase(const string fromFileName, const bool fromUseCommonFolder,
+            const bool fromReadOnly = false) {
         SqliteDatabase *database = new SqliteDatabase(fromFileName, fromUseCommonFolder);
 
-        if (database == NULL || !database.open()) {
+        if (database == NULL) {
+            return NULL;
+        }
+
+        bool opened = false;
+        if (fromReadOnly) {
+            opened = database.openReadOnly();
+        } else {
+            opened = database.open();
+        }
+
+        if (!opened) {
             SqliteContextResources::closeDatabase(database);
 
             return NULL;

@@ -96,7 +96,9 @@ public class ProviderFixture {
         yearly = ROOT / "Include/Mstng/Database/Service/CurrencyStrengthYearlyRankQueryService.mqh"
         source = yearly.read_text(encoding='utf-8-sig')
         body = method(source, "getObservationDataVersion").replace("::", ".").replace("NULL", "null")
-        body = body.replace("year, exists", "year, ref exists").replace("request, 0, version", "request, 0, ref version")
+        database = (ROOT / "Include/Mstng/Database/SqliteDatabase.mqh").read_text(encoding="utf-8-sig")
+        version = method(database, "readDataVersion").replace("request, 0, version", "request, 0, ref version")
+        body = body.replace("year, exists", "year, ref exists").replace("SqliteDatabase.readDataVersion", "readDataVersion")
         fixture = r'''
 using System;
 public class Probe {
@@ -120,6 +122,7 @@ public class Probe {
  bool DatabaseRead(int request){return !failRead;}
  bool DatabaseColumnLong(int request,int column,ref long value){value=7;return true;}
  void DatabaseFinalize(int request){finalized++;}
+ long readDataVersion(int fromHandle){''' + version + r'''}
  long getObservationDataVersion(long fromStartM5Time,long fromTargetM5Time,ref bool fromSameConnection){
 ''' + body + r'''
  }

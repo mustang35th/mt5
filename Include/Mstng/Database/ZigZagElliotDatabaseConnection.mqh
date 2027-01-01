@@ -19,20 +19,7 @@ public:
      * 通常保存時は5秒以上の待機を確認する。終了直前の待機解除は対象外。
      */
     static bool configure(const int fromDatabaseHandle, Logger &fromLogger) {
-        const int timeout = 5000;
-        ResetLastError();
-
-        if (!DatabaseExecute(fromDatabaseHandle, "PRAGMA busy_timeout = " + IntegerToString(timeout))) {
-            fromLogger.error(__FUNCTION__, StringFormat("busy_timeout configuration failed. error=%d", GetLastError()));
-
-            return false;
-        }
-
-        long busyTimeout = 0;
-        if (!SqliteBusyTimeout::readBusyTimeout(fromDatabaseHandle, busyTimeout, fromLogger)
-                || busyTimeout < timeout) {
-            fromLogger.error(__FUNCTION__, StringFormat("busy_timeout verification failed. actual=%I64d", busyTimeout));
-
+        if (!SqliteBusyTimeout::setBusyTimeout(fromDatabaseHandle, 5000, fromLogger, "", true)) {
             return false;
         }
 

@@ -12,10 +12,12 @@
 
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\Core\SqliteContextResources.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
+#include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationDatabaseGuard.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
@@ -240,13 +242,7 @@ private:
      * @return 新規ファイルまたは利用できる既存DBの場合true。
      */
     bool inspectExistingDatabase() {
-        int folderFlag = 0;
-
-        if (this.useCommonFolder) {
-            folderFlag = FILE_COMMON;
-        }
-
-        if (!FileIsExist(this.fileName, folderFlag)) {
+        if (!DatabaseYear::exists(this.fileName, this.useCommonFolder)) {
             return true;
         }
 
@@ -336,31 +332,19 @@ private:
             return false;
         }
 
-        ResetLastError();
+        if (!SqliteTransaction::begin(fromDatabaseHandle, this.logger, __FUNCTION__)) {
+            return false;
+        }
 
-        if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("schema transaction begin failed. error=%d", GetLastError())
-            );
+        if (!this.runDao.createTable() || !this.persistenceService.createTables()) {
+            int errorCode = GetLastError();
+            SqliteTransaction::rollback(fromDatabaseHandle, this.logger, __FUNCTION__);
+            this.logger.error(__FUNCTION__, StringFormat("M5 observation schema preparation failed. error=%d", errorCode));
 
             return false;
         }
 
-        bool isCreated = this.runDao.createTable() && this.persistenceService.createTables();
-
-        if (isCreated && DatabaseTransactionCommit(fromDatabaseHandle)) {
-            return true;
-        }
-
-        int errorCode = GetLastError();
-        DatabaseTransactionRollback(fromDatabaseHandle);
-        this.logger.error(
-            __FUNCTION__,
-            StringFormat("M5 observation schema preparation failed. error=%d", errorCode)
-        );
-
-        return false;
+        return SqliteTransaction::commitMigration(fromDatabaseHandle, this.logger, __FUNCTION__);
     }
 
     /**

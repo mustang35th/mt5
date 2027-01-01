@@ -536,7 +536,8 @@ public class Fixture {
 
     def test_dao_reads_frozen_results_and_rejects_inconsistent_rows(self):
         dao = (BASE / "Database/Dao/H1RangeWarningDao.mqh").read_text(encoding="utf-8-sig")
-        body = warning_syntax(method(dao, "load"))
+        body = warning_syntax(method(dao, "load")).replace("Logger logger;", "Logger logger=new Logger();")
+        body = body.replace("SqliteTableColumns.hasTable(", "hasTable(").replace("exists, logger, __FUNCTION__", 'ref exists, logger, "load"')
         body = re.sub(r'"\s*\n\s*"', '" + "', body)
         body = re.sub(r"DatabaseColumn(Integer|Text|Double)\(request, (\d+), ([\w.]+)\)",
                       r"DatabaseColumn\1(request, \2, ref \3)", body)
@@ -547,6 +548,11 @@ public class Fixture {
         source = "using System;using System.Globalization;\n"+conversion_fixture()+warning_fixture()+r'''
 public class Fixture {
  const int INVALID_HANDLE=-1,ERR_DATABASE_NO_MORE_DATA=501;bool exists=true,bindFails,readFails;
+ class Logger {}
+ bool hasTable(int db,string table,ref bool found,Logger log,string caller){
+  found=exists;
+  return table=="zigzag_elliot_alert_h1_range_warnings" && !readFails;
+ }
  object[] row,statistics;int error;
  int DatabasePrepare(int db,string sql){return sql.Contains("sqlite_master") ? 1 : sql.Contains("range_statistics") ? 3 : 2;}
  bool DatabaseBind(int request,int index,long value){return !bindFails;}

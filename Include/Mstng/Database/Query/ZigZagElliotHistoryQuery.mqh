@@ -8,6 +8,9 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_HISTORY_QUERY_MQH
 
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
+#include <Mstng\Database\Core\SqliteContextResources.mqh>
+#include <Mstng\Database\Core\SqliteLookup.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -38,14 +41,9 @@ public:
             return NULL;
         }
 
-        SqliteDatabase *database = new SqliteDatabase(fromFileName, fromUseCommonFolder);
-        if (database == NULL || !database.openReadOnly()) {
+        SqliteDatabase *database = SqliteContextResources::openDatabase(fromFileName, fromUseCommonFolder, true);
+        if (database == NULL) {
             fromError = this.label + "を読み取り専用で開けません。";
-            if (database != NULL) {
-                delete database;
-            }
-
-            return NULL;
         }
 
         return database;
@@ -110,19 +108,13 @@ public:
      * 正常な終端と読取エラーを区別する。
      */
     bool readNext(const int fromRequest, bool &fromHasRow, string &fromError) {
-        ResetLastError();
-        fromHasRow = DatabaseRead(fromRequest);
-        if (fromHasRow) {
-            return true;
+        if (!SqliteLookup::readNext(fromRequest, fromHasRow)) {
+            this.databaseError("read next", fromError);
+
+            return false;
         }
 
-        if (GetLastError() == ERR_DATABASE_NO_MORE_DATA) {
-            return true;
-        }
-
-        this.databaseError("read next", fromError);
-
-        return false;
+        return true;
     }
 
     /**
@@ -136,25 +128,12 @@ public:
             return false;
         }
 
-        bool success = true;
-        bool hasRow = false;
-        while (true) {
-            if (!this.readNext(request, hasRow, fromError)) {
-                success = false;
-                break;
-            }
-            if (!hasRow) {
-                break;
-            }
-
-            string name = "";
-            if (!SqliteColumnReader::readTextValue(request, 1, name)) {
-                fromError = this.columnError;
-                success = false;
-                break;
-            }
-
-            fromColumns += name + ",";
+        bool columnFailed = false;
+        bool success = SqliteTableColumns::readNames(request, fromColumns, columnFailed);
+        if (columnFailed) {
+            fromError = this.columnError;
+        } else if (!success) {
+            this.databaseError("read next", fromError);
         }
 
         DatabaseFinalize(request);

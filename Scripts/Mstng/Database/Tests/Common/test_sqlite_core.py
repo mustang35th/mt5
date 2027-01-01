@@ -25,7 +25,10 @@ def production_classes():
     source = source.replace("static bool ", "public static bool ")
     source = source.replace("Logger &", "Logger ").replace("SqliteReusableRequest &", "SqliteReusableRequest ")
     source = source.replace("SqliteReusableRequest request;", "var request = new SqliteReusableRequest();")
+    source = source.replace("int &fromErrorCode", "ref int fromErrorCode")
+    source = re.sub(r"(try(?:Begin|Commit)\(fromDatabaseHandle, )", r"\1ref ", source)
     source = source.replace("long &fromInsertId", "ref long fromInsertId")
+    source = source.replace("fromDatabaseHandle, insertId, fromLogger", "fromDatabaseHandle, ref insertId, fromLogger")
     source = source.replace(", fromInsertId, fromLogger", ", ref fromInsertId, fromLogger")
     return re.sub(r", 0, (fromInsertId|isEnabled)\)", r", 0, ref \1)", source)
 
@@ -120,15 +123,61 @@ public class Checks : Api {
         Check(!SqliteTransaction.commitMigration(1,log,"migration") && rollbacks==2,"migration rollback");
         Check(log.errors.Contains("Rollback failed. error=%d 55") && log.errors.EndsWith("error=%d 44\n"),
               "preserve both failures");
+        long run=0;
+        rowId=74;
+        request.prepare(1,"insert");
+        Check(SqliteExecutor.insertRun(request,true,1,ref run,log,"dao","run") && run==74,"run id");
+        request.prepare(1,"insert");
+        Check(!SqliteExecutor.insertRun(request,false,1,ref run,log,"dao","run") && run==74,"no stale id on bind failure");
+        rowId=0;
+        request.prepare(1,"insert");
+        Check(!SqliteExecutor.insertRun(request,true,1,ref run,log,"dao","run") && run==74,"invalid run id");
     }
 }
 """
 
 
 class SqliteCoreTests(unittest.TestCase):
+    def test_timed_request_reuse_failure_and_connection_change(self):
+        path = ROOT / "Include/Mstng/Database/Core/SqliteTimedRequest.mqh"
+        timed = csharp_class(path, "SqliteTimedRequest").replace("int prepare(", "public int prepare(")
+        timed = timed.replace("SqliteReusableRequest request;", "SqliteReusableRequest request=new SqliteReusableRequest();")
+        timed = timed.replace("Logger logger;", "Logger logger=new Logger();").replace("__FUNCTION__", '"finish"')
+        timed = timed.replace("(int)this.reused", "Convert.ToInt32(this.reused)")
+        timed = timed.replace("(int)fromSuccess", "Convert.ToInt32(fromSuccess)")
+        api = API.replace("public string errors", "public static int reports; "
+                          "public void info(string method,string message){reports++;} public string errors")
+        api = api.replace("protected static long rowId", "protected static ulong now; "
+                          "protected static ulong GetMicrosecondCount(){return now;} protected static long rowId")
+        api = api.replace("resets++;return true;", "resets++;return handle!=4;")
+        code = api + production_classes() + timed + r"""
+public class Timed : Api {
+    static void Check(bool ok,string label){if(!ok)throw new Exception(label);}
+    public static void Run(){
+        var req=new SqliteTimedRequest();
+        Check(req.prepare(1,"A")==1,"first");
+        now+=99999;req.finish(true,"test");
+        Check(Logger.reports==0 && req.prepare(1,"A")==1,"reuse");
+        now+=100000;req.finish(true,"test");
+        Check(Logger.reports==1 && req.prepare(1,"B")==2 && closes==1,"SQL change");
+        now+=100000;req.finish(true,"test");
+        Check(Logger.reports==1 && req.prepare(2,"B")==3 && closes==2,"DB change");
+        now+=60000000;req.finish(false,"test");
+        Check(Logger.reports==2 && closes==3 && req.prepare(2,"B")==4,"failed request");
+        req.finish(true,"test");
+        Check(closes==4 && req.prepare(2,"B")==5,"failed reset");
+        req.close();req.close();
+        Check(closes==5 && req.prepare(2,"B")==6,"reopened handle");
+        req.close();
+    }
+}
+"""
+        self.assertIn("PASS", run_csharp(code, '[Timed]::Run(); "PASS"'))
+
     def test_history_columns_and_migration_handle_errors_and_concurrent_add(self):
         db = ROOT / "Include/Mstng/Database"
         history = (db / "Query/ZigZagElliotHistoryQuery.mqh").read_text(encoding="utf-8-sig")
+        lookup = (db / "Core/SqliteLookup.mqh").read_text(encoding="utf-8-sig")
         columns = (db / "Core/SqliteTableColumns.mqh").read_text(encoding="utf-8-sig")
         migration = (db / "Dao/Migration/ZigZagElliotColumnMigration.mqh").read_text(encoding="utf-8-sig")
         alerts = (db / "Dao/Migration/ZigZagElliotAlertDecisionColumns.mqh").read_text(encoding="utf-8-sig")
@@ -140,7 +189,7 @@ class SqliteCoreTests(unittest.TestCase):
             body = body.replace("ArraySize(fromColumnNames)", "fromColumnNames.Length")
             body = body.replace("ArraySize(fromNames)", "fromNames.Length").replace("ZigZagElliotColumnMigration.", "")
             body = body.replace("ArraySize(fromDefinitions)", "fromDefinitions.Length")
-            return re.sub(r",\s+(columnName|name|hasRow|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn|exists|fromTableSql)(?=[,)])",
+            return re.sub(r",\s+(columnName|name|hasRow|fromHasRow|fromColumns|columnFailed|fromError|hasColumnValue|hasColumnAfterFailure|fromHasColumn|exists|fromTableSql)(?=[,)])",
                           r", ref \1", body)
 
         code = r"""
@@ -178,6 +227,13 @@ public class ColumnFixture {
  }
  void databaseError(string fromOperation,ref string fromError){""" + adapt(history,"databaseError") + r"""}
  int prepare(int fromHandle,string fromSql,ref string fromError){""" + adapt(history,"prepare") + r"""}
+ static class SqliteLookup {
+  public static bool readNext(int fromRequest,ref bool fromHasRow){""" + adapt(lookup,"readNext") + r"""}
+ }
+ static class SqliteTableColumns {
+  public static bool readNames(int fromRequest,ref string fromColumns,ref bool fromColumnFailed){
+   """ + adapt(columns,"readNames") + r"""}
+ }
  bool readNext(int fromRequest,ref bool fromHasRow,ref string fromError){""" + adapt(history,"readNext") + r"""}
  bool tableColumns(int fromHandle,string fromTable,ref string fromColumns,ref string fromError){
  """ + adapt(history,"tableColumns") + r"""}
@@ -526,6 +582,11 @@ public class DbCases : Api {
         handle=SqliteLookup.prepareBoundLong(1,"select",5000000000L,log,"dao");
         Check(handle!=INVALID_HANDLE && closes==27,"bound query stays open");
         Check(SqliteLookup.finish(handle,true,log,"dao","read") && closes==28,"bound caller closes once");
+        rowId=6000;
+        Check(SqliteBusyTimeout.setBusyTimeout(1,5000,log,"",true),"minimum wait");
+        Check(!SqliteBusyTimeout.setBusyTimeout(1,0,log),"no wait must match exactly");
+        rowId=0;
+        Check(SqliteBusyTimeout.setBusyTimeout(1,0,log),"no wait");
     }
 }
 """

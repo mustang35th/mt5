@@ -156,11 +156,9 @@ public:
         }
 
         bool bound = ZigZagElliotAlertRunMapper::bindEntity(requestHandle, fromEntity);
-        if (!SqliteExecutor::executeBoundInsert(request, bound, this.logger, __FUNCTION__, "insert alert run", false)) {
-            return false;
-        }
 
-        return this.getLastInsertId(fromEntity.id);
+        return SqliteExecutor::insertRun(request, bound, this.databaseHandle, fromEntity.id,
+            this.logger, __FUNCTION__, "insert alert run");
     }
 
     /**
@@ -336,16 +334,6 @@ private:
 
     /** ロガー。 */
     Logger logger;
-
-    /**
-     * 直前に追加したレコードIDを取得する。
-     *
-     * @param fromInsertId 取得したIDの格納先。
-     * @return IDを取得できた場合はtrue。
-     */
-    bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
-    }
 
     /**
      * SQLを直接実行する。

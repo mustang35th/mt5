@@ -22,13 +22,15 @@ public:
      * @param fromTimeoutMilliseconds タイムアウト時間（ミリ秒）。
      * @param fromLogger ロガー。
      * @param fromOperationName SQLの操作名。省略時は待機時間をログに残す。
-     * @return 設定値が一致した場合true。
+     * @param fromAllowLonger 指定した時間を下限として確認する場合true。
+     * @return 待機時間の確認に成功した場合true。
      */
     static bool setBusyTimeout(
         const int fromDatabaseHandle,
         const int fromTimeoutMilliseconds,
         Logger &fromLogger,
-        const string fromOperationName = ""
+        const string fromOperationName = "",
+        const bool fromAllowLonger = false
     ) {
         string sql = "PRAGMA busy_timeout = ";
         sql += IntegerToString(fromTimeoutMilliseconds);
@@ -58,7 +60,7 @@ public:
             return false;
         }
 
-        if (actualTimeout == fromTimeoutMilliseconds) {
+        if (actualTimeout == fromTimeoutMilliseconds || (fromAllowLonger && actualTimeout > fromTimeoutMilliseconds)) {
             return true;
         }
 

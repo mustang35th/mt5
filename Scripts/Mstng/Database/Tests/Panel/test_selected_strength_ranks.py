@@ -71,7 +71,7 @@ public class Timings {
  void info(string method,string text){}
  string StringFormat(string pattern,params object[] args){return pattern;}
  string TimeToString(long time,int mode){return "";}
- bool FileIsExist(string name,int flags){return !missing;}
+ static class DatabaseYear {public static bool exists(string name,bool common){return !missing;}}
 """ + code + r"""
  void check(string mode,int expected,string calls){
   trace="";

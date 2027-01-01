@@ -17,6 +17,7 @@
 #include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthUpdatedAtMigration.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -158,54 +159,18 @@ public:
 
         string sql = this.buildInsertSql();
 
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
-
+        SqliteReusableRequest request;
+        int requestHandle = SqliteExecutor::prepareInsert(request, this.databaseHandle, sql, this.logger, __FUNCTION__);
         if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
             return false;
         }
 
         ResetLastError();
-
         int nextParameterIndex = 0;
+        bool bound = this.bind(requestHandle, fromEntity, nextParameterIndex);
 
-        if (!this.bind(requestHandle, fromEntity, nextParameterIndex)) {
-            int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
-            );
-
-            return false;
-        }
-
-        bool isExecuted = SqliteExecutor::executeRequest(
-            this.logger, requestHandle,
-            __FUNCTION__,
-            "insert run"
-        );
-
-        DatabaseFinalize(requestHandle);
-
-        if (!isExecuted) {
-            return false;
-        }
-
-        long insertId = 0;
-
-        if (!this.getLastInsertId(insertId)) {
-            return false;
-        }
-
-        fromEntity.id = insertId;
-
-        return true;
+        return SqliteExecutor::insertRun(request, bound, this.databaseHandle, fromEntity.id,
+            this.logger, __FUNCTION__, "insert run");
     }
 
     /**
@@ -738,16 +703,6 @@ private:
         return (datetime)(
             m5BarTimeValue - m5BarTimeValue % m15PeriodSeconds
         );
-    }
-
-    /**
-     * 直前に追加したレコードIDを取得する。
-     *
-     * @param fromInsertId 取得したIDの格納先。
-     * @return IDを取得できた場合はtrue。
-     */
-    bool getLastInsertId(long &fromInsertId) {
-        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
     }
 
     /**

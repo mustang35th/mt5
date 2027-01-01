@@ -8,6 +8,7 @@
 #define MSTNG_DATABASE_YEAR_READ_STATE_MQH
 
 #include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\DatabaseYearSearch.mqh>
 
 /**
  * 単独の履歴画面で選択中のDB年と、新年の一致Runを再検索する期限を管理する。
@@ -23,6 +24,20 @@ public:
     void reset() {
         this.selectedYear = -1;
         this.nextYearCheck = 0;
+    }
+
+    /**
+     * 読み込みに成功した年を記録し、空の場合だけ前のDBを探す。
+     * 最後まで空でも最後に開けた年を保持する。読取エラー時は呼び出さない。
+     */
+    int nextAfterRead(DatabaseYearSearch &fromSearch, const int fromYear, const int fromCount,
+            const string fromBaseFile, const bool fromCommon, string &fromPath) {
+        this.selectedYear = fromYear;
+        if (fromCount > 0) {
+            return -1;
+        }
+
+        return fromSearch.nextFile(fromBaseFile, fromCommon, fromPath);
     }
 
     /**

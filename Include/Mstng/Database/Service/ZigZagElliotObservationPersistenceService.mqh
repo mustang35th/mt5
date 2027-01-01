@@ -12,6 +12,7 @@
 
 #include <Mstng\Database\Core\SqliteBusyTimeout.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteTimedRequest.mqh>
 #include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
@@ -233,6 +234,9 @@ public:
     }
 
 private:
+    /** 円換算の更新用の要求。 */
+    SqliteTimedRequest jpyRequest;
+
     /** データベースハンドル。 */
     int databaseHandle;
 
@@ -430,7 +434,7 @@ private:
         if (isSaved) {
             JpyPipConversion conversion;
             JpyPipConversionCapture::capture(fromObservationEntity.symbolName, conversion);
-            isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_observations", fromObservationEntity.id, conversion);
+            isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_observations", fromObservationEntity.id, conversion, this.jpyRequest);
         }
 
         if (!isSaved) {
