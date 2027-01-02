@@ -36,8 +36,7 @@ public:
             return false;
         }
 
-        return MathIsValidNumber(fromQuote.bid) && MathIsValidNumber(fromQuote.ask)
-            && fromQuote.bid > 0.0 && fromQuote.ask >= fromQuote.bid
+        return RateUtil::isValidQuote(fromQuote)
             && fromQuote.time >= barTime
             && fromQuote.time < barTime + PeriodSeconds(_Period)
             && fromQuote.time <= serverTime + 2 && serverTime - fromQuote.time <= 30;
@@ -55,16 +54,10 @@ public:
             return false;
         }
 
-        double pipSize = RateUtil::getPoint(fromState.marketContext)
-            * RateUtil::getPipInPoints(fromState.marketContext);
-        if (!MathIsValidNumber(pipSize) || pipSize <= 0.0) {
-            return false;
-        }
-
-        // 3pips超を丸めて通さないよう、表示用のpips丸めは行わない。
-        // 自動表示では最新気配の上限超過を丸めで見逃さない。
-        double spread = (quote.ask - quote.bid) / pipSize;
-        if (!ZigZagElliotEntryPolicy::acceptsSpread(_Period, spread)) {
+        // 自動表示の直前は上限超過を丸めずに確認する。
+        double spread = 0.0;
+        if (!RateUtil::tryQuoteSpread(fromState.marketContext, quote, spread)
+                || !ZigZagElliotEntryPolicy::acceptsSpread(_Period, spread)) {
             return false;
         }
 

@@ -80,12 +80,18 @@ int OnInit() {
         ZZE_DATABASE_ALERT, testerDatabaseTarget, tester);
     DatabaseDestination::prepareWriter(testerDatabaseTarget, tester, observationDatabaseUseCommonFolder);
 
-    int result = ElliotObservationInitializer::initialize(
-        gHiddenBuffer, gObservationEvents, observationDatabaseFileName, observationDatabaseUseCommonFolder,
-        observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime,
-        observationQueueCapacity, false, "", observationYearly, observationFirstYear,
+    ElliotObservationDatabaseSettings database = {
+        observationDatabaseFileName, observationDatabaseUseCommonFolder, observationYearly, observationFirstYear
+    };
+    ElliotObservationSchedule schedule = {
+        observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime, observationQueueCapacity
+    };
+    ElliotObservationPanelSettings panel = {
         statusPanelVisible, statusPanelCorner, statusPanelXDistance, statusPanelYDistance, statusPanelDetailVisible
-    );
+    };
+
+    int result = ElliotObservationInitializer::initialize(
+        gHiddenBuffer, gObservationEvents, database, schedule, panel, false, "");
     if (result == INIT_SUCCEEDED) {
         gVersionLabel.show("ZigZagElliotH1ObservationAll", ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION);
     }

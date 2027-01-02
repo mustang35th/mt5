@@ -36,6 +36,9 @@ class SettingsTests(unittest.TestCase):
                                   ('Alert', 'Database', 'Observation', 'Entry', 'Strength', 'Display')])
         defaults = ''.join(method(config, name) for name in groups)
         self.assertEqual(defaults.count('this.applyH1EntryPolicy();'), 1)
+        self.assertEqual(defaults.count('ElliotStrengthDatabaseSettings::applyIndicator(this, CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER);'), 1)
+        shared = (DIRECTORY / 'Strength/ElliotStrengthDatabaseSettings.mqh').read_text(encoding='utf-8-sig')
+        defaults += method(shared, 'apply').replace('fromTarget.', 'this.')
         fields = re.findall(r'^    \w+ (\w+);', config, re.M)
         assignments = re.findall(r'this\.(\w+)\s*=', defaults + method(config, 'applyH1EntryPolicy'))
         self.assertCountEqual(fields, assignments)
@@ -116,7 +119,7 @@ class SettingsTests(unittest.TestCase):
                       method(indicator, 'applyDatabaseSettings'))
         self.assertIn('fromConfig.m5ObservationDisplayUseCommonFolder = databaseUseCommonFolder;',
                       method(indicator, 'applyObservationSettings'))
-        self.assertIn('currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,',
+        self.assertIn('ElliotStrengthDatabaseSettings::applyIndicator(fromConfig, currencyStrengthDatabaseProfile);',
                       method(indicator, 'applyStrengthSettings'))
 
     def test_live_database_year_settings_are_shared(self):
@@ -161,21 +164,23 @@ class SettingsTests(unittest.TestCase):
         defaults = (ROOT / 'Include/Mstng/Database/CurrencyStrengthDatabaseDefaults.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('#define CURRENCY_STRENGTH_DATABASE_FILE "mstng-currency-strength.sqlite"', defaults)
         self.assertIn('#define CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR true', defaults)
-        self.assertIn('const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;', indicator)
-        self.assertIn('const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;', indicator)
+        shared = (DIRECTORY / 'Strength/ElliotStrengthDatabaseSettings.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('apply(fromTarget, CURRENCY_STRENGTH_DATABASE_FILE, CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR, '
+                      'ZZE_STRENGTH_USE_COMMON, fromProfile, ZZE_STRENGTH_VOTE_MODE);',
+                      ' '.join(method(shared, 'applyIndicator').split()))
         for program in ('CurrencyStrengthElliot', 'CurrencyStrengthRankHistory', 'CurrencyStrengthRankDeltaHistory',
-                        'CurrencyStrengthAllRankHistory', 'ZigZagElliotMonitor'):
+                        'CurrencyStrengthAllRankHistory'):
             with self.subTest(program=program):
                 source = (ROOT / f'Indicators/{program}.mq5').read_text(encoding='utf-8-sig')
                 if program == 'CurrencyStrengthElliot':
                     self.assertIn('DatabaseDestination::strength(strengthTesterTarget, Util::isStrategyTester())', source)
                 else:
                     self.assertIn('= CURRENCY_STRENGTH_DATABASE_FILE;', source)
-                flag = 'currencyStrengthDatabaseSplitByYear' if program == 'ZigZagElliotMonitor' else 'databaseSplitByYear'
+                flag = 'databaseSplitByYear'
                 self.assertIn(f'const bool {flag} = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;', source)
                 self.assertNotRegex(source, r'(?m)^input.*SplitByYear\b')
                 self.assertIn(flag, method(source, 'OnInit'))
-        self.assertIn('ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,',
+        self.assertIn('ElliotStrengthDatabaseSettings::applyIndicator(fromConfig, currencyStrengthDatabaseProfile);',
                       method(indicator, 'applyStrengthSettings'))
 
     def test_normal_strength_filters_vote_mail_and_refresh_are_fixed(self):
@@ -183,7 +188,6 @@ class SettingsTests(unittest.TestCase):
         inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
         self.assertNotIn('currencyStrengthEntryFilterEnabled', inputs)
         self.assertNotIn('currencyStrengthRefreshSeconds', inputs)
-        self.assertIn('const int currencyStrengthRefreshSeconds = 15;', indicator.splitlines())
         entry = method(indicator, 'applyEntrySettings')
         self.assertIn('ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig, _Period);', entry)
         self.assertIn('const bool currencyStrengthGapMailEnabled = true;', indicator)
@@ -204,9 +208,15 @@ class SettingsTests(unittest.TestCase):
         monitor = (ROOT / 'Indicators/ZigZagElliotMonitor.mq5').read_text(encoding='utf-8-sig')
         for program in (indicator, monitor):
             self.assertNotRegex(program, r'input\s*\([^)]*\)\s*\w+\s+currencyStrength(?:VoteWeightMode|DatabaseUseCommonFolder)')
-            self.assertIn('currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,', program)
-            self.assertIn('ZZE_STRENGTH_VOTE_MODE);', program)
-        self.assertIn('fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;', strength)
+            self.assertNotRegex(program, r'(?m)^input.*SplitByYear\b')
+        self.assertIn('ElliotStrengthDatabaseSettings::applyIndicator(config.entryConfig, currencyStrengthDatabaseProfile);',
+                      method(monitor, 'OnInit'))
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('const int ZZE_STRENGTH_REFRESH_SECONDS = 15;', shared)
+        self.assertIn('this.currencyStrengthRefreshSeconds = ZZE_STRENGTH_REFRESH_SECONDS;',
+                      method(config, 'initializeStrengthDefaults'))
+        loader = (ROOT / 'Include/MstngEaCommon/Strategy/EaCurrencyStrengthLoader.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('settings.initializeWithInterval(fromConfig, ZZE_STRENGTH_REFRESH_SECONDS);', loader)
         self.assertIn('currencyStrengthDatabaseProfile', inputs)
         self.assertNotIn('currencyStrengthRankVisible', inputs)
         self.assertIn('const bool currencyStrengthRankVisible = true;', indicator)

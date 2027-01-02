@@ -69,32 +69,21 @@ public:
      * 削除通知のあるチャートで自分の版表示だけを復旧する。
      */
     void onChartEvent(const int fromId, const string &fromName) {
-        if (fromId != CHARTEVENT_OBJECT_DELETE || (fromName != this.labelName && fromName != this.backgroundName)) {
+        if (fromId != CHARTEVENT_OBJECT_DELETE || !this.prepareRestore(fromName)) {
             return;
         }
 
         Logger logger;
-        this.restoreIfDeleted(fromName, logger);
+        this.draw(logger);
     }
 
     /**
      * 自分の削除通知だけを確認する。再初期化前の古い通知では再作成しない。
      */
     void restoreIfDeleted(const string &fromName, Logger &fromLogger) {
-        if (this.labelName == "" || (fromName != this.labelName && fromName != this.backgroundName)) {
-            return;
+        if (this.prepareRestore(fromName)) {
+            this.draw(fromLogger);
         }
-
-        if (DrawSyncTiming::findObject(0, fromName) >= 0) {
-            return;
-        }
-
-        // 背景が消えた場合も、必ず背景の後に文字を作成する。
-        if (fromName == this.backgroundName) {
-            ObjectDelete(0, this.labelName);
-        }
-
-        this.draw(fromLogger);
     }
 
 private:
@@ -109,6 +98,26 @@ private:
 
     /** 日本時間の目盛りと文字が重なる部分を覆う背景名。 */
     string backgroundName;
+
+    /**
+     * 通常版と関連画面で削除通知を絞り込み、復旧時の重なり順を揃える。
+     */
+    bool prepareRestore(const string &fromName) {
+        if (this.labelName == "" || (fromName != this.labelName && fromName != this.backgroundName)) {
+            return false;
+        }
+
+        if (DrawSyncTiming::findObject(0, fromName) >= 0) {
+            return false;
+        }
+
+        // 背景が消えた場合も、必ず背景の後に文字を作成する。
+        if (fromName == this.backgroundName) {
+            ObjectDelete(0, this.labelName);
+        }
+
+        return true;
+    }
 
     /**
      * 通常版の行を空け、同居する別画面のラベルの上に配置する。初期化時だけ調べる。

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_CHART_SETTINGS_MQH
 #define MSTNG_ZZE_CHART_SETTINGS_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -77,7 +78,7 @@ private:
      */
     static string key(const long fromChartId, const string fromSymbol, const ENUM_TIMEFRAMES fromFrame) {
         if (Util::isStrategyTester() || fromChartId <= 0 || fromSymbol == ""
-                || (fromFrame != PERIOD_M1 && fromFrame != PERIOD_M5)) {
+                || !ZigZagElliotEntryPolicy::supportsMonitor(fromFrame)) {
             return "";
         }
 

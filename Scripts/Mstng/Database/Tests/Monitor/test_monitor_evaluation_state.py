@@ -34,6 +34,7 @@ class MonitorEvaluationStateTests(unittest.TestCase):
         limits = '\n'.join(line for line in policy.read_text(encoding='utf-8-sig').splitlines()
                            if 'const double ZZE_M' in line and '_SPREAD_LIMIT_PIPS' in line)
         decision = (MONITOR.parent / 'ZigZagElliot/Analysis/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
+        rate = (ROOT / 'Include/Mstng/Util/RateUtil.mqh').read_text(encoding='utf-8-sig')
         policy_code = policy.read_text(encoding='utf-8-sig')
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
         begin = method(evaluator, 'beginEvaluation').split('        if (fromObserver != NULL)')[0]
@@ -45,7 +46,7 @@ public class Result {
 '''+syntax(method((MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig'), 'isCurrentEntry'))+r'''}
  public bool completed;public long barTime,evaluatedAtSrv;public double durationMs;public int status;public Priority priority=new Priority();public void reset(){completed=false;barTime=0;}}
 public class Context {public double pipSize=0.01;}
-public class RateUtil {public static double getPoint(Context context){return context.pipSize;}public static double getPipInPoints(Context context){return 1;}}
+
 public class State {
  public Context marketContext=new Context();
  public EvaluationState evaluationState=new EvaluationState();public string symbolName="USDJPY",canonicalSymbolName="USDJPY";
@@ -57,6 +58,14 @@ public class MqlTick {public double bid=150,ask=151;public long time=3600;}
 public class Config {public int retrySeconds=5;}
 public class Fixture {
  static int _Period=PERIOD_M1;
+ class RateUtil {
+  const double EMPTY_VALUE=double.MaxValue;
+  public static double getPoint(Context context){return context.pipSize;}
+  public static double getPipInPoints(Context context){return 1;}
+  public static bool isValidQuote(MqlTick fromQuoteTick){''' + syntax(method(rate,'isValidQuote')) + r'''}
+  public static bool tryQuoteSpread(Context fromMarketContext,MqlTick fromQuoteTick,ref double toSpreadPips){
+   ''' + syntax(method(rate,'tryQuoteSpread')) + r'''}
+ }
  int PeriodSeconds(int frame){return frame*60;}
  class ZigZagElliotEntryPolicy {
   ''' + limits + r'''
@@ -85,7 +94,7 @@ public class Fixture {
  bool prepareAutoDisplay(State fromState,long fromBarTime){
 '''+syntax(method(evaluator, 'prepareAutoDisplay')).replace('ZigZagElliotMonitorEvaluationGuard.prepareAutoDisplay(', 'checkDisplay(')+r'''}
  bool checkDisplay(State fromState,long fromBarTime){
-'''+syntax(method(guard, 'prepareAutoDisplay')).replace('ZigZagElliotMonitorEvaluationGuard.', 'this.').replace('MqlTick quote;', 'MqlTick quote = new MqlTick();')+r'''}
+'''+syntax(method(guard, 'prepareAutoDisplay')).replace('quote, spread)', 'quote, ref spread)').replace('ZigZagElliotMonitorEvaluationGuard.', 'this.').replace('MqlTick quote;', 'MqlTick quote = new MqlTick();')+r'''}
  public string Run(){
   var state=new State();var timing=state.evaluationState;
   Check(timing.isRetryDue(0) && !timing.isProcessed(0) && timing.getEvaluationBarTime()==0 && timing.getTargetM5BarTime()==0,"initial values");
@@ -116,6 +125,9 @@ public class Fixture {
   state.result.completed=true;state.result.barTime=3600;state.result.status=2;quote.ask=150.03;
   initialized=false;Check(!prepareAutoDisplay(state,3600),"not initialized");initialized=true;
   Check(prepareAutoDisplay(state,3600) && Math.Abs(state.result.priority.spreadPips-3)<0.000000001,"fresh exact 3pip spread passes");
+  quote.ask=double.MaxValue;Check(!prepareAutoDisplay(state,3600),"EMPTY_VALUE ask");
+  quote.ask=149.99;Check(!prepareAutoDisplay(state,3600),"inverted quote");
+  quote.ask=150;Check(prepareAutoDisplay(state,3600) && state.result.priority.spreadPips==0,"zero spread");
   quote.ask=150.0301;Check(!prepareAutoDisplay(state,3600),"3.01pips not rounded down to pass");
   quote.ask=150.01;server=3631;Check(!prepareAutoDisplay(state,3600),"stale winning quote rejected");
   server=3630;Check(!prepareAutoDisplay(state,3660),"old result never used for next round");

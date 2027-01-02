@@ -9,6 +9,8 @@
 
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <MstngEaCommon\Strategy\EaStrengthBarPolicy.mqh>
 
@@ -52,7 +54,7 @@ public:
         }
 
         CurrencyStrengthReadSettings settings;
-        settings.initializeWithInterval(fromConfig, 15);
+        settings.initializeWithInterval(fromConfig, ZZE_STRENGTH_REFRESH_SECONDS);
         this.executionInfoProvider = CurrencyStrengthProviderFactory::createExecution(
             settings, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE, false);
         if (this.executionInfoProvider == NULL) {
@@ -102,7 +104,7 @@ public:
             executionTime = fromBarTime;
         }
 
-        bool longMediumOnly = fromMarketContext.timeFrame == PERIOD_H1;
+        bool longMediumOnly = ZigZagElliotEntryRanks::longMediumOnly(fromMarketContext.timeFrame);
         this.executionInfoProvider.load(fromMarketContext, executionTime, fromInfo, false, longMediumOnly);
         if (!EaStrengthBarPolicy::matchesBar(fromMarketContext.timeFrame, fromBarTime, executionTime, fromInfo)) {
             return false;

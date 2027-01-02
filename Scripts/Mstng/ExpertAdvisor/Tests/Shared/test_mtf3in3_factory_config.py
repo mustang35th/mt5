@@ -150,7 +150,9 @@ public class MonitorCaller : MqlApi {
     frame = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorFrame.mqh").read_text(encoding="utf-8-sig")
     init = method((ROOT / "Indicators/ZigZagElliotMonitor.mq5").read_text(encoding="utf-8-sig"), "OnInit")
     assert init.index("!MonitorFrame::supported(_Period)") < init.index("new ZigZagElliotMonitorController")
-    allowed = syntax(method(frame, "supported")).strip().removeprefix("return ").removesuffix(";")
+    assert "ZigZagElliotEntryPolicy::supportsMonitor(fromFrame)" in method(frame, "supported")
+    policy = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+    allowed = syntax(method(policy, "supportsMonitor")).strip().removeprefix("return ").removesuffix(";")
     source += "if (!(" + allowed.replace("fromFrame", "context.timeFrame") + ")) return null;\n"
     prepare = method(monitor, "prepareAnalysisObjects")
     start = prepare.index("this.strategy = ZigZagElliotStrategyFactory::create(")

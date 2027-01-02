@@ -20,7 +20,7 @@ public:
      * 専用判定を利用できる監視足だけを許可する。
      */
     static bool supported(const ENUM_TIMEFRAMES fromFrame) {
-        return fromFrame == PERIOD_M1 || fromFrame == PERIOD_M5;
+        return ZigZagElliotEntryPolicy::supportsMonitor(fromFrame);
     }
 
     /**

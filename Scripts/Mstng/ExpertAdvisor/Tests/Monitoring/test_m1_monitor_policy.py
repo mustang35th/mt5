@@ -37,7 +37,7 @@ class MonitorPolicyTests(unittest.TestCase):
         self.assertIn('fromResult.details.signalCount, fromResult.status == ZIGZAG_MONITOR_ENTRY', monitor)
         self.assertIn('fromJudgment.result.signalCount, fromJudgment.result.isEntry', normal)
         log = method((alert / 'ZigZagElliotDecisionLog.mqh').read_text(encoding='utf-8-sig'), 'write')
-        self.assertIn('frame != PERIOD_M1 && frame != PERIOD_M5', log)
+        self.assertIn('!ZigZagElliotEntryPolicy::supportsMonitor(frame)', log)
         self.assertIn('fromJudgment.pending || Util::isStrategyTester()', log)
         self.assertEqual(re.findall(r'(\w+)=\[?%', log), [
             'source', 'symbol', 'frame', 'barSrv', 'nowSrv', 'signalSrv', 'buy', 'step', 'correction', 'second',

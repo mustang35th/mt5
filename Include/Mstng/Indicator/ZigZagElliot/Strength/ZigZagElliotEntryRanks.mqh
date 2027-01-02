@@ -57,6 +57,13 @@ public:
     }
 
     /**
+     * 通常版と統合EAではH1だけ長中期の順位に限定する。
+     */
+    static bool longMediumOnly(const ENUM_TIMEFRAMES fromFrame) {
+        return fromFrame == PERIOD_H1;
+    }
+
+    /**
      * M5は両期間の順位が揃うまで未完了データを再取得する。
      */
     static bool retryIncomplete(const ENUM_TIMEFRAMES fromFrame) {
@@ -83,9 +90,9 @@ public:
      * 分析した足に対応するM5の順位だけを判定に使う。表示用の直近順位は許可しない。
      */
     static bool hasRanksAt(const CurrencyStrengthExecutionInfo &fromInfo, const ENUM_TIMEFRAMES fromFrame,
-            const datetime fromTargetM5BarTime) {
+            const datetime fromTargetM5BarTime, const bool fromLongMediumOnly = false) {
         return fromTargetM5BarTime > 0 && fromInfo.targetM5BarTime == fromTargetM5BarTime
-            && hasExact(fromInfo, fromFrame);
+            && hasExact(fromInfo, fromFrame, fromLongMediumOnly);
     }
 
     /**

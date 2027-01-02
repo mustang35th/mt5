@@ -7,8 +7,12 @@
 #ifndef MSTNG_ELLIOT_STRENGTH_DATABASE_SETTINGS_MQH
 #define MSTNG_ELLIOT_STRENGTH_DATABASE_SETTINGS_MQH
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+
+/** 通常版・Monitor・EAの通貨強弱再取得間隔（秒）。 */
+const int ZZE_STRENGTH_REFRESH_SECONDS = 15;
 
 /** 通常版とMonitorの通貨強弱DBは端末共通領域に固定する。 */
 const bool ZZE_STRENGTH_USE_COMMON = true;
@@ -22,7 +26,26 @@ const CurrencyStrengthVoteWeightMode ZZE_STRENGTH_VOTE_MODE = CURRENCY_STRENGTH_
 class ElliotStrengthDatabaseSettings {
 public:
     /**
-     * ZigZagElliotConfigまたはEaIndicatorSettingsへ同じ5項目を反映する。
+     * 通常版・Monitorの固定条件と選択した参照元を反映する。
+     */
+    template<typename Settings>
+    static void applyIndicator(Settings &fromTarget, const CurrencyStrengthRankDatabaseProfile fromProfile) {
+        apply(fromTarget, CURRENCY_STRENGTH_DATABASE_FILE, CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR,
+            ZZE_STRENGTH_USE_COMMON, fromProfile, ZZE_STRENGTH_VOTE_MODE);
+    }
+
+    /**
+     * EAの時間足別設定に選択済みのDB設定だけを転記する。
+     */
+    template<typename Target, typename Source>
+    static void copyDatabase(Target &fromTarget, const Source &fromSource) {
+        apply(fromTarget, fromSource.currencyStrengthDatabaseFileName, fromSource.currencyStrengthDatabaseSplitByYear,
+            fromSource.currencyStrengthDatabaseUseCommonFolder, fromSource.currencyStrengthDatabaseProfile,
+            fromSource.currencyStrengthVoteWeightMode);
+    }
+
+    /**
+     * インジケーターまたはEAに同じ5項目を反映する。
      */
     template<typename Settings>
     static void apply(Settings &fromTarget, const string fromFileName, const bool fromSplitByYear,

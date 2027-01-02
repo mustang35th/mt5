@@ -36,7 +36,8 @@ class MonitorChartListSharingTests(unittest.TestCase):
             'openChart': 'ENUM_ZIGZAG_MONITOR_CHART_STATUS openResult(string fromSymbolName,bool fromManual)',
         }
         handoff = (DIRECTORY.parent / 'ZigZagElliot/Strength/ZigZagElliotChartSettings.mqh').read_text(encoding='utf-8-sig')
-        shared = ''
+        policy = (DIRECTORY.parent / 'ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
+        shared = 'class ZigZagElliotEntryPolicy {public static bool supportsMonitor(int fromFrame){' + method(policy, 'supportsMonitor') + '}}'
         for name, signature in (
                 ('key', 'string key(long fromChartId,string fromSymbol,int fromFrame)'),
                 ('publish', 'string publish(long fromChartId,string fromSymbol,int fromFrame,Entry fromConfig)'),

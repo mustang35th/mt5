@@ -87,7 +87,8 @@ class ObservationIndicatorContractTest(unittest.TestCase):
             self.assertIn("DatabaseDestination::prepareWriter(testerDatabaseTarget, tester,", source)
         self.assertIn("observationCorrectionDatabaseFileName, testerDatabaseTarget, tester", self.indicator)
         self.assertNotIn('observationCorrectionEnabled', self.indicator)
-        self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')
+        self.assertIn("panel, true, correctionDatabase);", self.indicator)
+        self.assertIn('panel, false, "");', self.h1)
 
     def test_rejects_optimization_and_upper_tester_before_controller(self):
         creation = self.indicator.index("ElliotObservationInitializer::initialize(")
@@ -96,16 +97,18 @@ class ObservationIndicatorContractTest(unittest.TestCase):
         self.assertLess(self.indicator.index("return INIT_PARAMETERS_INCORRECT"), creation)
 
     def test_entry_forwards_both_events_and_releases_owned_objects(self):
-        for indicator, mode in ((self.indicator, "true"), (self.h1, "false")):
-            self.assertRegex(indicator, rf"observationQueueCapacity,\s*{mode},")
-            self.assertRegex(indicator, r"statusPanelDetailVisible\s*\)")
+        for indicator, prefix in ((self.indicator, "m5Observation"), (self.h1, "observation")):
+            self.assertIn("gHiddenBuffer, gObservationEvents, database, schedule, panel,", indicator)
+            self.assertIn(f"observationDatabaseFileName, observationDatabaseUseCommonFolder, {prefix}Yearly, {prefix}FirstYear", indicator)
+            self.assertIn("observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime, observationQueueCapacity", indicator)
+            self.assertIn("statusPanelVisible, statusPanelCorner, statusPanelXDistance, statusPanelYDistance, statusPanelDetailVisible", indicator)
             self.assertIn("gObservationEvents.onCalculate(fromRatesTotal)", body(indicator, "int OnCalculate("))
             self.assertIn("gObservationEvents.onTimer()", body(indicator, "void OnTimer("))
             self.assertIn("gObservationEvents.destroy()", body(indicator, "void OnDeinit("))
         startup = body(self.initializer, "static int initialize(")
         self.assertLess(startup.index("DatabaseYear::configure("), startup.index("controller = new"))
-        self.assertIn("fromQueueCapacity, fromM5, fromCorrectionDatabase, firstYear", startup)
-        self.assertIn("fromDetailVisible, fromM5", startup)
+        self.assertIn("fromSchedule.queueCapacity, fromM5, fromCorrectionDatabase, firstYear", startup)
+        self.assertIn("fromPanel.detailVisible, fromM5", startup)
         self.assertEqual(startup.count("delete controller;"), 1)
         self.assertLess(startup.index("delete controller;"), startup.index("fromEvents.start("))
         self.assertIn("this.controller.onCalculate(fromRatesTotal)", body(self.events, "int onCalculate("))

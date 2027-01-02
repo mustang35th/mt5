@@ -64,6 +64,13 @@ struct ZigZagElliotEntryPolicy {
     H1RangeWarningMode rangeMode;
 
     /**
+     * Monitorと通常版で判定を比較し、自動表示の設定を共有できる時間足。
+     */
+    static bool supportsMonitor(const ENUM_TIMEFRAMES fromFrame) {
+        return fromFrame == PERIOD_M1 || fromFrame == PERIOD_M5;
+    }
+
+    /**
      * M1・M5のスプレッド上限をpipsで返す。対象外では判定を許可しない。
      */
     static double spreadLimit(const ENUM_TIMEFRAMES fromFrame) {

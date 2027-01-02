@@ -36,6 +36,15 @@ class ZigZagElliotEaParityTests(unittest.TestCase):
     public void applyH1EntryPolicy() {}
 """)
         source += caller_fixture()
+        added = read(ROOT / "Include/Mstng/ExpertAdvisor/Entry/Mtf3In3AddedPointPolicy.mqh")
+        source += """
+public class Added {
+    static int countHigher(int count){return count;}
+    public static bool allows(int fromSelected,int fromLimit){
+""" + method(added, "allows") + """
+    }
+}
+"""
         for path, name in ((NORMAL / "Alert/Policy", "ZigZagElliotTimeFramePolicy"), (COMMON, "EaIndicatorPolicy")):
             body = read(path / (name + ".mqh")).replace("ENUM_TIMEFRAMES", "int")
             source += class_fixture(body.replace("ZigZagElliotConfig", "ExpertAdvisorMtf3In3Config"), name)
@@ -82,6 +91,16 @@ public class Compare : MqlApi {
                 throw new Exception("shared correction must be enabled exactly once");
             if(normal.higherAddedPointLimit!=1 || ea.higherAddedPointLimit!=-1)
                 throw new Exception("only the chart applies the added-point limit");
+            foreach(int count in new[]{-1,0,1,2,4}){
+                bool allowed=count==0 || count==1;
+                if(Added.allows(count,normal.higherAddedPointLimit)!=allowed ||
+                   !Added.allows(count,ea.higherAddedPointLimit))throw new Exception("higher points: chart vs EA");
+                if(frame==PERIOD_M5){
+                    var monitor=new MonitorCaller().Run(market,settings(frame,true,true));
+                    if(Added.allows(count,monitor.higherAddedPointLimit)!=allowed)
+                        throw new Exception("M5 monitor higher points");
+                }
+            }
             if(frame==PERIOD_M5){
                 if(normal.GetType()!=ea.GetType() || !(bool)normal.Args[0] || (bool)ea.Args[0])
                     throw new Exception("M5 strategy or drawing mismatch");
@@ -109,6 +128,7 @@ public class Compare : MqlApi {
     def test_strength_reference_bar_and_completeness(self):
         self.assertIn("EaStrengthBarPolicy::matchesBar(", method(read(COMMON / "EaCurrencyStrengthLoader.mqh"), "load"))
         matches = method(read(COMMON / "EaStrengthBarPolicy.mqh"), "matchesBar")
+        ranks = read(NORMAL / "Strength/ZigZagElliotEntryRanks.mqh")
         interval = read(ROOT / "Include/Mstng/Common/M5BarInterval.mqh")
         seconds = re.search(r"#define M5_BAR_SECONDS (\d+)", interval)[1]
         start = method(interval, "getBarTime").replace("datetime", "long").replace("M5_BAR_SECONDS", seconds)
@@ -116,13 +136,22 @@ public class Compare : MqlApi {
 using System;
 public class M5BarInterval { public static long getBarTime(long fromTime) {""" + start + """} }
 public class Matches {
-    const int PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60;
+    const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60;
     static int PeriodSeconds(int frame){return frame*60;}
     class Info {
         public long targetM5BarTime=36000,actual=36000;
         public bool medium=true;
+        public bool isExactMediumShortM5Bar(){return medium && actual==targetM5BarTime;}
         public bool isExactLongMediumM5Bar(){return actual==targetM5BarTime;}
         public bool isExactM5Bar(){return medium && isExactLongMediumM5Bar();}
+    }
+    class ZigZagElliotEntryRanks {
+        public static bool longMediumOnly(int fromFrame){""" + method(ranks, "longMediumOnly") + """}
+        static bool mediumShortOnly(int fromFrame){""" + method(ranks, "mediumShortOnly") + """}
+        static bool hasExact(Info fromInfo,int fromFrame,bool fromLongMediumOnly){""" + method(ranks, "hasExact") + """}
+        public static bool hasRanksAt(Info fromInfo,int fromFrame,long fromTargetM5BarTime,bool fromLongMediumOnly){
+""" + method(ranks, "hasRanksAt") + """
+        }
     }
     static bool check(int fromPeriod,long fromBarTime,long fromExecutionTime,Info fromInfo){
 """ + matches.replace("datetime ", "long ").replace("::", ".") + """

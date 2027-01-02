@@ -142,28 +142,12 @@ public:
         this.initializeMarketContext(fromMarketContext);
         this.initializeValues();
 
-        if (!MathIsValidNumber(fromQuoteTick.bid)
-                || !MathIsValidNumber(fromQuoteTick.ask)
-                || fromQuoteTick.bid == EMPTY_VALUE
-                || fromQuoteTick.ask == EMPTY_VALUE
-                || fromQuoteTick.bid <= 0.0
-                || fromQuoteTick.ask <= 0.0
-                || fromQuoteTick.ask < fromQuoteTick.bid) {
+        double spreadPips = 0.0;
+        if (!RateUtil::tryQuoteSpread(this.marketContext, fromQuoteTick, spreadPips)) {
             return false;
         }
 
-        double pipSize = RateUtil::getPoint(this.marketContext)
-            * RateUtil::getPipInPoints(this.marketContext);
-        if (!MathIsValidNumber(pipSize)
-                || pipSize == EMPTY_VALUE
-                || pipSize <= 0.0) {
-            return false;
-        }
-
-        double spreadPips = NormalizeDouble(
-            (fromQuoteTick.ask - fromQuoteTick.bid) / pipSize,
-            ZigZagElliotAnalysisProfile::getPipsResultDigits()
-        );
+        spreadPips = NormalizeDouble(spreadPips, ZigZagElliotAnalysisProfile::getPipsResultDigits());
         if (!MathIsValidNumber(spreadPips)
                 || spreadPips == EMPTY_VALUE
                 || spreadPips < 0.0) {

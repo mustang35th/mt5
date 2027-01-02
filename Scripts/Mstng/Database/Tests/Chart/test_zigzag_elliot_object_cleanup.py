@@ -61,7 +61,11 @@ public class Label {
  void show(string fromProgram,string fromVersion){""" + method(label,"show").replace(
             "Util::", "").replace("Constant::PREFIX_FIXED", "prefix").replace(
             "Logger logger;", "Logger logger=new Logger();") + r"""}
- void restore(string fromName, Logger fromLogger){""" + method(label,"restoreIfDeleted").replace(
+ const int CHARTEVENT_OBJECT_DELETE=1;
+ void onChartEvent(int fromId,string fromName){""" + method(label,"onChartEvent").replace(
+            "Logger logger;", "Logger logger=new Logger();") + r"""}
+ void restore(string fromName, Logger fromLogger){""" + method(label,"restoreIfDeleted") + r"""}
+ bool prepareRestore(string fromName){""" + method(label,"prepareRestore").replace(
             "DrawSyncTiming::", "") + r"""}
  void destroy(){""" + method(label,"destroy") + r"""}
  public string Run(){
@@ -72,13 +76,14 @@ public class Label {
   if(resolveBottom(true)!=8)return "main";
   rows=new[]{28,68};probe=0;if(resolveBottom()!=48)return "gap";
   rows=new[]{28,48,68,88,108};probe=0;if(resolveBottom()!=128)return "last free";
+  onChartEvent(0,labelName);onChartEvent(1,second.labelName);
   restore(second.labelName,null);if(checks!=0)return "foreign";
   restore(labelName,null);if(draws!=1)return "delayed";
-  exists=false;restore(backgroundName,null);restore(labelName,null);
+  exists=false;onChartEvent(1,backgroundName);restore(labelName,null);
   if(draws!=2||deleted!=labelName+";")return "background";
   exists=false;restore(labelName,null);if(draws!=3)return "label";
   string original=labelName;
-  deleted="";destroy();destroy();restore(original,null);
+  deleted="";destroy();destroy();onChartEvent(1,original);restore(original,null);
   return draws==3&&deleted==original+";"+original+"Background;"?"PASS":"cleanup";
  }
 }

@@ -224,7 +224,7 @@ protected:
      * @return スプレッドが5.0 pips以下の場合true。
      */
     virtual bool isSpread() override {
-        return this.elliotAll.todayRate.spread <= 5.0;
+        return Mtf3In3H1Policy::acceptsSpread(this.elliotAll.todayRate.spread);
     }
 
     /**

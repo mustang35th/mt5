@@ -8,6 +8,7 @@
 #define MSTNG_ZIG_ZAG_ELLIOT_EA_CONFIG_MAPPER_MQH
 
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 #include <MstngEaCommon\Config\EaConfigInitializer.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
@@ -30,11 +31,7 @@ public:
         fromSettings.initialStopLossBufferPips = fromConfig.m5.initialStopLossBufferPips;
         fromSettings.trailStopLossBufferPips = fromConfig.m5.trailStopLossBufferPips;
         fromSettings.currencyStrengthEnabled = fromConfig.indicator.currencyStrengthEnabled;
-        fromSettings.currencyStrengthDatabaseFileName = fromConfig.indicator.currencyStrengthDatabaseFileName;
-        fromSettings.currencyStrengthDatabaseSplitByYear = fromConfig.indicator.currencyStrengthDatabaseSplitByYear;
-        fromSettings.currencyStrengthDatabaseUseCommonFolder = fromConfig.indicator.currencyStrengthDatabaseUseCommonFolder;
-        fromSettings.currencyStrengthDatabaseProfile = fromConfig.indicator.currencyStrengthDatabaseProfile;
-        fromSettings.currencyStrengthVoteWeightMode = fromConfig.indicator.currencyStrengthVoteWeightMode;
+        ElliotStrengthDatabaseSettings::copyDatabase(fromSettings, fromConfig.indicator);
         if (fromProtectionOnly) {
             fromSettings.currencyStrengthEnabled = false;
         }

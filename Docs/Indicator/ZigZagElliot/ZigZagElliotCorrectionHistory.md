@@ -2,6 +2,8 @@
 
 更新日：2027-01-02
 
+v1.18では通常版と版表示の復旧判定を共通化しました。
+
 ## v1.17 LIVE・TESTERの補正履歴
 
 初期値は `Temp\Verification\mstng-zigzag-elliot-correction-test.sqlite` です。直下の既存TESTER補正DBは参照先で「標準」を選びます。通常チャートで `correctionLive=true` にするとLIVE補正の標準DBを2027年から年別で参照します。

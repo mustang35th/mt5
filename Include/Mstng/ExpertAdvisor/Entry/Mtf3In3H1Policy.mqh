@@ -18,6 +18,13 @@
 class Mtf3In3H1Policy {
 public:
     /**
+     * H1・M15共通のスプレッド上限（pips）。従来どおり上限と同値なら許可する。
+     */
+    static bool acceptsSpread(const double fromSpreadPips) {
+        return fromSpreadPips <= 5.0;
+    }
+
+    /**
      * W1～H1の方向一致と、MN1またはW1 EMA200の同方向一致を要求する。
      * AND指定時はMN1～H1の全方向一致を要求し、W1確認側でEMA200を必須にする。
      *

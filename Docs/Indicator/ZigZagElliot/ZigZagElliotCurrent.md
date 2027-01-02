@@ -4,7 +4,7 @@
 
 [変更履歴](ZigZagElliot.md) / [検証記録](ZigZagElliotVerification.md)
 
-## 入力設定（通常版 v4.68）
+## 入力設定（通常版 v4.69）
 
 通常版の入力は4グループ・12項目です。保存波動の自動復帰と保存アラートの絞り込みは、波動パネルの補足行の右端で切り替えます。
 
@@ -213,7 +213,7 @@ M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ�
 
 ## 通常版とMonitorの判定比較
 
-Monitor v1.70で「04. 判定検証」の「判定比較ログを出力」をONにすると、[新規自動表示先](../ZigZagElliotMonitor/ZigZagElliotMonitor.md#自動表示先への引き継ぎ)の通常版v4.68も受信時に `ZZE_DECISION` を出力する設定になります。通常版を単独で起動した場合はOFFです。既存の `M1_DECISION` は従来どおりです。
+Monitor v1.71で「04. 判定検証」の「判定比較ログを出力」をONにすると、[新規自動表示先](../ZigZagElliotMonitor/ZigZagElliotMonitor.md#自動表示先への引き継ぎ)の通常版v4.68も受信時に `ZZE_DECISION` を出力する設定になります。通常版を単独で起動した場合はOFFです。既存の `M1_DECISION` は従来どおりです。
 
 M1・M5の実チャートで `symbol`・`frame`・`barSrv` が一致する行を比較します。`nowSrv` はサーバー推定時刻で、取得できない場合は最終配信時刻を使用します。自動表示前の判定は遡って再出力しません。
 

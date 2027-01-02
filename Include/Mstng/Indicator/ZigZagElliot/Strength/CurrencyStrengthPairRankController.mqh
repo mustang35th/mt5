@@ -54,7 +54,8 @@ public:
         this.destroy();
 
         this.marketContext = fromMarketContext;
-        this.longMediumOnly = fromConfig.h1D1ToH1EntryPolicyEnabled && fromMarketContext.timeFrame == PERIOD_H1;
+        this.longMediumOnly = fromConfig.h1D1ToH1EntryPolicyEnabled
+            && ZigZagElliotEntryRanks::longMediumOnly(fromMarketContext.timeFrame);
         this.gapRequirements.initialize(fromConfig, this.marketContext.timeFrame);
 
         CurrencyStrengthReadSettings settings;

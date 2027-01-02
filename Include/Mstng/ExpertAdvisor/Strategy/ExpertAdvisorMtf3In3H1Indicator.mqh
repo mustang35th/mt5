@@ -11,6 +11,7 @@
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3IndicatorEntryFilter.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3H1.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
@@ -42,7 +43,7 @@ protected:
      * 対象M5の長中期順位だけを必要とする。
      */
     virtual bool isCurrencyStrengthDataAvailable(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
-        return fromExecutionInfo.isExactLongMediumM5Bar();
+        return ZigZagElliotEntryRanks::hasExact(fromExecutionInfo, PERIOD_H1, ZigZagElliotEntryRanks::longMediumOnly(PERIOD_H1));
     }
 
     /**

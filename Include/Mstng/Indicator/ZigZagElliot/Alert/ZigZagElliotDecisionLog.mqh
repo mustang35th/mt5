@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_DECISION_LOG_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_DECISION_LOG_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
@@ -27,7 +28,7 @@ public:
             const ZigZagElliotJudgmentResult &fromJudgment, const int fromCount, const bool fromEntry,
             const CurrencyStrengthRankDatabaseProfile fromProfile) {
         ENUM_TIMEFRAMES frame = fromOriginal.marketContext.timeFrame;
-        if ((frame != PERIOD_M1 && frame != PERIOD_M5) || fromJudgment.pending || Util::isStrategyTester()) {
+        if (!ZigZagElliotEntryPolicy::supportsMonitor(frame) || fromJudgment.pending || Util::isStrategyTester()) {
             return;
         }
 

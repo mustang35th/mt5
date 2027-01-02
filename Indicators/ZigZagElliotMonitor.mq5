@@ -47,8 +47,6 @@ input group "02. 通貨強弱DB"
 input(name="参照元（LIVE／TESTER）")
 CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
-const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
-const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 
 input group "03. パネル表示"
 input(name="端末表示名") string terminalDisplayName = "";
@@ -80,7 +78,7 @@ int OnInit() {
 
     if (!ZigZagElliotMonitorTarget::isValid(monitorTargetMode)
             || maxOpenCharts < 1 || maxOpenCharts > 28 || monitorFontSize < 8 || monitorFontSize > 16
-            || currencyStrengthDatabaseFileName == "") {
+            || CURRENCY_STRENGTH_DATABASE_FILE == "") {
         logger.error(__FUNCTION__, "Invalid monitor display or database settings.");
 
         return INIT_PARAMETERS_INCORRECT;
@@ -109,9 +107,7 @@ int OnInit() {
     config.bringToFront = bringToFront;
     config.fontSize = monitorFontSize;
     config.terminalDisplayName = terminalDisplayName;
-    ElliotStrengthDatabaseSettings::apply(config.entryConfig, currencyStrengthDatabaseFileName,
-        currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,
-        currencyStrengthDatabaseProfile, ZZE_STRENGTH_VOTE_MODE);
+    ElliotStrengthDatabaseSettings::applyIndicator(config.entryConfig, currencyStrengthDatabaseProfile);
     monitorController = new ZigZagElliotMonitorController();
     if (monitorController == NULL || !monitorController.initialize(ChartID(), config)) {
         if (monitorController != NULL) {

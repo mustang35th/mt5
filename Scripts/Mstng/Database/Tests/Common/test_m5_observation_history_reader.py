@@ -196,7 +196,7 @@ def entry_ranks_fixture(direction=True, target=False):
                "bool fromLongMediumOnly=false){" + method(source, "hasExact") + "}")
     if target:
         result += ("public static bool hasRanksAt(CurrencyStrengthExecutionInfo fromInfo, int fromFrame,"
-                   "long fromTargetM5BarTime){" + method(source, "hasRanksAt") + "}")
+                   "long fromTargetM5BarTime,bool fromLongMediumOnly=false){" + method(source, "hasRanksAt") + "}")
     if direction:
         result += ("public static bool aligned(CurrencyStrengthExecutionInfo fromInfo,int fromFrame,"
                    "bool fromIsBuy){" + method(source, "aligned") + "}")

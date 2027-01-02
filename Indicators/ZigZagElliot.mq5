@@ -267,15 +267,6 @@ const int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;
 /** 年別切替の開始年前は従来のM5観測DBを参照する。 */
 const bool m5ObservationReadLegacy = true;
 
-/** 通貨強弱の保存側と同じ年なしの標準ファイル名。 */
-const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
-
-/** 通貨強弱DBはLIVE DBの年別切替設定にかかわらず年別ファイルを参照する。 */
-const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
-
-/** 通常版の通貨強弱情報の再取得間隔（秒）。 */
-const int currencyStrengthRefreshSeconds = 15;
-
 /** メインチャート下部の長中期・中短期の順位差増減帯は非表示に固定する。 */
 const bool currencyStrengthRankDeltaBandVisible = false;
 
@@ -433,10 +424,7 @@ void applyStrengthSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.currencyStrengthRankVisible = currencyStrengthRankVisible;
     fromConfig.currencyStrengthRankDeltaBandVisible = currencyStrengthRankDeltaBandVisible;
     fromConfig.currencyStrengthRankPanelXDistance = currencyStrengthRankPanelXDistance;
-    fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;
-    ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,
-        currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,
-        currencyStrengthDatabaseProfile, ZZE_STRENGTH_VOTE_MODE);
+    ElliotStrengthDatabaseSettings::applyIndicator(fromConfig, currencyStrengthDatabaseProfile);
 }
 
 /**

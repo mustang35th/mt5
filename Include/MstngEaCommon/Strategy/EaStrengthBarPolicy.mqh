@@ -8,6 +8,7 @@
 #define MSTNG_EA_STRENGTH_BAR_POLICY_MQH
 
 #include <Mstng\Common\M5BarInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
@@ -20,25 +21,18 @@ public:
      */
     static bool matchesBar(const ENUM_TIMEFRAMES fromPeriod, const datetime fromBarTime,
             const datetime fromExecutionTime, const CurrencyStrengthExecutionInfo &fromInfo) {
-        if (fromPeriod == PERIOD_M5) {
-            return fromInfo.targetM5BarTime == fromBarTime && fromInfo.isExactM5Bar();
-        }
-
-        if (fromPeriod != PERIOD_H1 && fromPeriod != PERIOD_M15) {
+        datetime target = fromBarTime;
+        if (fromPeriod == PERIOD_H1 || fromPeriod == PERIOD_M15) {
+            target = M5BarInterval::getBarTime(fromExecutionTime);
+            if (target < fromBarTime || target >= fromBarTime + PeriodSeconds(fromPeriod)) {
+                return false;
+            }
+        } else if (fromPeriod != PERIOD_M5) {
             return false;
         }
 
-        datetime target = M5BarInterval::getBarTime(fromExecutionTime);
-        if (target < fromBarTime || target >= fromBarTime + PeriodSeconds(fromPeriod)
-                || fromInfo.targetM5BarTime != target) {
-            return false;
-        }
-
-        if (fromPeriod == PERIOD_H1) {
-            return fromInfo.isExactLongMediumM5Bar();
-        }
-
-        return fromInfo.isExactM5Bar();
+        return ZigZagElliotEntryRanks::hasRanksAt(fromInfo, fromPeriod, target,
+            ZigZagElliotEntryRanks::longMediumOnly(fromPeriod));
     }
 };
 

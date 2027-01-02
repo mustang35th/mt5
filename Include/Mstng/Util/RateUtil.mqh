@@ -117,6 +117,38 @@ public:
     }
 
     /**
+     * 同一ティックのBid・Askが有効で、売値が買値を超えていないか確認する。
+     */
+    static bool isValidQuote(const MqlTick &fromQuoteTick) {
+        return MathIsValidNumber(fromQuoteTick.bid) && MathIsValidNumber(fromQuoteTick.ask)
+            && fromQuoteTick.bid != EMPTY_VALUE && fromQuoteTick.ask != EMPTY_VALUE
+            && fromQuoteTick.bid > 0.0 && fromQuoteTick.ask >= fromQuoteTick.bid;
+    }
+
+    /**
+     * 採用した気配のスプレッドを丸めずに返す。取得失敗と0pipsを区別する。
+     */
+    static bool tryQuoteSpread(MarketContext &fromMarketContext, const MqlTick &fromQuoteTick, double &toSpreadPips) {
+        if (!isValidQuote(fromQuoteTick)) {
+            return false;
+        }
+
+        double pipSize = getPoint(fromMarketContext) * getPipInPoints(fromMarketContext);
+        if (!MathIsValidNumber(pipSize) || pipSize == EMPTY_VALUE || pipSize <= 0.0) {
+            return false;
+        }
+
+        double spreadPips = (fromQuoteTick.ask - fromQuoteTick.bid) / pipSize;
+        if (!MathIsValidNumber(spreadPips) || spreadPips == EMPTY_VALUE || spreadPips < 0.0) {
+            return false;
+        }
+
+        toSpreadPips = spreadPips;
+
+        return true;
+    }
+
+    /**
      * 市場コンテキストを使って価格差をpipsへ変換する。
      *
      * @param fromPriceDiff    価格差。

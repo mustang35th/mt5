@@ -506,7 +506,9 @@ public class Fixture {
         self.assertIn('this.ownsExecutionProvider=fromSharedProvider==NULL;', symbol)
         self.assertIn('if(this.ownsExecutionProvider){this.executionProvider=' + exact + 'false);', symbol)
         self.assertIn('!pair.isDistinctPair()', symbol)
-        self.assertIn('settings.initializeWithInterval(fromConfig,15);', trading)
+        defaults = (DIRECTORY / 'Strength/ElliotStrengthDatabaseSettings.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('const int ZZE_STRENGTH_REFRESH_SECONDS = 15;', defaults)
+        self.assertIn('settings.initializeWithInterval(fromConfig,ZZE_STRENGTH_REFRESH_SECONDS);', trading)
         self.assertIn('!pair.hasBoth()', trading)
         self.assertIn('CurrencyStrengthProviderFactory::createExecution(settings,'
                       'CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,false);', trading)

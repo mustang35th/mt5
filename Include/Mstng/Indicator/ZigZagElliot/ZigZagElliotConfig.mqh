@@ -19,6 +19,7 @@
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotHigherTimeFrameDisplayCount.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
@@ -428,14 +429,8 @@ private:
         this.currencyStrengthRankVisible = true;
         this.currencyStrengthRankDeltaBandVisible = false;
         this.currencyStrengthRankPanelXDistance = 5;
-        this.currencyStrengthRefreshSeconds = 15;
-        this.currencyStrengthDatabaseProfile =
-            CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
-        this.currencyStrengthVoteWeightMode =
-            CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-        this.currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
-        this.currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
-        this.currencyStrengthDatabaseUseCommonFolder = true;
+        this.currencyStrengthRefreshSeconds = ZZE_STRENGTH_REFRESH_SECONDS;
+        ElliotStrengthDatabaseSettings::applyIndicator(this, CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER);
     }
 
     /**

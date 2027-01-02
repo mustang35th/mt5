@@ -1,5 +1,7 @@
 # ZigZagElliotM5ObservationAll 基本設計書
 
+v1.36ではH1観測版と起動設定をDB・収集・状態パネルに分け、版表示の復旧判定を共通化しました。
+
 ## LIVEの年別自動切替（v1.17、2026-12-31）
 
 v1.35ではLIVEのM5観測・補正は標準名に固定し、2027年から年別に保存します。TESTERでは `testerDatabaseTarget` が「検証専用」（1、初期値）なら `Temp\Verification\`、「標準」（0）なら従来の直下です。[保存先一覧](../../Database/CommonFiles.md)

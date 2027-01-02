@@ -109,13 +109,14 @@ class AdoptedQuoteContractTest(unittest.TestCase):
         self.assertIn("this.spread = spreadPips;", self.adopted_rate)
 
     def test_bad_quotes_and_invalid_pip_size_are_rejected(self):
-        body = self.adopted_rate
-        for required in ("!MathIsValidNumber(fromQuoteTick.bid)",
-                         "!MathIsValidNumber(fromQuoteTick.ask)",
-                         "fromQuoteTick.bid == EMPTY_VALUE",
-                         "fromQuoteTick.ask == EMPTY_VALUE",
-                         "fromQuoteTick.bid <= 0.0", "fromQuoteTick.ask <= 0.0",
-                         "fromQuoteTick.ask < fromQuoteTick.bid",
+        rate = read("Util/RateUtil.mqh")
+        body = self.adopted_rate + method_body(rate, "bool tryQuoteSpread(") + method_body(rate, "bool isValidQuote(")
+        self.assertIn("RateUtil::tryQuoteSpread(this.marketContext, fromQuoteTick, spreadPips)", self.adopted_rate)
+        self.assertIn("NormalizeDouble(spreadPips, ZigZagElliotAnalysisProfile::getPipsResultDigits())", self.adopted_rate)
+        for required in ("!isValidQuote(fromQuoteTick)", "MathIsValidNumber(fromQuoteTick.bid)",
+                         "MathIsValidNumber(fromQuoteTick.ask)", "fromQuoteTick.bid != EMPTY_VALUE",
+                         "fromQuoteTick.ask != EMPTY_VALUE", "fromQuoteTick.bid > 0.0",
+                         "fromQuoteTick.ask >= fromQuoteTick.bid",
                          "!MathIsValidNumber(pipSize)", "pipSize <= 0.0",
                          "!MathIsValidNumber(spreadPips)", "spreadPips < 0.0"):
             self.assertIn(required, body)
