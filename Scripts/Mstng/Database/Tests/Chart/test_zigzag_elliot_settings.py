@@ -44,6 +44,17 @@ class SettingsTests(unittest.TestCase):
                            'entryVerticalLineEnabled = false'):
             self.assertIn('this.' + assignment + ';', defaults)
 
+    def test_chart_input_groups_keep_database_source_and_validation_switches(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        groups = re.split(r'^input group "[^"]+"', indicator, flags=re.M)[1:]
+        keys = [re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', group) for group in groups]
+        self.assertEqual([len(group) for group in keys], [3, 5, 2, 3, 5])
+        self.assertEqual(keys[3], ['mtf3In3AlertDatabaseEnabled', 'mtf3In3AlertDatabaseFileName',
+                                   'currencyStrengthDatabaseProfile'])
+        self.assertIn('mailValidationFileEnabled', keys[4])
+        self.assertRegex(indicator, r'CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile\s*='
+                                    r'\s*CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;')
+
     def test_normal_databases_use_common_folder(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
@@ -61,8 +72,13 @@ class SettingsTests(unittest.TestCase):
     def test_live_database_year_settings_are_shared(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         inputs = dict(re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)\s*=\s*([^;]+);', indicator))
-        self.assertEqual(inputs['liveDatabaseYearly'], 'ZZE_DATABASE_YEARLY')
-        self.assertEqual(inputs['liveDatabaseFirstYear'], 'ZZE_DATABASE_FIRST_YEAR')
+        self.assertNotIn('liveDatabaseYearly', inputs)
+        self.assertNotIn('liveDatabaseFirstYear', inputs)
+        defaults = (ROOT / 'Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('#define ZZE_DATABASE_YEARLY true', defaults.splitlines())
+        self.assertIn('#define ZZE_DATABASE_FIRST_YEAR 2027', defaults.splitlines())
+        self.assertIn('const bool liveDatabaseYearly = ZZE_DATABASE_YEARLY;', indicator)
+        self.assertIn('const int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;', indicator)
         self.assertEqual(inputs['mtf3In3AlertDatabaseFileName'], 'ZZE_DATABASE_ALERT')
         self.assertEqual(inputs['correctionHistoryDatabaseFileName'], 'ZZE_DATABASE_CORRECTION_TEST')
         for key in ('alertYearly', 'alertFirstYear', 'm5ObservationYearly', 'm5ObservationFirstYear',
@@ -121,7 +137,9 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);', strength)
         self.assertIn('fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;', strength)
         self.assertIn('currencyStrengthDatabaseProfile', inputs)
-        self.assertIn('currencyStrengthRankVisible', inputs)
+        self.assertNotIn('currencyStrengthRankVisible', inputs)
+        self.assertIn('const bool currencyStrengthRankVisible = true;', indicator)
+        self.assertIn('fromConfig.currencyStrengthRankVisible = currencyStrengthRankVisible;', strength)
         self.assertIn('mailValidationFileEnabled', inputs)
 
     def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
@@ -204,14 +222,21 @@ public class Fixture {
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         source = (DIRECTORY / 'Chart/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
         inputs = dict(re.findall(r'input\([^)]*\)\s*\w+\s+(\w+)\s*=\s*(\w+);', indicator))
-        self.assertEqual(inputs['parentInfoMode'], 'ZZE_PARENT_VISIBLE_RANGE')
+        for key in ('parentInfoMode', 'entryVerticalLineEnabled', 'elliotHigherTimeFrameDisplayCount'):
+            self.assertNotIn(key, inputs)
+        self.assertIn('const bool entryVerticalLineEnabled = true;', indicator)
+        self.assertRegex(indicator, r'const ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount\s*='
+                                    r'\s*ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;')
+        display = method(indicator, 'applyDisplaySettings')
+        self.assertIn('fromConfig.elliotHigherTimeFrameDisplayCount = elliotHigherTimeFrameDisplayCount;', display)
+        self.assertIn('fromConfig.entryVerticalLineEnabled = entryVerticalLineEnabled;', display)
         self.assertEqual(inputs['savedAlertMode'], 'ZZE_SAVED_ALERT_HIDDEN')
         self.assertEqual(inputs['savedWaveMode'], 'ZZE_SAVED_WAVE_AUTO')
         for old in ('elliotParentInfoVisible', 'elliotParentDisplayRange', 'databaseAlertDisplayEnabled',
                     'databaseAlertDisplayRunScope', 'm5ObservationDisplayEnabled', 'm5ObservationDisplayTesterData'):
             self.assertNotIn(old, inputs)
 
-        modes = re.findall(r'\b(ZZE_(?:PARENT|SAVED_ALERT|SAVED_WAVE)_\w+)\s*=\s*(\d+)', indicator)
+        modes = re.findall(r'\b(ZZE_(?:SAVED_ALERT|SAVED_WAVE)_\w+)\s*=\s*(\d+)', indicator)
         constants = ''.join('const int ' + name + '=' + value + ';\n' for name, value in modes)
         # Only exercise the mapping from each combined input to the existing configuration fields.
         def mapping(name, start, end):
@@ -222,7 +247,7 @@ public class Fixture {
 using System;
 public class Fixture {
  const int DATABASE_ALERT_RUN_SELECTED=0,DATABASE_ALERT_RUN_ALL=1;
- const int ELLIOT_PARENT_LATEST_POINT=0,ELLIOT_PARENT_LATEST_WAVE=1,ELLIOT_PARENT_VISIBLE_RANGE=2;
+ const int ELLIOT_PARENT_VISIBLE_RANGE=2;
 ''' + constants + r'''
  public bool elliotParentInfoVisible,databaseAlertDisplayEnabled,m5ObservationDisplayEnabled,m5ObservationDisplayTesterData;
  public int elliotParentDisplayRange,databaseAlertDisplayRunScope;
@@ -231,14 +256,13 @@ public class Fixture {
  }
  public static string Run(){
   var fromConfig=new Fixture();
-  for(int parentInfoMode=0;parentInfoMode<4;parentInfoMode++)
   for(int savedAlertMode=0;savedAlertMode<3;savedAlertMode++)
   for(int savedWaveMode=0;savedWaveMode<3;savedWaveMode++){
 ''' + mapping('applyDisplaySettings', 'elliotParentInfoVisible', 'elliotHigherTimeFrameDisplayCount') + r'''
 ''' + mapping('applyDatabaseSettings', 'databaseAlertDisplayEnabled', 'databaseAlertDisplayRunId') + r'''
 ''' + mapping('applyObservationSettings', 'm5ObservationDisplayEnabled', 'm5ObservationDisplayFileName') + r'''
-   if(fromConfig.elliotParentInfoVisible!=(parentInfoMode!=0) ||
-      fromConfig.elliotParentDisplayRange!=(parentInfoMode==0?2:parentInfoMode-1))throw new Exception("parent");
+   if(!fromConfig.elliotParentInfoVisible ||
+      fromConfig.elliotParentDisplayRange!=ELLIOT_PARENT_VISIBLE_RANGE)throw new Exception("parent");
    if(fromConfig.databaseAlertDisplayEnabled!=(savedAlertMode!=0) ||
       fromConfig.databaseAlertDisplayRunScope!=(savedAlertMode==2?1:0))throw new Exception("alert");
    if(fromConfig.m5ObservationDisplayEnabled!=(savedWaveMode!=0) ||

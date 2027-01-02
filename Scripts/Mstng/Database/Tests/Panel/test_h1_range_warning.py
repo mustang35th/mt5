@@ -63,7 +63,10 @@ class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_uses_p50_without_threshold_inputs(self):
         indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
         inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
-        self.assertIn("h1RangeWarningEnabled", inputs)
+        self.assertNotIn("h1RangeWarningEnabled", inputs)
+        self.assertIn("const bool h1RangeWarningEnabled = true;", indicator)
+        self.assertIn("fromConfig.h1RangeWarningEnabled = h1RangeWarningEnabled;",
+                      method(indicator, "applyAlertSettings"))
         self.assertNotIn("h1RangeWarningMode", inputs)
         self.assertNotIn("h1RangeWarningJpyPips", inputs)
         self.assertIn("const double h1RangeWarningJpyPips = 100.0;", indicator)
