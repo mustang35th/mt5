@@ -11,6 +11,7 @@
 #property indicator_plots   1
 #property indicator_type1   DRAW_NONE
 
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
@@ -23,8 +24,12 @@
 
 input group "01. Alert DB"
 
-/** 読み取り対象のAlert DB。 */
-input(name="Alert DBファイル名") string alertDatabaseFileName = ZZE_DATABASE_ALERT;
+/** 標準DBは通常チャートで年別参照、検証専用は固定パスで参照する。 */
+input(name="アラートDB参照先") TesterDatabaseTarget alertDatabaseTarget = TESTER_DB_STANDARD;
+
+/** 旧チャートの独自DB指定を履歴参照でのみ引き継ぐ。 */
+input(name="旧DBの相対パス（標準選択時のみ・空欄は自動）") string alertDatabaseFileName = "";
+
 /** CommonフォルダのDBを利用する場合true。 */
 input(name="Commonフォルダを使用") bool alertDatabaseUseCommonFolder = true;
 
@@ -68,10 +73,17 @@ ZigZagElliotVersionLabel gVersionLabel;
  */
 int OnInit() {
     ZigZagElliotAlertHistoryConfig config;
-    config.databaseFileName = alertDatabaseFileName;
+    bool legacy = alertDatabaseTarget == TESTER_DB_STANDARD
+        && alertDatabaseFileName != "" && alertDatabaseFileName != ZZE_DATABASE_ALERT;
+    config.databaseFileName = DatabaseDestination::resolve(ZZE_DATABASE_ALERT, alertDatabaseTarget, true);
+    if (legacy) {
+        config.databaseFileName = alertDatabaseFileName;
+    }
+
     config.useCommonFolder = alertDatabaseUseCommonFolder;
-    if (!DatabaseYear::configure(alertYearly && !Util::isStrategyTester(),
-            alertFirstYear, config.firstYear)) {
+    bool useYears = alertYearly && !Util::isStrategyTester()
+        && alertDatabaseTarget == TESTER_DB_STANDARD && !legacy;
+    if (!DatabaseYear::configure(useYears, alertFirstYear, config.firstYear)) {
         return INIT_PARAMETERS_INCORRECT;
     }
 

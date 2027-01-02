@@ -198,6 +198,7 @@
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
@@ -210,6 +211,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 #property version   ZIGZAG_ELLIOT_PROGRAM_VERSION
 
@@ -378,9 +380,8 @@ input group "03. DB設定"
 /** MTF_3in3アラートをデータベースへ保存する場合true。 */
 input(name="アラートをDBに保存") bool mtf3In3AlertDatabaseEnabled = true;
 
-/** MTF_3in3アラートデータベースファイル名。 */
-input(name="アラートDBファイル名") string mtf3In3AlertDatabaseFileName =
-    ZZE_DATABASE_ALERT;
+/** LIVEでは常に標準DBを使用する。 */
+input(name="TESTER用DB（アラート・保存波動・補正）") TesterDatabaseTarget testerDatabaseTarget = TESTER_DB_VERIFICATION;
 
 /** 通貨強弱DB参照プロファイル。 */
 input(name="通貨強弱DB参照元（LIVE／TESTER）")
@@ -429,9 +430,9 @@ void applyAlertSettings(ZigZagElliotConfig &fromConfig) {
  */
 void applyDatabaseSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.correctionHistoryEnabled = correctionHistoryEnabled;
-    fromConfig.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;
     fromConfig.mtf3In3AlertDatabaseEnabled = mtf3In3AlertDatabaseEnabled;
-    fromConfig.mtf3In3AlertDatabaseFileName = mtf3In3AlertDatabaseFileName;
+    fromConfig.mtf3In3AlertDatabaseFileName = DatabaseDestination::resolve(
+        ZZE_DATABASE_ALERT, testerDatabaseTarget, Util::isStrategyTester());
     fromConfig.mtf3In3AlertDatabaseUseCommonFolder = databaseUseCommonFolder;
     fromConfig.mtf3In3AlertTesterSaveStartTime = mtf3In3AlertTesterSaveStartTime;
 
@@ -454,7 +455,11 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.m5ObservationDisplayEnabled = savedWaveMode != ZZE_SAVED_WAVE_HIDDEN;
     fromConfig.m5ObservationDisplayTesterData = savedWaveMode == ZZE_SAVED_WAVE_TESTER;
 
-    fromConfig.m5ObservationDisplayFileName = ZZE_DATABASE_M5_OBSERVATION;
+    bool testerData = Util::isStrategyTester() || fromConfig.m5ObservationDisplayTesterData;
+    fromConfig.m5ObservationDisplayFileName = DatabaseDestination::resolve(
+        ZZE_DATABASE_M5_OBSERVATION, testerDatabaseTarget, testerData);
+    fromConfig.correctionHistoryDatabaseFileName = DatabaseDestination::resolve(
+        correctionHistoryDatabaseFileName, testerDatabaseTarget, testerData);
     fromConfig.m5ObservationDisplayUseCommonFolder = databaseUseCommonFolder;
     fromConfig.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
     fromConfig.m5ObservationYearly = liveDatabaseYearly;
@@ -557,6 +562,10 @@ int OnInit() {
         && (config.mtf3In3AlertDatabaseEnabled || config.databaseAlertDisplayEnabled);
     if (!DatabaseYear::configure(useAlertYears, liveDatabaseFirstYear, config.alertFirstYear)) {
         return INIT_PARAMETERS_INCORRECT;
+    }
+
+    if (config.mtf3In3AlertDatabaseEnabled || config.correctionHistoryEnabled) {
+        DatabaseDestination::prepareWriter(testerDatabaseTarget, Util::isStrategyTester(), databaseUseCommonFolder);
     }
 
     ElliotChartDisplaySettings::restoreInfoWidth();

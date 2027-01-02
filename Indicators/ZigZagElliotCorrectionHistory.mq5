@@ -10,6 +10,7 @@
 #property indicator_plots 1
 #property indicator_type1 DRAW_NONE
 
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
@@ -20,8 +21,10 @@
 #property version   ZIGZAG_ELLIOT_CORRECTION_HISTORY_VERSION
 
 input group "01. 補正検証DB"
-/** 通常版または全通貨観測で作成した補正DB。 */
-input(name="補正検証DBファイル名") string correctionDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
+/** 通常版または全通貨観測のTESTER補正を参照する。 */
+input(name="TESTER補正DB参照先") TesterDatabaseTarget correctionTesterTarget = TESTER_DB_VERIFICATION;
+
+const string correctionDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
 /** 収集時と同じCommon設定。 */
 input(name="Commonフォルダを使用") bool correctionDatabaseCommon = true;
 /** 0は条件に合う最新Run。 */
@@ -29,7 +32,7 @@ input(name="Run ID（0=条件に一致する最新Run）") long correctionRunId 
 
 /** LIVE選択時は検証DBと分離して観測用補正DBを参照する。 */
 input(name="LIVE観測の補正DBを表示") bool correctionLive = false;
-input(name="LIVE補正DBファイル名") string correctionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;
+const string correctionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;
 
 /** LIVE観測と共通の年別設定。 */
 const bool correctionYearly = ZZE_DATABASE_YEARLY;
@@ -55,14 +58,14 @@ ZigZagElliotVersionLabel gVersionLabel;
  * 閲覧用接続とパネルを準備する。
  */
 int OnInit() {
-    string fileName = correctionDatabaseFileName;
+    string fileName = DatabaseDestination::resolve(correctionDatabaseFileName, correctionTesterTarget, true);
     int firstYear = 0;
     bool live = !Util::isStrategyTester();
     if (live && correctionLive) {
         fileName = correctionLiveFileName;
     }
 
-    bool useYears = live && correctionYearly && (correctionLive || fileName == ZZE_DATABASE_CORRECTION_LIVE);
+    bool useYears = live && correctionYearly && correctionLive;
     if (!DatabaseYear::configure(useYears, correctionFirstYear, firstYear)) {
         return INIT_PARAMETERS_INCORRECT;
     }

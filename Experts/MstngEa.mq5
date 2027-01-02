@@ -11,11 +11,12 @@
 
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.15"
+#property version   "1.16"
 
 #property strict
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -79,8 +80,7 @@ CurrencyStrengthRankDatabaseProfile InpCurrencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_AUTO;
 
 /** 通貨強弱DBファイル名 */
-input(name="DBファイル名") string InpCurrencyStrengthDatabaseFileName =
-    "mstng-currency-strength.sqlite";
+const string InpCurrencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 
 /** 通貨強弱DB年単位分割 */
 input(name="年別DBを使用")

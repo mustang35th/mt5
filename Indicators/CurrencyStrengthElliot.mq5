@@ -13,7 +13,9 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotController.mqh>
+#include <Mstng\Util\Util.mqh>
 
 #property version   CURRENCY_STRENGTH_ELLIOT_VERSION
 
@@ -60,8 +62,9 @@ input group "04. DB保存"
 /** 通貨強弱の集計結果をデータベースへ保存する場合true。 */
 input(name="集計結果をDBに保存") bool databaseEnabled = true;
 
-/** 年別分割時の年付与前のデータベースファイル名。 */
-input(name="DBファイル名") string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
+/** テスターで標準DBへ書き込む場合は明示的に標準を選択する。 */
+input(name="テスターDB保存先（LIVEは標準）")
+StrengthDatabaseTarget strengthTesterTarget = STRENGTH_DB_VERIFICATION;
 
 /** 保存対象M5足のサーバー年でDBファイルを分割する。 */
 const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
@@ -105,7 +108,13 @@ int OnInit() {
     config.voteWeightMode = voteWeightMode;
     config.refreshSeconds = refreshSeconds;
     config.databaseEnabled = databaseEnabled;
-    config.databaseFileName = databaseFileName;
+    config.databaseFileName = DatabaseDestination::strength(strengthTesterTarget, Util::isStrategyTester());
+    if (config.databaseFileName == "") {
+        Print("ERROR CurrencyStrengthElliot invalid database target. Pilot and Build require the tester.");
+
+        return INIT_PARAMETERS_INCORRECT;
+    }
+
     config.databaseSplitByYear = databaseSplitByYear;
     config.databaseUseCommonFolder = databaseUseCommonFolder;
     config.databaseSaveEveryRefresh = databaseSaveEveryRefresh;

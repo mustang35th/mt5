@@ -99,12 +99,26 @@ assert.equal(Y.validStart(0),false);
         prepare = method(paths_header, "prepareStrength", "fromFile,fromCommon")
         prepare = prepare.replace("string file", "let file").replace("StringReplace(file,", "file=file.replaceAll(")
         routes += "const CommonFilePaths={" + prepare.replace('DIRECTORY "', 'DIRECTORY + "') + "};\n"
+        routes += "function " + method(paths_header, "prepareVerification", "fromCommon")
+        routes += "CommonFilePaths.prepareVerification=prepareVerification;\n"
+        destination = database / "DatabaseDestination.mqh"
+        for key, value in re.findall(r'^#define (CURRENCY_STRENGTH_DATABASE_\w+) (.+)$', strength, re.M):
+            routes += "const " + key + "=" + value.replace(' "', ' + "') + ";\n"
+        for key, value in re.findall(r'(\w+_DB_\w+) = (\d+)', destination.read_text(encoding="utf-8-sig")):
+            routes += f"const {key}={value};\n"
+        routes += "function " + method(destination, "resolve", "fromStandard,fromTarget,fromTester").replace(
+            'DIRECTORY "', 'DIRECTORY + "')
+        routes += "function " + method(destination, "strength", "fromTarget,fromTester").replace(
+            "strength(", "strengthFile(")
+        routes += "function " + method(destination, "prepareWriter", "fromTarget,fromTester,fromCommon")
         presets = ROOT / "Scripts/Mstng/Strength/BacktestPresets"
         for mode in ("Pilot", "Build"):
             preset = (presets / f"CurrencyStrengthElliot.{mode}.set").read_text(encoding="utf-16")
-            name = re.search(r"^databaseFileName=(.+)$", preset, re.M)[1]
-            self.assertEqual(name, f"Temp\\{mode}\\mstng-currency-strength-{mode.lower()}.sqlite")
-            routes += f"const {mode}={json.dumps(name)};\n"
+            self.assertNotIn("databaseFileName=", preset)
+            target = int(re.search(r"^strengthTesterTarget=(\d+)$", preset, re.M)[1])
+            name = f"Temp\\{mode}\\mstng-currency-strength-{mode.lower()}.sqlite"
+            routes += f"const {mode}=strengthFile({target},true);assert.equal({mode},{json.dumps(name)});\n"
+            routes += f"assert.equal(strengthFile({target},false),'');\n"
         service = database / "Service/CurrencyStrengthYearlyPersistenceService.mqh"
         writer = method(service, "openFor", "fromM5BarTime")
         writer = writer.replace("string resolvedFileName", "let resolvedFileName")
@@ -116,7 +130,7 @@ assert.equal(Y.validStart(0),false);
         routes += "const files=" + json.dumps(files) + ";\n" + r"""
 const fs=require('node:fs'),FILE_COMMON=1,created=[];
 const FolderCreate=(name,flags)=>{
- assert.match(name,/^(202[78](\\dir\.v1(\\nested)?)?|(2027\\)?Temp(\\(Pilot|Build))?)$/);
+ assert.match(name,/^(202[78](\\dir\.v1(\\nested)?)?|(2027\\)?Temp(\\(Pilot|Build|Verification))?)$/);
  created.push([name,flags]);fs.mkdirSync(name.replaceAll('\\','/'),{recursive:true});
 };
 const CurrencyStrengthDatabaseFileResolver={getYear,resolveFileName,resolveFileNameForYear};
@@ -156,13 +170,29 @@ assert.equal(writer.activeFileName,writer.baseFileName);
 assert.equal(created.length,5);
 writer.useCommonFolder=true;
 writer.splitByYear=true;
-for(const name of [Pilot,Build]){
+const verification=strengthFile(STRENGTH_DB_VERIFICATION,true);
+assert.equal(verification,'Temp\\Verification\\'+base);
+assert.equal(strengthFile(STRENGTH_DB_STANDARD,true),base);
+assert.equal(strengthFile(STRENGTH_DB_VERIFICATION,false),base);
+assert.equal(strengthFile(99,true),'');
+for(const name of files){
+ assert.equal(resolve(name,TESTER_DB_STANDARD,true),name);
+ assert.equal(resolve(name,TESTER_DB_VERIFICATION,false),name);
+ assert.equal(resolve(name,TESTER_DB_VERIFICATION,true),'Temp\\Verification\\'+name);
+ assert.equal(resolve(name,99,true),'');
+}
+prepareWriter(TESTER_DB_STANDARD,true,true);
+prepareWriter(TESTER_DB_VERIFICATION,false,true);
+assert.equal(created.length,5);
+for(const name of [Pilot,Build,verification]){
  writer.baseFileName=name;
  assert(writer.openFor(midnight-300));
  assert.equal(writer.activeFileName,name.replace('.sqlite','-2026.sqlite'));
  assert(writer.openFor(midnight));
  assert.equal(writer.activeFileName,'2027\\'+name);
 }
+prepareWriter(TESTER_DB_VERIFICATION,true,false);
+assert.deepEqual(created.slice(-2),[['Temp',0],['Temp\\Verification',0]]);
 """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

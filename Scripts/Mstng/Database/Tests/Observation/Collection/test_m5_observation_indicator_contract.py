@@ -56,7 +56,10 @@ class ObservationIndicatorContractTest(unittest.TestCase):
             ("observationCorrectionDatabaseFileName", "ZZE_DATABASE_CORRECTION_TEST", "mstng-zigzag-elliot-correction-test.sqlite"),
         ):
             with self.subTest(name=name):
-                self.assertIn(f'string {name} = {key};', self.indicator)
+                if name == "observationDatabaseFileName":
+                    self.assertIn(f'{key}, testerDatabaseTarget, tester', self.indicator)
+                else:
+                    self.assertIn(f'const string {name} = {key};', self.indicator)
                 self.assertIn(f'#define {key} "{filename}"', defaults)
         expected = {
             "observationDatabaseUseCommonFolder": "true",
@@ -77,7 +80,12 @@ class ObservationIndicatorContractTest(unittest.TestCase):
                     self.assertIn(f"#define {token} {value}\n", shared)
                 else:
                     self.assertEqual(token, value)
-        self.assertEqual(self.indicator.count("input group"), 5)
+        self.assertEqual(self.indicator.count("input group"), 4)
+        self.assertNotIn("04 補正保存先", self.indicator)
+        for source in (self.h1, self.indicator):
+            self.assertIn("TesterDatabaseTarget testerDatabaseTarget = TESTER_DB_VERIFICATION;", source)
+            self.assertIn("DatabaseDestination::prepareWriter(testerDatabaseTarget, tester,", source)
+        self.assertIn("observationCorrectionDatabaseFileName, testerDatabaseTarget, tester", self.indicator)
         self.assertNotIn('observationCorrectionEnabled', self.indicator)
         self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')
 

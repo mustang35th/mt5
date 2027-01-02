@@ -1,6 +1,6 @@
-# CurrencyStrengthAllRankHistory v1.24
+# CurrencyStrengthAllRankHistory v1.25
 
-全通貨版v1.24とペア版v1.63では、独自DB名も含め年別DBの参照をONに固定します。DB名には年の付かない保存側と同じ基準名を指定してください。
+全通貨版v1.25とペア版v1.64は標準名 `mstng-currency-strength.sqlite` で年別DBを参照します。[検証用のDB](../../Database/CommonFiles.md)は参照しません。
 
 ## 全通貨版とペア版の診断（v1.23）
 

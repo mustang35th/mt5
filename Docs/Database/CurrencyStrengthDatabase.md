@@ -1,5 +1,7 @@
 # 通貨強弱データベース仕様書
 
+テスターで標準DBに保存するには「標準」を明示します。初期値は「検証専用」です。[保存先と旧設定の移行](CommonFiles.md)を参照してください。
+
 ## 1. 文書情報
 
 | 項目 | 内容 |
@@ -27,7 +29,7 @@
 | Commonフォルダ使用 | `databaseUseCommonFolder = true` |
 | オープンモード | READWRITE、CREATE、Common使用時はCOMMON |
 
-LIVE・TESTERとも保存対象Runの`m5_bar_time`からサーバー年を取得します。2026年までは従来どおりファイル名に年を付け、2027年からは年別フォルダに基準名のまま保存します。独自名も同じ規則を使います。`calculated_at`が翌年でも`m5_bar_time`が前年なら前年DBが保存先です。Run、196件のPairVote、8件のResultは必ず同じ年DBへ1トランザクションで保存します。
+LIVE・TESTERとも保存対象Runの`m5_bar_time`からサーバー年を取得します。2026年までは従来どおりファイル名に年を付け、2027年からは年別フォルダに基準名のまま保存します。検証用DBも同じ規則を使います。`calculated_at`が翌年でも`m5_bar_time`が前年なら前年DBが保存先です。Run、196件のPairVote、8件のResultは必ず同じ年DBへ1トランザクションで保存します。
 
 保存・順位検索・保持期限処理は `CurrencyStrengthDatabaseFileResolver` で同じパスを解決します。開始年は `DatabaseYearDefaults.mqh` でZigZagElliotと共有します。フォルダを作成するのは保存側だけです。年をまたぐ検索では各年のパスを使い、DBがない年を飛ばします。
 
@@ -50,7 +52,7 @@ LIVE・TESTERとも保存対象Runの`m5_bar_time`からサーバー年を取得
 | Commonフォルダ使用 | `useCommonFolder = true` |
 | DBオブジェクト再作成 | `recreateDatabaseObjects = true` |
 
-`recreateDatabaseObjects = true`では、指定したDB内のビューと3テーブルを削除します。本番DBのファイル名を指定して実行してはいけません。
+`recreateDatabaseObjects = true`では、専用DB内のビューと3テーブルを削除します。ファイル名は固定です。
 
 ## 3. 集計仕様
 
@@ -149,7 +151,7 @@ READY強調ONでは手動・候補ペアの選択を解除し、候補一覧の�
 | 03. 計算・更新 | スコアの計算方式 | `voteWeightMode` | 加重（3対0は2点・2対1は1点） |
 | 03. 計算・更新 | 通常チャートの更新間隔（秒） | `refreshSeconds` | `60` |
 | 04. DB保存 | 集計結果をDBに保存 | `databaseEnabled` | `true` |
-| 04. DB保存 | DBファイル名 | `databaseFileName` | `mstng-currency-strength.sqlite` |
+| 04. DB保存 | テスターDB保存先（LIVEは標準） | `strengthTesterTarget` | 検証専用（3）。[保存先一覧](CommonFiles.md) |
 | 04. DB保存 | MT5共通フォルダに保存 | `databaseUseCommonFolder` | `true` |
 | 05. DB詳細設定 | 同じM5足も再保存（LIVE） | `databaseSaveEveryRefresh` | `false` |
 | 05. DB詳細設定 | 一部ペアが未取得でも保存 | `databaseSavePartialRuns` | `false` |
@@ -1197,7 +1199,7 @@ HAVING COUNT(*) > 1;
 - LIVE優先の範囲検索で2025年のLIVEと2026年のTESTERを時刻順にマージすること
 - READONLYの2027年照会前後で2027年DBファイルが作成されないこと
 
-既定のテストファイルは`Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test-2025.sqlite`と`Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test-2026.sqlite`です。実行前にこの2ファイルと未作成確認用の`2027\Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test.sqlite`を削除し、実行後は確認用として残します。本番DBのベースファイル名を指定して実行してはいけません。
+既定のテストファイルは`Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test-2025.sqlite`と`Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test-2026.sqlite`です。実行前にこの2ファイルと未作成確認用の`2027\Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test.sqlite`を削除し、実行後は確認用として残します。削除前に3件の専用パスを照合します。
 
 `Scripts/Mstng/Strength/CurrencyStrengthCalculationSmokeTest.mq5`は、UNIFORMとWEIGHTEDの4種類の一致度ウェイトおよび集計ルール識別子を固定値で検証します。その後、選択した`voteWeightMode`について、開始時に固定したM5基準時刻より前の確定足を使って28通貨ペアを実判定します。5種類の平均を時間足別スコアから再計算し、8通貨内の競技順位、全通貨の平均合計0、部分集計時の順位0、および選択方式の`calculation_version / LIVE`を渡したDB保存を検証します。このスクリプトはオンラインチャート用であり、TESTERのM5追いつき処理は検証しません。
 
@@ -1222,7 +1224,7 @@ DBは対象M5時刻の年別ファイルをREADONLYで開き、ファイル作�
 | `currencyStrengthRankVisible` | `true` | 順位パネルの表示有無 |
 | `currencyStrengthRankPanelXDistance` | `48` | チャート右端からの距離 |
 | `currencyStrengthVoteWeightMode` | `WEIGHTED` | 参照する現行方式または加重方式 |
-| `currencyStrengthDatabaseFileName` | `mstng-currency-strength.sqlite` | 年付与前のDBファイル名 |
+| 通貨強弱DB名（固定） | `mstng-currency-strength.sqlite` | 年付与前の標準名 |
 | `currencyStrengthDatabaseSplitByYear` | `true` | インジケータでは年別DBに固定 |
 | `currencyStrengthDatabaseUseCommonFolder` | `true` | Commonフォルダを使用する場合true |
 
@@ -1509,7 +1511,7 @@ DB再取得範囲より前の履歴を一時配列へコピーする処理を廃
 | `subPanelHeight` | `120` | サブパネルの固定高さ（px）。0の場合は固定しない |
 | `databaseProfile` | `LIVE_THEN_TESTER` | LIVE優先・TESTER補完、または単一参照元の選択 |
 | `voteWeightMode` | `WEIGHTED` | 参照する現行方式または加重方式 |
-| `databaseFileName` | `mstng-currency-strength.sqlite` | 年付与前のDBファイル名 |
+| DB名（固定） | `mstng-currency-strength.sqlite` | 年付与前の標準名 |
 | `databaseSplitByYear` | `true` | 年別DBに固定 |
 | `databaseUseCommonFolder` | `true` | Commonフォルダを使用する場合true |
 

@@ -15,6 +15,7 @@
 #define MSTNG_SMOKE_FOLDER MSTNG_SMOKE_DIRECTORY "\\"
 #define MSTNG_PILOT_DIRECTORY MSTNG_TEMP_ROOT "\\Pilot"
 #define MSTNG_BUILD_DIRECTORY MSTNG_TEMP_ROOT "\\Build"
+#define MSTNG_VERIFICATION_DIRECTORY MSTNG_TEMP_ROOT "\\Verification"
 
 /**
  * 検証用ファイルの出力先を管理する。
@@ -43,6 +44,13 @@ public:
     }
 
     /**
+     * 年別分割しない検証専用DBの書込先を用意する。
+     */
+    static void prepareVerification(const bool fromCommon) {
+        prepareDirectory(MSTNG_VERIFICATION_DIRECTORY, fromCommon);
+    }
+
+    /**
      * 年別フォルダを使用しない場合に、検証用プリセットの出力先だけを準備する。
      */
     static void prepareStrength(const string fromFile, const bool fromCommon) {
@@ -52,6 +60,8 @@ public:
             prepareDirectory(MSTNG_PILOT_DIRECTORY, fromCommon);
         } else if (StringFind(file, MSTNG_BUILD_DIRECTORY "\\") == 0) {
             prepareDirectory(MSTNG_BUILD_DIRECTORY, fromCommon);
+        } else if (StringFind(file, MSTNG_VERIFICATION_DIRECTORY "\\") == 0) {
+            prepareVerification(fromCommon);
         }
     }
 

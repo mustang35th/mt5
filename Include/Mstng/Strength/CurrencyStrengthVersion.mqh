@@ -8,15 +8,15 @@
 #define MSTNG_CURRENCY_STRENGTH_VERSION_MQH
 
 /** CurrencyStrengthElliot の表示・起動ログ用バージョン。 */
-#define CURRENCY_STRENGTH_ELLIOT_VERSION "1.49"
+#define CURRENCY_STRENGTH_ELLIOT_VERSION "1.50"
 
 /** CurrencyStrengthRankHistory の表示・起動ログ用バージョン。 */
-#define CURRENCY_STRENGTH_RANK_HISTORY_VERSION "1.63"
+#define CURRENCY_STRENGTH_RANK_HISTORY_VERSION "1.64"
 
 /** CurrencyStrengthRankDeltaHistory の表示・起動ログ用バージョン。 */
-#define CURRENCY_STRENGTH_RANK_DELTA_HISTORY_VERSION "1.36"
+#define CURRENCY_STRENGTH_RANK_DELTA_HISTORY_VERSION "1.37"
 
 /** CurrencyStrengthAllRankHistory の表示・起動ログ用バージョン。 */
-#define CURRENCY_STRENGTH_ALL_RANK_HISTORY_VERSION "1.24"
+#define CURRENCY_STRENGTH_ALL_RANK_HISTORY_VERSION "1.25"
 
 #endif // MSTNG_CURRENCY_STRENGTH_VERSION_MQH

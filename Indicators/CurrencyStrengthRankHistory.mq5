@@ -84,7 +84,7 @@ input(name="参照するスコアの計算方式") CurrencyStrengthVoteWeightMod
 input group "03. DB参照先"
 
 /** 年別分割時の年付与前のDBファイル名。保存側の設定に合わせる。 */
-input(name="DBファイル名（年なし）") string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
+const string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 
 /** 保存側と共通の年別DBを参照する。 */
 const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;

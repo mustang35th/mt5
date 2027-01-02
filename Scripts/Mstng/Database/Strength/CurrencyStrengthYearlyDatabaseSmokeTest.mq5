@@ -23,7 +23,7 @@
 #include <Mstng\Util\TimeUtil.mqh>
 
 /** 動作確認用データベースのベースファイル名。 */
-input string databaseFileName =
+const string databaseFileName =
     MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
@@ -458,14 +458,10 @@ void OnStart() {
         return;
     }
 
-    if (databaseFileName
-            == MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite"
-            && (year2025FileName
-                != MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test-2025.sqlite"
-                || year2026FileName
-                    != MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test-2026.sqlite"
-                || year2027FileName
-                    != "2027\\" MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite")) {
+    // 削除前に全パスが専用のテストDBと一致することを確認する。
+    if (year2025FileName != MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test-2025.sqlite"
+            || year2026FileName != MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test-2026.sqlite"
+            || year2027FileName != "2027\\" MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite") {
         logger.error(__FUNCTION__, "Yearly database file name is invalid.");
 
         return;

@@ -7,6 +7,7 @@
 #ifndef MSTNGM5EA_CONFIG_CONFIG_MQH
 #define MSTNGM5EA_CONFIG_CONFIG_MQH
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
@@ -73,7 +74,7 @@ struct M5EaSettings {
         this.currencyStrengthMinimumRankDifference = 1;
         this.longMediumGapDirectionEnabled = false;
 #endif
-        this.currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
+        this.currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
         this.currencyStrengthDatabaseSplitByYear = true;
         this.currencyStrengthDatabaseUseCommonFolder = true;
         this.currencyStrengthDatabaseProfile = CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;

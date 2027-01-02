@@ -13,6 +13,7 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
@@ -75,9 +76,8 @@ input group "03. Alert DB（CHART・H1・Testerのみ）"
 /** 28通貨のMTF_3in3 Alertを共通DB Runへ保存する場合true。 */
 input(name="DB保存を有効化") bool mtf3In3AlertDatabaseEnabled = false;
 
-/** 28通貨MTF_3in3 Alertデータベースファイル名。 */
-input(name="DBファイル名") string mtf3In3AlertDatabaseFileName =
-    ZZE_DATABASE_ALERT;
+/** LIVEでは常に標準DBを使用する。 */
+input(name="テスターDB保存先") TesterDatabaseTarget testerDatabaseTarget = TESTER_DB_VERIFICATION;
 
 /** 28通貨MTF_3in3 Alert DBで共通フォルダを使用する場合true。 */
 input(name="Commonフォルダを使用（必須）")
@@ -330,8 +330,8 @@ int OnInit() {
     alertConfig.mtf3In3AlertCsvEnabled = false;
     alertConfig.mtf3In3AlertDatabaseEnabled =
         mtf3In3AlertDatabaseEnabled;
-    alertConfig.mtf3In3AlertDatabaseFileName =
-        mtf3In3AlertDatabaseFileName;
+    alertConfig.mtf3In3AlertDatabaseFileName = DatabaseDestination::resolve(
+        ZZE_DATABASE_ALERT, testerDatabaseTarget, Util::isStrategyTester());
     alertConfig.mtf3In3AlertDatabaseUseCommonFolder =
         mtf3In3AlertDatabaseUseCommonFolder;
     alertConfig.h1DisplayWaveEntryLimitEnabled =
@@ -340,6 +340,11 @@ int OnInit() {
     alertConfig.currencyStrengthEnabled = false;
     alertConfig.currencyStrengthEntryFilterEnabled = false;
     alertConfig.currencyStrengthRankVisible = false;
+
+    if (mtf3In3AlertDatabaseEnabled) {
+        DatabaseDestination::prepareWriter(testerDatabaseTarget, Util::isStrategyTester(),
+            mtf3In3AlertDatabaseUseCommonFolder);
+    }
 
     MarketContext context(_Symbol, listTimeFrame);
     gZigZagElliotListController = new ZigZagElliotListController();

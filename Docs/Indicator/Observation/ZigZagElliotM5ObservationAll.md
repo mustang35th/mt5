@@ -2,7 +2,7 @@
 
 ## LIVEの年別自動切替（v1.17、2026-12-31）
 
-v1.34から、LIVEのM5観測・補正は独自DB名でも年別切替ON、開始年2027に固定します。DB名には年別フォルダを付けません。通常版で参照する場合は下表の標準名と通常版と同じCommon設定を使います。TESTERは常に入力した固定パスです。
+v1.35ではLIVEのM5観測・補正は標準名に固定し、2027年から年別に保存します。TESTERでは `testerDatabaseTarget` が「検証専用」（1、初期値）なら `Temp\Verification\`、「標準」（0）なら従来の直下です。[保存先一覧](../../Database/CommonFiles.md)
 
 | M5開始時刻（サーバー） | 観測DB | LIVE補正DB |
 | --- | --- | --- |
@@ -105,19 +105,19 @@ LIVE・TESTERのM5観測で、MN1～M5の各時間足の元分析に使った価
 
 通常観測のSnapshotを固定できた場合、LIVE・TESTERとも共通M5補正を実施します。`observationCorrectionEnabled`入力は廃止しました。毎tickの再分析ではなく、各通貨・各M5足の最初の取得成功に対する補正です。元観測・補正のFIFO分離と滞留表示はv1.09・v1.10を引き継ぎます。
 
-| 入力 | 既定値・意味 |
+| 設定 | 既定値・意味 |
 |---|---|
-| `observationCorrectionLiveDatabaseFileName` | `mstng-zigzag-elliot-correction-live.sqlite`。LIVE補正の保存先 |
-| `observationCorrectionDatabaseFileName` | `mstng-zigzag-elliot-correction-test.sqlite`。TESTER補正の保存先。既存SETの同名項目を維持 |
+| LIVE補正（固定名） | `mstng-zigzag-elliot-correction-live.sqlite` |
+| TESTER補正（固定名） | `mstng-zigzag-elliot-correction-test.sqlite`。観測と同じテスターDB保存先を使用 |
 | `observationDatabaseUseCommonFolder` | 通常観測・補正とも同じCommon設定を使用 |
 
-通常観測・LIVE補正・TESTER補正には異なるファイルを指定します。空文字、同一パス（大文字小文字、区切り、`.`の違いを含む）、絶対パス・親ディレクトリ参照などは初期化時に拒否します。起動ログ`M5 correction enabled`に実行モードと選択DB名を表示し、Runの入力設定にも補正DB名を記録します。旧SETの`observationCorrectionEnabled=false`は無効化手段にはならないため、更新後は選択されたDB名を確認してください。
+通常観測・LIVE補正・TESTER補正に異なる固定名を使用します。空文字、同一パス（大文字小文字、区切り、`.`の違いを含む）、絶対パス・親ディレクトリ参照などは初期化時に拒否します。起動ログ`M5 correction enabled`に実行モードと選択DB名を表示し、Runの入力設定にも補正DB名を記録します。旧SETの`observationCorrectionEnabled=false`は無効化手段にはならないため、更新後は選択されたDB名を確認してください。
 
 補正対象は引き続きD1・H4・H1・M15のうちM5と逆方向の1足だけです。逆方向0足はNONE、複数はNOT_APPLICABLEとして記録します。ウォームアップ用の破棄分析では補正せず、LIVEの履歴準備後baseline・次足からの収集、TESTERの保存開始日時・全通貨準備ゲートを維持します。補正中のM5境界越えは失敗状態とし、元観測は保持します。売買判定・注文・通知は行いません。
 
 補正Runの新規保存は`schema_version=2`で、実際の`source_mode`（LIVE／TESTER）を保存します。同一DBに別モードや未知のRun版がある場合は追記を拒否し、補正キューで再試行します。通常観測は継続します。旧TESTER専用DBはテーブル再構築や過去行の変更をせず、TESTERとしてV2 Runを追記できます。既存V1行はTESTERのみ読み込み、新V2行はLIVE・TESTERを読み込みます。比較パネルの形式は引き続き`ELLIOT_PANEL_V1`です。
 
-閲覧は`ZigZagElliotCorrectionHistory`または通常版の保存M5マーカーを使用します。通常版v3.46以降は観測のLIVE／TESTERに合わせて補正DBを自動選択します。専用履歴では収集時の補正DB名を指定してください。通常版は元観測のDB名・Common・モード・Run UID/ID・観測ID・ハッシュを照合し、過去の未収集補正を後付けしません。[マーカーと波動パネルの操作](../ZigZagElliot/ZigZagElliotCorrectionHistory.md)も参照してください。
+閲覧は`ZigZagElliotCorrectionHistory`または通常版の保存M5マーカーを使用します。通常版v3.46以降は観測のLIVE／TESTERに合わせて補正DBを自動選択します。専用履歴では収集時と同じ参照先を選択してください。通常版は元観測のDB名・Common・モード・Run UID/ID・観測ID・ハッシュを照合し、過去の未収集補正を後付けしません。[マーカーと波動パネルの操作](../ZigZagElliot/ZigZagElliotCorrectionHistory.md)も参照してください。
 
 保存先選択、誤った同一パスの拒否、LIVE／TESTERの実SQL保存・履歴照合、V1互換性、異なるモードと未知版の拒否などを自動テストしました。実LIVEでの28通貨長時間収集・実DB障害復旧・チャート操作は未確認です。以下v1.08～v1.10のTESTER限定・入力ONの記述は各版時点の履歴です。
 
@@ -219,9 +219,9 @@ v1.09では保存待ち行列の分離を行いました。補正は引き続き
 
 ### TESTERでの利用
 
-1. `observationDatabaseFileName` に、検証用の**新しいM5観測DB名**を指定します。以前のRunの観測が保存済みの場合、その記録を維持し、今回の補正を別Runの観測へ追加しません。
-2. **M5補正前後も収集（TESTER専用）** (`observationCorrectionEnabled`) を `true` にします。既定値はfalse。LIVEやH1収集では有効化できません。
-3. **補正検証DBファイル名** (`observationCorrectionDatabaseFileName`) を指定します。既定値は `mstng-zigzag-elliot-correction-test.sqlite`。通常観測DBとは必ず分けます。Common設定は共用します。
+1. **テスターDB保存先** で「検証専用」または「標準」を選びます。以前の独自名は使われません。
+2. 補正は常時収集します。旧 `observationCorrectionEnabled` は参照しません。
+3. 観測と補正には同じ保存先・Common設定を使い、別ファイルへ書き込みます。
 4. M5以下のテスター時間足で短期間を実行します。保存開始日時・28通貨・履歴準備の条件は従来どおりです。ウォームアップ用に破棄する分析では補正しません。
 5. 終了後、対象通貨ペアの通常チャートへ `ZigZagElliotCorrectionHistory` を追加し、補正DBを指定します。Run 0はその銘柄・期間・状態に合う最新Runです。通常版からの補正記録と同居できますが、別Runとして扱います。
 
@@ -390,7 +390,7 @@ M5版では必要本数または同期条件を満たさない時間足につい
 
 | 入力名 | 初期値 | 用途・制約 |
 |---|---|---|
-| `observationDatabaseFileName` | `mstng-zigzag-elliot-m5-observation.sqlite` | M5専用DB。空文字不可 |
+| `testerDatabaseTarget` | 検証専用（1） | TESTERの観測・補正用。標準（0）は従来の直下 |
 | `observationDatabaseUseCommonFolder` | `true` | 共通フォルダーへ保存 |
 | `observationTimerSeconds` | `2` | LIVEの境界確認間隔。1～60秒 |
 | `observationDatabaseRetrySeconds` | `15` | DB再試行間隔。1～3600秒 |

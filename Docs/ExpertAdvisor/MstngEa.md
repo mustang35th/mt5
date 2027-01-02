@@ -107,7 +107,7 @@ H1・`MTF_3in3`はMN1・W1の履歴も必要です。履歴不足や指標取得
 | `InpBreakEvenPlusPips` | `1.0` | 建値から利益側へ移動するpips |
 | `InpUseCurrencyStrength` | `false` | 通貨強弱DBフィルタを使用 |
 | `InpCurrencyStrengthDatabaseProfile` | `AUTO` | 実行環境に応じてLIVE／TESTERを選択する参照Profile |
-| `InpCurrencyStrengthDatabaseFileName` | `mstng-currency-strength.sqlite` | 年付与前のDBファイル名 |
+| 通貨強弱DB名（固定） | `mstng-currency-strength.sqlite` | 共通の標準名 |
 | `InpCurrencyStrengthDatabaseSplitByYear` | `true` | 年別DBを使用 |
 | `InpCurrencyStrengthDatabaseUseCommonFolder` | `true` | CommonフォルダのDBを使用 |
 | `InpCurrencyStrengthRefreshSeconds` | `15` | 同一M5データの再取得間隔（秒） |

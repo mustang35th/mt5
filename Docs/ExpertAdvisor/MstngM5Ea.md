@@ -446,7 +446,7 @@ EURUSDの2026.09.07～11を同じ入力で再テストしました（変更前Ru
 | 初期SLの余白 | 10.0 pips | 既存M15 EAと同じ初期値 |
 | M5トレーリングの余白 | 10.0 pips | 初期SLと独立して指定 |
 | 通貨強弱をエントリー条件に使用 | ON | 長中期・中短期の順位条件を使用 |
-| 通貨強弱DB名 | mstng-currency-strength.sqlite | 既存の通貨強弱DBを参照 |
+| 通貨強弱DB名（固定） | mstng-currency-strength.sqlite | ZigZagElliotEaと同じ標準名 |
 | 年別DB／Commonフォルダ | ON／ON | 通常版と同じ初期値 |
 | 参照元／集計方式 | LIVE優先・TESTER補完／加重 | 通常版と同じ初期値 |
 | テスター売買開始日時 | 2026.01.01 00:00 | サーバー時刻。0は制限なし。LIVEでは不使用 |

@@ -4,20 +4,20 @@
 
 [変更履歴](ZigZagElliot.md) / [検証記録](ZigZagElliotVerification.md)
 
-## 入力設定（通常版 v4.65）
+## 入力設定（通常版 v4.66）
 
-通常版の入力は4グループ・14項目です。残した入力の変数名・型・初期値は従来どおりです。
+通常版の入力は4グループ・14項目です。v4.65の11番目（アラートDBファイル名）を選択式の `testerDatabaseTarget` に置き換えました。
 
 | グループ | 項目数 | 設定（入力順） |
 |---|---:|---|
 | 01. 保存波動・パネル | 4 | 保存波動（M5観測）、M5観測Run ID、自動復帰秒数、右余白 |
 | 02. 保存アラート | 5 | 表示対象、アラートRun ID、表示開始日、表示終了日、ENTRY成立のみ表示 |
-| 03. DB設定 | 3 | アラートをDBに保存、アラートDBファイル名、通貨強弱DB参照元 |
+| 03. DB設定 | 3 | アラートをDBに保存、TESTER用DB（アラート・保存波動・補正）、通貨強弱DB参照元 |
 | 04. バックテスト | 2 | アラートDB保存開始日時、M5補正検証を保存 |
 
 旧SET・テンプレート・テスターINIの指定にかかわらず、メール検証ファイル出力（`mailValidationFileEnabled`）と判定比較ログ（`decisionLogEnabled`）はOFFです。通常のメール通知には影響しません。TESTER補正DB名（`correctionHistoryDatabaseFileName`）は `mstng-zigzag-elliot-correction-test.sqlite` に固定します。以前の独自名のDBは移動・統合しません。
 
-`iCustom` などで引数を位置指定する場合は上表の順に合わせてください。v4.64の入力番号で表すと、`8, 9, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 15` です。旧13・16・17番は渡しません。
+`iCustom` などで引数を位置指定する場合は上表の順に合わせてください。v4.64の入力番号で表すと、`8, 9, 1, 2, 3, 4, 5, 6, 7, 10, testerDatabaseTarget, 12, 14, 15` です。旧11・13・16・17番は渡しません。
 
 ### 右側情報欄の幅と操作ボタン（v4.63）
 
@@ -58,13 +58,13 @@ H1値幅注意（P50）、ENTRY縦線、通貨強弱順位パネルは常に有�
 
 | DB | 通常版のファイル名 | 年別切替 |
 |---|---|---|
-| アラート | 変更可（初期値 `mstng-zigzag-elliot-alert.sqlite`） | LIVE共通 |
+| アラート | `mstng-zigzag-elliot-alert.sqlite` 固定 | LIVE共通 |
 | M5観測 | `mstng-zigzag-elliot-m5-observation.sqlite` 固定 | LIVE共通 |
 | LIVE補正 | `mstng-zigzag-elliot-correction-live.sqlite` 固定 | LIVE共通 |
 | 通貨強弱 | `mstng-currency-strength.sqlite` 固定（年なしの基準名） | 常に年別。2026年までは年付きファイル、2027年から年別フォルダ（TESTERも同じ） |
 | TESTER補正 | `mstng-zigzag-elliot-correction-test.sqlite` 固定 | 対象外 |
 
-保存側・履歴側・Monitorも独自DB名を含めて年別設定を固定します。DB名とCommonフォルダの指定は自動連動しません。通常版から保存波動や通貨強弱を参照する場合は上表の標準名と同じ保存先を使用してください。年別設定をOFFにしていた旧DBの移動・統合は行いません。
+通常チャートはCommonの標準DBを使います。TESTER用DBは「検証専用」（1、初期値）で `Temp\Verification\`、「標準」（0）で従来の直下です。通常チャートで「TESTER記録」を表示するときは、収集側と同じ保存先を選びます。通貨強弱の参照は常に標準名です。[保存先と旧設定の移行](../../Database/CommonFiles.md)を参照してください。
 
 ### v4.57のDBフォルダ
 
@@ -83,7 +83,7 @@ H1値幅注意（P50）、ENTRY縦線、通貨強弱順位パネルは常に有�
 
 「指定Run／最新Run」はアラートRun IDが0の場合に最新Runを選びます。「期間内の全Run」ではIDを使いません。保存波動の「自動」は通常チャートでLIVE、テスターでTESTERを参照します。「TESTER記録」はどちらでもTESTERを参照します。M5観測Run IDは独立して指定できます。
 
-外部プログラムから `iCustom` などで入力値を位置指定している場合は、旧入力の2項目目にあった表示幅（`infoWidth`）を外し、[現在の入力順](#入力設定通常版-v465)に合わせてください。
+外部プログラムから `iCustom` などで入力値を位置指定している場合は、旧入力の2項目目にあった表示幅（`infoWidth`）を外し、[現在の入力順](#入力設定通常版-v466)に合わせてください。
 
 ## 判定の読み方
 

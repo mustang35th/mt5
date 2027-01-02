@@ -5,10 +5,11 @@
 //+------------------------------------------------------------------+
 
 #property copyright "Copyright 2026, Mstng"
-#property version "1.13"
+#property version "1.14"
 #property strict
 #property description "ZigZagElliot M5・M15・H1自動選択 / チャート通貨・全28通貨"
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotEa\ZigZagElliotEaRuntime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 
@@ -26,7 +27,7 @@ input(name="M5トレーリングの余白（pips）") double inpTrailStopLossBuf
 
 input group "共通通貨強弱"
 input(name="通貨強弱をエントリー条件に使用") bool inpCurrencyStrengthEnabled = true;
-input(name="通貨強弱DB名") string inpCurrencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
+const string inpCurrencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 input(name="通貨強弱DBを年別に参照") bool inpCurrencyStrengthDatabaseSplitByYear = true;
 input(name="通貨強弱DBでCommonフォルダを使用") bool inpCurrencyStrengthDatabaseUseCommonFolder = true;
 input(name="通貨強弱の参照元")

@@ -12,6 +12,7 @@
 #property indicator_label1  "M5ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
@@ -24,8 +25,8 @@
 #property version   ZIGZAG_ELLIOT_M5_OBSERVATION_VERSION
 
 input group "01 保存先（M5専用DB）"
-/** 観測データベースファイル名。H1・AlertのDBは指定しない。 */
-input string observationDatabaseFileName = ZZE_DATABASE_M5_OBSERVATION;
+/** LIVEでは常に標準DBを使用する。 */
+input(name="テスターDB保存先") TesterDatabaseTarget testerDatabaseTarget = TESTER_DB_VERIFICATION;
 /** 共通フォルダーへ保存する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
 /** LIVEの通常観測と補正の保存先を年別に切り替える。 */
@@ -44,13 +45,13 @@ input int observationQueueCapacity = ZZE_OBSERVATION_QUEUE_CAPACITY;
 input group "03 TESTER"
 /** 保存開始サーバー時刻。0は各通貨の初回成功から。JSTではない。 */
 input datetime observationTesterSaveStartTime = 0;
-input group "04 補正保存先（常時収集）"
-/** LIVE補正DB。観測DB・TESTER補正DBとは分け、Common設定を共用する。 */
-input(name="LIVE補正DBファイル名") string observationCorrectionLiveDatabaseFileName = ZZE_DATABASE_CORRECTION_LIVE;
-/** TESTER補正DB。既存SETの保存先指定を維持する。 */
-input(name="TESTER補正DBファイル名") string observationCorrectionDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
 
-input group "05 状態表示"
+/** LIVE補正DB。観測DB・TESTER補正DBとは分け、Common設定を共用する。 */
+const string observationCorrectionLiveDatabaseFileName = ZZE_DATABASE_CORRECTION_LIVE;
+/** TESTER補正DB。通常版と同じ標準名を使用する。 */
+const string observationCorrectionDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
+
+input group "04 状態表示"
 /** 実行状態パネルを表示する場合true。 */
 input bool statusPanelVisible = ZZE_OBSERVATION_PANEL_VISIBLE;
 /** 28通貨の状態・直近取得品質を表示する場合true。 */
@@ -84,13 +85,19 @@ int OnInit() {
         return INIT_PARAMETERS_INCORRECT;
     }
 
+    bool tester = Util::isStrategyTester();
+    string observationDatabaseFileName = DatabaseDestination::resolve(
+        ZZE_DATABASE_M5_OBSERVATION, testerDatabaseTarget, tester);
+    string testerCorrection = DatabaseDestination::resolve(
+        observationCorrectionDatabaseFileName, testerDatabaseTarget, tester);
     string correctionDatabase;
     if (!M5ObservationCorrectionSettings::selectDatabase(observationDatabaseFileName,
-            observationCorrectionLiveDatabaseFileName, observationCorrectionDatabaseFileName,
-            Util::isStrategyTester(), correctionDatabase)) {
+            observationCorrectionLiveDatabaseFileName, testerCorrection, tester, correctionDatabase)) {
         Print("[ERROR] M5 correction requires separate observation, LIVE and TESTER database paths.");
         return INIT_PARAMETERS_INCORRECT;
     }
+
+    DatabaseDestination::prepareWriter(testerDatabaseTarget, tester, observationDatabaseUseCommonFolder);
 
     int result = ElliotObservationInitializer::initialize(
         gHiddenBuffer, gObservationEvents, observationDatabaseFileName, observationDatabaseUseCommonFolder,

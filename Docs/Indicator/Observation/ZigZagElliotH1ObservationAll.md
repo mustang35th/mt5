@@ -93,7 +93,7 @@ SQLite
 
 | 入力 | 既定値 | 内容 |
 |---|---:|---|
-| `observationDatabaseFileName` | `mstng-zigzag-elliot-alert.sqlite` | 観測を書き込むSQLiteファイル名 |
+| `testerDatabaseTarget` | 検証専用（1） | TESTERの保存先。標準（0）は従来の直下 |
 | `observationDatabaseUseCommonFolder` | `true` | `Terminal\Common\Files`を使用する場合true |
 | `observationTimerSeconds` | `2` | LIVEで28通貨のH1境界を確認する間隔秒 |
 | `observationDatabaseRetrySeconds` | `15` | DB接続または保存失敗後の再試行間隔秒 |
@@ -472,11 +472,11 @@ ViewerのH1推移詳細では、`TIMEFRAME COMPARISON`の折りたたみ列`最�
 
 ### 10.1 保存先
 
-既定値ではAlertと同じDBファイルをCommonフォルダへ保存します。v1.23から独自DB名でもLIVEの年別切替はON、開始年は2027に固定します。
+v1.24からAlertと同じ標準名を使用します。LIVEの年別切替はON、開始年は2027です。
 
 - LIVEは通貨ごとのH1観測対象足の開始時刻（サーバー時刻）で判定します。2026年分までは従来の場所、2027年分は `2027\mstng-zigzag-elliot-alert.sqlite` に保存します。既存データの移動や削除は行いません。
 - 年越し直後に通貨ごとの足が異なる場合は、年別に接続・Run・FIFO・Writerロックを管理します。新しい年から処理し、前年の保存待ちを元のDBで処理し終えてから旧接続を解放します。
-- TESTERでは指定ファイルをそのまま使用します。
+- TESTERでは初期値の「検証専用」で `Temp\Verification\mstng-zigzag-elliot-alert.sqlite`、「標準」で従来の直下に保存します。
 
 ```text
 %APPDATA%\MetaQuotes\Terminal\Common\Files\mstng-zigzag-elliot-alert.sqlite
@@ -756,7 +756,7 @@ mstng-zigzag-elliot-h1-observation-smoke-test.sqlite
 - 必須Indexの存在とQuery Plan
 - `foreign_keys`、`foreign_key_check`、`integrity_check`
 
-`recreateDatabaseObjects = true`でテーブルを再作成できるのは、誤操作防止のため既定の専用DB名だけです。本番DBをSmokeへ指定しないでください。
+`recreateDatabaseObjects = true`でテーブルを再作成できるのは、誤操作防止のため既定の専用DB名だけです。ファイル名は `Temp\SmokeTest` 配下の専用名に固定しています。
 
 このSmokeはDB契約を検証するものであり、28通貨のH1境界検出やLIVEの長時間運転までは検証しません。
 

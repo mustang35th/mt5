@@ -23,7 +23,7 @@
 #include <Mstng\Util\TimeUtil.mqh>
 
 /** 動作確認用データベースファイル名。 */
-input string databaseFileName = MSTNG_SMOKE_FOLDER "mstng-currency-strength-smoke-test.sqlite";
+const string databaseFileName = MSTNG_SMOKE_FOLDER "mstng-currency-strength-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
 input bool useCommonFolder = true;

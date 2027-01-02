@@ -54,12 +54,57 @@ class SettingsTests(unittest.TestCase):
              'currencyStrengthRankPanelXDistance'],
             ['savedAlertMode', 'databaseAlertDisplayRunId', 'databaseAlertDisplayStartDate',
              'databaseAlertDisplayEndDate', 'databaseAlertDisplayEntryOnly'],
-            ['mtf3In3AlertDatabaseEnabled', 'mtf3In3AlertDatabaseFileName', 'currencyStrengthDatabaseProfile'],
+            ['mtf3In3AlertDatabaseEnabled', 'testerDatabaseTarget', 'currencyStrengthDatabaseProfile'],
             ['mtf3In3AlertTesterSaveStartTime', 'correctionHistoryEnabled'],
         ])
         self.assertNotIn('infoWidth', indicator)
         self.assertRegex(indicator, r'CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile\s*='
                                     r'\s*CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;')
+
+    def test_writers_and_strength_readers_do_not_accept_arbitrary_db_names(self):
+        programs = [ROOT / f'Indicators/{name}.mq5' for name in (
+            'CurrencyStrengthElliot', 'CurrencyStrengthRankHistory', 'CurrencyStrengthAllRankHistory',
+            'CurrencyStrengthRankDeltaHistory', 'ZigZagElliot', 'ZigZagElliotList', 'ZigZagElliotMonitor',
+            'ZigZagElliotH1ObservationAll', 'ZigZagElliotM5ObservationAll', 'ZigZagElliotCorrectionHistory')]
+        programs += [ROOT / f'Experts/{name}.mq5' for name in ('ZigZagElliotEa', 'MstngEa', 'MstngM5Ea')]
+        for path in programs:
+            with self.subTest(program=path.stem):
+                source = path.read_text(encoding='utf-8-sig')
+                self.assertNotRegex(source, r'(?im)^input(?:\(name="[^"]+"\))?\s+string\s+\w*databasefilename\b')
+                if path.parent.name == 'Experts':
+                    self.assertIn('DatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;', source)
+                if path.stem == 'CurrencyStrengthElliot':
+                    self.assertIn('strengthTesterTarget = STRENGTH_DB_VERIFICATION;', source)
+                if path.stem in ('ZigZagElliot', 'ZigZagElliotList', 'ZigZagElliotH1ObservationAll',
+                                  'ZigZagElliotM5ObservationAll'):
+                    self.assertIn('testerDatabaseTarget = TESTER_DB_VERIFICATION;', source)
+                    self.assertIn('DatabaseDestination::prepareWriter(testerDatabaseTarget,', source)
+
+    def test_alert_history_legacy_override_only_applies_to_standard_reads(self):
+        source = (ROOT / 'Indicators/ZigZagElliotAlertHistory.mq5').read_text(encoding='utf-8-sig')
+        init = method(source, 'OnInit')
+        self.assertIn('legacy = alertDatabaseTarget == TESTER_DB_STANDARD', init)
+        self.assertIn('alertDatabaseFileName != "" && alertDatabaseFileName != ZZE_DATABASE_ALERT', init)
+        self.assertIn('if (legacy) {', init)
+        self.assertIn('alertDatabaseTarget == TESTER_DB_STANDARD && !legacy', init)
+        self.assertNotIn('prepareWriter', init)
+
+    def test_smoke_scripts_only_use_dedicated_files(self):
+        scripts = ROOT / 'Scripts/Mstng'
+        for relative in ('Database/DatabaseSmokeTest', 'Database/Alert/ZigZagElliotAlertDatabaseSmokeTest',
+                         'Database/Observation/ZigZagElliotH1ObservationDatabaseSmokeTest',
+                         'Database/Strength/CurrencyStrengthDatabaseSmokeTest',
+                         'Database/Strength/CurrencyStrengthYearlyDatabaseSmokeTest',
+                         'Strength/CurrencyStrengthCalculationSmokeTest'):
+            path = scripts / (relative + '.mq5')
+            source = path.read_text(encoding='utf-8-sig')
+            self.assertRegex(source, r'const string databaseFileName =\s*MSTNG_SMOKE_FOLDER "mstng-[\w-]+-smoke-test\.sqlite";')
+            if path.stem == 'CurrencyStrengthYearlyDatabaseSmokeTest':
+                init = method(source, 'OnStart')
+                check = init[:init.index('deleteTestDatabase(')]
+                for year in (2025, 2026, 2027):
+                    self.assertIn(f'year{year}FileName !=', check)
+                self.assertNotIn('databaseFileName ==', check)
 
     def test_normal_databases_use_common_folder(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
@@ -85,11 +130,14 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('#define ZZE_DATABASE_FIRST_YEAR MSTNG_DATABASE_FIRST_FOLDER_YEAR', defaults.splitlines())
         self.assertIn('const bool liveDatabaseYearly = ZZE_DATABASE_YEARLY;', indicator)
         self.assertIn('const int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;', indicator)
-        self.assertEqual(inputs['mtf3In3AlertDatabaseFileName'], 'ZZE_DATABASE_ALERT')
+        self.assertNotIn('mtf3In3AlertDatabaseFileName', inputs)
+        self.assertEqual(inputs['testerDatabaseTarget'], 'TESTER_DB_VERIFICATION')
+        self.assertIn('ZZE_DATABASE_ALERT, testerDatabaseTarget, Util::isStrategyTester()',
+                      method(indicator, 'applyDatabaseSettings'))
         self.assertNotIn('correctionHistoryDatabaseFileName', inputs)
         self.assertIn('const string correctionHistoryDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;', indicator)
-        self.assertIn('fromConfig.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;',
-                      method(indicator, 'applyDatabaseSettings'))
+        self.assertIn('correctionHistoryDatabaseFileName, testerDatabaseTarget, testerData',
+                      method(indicator, 'applyObservationSettings'))
         for key in ('alertYearly', 'alertFirstYear', 'm5ObservationYearly', 'm5ObservationFirstYear',
                     'm5ObservationReadLegacy', 'm5ObservationDisplayFileName', 'm5ObservationCorrectionLiveFileName',
                     'currencyStrengthDatabaseFileName', 'currencyStrengthDatabaseSplitByYear'):
@@ -107,12 +155,10 @@ class SettingsTests(unittest.TestCase):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         writer = (ROOT / 'Indicators/ZigZagElliotM5ObservationAll.mq5').read_text(encoding='utf-8-sig')
         observation = method(indicator, 'applyObservationSettings')
-        for field, source, default in (
-                ('m5ObservationDisplayFileName', 'observationDatabaseFileName', 'ZZE_DATABASE_M5_OBSERVATION'),
-                ('m5ObservationCorrectionLiveFileName', 'observationCorrectionLiveDatabaseFileName',
-                 'ZZE_DATABASE_CORRECTION_LIVE')):
-            self.assertIn(f'fromConfig.{field} = {default};', observation)
-            self.assertIn(f'{source} = {default};', writer)
+        self.assertIn('ZZE_DATABASE_M5_OBSERVATION, testerDatabaseTarget, testerData', observation)
+        self.assertIn('ZZE_DATABASE_M5_OBSERVATION, testerDatabaseTarget, tester', writer)
+        self.assertIn('fromConfig.m5ObservationCorrectionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;', observation)
+        self.assertIn('const string observationCorrectionLiveDatabaseFileName = ZZE_DATABASE_CORRECTION_LIVE;', writer)
         defaults = (ROOT / 'Include/Mstng/Database/CurrencyStrengthDatabaseDefaults.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('#define CURRENCY_STRENGTH_DATABASE_FILE "mstng-currency-strength.sqlite"', defaults)
         self.assertIn('#define CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR true', defaults)
@@ -122,7 +168,10 @@ class SettingsTests(unittest.TestCase):
                         'CurrencyStrengthAllRankHistory', 'ZigZagElliotMonitor'):
             with self.subTest(program=program):
                 source = (ROOT / f'Indicators/{program}.mq5').read_text(encoding='utf-8-sig')
-                self.assertIn('= CURRENCY_STRENGTH_DATABASE_FILE;', source)
+                if program == 'CurrencyStrengthElliot':
+                    self.assertIn('DatabaseDestination::strength(strengthTesterTarget, Util::isStrategyTester())', source)
+                else:
+                    self.assertIn('= CURRENCY_STRENGTH_DATABASE_FILE;', source)
                 flag = 'currencyStrengthDatabaseSplitByYear' if program == 'ZigZagElliotMonitor' else 'databaseSplitByYear'
                 self.assertIn(f'const bool {flag} = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;', source)
                 self.assertNotRegex(source, r'(?m)^input.*SplitByYear\b')
@@ -265,7 +314,7 @@ public class Fixture {
         # Only exercise the mapping from each combined input to the existing configuration fields.
         def mapping(name, start, end):
             body = method(indicator, name)
-            return body[body.index('fromConfig.' + start):body.index('fromConfig.' + end)]
+            return body[body.index('fromConfig.' + start):body.index(end)]
 
         fixture = r'''
 using System;
@@ -282,9 +331,9 @@ public class Fixture {
   var fromConfig=new Fixture();
   for(int savedAlertMode=0;savedAlertMode<3;savedAlertMode++)
   for(int savedWaveMode=0;savedWaveMode<3;savedWaveMode++){
-''' + mapping('applyDisplaySettings', 'elliotParentInfoVisible', 'elliotHigherTimeFrameDisplayCount') + r'''
-''' + mapping('applyDatabaseSettings', 'databaseAlertDisplayEnabled', 'databaseAlertDisplayRunId') + r'''
-''' + mapping('applyObservationSettings', 'm5ObservationDisplayEnabled', 'm5ObservationDisplayFileName') + r'''
+''' + mapping('applyDisplaySettings', 'elliotParentInfoVisible', 'fromConfig.elliotHigherTimeFrameDisplayCount') + r'''
+''' + mapping('applyDatabaseSettings', 'databaseAlertDisplayEnabled', 'fromConfig.databaseAlertDisplayRunId') + r'''
+''' + mapping('applyObservationSettings', 'm5ObservationDisplayEnabled', 'bool testerData') + r'''
    if(!fromConfig.elliotParentInfoVisible ||
       fromConfig.elliotParentDisplayRange!=ELLIOT_PARENT_VISIBLE_RANGE)throw new Exception("parent");
    if(fromConfig.databaseAlertDisplayEnabled!=(savedAlertMode!=0) ||

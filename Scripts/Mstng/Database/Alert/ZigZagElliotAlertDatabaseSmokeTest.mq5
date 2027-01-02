@@ -20,7 +20,7 @@
 #include <Mstng\Log\Logger.mqh>
 
 /** 動作確認用データベースファイル名。 */
-input string databaseFileName =
+const string databaseFileName =
     MSTNG_SMOKE_FOLDER "mstng-zigzag-elliot-alert-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */

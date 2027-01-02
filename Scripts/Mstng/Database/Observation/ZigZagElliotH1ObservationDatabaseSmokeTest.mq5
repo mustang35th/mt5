@@ -23,7 +23,7 @@
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /** 動作確認専用データベースファイル名。 */
-input string databaseFileName =
+const string databaseFileName =
     MSTNG_SMOKE_FOLDER "mstng-zigzag-elliot-h1-observation-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */

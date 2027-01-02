@@ -6,11 +6,12 @@
 
 #property copyright "Copyright 2026, Mstng"
 #ifndef MSTNG_M5_D1_RELAXED_COMPARISON
-#property version "1.06"
+#property version "1.07"
 #endif
 #property strict
 #property description "通常版ZigZagElliot M5判定 / 通貨強弱 / ZigZag SL / 専用SQLite"
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <MstngM5Ea\M5EaController.mqh>
 
 input group "取引設定"
@@ -32,7 +33,7 @@ const int currencyStrengthMinimumRankDifference = 1;
 /** 通常版M5は順位差の増減方向を要求しない。 */
 const bool longMediumGapDirectionEnabled = false;
 #endif
-input(name="通貨強弱DB名") string currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
+const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 input(name="通貨強弱DBを年別に参照") bool currencyStrengthDatabaseSplitByYear = true;
 input(name="通貨強弱DBでCommonフォルダを使用") bool currencyStrengthDatabaseUseCommonFolder = true;
 input(name="通貨強弱の参照元")

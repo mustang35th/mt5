@@ -103,7 +103,7 @@ input CurrencyStrengthRankDatabaseProfile databaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 input CurrencyStrengthVoteWeightMode voteWeightMode =
     CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-input string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
+const string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 input bool databaseUseCommonFolder = true;
 

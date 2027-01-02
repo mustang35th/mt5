@@ -12,6 +12,7 @@
 #property indicator_label1  "H1ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
+#include <Mstng\Database\DatabaseDestination.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
@@ -22,9 +23,8 @@
 
 #property version   ZIGZAG_ELLIOT_H1_OBSERVATION_VERSION
 
-/** 観測データベースファイル名。 */
-input string observationDatabaseFileName =
-    ZZE_DATABASE_ALERT;
+/** LIVEでは常に標準DBを使用する。 */
+input(name="テスターDB保存先") TesterDatabaseTarget testerDatabaseTarget = TESTER_DB_VERIFICATION;
 
 /** 観測データベースで共通フォルダを使用する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
@@ -75,6 +75,11 @@ ZigZagElliotVersionLabel gVersionLabel;
  * @return 初期化結果
  */
 int OnInit() {
+    bool tester = Util::isStrategyTester();
+    string observationDatabaseFileName = DatabaseDestination::resolve(
+        ZZE_DATABASE_ALERT, testerDatabaseTarget, tester);
+    DatabaseDestination::prepareWriter(testerDatabaseTarget, tester, observationDatabaseUseCommonFolder);
+
     int result = ElliotObservationInitializer::initialize(
         gHiddenBuffer, gObservationEvents, observationDatabaseFileName, observationDatabaseUseCommonFolder,
         observationTimerSeconds, observationDatabaseRetrySeconds, observationTesterSaveStartTime,

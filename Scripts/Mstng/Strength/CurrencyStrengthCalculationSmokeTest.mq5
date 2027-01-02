@@ -44,7 +44,7 @@ input CurrencyStrengthVoteWeightMode voteWeightMode =
 input bool databaseEnabled = true;
 
 /** 実判定結果の保存先データベースファイル名。 */
-input string databaseFileName =
+const string databaseFileName =
     MSTNG_SMOKE_FOLDER "mstng-currency-strength-calculation-smoke-test.sqlite";
 
 /** データベースを共有フォルダへ保存する場合true。 */

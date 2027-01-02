@@ -73,7 +73,7 @@ MN1 → W1 → D1 → H4 → H1 → M15 → M5 → M1
 | 変数名 | 画面名 | 初期値 |
 |---|---|---|
 | `mtf3In3AlertDatabaseEnabled` | DB保存を有効化 | `false` |
-| `mtf3In3AlertDatabaseFileName` | DBファイル名 | `mstng-zigzag-elliot-alert.sqlite` |
+| `testerDatabaseTarget` | テスターDB保存先 | 検証専用（1）。標準（0）と同じアラートDB名でフォルダを分離。[詳細](../../Database/CommonFiles.md) |
 | `mtf3In3AlertDatabaseUseCommonFolder` | Commonフォルダを使用（必須） | `true` |
 | `mtf3In3AlertTesterStartTime` | Tester開始時刻 | `0` |
 | `mtf3In3AlertTesterEvaluationStartTime` | 連続評価開始（0=Tester開始） | `0` |
