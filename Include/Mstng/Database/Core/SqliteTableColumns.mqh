@@ -19,6 +19,21 @@
 class SqliteTableColumns {
 public:
     /**
+     * 取得済みのカンマ区切り列一覧に、指定した列がすべて含まれるか確認する。
+     */
+    static bool containsAll(const string fromColumns, const string fromRequired) {
+        string names[];
+        int count = StringSplit(fromRequired, ',', names);
+        for (int i = 0; i < count; i++) {
+            if (StringFind(fromColumns, "," + names[i] + ",") < 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 固定名のテーブルが存在するか検査する。未作成と照会失敗を区別する。
      */
     static bool hasTable(const int fromHandle, const string fromTable, bool &fromExists,

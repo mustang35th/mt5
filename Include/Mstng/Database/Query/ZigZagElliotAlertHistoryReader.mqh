@@ -10,6 +10,7 @@
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Core\SqlitePragma.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertCorrectionMapper.mqh>
@@ -859,17 +860,8 @@ private:
         // 値動き列が一部だけ存在するDBでも、未記録の項目を有効値として扱わない。
         string movementColumnNames = ZigZagElliotAlertTimeFrameMapper::getPriceMovementColumns();
         string priceMovementColumns = "," + movementColumnNames + ",";
-        bool hasPriceMovementColumns = true;
-        if (fromAllowLegacyTimeFrame) {
-            string movementColumns[];
-            int movementColumnCount = StringSplit(movementColumnNames, ',', movementColumns);
-            for (int i = 0; i < movementColumnCount; i++) {
-                if (StringFind(columns, "," + movementColumns[i] + ",") < 0) {
-                    hasPriceMovementColumns = false;
-                    break;
-                }
-            }
-        }
+        bool hasPriceMovementColumns = !fromAllowLegacyTimeFrame
+            || SqliteTableColumns::containsAll(columns, movementColumnNames);
 
         string required[];
         int count = StringSplit(fromRequired, ',', required);
@@ -1209,12 +1201,8 @@ private:
             return false;
         }
 
-        string names[];
-        int count = StringSplit(fields, ',', names);
-        for (int i = 0; i < count; i++) {
-            if (StringFind(columns, "," + names[i] + ",") < 0) {
-                return true;
-            }
+        if (!SqliteTableColumns::containsAll(columns, fields)) {
+            return true;
         }
 
         int request = this.prepareIdQuery("SELECT " + fields + " FROM zigzag_elliot_alerts WHERE id=?",
@@ -1270,12 +1258,8 @@ private:
             + "currency_strength_target_m5_bar_time,currency_strength_m5_bar_time,base_currency,quote_currency,"
             + "base_long_medium_rank,quote_long_medium_rank,base_medium_short_rank,quote_medium_short_rank,"
             + "long_medium_rank_difference,medium_short_rank_difference";
-        string names[];
-        int count = StringSplit(fields, ',', names);
-        for (int i = 0; i < count; i++) {
-            if (StringFind(columns, "," + names[i] + ",") < 0) {
-                return true;
-            }
+        if (!SqliteTableColumns::containsAll(columns, fields)) {
+            return true;
         }
 
         int request = this.prepareIdQuery("SELECT " + fields + " FROM zigzag_elliot_alerts WHERE id=?",

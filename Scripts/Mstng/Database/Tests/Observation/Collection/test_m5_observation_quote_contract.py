@@ -49,8 +49,14 @@ class AdoptedQuoteContractTest(unittest.TestCase):
             cls.rate, "void updateDailyRangeAndLabels(const int fromDigits)"
         )
 
+    def expand_decisions(self, body):
+        self.assertEqual(body.count("this.updateAnalysisDecisions();"), 1)
+        decisions = method_body(self.elliot, "void updateAnalysisDecisions()").strip()
+        # Preserve the original indentation on empty lines for the legacy fingerprint.
+        return body.replace("this.updateAnalysisDecisions();", decisions.replace("\n\n", "\n        \n"))
+
     def test_legacy_analyze_unchanged_except_debug_guards(self):
-        body = method_body(self.elliot, "void analyze()")
+        body = self.expand_decisions(method_body(self.elliot, "void analyze()"))
         # Require the exact timing wrapper and keep the original analysis fingerprint.
         timed_quote = """        ulong quoteStarted = 0;
         if (DrawWorkload::isActive()) {
@@ -125,7 +131,7 @@ class AdoptedQuoteContractTest(unittest.TestCase):
         self.assertIn("this.clearDailyRange()", self.range_helper)
 
     def test_explicit_analysis_preserves_call_order_and_actual_result(self):
-        body = self.adopted_analysis
+        body = self.expand_decisions(self.adopted_analysis)
         sequence = ("this.isAnalysisSucceeded = false;",
                     "this.todayRate.update(this.marketContext, fromQuoteTick)",
                     "this.setTimeFrame(this.marketContext.timeFrame);",

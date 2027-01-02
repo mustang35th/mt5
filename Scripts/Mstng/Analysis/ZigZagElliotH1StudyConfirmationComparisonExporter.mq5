@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.04"
+#property version   "1.05"
 #property script_show_inputs
 
 #include <Mstng\Analysis\ZigZagElliotH1StudyOutcomeRunQuery.mqh>
@@ -2380,6 +2380,57 @@ bool bindComparisonStatisticsInputs(
 }
 
 /**
+ * 中央値・各確認本数・差分集計で同じ計算成功データを抽出する。
+ */
+string comparisonStatisticsFilter(const string fromCohortType) {
+    string sql = buildComparisonSummaryBaseSql(fromCohortType);
+    sql += "AND " + getComparisonEligibleCondition(fromCohortType);
+    sql += " AND " + getComparisonCalculatedCondition(fromCohortType);
+
+    return sql;
+}
+
+/**
+ * 統計SQLを準備し、中央値の件数・開始位置を除く共通4項目を設定する。
+ * バインド失敗時の解放はbindComparisonStatisticsInputsが行う。
+ */
+int prepareComparisonStatistics(const int fromDatabaseHandle, const string fromSql,
+        const long fromRunId, const ZigZagElliotH1StudyComparisonSummaryRow &fromRow,
+        Logger &fromLogger, const string fromMethodName) {
+    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, fromSql, fromLogger, fromMethodName);
+    if (requestHandle == INVALID_HANDLE) {
+        return INVALID_HANDLE;
+    }
+
+    if (!bindComparisonStatisticsInputs(requestHandle, fromRunId, fromRow.horizonH1Bars,
+            fromRow.sideScope, fromLogger, fromMethodName)) {
+        return INVALID_HANDLE;
+    }
+
+    return requestHandle;
+}
+
+/**
+ * 集計結果の先頭行を取得する。成功時の要求は列を読み終えた呼出元が解放する。
+ */
+int openComparisonSummary(const int fromDatabaseHandle, const string fromSelect,
+        const long fromRunId, const ZigZagElliotH1StudyComparisonSummaryRow &fromRow,
+        Logger &fromLogger, const string fromMethodName) {
+    string sql = fromSelect + comparisonStatisticsFilter(fromRow.cohortType);
+    int requestHandle = prepareComparisonStatistics(fromDatabaseHandle, sql, fromRunId,
+        fromRow, fromLogger, fromMethodName);
+    if (requestHandle == INVALID_HANDLE) {
+        return INVALID_HANDLE;
+    }
+
+    if (!SqliteLookup::readRequired(requestHandle, fromLogger, fromMethodName)) {
+        return INVALID_HANDLE;
+    }
+
+    return requestHandle;
+}
+
+/**
  * 共通Cohort内の指定式の中央値を取得する。
  *
  * @param fromDatabaseHandle Outcome DBハンドル。
@@ -2420,25 +2471,12 @@ bool findComparisonMedian(
         fromExpression
     );
     string sql = "SELECT " + normalizedExpression;
-    sql += buildComparisonSummaryBaseSql(fromRow.cohortType);
-    sql += "AND " + getComparisonEligibleCondition(fromRow.cohortType);
-    sql += " AND " + getComparisonCalculatedCondition(fromRow.cohortType);
+    sql += comparisonStatisticsFilter(fromRow.cohortType);
     sql += " ORDER BY " + normalizedExpression + " ASC,";
     sql += " " + fromOrderIdExpression + " ASC LIMIT ?5 OFFSET ?6";
-    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
-        fromLogger, __FUNCTION__);
+    int requestHandle = prepareComparisonStatistics(fromDatabaseHandle, sql, fromRunId,
+        fromRow, fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        return false;
-    }
-
-    if (!bindComparisonStatisticsInputs(
-            requestHandle,
-            fromRunId,
-            fromRow.horizonH1Bars,
-            fromRow.sideScope,
-            fromLogger,
-            __FUNCTION__
-        )) {
         return false;
     }
 
@@ -2575,27 +2613,9 @@ bool aggregateComparisonLegSummary(
     sql += " COALESCE(AVG(" + entryAlias + ".spread_pips), 0.0),";
     sql += " COALESCE(AVG(" + outcomeAlias;
     sql += ".max_profit_h1_bars), 0.0)";
-    sql += buildComparisonSummaryBaseSql(fromRow.cohortType);
-    sql += "AND " + getComparisonEligibleCondition(fromRow.cohortType);
-    sql += " AND " + getComparisonCalculatedCondition(fromRow.cohortType);
-    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
-        fromLogger, __FUNCTION__);
+    int requestHandle = openComparisonSummary(fromDatabaseHandle, sql, fromRunId,
+        fromRow, fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        return false;
-    }
-
-    if (!bindComparisonStatisticsInputs(
-            requestHandle,
-            fromRunId,
-            fromRow.horizonH1Bars,
-            fromRow.sideScope,
-            fromLogger,
-            __FUNCTION__
-        )) {
-        return false;
-    }
-
-    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
         return false;
     }
 
@@ -2893,27 +2913,9 @@ bool aggregateComparisonDeltaSummary(
         "LOSS",
         sql
     );
-    sql += buildComparisonSummaryBaseSql(fromRow.cohortType);
-    sql += "AND " + getComparisonEligibleCondition(fromRow.cohortType);
-    sql += " AND " + getComparisonCalculatedCondition(fromRow.cohortType);
-    int requestHandle = SqliteLookup::prepare(fromDatabaseHandle, sql,
-        fromLogger, __FUNCTION__);
+    int requestHandle = openComparisonSummary(fromDatabaseHandle, sql, fromRunId,
+        fromRow, fromLogger, __FUNCTION__);
     if (requestHandle == INVALID_HANDLE) {
-        return false;
-    }
-
-    if (!bindComparisonStatisticsInputs(
-            requestHandle,
-            fromRunId,
-            fromRow.horizonH1Bars,
-            fromRow.sideScope,
-            fromLogger,
-            __FUNCTION__
-        )) {
-        return false;
-    }
-
-    if (!SqliteLookup::readRequired(requestHandle, fromLogger, __FUNCTION__)) {
         return false;
     }
 

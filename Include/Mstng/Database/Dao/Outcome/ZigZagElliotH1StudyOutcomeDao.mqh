@@ -572,14 +572,7 @@ public:
             return false;
         }
 
-        bool isBound = false;
-
-        if (isCalculated) {
-            isBound = this.bindCalculatedOutcome(requestHandle, fromEntity);
-        } else {
-            isBound = this.bindUncalculatedOutcome(requestHandle, fromEntity);
-        }
-
+        bool isBound = this.bindOutcome(requestHandle, fromEntity, isCalculated);
         if (!isBound) {
             int bindErrorCode = GetLastError();
             DatabaseFinalize(requestHandle);
@@ -1276,147 +1269,46 @@ private:
     }
 
     /**
-     * 計算済みOutcomeの全パラメーターを設定する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromEntity 保存対象Outcome。
-     * @return 全パラメーターを設定できた場合true。
+     * Outcomeの先頭3項目と末尾7項目を共通の順序で設定する。
+     * 未計算時の中間10項目はSQL側でNULLを指定するためバインドしない。
      */
-    bool bindCalculatedOutcome(
-        const int fromRequestHandle,
-        ZigZagElliotH1StudyOutcomeEntity &fromEntity
-    ) {
+    bool bindOutcome(const int fromRequestHandle, ZigZagElliotH1StudyOutcomeEntity &fromEntity,
+            const bool fromIsCalculated) {
         int index = 0;
-        bool isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.entryId);
-
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.horizonH1Bars);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isCalculated);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.evaluationEndObservationId
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.evaluationEndTime
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.exitPrice);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.grossProfitPips
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.netProfitPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.grossProfitAtr);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.netProfitAtr);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.mfePips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.maePips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.maxProfitH1Bars
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.evaluatedH1Bars);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.dataStatus);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.calculationNote);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.priceModel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.spreadModel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.evaluationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt);
+        bool isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.entryId)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.horizonH1Bars)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.isCalculated);
+        if (!isBound) {
+            return false;
         }
 
-        return isBound && index == 20;
-    }
-
-    /**
-     * 未計算Outcomeの全パラメーターを設定する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromEntity 保存対象Outcome。
-     * @return 全パラメーターを設定できた場合true。
-     */
-    bool bindUncalculatedOutcome(
-        const int fromRequestHandle,
-        ZigZagElliotH1StudyOutcomeEntity &fromEntity
-    ) {
-        int index = 0;
-        bool isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.entryId);
-
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.horizonH1Bars);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isCalculated);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.evaluatedH1Bars);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.dataStatus);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.calculationNote);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.priceModel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.spreadModel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.evaluationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt);
+        int expectedCount = 10;
+        if (fromIsCalculated) {
+            expectedCount = 20;
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.evaluationEndObservationId)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.evaluationEndTime)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.exitPrice)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.grossProfitPips)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.netProfitPips)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.grossProfitAtr)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.netProfitAtr)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.mfePips)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.maePips)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.maxProfitH1Bars);
+            if (!isBound) {
+                return false;
+            }
         }
 
-        return isBound && index == 10;
+        isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.evaluatedH1Bars)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.dataStatus)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.calculationNote)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.priceModel)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.spreadModel)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.evaluationVersion)
+            && DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt);
+
+        return isBound && index == expectedCount;
     }
 
     /**

@@ -199,6 +199,7 @@ public class ElliotAll : Resource {
  public override void Dispose(){elliotList.Clear();reusableElliotList.Clear();base.Dispose();}
 '''
         for name, signature in (
+            ('updateAnalysisDecisions', 'void updateAnalysisDecisions()'),
             ('analyzeWithDirectionCorrection', 'bool analyzeWithDirectionCorrection(ElliotAll fromOriginal,int fromCorrectionTimeFrame,bool fromIsBuy,int fromSecondTimeFrame=0)'),
             ('recycleElliots', 'void recycleElliots()'),
             ('acquireElliot', 'Elliot acquireElliot(MarketContext fromMarketContext)'),

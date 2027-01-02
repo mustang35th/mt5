@@ -190,14 +190,15 @@ def mql_expression(text, **names):
 def reader_projection(connection, table):
     """Execute the extracted legacy-column predicates and SQL expressions."""
     body = method(READER, "projection")
-    missing = re.search(r'if \((StringFind\(columns, [^\n]+)\) \{', body)[1]
+    check = method(source("Database/Core/SqliteTableColumns.mqh"), "containsAll")
+    missing = re.search(r'if \((StringFind\(fromColumns, [^\n]+)\) \{', check)[1]
     fallback = re.search(r'if \((fromAllowLegacyTimeFrame && !hasPriceMovementColumns.*?)\) \{', body, re.S)[1]
     assignments = re.findall(r'fromProjection \+= ([^;]+);', body)
     default = next(value for value in assignments if value.startswith('"0 AS "'))
     existing = next(value for value in assignments if value.startswith("fromAlias +"))
     movement = movement_columns().split(",")
     present = "," + ",".join(columns(connection, table)) + ","
-    has_all = not any(mql_expression(missing, columns=present, movementColumns=movement, i=index)
+    has_all = not any(mql_expression(missing, fromColumns=present, names=movement, i=index)
                       for index in range(len(movement)))
     required = frame_columns()
     projected = []

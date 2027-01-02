@@ -97,13 +97,25 @@ class D1ListEmaWiringTests(unittest.TestCase):
             self.assertNotIn("isD1Ema200DirectionMatched", method(self.decision, name))
 
     def test_none_conflicts_and_timeframe_mismatches_cannot_pass_strict_helper(self):
-        strict = method(self.decision, "isD1Ema200DirectionMatched")
+        d1 = compact(method(self.decision, "isD1Ema200DirectionMatched"))
+        self.assertIn("if(elliotD1==NULL){returnfalse;}", d1)
+        self.assertIn("returnthis.matchesEma200Direction(elliotD1,PERIOD_D1,elliotD1.isBuy);", d1)
+        strict = method(self.decision, "matchesEma200Direction")
         body = compact(strict)
-        for owner in ("elliotD1", "elliotD1.oscillator", "elliotD1.oscillator.ema200"):
-            self.assertIn(owner + ".marketContext.timeFrame!=PERIOD_D1", body)
-        self.assertIn("elliotD1==NULL", body)
+        for owner in ("fromElliot", "fromElliot.oscillator", "fromElliot.oscillator.ema200"):
+            self.assertIn(owner + ".marketContext.timeFrame!=fromTimeFrame", body)
+        self.assertIn("fromElliot==NULL", body)
         self.assertRegex(strict, r'return isEma200Buy\s*&&\s*!isEma200Sell\s*&&\s*direction == "BUY";')
         self.assertRegex(strict, r'return !isEma200Buy\s*&&\s*isEma200Sell\s*&&\s*direction == "SELL";')
+
+    def test_intraday_strict_ema_ranges_preserve_reference_direction(self):
+        for frame, suffix in (("M15", ""), ("M5", ",PERIOD_M5")):
+            body = compact(method(self.decision, "is" + frame + "Ema200DirectionMatched"))
+            frames = "PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15" + suffix
+            self.assertIn("timeFrames[]={" + frames + "};", body)
+            self.assertIn("returnthis.matchesAllEma200Directions(fromElliotAll,timeFrames,fromIsBuy);", body)
+        loop = compact(method(self.decision, "matchesAllEma200Directions"))
+        self.assertIn("if(!this.matchesEma200Direction(elliot,fromTimeFrames[i],fromIsBuy)){returnfalse;}", loop)
 
     def test_count_and_sorted_rows_use_same_filter_with_existing_d1_rank(self):
         for name in ("countRows", "buildDisplayOrder"):

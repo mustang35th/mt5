@@ -20,8 +20,9 @@ def fixture():
     reader = READER.read_text(encoding='utf-8-sig')
     read = syntax(method(reader, 'readJudgment')).replace(', value.', ', ref value.')
     load = syntax(method(reader, 'loadJudgment'))
-    load = load.replace('string names[];', 'string[] names;')
-    load = load.replace("StringSplit(fields, ',', names)", "StringSplit(fields, ',', out names)")
+    columns = (READER.parent.parent / 'Core/SqliteTableColumns.mqh').read_text(encoding='utf-8-sig')
+    check = syntax(method(columns, 'containsAll')).replace('string names[];', 'string[] names;')
+    check = check.replace("StringSplit(fromRequired, ',', names)", "StringSplit(fromRequired, ',', out names)")
     load = load.replace('columns, fromError)', 'ref columns, ref fromError)')
     load = load.replace('fromSnapshot.alert.id, fromError)', 'fromSnapshot.alert.id, ref fromError)')
     load = load.replace('request, hasRow, fromError)', 'request, ref hasRow, ref fromError)')
@@ -57,6 +58,11 @@ public class ZigZagElliotAlertHistorySnapshot {
  public bool originalAvailable;
  public ZigZagElliotAlertTimeFrameEntity[] originalTimeFrames=new ZigZagElliotAlertTimeFrameEntity[0];
  public ZigZagElliotAlertTimeFrameEntity[] correctedTimeFrames=new ZigZagElliotAlertTimeFrameEntity[0];
+}
+public class SqliteTableColumns : MqlApi {
+ public static bool containsAll(string fromColumns,string fromRequired){
+''' + check + r'''
+ }
 }
 public class Reader : MqlApi {
  public string columns=",is_judge,is_entry_count_match,is_entry_wave,close_ema200_diff_pips,max_close_ema200_diff_pips,is_ema200_distance_within,";

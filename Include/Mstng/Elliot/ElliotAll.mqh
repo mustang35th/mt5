@@ -283,13 +283,7 @@ public:
         
         this.setElliotAll();
         
-        this.setTrendAlignDecision();
-        
-        this.setHigherStochasticMainOrderDecision();
-        
-        if (this.elliotCurrent != NULL) {
-            this.lossCut.setData(this.elliotCurrent, this.todayRate);
-        }
+        this.updateAnalysisDecisions();
         
         
         if (this.logger.isDebugOutputEnabled()) {
@@ -333,12 +327,7 @@ public:
         this.setTimeFrame(this.marketContext.timeFrame);
         this.setElliotAll(this.marketContext.timeFrame == PERIOD_M5);
 
-        this.setTrendAlignDecision();
-        this.setHigherStochasticMainOrderDecision();
-
-        if (this.elliotCurrent != NULL) {
-            this.lossCut.setData(this.elliotCurrent, this.todayRate);
-        }
+        this.updateAnalysisDecisions();
 
         if (this.logger.isDebugOutputEnabled()) {
             this.logger.debug(__FUNCTION__, this.getCsv());
@@ -510,9 +499,7 @@ public:
 
         if (isSucceeded) {
             this.secondCorrectionTimeFrame = fromSecondTimeFrame;
-            this.setTrendAlignDecision();
-            this.setHigherStochasticMainOrderDecision();
-            this.lossCut.setData(this.elliotCurrent, this.todayRate);
+            this.updateAnalysisDecisions();
         } else {
             this.elliotList.Clear();
             this.elliotCurrent = NULL;
@@ -997,6 +984,19 @@ private:
             this.symbolNameLeft, this.symbolNameRight);
     }
     
+    /**
+     * 通常・観測・補正の分析結果から上位足判定と基準足の損切り情報を更新する。
+     */
+    void updateAnalysisDecisions() {
+        this.setTrendAlignDecision();
+
+        this.setHigherStochasticMainOrderDecision();
+
+        if (this.elliotCurrent != NULL) {
+            this.lossCut.setData(this.elliotCurrent, this.todayRate);
+        }
+    }
+
     /**
      * 上位足トレンド一致判定を設定する。
      */

@@ -733,6 +733,13 @@ def reader_value_methods(extra_names=()):
 
 
 @lru_cache(maxsize=8)
+def column_check_fixture():
+    columns = (READER.parent.parent / "Core/SqliteTableColumns.mqh").read_text(encoding="utf-8-sig")
+    builder = READER.with_name("M5ObservationSqlBuilder.mqh").read_text(encoding="utf-8-sig")
+    return extracted_methods(columns, ("containsAll",)) + extracted_methods(builder, ("hasColumns",)).replace(
+        "SqliteTableColumns.", "")
+
+
 def production_queries(observation_columns, frame_columns, metrics_columns):
     from Panel.test_jpy_pip_conversion import projection_fixture
     source = READER.with_name("M5ObservationSqlBuilder.mqh").read_text(encoding="utf-8-sig")
@@ -740,7 +747,7 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     adapted += "public static string IntegerToString(int value){return value.ToString();}\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
-    adapted += extracted_methods(source, ("hasColumns", "captureExpression", "metricsCountExpression", "indexedObservationSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql"))
+    adapted += column_check_fixture() + extracted_methods(source, ("captureExpression", "metricsCountExpression", "indexedObservationSource", "buildRunSql", "buildRecordRows", "orderRecords", "buildRecordsSql"))
     adapted += "\n}" + projection_fixture()
     mapper = (ROOT / "Include/Mstng/Database/Mapper/ZigZagElliotTimeFrameMapper.mqh").read_text(encoding="utf-8-sig")
     adapted += "public class ZigZagElliotTimeFrameMapper {" + extracted_methods(mapper, ("getParentWaveColumns",)) + "}\n"
@@ -783,7 +790,6 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         return row[0] if row else None
 
     def test_schema_inspector_validates_required_columns_and_optional_metrics(self):
-        builder = READER.with_name("M5ObservationSqlBuilder.mqh").read_text(encoding="utf-8-sig")
         inspector = SCHEMA_INSPECTOR.read_text(encoding="utf-8-sig")
         columns = [column_names(self.database, table) for table in (RUNS, OBS, FRAMES, METRICS)]
         source = r"""
@@ -791,7 +797,7 @@ using System;
 public class M5ObservationSqlBuilder {
     static int StringFind(string value,string part){return value.IndexOf(part,StringComparison.Ordinal);}
     static int StringSplit(string value,char separator,out string[] result){result=value.Split(separator);return result.Length;}
-""" + extracted_methods(builder, ("hasColumns",)) + "\n}"
+""" + column_check_fixture() + "\n}"
         source += r"""
 public class Inspector {
     const int INVALID_HANDLE=-1;

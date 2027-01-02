@@ -127,12 +127,9 @@ public:
             return this.isJudgmentBefore(fromCurrent, fromPrevious, fromTargetM1BarTime);
         }
 
-        if (this.entryPriority) {
-            bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetM1BarTime);
-            bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetM1BarTime);
-            if (currentEntry != previousEntry) {
-                return currentEntry;
-            }
+        int entryOrder = this.compareEntryPriority(fromCurrent, fromPrevious, fromTargetM1BarTime);
+        if (entryOrder != 0) {
+            return entryOrder < 0;
         }
 
         int nameComparison = StringCompare(fromCurrent.canonicalSymbolName,
@@ -186,6 +183,30 @@ private:
     bool entryPriority;
 
     /**
+     * 対象M1足でエントリーした通貨を先にする。優先しない場合は同順位とする。
+     * @return 現在行が先なら負、直前行が先なら正、同順位なら0。
+     */
+    int compareEntryPriority(const ZigZagElliotMonitorSymbolState &fromCurrent,
+            const ZigZagElliotMonitorSymbolState &fromPrevious,
+            const datetime fromTargetM1BarTime) const {
+        if (!this.entryPriority) {
+            return 0;
+        }
+
+        bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetM1BarTime);
+        bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetM1BarTime);
+        if (currentEntry == previousEntry) {
+            return 0;
+        }
+
+        if (currentEntry) {
+            return -1;
+        }
+
+        return 1;
+    }
+
+    /**
      * 判定列の現在足・前回足・未確認を区別し、同じ判定内は通貨名順に並べる。
      */
     bool isJudgmentBefore(const ZigZagElliotMonitorSymbolState &fromCurrent,
@@ -203,12 +224,9 @@ private:
             return nameComparison < 0;
         }
 
-        if (this.entryPriority) {
-            bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetM1BarTime);
-            bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetM1BarTime);
-            if (currentEntry != previousEntry) {
-                return currentEntry;
-            }
+        int entryOrder = this.compareEntryPriority(fromCurrent, fromPrevious, fromTargetM1BarTime);
+        if (entryOrder != 0) {
+            return entryOrder < 0;
         }
 
         int currentPriority = this.getJudgmentPriority(fromCurrent);

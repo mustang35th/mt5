@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_SQL_BUILDER_MQH
 
 #include <Mstng\Common\M5BarInterval.mqh>
+#include <Mstng\Database\Core\SqliteTableColumns.mqh>
 #include <Mstng\Database\Query\M5ObservationProjection.mqh>
 
 /**
@@ -20,15 +21,7 @@ public:
      * 指定列がすべて存在することを確認する。
      */
     static bool hasColumns(const string fromColumns, const string fromRequired) {
-        string names[];
-        int count = StringSplit(fromRequired, ',', names);
-        for (int i = 0; i < count; i++) {
-            if (StringFind(fromColumns, "," + names[i] + ",") < 0) {
-                return false;
-            }
-        }
-
-        return true;
+        return SqliteTableColumns::containsAll(fromColumns, fromRequired);
     }
 
     /**

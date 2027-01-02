@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.04"
+#property version   "1.05"
 #property script_show_inputs
 
 #include <Arrays\ArrayDouble.mqh>
@@ -174,72 +174,14 @@ bool initializeConditionRows(
     Logger &fromLogger
 ) {
     int dimensionCount = ArraySize(fromDimensions);
-    int expectedRowCount = dimensionCount * conditionRowsPerDimension;
-
-    if (dimensionCount <= 0
-            || ArrayResize(fromRows, expectedRowCount) != expectedRowCount
-            || ArrayResize(
-                conditionMedianSamples,
-                expectedRowCount
-            ) != expectedRowCount) {
-        fromLogger.error(__FUNCTION__, "Aggregation array allocation failed.");
-
+    if (!allocateConditionRows(dimensionCount, fromRows, fromLogger, __FUNCTION__)) {
         return false;
     }
 
-    for (int i = 0; i < expectedRowCount; i++) {
-        conditionMedianSamples[i] = NULL;
-    }
-
-    for (int dimensionIndex = 0;
-            dimensionIndex < dimensionCount;
-            dimensionIndex++) {
-        for (int i = 0; i < conditionRuleCount; i++) {
-            for (int j = 0; j < conditionConfirmationCount; j++) {
-                for (int k = 0; k < studyHorizonCount; k++) {
-                    for (int sideIndex = 0;
-                            sideIndex < studySideScopeCount;
-                            sideIndex++) {
-                        int rowIndex = getConditionRowIndex(
-                            dimensionIndex,
-                            i,
-                            j,
-                            k,
-                            sideIndex
-                        );
-                        fromRows[rowIndex].reset();
-                        fromRows[rowIndex].dimensionType =
-                            fromDimensions[dimensionIndex].dimensionType;
-                        fromRows[rowIndex].dimensionValue =
-                            fromDimensions[dimensionIndex].dimensionValue;
-                        fromRows[rowIndex].conditionOrder = i + 1;
-                        fromRows[rowIndex].conditionRule =
-                            getConditionRuleName(i);
-                        fromRows[rowIndex].conditionExpression =
-                            getConditionExpression(i);
-                        fromRows[rowIndex].sideScope =
-                            getStudySideScope(sideIndex);
-                        fromRows[rowIndex].confirmationH1Count = j + 1;
-                        fromRows[rowIndex].horizonH1Bars =
-                            getStudyHorizonH1Bars(k);
-                        conditionMedianSamples[rowIndex] = new CArrayDouble;
-
-                        if (CheckPointer(conditionMedianSamples[rowIndex])
-                                != POINTER_DYNAMIC
-                                || !conditionMedianSamples[rowIndex].Step(256)) {
-                            fromLogger.error(
-                                __FUNCTION__,
-                                StringFormat(
-                                    "Median sample allocation failed. row=%d",
-                                    rowIndex
-                                )
-                            );
-
-                            return false;
-                        }
-                    }
-                }
-            }
+    for (int i = 0; i < dimensionCount; i++) {
+        if (!initializeConditionDimension(i, fromDimensions[i].dimensionType,
+                fromDimensions[i].dimensionValue, 256, fromRows, fromLogger, __FUNCTION__)) {
+            return false;
         }
     }
 

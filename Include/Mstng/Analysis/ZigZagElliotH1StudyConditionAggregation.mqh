@@ -58,6 +58,66 @@ int getConditionRowIndex(
 }
 
 /**
+ * 条件別・安定性集計の全行を確保し、途中失敗時も中央値領域を解放できるようにする。
+ */
+bool allocateConditionRows(const int fromDimensionCount,
+        ZigZagElliotH1StudyConditionBreakdownRow &fromRows[], Logger &fromLogger,
+        const string fromMethodName) {
+    int count = fromDimensionCount * conditionRowsPerDimension;
+    if (fromDimensionCount <= 0 || ArrayResize(fromRows, count) != count
+            || ArrayResize(conditionMedianSamples, count) != count) {
+        fromLogger.error(fromMethodName, "Aggregation array allocation failed.");
+
+        return false;
+    }
+
+    for (int i = 0; i < count; i++) {
+        conditionMedianSamples[i] = NULL;
+    }
+
+    return true;
+}
+
+/**
+ * 1分類分の条件・確認本数・評価期間・売買方向を同じ順序で初期化する。
+ * @param fromSampleStep 集計種別に応じた中央値サンプルの確保単位。
+ */
+bool initializeConditionDimension(const int fromDimensionIndex,
+        const string fromDimensionType, const string fromDimensionValue,
+        const int fromSampleStep, ZigZagElliotH1StudyConditionBreakdownRow &fromRows[],
+        Logger &fromLogger, const string fromMethodName) {
+    for (int i = 0; i < conditionRuleCount; i++) {
+        for (int j = 0; j < conditionConfirmationCount; j++) {
+            for (int k = 0; k < studyHorizonCount; k++) {
+                for (int sideIndex = 0; sideIndex < studySideScopeCount; sideIndex++) {
+                    int rowIndex = getConditionRowIndex(fromDimensionIndex, i, j, k, sideIndex);
+                    fromRows[rowIndex].reset();
+                    fromRows[rowIndex].dimensionType = fromDimensionType;
+                    fromRows[rowIndex].dimensionValue = fromDimensionValue;
+                    fromRows[rowIndex].conditionOrder = i + 1;
+                    fromRows[rowIndex].conditionRule = getConditionRuleName(i);
+                    fromRows[rowIndex].conditionExpression = getConditionExpression(i);
+                    fromRows[rowIndex].sideScope = getStudySideScope(sideIndex);
+                    fromRows[rowIndex].confirmationH1Count = j + 1;
+                    fromRows[rowIndex].horizonH1Bars = getStudyHorizonH1Bars(k);
+
+                    conditionMedianSamples[rowIndex] = new CArrayDouble;
+                    if (CheckPointer(conditionMedianSamples[rowIndex]) != POINTER_DYNAMIC
+                            || !conditionMedianSamples[rowIndex].Step(fromSampleStep)) {
+                        fromLogger.error(fromMethodName, StringFormat(
+                            "Median sample allocation failed. row=%d", rowIndex));
+
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+/**
  * 分類種別と分類値に一致する配置位置を取得する。
  *
  * @param fromDimensions 分類一覧。

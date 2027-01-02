@@ -142,6 +142,25 @@ private:
     bool hasDrawingError;
 
     /**
+     * 保存した採用アラートの末尾から2番目の補正足を復元する。
+     */
+    int secondCorrectionFrame(const ZigZagElliotAlertHistorySnapshot &fromSnapshot) {
+        return AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
+            fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
+    }
+
+    /**
+     * 詳細表と要約表で、2番目の補正足の行だけ比較対象を切り替える。
+     */
+    int rowCorrectionFrame(const int fromFrame, const int fromFirst, const int fromSecond) {
+        if (fromFrame == fromSecond) {
+            return fromSecond;
+        }
+
+        return fromFirst;
+    }
+
+    /**
      * 元分析を採用済みと推測しない表示名を返す。
      */
     string originalModeLabel(const string fromStatus) {
@@ -373,8 +392,7 @@ private:
             correctionText = "補正データ不完全 / " + fromSnapshot.correctionReason;
         } else if (fromSnapshot.correctionStatus == "APPLIED") {
             string frame = AlertCorrectionTimeFrame::label(fromSnapshot.correction.correctionTimeFrame,
-                AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
-                    fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText));
+                this.secondCorrectionFrame(fromSnapshot));
             correctionText = frame + " " + fromSnapshot.correction.originalDirection
                 + " → " + fromSnapshot.correction.correctedDirection + " / 補正後採用";
         }
@@ -511,8 +529,7 @@ private:
         string correctionText = "補正情報未記録";
         if (fromSnapshot.correctionStatus == "APPLIED") {
             string frame = AlertCorrectionTimeFrame::label(fromSnapshot.correction.correctionTimeFrame,
-                AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
-                    fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText));
+                this.secondCorrectionFrame(fromSnapshot));
             correctionText = frame + " " + fromSnapshot.correction.originalDirection
                 + "→" + fromSnapshot.correction.correctedDirection;
         } else if (fromSnapshot.correctionStatus == "NONE") {
@@ -1202,14 +1219,10 @@ private:
         this.drawTableHeader(panelX, fromPanelTop + 69, compact);
         int frameCount = ElliotTimeFrameRange::countThrough(PERIOD_M5);
         int rowY = fromPanelTop + 90;
-        int second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
-            fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
+        int second = this.secondCorrectionFrame(fromSnapshot);
         for (int i = 0; i < frameCount; i++) {
             ENUM_TIMEFRAMES frame = ElliotTimeFrameRange::at(i);
-            int target = fromSnapshot.correction.correctionTimeFrame;
-            if (frame == second) {
-                target = second;
-            }
+            int target = this.rowCorrectionFrame(frame, fromSnapshot.correction.correctionTimeFrame, second);
 
             if (fromShowCorrected) {
                 int rowIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, frame);
@@ -1247,14 +1260,10 @@ private:
             originalMode = "前";
         }
 
-        int second = AlertCorrectionTimeFrame::secondFromText(fromSnapshot.alert.timeFrame,
-            fromSnapshot.correction.correctionTimeFrame, fromSnapshot.correction.selectedAlertText);
+        int second = this.secondCorrectionFrame(fromSnapshot);
         for (int i = 0; i < frameCount; i++) {
             ENUM_TIMEFRAMES frame = ElliotTimeFrameRange::at(i);
-            int target = fromSnapshot.correction.correctionTimeFrame;
-            if (frame == second) {
-                target = second;
-            }
+            int target = this.rowCorrectionFrame(frame, fromSnapshot.correction.correctionTimeFrame, second);
 
             int correctedIndex = this.findTimeFrame(fromSnapshot.correctedTimeFrames, frame);
             int originalIndex = this.findTimeFrame(fromSnapshot.originalTimeFrames, frame);

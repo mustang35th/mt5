@@ -130,6 +130,44 @@ class SqliteInsertBuilderTests(unittest.TestCase):
                     else:
                         db.execute(insert, tuple(row.values()))
 
+    def test_study_outcome_binds_follow_sql_and_stop_at_first_failure(self):
+        dao = (DB / "Dao/Outcome/ZigZagElliotH1StudyOutcomeDao.mqh").read_text(encoding="utf-8-sig")
+        bind = extracted_methods(dao, ("bindOutcome",))
+        bind = re.sub(r"fromEntity\.(\w+)", r'"\1"', bind)
+        code = """
+using System;
+using System.Collections.Generic;
+public class Recorder {
+    List<string> fields = new List<string>();
+    int failAt;
+    bool DatabaseBind(int request, int index, string field) {
+        if (request != 1 || index != fields.Count) throw new Exception("bind index");
+        fields.Add(field);
+        return index != failAt;
+    }
+""" + bind.replace("ZigZagElliotH1StudyOutcomeEntity", "object") + """
+    public string Run(bool calculated, int count) {
+        for (failAt = 0; failAt <= count; failAt++) {
+            fields.Clear();
+            bool ok = bindOutcome(1, null, calculated);
+            if (ok != (failAt == count) || fields.Count != Math.Min(failAt + 1, count))
+                throw new Exception("unexpected bind count");
+        }
+        return string.Join(",", fields);
+    }
+}
+"""
+        actual = run_csharp(code, "$r = New-Object Recorder; $r.Run($false,10); $r.Run($true,20)").splitlines()
+        expected = {}
+        for sql in generated_statements():
+            match = re.match(r"INSERT INTO zigzag_elliot_h1_study_outcomes \(([^)]+)\) VALUES \(([^)]+)\)", sql)
+            if match:
+                fields = [name.strip() for name, marker in zip(match[1].split(","), match[2].split(","), strict=True)
+                          if marker.strip() != "NULL"]
+                expected[len(fields)] = ",".join(fields)
+        self.assertEqual([re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", row).lower() for row in actual],
+                         [expected[10], expected[20]])
+
     def test_parameter_order_nulls_and_conflict_updates(self):
         counts = {}
         for sql in generated_statements():

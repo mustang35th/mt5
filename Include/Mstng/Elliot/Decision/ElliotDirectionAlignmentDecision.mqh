@@ -1030,22 +1030,11 @@ private:
     bool isD1Ema200DirectionMatched(ElliotAll *fromElliotAll) {
         Elliot *elliotD1 = fromElliotAll.getElliot(PERIOD_D1);
 
-        if (elliotD1 == NULL
-                || elliotD1.marketContext.timeFrame != PERIOD_D1
-                || elliotD1.oscillator.marketContext.timeFrame != PERIOD_D1
-                || elliotD1.oscillator.ema200.marketContext.timeFrame != PERIOD_D1) {
+        if (elliotD1 == NULL) {
             return false;
         }
 
-        bool isEma200Buy = elliotD1.oscillator.ema200.isBuy;
-        bool isEma200Sell = elliotD1.oscillator.ema200.isSell;
-        string direction = elliotD1.oscillator.ema200.getBuySellLabel();
-
-        if (elliotD1.isBuy) {
-            return isEma200Buy && !isEma200Sell && direction == "BUY";
-        }
-
-        return !isEma200Buy && isEma200Sell && direction == "SELL";
+        return this.matchesEma200Direction(elliotD1, PERIOD_D1, elliotD1.isBuy);
     }
 
     /**
@@ -1059,37 +1048,11 @@ private:
         ElliotAll *fromElliotAll,
         const bool fromIsBuy
     ) {
-        if (fromElliotAll == NULL) {
-            return false;
-        }
-
         ENUM_TIMEFRAMES timeFrames[] = {
             PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
         };
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromElliotAll.getElliot(timeFrames[i]);
-            if (elliot == NULL
-                    || elliot.marketContext.timeFrame != timeFrames[i]
-                    || elliot.oscillator.marketContext.timeFrame != timeFrames[i]
-                    || elliot.oscillator.ema200.marketContext.timeFrame != timeFrames[i]) {
-                return false;
-            }
 
-            bool isEma200Buy = elliot.oscillator.ema200.isBuy;
-            bool isEma200Sell = elliot.oscillator.ema200.isSell;
-            string direction = elliot.oscillator.ema200.getBuySellLabel();
-            if (fromIsBuy) {
-                if (!isEma200Buy || isEma200Sell || direction != "BUY") {
-                    return false;
-                }
-            } else {
-                if (isEma200Buy || !isEma200Sell || direction != "SELL") {
-                    return false;
-                }
-            }
-        }
-
-        return true;
+        return this.matchesAllEma200Directions(fromElliotAll, timeFrames, fromIsBuy);
     }
 
     /**
@@ -1103,37 +1066,52 @@ private:
         ElliotAll *fromElliotAll,
         const bool fromIsBuy
     ) {
+        ENUM_TIMEFRAMES timeFrames[] = {
+            PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15
+        };
+
+        return this.matchesAllEma200Directions(fromElliotAll, timeFrames, fromIsBuy);
+    }
+
+    /**
+     * 指定した全時間足で基準方向とEMA200方向が一致することを確認する。
+     */
+    bool matchesAllEma200Directions(ElliotAll *fromElliotAll,
+            const ENUM_TIMEFRAMES &fromTimeFrames[], const bool fromIsBuy) {
         if (fromElliotAll == NULL) {
             return false;
         }
 
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15
-        };
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromElliotAll.getElliot(timeFrames[i]);
-            if (elliot == NULL
-                    || elliot.marketContext.timeFrame != timeFrames[i]
-                    || elliot.oscillator.marketContext.timeFrame != timeFrames[i]
-                    || elliot.oscillator.ema200.marketContext.timeFrame != timeFrames[i]) {
+        for (int i = 0; i < ArraySize(fromTimeFrames); i++) {
+            Elliot *elliot = fromElliotAll.getElliot(fromTimeFrames[i]);
+            if (!this.matchesEma200Direction(elliot, fromTimeFrames[i], fromIsBuy)) {
                 return false;
-            }
-
-            bool isEma200Buy = elliot.oscillator.ema200.isBuy;
-            bool isEma200Sell = elliot.oscillator.ema200.isSell;
-            string direction = elliot.oscillator.ema200.getBuySellLabel();
-            if (fromIsBuy) {
-                if (!isEma200Buy || isEma200Sell || direction != "BUY") {
-                    return false;
-                }
-            } else {
-                if (isEma200Buy || !isEma200Sell || direction != "SELL") {
-                    return false;
-                }
             }
         }
 
         return true;
+    }
+
+    /**
+     * 1足の分析・オシレーター・EMA200の時間足と方向フラグ・ラベルを照合する。
+     */
+    bool matchesEma200Direction(Elliot *fromElliot, const ENUM_TIMEFRAMES fromTimeFrame,
+            const bool fromIsBuy) {
+        if (fromElliot == NULL
+                || fromElliot.marketContext.timeFrame != fromTimeFrame
+                || fromElliot.oscillator.marketContext.timeFrame != fromTimeFrame
+                || fromElliot.oscillator.ema200.marketContext.timeFrame != fromTimeFrame) {
+            return false;
+        }
+
+        bool isEma200Buy = fromElliot.oscillator.ema200.isBuy;
+        bool isEma200Sell = fromElliot.oscillator.ema200.isSell;
+        string direction = fromElliot.oscillator.ema200.getBuySellLabel();
+        if (fromIsBuy) {
+            return isEma200Buy && !isEma200Sell && direction == "BUY";
+        }
+
+        return !isEma200Buy && isEma200Sell && direction == "SELL";
     }
 
     /**

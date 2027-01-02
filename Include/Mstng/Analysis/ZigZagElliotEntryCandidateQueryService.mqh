@@ -116,19 +116,7 @@ public:
         sql += "AND EXISTS (";
         sql += "SELECT 1 FROM zigzag_elliot_alerts AS alerts ";
         sql += "WHERE alerts.run_id = runs.id ";
-        sql += "AND alerts.time_frame_text = 'H1' ";
-        sql += "AND alerts.is_alert = 1 ";
-        sql += "AND alerts.is_entry = 1 ";
-        sql += "AND alerts.entry_result = 'ENTRY' ";
-        sql += "AND alerts.is_stop_loss_available = 1 ";
-
-        if (fromRequireH1Open) {
-            sql += "AND alerts.server_time = alerts.current_bar_time ";
-            sql += "AND (alerts.server_time % 60) = 0 ";
-        } else {
-            sql += "AND alerts.server_time >= alerts.current_bar_time ";
-            sql += "AND alerts.server_time <= alerts.current_bar_time + 3540 ";
-        }
+        sql += this.getEligibleEntryCondition(fromRequireH1Open);
 
         sql += ") ORDER BY runs.id DESC LIMIT ?1";
 
@@ -174,19 +162,7 @@ public:
         sql += "ON runs.id = alerts.run_id ";
         sql += "WHERE alerts.run_id = ?1 ";
         sql += this.getEligibleRunStatusCondition();
-        sql += "AND alerts.time_frame_text = 'H1' ";
-        sql += "AND alerts.is_alert = 1 ";
-        sql += "AND alerts.is_entry = 1 ";
-        sql += "AND alerts.entry_result = 'ENTRY' ";
-        sql += "AND alerts.is_stop_loss_available = 1 ";
-
-        if (fromRequireH1Open) {
-            sql += "AND alerts.server_time = alerts.current_bar_time ";
-            sql += "AND (alerts.server_time % 60) = 0 ";
-        } else {
-            sql += "AND alerts.server_time >= alerts.current_bar_time ";
-            sql += "AND alerts.server_time <= alerts.current_bar_time + 3540 ";
-        }
+        sql += this.getEligibleEntryCondition(fromRequireH1Open);
 
         sql += "ORDER BY alerts.server_time ASC, alerts.id ASC";
 
@@ -255,6 +231,27 @@ private:
         }
 
         return "AND runs.status IN ('LEGACY', 'COMPLETED') ";
+    }
+
+    /**
+     * Runの存在確認と明細取得で同じH1エントリーを抽出する。
+     */
+    string getEligibleEntryCondition(const bool fromRequireH1Open) {
+        string sql = "AND alerts.time_frame_text = 'H1' ";
+        sql += "AND alerts.is_alert = 1 ";
+        sql += "AND alerts.is_entry = 1 ";
+        sql += "AND alerts.entry_result = 'ENTRY' ";
+        sql += "AND alerts.is_stop_loss_available = 1 ";
+
+        if (fromRequireH1Open) {
+            sql += "AND alerts.server_time = alerts.current_bar_time ";
+            sql += "AND (alerts.server_time % 60) = 0 ";
+        } else {
+            sql += "AND alerts.server_time >= alerts.current_bar_time ";
+            sql += "AND alerts.server_time <= alerts.current_bar_time + 3540 ";
+        }
+
+        return sql;
     }
 
     /**

@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.04"
+#property version   "1.05"
 #property script_show_inputs
 
 #include <Arrays\ArrayDouble.mqh>
@@ -33,65 +33,11 @@ bool initializeConditionRows(
     ZigZagElliotH1StudyConditionBreakdownRow &fromRows[],
     Logger &fromLogger
 ) {
-    if (ArrayResize(fromRows, conditionRowsPerDimension)
-            != conditionRowsPerDimension
-            || ArrayResize(
-                conditionMedianSamples,
-                conditionRowsPerDimension
-            ) != conditionRowsPerDimension) {
-        fromLogger.error(__FUNCTION__, "Aggregation array allocation failed.");
-
+    if (!allocateConditionRows(1, fromRows, fromLogger, __FUNCTION__)) {
         return false;
     }
 
-    for (int i = 0; i < conditionRowsPerDimension; i++) {
-        conditionMedianSamples[i] = NULL;
-    }
-
-    for (int i = 0; i < conditionRuleCount; i++) {
-        for (int j = 0; j < conditionConfirmationCount; j++) {
-            for (int k = 0; k < studyHorizonCount; k++) {
-                for (int sideIndex = 0;
-                        sideIndex < studySideScopeCount;
-                        sideIndex++) {
-                    int rowIndex = getConditionRowIndex(
-                        i,
-                        j,
-                        k,
-                        sideIndex
-                    );
-                    fromRows[rowIndex].reset();
-                    fromRows[rowIndex].conditionOrder = i + 1;
-                    fromRows[rowIndex].conditionRule =
-                        getConditionRuleName(i);
-                    fromRows[rowIndex].conditionExpression =
-                        getConditionExpression(i);
-                    fromRows[rowIndex].sideScope =
-                        getStudySideScope(sideIndex);
-                    fromRows[rowIndex].confirmationH1Count = j + 1;
-                    fromRows[rowIndex].horizonH1Bars =
-                        getStudyHorizonH1Bars(k);
-                    conditionMedianSamples[rowIndex] = new CArrayDouble;
-
-                    if (CheckPointer(conditionMedianSamples[rowIndex])
-                            != POINTER_DYNAMIC
-                            || !conditionMedianSamples[rowIndex].Step(1024)) {
-                        fromLogger.error(
-                            __FUNCTION__,
-                            StringFormat(
-                                "Median sample allocation failed. row=%d",
-                                rowIndex
-                            )
-                        );
-
-                        return false;
-                    }
-                }
-            }
-        }
-    }
-
-    return true;
+    return initializeConditionDimension(0, "", "", 1024, fromRows, fromLogger, __FUNCTION__);
 }
 
 /**

@@ -281,6 +281,32 @@ private:
     }
 
     /**
+     * Runの保存に失敗した接続を解放し、次回の初期化を待つ。
+     */
+    bool retryRunSave() {
+        this.lastDatabaseMessage = "DB Run保存を再試行中";
+        this.releaseDatabase(false);
+
+        return false;
+    }
+
+    /**
+     * Run保存成功後に再試行状態を解除し、接続元のメソッド名で記録する。
+     */
+    bool markDatabaseReady(const string fromMethodName) {
+        this.databaseReady = true;
+        this.nextDatabaseRetryTime = 0;
+        this.lastDatabaseMessage = "";
+        this.logger.info(fromMethodName, StringFormat(
+            "%s observation database is ready. runId=%I64d runUid=%s",
+            ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
+            this.databaseRun.id, this.databaseRun.runUid
+        ));
+
+        return true;
+    }
+
+    /**
      * SQLite接続、観測Serviceおよび単一Runを準備する。
      *
      * @return 観測を保存可能になった場合true
@@ -325,25 +351,10 @@ private:
         if (alertPersistenceService == NULL
                 || this.observationPersistenceService == NULL
                 || !alertPersistenceService.saveRun(this.databaseRun)) {
-            this.lastDatabaseMessage = "DB Run保存を再試行中";
-            this.releaseDatabase(false);
-
-            return false;
+            return this.retryRunSave();
         }
 
-        this.databaseReady = true;
-        this.nextDatabaseRetryTime = 0;
-        this.lastDatabaseMessage = "";
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "H1 observation database is ready. runId=%I64d runUid=%s",
-                this.databaseRun.id,
-                this.databaseRun.runUid
-            )
-        );
-
-        return true;
+        return this.markDatabaseReady(__FUNCTION__);
     }
 
     /**
@@ -378,21 +389,10 @@ private:
         this.observationPersistenceService = this.m5DatabaseContext.getPersistenceService();
         if (this.observationPersistenceService == NULL
                 || !this.m5DatabaseContext.saveRun(this.databaseRun)) {
-            this.lastDatabaseMessage = "DB Run保存を再試行中";
-            this.releaseDatabase(false);
-
-            return false;
+            return this.retryRunSave();
         }
 
-        this.databaseReady = true;
-        this.nextDatabaseRetryTime = 0;
-        this.lastDatabaseMessage = "";
-        this.logger.info(__FUNCTION__, StringFormat(
-            "M5 observation database is ready. runId=%I64d runUid=%s",
-            this.databaseRun.id, this.databaseRun.runUid
-        ));
-
-        return true;
+        return this.markDatabaseReady(__FUNCTION__);
     }
 };
 
