@@ -41,10 +41,10 @@ public:
         sql += "AND (?7='' OR EXISTS(SELECT 1 FROM zigzag_elliot_alert_runs r WHERE r.id=run_id AND r.source_server=?7)) ";
         sql += "AND (?8=0 OR (current_bar_time<=?8 AND server_time<=?8))) ";
         sql += ",scoped AS (SELECT * FROM candidates WHERE ?10=1 OR run_id=(SELECT MAX(run_id) FROM candidates)) ";
-        // M1は検索条件内の同一シグナルについて、判定日時・IDが最新の保存値を採用する。
-        sql += ",ranked AS (SELECT * FROM scoped a WHERE ?9<>1 OR COALESCE(a.market_signal_key,'')='' ";
-        sql += "OR a.id=(SELECT b.id FROM scoped b WHERE b.market_signal_key=a.market_signal_key ORDER BY b.server_time DESC,b.id DESC LIMIT 1)) ";
-        sql += ",selected AS (SELECT * FROM ranked WHERE ?11=0 OR current_bar_time>=?11) ";
+        // 通常版の全RunとM1では同じ市場シグナルを最新の1件に絞る。キーのない旧記録は残す。
+        sql += ",ranked AS (SELECT a.*,ROW_NUMBER() OVER (PARTITION BY market_signal_key ORDER BY server_time DESC,id DESC) AS signal_rank FROM scoped a) ";
+        sql += ",selected AS (SELECT * FROM ranked WHERE ((?9<>1 AND ?10=0) OR COALESCE(market_signal_key,'')='' OR signal_rank=1) ";
+        sql += "AND (?11=0 OR current_bar_time>=?11)) ";
         sql += "SELECT a.id,a.run_id,a.current_bar_time,a.server_time,a.jst_time,a.side,a.is_entry,a.entry_result,a.alert_text,";
         sql += "(SELECT CASE WHEN COUNT(*)=1 THEN current_open ELSE NULL END ";
         sql += "FROM zigzag_elliot_alert_timeframes WHERE alert_id=a.id AND time_frame=?9),";

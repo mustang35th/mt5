@@ -14,6 +14,9 @@
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Observation\M5ObservationBarSelection.mqh>
+#include <Mstng\Draw\Observation\M5ObservationSelectionLine.mqh>
+#include <Mstng\Draw\Observation\M5ObservationSelectionTime.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
@@ -21,13 +24,14 @@
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
  * 通常版M1・M5・M15・H1の保存アラート表示を管理する。分析・判定・DB書込は行わない。
- * 準備完了後の新バーでのみ読み取り、表示変更では保存済みキャッシュを使う。
+ * 新バー・表示条件・可視範囲の変化に応じて一覧を更新し、選択時だけ詳細を読む。
  */
 class DatabaseAlertDisplayController {
 public:
@@ -39,12 +43,19 @@ public:
         this.panel = NULL;
         this.objectPrefix = "";
         this.entryVerticalLineEnabled = false;
+        this.sourceBar = 0;
+        this.observationsEnabled = false;
+        this.viewBar = 0;
+        this.viewStart = 0;
+        this.viewEnd = 0;
     }
 
     /**
      * 自分の表示と読取接続を解放する。
      */
     ~DatabaseAlertDisplayController() {
+        this.selectionLine.sync(this.objectPrefix, this.marketContext.timeFrame, 0);
+        this.selectionTime.sync(this.objectPrefix, 0);
         this.closeReader();
 
         if (this.drawer != NULL) {
@@ -104,8 +115,9 @@ public:
     /**
      * 保存詳細の共通パネルを接続する。所有権は受け取らない。
      */
-    void setPanel(DrawElliotPanel *fromPanel) {
+    void setPanel(DrawElliotPanel *fromPanel, const bool fromObservations = false) {
         this.panel = fromPanel;
+        this.observationsEnabled = fromObservations;
     }
 
     /**
@@ -117,14 +129,25 @@ public:
         }
 
         this.search.config.entryOnly = fromEntryOnly;
+        this.viewBar = 0;
         this.markerReadState.restartFilteredRead();
         ArrayFree(this.markers);
+        if (this.drawer != NULL) {
+            this.drawer.clear();
+        }
+
+        this.syncSelection();
     }
 
     /**
-     * この表示が所有する保存ENTRY線の削除だけを描画側へ伝える。
+     * 自分の選択線・時刻の削除を復旧し、保存ENTRY線の削除を描画側へ伝える。
      */
     void noticeEntryDeletion(const string fromName) {
+        if (this.selectionLine.noticeDeletion(this.objectPrefix, fromName)
+                || this.selectionTime.noticeDeletion(this.objectPrefix, fromName)) {
+            this.syncSelection();
+        }
+
         if (this.drawer != NULL && this.entryVerticalLineEnabled
                 && StringFind(fromName, this.objectPrefix + ElliotAlertObjectName::ENTRY) == 0) {
             this.drawer.noticeEntryDeletion(fromName);
@@ -146,11 +169,78 @@ public:
     }
 
     /**
-     * M1の保存ラベル・縦線をクリックした場合、保存時の分析を表示する。
+     * パネル上のクリックを除き、対象チャートの足開始時刻を返す。
+     */
+    datetime clickedBar(const int fromX, const int fromY) {
+        if (this.panel == NULL || this.panel.containsPoint(fromX, fromY)) {
+            return 0;
+        }
+
+        return M5ObservationBarSelection::clickedBar(this.marketContext.timeFrame, fromX, fromY);
+    }
+
+    /**
+     * 可視範囲内で指定足に保存された最後の有効なアラートを開く。
+     */
+    bool showBar(const datetime fromBar = 0) {
+        datetime bar = fromBar;
+        if (bar == 0) {
+            bar = this.sourceBar;
+        }
+
+        int latest = -1;
+        if (this.panel == NULL || bar <= 0 || this.savedPanel.countAt(this.markers, bar, latest) == 0) {
+            return false;
+        }
+
+        return this.showMarker(latest);
+    }
+
+    /**
+     * 手動移動・表示切替・画面変更に合わせて選択線と同じ足の切替ボタンを更新する。
+     */
+    void syncSelection(const datetime fromClickedBar = 0) {
+        if (this.panel == NULL) {
+            return;
+        }
+
+        datetime selected = 0;
+        int count = 0;
+        if (this.panel.isVisible() && this.panel.isSavedAlertMode()) {
+            selected = this.panel.getSavedTime();
+            this.sourceBar = selected;
+            if (this.observationsEnabled) {
+                count = -1;
+            }
+        } else if (this.panel.isVisible() && this.panel.isSavedObservationMode()) {
+            datetime saved = this.panel.getSavedTime();
+            if (fromClickedBar > 0) {
+                this.sourceBar = fromClickedBar;
+            } else if (this.marketContext.timeFrame != PERIOD_M1 || this.sourceBar < saved
+                    || this.sourceBar >= saved + PeriodSeconds(PERIOD_M5)) {
+                this.sourceBar = saved;
+            }
+
+            int latest = -1;
+            count = this.savedPanel.countAt(this.markers, this.sourceBar, latest);
+        } else {
+            this.sourceBar = 0;
+        }
+
+        this.panel.setAlertSource(count);
+        bool moved = this.selectionLine.sync(this.objectPrefix, this.marketContext.timeFrame, selected);
+        bool placed = this.selectionTime.sync(this.objectPrefix, this.selectionLine.getDrawnBar());
+        if (moved || placed) {
+            DrawChartRedrawBatch::request(0);
+        }
+    }
+
+    /**
+     * 表示中の保存ラベル・縦線をクリックした場合、保存時の分析を表示する。
      * 通常ラベル・縦線に統合された場合も、同じ足の保存値を選ぶ。
      */
     bool onObjectClick(const string fromName) {
-        if (this.panel == NULL || this.marketContext.timeFrame != PERIOD_M1) {
+        if (this.panel == NULL) {
             return false;
         }
 
@@ -167,10 +257,10 @@ public:
     }
 
     /**
-     * 表示対象として読み取ったM1エントリーの前後へ移動する。
+     * 可視範囲内で読み取った保存アラートの前後へ移動する。
      */
     bool navigatePanel(const int fromDirection) {
-        if (this.panel == NULL || this.marketContext.timeFrame != PERIOD_M1) {
+        if (this.panel == NULL) {
             return false;
         }
 
@@ -198,6 +288,8 @@ public:
         DatabaseAlertMarkerLoader::buildMarkerReadRequest(this.marketContext, this.search, this.markerReadState,
             refreshTime, previousKnownTime, request);
 
+        request.startTime = this.viewStart;
+        request.endTime = this.viewEnd;
         AlertMarkerReadResult result;
         if (DatabaseAlertMarkerLoader::load(this.session, this.search.config, this.markerReadState, request,
                 this.markers, result, fromTiming)) {
@@ -206,14 +298,81 @@ public:
             this.reportError(result.error);
         }
 
-        this.redraw(fromKnownTime, fromTiming, result.markersUnchanged);
+        this.drawMarkers(fromKnownTime, fromTiming, result.markersUnchanged);
     }
 
     /**
-     * キャッシュだけを再配置する。通常描画と同じ時刻・文字・色のラベルは省く。
+     * 画面の左右端が変わったときだけ保存一覧を更新する。
      */
     void redraw(const datetime fromKnownTime, AlertDisplayTiming *fromTiming = NULL,
             const bool fromSameMarkers = true) {
+        datetime bar = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        this.updateVisible(bar, fromKnownTime, AccountInfoString(ACCOUNT_SERVER), fromTiming, true, fromSameMarkers);
+    }
+
+    /**
+     * 入力日付とチャートの可視足が重なる範囲だけを対象にする。
+     */
+    void updateVisible(const datetime fromBar, const datetime fromKnown, const string fromServer,
+            AlertDisplayTiming *fromTiming, const bool fromScroll = false, const bool fromSameMarkers = true) {
+        datetime start = 0;
+        datetime end = 0;
+        if (!M5ObservationDisplayRange::visibleBars(this.marketContext, start, end)) {
+            return;
+        }
+
+        start = MathMax(start, this.search.startTime);
+        if (this.search.endTime > 0) {
+            end = MathMin(end, this.search.endTime);
+        }
+
+        bool changed = start != this.viewStart || end != this.viewEnd;
+        bool sameSource = fromServer != "" && fromServer == this.markerReadState.getSourceServer()
+            && fromKnown >= this.markerReadState.getKnownTime() && fromBar > 0 && this.viewBar > 0;
+        // 新バーの保存前に画面変更が届いても、分析後の読込予約を消費しない。
+        if (fromScroll && sameSource && (fromBar > this.viewBar || (!changed && fromBar == this.viewBar))) {
+            this.drawMarkers(fromKnown, fromTiming, fromSameMarkers);
+
+            return;
+        }
+
+        if (start >= end || start > fromKnown) {
+            if (this.viewBar != 0 || ArraySize(this.markers) > 0) {
+                this.viewBar = 0;
+                this.markerReadState.restartFilteredRead();
+                ArrayFree(this.markers);
+                this.drawMarkers(fromKnown, fromTiming, false);
+            }
+
+            return;
+        }
+
+        if (changed && sameSource && this.viewBar == fromBar && this.search.allRuns && !this.session.hasError()
+                && this.scrollMarkers(start, end, fromTiming)) {
+            this.viewStart = start;
+            this.viewEnd = end;
+            this.drawMarkers(fromKnown, fromTiming, false);
+
+            return;
+        }
+
+        if (changed || this.viewBar == 0 || fromKnown < this.markerReadState.getKnownTime()) {
+            this.markerReadState.restartFilteredRead();
+            this.markerReadState.setResolvedRunId(0);
+            ArrayFree(this.markers);
+        }
+
+        this.viewStart = start;
+        this.viewEnd = end;
+        this.viewBar = fromBar;
+        this.update(fromBar, fromKnown, fromServer, fromTiming);
+    }
+
+    /**
+     * 同じ時刻・文字・色のラベルを再利用して配置する。
+     */
+    void drawMarkers(const datetime fromKnownTime, AlertDisplayTiming *fromTiming,
+            const bool fromSameMarkers) {
         if (this.drawer == NULL) {
             return;
         }
@@ -228,6 +387,7 @@ public:
             this.entryVerticalLineEnabled, true, fromTiming, fromSameMarkers);
         AlertDisplayTiming::mark(fromTiming, alertDisplayLabels);
         this.savedPanel.updatePanelNavigation(this.markers, this.panel);
+        this.syncSelection();
         AlertDisplayTiming::mark(fromTiming, alertDisplayNavigation);
     }
 
@@ -278,6 +438,60 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /** アラート選択足の黄色い縦線。 */
+    M5ObservationSelectionLine selectionLine;
+
+    /** 選択した足のJST・SVR表示。 */
+    M5ObservationSelectionTime selectionTime;
+
+    /** M1からM5観測へ移ったときも元のM1足を保持する。 */
+    datetime sourceBar;
+
+    /** 保存波動を参照できる設定の場合true。 */
+    bool observationsEnabled;
+
+    /** 最後に読み込んだチャートの最新足。 */
+    datetime viewBar;
+
+    /** 読込範囲の先頭。 */
+    datetime viewStart;
+
+    /** 読込範囲の末尾（含まない）。 */
+    datetime viewEnd;
+
+    /**
+     * 同じ足での横移動は重複範囲を残し、追加された片端だけ取得する。
+     * 両端の拡大、範囲の断絶、読込失敗時は通常の範囲読込に戻す。
+     */
+    bool scrollMarkers(const datetime fromStart, const datetime fromEnd, AlertDisplayTiming *fromTiming) {
+        if (fromStart >= this.viewEnd || fromEnd <= this.viewStart
+                || (fromStart < this.viewStart && fromEnd > this.viewEnd)) {
+            return false;
+        }
+
+        ZigZagElliotAlertHistoryMarker edge[];
+        bool prepend = fromStart < this.viewStart;
+        if (prepend || fromEnd > this.viewEnd) {
+            AlertMarkerReadRequest request;
+            DatabaseAlertMarkerLoader::buildMarkerReadRequest(this.marketContext, this.search,
+                this.markerReadState, 0, 0, request);
+            request.startTime = this.viewEnd;
+            request.endTime = fromEnd;
+            if (prepend) {
+                request.startTime = fromStart;
+                request.endTime = this.viewStart;
+            }
+
+            AlertMarkerReadResult result;
+            if (!DatabaseAlertMarkerLoader::load(this.session, this.search.config, this.markerReadState,
+                    request, edge, result, fromTiming)) {
+                return false;
+            }
+        }
+
+        return DatabaseAlertMarkerUpdater::mergeVisible(this.markers, edge, fromStart, fromEnd, prepend);
+    }
 
     /**
      * 更新対象の足か確認し、サーバー変更・時刻巻戻し時は前の表示キャッシュを破棄する。

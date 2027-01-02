@@ -163,6 +163,10 @@ public:
                 if (ZigZagElliotChartEventController::processObjectClick(fromObjectName, this.savedDisplays,
                         this.savedObjectCleanup, this.elliotPanel, this.chartController, this.analysisController,
                         this.currencyStrengthController)) {
+                    if (this.elliotPanel != NULL && this.elliotPanel.isSavedAlertMode()) {
+                        this.suppressBarClick(fromMouseX, fromMouseY);
+                    }
+
                     this.syncPanelOptions();
                     this.recordSavedPanelInteraction();
                 }
@@ -171,6 +175,10 @@ public:
                     if (wasVisible) {
                         this.suppressBarClick(fromMouseX, fromMouseY);
                     }
+                    if (this.savedDisplays.hasAlerts()) {
+                        this.savedDisplays.getAlerts().syncSelection();
+                    }
+
                     if (this.savedDisplays.hasObservations()) {
                         this.savedDisplays.getObservations().syncSelectionLine();
                     }
@@ -525,8 +533,11 @@ private:
             this.pollPanelButton("AutoReturn");
         }
 
-        if (this.savedDisplays.hasAlerts() && this.marketContext.timeFrame != PERIOD_M1) {
+        if (ZigZagElliotConfig::supportsDatabaseAlertDisplay(this.marketContext.timeFrame)) {
             this.pollPanelButton("AlertFilter");
+            if (this.elliotPanel.isSavedMode()) {
+                this.pollPanelButton("SavedSource");
+            }
         }
     }
 
@@ -554,16 +565,36 @@ private:
             ElliotChartDisplaySettings::savePanelOption("AutoReturn", seconds, this.logger);
         }
 
-        if (!this.savedDisplays.hasAlerts() || this.marketContext.timeFrame == PERIOD_M1
-                || this.config.databaseAlertDisplayEntryOnly == this.elliotPanel.isAlertEntryOnly()) {
+        bool enabled = this.elliotPanel.isAlertEnabled();
+        bool entryOnly = this.elliotPanel.isAlertEntryOnly();
+        if (!ZigZagElliotConfig::supportsDatabaseAlertDisplay(this.marketContext.timeFrame)
+                || (this.savedDisplays.hasAlerts() == enabled
+                    && (!enabled || this.config.databaseAlertDisplayEntryOnly == entryOnly))) {
             return;
         }
 
-        this.config.databaseAlertDisplayEntryOnly = this.elliotPanel.isAlertEntryOnly();
-        ElliotChartDisplaySettings::savePanelOption("AlertEntryOnly", (int)this.config.databaseAlertDisplayEntryOnly, this.logger);
-        this.savedDisplays.getAlerts().setEntryOnly(this.config.databaseAlertDisplayEntryOnly);
-        this.savedDisplays.updateAlerts(iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0),
-            this.chartController);
+        this.config.databaseAlertDisplayEnabled = enabled;
+        this.config.databaseAlertDisplayEntryOnly = entryOnly;
+        if (!this.savedDisplays.changeAlertDisplay(this.marketContext, this.config, this.elliotPanel)) {
+            this.config.databaseAlertDisplayEnabled = false;
+            this.elliotPanel.enableAlertFilter(entryOnly, false, this.marketContext.timeFrame == PERIOD_M1);
+            this.elliotPanel.draw();
+
+            return;
+        }
+
+        int mode = 0;
+        if (enabled) {
+            mode = 2;
+            if (entryOnly) {
+                mode = 1;
+            }
+
+            this.savedDisplays.updateAlerts(iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0),
+                this.chartController);
+        }
+
+        ElliotChartDisplaySettings::savePanelOption("AlertMode", mode, this.logger);
         this.savedDisplays.restoreAnalysisLayers(this.currencyStrengthController, this.elliotPanel);
         DrawChartRedrawBatch::request();
     }

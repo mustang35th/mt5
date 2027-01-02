@@ -126,11 +126,13 @@ public class MarkerSql {
             self.assertEqual((row[10], row[17], row[20]), expected)
             self.assertEqual((row[18], row[19], row[23], row[24]), (None,) * 4)
 
-    def test_other_timeframes_keep_existing_cross_run_rows(self):
+    def test_other_timeframes_deduplicate_only_matching_all_run_signals(self):
         for frame in (5, 15, 16385):
             self.add(frame, frame=frame)
             self.add(frame + 100000, run=2, frame=frame)
-            self.assertEqual(self.ids(frame=frame), [frame, frame + 100000])
+            self.add(frame + 200000, run=2, frame=frame, key="other")
+            self.assertEqual(self.ids(frame=frame), [frame + 100000, frame + 200000])
+            self.assertEqual(self.ids(frame=frame, run=1, all_runs=0), [frame])
 
 
 class M1DisplayBehaviorTests(unittest.TestCase):
@@ -139,24 +141,44 @@ class M1DisplayBehaviorTests(unittest.TestCase):
         for name, signature in (
             ("onObjectClick", "bool onObjectClick(string fromName)"),
             ("navigatePanel", "bool navigatePanel(int fromDirection)"),
+            ("showBar", "bool showBar(long fromBar=0)"),
+            ("syncSelection", "void syncSelection(long fromClickedBar=0)"),
+            ("countAt", "int countAt(Marker[] fromMarkers,long fromBar,ref int fromLatest)"),
             ("matchesMarker", "bool matchesMarker(Marker fromMarker,int fromTimeFrame,string fromKind,string fromKey)"),
             ("findClickedMarkerIndex", "int findClickedMarkerIndex(Marker[] fromMarkers,int fromTimeFrame,string fromName,string fromPrefix)"),
             ("findNavigationTarget", "int findNavigationTarget(Marker[] fromMarkers,long fromAlertId,int fromDirection)"),
             ("findMarkerIndex", "int findMarkerIndex(Marker[] fromMarkers,long fromAlertId)"),
             ("findAdjacentMarkerIndex", "int findAdjacentMarkerIndex(Marker[] fromMarkers,int fromIndex,int fromDirection)"),
         ):
-            owner = DISPLAY if name in ("onObjectClick", "navigatePanel") else PANEL
+            owner = DISPLAY if name in ("onObjectClick", "navigatePanel", "showBar", "syncSelection") else PANEL
             body = syntax(method(owner, name)).replace("this.savedPanel.", "this.")
+            body = body.replace(", latest)", ", ref latest)")
             body = body.replace("Constant.PREFIX_FIXED, key)", "Constant.PREFIX_FIXED, ref key)")
             methods += signature + " {" + body + "}\n"
         source = r'''
 using System;
 public class Constant { public const string PREFIX_FIXED="Live-"; }
 public class Context { public int timeFrame=1; }
-public class Panel { public long id;public long getSavedAlertId() { return id; } }
-public class Marker { public bool available=true;public long alertId,barTime;public string side="BUY"; }
+public class Panel {
+    public long id,time;public int count;public bool visible=true;
+    public long getSavedAlertId(){return id;} public long getSavedTime(){return time;}
+    public bool isVisible(){return visible;} public bool isSavedAlertMode(){return id>0;}
+    public bool isSavedObservationMode(){return id==0 && time>0;}
+    public void setAlertSource(int value){count=value;}
+}
+public class DrawChartRedrawBatch {public static void request(int id){}}
+public class Selection {
+    long bar;
+    public bool sync(string prefix,int frame,long value){return sync(prefix,value);}
+    public bool sync(string prefix,long value){bool changed=value!=bar;bar=value;return changed;}
+    public long getDrawnBar(){return bar;}
+}
+public class Marker { public bool available=true;public int isEntry=1;public long alertId,barTime;public string side="BUY"; }
 public class Fixture {
-    const int PERIOD_M1=1;
+    const int PERIOD_M1=1,PERIOD_M5=5;
+    long sourceBar;bool observationsEnabled=true;
+    Selection selectionLine=new Selection(),selectionTime=new Selection();
+    int PeriodSeconds(int frame){return frame*60;}
     Context marketContext=new Context();Panel panel=new Panel();string objectPrefix="Db-";
     Marker[] markers={new Marker{alertId=10,barTime=100},new Marker{alertId=11,barTime=200,available=false},
         new Marker{alertId=12,barTime=300},new Marker{alertId=13,barTime=300,side="SELL"}};
@@ -183,7 +205,28 @@ public class Fixture {
         fail=true;Check(onObjectClick("Db-Marker-12") && panel.id==10,"failed click consumed without changing selection");
         Check(!navigatePanel(1) && panel.id==10,"load failure keeps previous selection");fail=false;
         panel.id=0;Check(!navigatePanel(1),"observation and current selections cannot navigate alerts");
-        marketContext.timeFrame=5;Check(!onObjectClick("Db-Marker-10"),"other timeframes retain behavior");
+        int latest=0;
+        Check(countAt(markers,300,ref latest)==2 && latest==3,"two alerts on one bar");
+        Check(countAt(markers,200,ref latest)==0 && latest==-1,"unavailable");
+        foreach(int frame in new[]{5,15,16385}){
+            marketContext.timeFrame=frame;
+            Check(onObjectClick("Db-Marker-10") && panel.id==10 && navigatePanel(1) && panel.id==12,"multi timeframe");
+            markers[2].isEntry=0;
+            Check(!onObjectClick("Db-EntryLine-"+frame+"BUY300") && onObjectClick("Db-Marker-12"),"non-entry label only");
+            markers[2].isEntry=1;
+        }
+        marketContext.timeFrame=1;
+        markers=new[]{new Marker{alertId=21,barTime=600},new Marker{alertId=22,barTime=780}};
+        panel.id=0;panel.time=600;syncSelection(780);syncSelection();
+        Check(panel.count==1 && showBar() && panel.id==22,"M1 lookup keeps clicked minute within M5");
+        panel.time=780;syncSelection();
+        Check(panel.count==-1 && selectionLine.getDrawnBar()==780 && selectionTime.getDrawnBar()==780,"alert time and switch");
+        panel.id=0;panel.time=600;syncSelection();
+        Check(selectionLine.getDrawnBar()==0 && showBar() && panel.id==22,"round trip keeps M1");
+        panel.id=0;panel.time=900;syncSelection();
+        Check(panel.count==0 && !showBar(),"next M5 cannot reuse previous minute");
+        panel.id=21;panel.time=600;syncSelection();panel.visible=false;syncSelection();
+        Check(panel.count==0 && selectionLine.getDrawnBar()==0 && selectionTime.getDrawnBar()==0,"close clears selection");
         return "PASS M1 click navigation";
     }
 ''' + methods + "}"

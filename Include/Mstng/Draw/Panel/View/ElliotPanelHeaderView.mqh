@@ -35,6 +35,10 @@ public:
         }
 
         string title = "波動パネル｜" + mode + "｜" + fromData.symbolName;
+        if (fromControls.savedMode && fromData.savedAlertId > 0 && fromData.allowLive) {
+            title = "保存アラート｜" + fromData.symbolName;
+        }
+
         if (fromData.title != "") {
             title += " / " + fromData.title;
         }
@@ -97,13 +101,25 @@ public:
         bool hideMetadata = fromHasSavedComparison && fromControls.savedFilterOpen;
         header.reserveOptions(fromLayout.contentLeft, fromControls);
         if (!hideMetadata && header.alertFilterLeft > 0) {
-            string filter = "保存:全件";
-            if (fromControls.alertEntryOnly) {
-                filter = "保存:ENTRY";
+            string filter = "アラート:全件";
+            if (fromControls.alertHidden) {
+                filter = "アラート:OFF";
+            } else if (fromControls.alertEntryOnly) {
+                filter = "アラート:ENTRY";
             }
 
-            fromElements.drawButton("AlertFilter", filter, "保存アラートの表示を全件とENTRY成立のみに切り替えます。保存条件は変わりません。",
-                header.alertFilterLeft, fromLayout.metadataTop - 2, 100, true);
+            fromElements.drawButton("AlertFilter", filter, "保存アラートの表示をOFF・ENTRY・全件の順に切り替えます。M1はOFF・ENTRYのみ。保存条件は変わりません。",
+                header.alertFilterLeft, fromLayout.metadataTop - 2, 124, true);
+        }
+
+        if (!hideMetadata && header.savedSourceLeft > 0) {
+            string source = "保存波動";
+            if (fromControls.alertSourceCount > 0) {
+                source = "アラート " + IntegerToString(fromControls.alertSourceCount) + "件";
+            }
+
+            fromElements.drawButton("SavedSource", source, "同じ足の保存波動と保存アラートを切り替えます。複数の場合は最後の記録から表示します。",
+                header.savedSourceLeft, fromLayout.metadataTop - 2, 132, true);
         }
 
         if (!hideMetadata && header.autoReturnLeft > 0) {

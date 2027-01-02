@@ -55,14 +55,18 @@ public:
     /** 保存アラート絞り込みボタンの左端。非表示は0。 */
     int alertFilterLeft;
 
+    /** 保存波動・アラート切替ボタンの左端。 */
+    int savedSourceLeft;
+
     /**
      * 補足行の右側をボタンに割り当てる。時刻のみ更新するときも同じ幅を使用する。
      */
     void reserveOptions(const int fromLeft, const ElliotPanelControls &fromControls) {
+        this.savedSourceLeft = 0;
         this.alertFilterLeft = 0;
         this.autoReturnLeft = 0;
-        if (fromControls.alertFilterEnabled && this.metadataWidth >= 110) {
-            this.metadataWidth -= 104;
+        if (fromControls.alertFilterEnabled && this.metadataWidth >= 134) {
+            this.metadataWidth -= 128;
             this.alertFilterLeft = fromLeft + this.metadataWidth + 4;
         }
 
@@ -70,6 +74,11 @@ public:
                 && this.metadataWidth >= 110) {
             this.metadataWidth -= 104;
             this.autoReturnLeft = fromLeft + this.metadataWidth + 4;
+        }
+
+        if (fromControls.savedMode && fromControls.alertSourceCount != 0 && this.metadataWidth >= 144) {
+            this.metadataWidth -= 136;
+            this.savedSourceLeft = fromLeft + this.metadataWidth + 4;
         }
     }
 

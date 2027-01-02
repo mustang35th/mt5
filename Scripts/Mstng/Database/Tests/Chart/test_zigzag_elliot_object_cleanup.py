@@ -148,7 +148,7 @@ public class Fixture {
   public object panel;
   public Display(){live++;}
   public bool initialize(Market context,ZigZagElliotConfig config){return GetType()!=fail;}
-  public void setPanel(object value){panel=value;}
+  public void setPanel(object value,bool observations=false){panel=value;}
   public void dispose(){live--;}
  }
  class DatabaseAlertDisplayController:Display{public string getObjectPrefix(){return "alert";}}
@@ -167,10 +167,10 @@ public class Fixture {
         for name, signature in (("initialize", args + ",Logger fromLogger"),
                                 ("initializeDatabaseAlertDisplay", args),
                                 ("initializeObservationDisplay", args + ",Logger fromLogger"),
-                                ("connectPanel", "object fromPanel"), ("cleanupIfPending", "Cleanup fromCleanup,Panel fromPanel"), ("release", "")):
+                                ("connectPanel", "object fromPanel"), ("cleanupIfPending", "Cleanup fromCleanup,Panel fromPanel"), ("hasObservations", ""), ("releaseAlerts", ""), ("release", "")):
             body = method(saved, name).replace("NULL", "null").replace("ZigZagElliotConfig::", "ZigZagElliotConfig.")
             body = re.sub(r"delete this\.(\w+);", r"this.\1.dispose();", body)
-            result = "void" if name in ("release", "connectPanel", "cleanupIfPending") else "bool"
+            result = "void" if name in ("release", "releaseAlerts", "connectPanel", "cleanupIfPending") else "bool"
             source += result + " " + name + "(" + signature + "){" + body + "}\n"
         source += r'''
  public string Run(){
@@ -222,7 +222,7 @@ public class Fixture {
                                ("DrawObjectCheckSchedule", "waveEvents"), ("JapanTimeAxisView", "axisEvents")):
             apply = apply.replace(schedule + "::setDeleteEvents(fromEnabled);", flag + "=fromEnabled;")
         subscribe = method(lifecycle, "subscribeDeleteEvents").replace("0, subscribed)", "0, ref subscribed)")
-        body = body.replace("this.savedDisplays.release();", method(saved, "release"))
+        body = body.replace("this.savedDisplays.release();", method(saved, "release").replace("this.releaseAlerts();", method(saved, "releaseAlerts")))
         for name in ("releaseAlertAndChart", "releaseStrengthAndAnalysis"):
             call = re.search(r"ZigZagElliotControllerFactory::" + name + r"\(([^)]+)\);", body)
             params = re.search(r"static void " + name + r"\(([^)]+)\)", factory)[1]
@@ -514,14 +514,17 @@ public class ZigZagElliotObjectCleanup:Api {
   objects["ZzeDbAlert-11-Marker-1"]=OBJ_LABEL;
   objects["ZzeDbAlert-11-MarkerLink-2"]=OBJ_TREND;
   objects["ZzeDbAlert-11-EntryLine-3"]=OBJ_VLINE;
+  objects["ZzeDbAlert-11-Selection"]=OBJ_VLINE;
+  objects["ZzeDbAlert-11-SelectionTime"]=OBJ_EDIT;
+  objects["ZzeDbAlert-11-SelectionTimeSvr"]=OBJ_EDIT;
   objects["ZzeDbAlert-22-Marker-1"]=OBJ_LABEL;
   objects["ZzeDbAlert-11-EntryLine-4"]=OBJ_LABEL;
   objects["ZzeDbAlert-user-Marker-1"]=OBJ_LABEL;
   objects["ZzePanel-11-Header"]=OBJ_LABEL;
   indicators.Add("ZigZagElliot");indicators.Add("ZigZagElliot(2)");
-  Check(clearOrphanedAlerts(true) && objects.Count==11,"other alert instance protected");
+  Check(clearOrphanedAlerts(true) && objects.Count==14,"other alert instance protected");
   indicators.RemoveAt(1);
-  Check(clearOrphanedAlerts(true,"ZzeDbAlert-22-") && objects.Count==8 && redraw==3,"three old alert types removed");
+  Check(clearOrphanedAlerts(true,"ZzeDbAlert-22-") && objects.Count==8 && redraw==3,"old alert and selection objects removed");
   Check(objects.ContainsKey("ZzeDbAlert-22-Marker-1") && objects.ContainsKey("ZzeDbAlert-11-EntryLine-4")
    && objects.ContainsKey("ZzeDbAlert-user-Marker-1") && objects.ContainsKey("ZzePanel-11-Header"),"owner, wrong type, manual name and panel protected");
   Check(clearOrphanedAlerts(true) && objects.Count==7 && redraw==4,"disabled DB display allows empty prefix");

@@ -328,7 +328,9 @@ private:
 
         string suffix = StringSubstr(fromName, generationEnd + 1);
 
-        return (fromType == OBJ_LABEL && StringFind(suffix, ElliotAlertObjectName::MARKER) == 0
+        return (fromType == OBJ_VLINE && suffix == "Selection")
+            || (fromType == OBJ_EDIT && (suffix == "SelectionTime" || suffix == "SelectionTimeSvr"))
+            || (fromType == OBJ_LABEL && StringFind(suffix, ElliotAlertObjectName::MARKER) == 0
                 && StringLen(suffix) > StringLen(ElliotAlertObjectName::MARKER))
             || (fromType == OBJ_TREND && StringFind(suffix, ElliotAlertObjectName::LINK) == 0
                 && StringLen(suffix) > StringLen(ElliotAlertObjectName::LINK))

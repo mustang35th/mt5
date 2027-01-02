@@ -225,9 +225,15 @@ public:
             return false;
         }
 
+        return this.showBar(M5ObservationBarSelection::clickedBar(this.marketContext.timeFrame, fromX, fromY));
+    }
+
+    /**
+     * ローソク足または保存アラートの足から、対応する保存観測を選択する。
+     */
+    bool showBar(const datetime bar) {
         ENUM_TIMEFRAMES period = this.marketContext.timeFrame;
-        datetime bar = M5ObservationBarSelection::clickedBar(period, fromX, fromY);
-        if (bar <= 0) {
+        if (this.drawer == NULL || this.panel == NULL || bar <= 0) {
             return false;
         }
 

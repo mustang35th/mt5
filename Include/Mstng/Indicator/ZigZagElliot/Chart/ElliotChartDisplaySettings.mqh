@@ -68,13 +68,24 @@ public:
     }
 
     /**
+     * 保存アラートの表示を復元する。0は非表示、1はENTRY、2は全件。
+     * テスターと未設定のチャートはENTRYから開始する。
+     */
+    static int loadAlertMode() {
+        int mode = 0;
+        if (!Util::isStrategyTester()
+                && CurrencyStrengthDisplaySettings::load(panelKey("AlertMode"), 0, 2, mode)) {
+            return mode;
+        }
+
+        return 1;
+    }
+
+    /**
      * 保存アラートの絞り込みを復元する。M1の強制条件は読込側で独立して適用する。
      */
     static bool loadAlertEntryOnly() {
-        int entryOnly = 0;
-
-        return !Util::isStrategyTester()
-            && CurrencyStrengthDisplaySettings::load(panelKey("AlertEntryOnly"), 0, 1, entryOnly) && entryOnly == 1;
+        return loadAlertMode() != 2;
     }
 
     /**

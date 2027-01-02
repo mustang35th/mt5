@@ -110,7 +110,7 @@ Check(getVisibleRange(context,ref start,ref end,ref limited,series[1200]) && lim
         click = click.replace("DrawSyncTiming.inverse(0, fromX, fromY, window, clicked, price)",
                               "inverse(0, fromX, fromY, out window, out clicked, out price)")
         controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh"
-        actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "syncSelectionLine", "selectRecord", "navigatePanel"))
+        actions = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("onBarClick", "showBar", "syncSelectionLine", "selectRecord", "navigatePanel"))
         actions = actions.replace("ENUM_TIMEFRAMES", "int").replace("NULL", "null")
         label = production("M5ObservationSelectionTime", ("sync", "needsLayout", "formatTime", "create",
                                                           "hide", "remove", "reset", "noticeDeletion", "rowName", "setVisibility"))

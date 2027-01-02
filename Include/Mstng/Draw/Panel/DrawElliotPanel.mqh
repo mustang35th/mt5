@@ -262,13 +262,35 @@ public:
     }
 
     /**
-     * 通常版の保存アラート表示中のみ、絞り込みボタンを有効にする。
+     * 通常版の対象足に保存アラートの表示切替を用意する。
      */
-    void enableAlertFilter(const bool fromEntryOnly) {
+    void enableAlertFilter(const bool fromEntryOnly, const bool fromEnabled = true, const bool fromFixed = false) {
+        this.controls.alertHidden = !fromEnabled;
+        this.controls.alertEntryFixed = fromFixed;
         this.controls.alertFilterEnabled = true;
-        this.controls.alertEntryOnly = fromEntryOnly;
+        this.controls.alertEntryOnly = fromFixed || fromEntryOnly;
         this.drawState.invalidateDraw();
     }
+
+    /**
+     * 同じ足で選べる保存データが変わったときだけ補足行を更新する。
+     */
+    void setAlertSource(const int fromCount) {
+        if (this.controls.alertSourceCount == fromCount) {
+            return;
+        }
+
+        this.controls.alertSourceCount = fromCount;
+        this.drawState.invalidateDraw();
+        if (this.isSavedMode() && this.isVisible()) {
+            this.draw();
+        }
+    }
+
+    /**
+     * 表示対象の時間足でOFF以外が選択されている場合true。
+     */
+    bool isAlertEnabled() { return this.controls.alertFilterEnabled && !this.controls.alertHidden; }
 
     /**
      * 保存アラートの表示をENTRYに限定する場合true。

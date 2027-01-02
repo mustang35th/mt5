@@ -78,7 +78,10 @@ public class Controller {
  public static ulong now;
  public Config config=new Config();
  public DrawElliotPanel elliotPanel;
- public object databaseAlertDisplayController,m5ObservationDisplayController,chartController;
+ public Controller databaseAlertDisplayController;
+ public object m5ObservationDisplayController,chartController;
+ bool hasAlerts(){return databaseAlertDisplayController!=null;}
+ public void syncSelection(){}
  void syncComparisonWaves(){} // No chart attached in the panel fixture.
  Controller savedDisplays {get{return this;}}
  ZigZagElliotPanelAutoReturn panelIdleReturn=new ZigZagElliotPanelAutoReturn();

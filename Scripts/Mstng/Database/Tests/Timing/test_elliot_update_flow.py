@@ -591,7 +591,7 @@ public class Layer : Strength {
  public bool hasCreatedMarkers(){return created;}
  public bool deferUpdate(long bar,long now,string server){pending=bar;events.Add("queue");return true;}
  public long takePendingBar(ulong tick,bool busy){long bar=pending;pending=0;return bar;}
- public void update(long bar,long now,string server,AlertDisplayTiming timing){events.Add("db");}
+ public void updateVisible(long bar,long now,string server,AlertDisplayTiming timing){events.Add("db");}
  public void redraw(long now){events.Add("labels");}
  public void redrawOnTop(){events.Add("strength");}
  public void redraw(){events.Add("status");}

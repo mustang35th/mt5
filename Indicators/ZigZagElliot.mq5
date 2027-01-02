@@ -310,7 +310,7 @@ input group "02. 保存アラートの表示"
 
 /** 保存アラートの表示とRunの選択。M1はENTRYのみ表示する。 */
 input(name="表示対象（H1・M15・M5・M1）")
-ZigZagElliotSavedAlertMode savedAlertMode = ZZE_SAVED_ALERT_HIDDEN;
+ZigZagElliotSavedAlertMode savedAlertMode = ZZE_SAVED_ALERT_ALL;
 
 /** 指定Run／最新Runで使用。0は現在の条件に一致する最新Run。 */
 input(name="アラートRun ID（0=最新、全Run時は無効）") long databaseAlertDisplayRunId = 0;
@@ -386,7 +386,13 @@ void applyDatabaseSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.databaseAlertDisplayRunId = databaseAlertDisplayRunId;
     fromConfig.databaseAlertDisplayStartDate = databaseAlertDisplayStartDate;
     fromConfig.databaseAlertDisplayEndDate = databaseAlertDisplayEndDate;
-    fromConfig.databaseAlertDisplayEntryOnly = ElliotChartDisplaySettings::loadAlertEntryOnly();
+
+    int displayMode = ElliotChartDisplaySettings::loadAlertMode();
+    if (displayMode == 0) {
+        fromConfig.databaseAlertDisplayEnabled = false;
+    }
+
+    fromConfig.databaseAlertDisplayEntryOnly = displayMode != 2 || _Period == PERIOD_M1;
 }
 
 /**

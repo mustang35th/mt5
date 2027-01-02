@@ -1179,7 +1179,8 @@ public class NavigationReaderFixture {
         # Bind the actual controller call argument, so querying Run0 directly
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
-        self.assertIn("this.loadObservations(bar)", code_only(method(source, "onBarClick")))
+        self.assertIn("this.showBar(M5ObservationBarSelection::clickedBar(", code_only(method(source, "onBarClick")))
+        self.assertIn("this.loadObservations(bar)", code_only(method(source, "showBar")))
         update = code_only(method(source, "update"))
         self.assertIn("this.maintainSelection(fromViewChanged, fromRestoreStatus)", update)
         self.assertNotIn("this.loadObservations(", update)

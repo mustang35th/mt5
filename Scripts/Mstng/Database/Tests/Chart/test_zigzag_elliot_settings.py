@@ -317,7 +317,7 @@ public class Fixture {
         display = method(indicator, 'applyDisplaySettings')
         self.assertIn('fromConfig.elliotHigherTimeFrameDisplayCount = elliotHigherTimeFrameDisplayCount;', display)
         self.assertIn('fromConfig.entryVerticalLineEnabled = entryVerticalLineEnabled;', display)
-        self.assertEqual(inputs['savedAlertMode'], 'ZZE_SAVED_ALERT_HIDDEN')
+        self.assertEqual(inputs['savedAlertMode'], 'ZZE_SAVED_ALERT_ALL')
         self.assertEqual(inputs['savedWaveMode'], 'ZZE_SAVED_WAVE_AUTO')
         for old in ('elliotParentInfoVisible', 'elliotParentDisplayRange', 'databaseAlertDisplayEnabled',
                     'databaseAlertDisplayRunScope', 'm5ObservationDisplayEnabled', 'm5ObservationDisplayTesterData'):

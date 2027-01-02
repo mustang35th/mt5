@@ -19,8 +19,8 @@ LOADER = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAler
 UPDATER = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertMarkerUpdater.mqh').read_text(encoding='utf-8-sig')
 
 
-def merge_body():
-    return syntax(method(UPDATER, "mergeMarkerChanges")).replace("ArrayResize(fromCurrent,", "ArrayResize(ref fromCurrent,")
+def merge_body(name="mergeMarkerChanges"):
+    return syntax(method(UPDATER, name)).replace("ArrayResize(fromCurrent,", "ArrayResize(ref fromCurrent,")
 
 
 def read_state_fixture():
@@ -155,6 +155,8 @@ class IncrementalRuntimeTests(unittest.TestCase):
     def test_controller_updates_metadata_only_after_success_and_keeps_full_deadline(self):
         update = syntax(method(display_tests.DISPLAY, "update"))
         for name, signature in (
+            ("updateVisible", "void updateVisible(long fromBar,long fromKnown,string fromServer,AlertDisplayTiming fromTiming,bool fromScroll=false,bool fromSameMarkers=true)"),
+            ("scrollMarkers", "bool scrollMarkers(long fromStart,long fromEnd,AlertDisplayTiming fromTiming)"),
             ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer,AlertDisplayTiming fromTiming)"),
             ("acceptMarkerRead", "void acceptMarkerRead(AlertMarkerReadResult fromResult,ulong fromNowTick,string fromMethod)"),
         ):
@@ -166,6 +168,11 @@ class IncrementalRuntimeTests(unittest.TestCase):
         ):
             update += "}\n" + signature + "{" + syntax(method(LOADER, name))
         update = update.replace("DatabaseAlertMarkerLoader.", "")
+        update = update.replace("M5ObservationDisplayRange.visibleBars(this.marketContext, start, end)", "visibleBars(ref start, ref end)")
+        update = update.replace("MathMax(", "Math.Max(").replace("MathMin(", "Math.Min(")
+        update = update.replace("ZigZagElliotAlertHistoryMarker edge[];", "var edge=new ZigZagElliotAlertHistoryMarker[0];")
+        update = update.replace("request, edge, result", "request, ref edge, result")
+        update = update.replace("mergeVisible(this.markers,", "mergeVisible(ref this.markers,")
         update = update.replace("this.markers, result,", "ref this.markers, result,")
         update = update.replace("ArrayFree(fromMarkers)", "ArrayFree(ref fromMarkers)")
         update = qualify_actions(update)
@@ -247,6 +254,7 @@ public class Logger {
 public class Reader {
  public bool readMarkerChanges(AlertMarkerReadRequest fromRequest,AlertMarkerReadResult fromResult,
   ref ZigZagElliotAlertHistoryMarker[] fromMarkers,AlertDisplayTiming fromTiming){''' + adapter + r'''}
+ public long lastStart,lastEnd;
  public int opens,closes,snapshots;public bool connected,failOpen,failSnapshot;
  public int calls;public bool fail;public long refresh,requestedRun,previousKnown;public long maximum=1;
  public ZigZagElliotAlertHistoryMarker[] rows=new ZigZagElliotAlertHistoryMarker[0];
@@ -257,7 +265,7 @@ public class Reader {
  public bool selectMarkerChanges(string symbol,long run,long start,long end,bool entry,string mode,string server,
   long known,int frame,bool all,long tail,long oldKnown,long oldMax,long oldSchema,
   ref long selected,ref ZigZagElliotAlertHistoryMarker[] output,ref long readStart,ref long max,ref long schema,ref string error,AlertDisplayTiming timing){
-  if(!connected)throw new Exception("closed marker read");calls++;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
+  if(!connected)throw new Exception("closed marker read");calls++;lastStart=start;lastEnd=end;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
   if(symbol=="YEAR"){
    long bar=path=="db"?900:1100;
    if(bar<start || bar>=end)throw new Exception("wrong year range");
@@ -266,8 +274,12 @@ public class Reader {
   readStart=tail;max=maximum;schema=3;if(fail)error="failed";return !fail;
  }
 }
-public class ZigZagElliotAlertHistorySnapshot {public long id;}
-public class PanelData {public long savedAlertId;public bool allowLive,canPrevious,canNext;public string title,hint;}
+public class ZigZagElliotAlertHistorySnapshot {
+ public long id,serverTime,jstTime;public string side="BUY",entryResult="ENTRY";
+ public ZigZagElliotAlertHistorySnapshot alert {get{return this;}}
+}
+public class TimeUtil {public static string formatRecordedTime(long value){return value.ToString();}}
+public class PanelData {public long savedAlertId;public bool allowLive,canPrevious,canNext;public string title,hint,headerTime;}
 public class Panel {public long selected;public void showSaved(PanelData data){selected=data.savedAlertId;}}
 public class ElliotPanelAlertAdapter {public static void build(ZigZagElliotAlertHistorySnapshot snapshot,bool value,int digits,PanelData data){data.savedAlertId=snapshot.id;}}
 public class Fixture {
@@ -315,8 +327,14 @@ public class Fixture {
  void ArrayFree<T>(ref T[] values){values=new T[0];}
  int ArrayResize<T>(ref T[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
  bool reused;
- void reportError(string fromError){''' + report + r'''}void redraw(long known,AlertDisplayTiming timing,bool sameMarkers){redraws++;reused=sameMarkers;drawer.drawResult.readSkipped=false;drawer.drawResult.markersCreated=true;}
- string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
+ void reportError(string fromError){''' + report + r'''}long viewStart=0,viewEnd=0,viewBar,first,last;
+ bool visibleBars(ref long start,ref long end){start=first;end=last;return start>0 && end>start;}
+ bool mergeVisible(ref ZigZagElliotAlertHistoryMarker[] fromCurrent,ZigZagElliotAlertHistoryMarker[] fromEdge,long fromStart,long fromEnd,bool fromPrepend){
+'''+merge_body("mergeVisible")+r'''}
+ string StringSubstr(string value,int start){return value.Substring(start);}
+ int StringLen(string value){return value.Length;}
+ void drawMarkers(long known,AlertDisplayTiming timing,bool sameMarkers){redraws++;reused=sameMarkers;drawer.drawResult.readSkipped=false;drawer.drawResult.markersCreated=true;}
+ string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return "PERIOD_"+value;}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  void closeReader(){
 '''+close+r'''}
@@ -386,6 +404,32 @@ public class Fixture {
   Check(markers.Length==1 && markers[0].alertId==6 && markerReadState.lastUnavailableCount==1,"unchanged prefix retained");
   return "PASS";
  }
+ public string RunView(){
+  search.allRuns=true;search.startTime=100;search.endTime=1000;
+  updateVisible(1200,1250,"A",null);
+  Check(reader.opens==0,"missing viewport never opens DB");
+  first=50;last=500;updateVisible(1200,1250,"A",null);
+  Check(reader.calls==1 && reader.lastStart==100 && reader.lastEnd==500,"clip to start date");
+  updateVisible(1200,1251,"A",null,true);
+  Check(reader.calls==1,"redraw reuses viewport");
+  first=300;last=600;updateVisible(1200,1252,"A",null,true);
+  Check(reader.calls==2 && reader.lastStart==500 && reader.lastEnd==600,"query right edge only");
+  first=200;last=500;updateVisible(1200,1253,"A",null,true);
+  Check(reader.calls==3 && reader.lastStart==200 && reader.lastEnd==300,"query left edge only");
+  first=300;last=400;updateVisible(1200,1254,"A",null,true);
+  Check(reader.calls==3,"zoom in reuses both edges");
+  first=900;last=1100;updateVisible(1200,1255,"A",null,true);
+  Check(reader.calls==4 && reader.lastStart==900 && reader.lastEnd==1000,"jump clipped to end date");
+  updateVisible(1260,1261,"A",null,true);
+  Check(reader.calls==4,"wait for new bar analysis");
+  updateVisible(1260,1261,"A",null);
+  Check(reader.calls==5,"new bar read after analysis");
+  first=1100;last=1200;updateVisible(1260,1262,"A",null,true);
+  Check(reader.calls==5 && markers.Length==0,"outside date range skips query");
+  first=900;last=1100;updateVisible(1260,1263,"A",null,true);
+  Check(reader.calls==6,"read again when returning to same range");
+  return "PASS view";
+ }
  public string RunYear(){
   marketContext.symbolName="YEAR";search.config.firstYear=2027;search.allRuns=true;
   update(960,999,"A");
@@ -425,7 +469,8 @@ public class Fixture {
  }
 }
 '''
-        result = run_csharp(source + types + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection(); (New-Object Fixture).RunYear()")
+        result = run_csharp(source + types + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection(); (New-Object Fixture).RunYear(); (New-Object Fixture).RunView()")
+        self.assertIn("PASS view", result)
         self.assertIn("PASS year", result)
         self.assertIn("PASS connection", result)
 
@@ -518,6 +563,8 @@ public class Fixture {
 '''+refresh+r'''}
  bool mergeMarkerChanges(ref Marker[] fromCurrent,Marker[] fromMarkers,long fromReadStart){
 '''+merge+r'''}
+ bool mergeVisible(ref Marker[] fromCurrent,Marker[] fromEdge,long fromStart,long fromEnd,bool fromPrepend){
+'''+merge_body("mergeVisible")+r'''}
  public string Run(){
   markerReadState.beginRead(1200,1250,"A");
   markerReadState.accept(1,10,3,0,1000);
@@ -539,6 +586,11 @@ public class Fixture {
   markerReadState.lastBarTime=1200;marketContext.timeFrame=0;Check(getMarkerRefreshTime(2000)==0,"invalid period");marketContext.timeFrame=60;
   var first=new Marker{alertId=1,barTime=100};var old=new Marker{alertId=2,barTime=200};
   markers=new[]{first,old,new Marker{alertId=3,barTime=200}};
+  var shifted=new[]{old,new Marker{alertId=5,barTime=300}};
+  Check(mergeVisible(ref shifted,new[]{first},100,300,true) && shifted.Length==2 && shifted[0]==first && shifted[1]==old,"scroll left");
+  var next=new Marker{alertId=6,barTime=400};
+  Check(mergeVisible(ref shifted,new[]{next},200,500,false) && shifted.Length==2 && shifted[0]==old && shifted[1]==next,"scroll right");
+  Check(mergeVisible(ref shifted,new Marker[0],250,400,false) && shifted.Length==0,"zoom and trim both edges");
   var replacement=new Marker{alertId=4,barTime=200};
   Check(mergeMarkerChanges(ref markers,new[]{replacement},200) && markers.Length==2 && ReferenceEquals(markers[0],first) && markers[1].alertId==4,"whole boundary time replaced");
   Check(mergeMarkerChanges(ref markers,new Marker[0],200) && markers.Length==1,"empty tail removes old rows");

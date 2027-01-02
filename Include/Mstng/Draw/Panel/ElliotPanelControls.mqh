@@ -47,6 +47,15 @@ public:
     /** 保存アラートの表示対象を変更できる場合true。 */
     bool alertFilterEnabled;
 
+    /** 保存アラートの表示を停止している場合true。 */
+    bool alertHidden;
+
+    /** 全件表示を使わないM1の場合true。 */
+    bool alertEntryFixed;
+
+    /** 同じ足の保存アラート件数。-1は保存波動への切替、0はボタンなし。 */
+    int alertSourceCount;
+
     /** 保存アラートをENTRY成立分に絞る場合true。 */
     bool alertEntryOnly;
 
@@ -96,6 +105,9 @@ public:
         this.visible = true;
         this.autoReturnSeconds = -1;
         this.alertFilterEnabled = false;
+        this.alertHidden = false;
+        this.alertEntryFixed = false;
+        this.alertSourceCount = 0;
         this.alertEntryOnly = false;
         this.widthSwitch = false;
         this.compact = false;
@@ -335,8 +347,24 @@ private:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
+        if (fromKey == "SavedSource" && this.savedMode && this.alertSourceCount != 0) {
+            return ELLIOT_PANEL_ACTION_ALTERNATE;
+        }
+
         if (fromKey == "AlertFilter" && this.alertFilterEnabled) {
-            this.alertEntryOnly = !this.alertEntryOnly;
+            if (this.alertHidden) {
+                this.alertHidden = false;
+                this.alertEntryOnly = true;
+            } else if (this.alertEntryOnly && !this.alertEntryFixed) {
+                this.alertEntryOnly = false;
+            } else {
+                this.alertHidden = true;
+            }
+
+            if (this.savedMode && fromSavedData.savedAlertId > 0) {
+                this.showLive();
+            }
+
             fromRedraw = true;
 
             return ELLIOT_PANEL_ACTION_HANDLED;

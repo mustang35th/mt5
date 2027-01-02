@@ -82,7 +82,13 @@ private:
             direction = 1;
         }
 
-        if (fromDatabaseAlerts != NULL && fromPanel.isSavedAlertMode()) {
+        if (fromAction == ELLIOT_PANEL_ACTION_ALTERNATE && fromDatabaseAlerts != NULL && fromObservations != NULL) {
+            if (fromPanel.isSavedAlertMode()) {
+                fromObservations.showBar(fromPanel.getSavedTime());
+            } else {
+                fromDatabaseAlerts.showBar();
+            }
+        } else if (fromDatabaseAlerts != NULL && fromPanel.isSavedAlertMode()) {
             if (direction != 0) {
                 fromDatabaseAlerts.navigatePanel(direction);
             }

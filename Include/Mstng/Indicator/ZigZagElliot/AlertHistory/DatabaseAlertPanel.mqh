@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 保存アラートのID検索・前後選択・詳細読込とパネルの保存表示を管理する。
@@ -38,6 +39,33 @@ public:
         }
 
         return -1;
+    }
+
+    /**
+     * 足時刻で二分探索し、同時刻にある有効な記録数と最後の位置を返す。
+     */
+    int countAt(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const datetime fromBar, int &fromLatest) {
+        int left = 0;
+        int right = ArraySize(fromMarkers);
+        while (left < right) {
+            int middle = left + (right - left) / 2;
+            if (fromMarkers[middle].barTime < fromBar) {
+                left = middle + 1;
+            } else {
+                right = middle;
+            }
+        }
+
+        fromLatest = -1;
+        int count = 0;
+        for (int i = left; i < ArraySize(fromMarkers) && fromMarkers[i].barTime == fromBar; i++) {
+            if (fromMarkers[i].available) {
+                fromLatest = i;
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /**
@@ -104,8 +132,11 @@ public:
         ElliotPanelAlertAdapter::build(snapshot, false, fromMarketContext.digits, this.savedPanelData);
         this.savedPanelData.savedAlertId = fromMarkers[fromIndex].alertId;
         this.savedPanelData.allowLive = true;
-        this.savedPanelData.title = "M1保存エントリー / " + fromMarketContext.symbolName;
-        this.savedPanelData.hint = "前・次：検索対象のM1エントリー / 行選択で詳細 / 現在：最新値へ戻る";
+        string frame = StringSubstr(EnumToString(fromMarketContext.timeFrame), StringLen("PERIOD_"));
+        this.savedPanelData.title = frame + " " + snapshot.alert.side + " " + snapshot.alert.entryResult;
+        this.savedPanelData.headerTime = "JST " + TimeUtil::formatRecordedTime(snapshot.alert.jstTime)
+            + " / SRV " + TimeUtil::formatRecordedTime(snapshot.alert.serverTime);
+        this.savedPanelData.hint = "前・次：表示範囲内の保存アラート / 行選択で詳細 / 現在：最新値へ戻る";
         this.applyNavigation(fromMarkers, fromIndex);
         fromPanel.showSaved(this.savedPanelData);
 
@@ -122,8 +153,12 @@ public:
         }
 
         int index = this.findMarkerIndex(fromMarkers, this.savedPanelData.savedAlertId);
+        bool previous = this.savedPanelData.canPrevious;
+        bool next = this.savedPanelData.canNext;
         this.applyNavigation(fromMarkers, index);
-        fromPanel.updateSaved(this.savedPanelData);
+        if (previous != this.savedPanelData.canPrevious || next != this.savedPanelData.canNext) {
+            fromPanel.updateSaved(this.savedPanelData);
+        }
     }
 
 private:
@@ -143,7 +178,7 @@ private:
             return fromKey == IntegerToString((long)fromMarker.barTime);
         }
 
-        return fromKey == ElliotAlertObjectName::lineKey(fromTimeFrame,
+        return fromMarker.isEntry == 1 && fromKey == ElliotAlertObjectName::lineKey(fromTimeFrame,
             fromMarker.side, fromMarker.barTime);
     }
 

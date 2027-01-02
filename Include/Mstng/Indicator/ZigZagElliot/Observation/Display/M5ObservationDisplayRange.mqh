@@ -99,6 +99,23 @@ public:
         return count;
     }
 
+    /**
+     * 保存アラート用にM5枠へ丸める前の可視足の半開区間を返す。
+     */
+    static bool visibleBars(const MarketContext &fromMarketContext, datetime &fromStart, datetime &fromEnd) {
+        int first = 0;
+        int last = 0;
+        int seconds = PeriodSeconds(fromMarketContext.timeFrame);
+        if (seconds <= 0 || !readVisibleBars(fromMarketContext, first, last, NULL)
+                || !readVisibleBarTimes(fromMarketContext, first, last, fromStart, fromEnd, NULL)) {
+            return false;
+        }
+
+        fromEnd += seconds;
+
+        return true;
+    }
+
 private:
     /**
      * チャートの可視範囲を取得し、履歴の範囲内に収まる足の位置を返す。

@@ -42,6 +42,49 @@ public:
     }
 
     /**
+     * 可視範囲内に残る行と、重ならない片端の追加行を時刻順に連結する。
+     */
+    static bool mergeVisible(ZigZagElliotAlertHistoryMarker &fromCurrent[],
+            const ZigZagElliotAlertHistoryMarker &fromEdge[], const datetime fromStart,
+            const datetime fromEnd, const bool fromPrepend) {
+        int count = ArraySize(fromCurrent);
+        int first = 0;
+        while (first < count && fromCurrent[first].barTime < fromStart) {
+            first++;
+        }
+
+        while (count > first && fromCurrent[count - 1].barTime >= fromEnd) {
+            count--;
+        }
+
+        int kept = count - first;
+        int added = ArraySize(fromEdge);
+        if (first > 0) {
+            for (int i = 0; i < kept; i++) {
+                fromCurrent[i] = fromCurrent[first + i];
+            }
+        }
+
+        if (ArrayResize(fromCurrent, kept + added) != kept + added) {
+            return false;
+        }
+
+        int offset = kept;
+        if (fromPrepend) {
+            offset = 0;
+            for (int i = kept - 1; i >= 0; i--) {
+                fromCurrent[added + i] = fromCurrent[i];
+            }
+        }
+
+        for (int i = 0; i < added; i++) {
+            fromCurrent[offset + i] = fromEdge[i];
+        }
+
+        return true;
+    }
+
+    /**
      * 反映済みの配列から表示値不足の件数を求める。
      */
     static int countUnavailableMarkers(const ZigZagElliotAlertHistoryMarker &fromMarkers[]) {

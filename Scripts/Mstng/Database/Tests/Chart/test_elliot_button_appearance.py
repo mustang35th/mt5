@@ -102,8 +102,8 @@ public class Fixture {
                                   'getXDistance', 'getButtonWidth', 'getButtonGap', 'getButtonFontSize')) + r'''
  }
 ''' + extracted_methods(settings, ('restoreInfoWidth', 'toggleInfoWidth', 'infoWidthKey',
-        'panelKey', 'savePanelOption', 'loadAutoReturnSeconds', 'loadAlertEntryOnly')).replace(
-            ', width)', ', ref width)').replace(', seconds)', ', ref seconds)').replace(', entryOnly)', ', ref entryOnly)') + r'''
+        'panelKey', 'savePanelOption', 'loadAutoReturnSeconds', 'loadAlertMode', 'loadAlertEntryOnly')).replace(
+            ', width)', ', ref width)').replace(', seconds)', ', ref seconds)').replace(', mode)', ', ref mode)') + r'''
  const int clrNavy=1,OBJPROP_TOOLTIP=2,OBJ_BUTTON=3,OBJPROP_CORNER=4,CORNER_RIGHT_LOWER=5,
   OBJPROP_XDISTANCE=6,OBJPROP_YDISTANCE=7,OBJPROP_XSIZE=8,OBJPROP_YSIZE=9,OBJPROP_FONTSIZE=10,
   OBJPROP_SELECTABLE=11,OBJPROP_HIDDEN=12,OBJPROP_BACK=13,OBJPROP_ZORDER=14,OBJPROP_BORDER_COLOR=15,
@@ -148,26 +148,29 @@ public class Fixture {
   var item=new Fixture();var logger=new Logger();
   restoreInfoWidth();item.Check(240,"幅:狭");
   item.toggleInfoWidth(logger);item.Check(280,"幅:標準");
-  if(loadAutoReturnSeconds()!=60 || loadAlertEntryOnly())throw new Exception("initial options");
+  if(loadAutoReturnSeconds()!=60 || loadAlertMode()!=1 || !loadAlertEntryOnly())throw new Exception("initial options");
   foreach(int seconds in new int[]{120,300,60,0}){
    savePanelOption("AutoReturn",seconds,logger);
    if(loadAutoReturnSeconds()!=seconds)throw new Exception("restore duration");
   }
-  savePanelOption("AlertEntryOnly",1,logger);
+  foreach(int mode in new[]{0,1,2}){
+   savePanelOption("AlertMode",mode,logger);
+   if(loadAlertMode()!=mode || loadAlertEntryOnly()!=(mode!=2))throw new Exception("restore alert mode");
+  }
   chart=2;restoreInfoWidth();item.Check(240,"幅:狭");
-  if(loadAutoReturnSeconds()!=60 || loadAlertEntryOnly())throw new Exception("chart isolation");
+  if(loadAutoReturnSeconds()!=60 || loadAlertMode()!=1 || !loadAlertEntryOnly())throw new Exception("chart isolation");
   savePanelOption("AutoReturn",75,logger);
   if(loadAutoReturnSeconds()!=60)throw new Exception("invalid duration");
   CurrencyStrengthDisplaySettings.saved[infoWidthKey()]=260;
   restoreInfoWidth();item.Check(240,"幅:狭");
   chart=1;restoreInfoWidth();item.Check(280,"幅:標準");
-  if(loadAutoReturnSeconds()!=0 || !loadAlertEntryOnly())throw new Exception("restore both options");
+  if(loadAutoReturnSeconds()!=0 || loadAlertMode()!=2 || loadAlertEntryOnly())throw new Exception("restore both options");
   Util.tester=true;restoreInfoWidth();item.Check(240,"幅:狭");
-  if(loadAutoReturnSeconds()!=60 || loadAlertEntryOnly())throw new Exception("tester read isolation");
-  savePanelOption("AutoReturn",120,logger);savePanelOption("AlertEntryOnly",0,logger);
+  if(loadAutoReturnSeconds()!=60 || loadAlertMode()!=1 || !loadAlertEntryOnly())throw new Exception("tester read isolation");
+  savePanelOption("AutoReturn",120,logger);savePanelOption("AlertMode",0,logger);
   item.toggleInfoWidth(logger);item.toggleInfoWidth(logger);
   Util.tester=false;restoreInfoWidth();item.Check(280,"幅:標準");
-  if(loadAutoReturnSeconds()!=0 || !loadAlertEntryOnly())throw new Exception("tester write isolation");
+  if(loadAutoReturnSeconds()!=0 || loadAlertMode()!=2 || loadAlertEntryOnly())throw new Exception("tester write isolation");
   item.toggleInfoWidth(logger);restoreInfoWidth();item.Check(240,"幅:狭");
   return "OK";
  }

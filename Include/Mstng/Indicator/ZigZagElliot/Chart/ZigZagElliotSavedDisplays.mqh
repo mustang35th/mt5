@@ -70,7 +70,7 @@ public:
      */
     void connectPanel(DrawElliotPanel *fromPanel) {
         if (this.databaseAlertDisplayController != NULL) {
-            this.databaseAlertDisplayController.setPanel(fromPanel);
+            this.databaseAlertDisplayController.setPanel(fromPanel, this.hasObservations());
         }
 
         if (this.m5ObservationDisplayController != NULL) {
@@ -90,6 +90,35 @@ public:
      */
     M5ObservationDisplayController *getObservations() {
         return this.m5ObservationDisplayController;
+    }
+
+    /**
+     * OFFでは読取予約・接続・印だけを破棄する。観測表示と書込側は維持する。
+     */
+    bool changeAlertDisplay(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig,
+            DrawElliotPanel *fromPanel) {
+        if (!fromConfig.databaseAlertDisplayEnabled) {
+            this.releaseAlerts();
+            fromPanel.setAlertSource(0);
+
+            return true;
+        }
+
+        if (this.hasAlerts()) {
+            this.databaseAlertDisplayController.setEntryOnly(fromConfig.databaseAlertDisplayEntryOnly);
+
+            return true;
+        }
+
+        if (!this.initializeDatabaseAlertDisplay(fromMarketContext, fromConfig) || !this.hasAlerts()) {
+            this.releaseAlerts();
+
+            return false;
+        }
+
+        this.databaseAlertDisplayController.setPanel(fromPanel, this.hasObservations());
+
+        return true;
     }
 
     /**
@@ -147,7 +176,7 @@ public:
         }
 
         DrawSyncScope syncScope(syncAlerts);
-        this.databaseAlertDisplayController.update(fromBarTime, knownTime, server, timing);
+        this.databaseAlertDisplayController.updateVisible(fromBarTime, knownTime, server, timing);
         if (this.databaseAlertDisplayController.hasCreatedMarkers()) {
             DrawLayerOrder::invalidate(frontAlert);
         }
@@ -268,7 +297,22 @@ public:
      * 保存観測の選択に成功したときだけパネルとチャートの表示状態を同期する。
      */
     bool handleBarClick(const int fromX, const int fromY, ElliotChartController *fromChart) {
-        if (!this.hasObservations() || !this.m5ObservationDisplayController.onBarClick(fromX, fromY)) {
+        if (this.hasAlerts()) {
+            datetime bar = this.databaseAlertDisplayController.clickedBar(fromX, fromY);
+            if (bar == 0) {
+                return false;
+            }
+
+            if ((!this.hasObservations() || !this.m5ObservationDisplayController.showBar(bar))
+                    && !this.databaseAlertDisplayController.showBar(bar)) {
+                return false;
+            }
+
+            this.databaseAlertDisplayController.syncSelection(bar);
+            if (this.hasObservations()) {
+                this.m5ObservationDisplayController.syncSelectionLine();
+            }
+        } else if (!this.hasObservations() || !this.m5ObservationDisplayController.onBarClick(fromX, fromY)) {
             return false;
         }
 
@@ -287,6 +331,10 @@ public:
     bool handlePanelClick(const string fromObjectName, DrawElliotPanel *fromPanel, ElliotChartController *fromChart) {
         bool handled = ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, fromPanel,
             this.databaseAlertDisplayController, this.m5ObservationDisplayController, fromChart);
+        if (handled && this.hasAlerts()) {
+            this.databaseAlertDisplayController.syncSelection();
+        }
+
         if (handled && this.hasObservations() && fromPanel != NULL && fromPanel.isSavedAlertMode()) {
             this.m5ObservationDisplayController.syncSelectionLine();
         }
@@ -299,7 +347,11 @@ public:
      */
     void restoreLiveIfDue(ZigZagElliotPanelAutoReturn &fromIdle, DrawElliotPanel *fromPanel,
             const int fromSeconds, ElliotChartController *fromChart) {
+        bool alert = this.hasAlerts() && fromPanel != NULL && fromPanel.isSavedAlertMode();
         fromIdle.restoreIfDue(fromPanel, fromSeconds, this.m5ObservationDisplayController, fromChart);
+        if (alert && !fromPanel.isSavedAlertMode()) {
+            this.databaseAlertDisplayController.syncSelection();
+        }
     }
 
     /**
@@ -339,13 +391,20 @@ public:
             this.m5ObservationDisplayController = NULL;
         }
 
+        this.releaseAlerts();
+    }
+
+private:
+    /**
+     * 保存アラートの読取側を解放する。
+     */
+    void releaseAlerts() {
         if (this.databaseAlertDisplayController != NULL) {
             delete this.databaseAlertDisplayController;
             this.databaseAlertDisplayController = NULL;
         }
     }
 
-private:
     /** 優先分析中の状態欄の再描画を保存観測更新にまとめる場合true。 */
     bool batchStatus;
 
