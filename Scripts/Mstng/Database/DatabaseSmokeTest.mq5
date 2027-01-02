@@ -3,11 +3,13 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 #property script_show_inputs
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Dao\OscillatorDao.mqh>
 #include <Mstng\Database\Entity\OscillatorEntity.mqh>
@@ -16,7 +18,7 @@
 #include <Mstng\Log\Logger.mqh>
 
 /** 動作確認用データベースファイル名。 */
-input string databaseFileName = "mstng-database-smoke-test.sqlite";
+input string databaseFileName = MSTNG_SMOKE_FOLDER "mstng-database-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
 input bool useCommonFolder = true;
@@ -56,6 +58,8 @@ bool isSmokeTestResultValid(
  * SQLite動作確認スクリプトを実行する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(useCommonFolder);
+
     Logger logger(LOG_INFO);
     SqliteDatabase database(databaseFileName, useCommonFolder);
 

@@ -7,6 +7,7 @@
 #property strict
 #property version "1.00"
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>
 
 /** 成功件数。 */
@@ -382,8 +383,7 @@ void verifySchemaRejection(const string fromFile, const string fromForeignFile) 
  * 今回作成した専用名のDBだけを削除する。
  */
 void cleanup(const string fromFile) {
-    if (StringFind(fromFile, "m15-ea-persistence-smoke-") != 0
-            || StringFind(fromFile, "\\") >= 0 || StringFind(fromFile, "/") >= 0) {
+    if (!CommonFilePaths::isSmokeFile(fromFile, "m15-ea-persistence-smoke-")) {
         verify(false, "cleanup path guard");
         return;
     }
@@ -400,10 +400,12 @@ void cleanup(const string fromFile) {
  * 実注文・口座参照なしでM15永続化を検証する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(true);
+
     string uid = M15EaSql::hash(IntegerToString((long)TimeLocal()) + "|"
         + IntegerToString(ChartID()) + "|" + IntegerToString((long)GetMicrosecondCount()));
-    string file = "m15-ea-persistence-smoke-" + uid + ".sqlite";
-    string foreignFile = "m15-ea-persistence-smoke-" + uid + "-foreign.sqlite";
+    string file = MSTNG_SMOKE_FOLDER "m15-ea-persistence-smoke-" + uid + ".sqlite";
+    string foreignFile = MSTNG_SMOKE_FOLDER "m15-ea-persistence-smoke-" + uid + "-foreign.sqlite";
     if (uid == "" || FileIsExist(file, FILE_COMMON) || FileIsExist(foreignFile, FILE_COMMON)
             || FileIsExist(file + "-wal", FILE_COMMON) || FileIsExist(file + "-shm", FILE_COMMON)
             || FileIsExist(foreignFile + "-wal", FILE_COMMON) || FileIsExist(foreignFile + "-shm", FILE_COMMON)) {

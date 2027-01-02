@@ -10,6 +10,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_YEARLY_PERSISTENCE_SERVICE_MQH
 #define MSTNG_CURRENCY_STRENGTH_YEARLY_PERSISTENCE_SERVICE_MQH
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseContext.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
@@ -103,6 +104,8 @@ public:
         // 新規接続時のみ保存先を準備する。検索・保持期限処理では作成しない。
         if (this.splitByYear && resolvedYear >= MSTNG_DATABASE_FIRST_FOLDER_YEAR) {
             DatabaseYear::prepareFolder(resolvedYear, this.useCommonFolder, this.baseFileName);
+        } else {
+            CommonFilePaths::prepareStrength(this.baseFileName, this.useCommonFolder);
         }
 
         CurrencyStrengthDatabaseContext *nextContext =

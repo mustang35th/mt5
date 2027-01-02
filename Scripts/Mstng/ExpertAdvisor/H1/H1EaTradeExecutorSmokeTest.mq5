@@ -6,6 +6,7 @@
 
 #property strict
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 #include <MstngH1Ea\Trade\H1EaTradeExecutor.mqh>
 
@@ -193,8 +194,7 @@ void verifyStoredProtectionRestore(H1EaPersistenceService &fromService, H1EaRunE
  * 今回作成した専用DBとそのsidecarだけを、接続終了後に削除する。
  */
 void cleanupSmokeDatabase(const string fromFileName) {
-    if (StringFind(fromFileName, "h1-ea-executor-smoke-") != 0
-            || StringFind(fromFileName, "\\") >= 0 || StringFind(fromFileName, "/") >= 0) {
+    if (!CommonFilePaths::isSmokeFile(fromFileName, "h1-ea-executor-smoke-")) {
         verify(false, "cleanup refuses non-smoke path");
         return;
     }
@@ -223,7 +223,7 @@ void verifyFreshDatabase() {
         verify(false, "unique smoke identifier unavailable");
         return;
     }
-    string fileName = "h1-ea-executor-smoke-" + uid + ".sqlite";
+    string fileName = MSTNG_SMOKE_FOLDER "h1-ea-executor-smoke-" + uid + ".sqlite";
     if (FileIsExist(fileName, FILE_COMMON) || FileIsExist(fileName + "-wal", FILE_COMMON)
             || FileIsExist(fileName + "-shm", FILE_COMMON)) {
         verify(false, "existing smoke path left untouched: " + fileName);
@@ -260,6 +260,8 @@ void verifyFreshDatabase() {
  * 未初期化の陰性と、DBロード・空口座照合後の陽性を実注文なしで検証する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(true);
+
     verifyUninitialized();
     verifyFreshDatabase();
     Print("INFO H1EaTradeExecutorSmokeTest failures=", failedCount);

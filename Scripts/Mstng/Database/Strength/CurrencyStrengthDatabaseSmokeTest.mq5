@@ -9,6 +9,7 @@
 #property version   "1.00"
 #property script_show_inputs
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
@@ -22,7 +23,7 @@
 #include <Mstng\Util\TimeUtil.mqh>
 
 /** 動作確認用データベースファイル名。 */
-input string databaseFileName = "mstng-currency-strength-smoke-test.sqlite";
+input string databaseFileName = MSTNG_SMOKE_FOLDER "mstng-currency-strength-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
 input bool useCommonFolder = true;
@@ -1316,6 +1317,8 @@ bool verifyPairRankQuery(
  * 通貨強弱SQLite動作確認スクリプトを実行する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(useCommonFolder);
+
     Logger logger(LOG_INFO);
     SqliteDatabase database(databaseFileName, useCommonFolder);
 

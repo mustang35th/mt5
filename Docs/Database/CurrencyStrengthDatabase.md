@@ -46,7 +46,7 @@ LIVE・TESTERとも保存対象Runの`m5_bar_time`からサーバー年を取得
 
 | 項目 | 既定値 |
 |---|---|
-| ファイル名 | `mstng-currency-strength-smoke-test.sqlite` |
+| ファイル名 | `Temp\SmokeTest\mstng-currency-strength-smoke-test.sqlite` |
 | Commonフォルダ使用 | `useCommonFolder = true` |
 | DBオブジェクト再作成 | `recreateDatabaseObjects = true` |
 
@@ -1197,7 +1197,7 @@ HAVING COUNT(*) > 1;
 - LIVE優先の範囲検索で2025年のLIVEと2026年のTESTERを時刻順にマージすること
 - READONLYの2027年照会前後で2027年DBファイルが作成されないこと
 
-既定のテストファイルは`mstng-currency-strength-yearly-smoke-test-2025.sqlite`と`mstng-currency-strength-yearly-smoke-test-2026.sqlite`です。実行前にこの2ファイルと未作成確認用の`2027\mstng-currency-strength-yearly-smoke-test.sqlite`を削除し、実行後は確認用として残します。本番DBのベースファイル名を指定して実行してはいけません。
+既定のテストファイルは`Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test-2025.sqlite`と`Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test-2026.sqlite`です。実行前にこの2ファイルと未作成確認用の`2027\Temp\SmokeTest\mstng-currency-strength-yearly-smoke-test.sqlite`を削除し、実行後は確認用として残します。本番DBのベースファイル名を指定して実行してはいけません。
 
 `Scripts/Mstng/Strength/CurrencyStrengthCalculationSmokeTest.mq5`は、UNIFORMとWEIGHTEDの4種類の一致度ウェイトおよび集計ルール識別子を固定値で検証します。その後、選択した`voteWeightMode`について、開始時に固定したM5基準時刻より前の確定足を使って28通貨ペアを実判定します。5種類の平均を時間足別スコアから再計算し、8通貨内の競技順位、全通貨の平均合計0、部分集計時の順位0、および選択方式の`calculation_version / LIVE`を渡したDB保存を検証します。このスクリプトはオンラインチャート用であり、TESTERのM5追いつき処理は検証しません。
 

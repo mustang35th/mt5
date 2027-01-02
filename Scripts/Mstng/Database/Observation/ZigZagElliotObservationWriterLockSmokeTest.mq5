@@ -8,6 +8,7 @@
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\ZigZagElliotObservationWriterLock.mqh>
 
 /** 失敗した検証件数。 */
@@ -162,9 +163,12 @@ void validateStaleFileAndDestruction(const string fromDatabaseFileName) {
  * 運用DBに触れず、一意のテスト名でWriter排他を検証する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(true);
+    CommonFilePaths::prepareSmoke(false);
+
     failureCount = 0;
     assertionCount = 0;
-    testPrefix = StringFormat("mstng-observation-writer-lock-smoke-%I64u-%I64u-%I64d",
+    testPrefix = MSTNG_SMOKE_FOLDER + StringFormat("mstng-observation-writer-lock-smoke-%I64u-%I64u-%I64d",
         GetTickCount64(), GetMicrosecondCount(), ChartID());
     validateScopes(testPrefix + ".sqlite");
     validateStaleFileAndDestruction(testPrefix + ".stale.sqlite");

@@ -92,6 +92,19 @@ assert.equal(Y.validStart(0),false);
                            ("resolveFileName", "fromBaseFileName,fromSplitByYear,fromM5BarTime,fromResolvedFileName")]:
             body = method(resolver, name, args).replace("string yearSuffix =", "let yearSuffix =")
             routes += "function " + body.replace("fromResolvedFileName =", "fromResolvedFileName.value =")
+        paths_header = database.parent / "Common/File/CommonFilePaths.mqh"
+        for key, value in re.findall(r'^#define (MSTNG_\w+) (.+)$', paths_header.read_text(encoding="utf-8-sig"), re.M):
+            routes += "const " + key + "=" + value.replace(' "', ' + "') + ";\n"
+        routes += "function " + method(paths_header, "prepareDirectory", "fromDirectory,fromCommon")
+        prepare = method(paths_header, "prepareStrength", "fromFile,fromCommon")
+        prepare = prepare.replace("string file", "let file").replace("StringReplace(file,", "file=file.replaceAll(")
+        routes += "const CommonFilePaths={" + prepare.replace('DIRECTORY "', 'DIRECTORY + "') + "};\n"
+        presets = ROOT / "Scripts/Mstng/Strength/BacktestPresets"
+        for mode in ("Pilot", "Build"):
+            preset = (presets / f"CurrencyStrengthElliot.{mode}.set").read_text(encoding="utf-16")
+            name = re.search(r"^databaseFileName=(.+)$", preset, re.M)[1]
+            self.assertEqual(name, f"Temp\\{mode}\\mstng-currency-strength-{mode.lower()}.sqlite")
+            routes += f"const {mode}={json.dumps(name)};\n"
         service = database / "Service/CurrencyStrengthYearlyPersistenceService.mqh"
         writer = method(service, "openFor", "fromM5BarTime")
         writer = writer.replace("string resolvedFileName", "let resolvedFileName")
@@ -103,7 +116,7 @@ assert.equal(Y.validStart(0),false);
         routes += "const files=" + json.dumps(files) + ";\n" + r"""
 const fs=require('node:fs'),FILE_COMMON=1,created=[];
 const FolderCreate=(name,flags)=>{
- assert.match(name,/^202[78](\\dir\.v1(\\nested)?)?$/);
+ assert.match(name,/^(202[78](\\dir\.v1(\\nested)?)?|(2027\\)?Temp(\\(Pilot|Build))?)$/);
  created.push([name,flags]);fs.mkdirSync(name.replaceAll('\\','/'),{recursive:true});
 };
 const CurrencyStrengthDatabaseFileResolver={getYear,resolveFileName,resolveFileNameForYear};
@@ -141,11 +154,20 @@ writer.baseFileName='fixed.sqlite';
 assert(writer.openFor(midnight));
 assert.equal(writer.activeFileName,writer.baseFileName);
 assert.equal(created.length,5);
+writer.useCommonFolder=true;
+writer.splitByYear=true;
+for(const name of [Pilot,Build]){
+ writer.baseFileName=name;
+ assert(writer.openFor(midnight-300));
+ assert.equal(writer.activeFileName,name.replace('.sqlite','-2026.sqlite'));
+ assert(writer.openFor(midnight));
+ assert.equal(writer.activeFileName,'2027\\'+name);
+}
 """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             rows = [json.loads(line) for line in run_fixture(routes, root).splitlines()]
-            self.assertEqual([item.name for item in sorted(root.iterdir())], ["2027", "2028"])
+            self.assertEqual([item.name for item in sorted(root.iterdir())], ["2027", "2028", "Temp"])
             for (bar, *paths), year in zip(rows, (2026, 2027, 2027, 2027, 2028), strict=True):
                 prefix = "" if year == 2026 else f"{year}\\"
                 strength_path = "mstng-currency-strength-2026.sqlite" if year == 2026 else prefix + base

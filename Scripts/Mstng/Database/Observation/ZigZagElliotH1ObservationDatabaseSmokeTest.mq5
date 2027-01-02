@@ -9,6 +9,7 @@
 #property version   "1.00"
 #property script_show_inputs
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
@@ -23,7 +24,7 @@
 
 /** 動作確認専用データベースファイル名。 */
 input string databaseFileName =
-    "mstng-zigzag-elliot-h1-observation-smoke-test.sqlite";
+    MSTNG_SMOKE_FOLDER "mstng-zigzag-elliot-h1-observation-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
 input bool useCommonFolder = true;
@@ -33,7 +34,7 @@ input bool recreateDatabaseObjects = true;
 
 /** 専用データベースファイル名。 */
 const string dedicatedDatabaseFileName =
-    "mstng-zigzag-elliot-h1-observation-smoke-test.sqlite";
+    MSTNG_SMOKE_FOLDER "mstng-zigzag-elliot-h1-observation-smoke-test.sqlite";
 
 /** ロールバック検証用トリガー名。 */
 const string rollbackTriggerName =
@@ -1988,6 +1989,8 @@ bool dropRollbackTrigger(
  * ZigZagElliot H1 Observation DBのSmokeTestを実行する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(useCommonFolder);
+
     Logger logger(LOG_INFO);
 
     if (!prepareSmokeDatabase(logger)) {

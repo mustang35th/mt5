@@ -1,7 +1,9 @@
 //+------------------------------------------------------------------+
 //|                                              ElliotAsOfProbe.mq5 |
 //|                                            Copyright 2026, Mstng |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * 過去の指定H1開始後の最初のティックで、MN1からH1を分析する検証専用EA。
  * 売買・既存DB更新は行わない。結果はCommon/Filesへ専用CSVで保存する。
@@ -11,8 +13,9 @@
  * 観測は新足最初のティック時点であり、直前足の終値時点への遡及分析ではない。
  */
 #property strict
-#property version "1.13"
+#property version "1.14"
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHistoryRangePreparation.mqh>
 #include <Mstng\Elliot\Analysis\ElliotProbeTiming.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
@@ -48,7 +51,7 @@ ENUM_TIMEFRAMES probeFrames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PE
 /** 結果ファイルの共通接頭辞。 */
 string probePrefix;
 
-/** Common/Files内の実行専用フォルダー。単発検証は従来の直下へ保存する。 */
+/** Common/Files内の実行専用フォルダー。単発検証はSnapshotに保存する。 */
 string probeOutputDirectory = "";
 
 /** 実行結果CSV。 */
@@ -602,13 +605,14 @@ int OnInit() {
     probePrefix = StringFormat("elliot-asof-%s-%I64d-%I64u-", _Symbol, (long)probeTime, GetTickCount64());
     probeRequestedTime = probeTime;
     if (probeEndTime == 0) {
+        probeOutputDirectory = MSTNG_PROBE_SNAPSHOT;
         if (!openSnapshotFiles()) {
             return INIT_FAILED;
         }
     } else {
         probeSeriesPrefix = StringFormat("elliot-series-%s-%I64d-%I64u-", _Symbol, (long)probeTime, GetTickCount64());
         // 索引と観測を同じ専用フォルダーへ置き、直下への大量ファイル作成を避ける。
-        probeOutputDirectory = "ElliotAsOfProbe\\" + probeSeriesPrefix + "\\";
+        probeOutputDirectory = MSTNG_PROBE_ROOT + probeSeriesPrefix + "\\";
         probePrefix = probeSeriesPrefix;
         probeIndexFile = openProbeFile("index");
         probeCollectionFile = openProbeFile("collection");
@@ -641,7 +645,7 @@ int OnInit() {
     }
 
     probeInitialized = true;
-    Print("INFO ElliotAsOfProbe START version=1.13 commonPrefix=", probeOutputDirectory + probePrefix);
+    Print("INFO ElliotAsOfProbe START version=1.14 commonPrefix=", probeOutputDirectory + probePrefix);
 
     return INIT_SUCCEEDED;
 }

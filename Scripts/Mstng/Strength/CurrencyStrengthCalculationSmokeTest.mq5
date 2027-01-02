@@ -9,6 +9,7 @@
 #property version   "1.00"
 #property script_show_inputs
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
@@ -44,7 +45,7 @@ input bool databaseEnabled = true;
 
 /** 実判定結果の保存先データベースファイル名。 */
 input string databaseFileName =
-    "mstng-currency-strength-calculation-smoke-test.sqlite";
+    MSTNG_SMOKE_FOLDER "mstng-currency-strength-calculation-smoke-test.sqlite";
 
 /** データベースを共有フォルダへ保存する場合true。 */
 input bool databaseUseCommonFolder = true;
@@ -1405,6 +1406,8 @@ void OnStart() {
     string databaseStatus = "SKIPPED";
 
     if (databaseEnabled) {
+        CommonFilePaths::prepareSmoke(databaseUseCommonFolder);
+
         if (!saveDatabaseSnapshot(calculator, m5BarTime, logger)) {
             logger.error(
                 __FUNCTION__,

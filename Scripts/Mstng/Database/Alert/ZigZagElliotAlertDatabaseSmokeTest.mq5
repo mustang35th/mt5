@@ -9,6 +9,7 @@
 #property version   "1.00"
 #property script_show_inputs
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
@@ -20,7 +21,7 @@
 
 /** 動作確認用データベースファイル名。 */
 input string databaseFileName =
-    "mstng-zigzag-elliot-alert-smoke-test.sqlite";
+    MSTNG_SMOKE_FOLDER "mstng-zigzag-elliot-alert-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
 input bool useCommonFolder = true;
@@ -1403,7 +1404,7 @@ bool prepareSmokeDatabase(Logger &fromLogger) {
     }
 
     if (databaseFileName
-            != "mstng-zigzag-elliot-alert-smoke-test.sqlite") {
+            != MSTNG_SMOKE_FOLDER "mstng-zigzag-elliot-alert-smoke-test.sqlite") {
         fromLogger.error(
             __FUNCTION__,
             "Refusing to recreate a database other than the dedicated smoke-test database."
@@ -1465,6 +1466,8 @@ bool areSnapshotIdsCleared(
  * ZigZagElliotアラートDBのスモークテストを実行する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(useCommonFolder);
+
     Logger logger(LOG_INFO);
 
     if (!prepareSmokeDatabase(logger)) {

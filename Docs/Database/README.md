@@ -4,6 +4,7 @@
 
 ## 仕様書一覧
 
+- [Common/Filesの検証用フォルダと旧CSV整理](CommonFiles.md)
 - [通貨強弱データベース仕様書](CurrencyStrengthDatabase.md)
 - [MstngH1Eaデータベース設計書](MstngH1EaDatabase.md)
 - [エリオット波動履歴・値幅集計DB 保存仕様](ElliotWaveHistoryDatabase.md)（元観測・波動履歴・採否・集計結果の保存を実装）

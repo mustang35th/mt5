@@ -7,6 +7,7 @@
 #property strict
 #property version "1.00"
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaRunDao.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaTradeDao.mqh>
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
@@ -291,8 +292,7 @@ void verifyAudit(H1EaPersistenceService &fromService, const H1EaRunEntity &fromR
  * 今回作成した専用DBとsidecarだけを、接続終了後に削除する。
  */
 void cleanupDatabase(const string fromFileName) {
-    if (StringFind(fromFileName, "h1-ea-deal-audit-smoke-") != 0
-            || StringFind(fromFileName, "\\") >= 0 || StringFind(fromFileName, "/") >= 0) {
+    if (!CommonFilePaths::isSmokeFile(fromFileName, "h1-ea-deal-audit-smoke-")) {
         verify(false, "cleanup refuses non-smoke path");
         return;
     }
@@ -309,13 +309,15 @@ void cleanupDatabase(const string fromFileName) {
  * 一意な新規Common DBだけを使用する。broker照合・注文・運用DBへの操作は行わない。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(true);
+
     string uid = H1EaSql::hash("H1_EA_DEAL_AUDIT_SMOKE|" + IntegerToString(TimeLocal())
         + "|" + IntegerToString(ChartID()) + "|" + StringFormat("%I64u", GetMicrosecondCount()));
     if (!H1EaSql::isHash(uid)) {
         verify(false, "unique smoke identifier unavailable");
         return;
     }
-    string fileName = "h1-ea-deal-audit-smoke-" + uid + ".sqlite";
+    string fileName = MSTNG_SMOKE_FOLDER "h1-ea-deal-audit-smoke-" + uid + ".sqlite";
     if (FileIsExist(fileName, FILE_COMMON) || FileIsExist(fileName + "-wal", FILE_COMMON)
             || FileIsExist(fileName + "-shm", FILE_COMMON)) {
         verify(false, "existing smoke path left untouched");

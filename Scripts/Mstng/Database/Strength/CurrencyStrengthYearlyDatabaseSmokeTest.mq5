@@ -9,6 +9,7 @@
 #property version   "1.00"
 #property script_show_inputs
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
@@ -23,7 +24,7 @@
 
 /** 動作確認用データベースのベースファイル名。 */
 input string databaseFileName =
-    "mstng-currency-strength-yearly-smoke-test.sqlite";
+    MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite";
 
 /** 共有フォルダ使用有無。 */
 input bool useCommonFolder = true;
@@ -421,6 +422,8 @@ bool verifyPairRankInfo(
  * 年別通貨強弱SQLite動作確認スクリプトを実行する。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(useCommonFolder);
+
     Logger logger(LOG_INFO);
     datetime year2025M5BarTime = D'2025.12.31 23:55';
     datetime year2026M5BarTime = D'2026.01.01 00:00';
@@ -456,13 +459,13 @@ void OnStart() {
     }
 
     if (databaseFileName
-            == "mstng-currency-strength-yearly-smoke-test.sqlite"
+            == MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite"
             && (year2025FileName
-                != "mstng-currency-strength-yearly-smoke-test-2025.sqlite"
+                != MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test-2025.sqlite"
                 || year2026FileName
-                    != "mstng-currency-strength-yearly-smoke-test-2026.sqlite"
+                    != MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test-2026.sqlite"
                 || year2027FileName
-                    != "2027\\mstng-currency-strength-yearly-smoke-test.sqlite")) {
+                    != "2027\\" MSTNG_SMOKE_FOLDER "mstng-currency-strength-yearly-smoke-test.sqlite")) {
         logger.error(__FUNCTION__, "Yearly database file name is invalid.");
 
         return;

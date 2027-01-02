@@ -6,6 +6,7 @@
 
 #property version "1.00"
 
+#include <Mstng\Common\File\CommonFilePaths.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaDecisionDao.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaRunDao.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaTradeDao.mqh>
@@ -475,7 +476,7 @@ void verifyPersistence(H1EaPersistenceService &fromService) {
  * この実行で新規作成できる一意名だけを返す。既存のDB・sidecarには触れない。
  */
 string newSmokeFileName(const string fromPurpose) {
-    string fileName = "mstng-h1-ea-smoke-" + IntegerToString((long)TimeLocal())
+    string fileName = MSTNG_SMOKE_FOLDER "mstng-h1-ea-smoke-" + IntegerToString((long)TimeLocal())
         + "-" + IntegerToString((long)GetTickCount64()) + "-" + fromPurpose + ".sqlite";
     if (FileIsExist(fileName, FILE_COMMON) || FileIsExist(fileName + "-wal", FILE_COMMON)
             || FileIsExist(fileName + "-shm", FILE_COMMON)) {
@@ -759,6 +760,8 @@ void verifyResultSchemaMigration(const bool fromCorruptSchema) {
  * H1 EA専用SQLite契約のスモークテスト。
  */
 void OnStart() {
+    CommonFilePaths::prepareSmoke(true);
+
     string fileName = newSmokeFileName("current");
     if (fileName == "") {
         return;
