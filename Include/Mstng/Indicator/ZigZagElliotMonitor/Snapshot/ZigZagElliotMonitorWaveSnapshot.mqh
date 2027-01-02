@@ -10,6 +10,7 @@
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotWaveSnapshot.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 
 /**
  * 安定した判定で採用した上位足と監視足の波動を、分析解放後も表示できる値として保持する。
@@ -83,11 +84,7 @@ struct ZigZagElliotMonitorWaveSnapshot {
             }
         }
 
-        ENUM_TIMEFRAMES upperFrame = PERIOD_M5;
-        if (_Period == PERIOD_M5) {
-            upperFrame = PERIOD_M15;
-        }
-
+        ENUM_TIMEFRAMES upperFrame = ZigZagElliotEntryText::upperFrame(_Period);
         this.upper.capture(fromAnalysis.getElliot(upperFrame));
         this.current.capture(fromAnalysis.getElliot(_Period));
     }

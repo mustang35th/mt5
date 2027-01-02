@@ -100,9 +100,13 @@ public class SortOrder {
 }
 public class ZigZagElliotMonitorTarget { public static string getLabel(int target){return "Target"+target;} }
 public class View {
- public static int _Period=1; const int PERIOD_M5=5;
+ public static int _Period=1; const int PERIOD_M5=5,PERIOD_D1=16408;
+ class ElliotTimeFrameRange {
+  public static int countThrough(int frame){return frame==PERIOD_M5?7:8;}
+  public static int indexOf(int frame){if(frame!=PERIOD_D1)throw new Exception("start frame");return 2;}
+ }
  class MonitorFrame {
-  public static int directionCount(){''' + method(frame, 'directionCount') + r'''}
+  public static int directionCount(){''' + method(frame, 'directionCount').replace('::', '.') + r'''}
   public static string label(){''' + method(frame, 'label') + r'''}
  }
  public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2,TERMINAL_SCREEN_DPI=3,OBJPROP_STATE=4,clrWhiteSmoke=5;

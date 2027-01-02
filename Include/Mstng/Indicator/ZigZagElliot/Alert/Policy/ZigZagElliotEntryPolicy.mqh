@@ -9,6 +9,9 @@
 
 #include <Mstng\Common\H1RangeWarning.mqh>
 
+/** 通常版・Monitorとも補正前の同一シグナルの初回だけを通知対象にする。 */
+const int ZZE_ENTRY_SIGNAL_COUNT = 1;
+
 /** 判定時とMonitorの表示直前で共有する上限（pips）。 */
 const double ZZE_M1_SPREAD_LIMIT_PIPS = 3.0;
 const double ZZE_M5_SPREAD_LIMIT_PIPS = 5.0;

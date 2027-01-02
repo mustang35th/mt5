@@ -38,7 +38,7 @@ public:
         }
 
         // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
-        if (fromUpdate.liveM1 && ElliotUpdateStatus::shouldRetryM1(fromResult)) {
+        if ((fromUpdate.liveM1 || fromUpdate.liveM5) && ElliotUpdateStatus::shouldRetryM1(fromResult)) {
             fromSchedule.requestM1Retry();
         }
 

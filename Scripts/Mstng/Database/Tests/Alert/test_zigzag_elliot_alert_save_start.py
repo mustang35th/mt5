@@ -171,7 +171,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         execute = method(self.controller, "executeWithResult")
         normalized = compact(execute)
         evaluate = compact(method(self.controller, "evaluateSignal"))
-        analyze = evaluate.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount);")
+        analyze = evaluate.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount,ZZE_ENTRY_SIGNAL_COUNT,EA_CSV_DISABLED);")
         gate = normalized.index("this.databaseSession.isSaveAllowed(")
         writer = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
         output = method(writer, "processAlert")

@@ -207,7 +207,8 @@ private:
         datetime executionTime = this.resolveExecutionTime();
 
         return this.providers.getExecutionInfoProvider().load(this.marketContext, executionTime,
-            this.executionInfo, ZigZagElliotEntryRanks::mediumShortOnly(this.marketContext.timeFrame), this.longMediumOnly);
+            this.executionInfo, ZigZagElliotEntryRanks::mediumShortOnly(this.marketContext.timeFrame), this.longMediumOnly,
+            this.marketContext.timeFrame == PERIOD_M5);
     }
 
     /**

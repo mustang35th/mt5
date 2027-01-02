@@ -11,6 +11,8 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ElliotEntryBackgroundResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
@@ -71,13 +73,15 @@ public:
      * 判定済みの監視足の条件未達に準備方向を表示する。ENTRY・再試行・回数には影響させない。
      */
     static void applyPreparation(const int fromDirection, ZigZagElliotMonitorResult &fromResult) {
-        if (fromDirection == 0) {
+        ElliotEntryBackgroundResult display;
+        display.applyPreparation(fromDirection);
+        if (!display.isPreparing) {
             return;
         }
 
         fromResult.preparationDirection = fromDirection;
         fromResult.shortMessage = "売り準備";
-        if (fromDirection > 0) {
+        if (display.isBuy) {
             fromResult.shortMessage = "買い準備";
         }
 
@@ -91,17 +95,21 @@ public:
     static void applySignalCount(ExpertAdvisorMTF_3in3 *fromStrategy, const Mtf3In3AlertResult &fromAlertResult,
             const int fromSignalCount, ZigZagElliotMonitorResult &fromResult) {
         fromResult.details.signalCount = fromSignalCount;
-        if (fromSignalCount == 1 && fromAlertResult.isEntry) {
+        ElliotEntryBackgroundResult display;
+        display.applyAlert(fromAlertResult);
+        // 戦略の仮カウントを使わず、確定した回数を通常版と同じ判定値に照合する。
+        bool countMatched = fromSignalCount == fromAlertResult.entryCount;
+        if (countMatched && display.isEntry) {
             fromResult.status = ZIGZAG_MONITOR_ENTRY;
             fromResult.message = fromStrategy.getJudgmentAlertText();
             fromResult.reasonCode = ZIGZAG_MONITOR_REASON_NONE;
             fromResult.shortMessage = "ENTRY";
-        } else if (fromSignalCount == 1 && fromAlertResult.entryResult == ElliotEntryReason::H1_RANGE_REJECTED) {
+        } else if (countMatched && display.isH1RangeRejected) {
             fromResult.details.reason = "同方向のH1親波が値幅閾値以上";
             fromResult.message = "H1親波の値幅が閾値以上のためENTRY見送り";
             fromResult.reasonCode = ZIGZAG_MONITOR_REASON_H1_RANGE;
             fromResult.shortMessage = "H1値幅";
-        } else if (fromSignalCount > 1) {
+        } else if (fromSignalCount > fromAlertResult.entryCount) {
             fromResult.message = "同一シグナルは確認済み";
             fromResult.reasonCode = ZIGZAG_MONITOR_REASON_CONFIRMED;
             fromResult.shortMessage = "確認済み";
@@ -113,30 +121,11 @@ private:
      * 戦略が分析を採用しなかった理由を表示する。補正待ちは呼出元で再試行する。
      */
     static void applyCorrectionRejection(const string fromReason, ZigZagElliotMonitorResult &fromResult) {
-        string frame = ElliotCorrectionReason::emaLabel(fromReason);
-        if (fromReason == ElliotCorrectionReason::M1_M5_DIRECTION_MISMATCH) {
-            fromResult.shortMessage = "M5逆方向";
-            fromResult.details.reason = "M5がM1と逆方向のため補正対象外";
-        } else if (fromReason == ElliotCorrectionReason::CORRECTION_LIMIT_EXCEEDED) {
-            fromResult.shortMessage = "補正上限超";
-            fromResult.details.reason = "D1・H4・H1・M15のうち逆方向が3足以上";
-        } else if (frame != "") {
-            fromResult.shortMessage = frame + "補正不可";
-            fromResult.details.reason = "補正前の" + frame + " EMA200が" + MonitorFrame::label() + "方向と不一致または取得不可";
-        } else if (fromReason == ElliotCorrectionReason::CORRECTION_DIRECTION_INVALID) {
-            fromResult.shortMessage = "方向不正";
-            fromResult.details.reason = "補正前の売買方向を確認できません";
-        } else if (fromReason == ElliotCorrectionReason::CORRECTION_INPUT_INVALID) {
-            fromResult.shortMessage = "元分析不正";
-            fromResult.details.reason = "補正前の" + MonitorFrame::label() + "分析が無効です";
-        } else if (fromReason == ElliotCorrectionReason::CORRECTION_DISABLED) {
-            fromResult.shortMessage = "補正無効";
-            fromResult.details.reason = "方向補正が無効です";
-        } else {
-            return;
+        string reason = ZigZagElliotEntryText::correctionReason(_Period, fromReason, fromResult.shortMessage);
+        if (reason != "") {
+            fromResult.details.reason = reason;
+            fromResult.message = reason;
         }
-
-        fromResult.message = fromResult.details.reason;
     }
 };
 

@@ -13,6 +13,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotDecisionLog.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisInputs.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationGuard.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorResultBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
@@ -42,15 +43,12 @@ public:
 
         ElliotAll *original = fromState.analysis;
         ExpertAdvisorMTF_3in3 *strategy = fromState.strategy;
-        original.isTimer = true;
-        original.timerSeconds = fromConfig.retrySeconds;
+        ZigZagElliotAnalysisInputs::configure(original, true, ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame(),
+            fromState.oscillatorHandlePool, fromConfig.entryConfig.h1DisplayWaveEntryLimitEnabled,
+            fromConfig.entryConfig.currencyStrengthEnabled && fromConfig.entryConfig.currencyStrengthEntryFilterEnabled);
+        ZigZagElliotAnalysisInputs::applyExecutionInfo(original, fromExecutionInfo, fromConfig.retrySeconds);
         original.isSendMail = false;
         original.isMailValidationFileEnabled = false;
-        original.isH1DisplayWaveEntryLimitEnabled = fromConfig.entryConfig.h1DisplayWaveEntryLimitEnabled;
-        original.isCurrencyStrengthEntryFilterEnabled = true;
-        original.setAnalysisStartTimeFrame(ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame());
-        original.setOscillatorHandlePool(fromState.oscillatorHandlePool);
-        original.setCurrencyStrengthExecutionInfo(fromExecutionInfo);
 
         ZigZagElliotJudgmentResult judgment;
         if (!original.analyze(fromQuote) || !judgment.captureSource(original)) {
@@ -61,7 +59,7 @@ public:
             fromResult.shortMessage = "再確認待ち";
         } else {
             SignalCount provisionalCount(fromState.marketContext);
-            strategy.analyze(original, GetPointer(provisionalCount));
+            strategy.analyze(original, GetPointer(provisionalCount), ZZE_ENTRY_SIGNAL_COUNT, EA_CSV_DISABLED);
             judgment.capture(strategy);
 
             // 補正再分析も終了してから確認し、破棄する評価は本物の回数を消費しない。

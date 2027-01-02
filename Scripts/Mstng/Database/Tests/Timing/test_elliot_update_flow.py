@@ -9,7 +9,7 @@ if not __package__:
 
 from Common.test_elliot_panel import chart_event_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
 from Common.elliot_controller_fixture import delegate, new_bar_methods
-from Common.test_m5_observation_history_reader import layer_order_fixture, ROOT, m5_bar_time_fixture, method, run_csharp
+from Common.test_m5_observation_history_reader import entry_ranks_fixture, layer_order_fixture, ROOT, m5_bar_time_fixture, method, run_csharp
 
 
 def strength_batch_fixture():
@@ -29,7 +29,7 @@ def update_methods():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
     status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
     enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
-    methods = m5_bar_time_fixture() + '\nclass ElliotUpdateStatus {\n'
+    methods = entry_ranks_fixture(direction=False, target=True) + m5_bar_time_fixture() + '\nclass ElliotUpdateStatus {\n'
     for name in ('isSuccess', 'isAnalysisPending', 'shouldMarkProcessed', 'shouldRetryM1'):
         methods += 'public static bool ' + name + '(ElliotUpdateResult fromResult){' + method(status, name) + '}\n'
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
@@ -43,7 +43,8 @@ def update_methods():
     inputs = 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
     wait_inputs = 'Requirements fromRequirements,WaitState fromWaitState'
     for name, args in (
-        ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks,ref long fromM1DecisionTime'),
+        ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks,ref long fromM1DecisionTime,bool fromLiveM5'),
+        ('resolveLiveM5', inputs + 'bool fromRequireRanks,long fromNow'),
         ('resolveLiveM1', inputs + 'bool fromRequireRanks,long fromNow'),
         ('resolveM1Window', 'long fromStartBarTime,long fromCurrentBarTime,long fromNow'),
         ('resolveGapWait', inputs + wait_inputs),
@@ -54,7 +55,7 @@ def update_methods():
     bar_state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisBarState.mqh').read_text(encoding='utf-8-sig')
     prepare = syntax(method(bar_state, 'prepareStrength'))
     resolve = syntax(method(bar_state.replace('ElliotUpdateResult resolveBar', 'int resolveBar'), 'resolveBar'))
-    resolve = resolve.replace('fromRequireRanks, decisionTime)', 'fromRequireRanks, ref decisionTime)')
+    resolve = resolve.replace('fromRequireRanks, decisionTime,', 'fromRequireRanks, ref decisionTime,')
     methods += r'''
  class ElliotAnalysisBarState {
   public ElliotBarProcessingState bars=new ElliotBarProcessingState();
@@ -116,7 +117,7 @@ def update_methods():
         ('expireChartCorrection', 'bool expireChartCorrection(long fromBarTime)'),
         ('releaseChartCorrection', 'bool releaseChartCorrection(bool fromRestore,long fromKeepBarTime=0)'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
-        ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
+        ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromRetryCorrection)'),
         ('executeNewBarAlert', 'ElliotUpdateResult executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate)'),
         ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
@@ -173,7 +174,7 @@ public class Api {
  public static List<string> events=new List<string>();
  public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;public static long afterDraw=-1;
  public static bool ready=true,analysisOk=true,gap,waiting,expired;
- public const int PERIOD_M1=1;
+ public const int PERIOD_M1=1,PERIOD_M5=5;
  public const int stageStrengthUpdate=1,stageElliotAnalysis=2,stageRedraw=3,TIME_SECONDS=1;
  public static ulong GetMicrosecondCount(){return 100;}
  public static ulong GetTickCount64(){return 10;}
@@ -192,7 +193,10 @@ public class Api {
 public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;}
 public class CurrencyStrengthExecutionInfo {
  public long targetM5BarTime=1200;public bool ready=true;
- public bool hasMediumShortRanksAt(long target){return ready && targetM5BarTime==target;}
+ public bool longReady=true;
+ public bool isExactMediumShortM5Bar(){return ready;}
+ public bool isExactLongMediumM5Bar(){return longReady;}
+ public bool isExactM5Bar(){return ready && longReady;}
 }
 public class DrawChartRedrawBatch : Api {public static void request(int id){events.Add("fallback");}}
 public class Strength : Api {
@@ -361,6 +365,7 @@ public class Fixture {
 
     def test_m1_m5_background_preparation_and_alert_result(self):
         source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotEntryBackground.mqh').read_text(encoding='utf-8-sig')
+        source += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Alert/ElliotEntryBackgroundResult.mqh').read_text(encoding='utf-8-sig')
         palette = re.findall(r"const color (ZZE_BACKGROUND_\w+) = C'(\d+),(\d+),(\d+)';", source)
         constants = ''.join(f'const int {key}=({red}<<16)+({green}<<8)+{blue};' for key, red, green, blue in palette)
         source = source.replace('color resolveColor(', 'int resolveColor(')
@@ -840,14 +845,14 @@ public class Fixture : Api {
   if(test==7)barProcessingState.finish(1200,ElliotUpdateResult.updateNewBar);
   if(test>=8 && test<=12)gap=true;
   if(test==8)endBar=1500;
-  if(test==9)currencyStrengthController.info.targetM5BarTime=900;
+  if(test==9){marketContext.timeFrame=15;currencyStrengthController.info.targetM5BarTime=900;}
   if(test==10)waiting=true;
   if(test==11)expired=true;
   if(test==13)timerMode=false;
   if(test==14)currencyStrengthController=null;
   if(test==15)alertController=null;
   if(test==16)chartController.backgroundEnabled=false;
-  if(test==17){gap=true;now=0;}
+  if(test==17){marketContext.timeFrame=15;gap=true;now=0;}
   int source=timerMode ? (test%2==1?analysisCalculateFallback:analysisTimer) : analysisTester;
   bool drawn=execute(source);
   if(test==1 || test==5 || test==6)Check(idleAnalysis.resets==1,"invalidate once including early failure");
@@ -890,7 +895,9 @@ public class Fixture : Api {
   if(test==13)Check(events.IndexOf("csv")<events.IndexOf("conversion"),"CSV precedes alert");
   if(test==17)Check(events.Contains("defer"),"missing clock falls back to current bar");
  }
+ bool autoM5Ranks=true;
  void Attempt(long first,long last,long clock){
+  if(autoM5Ranks && marketContext.timeFrame==5)currencyStrengthController.info.targetM5BarTime=first;
   events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(analysisTimer,true);
  }
  static void CheckRestoreRetry(){
@@ -1033,8 +1040,8 @@ public class Fixture : Api {
        "bar switched or missing during draw");
      Check(test.analysisSchedule.retries==(live && frame==1?1:0),"retry only live M1 immediately");
      afterDraw=-1;
-     test.Attempt(1260,1260,1261);
-     Check(events.Contains("alert") && test.barProcessingState.isProcessed(1260),"next bar after draw switch");
+     long next=frame==5?1500:1260;test.Attempt(next,next,next+1);
+     Check(events.Contains("alert") && test.barProcessingState.isProcessed(next),"next bar after draw switch");
     }
    }
   }
@@ -1122,12 +1129,35 @@ public class Fixture : Api {
   int traceCalls=test.barDiagnostics.calls;
   test.Attempt(1620,1620,1621);Check(test.barProcessingState.isProcessed(1620) && events.Contains("csv"),"tester unchanged");
   Check(test.barDiagnostics.calls==traceCalls,"no tester bar diagnostics");
-  test.timerMode=true;test.marketContext.timeFrame=5;retries=test.analysisSchedule.retries;
+ }
+ static void CheckM5Retry(){
+  var test=new Fixture();test.marketContext.timeFrame=5;test.autoM5Ranks=false;
+  var ranks=test.currencyStrengthController.info;
+  ranks.targetM5BarTime=1800;ranks.longReady=false;
   test.Attempt(1800,1800,1801);
-  Check(test.barProcessingState.isProcessed(1800) && test.analysisSchedule.retries==retries
-    && events.Contains("alert") && !events.Contains("csv"),"M5 ignores M1 correction retry");
-  test.Attempt(1800,1800,1810);
-  Check(!events.Contains("alert") && test.analysisSchedule.retries==retries,"no repeat M5 alert");
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==1,"M5 needs long-medium ranks");
+  ranks.longReady=true;ranks.ready=false;test.Attempt(1800,1800,1806);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==2,"M5 needs medium-short ranks");
+  ranks.ready=true;ranks.targetM5BarTime=1500;test.Attempt(1800,1800,1811);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==3,"M5 stale target");
+  ranks.targetM5BarTime=2100;test.Attempt(1800,1800,1816);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==4,"M5 future target");
+  ranks.targetM5BarTime=1800;test.alertController.pending=true;test.Attempt(1800,1800,1861);
+  Check(events.Contains("alert") && !test.barProcessingState.isProcessed(1800)
+    && test.analysisSchedule.retries==5,"M5 correction can wait past 60 seconds");
+  test.alertController.pending=false;test.Attempt(1800,1800,2099);
+  Check(events.Contains("alert") && test.barProcessingState.isProcessed(1800),"M5 recovers at 299 seconds");
+  test.Attempt(1800,1800,2099);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==5,"M5 no duplicate after recovery");
+  ranks.targetM5BarTime=2100;server=2400;test.Attempt(2100,2100,2311);server=0;
+  Check(!events.Contains("alert") && test.barProcessingState.isProcessed(2100)
+    && test.analysisSchedule.retries==5,"expired M5 cannot consume signal");
+  test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=false;test.Attempt(2400,2400,2401);
+  Check(events.Contains("alert") && test.barProcessingState.isProcessed(2400),"M5 filter disabled");
+  test.timerMode=false;test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=true;
+  test.alertController.pending=true;test.Attempt(2700,2700,2701);
+  Check(events.Contains("csv") && events.Contains("alert") && test.barProcessingState.isProcessed(2700)
+    && test.analysisSchedule.retries==5,"M5 tester unchanged");
  }
  public static string Run(){
   CheckRestoreRetry();
@@ -1136,6 +1166,7 @@ public class Fixture : Api {
   CheckDrawSwitch();
   CheckBarSwitch();
   CheckM1Retry();
+  CheckM5Retry();
   for(int i=0;i<=17;i++)new Fixture().RunCase(i);
   Check(tickReads==0,"disabled debug skips clock reads");
   var debugCase=new Fixture();debugCase.logger.enabled=true;debugCase.RunCase(0);

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_FRAME_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_FRAME_MQH
 
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 
@@ -37,11 +38,7 @@ public:
      * 波動条件の上位足名を返す。
      */
     static string upperLabel() {
-        if (_Period == PERIOD_M5) {
-            return "M15";
-        }
-
-        return "M5";
+        return TimeUtil::convertTimeFrameToString(ZigZagElliotEntryText::upperFrame(_Period));
     }
 
     /**
@@ -55,11 +52,7 @@ public:
      * 一覧に表示するD1から監視足までの方向列数を返す。
      */
     static int directionCount() {
-        if (_Period == PERIOD_M5) {
-            return 5;
-        }
-
-        return 6;
+        return ElliotTimeFrameRange::countThrough(_Period) - ElliotTimeFrameRange::indexOf(PERIOD_D1);
     }
 
     /**

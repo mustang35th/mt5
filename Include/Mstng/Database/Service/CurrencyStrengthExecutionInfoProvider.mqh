@@ -120,6 +120,7 @@ public:
      * @param fromInfo 取得結果の格納先。
      * @param fromMediumShortOnly M1用に中短期だけを必須とする場合true。キャッシュも方式別に分ける。
      * @param fromLongMediumOnly 通常版H1で長中期だけを必須とする場合true。
+     * @param fromRetryIncomplete M5判定で対象時刻の両期間がそろうまで再取得する場合true。
      * @return 実行時通貨強弱情報の取得状態。
      */
     ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS load(
@@ -127,7 +128,8 @@ public:
         const datetime fromExecutionTime,
         CurrencyStrengthExecutionInfo &fromInfo,
         const bool fromMediumShortOnly = false,
-        const bool fromLongMediumOnly = false
+        const bool fromLongMediumOnly = false,
+        const bool fromRetryIncomplete = false
     ) {
         fromInfo.reset();
         datetime targetM5BarTime = this.floorToM5(fromExecutionTime);
@@ -204,7 +206,9 @@ public:
             cacheKey += "|LONG_MEDIUM_ONLY";
         }
 
+        // M5の順位待ちでは表示用の過去順位や取得失敗を次の再試行へ持ち越さない。
         if (this.canUseCache(cacheKey, runtimeTester)
+                && (!fromRetryIncomplete || runtimeTester || this.cachedInfo.isExactM5Bar())
                 && this.copyCachedPair(fromMarketContext.symbolName, baseCurrency, quoteCurrency, fromInfo)) {
             return fromInfo.status;
         }

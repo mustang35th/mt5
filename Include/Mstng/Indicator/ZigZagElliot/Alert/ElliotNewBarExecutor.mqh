@@ -22,10 +22,10 @@ class ElliotNewBarExecutor {
 public:
     /**
      * 判定可能な新規足だけを対象に、テスターのCSV出力後にアラートを実行する。
-     * M1の補正待ちは前倒し、M5・H1の復元待ちは同じ足の間だけ通常周期で再試行する。
+     * M1・M5の補正待ちは前倒し、M5・H1の復元待ちは同じ足の間だけ通常周期で再試行する。
      */
     static ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod,
-            const bool fromLiveM1, const bool fromTimerMode, Logger &fromLogger,
+            const bool fromRetryCorrection, const bool fromTimerMode, Logger &fromLogger,
             ElliotAnalysisController *fromAnalysis, Mtf3In3AlertController *fromAlert,
             ElliotChartController *fromChart, const JpyPipConversion &fromConversion) {
         if (!fromTimerMode) {
@@ -34,7 +34,7 @@ public:
 
         fromLogger.debug(fromMethod, "exec EA!!!");
         ElliotUpdateResult result = executeNewBarAlert(fromElliotAll, fromAlert, fromChart, fromConversion);
-        if (result == updateCorrectionWaiting && !fromLiveM1) {
+        if (result == updateCorrectionWaiting && !fromRetryCorrection) {
             return updateNewBar;
         }
 

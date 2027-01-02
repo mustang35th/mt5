@@ -47,6 +47,9 @@ struct ElliotAnalysisUpdate {
     /** 通常チャートのM1で期限判定と待機時の再試行を行う場合true。 */
     bool liveM1;
 
+    /** 通常チャートのM5で両期間の順位・補正を同じ足の間だけ待つ場合true。 */
+    bool liveM5;
+
     /** 補正の判定結果を待ち、判定後に波動を一度だけ描画する場合true。 */
     bool drawAfterDecision;
 

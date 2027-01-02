@@ -13,6 +13,7 @@ class AnalysisReuseTests(unittest.TestCase):
         elliot = (ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh').read_text(encoding='utf-8-sig')
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
 
+        inputs = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ZigZagElliotAnalysisInputs.mqh').read_text(encoding='utf-8-sig')
         output = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisCsvOutput.mqh').read_text(encoding='utf-8-sig')
         close_csv = method(output, 'close').replace('this.elliotAllFile.close();', 'closes++;')
 
@@ -106,6 +107,14 @@ public class ElliotAnalysisResultStore {
         fixture += wrap(store, 'holdChartResult', 'void holdChartResult()')
         fixture += wrap(store, 'finishChartResult', 'void finishChartResult(bool fromDrawn)')
         fixture += wrap(store, 'clear', 'void clear()')
+        fixture += r'''
+}
+public class ZigZagElliotAnalysisInputs {
+'''
+        fixture += wrap(inputs, 'configure', 'static void configure(ElliotAll fromAnalysis,bool fromTimerMode,'
+                        'int fromStartFrame,Pool fromPool,bool fromLimitH1,bool fromFilterStrength)')
+        fixture += wrap(inputs, 'applyExecutionInfo', 'static void applyExecutionInfo(ElliotAll fromAnalysis,'
+                        'ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
         fixture += r'''
 }
 public class Controller {

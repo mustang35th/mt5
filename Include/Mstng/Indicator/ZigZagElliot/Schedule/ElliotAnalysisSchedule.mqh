@@ -149,7 +149,7 @@ public:
     }
 
     /**
-     * M1の順位・補正待ちが続いたときだけ、次の1回を短い間隔で再試行する。
+     * M1・M5の順位・補正待ちが続いたときだけ、次の1回を短い間隔で再試行する。
      */
     void requestM1Retry() {
         this.m1RetryPending = true;
@@ -180,7 +180,7 @@ private:
     /** 時間足別の間隔を確定済みの場合true。 */
     bool initialized;
 
-    /** 通常の分析間隔より早くM1の不足データを再確認する場合true。 */
+    /** 通常の分析間隔より早くM1・M5の不足データを再確認する場合true。 */
     bool m1RetryPending;
 
     /** 前回試行開始の単調増加時刻。 */

@@ -71,7 +71,7 @@ public class Provider {
   queries++;result.status=1;result.pairRankInfo.baseLongMediumTermAverageRank=longRank;result.pairRankInfo.baseMediumShortTermAverageRank=shortRank;result.pairRankInfo.m5BarTime=time;
  }
  void loadLiveThenTester(long time,string server,long login,string baseCurrency,string quoteCurrency,CurrencyStrengthExecutionInfo result){throw new Exception("unexpected profile");}
- public int load(MarketContext fromMarketContext,long fromExecutionTime,CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false,bool fromLongMediumOnly=false){
+ public int load(MarketContext fromMarketContext,long fromExecutionTime,CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false,bool fromLongMediumOnly=false,bool fromRetryIncomplete=false){
 ''' + body + r'''}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
@@ -84,7 +84,12 @@ public class Provider {
   provider.shortRank=0;next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,3900,next,true)==2,"missing medium-short still errors");
   provider.shortRank=3;next=new CurrencyStrengthExecutionInfo();
   Check(provider.load(context,3900,next,true)==1 && next.hasMediumShortRanksAt(3900) && !next.hasMediumShortRanksAt(3600),"same M5 recovers without waiting for cache expiry");
-  provider.longRank=1;next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,4200,next,false)==1&&next.isAvailable(),"complete ranks retain old behavior");
+  Check(provider.load(context,3900,new CurrencyStrengthExecutionInfo(),false,false,true)==2,"M5 waits for both periods");
+  provider.longRank=1;
+  Check(provider.load(context,3900,new CurrencyStrengthExecutionInfo(),false,false,true)==1,"M5 retries incomplete cache");
+  int queries=provider.queries;
+  Check(provider.load(context,3900,new CurrencyStrengthExecutionInfo(),false,false,true)==1 && provider.queries==queries,"complete M5 reused");
+  next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,4200,next,false)==1&&next.isAvailable(),"complete ranks retain old behavior");
   provider.shortRank=0;var h1=new CurrencyStrengthExecutionInfo();
   Check(provider.load(context,4200,h1,false,true)==1&&!h1.isAvailable()&&h1.isExactLongMediumM5Bar(),"H1 cache separate and only long-medium required");
   Check(h1.isLongMediumDirectionAligned(true)&&!h1.isLongMediumDirectionAligned(false),"H1 BUY");

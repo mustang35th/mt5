@@ -15,6 +15,7 @@
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisCsvOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisResultStore.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisInputs.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -249,21 +250,11 @@ private:
      * 新規作成時と再利用時に共通の分析設定と借用ハンドルを反映する。
      */
     void configureAnalysis(ElliotAll &fromAnalysis) {
-        fromAnalysis.isTimer = this.timerMode;
+        ZigZagElliotAnalysisInputs::configure(fromAnalysis, this.timerMode, this.analysisStartTimeFrame,
+            this.oscillatorHandlePool, this.h1DisplayWaveEntryLimitEnabled, this.currencyStrengthEntryFilterEnabled);
         fromAnalysis.deferHorizontalPoints = this.timerMode;
         fromAnalysis.reusePastSegments = this.timerMode;
-        fromAnalysis.setAnalysisStartTimeFrame(
-            this.analysisStartTimeFrame
-        );
-        fromAnalysis.isMailValidationFileEnabled =
-            this.mailValidationFileEnabled;
-        fromAnalysis.isH1DisplayWaveEntryLimitEnabled =
-            this.h1DisplayWaveEntryLimitEnabled;
-        fromAnalysis.isCurrencyStrengthEntryFilterEnabled =
-            this.currencyStrengthEntryFilterEnabled;
-        fromAnalysis.setOscillatorHandlePool(
-            this.oscillatorHandlePool
-        );
+        fromAnalysis.isMailValidationFileEnabled = this.mailValidationFileEnabled;
     }
 
     /**
@@ -271,10 +262,7 @@ private:
      */
     void applyExecutionInfo(ElliotAll &fromAnalysis, CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const int fromTimerSeconds) {
-        fromAnalysis.setCurrencyStrengthExecutionInfo(
-            fromExecutionInfo
-        );
-        fromAnalysis.timerSeconds = fromTimerSeconds;
+        ZigZagElliotAnalysisInputs::applyExecutionInfo(fromAnalysis, fromExecutionInfo, fromTimerSeconds);
         fromAnalysis.isSendMail = true;
     }
 };

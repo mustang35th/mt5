@@ -11,6 +11,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthWaitState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
@@ -56,14 +57,15 @@ public:
     }
 
     /**
-     * 通常チャートのM1は足交代と中短期順位を確認し、従来の増減待ちとは独立に判定する。
+     * 通常チャートのM1・M5は足交代と必要な順位を確認し、従来の増減待ちとは独立に判定する。
      * 方向不明や不一致は取得済みとして通常のアラート判定に渡す。
      * @param fromM1DecisionTime 期限判定に実際に使った時刻。判定していない場合は0。
      */
     static ElliotUpdateResult resolve(const bool fromProcessed, const datetime fromStartBarTime,
             const datetime fromCurrentBarTime, const CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const CurrencyStrengthGapRequirements &fromRequirements, CurrencyStrengthWaitState &fromWaitState,
-            const bool fromLiveM1, const bool fromRequireRanks, datetime &fromM1DecisionTime) {
+            const bool fromLiveM1, const bool fromRequireRanks, datetime &fromM1DecisionTime,
+            const bool fromLiveM5 = false) {
         fromM1DecisionTime = 0;
         if (fromProcessed) {
             return updateNormal;
@@ -73,6 +75,12 @@ public:
             fromM1DecisionTime = serverNow();
             ElliotUpdateResult result = resolveLiveM1(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
                 fromRequireRanks, fromM1DecisionTime);
+            if (result != updateNewBar) {
+                return result;
+            }
+        } else if (fromLiveM5) {
+            ElliotUpdateResult result = resolveLiveM5(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
+                fromRequireRanks, serverNow());
             if (result != updateNewBar) {
                 return result;
             }
@@ -99,7 +107,28 @@ private:
         }
 
         datetime targetM5 = CurrencyStrengthWaitState::getM5BarTime(fromCurrentBarTime);
-        if (fromRequireRanks && !fromExecutionInfo.hasMediumShortRanksAt(targetM5)) {
+        if (fromRequireRanks && !ZigZagElliotEntryRanks::hasRanksAt(fromExecutionInfo, PERIOD_M1, targetM5)) {
+            return updateRankDataWaiting;
+        }
+
+        return updateNewBar;
+    }
+
+    /**
+     * 通常版M5は対象足の終了まで両期間の順位を待つ。足交代時は旧足を通知しない。
+     */
+    static ElliotUpdateResult resolveLiveM5(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
+            const CurrencyStrengthExecutionInfo &fromExecutionInfo, const bool fromRequireRanks,
+            const datetime fromNow) {
+        if (fromStartBarTime != fromCurrentBarTime || fromNow < fromCurrentBarTime) {
+            return updateRankRefreshWaiting;
+        }
+
+        if (CurrencyStrengthWaitState::getM5BarTime(fromNow) > fromCurrentBarTime) {
+            return updateRankExpired;
+        }
+
+        if (fromRequireRanks && !ZigZagElliotEntryRanks::hasRanksAt(fromExecutionInfo, PERIOD_M5, fromCurrentBarTime)) {
             return updateRankDataWaiting;
         }
 

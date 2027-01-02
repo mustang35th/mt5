@@ -93,11 +93,11 @@ public:
         }
 
         this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo,
-            ZigZagElliotEntryRanks::mediumShortOnly(_Period));
+            ZigZagElliotEntryRanks::mediumShortOnly(_Period), false, _Period == PERIOD_M5);
         fromInfo.longMediumGapDirectionFilterEnabled = false;
         fromInfo.mediumShortGapDirectionFilterEnabled = false;
         fromInfo.gapDirectionMailEnabled = false;
-        if (fromInfo.targetM5BarTime != fromTargetM5BarTime || !ZigZagElliotEntryRanks::hasExact(fromInfo, _Period)) {
+        if (!ZigZagElliotEntryRanks::hasRanksAt(fromInfo, _Period, fromTargetM5BarTime)) {
             return false;
         }
 

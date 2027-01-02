@@ -50,7 +50,7 @@ public:
     }
 
     /**
-     * LIVEのM1で同じ足の再試行を予約する待機状態を返す。待機期限終了は含めない。
+     * LIVEのM1・M5で同じ足の再試行を予約する待機状態を返す。待機期限終了は含めない。
      */
     static bool shouldRetryM1(const ElliotUpdateResult fromResult) {
         return fromResult == updateRankDataWaiting || fromResult == updateRankRefreshWaiting

@@ -152,6 +152,7 @@ protected:
         update.source = fromSource;
         update.timerMode = this.timerMode;
         update.liveM1 = this.isLiveM1();
+        update.liveM5 = this.timerMode && this.marketContext.timeFrame == PERIOD_M5;
 
         if (!this.beginAnalysisUpdate(update, fromMethod)) {
             return false;
@@ -537,15 +538,15 @@ private:
         ElliotUpdateDetailScope timing(detailAlertDecision);
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
-        bool liveM1 = fromUpdate.liveM1;
-        bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
+        bool retryCorrection = fromUpdate.liveM1 || fromUpdate.liveM5;
+        bool requireRanks = retryCorrection && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
         ElliotUpdateResult result = this.analysisState.resolveBar(fromUpdate, requireRanks);
         if (fromUpdate.drawAfterDecision) {
             this.releaseChartCorrection(false);
         }
 
         if (result == updateNewBar) {
-            result = this.processNewBar(elliotAll, fromUpdate.methodName, liveM1);
+            result = this.processNewBar(elliotAll, fromUpdate.methodName, retryCorrection);
         }
 
         return result;
@@ -555,15 +556,15 @@ private:
      * 判定可能な新規足だけを対象に、テスターのCSV出力後にアラートを実行する。
      * 補正待ちと通知回数の復元待ちは同じ足で再試行する。
      */
-    ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod, const bool fromLiveM1) {
-        return ElliotNewBarExecutor::processNewBar(fromElliotAll, fromMethod, fromLiveM1,
+    ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod, const bool fromRetryCorrection) {
+        return ElliotNewBarExecutor::processNewBar(fromElliotAll, fromMethod, fromRetryCorrection,
             this.timerMode, this.logger, this.analysisController, this.alertController, this.chartController,
             this.liveJpyConversion);
     }
 
 
     /**
-     * 通常チャートのM1でのみ順位・補正待ちの再試行を行う。
+     * 通常チャートのM1で専用の期限管理と計測を行う。
      */
     bool isLiveM1() {
         return this.timerMode && this.marketContext.timeFrame == PERIOD_M1;

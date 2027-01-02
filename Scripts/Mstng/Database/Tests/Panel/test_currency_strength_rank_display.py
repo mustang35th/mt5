@@ -114,7 +114,7 @@ public class Fixture {
  Fixture providers {get{return this;}}
  Fixture getGapDirectionProvider(){return gapDirectionProvider;}
  Fixture getExecutionInfoProvider(){return executionInfoProvider;}
- const int PERIOD_M1=1;
+ const int PERIOD_M1=1,PERIOD_M5=5;
  const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
  static string SymbolInfoString(string symbol,int field){return field==1?"USD":"JPY";}
  class Market {public string symbolName="USDJPY";public int timeFrame=1;}
@@ -125,7 +125,7 @@ public class Fixture {
  bool m1,longMediumOnly,h1;
  long TimeCurrent(){return now;}
  long iTime(string symbol,int frame,int shift){return 900;}
- int load(Market context,long time,CurrencyStrengthExecutionInfo info,bool useM1,bool useH1){
+ int load(Market context,long time,CurrencyStrengthExecutionInfo info,bool useM1,bool useH1,bool retry){
   calls++;info.targetM5BarTime=time;m1=useM1;h1=useH1;return answer;
  }
  int loaded;

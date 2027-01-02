@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_STRENGTH_SNAPSHOT_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
@@ -108,18 +109,9 @@ public:
      * @return 対象レコードと指定期間の順位が有効な場合true。
      */
     bool hasRanks(const bool fromLongMedium) const {
-        if (!this.recordAvailable) {
-            return false;
-        }
+        int difference = 0;
 
-        int baseRank = this.pairRankInfo.baseLongMediumTermAverageRank;
-        int quoteRank = this.pairRankInfo.quoteLongMediumTermAverageRank;
-        if (!fromLongMedium) {
-            baseRank = this.pairRankInfo.baseMediumShortTermAverageRank;
-            quoteRank = this.pairRankInfo.quoteMediumShortTermAverageRank;
-        }
-
-        return CurrencyStrengthRankValidator::isValidPair(baseRank, quoteRank);
+        return this.recordAvailable && ZigZagElliotEntryRanks::tryDifference(this.pairRankInfo, fromLongMedium, difference);
     }
 
     /**
@@ -129,17 +121,12 @@ public:
      * @return 順位差。順位が無効の場合0。
      */
     int getRankDifference(const bool fromLongMedium) const {
-        if (!this.hasRanks(fromLongMedium)) {
-            return 0;
+        int difference = 0;
+        if (this.recordAvailable) {
+            ZigZagElliotEntryRanks::tryDifference(this.pairRankInfo, fromLongMedium, difference);
         }
 
-        if (fromLongMedium) {
-            return CurrencyStrengthRankDeltaEvaluator::calculateGap(
-                this.pairRankInfo.baseLongMediumTermAverageRank, this.pairRankInfo.quoteLongMediumTermAverageRank);
-        }
-
-        return CurrencyStrengthRankDeltaEvaluator::calculateGap(
-            this.pairRankInfo.baseMediumShortTermAverageRank, this.pairRankInfo.quoteMediumShortTermAverageRank);
+        return difference;
     }
 
     /**
@@ -180,11 +167,12 @@ public:
      * @return 順位または現在の増減情報が未取得・不整合・取得待ちの場合true。
      */
     bool isGapWaiting(const bool fromLongMedium) const {
-        if (!this.hasRanks(fromLongMedium)) {
+        int rankDifference = 0;
+        if (!this.recordAvailable
+                || !ZigZagElliotEntryRanks::tryDifference(this.pairRankInfo, fromLongMedium, rankDifference)) {
             return true;
         }
 
-        int rankDifference = this.getRankDifference(fromLongMedium);
         if (fromLongMedium) {
             return this.isGapInfoWaiting(this.longMediumGapDirection, rankDifference);
         }

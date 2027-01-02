@@ -112,10 +112,10 @@ public class CurrencyStrengthExecutionInfo : Api {
         source += wrap(info, 'isMediumShortDirectionAligned', 'bool isMediumShortDirectionAligned(bool fromIsBuy)')
         source += r'''
 }
-''' + entry_ranks_fixture() + r'''
+''' + entry_ranks_fixture(target=True) + r'''
 public class CurrentProvider : Api {
  public int status=CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;public Pair pair=new Pair();public long offset;
- public void load(object context,long target,CurrencyStrengthExecutionInfo result,bool mediumShortOnly){if(mediumShortOnly!=(_Period==PERIOD_M1))throw new Exception("wrong rank period");result.status=status;result.pairRankInfo=pair;pair.m5BarTime=target+offset;}
+ public void load(object context,long target,CurrencyStrengthExecutionInfo result,bool mediumShortOnly,bool longOnly,bool retry){if(longOnly || retry!=(_Period==PERIOD_M5) || mediumShortOnly!=(_Period==PERIOD_M1))throw new Exception("wrong rank period");result.status=status;result.pairRankInfo=pair;pair.m5BarTime=target+offset;}
 }
 public class GapProvider {
  public int calls,direction;public bool waiting;
@@ -146,12 +146,45 @@ public class Details : Api {public string reason;public bool longMediumPullback;
 '''
         source += wrap(MONITOR / 'Evaluation/ZigZagElliotMonitorEntryDetails.mqh', 'checkStrength',
                        'bool checkStrength(CurrencyStrengthExecutionInfo fromInfo)')
+        source += '}'
+        ranks = MONITOR.parent / 'ZigZagElliot/Strength/ZigZagElliotEntryRanks.mqh'
+        source += 'public class LogRanks : Api {'
+        source += wrap(ranks, 'tryDifference', 'static bool tryDifference(Pair fromPair,bool fromLongMedium,ref int toDifference)')
+        source += wrap(ranks, 'differenceText', 'static string differenceText(CurrencyStrengthExecutionInfo fromInfo,bool fromLongMedium)').replace(
+            'fromLongMedium, difference)', 'fromLongMedium, ref difference)').replace('IntegerToString(', 'Convert.ToString(')
+        source += '}'
+        for frame in ('M1', 'M5'):
+            strategy = ROOT / ('Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3' + frame + 'Indicator.mqh')
+            source += 'public class ' + frame + ' : Api {public bool isBuy;'
+            for name in ('isCurrencyStrengthDataAvailable', 'isCurrencyStrengthDirectionConditionMatched'):
+                source += wrap(strategy, name, 'bool ' + name + '(CurrencyStrengthExecutionInfo fromExecutionInfo)')
+            source += '}'
         source += r'''
-}
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
   var provider=new Provider();var info=new CurrencyStrengthExecutionInfo();var details=new Details();
+  foreach(int frame in new[]{1,5})foreach(int longRank in new[]{0,1,3,5})foreach(int shortRank in new[]{0,1,3,5}){
+   Api._Period=frame;
+   var ranks=provider.executionProvider.pair;
+   ranks.baseLongMediumTermAverageRank=longRank;ranks.baseMediumShortTermAverageRank=shortRank;
+   ranks.quoteLongMediumTermAverageRank=ranks.quoteMediumShortTermAverageRank=3;
+   bool ready=provider.load(3600,info);
+   var m1=new M1();var m5=new M5();
+   Check(ready==(frame==1?m1.isCurrencyStrengthDataAvailable(info):m5.isCurrencyStrengthDataAvailable(info)),"rank readiness");
+   Check(LogRanks.differenceText(info,false)==(shortRank==0?"NA":(3-shortRank).ToString()),"medium-short gap");
+   Check(LogRanks.differenceText(info,true)==(longRank==0?"NA":(3-longRank).ToString()),"long-medium gap");
+   bool accepted=false;
+   foreach(bool buy in new[]{true,false}){
+    m1.isBuy=m5.isBuy=buy;
+    bool normal=ready && (frame==1?m1.isCurrencyStrengthDirectionConditionMatched(info):m5.isCurrencyStrengthDirectionConditionMatched(info));
+    bool expected=shortRank>0 && (buy?shortRank<3:shortRank>3) && (frame==1 || (longRank>0 && (buy?longRank<3:longRank>3)));
+    Check(normal==expected && normal==(ready && ZigZagElliotEntryRanks.aligned(info,frame,buy)),"direction parity");
+    accepted|=normal;
+   }
+   Check(details.checkStrength(info)==accepted,"monitor prefilter parity");
+  }
+  Api._Period=1;
   foreach(bool buy in new[]{true,false}) foreach(int direction in new[]{-1,0,1}) foreach(bool waiting in new[]{true,false}){
    var pair=provider.executionProvider.pair;
    pair.baseLongMediumTermAverageRank=pair.baseMediumShortTermAverageRank=buy?1:2;
@@ -237,9 +270,13 @@ public class Fixture {
         waves = waves.split('struct ZigZagElliotMonitorWaveSnapshot {')[1]
         reset = syntax(method(waves, 'reset'))
         capture = syntax(method(waves, 'capture')).replace('ENUM_TIMEFRAMES', 'int')
+        text = MONITOR.parent / 'ZigZagElliot/Alert/Policy/ZigZagElliotEntryText.mqh'
         rules = ROOT / 'Include/Mstng/Common/AlertCorrectionTimeFrame.mqh'
         source = '''
 using System;
+public class ZigZagElliotEntryText : Fixture {
+''' + wrap(text, 'upperFrame', 'static int upperFrame(int fromFrame)') + '''
+}
 public class AlertCorrectionTimeFrame : Fixture {
 ''' + wrap(rules, 'isAllowed', 'static bool isAllowed(int fromCurrentTimeFrame,int fromCorrectionTimeFrame)') + '''
 ''' + wrap(rules, 'isPair', 'static bool isPair(int fromCurrent,int fromFirst,int fromSecond)') + '''

@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_DIRECTION_SNAPSHOT_MQH
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
+#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisCheck.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
@@ -63,11 +64,9 @@ struct ZigZagElliotMonitorDirectionSnapshot {
     void reset() {
         this.analyzed = false;
         this.targetBarTime = 0;
-        ENUM_TIMEFRAMES timeFrames[6] = {
-            PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
-        for (int i = 0; i < 6; i++) {
-            this.items[i].timeFrame = timeFrames[i];
+        int start = ElliotTimeFrameRange::indexOf(PERIOD_D1);
+        for (int i = 0; i < ArraySize(this.items); i++) {
+            this.items[i].timeFrame = ElliotTimeFrameRange::at(start + i);
             this.items[i].available = false;
             this.items[i].isBuy = false;
             this.items[i].adoptedAvailable = false;

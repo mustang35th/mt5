@@ -57,7 +57,8 @@ public:
         datetime decisionTime = 0;
         ElliotUpdateResult result = ElliotBarDecision::resolve(this.bars.isProcessed(fromUpdate.endBarTime),
             fromUpdate.startBarTime, fromUpdate.endBarTime, fromUpdate.executionInfo,
-            this.gapRequirements, this.strengthWait, fromUpdate.liveM1, fromRequireRanks, decisionTime);
+            this.gapRequirements, this.strengthWait, fromUpdate.liveM1, fromRequireRanks, decisionTime,
+            fromUpdate.liveM5);
         if (fromUpdate.liveM1 && decisionTime > 0) {
             this.diagnostics.recordM1Time(fromUpdate.endBarTime, decisionTime);
         }

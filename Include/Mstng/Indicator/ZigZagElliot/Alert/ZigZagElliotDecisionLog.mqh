@@ -9,6 +9,7 @@
 
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -27,21 +28,27 @@ public:
             return;
         }
 
+        string shortReason = "";
+        string reason = ZigZagElliotEntryText::correctionReason(frame, fromJudgment.rejectReason, shortReason);
+        if (reason == "") {
+            reason = ZigZagElliotEntryText::reason(frame, fromJudgment.step);
+        }
+
         Logger logger(LOG_INFO);
         logger.info(__FUNCTION__, StringFormat(
             "ZZE_DECISION source=%s symbol=%s frame=%s barSrv=%I64d nowSrv=%I64d signalSrv=%I64d buy=%d step=%s correction=%s second=%s "
-            "rankM5=%I64d longMedium=%d mediumShort=%d spread=%.1f h1=%s h1Mode=%s h1Pips=%.1f "
+            "rankM5=%I64d longMedium=%s mediumShort=%s spread=%.1f h1=%s h1Mode=%s h1Pips=%.1f "
             "reject=%s reason=[%s] judge=%d count=%d rawEntry=%d entry=%d result=%s",
             fromSource, fromOriginal.marketContext.symbolName, EnumToString(frame),
             (long)fromOriginal.elliotCurrent.currentOhlcBarTime, (long)TimeCurrent(),
             (long)fromJudgment.signalTime, (int)fromJudgment.signalIsBuy,
             EnumToString(fromJudgment.step), EnumToString(fromJudgment.correctionTimeFrame), EnumToString(fromJudgment.secondCorrectionTimeFrame),
             (long)fromOriginal.currencyStrengthExecutionInfo.pairRankInfo.m5BarTime,
-            fromOriginal.currencyStrengthExecutionInfo.getLongMediumRankDifference(),
-            fromOriginal.currencyStrengthExecutionInfo.getMediumShortRankDifference(),
+            ZigZagElliotEntryRanks::differenceText(fromOriginal.currencyStrengthExecutionInfo, true),
+            ZigZagElliotEntryRanks::differenceText(fromOriginal.currencyStrengthExecutionInfo, false),
             fromOriginal.todayRate.spread, fromJudgment.entryRange.status,
             fromJudgment.entryRange.modeText(), fromJudgment.entryRange.pips, fromJudgment.rejectReason,
-            ZigZagElliotEntryText::reason(frame, fromJudgment.step), (int)fromJudgment.result.isJudge,
+            reason, (int)fromJudgment.result.isJudge,
             fromCount, (int)fromJudgment.result.isEntry, (int)fromEntry, fromJudgment.result.entryResult));
     }
 };

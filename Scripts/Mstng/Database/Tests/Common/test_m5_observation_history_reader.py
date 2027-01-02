@@ -186,13 +186,16 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
-def entry_ranks_fixture(direction=True):
+def entry_ranks_fixture(direction=True, target=False):
     path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Strength/ZigZagElliotEntryRanks.mqh"
     source = path.read_text(encoding="utf-8-sig")
     result = "public class ZigZagElliotEntryRanks { const int PERIOD_M1=1;"
     result += "public static bool mediumShortOnly(int fromFrame){" + method(source, "mediumShortOnly") + "}"
     result += ("public static bool hasExact(CurrencyStrengthExecutionInfo fromInfo, int fromFrame,"
                "bool fromLongMediumOnly=false){" + method(source, "hasExact") + "}")
+    if target:
+        result += ("public static bool hasRanksAt(CurrencyStrengthExecutionInfo fromInfo, int fromFrame,"
+                   "long fromTargetM5BarTime){" + method(source, "hasRanksAt") + "}")
     if direction:
         result += ("public static bool aligned(CurrencyStrengthExecutionInfo fromInfo,int fromFrame,"
                    "bool fromIsBuy){" + method(source, "aligned") + "}")

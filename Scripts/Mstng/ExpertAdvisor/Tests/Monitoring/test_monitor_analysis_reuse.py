@@ -25,6 +25,8 @@ def adapt(path, name):
     value = value.replace('H1RangeWarning range;', 'H1RangeWarning range = new H1RangeWarning();')
     value = value.replace('ZigZagElliotJudgmentResult judgment;', 'ZigZagElliotJudgmentResult judgment = new ZigZagElliotJudgmentResult();')
     value = value.replace('H1RangeWarning settings;', 'H1RangeWarning settings = new H1RangeWarning();')
+    value = value.replace('ElliotEntryBackgroundResult display;', 'var display=new ElliotEntryBackgroundResult();')
+    value = value.replace('fromReason, fromResult.shortMessage)', 'fromReason, ref fromResult.shortMessage)')
     return value.replace('ZigZagPoint *', 'Point ')
 
 
@@ -33,7 +35,11 @@ class MonitorAnalysisReuseTests(unittest.TestCase):
         types = (MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig')
         reasons = ''.join(f'public const int {name}={value};\n' for name, value in
                           re.findall(r'(ZIGZAG_MONITOR_REASON_\w+) = (\d+)', types))
+        inputs = MONITOR.parent / 'ZigZagElliot/Analysis/ZigZagElliotAnalysisInputs.mqh'
+        display = MONITOR.parent / 'ZigZagElliot/Alert/ElliotEntryBackgroundResult.mqh'
         text = MONITOR.parent / 'ZigZagElliot/Alert/Policy/ZigZagElliotEntryText.mqh'
+        policy = text.with_name('ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
+        reasons += 'public ' + re.search(r'const int ZZE_ENTRY_SIGNAL_COUNT = [0-9]+;', policy)[0]
         steps = re.findall(r'case (MTF3IN3_JUDGE_\w+):', method(text.read_text(encoding='utf-8-sig'), 'reason'))
         reasons += ''.join(f'public const int {step}={i};\n' for i, step in enumerate(steps))
         source = r'''
@@ -41,10 +47,15 @@ using System;
 public class Api {
 ''' + reasons + r'''
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
- public const int PERIOD_CURRENT=0; public static int _Period=1; public const int PERIOD_M5=5;
+ public const int EA_CSV_DISABLED=0,PERIOD_CURRENT=0; public static int _Period=1; public const int PERIOD_M5=5,PERIOD_M15=15;
  public class MonitorFrame {public static int rangeMode(){return 1;}public static string label(){return "M1";}}
  public class TimeUtil {public static string convertTimeFrameToString(int frame){return "M"+frame;}}
+ public static int upperFrame(int fromFrame){''' + adapt(text, 'upperFrame') + r'''}
  public static string wavePair(int fromFrame){''' + adapt(text, 'wavePair') + r'''}
+ public class ZigZagElliotEntryText {
+  public static string correctionReason(int fromFrame,string fromReason,ref string toShort){
+''' + adapt(text, 'correctionReason') + r'''}
+ }
  public static string reasonText(int fromFrame,int fromStep){''' + adapt(text, 'reason') + r'''}
  public static int mode,stableCalls,captures;public static bool failStrategy;
  public static SignalCount GetPointer(SignalCount count){return count;}
@@ -85,7 +96,7 @@ public class ElliotAll : Resource {
  public void setCurrencyStrengthExecutionInfo(CurrencyStrengthExecutionInfo value){strength=value;}
  public bool analyze(MqlTick quote){
   stableCalls=0;captures=0;Check(!isAnalysisSucceeded && elliotCurrent==null,"old analysis leaked");
-  Check(pool!=null && !pool.disposed && strength!=null && isTimer && timerSeconds==5,"configuration reapplied");
+  Check(pool!=null && !pool.disposed && strength!=null && isTimer && timerSeconds==5 && isCurrencyStrengthEntryFilterEnabled && !isSendMail,"configuration reapplied");
   elliotCurrent=new Elliot();isAnalysisSucceeded=mode!=1;return isAnalysisSucceeded;
  }
  public void resetForAnalysis(){
@@ -95,13 +106,19 @@ public class ElliotAll : Resource {
  public override void Dispose(){Check(borrower==null || borrower.disposed,"strategy destroyed before original");base.Dispose();}
 }
 public class OwnedList {public int items;public void Clear(){items=0;}}
-public class Mtf3In3AlertResult {public string entryResult;public bool isJudge,isEntry;}
+public class Mtf3In3AlertResult {public int entryCount=Api.ZZE_ENTRY_SIGNAL_COUNT;public string entryResult;public bool isJudge,isEntry,isBuy,isAlert=true;}
+public class ElliotEntryBackgroundResult {
+ public bool isPreparing,isBuy,isEntry,isH1RangeRejected;
+ public void applyAlert(Mtf3In3AlertResult fromResult){''' + adapt(display, 'applyAlert') + r'''}
+ public void applyPreparation(int fromDirection){''' + adapt(display, 'applyPreparation') + r'''}
+}
 public class ExpertAdvisorMTF_3in3 : Resource {
  public static int created;public MarketContext marketContext;public ElliotAll source;public SignalCount counter;
  public Resource corrected,expertAdvisorEma200;public OwnedList elliottWaveInfoList=new OwnedList();
  public bool outcome;public string lastGmmaState="";
  public ExpertAdvisorMTF_3in3(MarketContext context){marketContext=context;created++;}
- public void analyze(ElliotAll original,SignalCount provisional){
+ public void analyze(ElliotAll original,SignalCount provisional,int entryCount,int csvMode){
+  Check(entryCount==1 && csvMode==EA_CSV_DISABLED,"first signal only and no unused CSV");
   Check(source==null && counter==null && corrected==null && !outcome && lastGmmaState=="","old strategy state leaked");
   Check(original.marketContext.symbolName==marketContext.symbolName,"cross-symbol reuse");
   source=original;original.borrower=this;counter=provisional;counter.addCount(777,true);
@@ -146,7 +163,13 @@ public class ZigZagElliotMonitorResult {
  public Priority priority=new Priority();
  public string Snapshot(){return status+"|"+completed+"|"+isBuy+"|"+signalTime+"|"+message+"|"+shortMessage+"|"+directions.value+"|"+waves.value+"|"+details.signalCount;}
 }
-public class EntryConfig {public bool h1DisplayWaveEntryLimitEnabled,decisionLogEnabled=true;}
+public class ZigZagElliotAnalysisInputs {
+ public static void configure(ElliotAll fromAnalysis,bool fromTimerMode,int fromStartFrame,Resource fromPool,bool fromLimitH1,bool fromFilterStrength){
+''' + adapt(inputs, 'configure') + r'''}
+ public static void applyExecutionInfo(ElliotAll fromAnalysis,CurrencyStrengthExecutionInfo fromExecutionInfo,int fromTimerSeconds){
+''' + adapt(inputs, 'applyExecutionInfo') + r'''}
+}
+public class EntryConfig {public bool h1DisplayWaveEntryLimitEnabled,decisionLogEnabled=true,currencyStrengthEnabled=true,currencyStrengthEntryFilterEnabled=true;}
 public class Config {public int retrySeconds=5;public EntryConfig entryConfig=new EntryConfig();}
 public class ZigZagElliotDecisionLog:Api {
  public static void write(string source,ElliotAll original,ZigZagElliotJudgmentResult judgment,int count,bool entry){

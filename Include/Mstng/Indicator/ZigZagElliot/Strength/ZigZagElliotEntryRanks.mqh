@@ -15,6 +15,41 @@
 class ZigZagElliotEntryRanks {
 public:
     /**
+     * 比較ログと監視欄の順位差を期間別に取得する。欠損した他方の期間に依存しない。
+     */
+    static bool tryDifference(const CurrencyStrengthPairRankInfo &fromPair, const bool fromLongMedium,
+            int &toDifference) {
+        int baseRank = fromPair.baseMediumShortTermAverageRank;
+        int quoteRank = fromPair.quoteMediumShortTermAverageRank;
+        if (fromLongMedium) {
+            baseRank = fromPair.baseLongMediumTermAverageRank;
+            quoteRank = fromPair.quoteLongMediumTermAverageRank;
+        }
+
+        toDifference = 0;
+        if (!CurrencyStrengthRankValidator::isValidPair(baseRank, quoteRank)) {
+            return false;
+        }
+
+        toDifference = CurrencyStrengthRankDeltaEvaluator::calculateGap(baseRank, quoteRank);
+
+        return true;
+    }
+
+    /**
+     * 未取得と同順位を区別する。取得レコードの時刻はログのrankM5に併記する。
+     */
+    static string differenceText(const CurrencyStrengthExecutionInfo &fromInfo, const bool fromLongMedium) {
+        int difference = 0;
+        if (fromInfo.status != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
+                || !tryDifference(fromInfo.pairRankInfo, fromLongMedium, difference)) {
+            return "NA";
+        }
+
+        return IntegerToString(difference);
+    }
+
+    /**
      * M1は中短期だけで判定できる。
      */
     static bool mediumShortOnly(const ENUM_TIMEFRAMES fromFrame) {
@@ -35,6 +70,15 @@ public:
         }
 
         return fromInfo.isExactM5Bar();
+    }
+
+    /**
+     * 分析した足に対応するM5の順位だけを判定に使う。表示用の直近順位は許可しない。
+     */
+    static bool hasRanksAt(const CurrencyStrengthExecutionInfo &fromInfo, const ENUM_TIMEFRAMES fromFrame,
+            const datetime fromTargetM5BarTime) {
+        return fromTargetM5BarTime > 0 && fromInfo.targetM5BarTime == fromTargetM5BarTime
+            && hasExact(fromInfo, fromFrame);
     }
 
     /**
