@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_FRAME_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 
 /**
  * 監視元のチャート足に対応する表示と選定条件を返す。時間足変更時は再初期化される。
@@ -47,7 +48,7 @@ public:
      * 判定する主波の組を返す。
      */
     static string waves() {
-        return upperLabel() + "/" + label();
+        return ZigZagElliotEntryText::wavePair(_Period);
     }
 
     /**
@@ -66,10 +67,10 @@ public:
      */
     static double spreadLimit() {
         if (_Period == PERIOD_M5) {
-            return 5.0;
+            return ZZE_M5_SPREAD_LIMIT_PIPS;
         }
 
-        return 3.0;
+        return ZZE_M1_SPREAD_LIMIT_PIPS;
     }
 
     /**

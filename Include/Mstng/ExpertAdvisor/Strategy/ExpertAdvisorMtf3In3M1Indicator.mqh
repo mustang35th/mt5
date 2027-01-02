@@ -9,6 +9,8 @@
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3IndicatorEntryFilter.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M1.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Oscillator\Gmma.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
@@ -41,6 +43,12 @@ public:
 
 protected:
     /**
+     * TodayRateで桁を揃えた判定時スプレッドに、通常版とMonitorの共通上限を適用する。
+     */
+    virtual bool isSpread() override {
+        return this.elliotAll.todayRate.spread <= ZZE_M1_SPREAD_LIMIT_PIPS;
+    }
+    /**
      * M5の元方向一致を維持し、D1も逆方向1足の補正対象に含める。
      */
     virtual bool isD1DirectionCorrectionAllowed() override {
@@ -58,14 +66,14 @@ protected:
      * 中短期順位だけを取得必須とし、長中期の欠損を待機理由にしない。
      */
     virtual bool isCurrencyStrengthDataAvailable(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
-        return fromExecutionInfo.isExactMediumShortM5Bar();
+        return ZigZagElliotEntryRanks::hasExact(fromExecutionInfo, PERIOD_M1);
     }
 
     /**
      * 買いは中短期で基軸が決済より強く、売りは逆。長中期は参考表示として保持する。
      */
     virtual bool isCurrencyStrengthDirectionConditionMatched(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
-        return fromExecutionInfo.isMediumShortDirectionAligned(this.isBuy);
+        return ZigZagElliotEntryRanks::aligned(fromExecutionInfo, PERIOD_M1, this.isBuy);
     }
 
     /**

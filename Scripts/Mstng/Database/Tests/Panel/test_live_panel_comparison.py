@@ -23,7 +23,10 @@ def correction_validator_fixture():
         ('matchesEvaluation', 'ElliotAll fromOriginal,ElliotAll fromCorrected,ElliotPanelComparisonData fromData'),
     ):
         methods += 'public static bool ' + name + '(' + args + '){' + panel.syntax(method(source, name)) + '}'
-    return 'public static class ElliotCorrectionValidator {' + methods + '}'
+    check = (BASE / 'Indicator/ZigZagElliot/Analysis/ZigZagElliotAnalysisCheck.mqh').read_text(encoding='utf-8-sig')
+    return ('public static class ZigZagElliotAnalysisCheck { public static bool hasCurrent(ElliotAll fromAnalysis){'
+            + panel.syntax(method(check, 'hasCurrent')) + '}}'
+            + 'public static class ElliotCorrectionValidator {' + methods + '}')
 
 
 class LivePanelComparisonTests(unittest.TestCase):

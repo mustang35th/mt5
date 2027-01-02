@@ -20,7 +20,9 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotAlertExecutionResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotDecisionLog.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisCheck.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ZigZagElliotCorrectionRecorder.mqh>
@@ -214,11 +216,11 @@ public:
             return this.lastExecution;
         }
 
-        if (!this.prepareSignal(fromElliotAll)) {
+        ZigZagElliotJudgmentResult judgment;
+        if (!this.prepareSignal(fromElliotAll, judgment)) {
             return this.lastExecution;
         }
 
-        ZigZagElliotJudgmentResult judgment;
         this.evaluateSignal(fromElliotAll, judgment);
         this.captureCorrection(fromElliotAll, judgment);
 
@@ -227,7 +229,7 @@ public:
             this.config.mtf3In3AlertDatabaseEnabled);
 
         if (fromShowEntryBackground) {
-            this.applyEntryBackground(judgment.result);
+            this.applyEntryBackground(judgment);
         }
 
         if (!judgment.result.isAlert) {
@@ -369,17 +371,12 @@ private:
     /**
      * 判定に必要な分析結果を確認し、補正前の起点・方向で通知回数を復元する。
      */
-    bool prepareSignal(ElliotAll *fromElliotAll) {
-        if (!this.canAnalyze(fromElliotAll)) {
+    bool prepareSignal(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment) {
+        if (!this.canAnalyze(fromElliotAll) || !fromJudgment.captureSource(fromElliotAll)) {
             return false;
         }
 
-        ZigZagPoint *sourceSignalPoint = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (sourceSignalPoint == NULL) {
-            return false;
-        }
-
-        if (!this.restoreAlertSignalCount(sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy)) {
+        if (!this.restoreAlertSignalCount(fromJudgment.signalTime, fromJudgment.signalIsBuy)) {
             this.lastExecution.signalRestorePending = true;
 
             return false;
@@ -405,6 +402,11 @@ private:
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
 
         fromJudgment.capture(this.expertAdvisorMtf3In3);
+        if (this.config.decisionLogEnabled) {
+            ZigZagElliotDecisionLog::write("Indicator", fromElliotAll, fromJudgment,
+                fromJudgment.result.signalCount, fromJudgment.result.isEntry);
+        }
+
         this.lastExecution.correctionPending = fromJudgment.pending;
         this.recordM1Decision(fromElliotAll.elliotCurrent.currentOhlcBarTime, fromJudgment);
     }
@@ -422,7 +424,7 @@ private:
         this.logger.info(__FUNCTION__, StringFormat(
             "M1_DECISION barSrv=%I64d nowSrv=%I64d buy=%d step=%s correction=%s reject=%s signal=%d entryCount=%d alert=%d entry=%d result=%s",
             (long)fromBar, (long)TimeCurrent(), (int)fromJudgment.result.isBuy,
-            EnumToString(this.expertAdvisorMtf3In3.getJudgeStep()), EnumToString(fromJudgment.correctionTimeFrame),
+            EnumToString(fromJudgment.step), EnumToString(fromJudgment.correctionTimeFrame),
             fromJudgment.rejectReason, fromJudgment.result.signalCount, fromJudgment.result.entryCount,
             (int)fromJudgment.result.isAlert, (int)fromJudgment.result.isEntry, fromJudgment.result.entryResult));
     }
@@ -430,11 +432,12 @@ private:
     /**
      * 成立時はアラートの背景を、未成立時は準備中の方向を反映する。
      */
-    void applyEntryBackground(const Mtf3In3AlertResult &fromResult) {
-        if (fromResult.isAlert) {
-            this.lastExecution.background.applyAlert(fromResult);
+    void applyEntryBackground(ZigZagElliotJudgmentResult &fromJudgment) {
+        if (fromJudgment.result.isAlert) {
+            this.lastExecution.background.applyAlert(fromJudgment.result);
         } else {
-            this.lastExecution.background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
+            fromJudgment.capturePreparation(this.expertAdvisorMtf3In3);
+            this.lastExecution.background.applyPreparation(fromJudgment.preparationDirection);
         }
     }
 
@@ -442,12 +445,12 @@ private:
      * シグナル回数を復元する前に、依存オブジェクトと分析結果を確認する。
      */
     bool canAnalyze(ElliotAll *fromElliotAll) {
-        if (fromElliotAll == NULL || this.expertAdvisorMtf3In3 == NULL || this.signalCount == NULL) {
+        if (this.expertAdvisorMtf3In3 == NULL || this.signalCount == NULL) {
             return false;
         }
 
         return this.marketContext.timeFrame <= PERIOD_H1
-            && fromElliotAll.isAnalysisSucceeded && fromElliotAll.elliotCurrent != NULL;
+            && ZigZagElliotAnalysisCheck::hasCurrent(fromElliotAll);
     }
 
     /**

@@ -14,7 +14,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common.test_chart_view_cache import chart_view_fixture
-from Common.test_m5_observation_history_reader import gap_methods
+from Common.test_m5_observation_history_reader import gap_methods, wave_snapshot_fixture
 from Common.test_m5_observation_history_reader import (
     ROOT, block_end, code_only, resolve_audit_settings, method, run_csharp, table_fixture, extracted_methods,
     table_renderer_source, table_layout_fixture, frame_fixture, strength_fixture, observation_drawer_source, saved_adapter_methods, oscillator_adapter_fixture, parent_fixture,
@@ -2587,13 +2587,15 @@ def live_fixture():
     body = re.sub(r"\b(?:public|private)\s*:", "", body)
     body = syntax(body)
     body = re.sub(r"\b(ElliotAll|Elliot|Wave|ZigZagPoint)\s*\*", r"\1 ", body)
-    body = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",
+    body = re.sub(r"\(int\)((?:fromElliot|snapshot|fromWave|point|fromPriceMovement)\.[\w.]+)",
                   r"Convert.ToInt32(\1)", body)
     body = re.sub(r"^(\s{4})(?=static\s+)", r"\1public ", body, flags=re.M)
     result += parent_fixture() + oscillator_adapter_fixture()
     rank = (DRAW.parent / "Strength/Rank/CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig")
     result += "public class CurrencyStrengthRankDeltaEvaluator {\n" + extracted_methods(
         rank, ("validRanks", "calculateGap", "calculateDelta")) + "}\n"
+    result += wave_snapshot_fixture()
+    body = body.replace("ElliotWaveSnapshot snapshot;", "var snapshot = new ElliotWaveSnapshot();")
     result += "public class ElliotPanelLiveAdapter : CurrencyStrengthExecutionInfo {\n" + body + "}\n"
     return result
 

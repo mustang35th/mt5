@@ -1,0 +1,49 @@
+﻿//+------------------------------------------------------------------+
+//|                                      ZigZagElliotDecisionLog.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIG_ZAG_ELLIOT_DECISION_LOG_MQH
+#define MSTNG_ZIG_ZAG_ELLIOT_DECISION_LOG_MQH
+
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
+
+/**
+ * 通常版とMonitorで同じ足の完了判定を照合する。DBや回数管理は変更しない。
+ */
+class ZigZagElliotDecisionLog {
+public:
+    /**
+     * Monitorの仮判定と回数確定後のENTRYを区別して記録する。
+     */
+    static void write(const string fromSource, ElliotAll *fromOriginal,
+            const ZigZagElliotJudgmentResult &fromJudgment, const int fromCount, const bool fromEntry) {
+        ENUM_TIMEFRAMES frame = fromOriginal.marketContext.timeFrame;
+        if ((frame != PERIOD_M1 && frame != PERIOD_M5) || fromJudgment.pending || Util::isStrategyTester()) {
+            return;
+        }
+
+        Logger logger(LOG_INFO);
+        logger.info(__FUNCTION__, StringFormat(
+            "ZZE_DECISION source=%s symbol=%s frame=%s barSrv=%I64d nowSrv=%I64d signalSrv=%I64d buy=%d step=%s correction=%s second=%s "
+            "rankM5=%I64d longMedium=%d mediumShort=%d spread=%.1f h1=%s h1Mode=%s h1Pips=%.1f "
+            "reject=%s reason=[%s] judge=%d count=%d rawEntry=%d entry=%d result=%s",
+            fromSource, fromOriginal.marketContext.symbolName, EnumToString(frame),
+            (long)fromOriginal.elliotCurrent.currentOhlcBarTime, (long)TimeCurrent(),
+            (long)fromJudgment.signalTime, (int)fromJudgment.signalIsBuy,
+            EnumToString(fromJudgment.step), EnumToString(fromJudgment.correctionTimeFrame), EnumToString(fromJudgment.secondCorrectionTimeFrame),
+            (long)fromOriginal.currencyStrengthExecutionInfo.pairRankInfo.m5BarTime,
+            fromOriginal.currencyStrengthExecutionInfo.getLongMediumRankDifference(),
+            fromOriginal.currencyStrengthExecutionInfo.getMediumShortRankDifference(),
+            fromOriginal.todayRate.spread, fromJudgment.entryRange.status,
+            fromJudgment.entryRange.modeText(), fromJudgment.entryRange.pips, fromJudgment.rejectReason,
+            ZigZagElliotEntryText::reason(frame, fromJudgment.step), (int)fromJudgment.result.isJudge,
+            fromCount, (int)fromJudgment.result.isEntry, (int)fromEntry, fromJudgment.result.entryResult));
+    }
+};
+
+#endif // MSTNG_ZIG_ZAG_ELLIOT_DECISION_LOG_MQH

@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisCheck.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
@@ -102,9 +103,8 @@ struct ZigZagElliotMonitorDirectionSnapshot {
         Elliot *originalEntry = fromOriginal.getElliot(_Period);
         bool originalEntryValid = decision.isDirectionStateValid(originalEntry, _Period)
             && originalEntry.marketContext.symbolName == fromOriginal.marketContext.symbolName;
-        bool adoptedAnalysisAvailable = fromAdopted != NULL && fromAdopted.isAnalysisSucceeded
-            && fromAdopted.marketContext.timeFrame == _Period
-            && fromAdopted.marketContext.symbolName == fromOriginal.marketContext.symbolName;
+        bool adoptedAnalysisAvailable = ZigZagElliotAnalysisCheck::matches(
+            fromAdopted, fromOriginal.marketContext.symbolName, _Period);
 
         for (int i = 0; i < MonitorFrame::directionCount(); i++) {
             ENUM_TIMEFRAMES timeFrame = this.items[i].timeFrame;

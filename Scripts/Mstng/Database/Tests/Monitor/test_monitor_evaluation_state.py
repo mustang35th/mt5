@@ -30,6 +30,9 @@ class MonitorEvaluationStateTests(unittest.TestCase):
         guard = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluationGuard.mqh').read_text(encoding='utf-8-sig')
         evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         state = (MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh').read_text(encoding='utf-8-sig')
+        policy = MONITOR.parent / 'ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh'
+        limits = '\n'.join(line for line in policy.read_text(encoding='utf-8-sig').splitlines()
+                           if 'const double ZZE_M' in line and '_SPREAD_LIMIT_PIPS' in line)
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
         begin = method(evaluator, 'beginEvaluation').split('        if (fromObserver != NULL)')[0]
         source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
@@ -53,7 +56,7 @@ public class Config {public int retrySeconds=5;}
 public class Fixture {
  static int _Period=PERIOD_M1;
  int PeriodSeconds(int frame){return frame*60;}
- class MonitorFrame {public static double spreadLimit(){''' + syntax(method(
+ class MonitorFrame {''' + limits + r'''public static double spreadLimit(){''' + syntax(method(
             (MONITOR / 'ZigZagElliotMonitorFrame.mqh').read_text(encoding='utf-8-sig'), 'spreadLimit')) + r'''}}
  const int PERIOD_M1=1,PERIOD_M5=5,ZIGZAG_MONITOR_ENTRY=2;bool initialized=true;Config config=new Config();
  ulong now=1000,evaluationStartedMicros=100;long bar=3600,server=3600,m5=3600;MqlTick quote=new MqlTick();

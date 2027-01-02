@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Monitor\DrawMonitorObjectRegistry.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSort.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSortColumns.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
@@ -71,9 +72,9 @@ public:
                     } else if (i == 6) {
                         tooltip = MonitorFrame::label() + "の最新ZigZagポイントが追加途中かを確認します。";
                     } else if (i == 9) {
-                        tooltip = MonitorFrame::label() + "のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。";
+                        tooltip = ZigZagElliotEntryText::gmmaRule(_Period, true);
                     } else if (i == 10) {
-                        tooltip = MonitorFrame::label() + "のGMMAクロス。BUYは＋2以上、SELLは−2以下です。";
+                        tooltip = ZigZagElliotEntryText::gmmaRule(_Period, false);
                     }
                 } else if (i == 2 || i >= 9) {
                     tooltip += "：補正前の元分析の売買方向です。BUYは水色、SELLはピンクです。"

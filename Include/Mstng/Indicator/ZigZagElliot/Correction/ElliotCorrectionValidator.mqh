@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisCheck.mqh>
 
 /**
  * 補正比較の対象足を照合する。判定時の組み合わせだけ分析時刻の一致も要求する。
@@ -19,7 +20,7 @@ public:
      * 分析が完了し、現在足を参照できるか判定する。
      */
     static bool isReady(ElliotAll *fromAnalysis) {
-        return fromAnalysis != NULL && fromAnalysis.isAnalysisSucceeded && fromAnalysis.elliotCurrent != NULL;
+        return ZigZagElliotAnalysisCheck::hasCurrent(fromAnalysis);
     }
 
     /**

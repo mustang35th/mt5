@@ -259,11 +259,11 @@ bool h1DirectionCorrectionEnabled = true;
 
 /** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向の最大2足を補正する。 */
 input(name="M1の上位足方向補正（最大2足）")
-bool m1DirectionCorrectionEnabled = true;
+bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
 
 /** H1表示波ごとのエントリー回数制限を使用する場合true。 */
 input(name="H1表示波の回数制限")
-bool h1DisplayWaveEntryLimitEnabled = false;
+bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
 
 input group "03a. H1値幅の注意"
 
@@ -291,7 +291,7 @@ bool h1CurrencyStrengthEntryFilterEnabled = true;
 
 /** M1で中短期の方向一致だけをエントリー条件として使用する場合true。 */
 input(name="M1エントリー条件に使用（中短期の方向一致）")
-bool m1CurrencyStrengthEntryFilterEnabled = true;
+bool m1CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M1_STRENGTH_FILTER;
 
 /** 通常版M1では通貨強弱の順位差増減を条件に使用しない。 */
 const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode =
@@ -303,10 +303,10 @@ bool m15CurrencyStrengthEntryFilterEnabled = true;
 
 /** M5で長中期・中短期の方向一致だけを必須にする場合true。 */
 input(name="M5エントリー条件に使用")
-bool m5CurrencyStrengthEntryFilterEnabled = true;
+bool m5CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M5_STRENGTH_FILTER;
 
 /** M5は方向一致のみ。同順位を除外する最小差を保存用に固定する。 */
-const int m5CurrencyStrengthMinimumRankDifference = 1;
+const int m5CurrencyStrengthMinimumRankDifference = ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE;
 
 /** M5の増減方向はENTRY条件に使用しない。表示・メール用の集計は独立して継続する。 */
 const bool m5LongMediumGapDirectionEnabled = false;
@@ -439,6 +439,11 @@ input group "09. 右側情報"
 /** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
 input(name="右側情報の表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
 
+input group "10. 判定検証"
+
+/** M1・M5の判定比較に使う詳細ログ。 */
+input(name="判定比較ログを出力") bool decisionLogEnabled = false;
+
 /** ZigZagElliot全体制御。 */
 ZigZagElliotController *gController = NULL;
 
@@ -459,6 +464,7 @@ H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame
  * H1値幅注意と通知・CSV出力を反映する。
  */
 void applyAlertSettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.decisionLogEnabled = decisionLogEnabled;
     fromConfig.h1RangeWarningEnabled = h1RangeWarningEnabled;
     fromConfig.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     fromConfig.mailValidationFileEnabled = mailValidationFileEnabled;

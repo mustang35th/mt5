@@ -12,6 +12,7 @@
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -28,22 +29,18 @@ public:
      * 取得済みの通貨順位・評価時刻・分析開始フラグは保持する。
      */
     static void captureJudgment(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
-            const Mtf3In3JudgeStep fromStep,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const datetime fromSignalTime, const bool fromSignalIsBuy, ZigZagElliotMonitorResult &fromResult) {
+            ZigZagElliotMonitorResult &fromResult) {
         ElliotAll *adopted = fromJudgment.selected;
-        fromResult.waves.capture(adopted, fromResult.barTime, fromJudgment.correctionTimeFrame);
+        fromResult.waves.capture(adopted, fromResult.barTime, fromJudgment.correctionTimeFrame,
+            fromJudgment.secondCorrectionTimeFrame);
         fromResult.directions.capture(fromOriginal, adopted, fromResult.barTime,
             fromResult.waves.correctionTimeFrame, fromResult.waves.secondCorrectionTimeFrame);
 
-        bool strengthMatched = fromExecutionInfo.isMediumShortDirectionAligned(fromSignalIsBuy);
-        if (_Period == PERIOD_M5) {
-            strengthMatched = fromExecutionInfo.isDirectionAligned(fromSignalIsBuy);
-        }
-
-        fromResult.details.capture(adopted, fromStep, strengthMatched);
-        fromResult.signalTime = fromSignalTime;
-        fromResult.isBuy = fromSignalIsBuy;
+        bool strengthMatched = ZigZagElliotEntryRanks::aligned(fromExecutionInfo, _Period, fromJudgment.signalIsBuy);
+        fromResult.details.capture(adopted, fromJudgment.step, strengthMatched);
+        fromResult.signalTime = fromJudgment.signalTime;
+        fromResult.isBuy = fromJudgment.signalIsBuy;
         fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
         fromResult.completed = true;
         fromResult.message = MonitorFrame::label() + "エントリー条件未達";
@@ -56,14 +53,11 @@ public:
             return;
         }
 
-        if (fromStep == MTF3IN3_JUDGE_H4_EMA200_MISMATCH) {
-            fromResult.details.reason = "H4 EMA200が逆方向";
+        if (fromJudgment.step == MTF3IN3_JUDGE_H4_EMA200_MISMATCH) {
             fromResult.shortMessage = "H4逆方向";
-        } else if (fromStep == MTF3IN3_JUDGE_H4_EMA200_NONE) {
-            fromResult.details.reason = "H4 EMA200方向なし";
+        } else if (fromJudgment.step == MTF3IN3_JUDGE_H4_EMA200_NONE) {
             fromResult.shortMessage = "H4 NONE";
-        } else if (fromStep == MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE) {
-            fromResult.details.reason = "H4 EMA200取得不可";
+        } else if (fromJudgment.step == MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE) {
             fromResult.shortMessage = "H4取得不可";
         } else {
             return;

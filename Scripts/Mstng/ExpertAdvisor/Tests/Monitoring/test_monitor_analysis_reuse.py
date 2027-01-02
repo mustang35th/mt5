@@ -8,6 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Shared.test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+from Common.test_m5_observation_history_reader import entry_ranks_fixture
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
@@ -23,7 +24,8 @@ def adapt(path, name):
     value = value.replace('JpyPipConversion conversion;', 'JpyPipConversion conversion = new JpyPipConversion();')
     value = value.replace('H1RangeWarning range;', 'H1RangeWarning range = new H1RangeWarning();')
     value = value.replace('ZigZagElliotJudgmentResult judgment;', 'ZigZagElliotJudgmentResult judgment = new ZigZagElliotJudgmentResult();')
-    return value
+    value = value.replace('H1RangeWarning settings;', 'H1RangeWarning settings = new H1RangeWarning();')
+    return value.replace('ZigZagPoint *', 'Point ')
 
 
 class MonitorAnalysisReuseTests(unittest.TestCase):
@@ -31,14 +33,19 @@ class MonitorAnalysisReuseTests(unittest.TestCase):
         types = (MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig')
         reasons = ''.join(f'public const int {name}={value};\n' for name, value in
                           re.findall(r'(ZIGZAG_MONITOR_REASON_\w+) = (\d+)', types))
+        text = MONITOR.parent / 'ZigZagElliot/Alert/Policy/ZigZagElliotEntryText.mqh'
+        steps = re.findall(r'case (MTF3IN3_JUDGE_\w+):', method(text.read_text(encoding='utf-8-sig'), 'reason'))
+        reasons += ''.join(f'public const int {step}={i};\n' for i, step in enumerate(steps))
         source = r'''
 using System;
 public class Api {
 ''' + reasons + r'''
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
- public static int _Period=1; public const int PERIOD_M5=5;
+ public const int PERIOD_CURRENT=0; public static int _Period=1; public const int PERIOD_M5=5;
  public class MonitorFrame {public static int rangeMode(){return 1;}public static string label(){return "M1";}}
- public const int MTF3IN3_JUDGE_H4_EMA200_MISMATCH=8,MTF3IN3_JUDGE_H4_EMA200_NONE=9,MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE=10;
+ public class TimeUtil {public static string convertTimeFrameToString(int frame){return "M"+frame;}}
+ public static string wavePair(int fromFrame){''' + adapt(text, 'wavePair') + r'''}
+ public static string reasonText(int fromFrame,int fromStep){''' + adapt(text, 'reason') + r'''}
  public static int mode,stableCalls,captures;public static bool failStrategy;
  public static SignalCount GetPointer(SignalCount count){return count;}
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -54,14 +61,21 @@ public class SignalCount:Api {
 }
 public class MqlTick {}
 public class JpyPipConversion {public void clear(){}}
-public class H1RangeWarning {}
-public class H1RangeWarningAnalyzer {public static void build(object analysis,bool enabled,double threshold,bool buy,JpyPipConversion conversion,H1RangeWarning result,int mode){if(mode!=1)throw new Exception("Monitor must use M1 P50");}}
+public class H1RangeWarning {public bool enabled;public int mode;}
+public class H1RangeWarningAnalyzer:Api {
+ public static void buildForNotification(object analysis,bool buy,H1RangeWarning entry,H1RangeWarning settings,H1RangeWarning result){
+  Check(analysis!=null && buy && entry.enabled && entry.mode==1 && settings.enabled && settings.mode==1,"reuse M1 P50");
+ }
+}
 public class Priority {public void capture(H1RangeWarning result){}}
-public class CurrencyStrengthExecutionInfo {public bool isDirectionAligned(bool buy){return false;}public bool isMediumShortDirectionAligned(bool buy){return true;}}
+public class CurrencyStrengthExecutionInfo {
+ public bool isExactLongMediumM5Bar(){return true;} public bool isExactMediumShortM5Bar(){return true;} public bool isExactM5Bar(){return true;}
+ public bool isDirectionAligned(bool buy){return false;}public bool isMediumShortDirectionAligned(bool buy){return true;}}
+''' + entry_ranks_fixture() + r'''
 public class Point {public long barTime=777;}
 public class Elliot {public bool isBuy=true;public Point getLatestPoint2(){return new Point();}}
 public class ElliotAll : Resource {
- public static int created;public MarketContext marketContext;public Resource pool;
+ public static int created;public int secondCorrectionTimeFrame=15;public MarketContext marketContext;public Resource pool;
  public bool isTimer,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled,isAnalysisSucceeded;
  public int timerSeconds;public Elliot elliotCurrent;public CurrencyStrengthExecutionInfo strength;
  public ExpertAdvisorMTF_3in3 borrower;public object frameStorage=new object();
@@ -107,8 +121,14 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  public static string rejection="";
  public string getJudgmentAnalysisRejectReason(){return rejection;}
  public ElliotAll getJudgmentElliotAll(){return rejection==""?source:null;}
+ public H1RangeWarning getEntryH1Range(){return new H1RangeWarning{enabled=true,mode=1};}
  public int getCorrectionTimeFrame(){return 1;}
- public int getJudgeStep(){return mode>=8?mode:1;}
+ public int getJudgeStep(){
+  if(mode==8)return MTF3IN3_JUDGE_H4_EMA200_MISMATCH;
+  if(mode==9)return MTF3IN3_JUDGE_H4_EMA200_NONE;
+  if(mode==10)return MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE;
+  return MTF3IN3_JUDGE_GMMA_CROSS;
+ }
  public string getJudgmentAlertText(){return "ENTRY";}
  void resetAnalysisReferences(){source=null;counter=null;outcome=false;}
  void resetStrategySpecificAnalysisOutcome(){if(corrected!=null){corrected.Dispose();corrected=null;}}
@@ -118,7 +138,7 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  }
  public override void Dispose(){resetForAnalysis();base.Dispose();}
 }
-public class Capture:Api {public int correctionTimeFrame,secondCorrectionTimeFrame;public string reason="M1 GMMAクロス未達";public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
+public class Capture:Api {public int correctionTimeFrame,secondCorrectionTimeFrame;public string reason="";public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";if(values.Length==3)reason=reasonText(_Period,(int)values[1]);}}
 public class ZigZagElliotMonitorResult {
  public int reasonCode;
  public int status,preparationDirection;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
@@ -126,7 +146,15 @@ public class ZigZagElliotMonitorResult {
  public Priority priority=new Priority();
  public string Snapshot(){return status+"|"+completed+"|"+isBuy+"|"+signalTime+"|"+message+"|"+shortMessage+"|"+directions.value+"|"+waves.value+"|"+details.signalCount;}
 }
-public class Config {public int retrySeconds=5;public object entryConfig=new object();}
+public class EntryConfig {public bool h1DisplayWaveEntryLimitEnabled,decisionLogEnabled=true;}
+public class Config {public int retrySeconds=5;public EntryConfig entryConfig=new EntryConfig();}
+public class ZigZagElliotDecisionLog:Api {
+ public static void write(string source,ElliotAll original,ZigZagElliotJudgmentResult judgment,int count,bool entry){
+  Check(source=="Monitor" && stableCalls==2 && !judgment.pending && original.isAnalysisSucceeded,"stable log only");
+  Check(judgment.signalTime==777 && judgment.signalIsBuy && judgment.secondCorrectionTimeFrame==(judgment.selected==null?0:15),"original signal and adopted correction");
+  Check(!entry || count==1,"only first confirmed entry");
+ }
+}
 public class OscillatorHandlePool : Resource {
  public int setups;
  public OscillatorHandlePool(MarketContext context){}
@@ -152,7 +180,13 @@ public class State {
  public void releaseAnalysisResources(){
 ''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'releaseAnalysisResources') + r'''}
 }
-public class ZigZagElliotJudgmentResult {
+public class ZigZagElliotJudgmentResult:Api {
+ public int step,secondCorrectionTimeFrame,preparationDirection;public H1RangeWarning entryRange;
+ public long signalTime;public bool signalIsBuy;
+ public bool captureSource(ElliotAll fromOriginal){
+''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'captureSource') + r'''}
+ public void capturePreparation(ExpertAdvisorMTF_3in3 fromStrategy, SignalCount fromSignalCount){
+''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capturePreparation') + r'''}
  public ElliotAll selected;public bool pending;public int correctionTimeFrame;public string rejectReason;public Mtf3In3AlertResult result;
  public void capture(ExpertAdvisorMTF_3in3 fromStrategy){
 ''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capture') + r'''}
@@ -160,8 +194,8 @@ public class ZigZagElliotJudgmentResult {
 public class ZigZagElliotMonitorResultBuilder:Api {
  static void applyCorrectionRejection(string fromReason,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applyCorrectionRejection') + r'''}
- public static void captureJudgment(ElliotAll fromOriginal,ZigZagElliotJudgmentResult fromJudgment,int fromStep,
-  CurrencyStrengthExecutionInfo fromExecutionInfo,long fromSignalTime,bool fromSignalIsBuy,ZigZagElliotMonitorResult fromResult){
+ public static void captureJudgment(ElliotAll fromOriginal,ZigZagElliotJudgmentResult fromJudgment,
+  CurrencyStrengthExecutionInfo fromExecutionInfo,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
  public static void applyPreparation(int fromDirection,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applyPreparation') + r'''}

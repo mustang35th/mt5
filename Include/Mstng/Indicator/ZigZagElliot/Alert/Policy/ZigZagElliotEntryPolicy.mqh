@@ -9,6 +9,10 @@
 
 #include <Mstng\Common\H1RangeWarning.mqh>
 
+/** 判定時とMonitorの表示直前で共有する上限（pips）。 */
+const double ZZE_M1_SPREAD_LIMIT_PIPS = 3.0;
+const double ZZE_M5_SPREAD_LIMIT_PIPS = 5.0;
+
 /** 通常版とMonitorでH4の実測EMA200方向一致をM1シグナルの必須条件にする。 */
 const bool ZZE_M1_H4_EMA200_FILTER_ENABLED = true;
 

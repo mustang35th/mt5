@@ -9,6 +9,7 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisCheck.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
@@ -64,6 +65,7 @@ public:
         }
 
         // 3pips超を丸めて通さないよう、表示用のpips丸めは行わない。
+        // 自動表示では最新気配の上限超過を丸めで見逃さない。
         double spread = (quote.ask - quote.bid) / pipSize;
         if (!MathIsValidNumber(spread) || spread < 0.0 || spread > MonitorFrame::spreadLimit() + 0.000000001) {
             return false;
@@ -82,9 +84,7 @@ public:
     static bool isEvaluationStable(ZigZagElliotMonitorSymbolState &fromState,
             ElliotAll *fromOriginal) {
         MqlTick currentQuote;
-        if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
-                || fromOriginal.marketContext.symbolName != fromState.symbolName
-                || fromOriginal.marketContext.timeFrame != _Period
+        if (!ZigZagElliotAnalysisCheck::matches(fromOriginal, fromState.symbolName, _Period)
                 || fromOriginal.elliotCurrent == NULL
                 || fromOriginal.elliotCurrent != fromOriginal.getElliot(_Period)
                 || !ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, currentQuote)) {

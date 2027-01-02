@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelOscillatorAdapter.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotWaveSnapshot.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -100,9 +101,11 @@ public:
             return false;
         }
 
-        fromRow.setWaveState(true, (int)fromElliot.isBuy, (int)fromWave.isUptrend,
-            (int)fromWave.isConfirmed, (int)point.isAddedPoint);
-        fromRow.setWaveLabels(point.elliotLabel, point.subElliotLabel, point.orgElliotLabel,
+        ElliotWaveSnapshot snapshot;
+        snapshot.captureValues(fromWave, point);
+        fromRow.setWaveState(snapshot.available, (int)fromElliot.isBuy, (int)snapshot.isUptrend,
+            (int)snapshot.confirmed, (int)snapshot.addedPoint);
+        fromRow.setWaveLabels(snapshot.mainLabel, snapshot.subLabel, point.orgElliotLabel,
             point.orgElliotIndex, fromWave.getPreviousMotiveSubElliotIndex(), point.subElliotIndex);
         fromRow.setPointValues(point.pipsDiff, point.fibonacciPercent, point.fibonacciExpansionPercent, point.rate);
 

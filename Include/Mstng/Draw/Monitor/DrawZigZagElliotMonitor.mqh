@@ -17,6 +17,7 @@
 #include <Mstng\Draw\Monitor\MonitorRowStyle.mqh>
 #include <Mstng\Draw\Monitor\MonitorRowUpdateState.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
@@ -330,7 +331,7 @@ private:
         string tooltip = MonitorEntryFormatter::buildTooltip(fromState, fromProgress, this.header.detailView);
         bool fresh = !style.active && fromProgress.targetBarTime > 0 && fromState.result.barTime == fromProgress.targetBarTime;
         if (this.header.detailView && fresh && fromState.result.details.judgeStep > MTF3IN3_JUDGE_WAVE) {
-            string waveReason = MonitorFrame::waves() + " 主波1・3・5";
+            string waveReason = ZigZagElliotEntryText::waveRule(_Period);
             style.statusText += " / " + waveReason;
             tooltip = waveReason + "\n" + tooltip;
         }

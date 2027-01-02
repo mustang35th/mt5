@@ -189,9 +189,10 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertNotIn(".getAlertResult()", output)
         self.assertIn("if(isDatabaseSaveAllowed){judgment.captureAlertText(", normalized)
         background = compact(method(self.controller, "applyEntryBackground"))
-        self.assertIn("if(fromResult.isAlert){this.lastExecution.background.applyAlert(fromResult);}", background)
-        self.assertIn("else{this.lastExecution.background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());}", background)
-        apply = normalized.index("if(fromShowEntryBackground){this.applyEntryBackground(judgment.result);}")
+        self.assertIn("if(fromJudgment.result.isAlert){this.lastExecution.background.applyAlert(fromJudgment.result);}", background)
+        self.assertIn("else{fromJudgment.capturePreparation(this.expertAdvisorMtf3In3);"
+                      "this.lastExecution.background.applyPreparation(fromJudgment.preparationDirection);}", background)
+        apply = normalized.index("if(fromShowEntryBackground){this.applyEntryBackground(judgment);}")
         self.assertLess(gate, apply)
         self.assertLess(apply, normalized.index("if(!judgment.result.isAlert)"))
         self.assertLess(normalized.index("this.evaluateSignal(fromElliotAll,judgment);"), gate)

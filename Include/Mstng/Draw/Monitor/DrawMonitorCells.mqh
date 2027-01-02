@@ -14,6 +14,7 @@
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
 #include <Mstng\Draw\Monitor\MonitorWaveFormatter.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
@@ -147,11 +148,11 @@ private:
         this.drawEntryValue(fromRowPrefix, 9, fromTop, fromFresh,
             fromResult.details.gmmaTrendEvaluated(), fromResult.details.gmmaTrendMatched(),
             MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaTrendCount),
-            MonitorFrame::label() + "のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
+            ZigZagElliotEntryText::gmmaRule(_Period, true), fromTooltip);
         this.drawEntryValue(fromRowPrefix, 10, fromTop, fromFresh,
             fromResult.details.gmmaCrossEvaluated(), fromResult.details.gmmaCrossMatched(),
             MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaCrossCount),
-            MonitorFrame::label() + "のGMMAクロス。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
+            ZigZagElliotEntryText::gmmaRule(_Period, false), fromTooltip);
 
         string zigZagText = "追加中";
         if (fromResult.details.zigZagMatched()) {

@@ -40,7 +40,7 @@ public:
     /**
      * 波番号や補正波文字を変えず、実際の波動方向の矢印を付ける。
      */
-    static string getWaveText(const ZigZagElliotMonitorWaveInfo &fromWave) {
+    static string getWaveText(const ElliotWaveSnapshot &fromWave) {
         if (!fromWave.available || fromWave.mainLabel == "") {
             return "—";
         }
@@ -55,7 +55,7 @@ public:
     /**
      * 現在足の取得済み波動だけを方向色にし、過去・確認中・未取得は灰色にする。
      */
-    static color getWaveColor(const ZigZagElliotMonitorWaveInfo &fromWave, const bool fromFresh) {
+    static color getWaveColor(const ElliotWaveSnapshot &fromWave, const bool fromFresh) {
         if (!fromFresh || !fromWave.available || fromWave.mainLabel == "") {
             return C'119,132,148';
         }
@@ -111,7 +111,7 @@ public:
     /**
      * 1時間足の主波・副波、確定・補完状態とポイント時刻を全文で返す。
      */
-    static string getWaveDetails(const ZigZagElliotMonitorWaveInfo &fromWave, const string fromTimeFrame) {
+    static string getWaveDetails(const ElliotWaveSnapshot &fromWave, const string fromTimeFrame) {
         if (!fromWave.available) {
             return "\n" + fromTimeFrame + "：—（波動未取得）";
         }

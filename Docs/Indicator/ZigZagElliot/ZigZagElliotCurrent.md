@@ -108,6 +108,15 @@ M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ�
 
 実装参照：[Alert生成・設定適用](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh)、[H1判定](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh)、[M15判定](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M15Indicator.mqh)、[通常版M5](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5Indicator.mqh)と[基底M5](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5.mqh)、[通常版M1](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1Indicator.mqh)と[基底M1](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1.mqh)。
 
+## 通常版とMonitorの判定比較
+
+通常版 v4.50の「10. 判定検証」とMonitor v1.63の「04. 判定検証」で「判定比較ログを出力」をONにします。初期値はどちらもOFFです。M1・M5の実チャートで `ZZE_DECISION` を検索し、`symbol`・`frame`・`barSrv` が同じ行を比較します。テスターと補正準備待ちの間は出力しません。既存の `M1_DECISION` は従来どおりです。
+
+- `signalSrv` と `buy` は補正前の基準ポイントの時刻と方向です。`correction` と `second` は補正足を表します。
+- `rankM5` は参照した順位の時刻、`longMedium` と `mediumShort` は順位差です。M1は中短期を使い、M5は両期間を使います。
+- `step`・`reason` は判定段階と説明、`reject` は補正分析の不採用理由です。H1値幅は `h1` が未評価の場合に `h1Pips` を比較しません。
+- Monitorは事前の順位検査で終了した場合には戦略を実行しないため、比較行は出ません。戦略の仮判定が `rawEntry=1` でも、通貨別の確定回数が2回目以降なら `entry=0` です。通常版はDB復元後の回数で判定します。
+
 ## 他版・EAとの適用範囲
 
 | 対象 | 通常版との関係 |

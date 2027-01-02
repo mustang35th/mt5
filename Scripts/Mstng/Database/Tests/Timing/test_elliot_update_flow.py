@@ -158,8 +158,12 @@ def update_methods():
 
 def prepare_signal_fixture():
     source = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh'
-    return syntax(method(source.read_text(encoding='utf-8-sig'), 'prepareSignal')).replace(
-        'ZigZagPoint *', 'ZigZagPoint ')
+    judgment = source.with_name("ZigZagElliotJudgmentResult.mqh").read_text(encoding="utf-8-sig")
+    capture = syntax(method(judgment, "captureSource")).replace("ZigZagPoint *", "ZigZagPoint ")
+    return ("class Judgment { public long signalTime; public bool signalIsBuy;"
+            "public bool captureSource(ElliotAll fromOriginal){" + capture + "}}"
+            "bool prepareSignal(ElliotAll fromElliotAll, Judgment fromJudgment){"
+            + syntax(method(source.read_text(encoding="utf-8-sig"), "prepareSignal")) + "}")
 
 
 API = r'''
@@ -267,12 +271,12 @@ public class Alert : Api {
   if(duringRestore>=0)afterDraw=duringRestore;
   return !restoreFailed;
  }
- bool prepareSignal(ElliotAll fromElliotAll){''' + prepare_signal_fixture() + r'''}
+''' + prepare_signal_fixture() + r'''
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
  public ZigZagElliotAlertExecutionResult executeWithResult(ElliotAll value,bool show){
   value.elliotCurrent.currentOhlcBarTime=startBar;
   lastExecution=new ZigZagElliotAlertExecutionResult();
-  if(!prepareSignal(value))return lastExecution;
+  if(!prepareSignal(value,new Judgment()))return lastExecution;
   events.Add("alert");return new ZigZagElliotAlertExecutionResult{correctionPending=pending};
  }
 }

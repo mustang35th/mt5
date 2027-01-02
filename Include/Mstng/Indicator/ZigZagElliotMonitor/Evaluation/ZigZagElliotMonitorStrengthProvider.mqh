@@ -12,6 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthProviderFactory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 
@@ -91,12 +92,12 @@ public:
             return false;
         }
 
-        this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo, _Period == PERIOD_M1);
+        this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo,
+            ZigZagElliotEntryRanks::mediumShortOnly(_Period));
         fromInfo.longMediumGapDirectionFilterEnabled = false;
         fromInfo.mediumShortGapDirectionFilterEnabled = false;
         fromInfo.gapDirectionMailEnabled = false;
-        if (!fromInfo.hasMediumShortRanksAt(fromTargetM5BarTime)
-                || (_Period == PERIOD_M5 && !fromInfo.isExactM5Bar())) {
+        if (fromInfo.targetM5BarTime != fromTargetM5BarTime || !ZigZagElliotEntryRanks::hasExact(fromInfo, _Period)) {
             return false;
         }
 

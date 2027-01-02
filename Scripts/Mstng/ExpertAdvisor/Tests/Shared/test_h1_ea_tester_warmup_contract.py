@@ -981,9 +981,11 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
 
     def test_m5_explicit_policies_use_own_flags_and_keep_legacy_defaults(self):
         indicator = re.sub(r"\s+", "", code_only(self.read("Indicators/ZigZagElliot.mq5")))
-        self.assertIn("boolm5CurrencyStrengthEntryFilterEnabled=true;", indicator)
-        self.assertIn("constintm5CurrencyStrengthMinimumRankDifference=1;", indicator)
+        self.assertIn("boolm5CurrencyStrengthEntryFilterEnabled=ZZE_DEFAULT_M5_STRENGTH_FILTER;", indicator)
+        self.assertIn("constintm5CurrencyStrengthMinimumRankDifference=ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE;", indicator)
         policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
+        self.assertIn("#define ZZE_DEFAULT_M5_STRENGTH_FILTER true", policy)
+        self.assertIn("const int ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE = 1;", policy)
         self.assertIn(
             "if(fromTimeFrame==PERIOD_M5){"
             "fromConfig.currencyStrengthEntryFilterEnabled=fromM5Filter;"

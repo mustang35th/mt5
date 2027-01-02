@@ -9,6 +9,8 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
@@ -64,30 +66,21 @@ struct ZigZagElliotMonitorEntryDetails {
     bool checkStrength(const CurrencyStrengthExecutionInfo &fromInfo) {
         this.reason = "";
         this.longMediumPullback = false;
-        if (_Period == PERIOD_M5) {
-            if (!fromInfo.isExactM5Bar()) {
-                this.reason = "対象M5の長中期・中短期順位が未取得・不正";
-
-                return false;
-            }
-
-            if (!fromInfo.isDirectionAligned(true) && !fromInfo.isDirectionAligned(false)) {
-                this.reason = "長中期・中短期の方向不一致または同順位";
-
-                return false;
-            }
-
-            return true;
-        }
-
-        if (!fromInfo.isExactMediumShortM5Bar()) {
+        if (!ZigZagElliotEntryRanks::hasExact(fromInfo, _Period)) {
             this.reason = "対象M5の通貨順位が未取得・不正";
+            if (!ZigZagElliotEntryRanks::mediumShortOnly(_Period)) {
+                this.reason = "対象M5の長中期・中短期順位が未取得・不正";
+            }
 
             return false;
         }
 
-        if (!fromInfo.isMediumShortDirectionAligned(true) && !fromInfo.isMediumShortDirectionAligned(false)) {
+        if (!ZigZagElliotEntryRanks::aligned(fromInfo, _Period, true)
+                && !ZigZagElliotEntryRanks::aligned(fromInfo, _Period, false)) {
             this.reason = "中短期順位差0";
+            if (!ZigZagElliotEntryRanks::mediumShortOnly(_Period)) {
+                this.reason = "長中期・中短期の方向不一致または同順位";
+            }
 
             return false;
         }
@@ -192,29 +185,7 @@ private:
      * 監視足で最初に未達となったシグナル条件の表示名を返す。
      */
     string getJudgeReason() const {
-        switch (this.judgeStep) {
-            case MTF3IN3_JUDGE_SPREAD:
-                return "スプレッド超過";
-            case MTF3IN3_JUDGE_WAVE_DIRECTION:
-                return MonitorFrame::label() + "波方向不一致";
-            case MTF3IN3_JUDGE_ANALYSIS_DIRECTION:
-            case MTF3IN3_JUDGE_DIRECTION_ALIGNMENT:
-                return "時間足の方向不一致";
-            case MTF3IN3_JUDGE_ZIGZAG:
-                return MonitorFrame::label() + " ZigZag追加中";
-            case MTF3IN3_JUDGE_WAVE:
-                return "D1方向・" + MonitorFrame::waves() + "波動未達";
-            case MTF3IN3_JUDGE_GMMA_TREND:
-                return MonitorFrame::label() + " GMMAトレンド未達";
-            case MTF3IN3_JUDGE_GMMA_CROSS:
-                return MonitorFrame::label() + " GMMAクロス未達";
-            case MTF3IN3_JUDGE_EMA200:
-                return "H1 EMA200方向未達・取得不可";
-            case MTF3IN3_JUDGE_NOT_EVALUATED:
-                return MonitorFrame::label() + "判定未実行";
-            default:
-                return "";
-        }
+        return ZigZagElliotEntryText::reason(_Period, this.judgeStep);
     }
 };
 

@@ -8,80 +8,8 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_WAVE_SNAPSHOT_MQH
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotWaveSnapshot.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-
-/**
- * 採用分析の1時間足について、最新波動の表示に必要な値だけを保持する。
- * 分析オブジェクトへの参照は残さず、主波と副波を分けて保存する。
- */
-struct ZigZagElliotMonitorWaveInfo {
-    /** 最新波動の方向と主波ラベルを取得済みの場合true。 */
-    bool available;
-
-    /** 最新Waveが上昇方向の場合true。オシレーターの売買方向とは区別する。 */
-    bool isUptrend;
-
-    /** エントリーの波動条件と同じ最新ポイントの主波ラベル。 */
-    string mainLabel;
-
-    /** 詳細表示に使う最新ポイントの副波ラベル。 */
-    string subLabel;
-
-    /** 最新Waveが確定している場合true。 */
-    bool confirmed;
-
-    /** 最新ポイントがZigZagから補完された場合true。 */
-    bool addedPoint;
-
-    /** 最新ポイントのバー開始サーバー時刻。 */
-    datetime pointTime;
-
-    /**
-     * 未取得状態で生成する。
-     */
-    ZigZagElliotMonitorWaveInfo() {
-        this.reset();
-    }
-
-    /**
-     * 保持していた波動情報を破棄する。
-     */
-    void reset() {
-        this.available = false;
-        this.isUptrend = false;
-        this.mainLabel = "";
-        this.subLabel = "";
-        this.confirmed = false;
-        this.addedPoint = false;
-        this.pointTime = 0;
-    }
-
-    /**
-     * 既に分析された時間足の最新波動を値として保存する。
-     *
-     * @param fromElliot 採用分析の時間足。参照だけを行い、所有しない。
-     */
-    void capture(Elliot *fromElliot) {
-        this.reset();
-        if (fromElliot == NULL) {
-            return;
-        }
-
-        Wave *wave = fromElliot.getLatestWave();
-        ZigZagPoint *point = fromElliot.getLatestPoint();
-        if (wave == NULL || point == NULL || point.elliotLabel == "") {
-            return;
-        }
-
-        this.available = true;
-        this.isUptrend = wave.isUptrend;
-        this.mainLabel = point.elliotLabel;
-        this.subLabel = point.subElliotLabel;
-        this.confirmed = wave.isConfirmed;
-        this.addedPoint = point.isAddedPoint;
-        this.pointTime = point.barTime;
-    }
-};
 
 /**
  * 安定した判定で採用した上位足と監視足の波動を、分析解放後も表示できる値として保持する。
@@ -104,10 +32,10 @@ struct ZigZagElliotMonitorWaveSnapshot {
     ENUM_TIMEFRAMES secondCorrectionTimeFrame;
 
     /** 採用分析の上位足の最新波動。 */
-    ZigZagElliotMonitorWaveInfo upper;
+    ElliotWaveSnapshot upper;
 
     /** 採用分析の監視足の最新波動。 */
-    ZigZagElliotMonitorWaveInfo current;
+    ElliotWaveSnapshot current;
 
     /**
      * 未分析状態で生成する。
@@ -136,9 +64,10 @@ struct ZigZagElliotMonitorWaveSnapshot {
      * @param fromAnalysis 戦略の採用分析。元分析や補正分析の所有権は移さない。
      * @param fromTargetBarTime 今回の監視足の開始サーバー時刻。
      * @param fromCorrectionTimeFrame 採用分析の方向補正時間足。
+     * @param fromSecondCorrectionTimeFrame 採用した2足目の補正時間足。
      */
     void capture(ElliotAll *fromAnalysis, const datetime fromTargetBarTime,
-            const ENUM_TIMEFRAMES fromCorrectionTimeFrame) {
+            const ENUM_TIMEFRAMES fromCorrectionTimeFrame, const ENUM_TIMEFRAMES fromSecondCorrectionTimeFrame) {
         this.reset();
         this.analyzed = true;
         this.targetBarTime = fromTargetBarTime;
@@ -149,8 +78,8 @@ struct ZigZagElliotMonitorWaveSnapshot {
         this.adopted = true;
         if (AlertCorrectionTimeFrame::isAllowed(_Period, fromCorrectionTimeFrame)) {
             this.correctionTimeFrame = fromCorrectionTimeFrame;
-            if (AlertCorrectionTimeFrame::isPair(_Period, fromCorrectionTimeFrame, fromAnalysis.secondCorrectionTimeFrame)) {
-                this.secondCorrectionTimeFrame = fromAnalysis.secondCorrectionTimeFrame;
+            if (AlertCorrectionTimeFrame::isPair(_Period, fromCorrectionTimeFrame, fromSecondCorrectionTimeFrame)) {
+                this.secondCorrectionTimeFrame = fromSecondCorrectionTimeFrame;
             }
         }
 

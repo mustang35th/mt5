@@ -288,14 +288,15 @@ public class Session {
         self.assertIn('this.databaseSession.releaseDatabase()', destroy)
         self.assertNotIn('signalRestorer.reset', method(session, 'releaseDatabase'))
         execute = method(source.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'bool executeWithResult('), 'executeWithResult')
-        self.assertLess(execute.index('if (!this.prepareSignal(fromElliotAll))'), execute.index('this.evaluateSignal('))
+        self.assertLess(execute.index('if (!this.prepareSignal(fromElliotAll, judgment))'), execute.index('this.evaluateSignal('))
         retry = 'this.databaseSession.retryLiveOpenIfDue(this.config, this.marketContext.timeFrame, this.logger, __FUNCTION__);'
         self.assertEqual(execute.count(retry), 1)
         self.assertLess(execute.index('this.evaluateSignal('), execute.index(retry))
         self.assertLess(execute.index(retry), execute.index('this.databaseSession.isSaveAllowed('))
         prepare = method(source, 'prepareSignal')
         self.assertIn('!this.restoreAlertSignalCount(', prepare)
-        self.assertIn('sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy', prepare)
+        self.assertLess(prepare.index('fromJudgment.captureSource('), prepare.index('this.restoreAlertSignalCount('))
+        self.assertIn('fromJudgment.signalTime, fromJudgment.signalIsBuy', prepare)
         self.assertIn('this.expertAdvisorMtf3In3.analyze(', method(source, 'evaluateSignal'))
 
 

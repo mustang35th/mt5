@@ -8,7 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common.test_elliot_panel import syntax
-from Common.test_m5_observation_history_reader import gap_methods
+from Common.test_m5_observation_history_reader import entry_ranks_fixture, gap_methods
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 
 
@@ -84,6 +84,7 @@ public class CurrencyStrengthExecutionInfo {
  public bool longMediumGapDirectionFilterEnabled, mediumShortGapDirectionFilterEnabled;
  public CurrencyStrengthRankGapDirectionInfo longMediumGapDirection, mediumShortGapDirection;
 }
+""" + entry_ranks_fixture(direction=False) + """
 public struct CurrencyStrengthRankDisplaySnapshot {
 """ + syntax(snapshot) + """
 }

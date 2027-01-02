@@ -65,7 +65,7 @@ private:
     /**
      * 採用した分析の波方向と主波ラベルを監視一覧と同じ記号で表す。
      */
-    static string formatWave(const ZigZagElliotMonitorWaveInfo &fromWave) {
+    static string formatWave(const ElliotWaveSnapshot &fromWave) {
         if (!fromWave.available || fromWave.mainLabel == "") {
             return "—";
         }

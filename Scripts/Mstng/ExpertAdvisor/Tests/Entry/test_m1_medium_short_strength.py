@@ -8,6 +8,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Shared.test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+from Common.test_m5_observation_history_reader import entry_ranks_fixture
 
 
 BASE = ROOT / "Include/Mstng"
@@ -108,11 +109,11 @@ public class Provider {
     def test_m1_filter_ignores_long_medium_but_other_strategies_retain_both(self):
         common = BASE / "ExpertAdvisor/AbstractExpertAdvisor.mqh"
         m1 = BASE / "ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1Indicator.mqh"
-        source = "using System;\n" + info_fixture() + r'''
+        source = "using System;\n" + info_fixture() + entry_ranks_fixture() + r'''
 public class Analysis {public bool isCurrencyStrengthEntryFilterEnabled=true;public CurrencyStrengthExecutionInfo currencyStrengthExecutionInfo=new CurrencyStrengthExecutionInfo();}
 public class Context {public int timeFrame=1;}
 public class Common {
- const int PERIOD_M1=1;public bool isBuy=true;public Analysis elliotAll=new Analysis();public Context marketContext=new Context();
+ protected const int PERIOD_M1=1;public bool isBuy=true;public Analysis elliotAll=new Analysis();public Context marketContext=new Context();
  static int MathAbs(int value){return Math.Abs(value);}
 '''
         source += methods(common, [

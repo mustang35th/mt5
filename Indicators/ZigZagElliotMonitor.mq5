@@ -54,6 +54,11 @@ input(name="Commonフォルダを使用") bool currencyStrengthDatabaseUseCommon
 input group "03. パネル表示"
 input(name="端末表示名") string terminalDisplayName = "";
 
+input group "04. 判定検証"
+
+/** M1・M5の判定比較に使う詳細ログ。 */
+input(name="判定比較ログを出力") bool decisionLogEnabled = false;
+
 /** 非表示バッファ。 */
 double monitorHiddenBuffer[];
 
@@ -95,6 +100,7 @@ int OnInit() {
     }
 
     ZigZagElliotMonitorConfig config;
+    config.entryConfig.decisionLogEnabled = decisionLogEnabled;
     config.targetMode = monitorTargetMode;
     config.monitoringEnabled = monitoringEnabled;
     config.entryNotificationMode = entryNotificationMode;

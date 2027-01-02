@@ -9,6 +9,13 @@
 
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
+/** 通常版のinput初期値とMonitorの監視条件。 */
+#define ZZE_DEFAULT_M1_CORRECTION true
+#define ZZE_DEFAULT_H1_WAVE_LIMIT false
+#define ZZE_DEFAULT_M1_STRENGTH_FILTER true
+#define ZZE_DEFAULT_M5_STRENGTH_FILTER true
+const int ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE = 1;
+
 /**
  * 通常版のチャート時間足に応じて、波動・EMA200・通貨強弱の設定を適用する。
  * 統合EAはM5・M15・H1で通常版と同じ設定を使う。List・Monitorの初期値は維持する。

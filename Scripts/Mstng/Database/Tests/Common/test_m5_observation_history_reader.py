@@ -186,6 +186,28 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def entry_ranks_fixture(direction=True):
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Strength/ZigZagElliotEntryRanks.mqh"
+    source = path.read_text(encoding="utf-8-sig")
+    result = "public class ZigZagElliotEntryRanks { const int PERIOD_M1=1;"
+    result += "public static bool mediumShortOnly(int fromFrame){" + method(source, "mediumShortOnly") + "}"
+    result += ("public static bool hasExact(CurrencyStrengthExecutionInfo fromInfo, int fromFrame,"
+               "bool fromLongMediumOnly=false){" + method(source, "hasExact") + "}")
+    if direction:
+        result += ("public static bool aligned(CurrencyStrengthExecutionInfo fromInfo,int fromFrame,"
+                   "bool fromIsBuy){" + method(source, "aligned") + "}")
+    return result + "}\n"
+
+
+def wave_snapshot_fixture():
+    path = ROOT / "Include/Mstng/Draw/Panel/Adapter/ElliotWaveSnapshot.mqh"
+    source = path.read_text(encoding="utf-8-sig")
+    return ("public class ElliotWaveSnapshot { public bool available,isUptrend,confirmed,addedPoint;"
+            "public string mainLabel,subLabel; public long pointTime;"
+            "public void captureValues(Wave fromWave,ZigZagPoint fromPoint){"
+            + method(source, "captureValues") + "}}\n")
+
+
 def m5_bar_time_fixture():
     path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5BarTime.mqh"
     source = path.read_text(encoding="utf-8-sig")
@@ -2138,12 +2160,14 @@ public class Wave {
     public ZigZagPoint getLatestPoint() { return point; }
     public int getPreviousMotiveSubElliotIndex() { return previous; }
 }
+''' + wave_snapshot_fixture() + r'''
 public class LiveAdapter {
 '''
         live_source = (ROOT / "Include/Mstng/Draw/Panel/Adapter/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
         live = extracted_methods(live_source, ("fillTableRow", "fillPriceMovementRow"))
+        live = live.replace("ElliotWaveSnapshot snapshot;", "var snapshot = new ElliotWaveSnapshot();")
         live = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", live).replace("NULL", "null")
-        live = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",
+        live = re.sub(r"\(int\)((?:fromElliot|snapshot|fromWave|point|fromPriceMovement)\.[\w.]+)",
                       r"Convert.ToInt32(\1)", live)
         adapted += oscillator_adapter_fixture()
         adapted += live.replace("public static ", "public ") + "\n}\npublic class SavedAdapter {\n"

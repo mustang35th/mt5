@@ -9,6 +9,8 @@
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3IndicatorEntryFilter.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M5.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 
 /**
  * 通常版M5では基底クラスのH1 EMA200に続いてH4を確認し、初回成立後にH1親波の値幅を確認する。
@@ -31,6 +33,26 @@ public:
     }
 
 protected:
+    /**
+     * 通常版M5とMonitorで両期間の有効順位を確認する。
+     */
+    virtual bool isCurrencyStrengthDataAvailable(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
+        return ZigZagElliotEntryRanks::hasExact(fromExecutionInfo, PERIOD_M5);
+    }
+
+    /**
+     * M5の長中期・中短期の方向を確認する。
+     */
+    virtual bool isCurrencyStrengthDirectionConditionMatched(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
+        return ZigZagElliotEntryRanks::aligned(fromExecutionInfo, PERIOD_M5, this.isBuy);
+    }
+
+    /**
+     * TodayRateで桁を揃えた判定時スプレッドに、通常版とMonitorの共通上限を適用する。
+     */
+    virtual bool isSpread() override {
+        return this.elliotAll.todayRate.spread <= ZZE_M5_SPREAD_LIMIT_PIPS;
+    }
     /**
      * M15・M5の主波条件に加え、採用したD1波動方向が売買方向と一致するか確認する。
      * D1のBuySell補正は維持し、補正時は再分析したWaveを使用する。波番号・確定状態は制限しない。

@@ -11,6 +11,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotDecisionLog.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationGuard.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorResultBuilder.mqh>
@@ -45,25 +46,22 @@ public:
         original.timerSeconds = fromConfig.retrySeconds;
         original.isSendMail = false;
         original.isMailValidationFileEnabled = false;
-        original.isH1DisplayWaveEntryLimitEnabled = false;
+        original.isH1DisplayWaveEntryLimitEnabled = fromConfig.entryConfig.h1DisplayWaveEntryLimitEnabled;
         original.isCurrencyStrengthEntryFilterEnabled = true;
         original.setAnalysisStartTimeFrame(ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame());
         original.setOscillatorHandlePool(fromState.oscillatorHandlePool);
         original.setCurrencyStrengthExecutionInfo(fromExecutionInfo);
 
-        if (!original.analyze(fromQuote) || original.elliotCurrent == NULL
-                || original.elliotCurrent.getLatestPoint2() == NULL) {
+        ZigZagElliotJudgmentResult judgment;
+        if (!original.analyze(fromQuote) || !judgment.captureSource(original)) {
             fromResult.message = "波動・オシレーターの分析準備待ち";
             fromResult.shortMessage = "分析待ち";
         } else if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
             fromResult.message = "分析対象の足・気配の再確認待ち";
             fromResult.shortMessage = "再確認待ち";
         } else {
-            datetime signalTime = original.elliotCurrent.getLatestPoint2().barTime;
-            bool signalIsBuy = original.elliotCurrent.isBuy;
             SignalCount provisionalCount(fromState.marketContext);
             strategy.analyze(original, GetPointer(provisionalCount));
-            ZigZagElliotJudgmentResult judgment;
             judgment.capture(strategy);
 
             // 補正再分析も終了してから確認し、破棄する評価は本物の回数を消費しない。
@@ -76,23 +74,30 @@ public:
                 fromResult.message = "補正分析の準備待ち（再確認します）";
                 fromResult.shortMessage = "補正待ち";
             } else {
-                ZigZagElliotMonitorResultBuilder::captureJudgment(original, judgment, strategy.getJudgeStep(),
-                    fromExecutionInfo, signalTime, signalIsBuy, fromResult);
+                ZigZagElliotMonitorResultBuilder::captureJudgment(original, judgment,
+                    fromExecutionInfo, fromResult);
                 if (judgment.result.isJudge) {
-                    int signalCount = fromState.signalCount.addCount(signalTime, signalIsBuy);
+                    int signalCount = fromState.signalCount.addCount(judgment.signalTime, judgment.signalIsBuy);
                     ZigZagElliotMonitorResultBuilder::applySignalCount(strategy, judgment.result, signalCount, fromResult);
                     if (fromResult.status == ZIGZAG_MONITOR_ENTRY) {
-                        JpyPipConversion conversion;
-                        conversion.clear();
+                        // 同じ採用波の判定結果を優先し、閾値・方向が異なる場合だけ再計算する。
+                        H1RangeWarning settings;
+                        settings.enabled = true;
+                        settings.mode = MonitorFrame::rangeMode();
                         H1RangeWarning range;
-                        H1RangeWarningAnalyzer::build(judgment.selected, true, 0.0,
-                            signalIsBuy, conversion, range, MonitorFrame::rangeMode());
+                        H1RangeWarningAnalyzer::buildForNotification(judgment.selected, judgment.signalIsBuy,
+                            judgment.entryRange, settings, range);
                         fromResult.priority.capture(range);
                     }
                 } else {
                     // 仮回数ではなく、通貨ごとの確定回数で消費済みシグナルを除外する。
-                    int direction = strategy.getBackgroundPreparationDirection(fromState.signalCount);
-                    ZigZagElliotMonitorResultBuilder::applyPreparation(direction, fromResult);
+                    judgment.capturePreparation(strategy, fromState.signalCount);
+                    ZigZagElliotMonitorResultBuilder::applyPreparation(judgment.preparationDirection, fromResult);
+                }
+
+                if (fromConfig.entryConfig.decisionLogEnabled) {
+                    ZigZagElliotDecisionLog::write("Monitor", original, judgment,
+                        fromResult.details.signalCount, fromResult.status == ZIGZAG_MONITOR_ENTRY);
                 }
             }
 

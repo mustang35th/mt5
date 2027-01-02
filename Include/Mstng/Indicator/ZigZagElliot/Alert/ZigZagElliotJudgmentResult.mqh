@@ -14,14 +14,32 @@
  * 次の分析まで保持する比較パネル・DBには値だけを転記する。
  */
 struct ZigZagElliotJudgmentResult {
+    /** 補正前のシグナル基準ポイントのサーバー時刻。 */
+    datetime signalTime;
+
+    /** 補正前の売買方向。 */
+    bool signalIsBuy;
+
     /** 判定で採用した分析。未採用の場合はNULL。 */
     ElliotAll *selected;
 
     /** 補正した時間足。 */
     ENUM_TIMEFRAMES correctionTimeFrame;
 
+    /** 採用した2足目の補正時間足。 */
+    ENUM_TIMEFRAMES secondCorrectionTimeFrame;
+
+    /** ENTRY判定が参照したH1親波。 */
+    H1RangeWarning entryRange;
+
+    /** 未消費の準備方向。表示が不要な場合は0。 */
+    int preparationDirection;
+
     /** 補正分析の準備待ち。 */
     bool pending;
+
+    /** 戦略が最後に評価した条件。 */
+    Mtf3In3JudgeStep step;
 
     /** 採用できなかった理由。 */
     string rejectReason;
@@ -36,14 +54,48 @@ struct ZigZagElliotJudgmentResult {
     string judgmentAlertText;
 
     /**
+     * 回数復元・仮判定の前に元分析の基準を固定する。ポイントがなければ判定を延期する。
+     */
+    bool captureSource(ElliotAll *fromOriginal) {
+        if (fromOriginal == NULL || fromOriginal.elliotCurrent == NULL) {
+            return false;
+        }
+
+        ZigZagPoint *point = fromOriginal.elliotCurrent.getLatestPoint2();
+        if (point == NULL) {
+            return false;
+        }
+
+        this.signalTime = point.barTime;
+        this.signalIsBuy = fromOriginal.elliotCurrent.isBuy;
+
+        return true;
+    }
+
+    /**
      * analyze直後に、補正比較・履歴保存・表示に共通の結果を一度だけ取得する。
      */
     void capture(ExpertAdvisorMTF_3in3 *fromStrategy) {
+        this.step = fromStrategy.getJudgeStep();
         this.pending = fromStrategy.isJudgmentPreparationPending();
         this.selected = fromStrategy.getJudgmentElliotAll();
         this.correctionTimeFrame = fromStrategy.getCorrectionTimeFrame();
         this.rejectReason = fromStrategy.getJudgmentAnalysisRejectReason();
         this.result = fromStrategy.getAlertResult();
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
+        if (this.selected != NULL) {
+            this.secondCorrectionTimeFrame = this.selected.secondCorrectionTimeFrame;
+        }
+
+        this.preparationDirection = 0;
+        this.entryRange = fromStrategy.getEntryH1Range();
+    }
+
+    /**
+     * 通常版は分析時の回数、Monitorは通貨ごとの確定回数を使う。
+     */
+    void capturePreparation(ExpertAdvisorMTF_3in3 *fromStrategy, SignalCount *fromSignalCount = NULL) {
+        this.preparationDirection = fromStrategy.getBackgroundPreparationDirection(fromSignalCount);
     }
 
     /**

@@ -16,6 +16,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankPresenter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankProviders.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -113,15 +114,7 @@ public:
      * 通常版H1は長中期、M1は中短期、それ以外は両期間を確認する。
      */
     bool hasExactEntryRanks() const {
-        if (this.marketContext.timeFrame == PERIOD_M1) {
-            return this.executionInfo.isExactMediumShortM5Bar();
-        }
-
-        if (this.longMediumOnly) {
-            return this.executionInfo.isExactLongMediumM5Bar();
-        }
-
-        return this.executionInfo.isExactM5Bar();
+        return ZigZagElliotEntryRanks::hasExact(this.executionInfo, this.marketContext.timeFrame, this.longMediumOnly);
     }
 
     /**
@@ -214,7 +207,7 @@ private:
         datetime executionTime = this.resolveExecutionTime();
 
         return this.providers.getExecutionInfoProvider().load(this.marketContext, executionTime,
-            this.executionInfo, this.marketContext.timeFrame == PERIOD_M1, this.longMediumOnly);
+            this.executionInfo, ZigZagElliotEntryRanks::mediumShortOnly(this.marketContext.timeFrame), this.longMediumOnly);
     }
 
     /**

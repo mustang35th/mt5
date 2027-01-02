@@ -127,6 +127,9 @@ public:
     /** M1でM5の元方向一致を必須にし、D1・H4・H1・M15の方向補正を使用する場合true。 */
     bool m1DirectionCorrectionEnabled;
 
+    /** 通常版とMonitorの判定比較用ログを出力する場合true。 */
+    bool decisionLogEnabled;
+
     /** 通常版H1でD1～H1の方向とH1の主波（1・3・5）を判定する。 */
     bool h1D1ToH1EntryPolicyEnabled;
 
@@ -381,6 +384,7 @@ private:
         this.useIndicatorDirectionCorrection = false;
         this.h1DirectionCorrectionEnabled = false;
         this.m1DirectionCorrectionEnabled = false;
+        this.decisionLogEnabled = false;
         this.h1D1ToH1EntryPolicyEnabled = false;
         this.h1Mn1AndW1Ema200Required = false;
         this.h1H4WaveRestrictionEnabled = true;
