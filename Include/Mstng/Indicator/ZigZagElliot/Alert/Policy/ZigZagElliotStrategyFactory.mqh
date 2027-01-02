@@ -104,6 +104,7 @@ private:
 
         if (strategy != NULL && fromConfig.useIndicatorDirectionCorrection) {
             strategy.enableIndicatorDirectionCorrection();
+            strategy.setHigherAddedPointLimit((int)fromConfig.higherAddedPointLimit);
         }
 
         return strategy;

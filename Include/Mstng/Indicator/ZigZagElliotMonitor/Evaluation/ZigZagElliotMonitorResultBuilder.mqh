@@ -55,6 +55,14 @@ public:
             return;
         }
 
+        if (fromJudgment.higherPointReason != "") {
+            fromResult.details.reason = fromJudgment.higherPointReason;
+            fromResult.shortMessage = "上位ZigZag";
+            fromResult.message = fromJudgment.higherPointReason + "のためシグナル未成立";
+
+            return;
+        }
+
         if (fromJudgment.step == MTF3IN3_JUDGE_H4_EMA200_MISMATCH) {
             fromResult.shortMessage = "H4逆方向";
         } else if (fromJudgment.step == MTF3IN3_JUDGE_H4_EMA200_NONE) {

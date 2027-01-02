@@ -30,7 +30,9 @@ public:
 
         string shortReason = "";
         string reason = ZigZagElliotEntryText::correctionReason(frame, fromJudgment.rejectReason, shortReason);
-        if (reason == "") {
+        if (fromJudgment.higherPointReason != "") {
+            reason = fromJudgment.higherPointReason;
+        } else if (reason == "") {
             reason = ZigZagElliotEntryText::reason(frame, fromJudgment.step);
         }
 

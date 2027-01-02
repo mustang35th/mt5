@@ -96,6 +96,7 @@ public class Legacy : Api {
         common = (DIRECTORY / 'ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
         policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
         shared = (DIRECTORY / 'Entry/Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
+        added = (DIRECTORY / 'Entry/Mtf3In3AddedPointPolicy.mqh').read_text(encoding='utf-8-sig')
         abstract = (DIRECTORY / 'AbstractExpertAdvisor.mqh').read_text(encoding='utf-8-sig')
         result = (DIRECTORY / 'Alert/Mtf3In3AlertResult.mqh').read_text(encoding='utf-8-sig')
         steps = re.search(r'enum Mtf3In3JudgeStep\s*\{([^}]+)\}', result)[1]
@@ -116,7 +117,7 @@ public class Legacy : Api {
                 body = call.replace('return evaluateEma200(', 'return Mtf3In3IndicatorEntryFilter.evaluateEma200(')
                 for field, value in re.findall(r'this\.(\w+)\s*=\s*(\w+);', method(policy, 'loadM1')):
                     body = body.replace('policy.' + field, value)
-            body = re.sub(r'\b(Elliot|ElliotAll|OscillatorHandlePool)\s*\*', r'\1 ', body)
+            body = re.sub(r'\b(Elliot|ElliotAll|OscillatorHandlePool|ZigZagPoint)\s*\*', r'\1 ', body)
             body = body.replace('ENUM_TIMEFRAMES timeFrames[]', 'int[] timeFrames')
             body = body.replace('ENUM_TIMEFRAMES', 'int').replace('Mtf3In3JudgeStep', 'int')
             body = body.replace('Mtf3In3HigherTimeFrameDecision decision;',
@@ -147,7 +148,9 @@ public class Ema {public MarketContext marketContext;public bool isBuy=true,isSe
  public string label="BUY";public string getBuySellLabel(){return label;}}
 public class Oscillator {public MarketContext marketContext;public bool isBuy=true;
  public int gmmaTrendCount=2,gmmaCrossCount=2;public Ema ema200;}
-public class Elliot {public MarketContext marketContext;public Oscillator oscillator;public bool isBuy=true;public string buySellLabel="BUY";
+public class ZigZagPoint {public bool isAddedPoint;}
+public class Elliot {public ZigZagPoint point=new ZigZagPoint();public ZigZagPoint getLatestPoint(){return point;}
+ public MarketContext marketContext;public Oscillator oscillator;public bool isBuy=true;public string buySellLabel="BUY";
  public Elliot(int frame){marketContext=new MarketContext("USDJPY",frame);oscillator=new Oscillator{marketContext=marketContext,ema200=new Ema{marketContext=marketContext}};}
  public void Side(bool side){isBuy=oscillator.isBuy=side;buySellLabel=side?"BUY":"SELL";}}
 public class ElliotAll : Api {public bool isAnalysisSucceeded=true;public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
@@ -188,11 +191,21 @@ public class Mtf3In3IndicatorEntryFilter : Api {
 public class Legacy : Api {
 '''+wrap(base, 'isD1DirectionCorrectionAllowed', 'virtual bool isD1DirectionCorrectionAllowed()')+r'''
 }
+public class ElliotTimeFrameRange:Api {
+ static int[] frames={100,101,PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1};
+ public static int indexOf(int frame){return Array.IndexOf(frames,frame);}
+ public static int at(int index){return frames[index];}
+}
+public class Mtf3In3AddedPointPolicy:Api {
+''' + wrap(added,'countHigher','static int countHigher(ElliotAll fromAnalysis)') + r'''
+''' + wrap(added,'allows','static bool allows(ElliotAll fromSelected,int fromLimit)') + r'''
+}
 public class LegacyCorrection {
  public bool enabled=false;
  public bool matches(ElliotAll original,ElliotAll selected,int first,bool buy){throw new Exception("legacy path");}
 }
 public class Strategy : Legacy {
+ public int higherAddedPointLimit=1;
  public LegacyCorrection directionCorrection=new LegacyCorrection();
  public int getCorrectionTimeFrame(){return 0;}
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
@@ -209,7 +222,7 @@ public class Strategy : Legacy {
  bool isSpread(){return true;}
  bool isTimeFrameAnalysisDirectionConditionMatched(){return true;}
  bool isTimeFrameDirectionAlignmentConditionMatched(){return true;}
- bool isTimeFrameZigZagConfirmedConditionMatched(){return true;}
+ bool isTimeFrameZigZagConfirmedConditionMatched(){return !elliotAll.elliotCurrent.point.isAddedPoint;}
  bool isTimeFrameWaveConditionMatched(){return true;}
  bool isTimeFrameHigherConfirmationConditionMatched(){return true;}
  bool isCurrencyStrengthEntryAllowed(){return true;}
@@ -274,6 +287,23 @@ public class Strategy : Legacy {
   current.elliotAll.isAnalysisSucceeded=false;
   Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED,"failed analysis blocks");
   // Monitor creates/discards strategies while retaining the symbol's pool.
+  int[] order={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1};
+  for(int idx=2;idx<order.Length;idx++)for(int mask=0;mask<64;mask++){
+   var adopted=new ElliotAll();adopted.marketContext.timeFrame=order[idx];adopted.elliotCurrent=adopted.getElliot(order[idx]);
+   int expected=0;
+   for(int i=0;i<order.Length;i++){
+    bool added=(mask & (1<<i))!=0;
+    adopted.getElliot(order[i]).point.isAddedPoint=added;
+    if(i<idx && added)expected++;
+   }
+   Check(Mtf3In3AddedPointPolicy.countHigher(adopted)==expected,"higher frames only "+idx+"/"+mask);
+   foreach(int limit in new[]{-1,0,1,2})
+    Check(Mtf3In3AddedPointPolicy.allows(adopted,limit)==(limit<0||expected<=limit),"added-point limit "+limit);
+  }
+  var missing=new ElliotAll();missing.getElliot(PERIOD_H4).point=null;
+  Check(!Mtf3In3AddedPointPolicy.allows(missing,2) && Mtf3In3AddedPointPolicy.allows(missing,-1),"missing point");
+  missing.frames.Remove(PERIOD_H4);
+  Check(Mtf3In3AddedPointPolicy.countHigher(missing)==-1,"missing frame");
   var shared=new ElliotAll();int before=Gmma.disposals;
   for(int i=0;i<3;i++){
    current=new Strategy();current.elliotAll=shared;
@@ -301,6 +331,17 @@ public class Strategy : Legacy {
    Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED,"disabled H4 filter retains H1-only behavior");
    current.ZZE_M1_H4_EMA200_FILTER_ENABLED=true;
    h4.isBuy=buy;h4.isSell=!buy;h4.label=h1.label;
+   current.elliotAll.getElliot(PERIOD_D1).point.isAddedPoint=true;
+   current.elliotAll.getElliot(PERIOD_H1).point.isAddedPoint=true;
+   current.nextBar();
+   Check(current.attempts==0 && current.evaluateJudgeStep()==MTF3IN3_JUDGE_ZIGZAG,"two higher added points block before count");
+   current.elliotAll.getElliot(PERIOD_H1).point.isAddedPoint=false;
+   current.elliotAll.elliotCurrent.point.isAddedPoint=true;
+   current.nextBar();
+   Check(current.attempts==0 && current.evaluateJudgeStep()==MTF3IN3_JUDGE_ZIGZAG,"current added point still blocks");
+   current.elliotAll.elliotCurrent.point.isAddedPoint=false;
+   current.original.getElliot(PERIOD_H4).point.isAddedPoint=true;
+   current.original.getElliot(PERIOD_H1).point.isAddedPoint=true;
    Check(current.csvCalls==0 && current.stopLossCalls==0,"no work before a match");
    current.nextBar(EA_CSV_DISABLED);
    Check(current.isAlert && current.isEntryEvaluated && current.attempts==1,"first eligible bar after H4 aligns");

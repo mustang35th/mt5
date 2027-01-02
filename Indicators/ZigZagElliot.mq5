@@ -16,6 +16,8 @@
  *   シグナル成立だけではENTRYにならない。このインジケーター自体は発注しない。
  * ・回数は補正前の現在足の基準ポイント（getLatestPoint2）の時刻と売買方向で管理する。
  *   通常版では初回シグナルだけをENTRY判定の対象とする。
+ * ・ZigZag追加点：現在足は不可。採用分析の直上足からD1までは合計1足まで（設定変更可）。
+ *   上限超過では初回を消費せず次の現在足で判定する。方向補正の足数とは別に数える。
  * ・上位足補正：元のH4・H1の実測EMA200がともに現在足の売買方向と一致する場合のみ許可。
  *   逆方向の1～2足をまとめて現在足方向に補正し、上位から現在足まで一度だけ再分析する。
  *   逆方向が3足以上、EMA200が逆方向・NONE・未取得の場合は補正しない。
@@ -251,7 +253,9 @@ input(name="M5テスター補正検証を保存") bool correctionHistoryEnabled 
 input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFileName =
     ZZE_DATABASE_CORRECTION_TEST;
 
-input group "03. H1・M15・M1エントリー追加条件"
+input group "03. H1・M15・M5・M1エントリー追加条件"
+input(name="上位足のZigZag追加点上限（D1まで）")
+ZigZagElliotAddedPointLimit higherAddedPointLimit = ZZE_ADDED_POINT_ONE;
 
 /** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向の最大2足を補正する。 */
 input(name="H1・M15の上位足方向補正（最大2足）")
@@ -511,6 +515,7 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
 void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
     ZigZagElliotTimeFramePolicy::applyEntryInputs(fromConfig, _Period, h1DirectionCorrectionEnabled,
         currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);
+    fromConfig.higherAddedPointLimit = higherAddedPointLimit;
     fromConfig.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
     fromConfig.h1DisplayWaveEntryLimitEnabled = h1DisplayWaveEntryLimitEnabled;
     if (_Period == PERIOD_H1) {

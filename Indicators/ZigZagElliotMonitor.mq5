@@ -31,6 +31,8 @@
 #property version   ZIGZAG_ELLIOT_MONITOR_VERSION
 
 input group "01. 通貨ペア・M1・M5監視"
+input(name="上位足のZigZag追加点上限（D1まで）")
+ZigZagElliotAddedPointLimit higherAddedPointLimit = ZZE_ADDED_POINT_ONE;
 input(name="起動時の監視対象") ENUM_ZIGZAG_MONITOR_TARGET monitorTargetMode = ZIGZAG_MONITOR_TARGET_GMO;
 input(name="監視を開始") bool monitoringEnabled = true;
 input(name="ENTRY通知") ENUM_ZIGZAG_MONITOR_NOTIFY entryNotificationMode = ZIGZAG_MONITOR_NOTIFY_POPUP;
@@ -101,6 +103,7 @@ int OnInit() {
 
     ZigZagElliotMonitorConfig config;
     config.entryConfig.decisionLogEnabled = decisionLogEnabled;
+    config.entryConfig.higherAddedPointLimit = higherAddedPointLimit;
     config.targetMode = monitorTargetMode;
     config.monitoringEnabled = monitoringEnabled;
     config.entryNotificationMode = entryNotificationMode;

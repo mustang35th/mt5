@@ -72,6 +72,8 @@ public class MarketContext {
 public class ExpertAdvisorMTF_3in3 {
     public MarketContext Context;public object[] Args;
     public int correctionInitializations;
+    public int higherAddedPointLimit=-1;
+    public void setHigherAddedPointLimit(int limit) { higherAddedPointLimit=limit; }
     public void enableIndicatorDirectionCorrection() { correctionInitializations++; }
     public ExpertAdvisorMTF_3in3(MarketContext context,params object[] args) { Context=context;Args=args; }
     public string Signature() {
@@ -200,7 +202,7 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
         if callers:
             # The fixture shares the config stub between indicator and EA factories.
             header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
-            source = source.replace(header, header + "\n    public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled,useIndicatorDirectionCorrection;")
+            source = source.replace(header, header + "\n    public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled,useIndicatorDirectionCorrection;public int higherAddedPointLimit=-1;")
             source += caller_fixture()
         source += SETUP + "public static string Run() {\n" + body
         source += '\nreturn "PASS "+checks+" factory assertions"; } }\n'
@@ -275,23 +277,36 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
         }
         ''', callers=True)
 
+    def test_added_point_limit_defaults_for_indicators_and_shared_config(self):
+        for name, target in (("ZigZagElliot", "fromConfig"), ("ZigZagElliotMonitor", "config.entryConfig")):
+            source = (ROOT / "Indicators" / (name + ".mq5")).read_text(encoding="utf-8-sig")
+            self.assertIn("higherAddedPointLimit = ZZE_ADDED_POINT_ONE;", source)
+            self.assertIn(target + ".higherAddedPointLimit = higherAddedPointLimit;", source)
+        config = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh"
+        self.assertIn("this.higherAddedPointLimit = ZZE_ADDED_POINT_UNLIMITED;", config.read_text(encoding="utf-8-sig"))
+
     def test_indicator_correction_initialization_is_shared_and_does_not_leak_to_eas(self):
         self.execute(r'''
         var input=Config(512);
+        input.higherAddedPointLimit=2;
         foreach(bool enabled in new[]{true,false}) {
             input.useIndicatorDirectionCorrection=enabled;
             int expected=enabled?1:0;
             foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1}) {
                 var context=new MarketContext(frame);
-                Check(new NormalCaller().Run(context,input).correctionInitializations==expected,"normal correction policy");
+                var normal=new NormalCaller().Run(context,input);
+                Check(normal.higherAddedPointLimit==(enabled?2:-1),"normal added-point policy");
+                Check(normal.correctionInitializations==expected,"normal correction policy");
                 if(frame==PERIOD_M1 || frame==PERIOD_M5) {
-                    Check(new MonitorCaller().Run(context,input).correctionInitializations==expected,"monitor correction policy");
+                    var monitor=new MonitorCaller().Run(context,input);
+                    Check(monitor.higherAddedPointLimit==normal.higherAddedPointLimit,"monitor added-point policy");
+                    Check(monitor.correctionInitializations==expected,"monitor correction policy");
                 }
                 if(frame!=PERIOD_M1) {
                     var ea=frame==PERIOD_M5?ZigZagElliotStrategyFactory.createM5(context,false):
                         frame==PERIOD_M15?ZigZagElliotStrategyFactory.createM15(context,input,false):
                         ZigZagElliotStrategyFactory.createH1(context,input,false);
-                    Check(ea.correctionInitializations==0,"EA stays independent");
+                    Check(ea.correctionInitializations==0 && ea.higherAddedPointLimit==-1,"EA stays independent");
                 }
             }
         }

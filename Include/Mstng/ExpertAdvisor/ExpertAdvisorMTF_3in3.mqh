@@ -16,6 +16,7 @@
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotCorrectionResources.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3AddedPointPolicy.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
@@ -111,6 +112,13 @@ public:
      */
     H1RangeWarning getEntryH1Range() const {
         return this.entryH1Range;
+    }
+
+    /**
+     * 通常版とMonitorが使う上位足の追加点上限を設定する。負数は無制限。
+     */
+    void setHigherAddedPointLimit(const int fromLimit) {
+        this.higherAddedPointLimit = fromLimit;
     }
 
     /**
@@ -791,6 +799,9 @@ private:
     /** 通常版のH1値幅注意を通知前に確定する場合true。分析間で保持する設定。 */
     bool h1RangeWarningPreparationEnabled;
 
+    /** D1から直上足までの追加点の許容数。EA・Listは無制限。 */
+    int higherAddedPointLimit;
+
     /** 最後に実行した共通シグナル判定の停止位置。 */
     Mtf3In3JudgeStep judgeStep;
 
@@ -819,7 +830,9 @@ private:
             return MTF3IN3_JUDGE_DIRECTION_ALIGNMENT;
         }
 
-        if (!this.isTimeFrameZigZagConfirmedConditionMatched()) {
+        // 現在足は従来どおり判定し、上位足だけを採用分析で数える。初回回数の加算前に止める。
+        if (!this.isTimeFrameZigZagConfirmedConditionMatched()
+                || !Mtf3In3AddedPointPolicy::allows(this.elliotAll, this.higherAddedPointLimit)) {
             return MTF3IN3_JUDGE_ZIGZAG;
         }
 
@@ -911,6 +924,7 @@ private:
         this.init(fromMarketContext, fromIsDrawArrow);
 
         this.h1RangeWarningPreparationEnabled = false;
+        this.higherAddedPointLimit = -1;
         this.setH1ConfirmationModes(fromH1W1ConfirmationMode, fromH1DirectionAlignmentMode, fromH1Ema200ConfirmationMode);
         this.judgeStep = MTF3IN3_JUDGE_NOT_EVALUATED;
         this.h1DirectionAlignmentResult.reset();

@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_JUDGMENT_RESULT_MQH
 #define MSTNG_ZZE_JUDGMENT_RESULT_MQH
 
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3AddedPointPolicy.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 
 /**
@@ -43,6 +44,9 @@ struct ZigZagElliotJudgmentResult {
 
     /** 採用できなかった理由。 */
     string rejectReason;
+
+    /** 上位足の追加点判定で停止した場合だけ、現在足の追加点と区別する。 */
+    string higherPointReason;
 
     /** 同じ分析で決定したアラートとエントリーの結果。 */
     Mtf3In3AlertResult result;
@@ -85,6 +89,19 @@ struct ZigZagElliotJudgmentResult {
         this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         if (this.selected != NULL) {
             this.secondCorrectionTimeFrame = this.selected.secondCorrectionTimeFrame;
+        }
+
+        this.higherPointReason = "";
+        if (this.step == MTF3IN3_JUDGE_ZIGZAG && this.selected != NULL && this.selected.elliotCurrent != NULL) {
+            ZigZagPoint *current = this.selected.elliotCurrent.getLatestPoint();
+            if (current != NULL && !current.isAddedPoint) {
+                int count = Mtf3In3AddedPointPolicy::countHigher(this.selected);
+                if (count < 0) {
+                    this.higherPointReason = "上位足のZigZag未取得";
+                } else {
+                    this.higherPointReason = "上位追加点" + IntegerToString(count) + "足で上限超過";
+                }
+            }
         }
 
         this.preparationDirection = 0;

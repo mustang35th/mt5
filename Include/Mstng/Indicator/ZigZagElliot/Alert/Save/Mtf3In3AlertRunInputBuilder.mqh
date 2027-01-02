@@ -32,6 +32,10 @@ public:
         string inputText = "";
         appendCommonSettings(inputText, fromConfig);
 
+        if (fromConfig.useIndicatorDirectionCorrection && fromConfig.higherAddedPointLimit != ZZE_ADDED_POINT_UNLIMITED) {
+            inputText += "|higherAddedPointLimit=" + IntegerToString((int)fromConfig.higherAddedPointLimit);
+        }
+
         if (fromTimeFrame == PERIOD_M1) {
             appendM1Settings(inputText, fromConfig);
         }

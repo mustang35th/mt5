@@ -44,7 +44,9 @@ class MonitorAnalysisReuseTests(unittest.TestCase):
         reasons += ''.join(f'public const int {step}={i};\n' for i, step in enumerate(steps))
         source = r'''
 using System;
+public class Mtf3In3AddedPointPolicy {public static int countHigher(ElliotAll selected){return 2;}}
 public class Api {
+ public static string IntegerToString(int value){return value.ToString();}
 ''' + reasons + r'''
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
  public const int EA_CSV_DISABLED=0,PERIOD_CURRENT=0; public static int _Period=1; public const int PERIOD_M5=5,PERIOD_M15=15;
@@ -83,8 +85,8 @@ public class CurrencyStrengthExecutionInfo {
  public bool isExactLongMediumM5Bar(){return true;} public bool isExactMediumShortM5Bar(){return true;} public bool isExactM5Bar(){return true;}
  public bool isDirectionAligned(bool buy){return false;}public bool isMediumShortDirectionAligned(bool buy){return true;}}
 ''' + entry_ranks_fixture() + r'''
-public class Point {public long barTime=777;}
-public class Elliot {public bool isBuy=true;public Point getLatestPoint2(){return new Point();}}
+public class Point {public bool isAddedPoint;public long barTime=777;}
+public class Elliot {public bool isBuy=true;public Point getLatestPoint(){return new Point();}public Point getLatestPoint2(){return new Point();}}
 public class ElliotAll : Resource {
  public static int created;public int secondCorrectionTimeFrame=15;public MarketContext marketContext;public Resource pool;
  public bool isTimer,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled,isAnalysisSucceeded;
@@ -141,6 +143,7 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  public H1RangeWarning getEntryH1Range(){return new H1RangeWarning{enabled=true,mode=1};}
  public int getCorrectionTimeFrame(){return 1;}
  public int getJudgeStep(){
+  if(mode==13)return MTF3IN3_JUDGE_ZIGZAG;
   if(mode==8)return MTF3IN3_JUDGE_H4_EMA200_MISMATCH;
   if(mode==9)return MTF3IN3_JUDGE_H4_EMA200_NONE;
   if(mode==10)return MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE;
@@ -210,7 +213,7 @@ public class ZigZagElliotJudgmentResult:Api {
 ''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'captureSource') + r'''}
  public void capturePreparation(ExpertAdvisorMTF_3in3 fromStrategy, SignalCount fromSignalCount){
 ''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capturePreparation') + r'''}
- public ElliotAll selected;public bool pending;public int correctionTimeFrame;public string rejectReason;public Mtf3In3AlertResult result;
+ public ElliotAll selected;public bool pending;public int correctionTimeFrame;public string rejectReason,higherPointReason;public Mtf3In3AlertResult result;
  public void capture(ExpertAdvisorMTF_3in3 fromStrategy){
 ''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capture') + r'''}
 }
@@ -279,6 +282,11 @@ public class Fixture : Api {
     && skipped.reasonCode==ZIGZAG_MONITOR_REASON_H1_RANGE && skipped.shortMessage=="H1値幅" && skipped.details.reason.Contains("H1親波"),"range rejection consumes first alert and explains it");
   mode=0;var afterSkip=Run(evaluator,filtered);
   Check(afterSkip.status==ZIGZAG_MONITOR_NOT_MATCHED && afterSkip.details.signalCount==2 && afterSkip.shortMessage=="確認済み","no late entry after range rejection");
+  filtered.releaseAnalysisResources();
+  filtered=new State("USDCHF");mode=13;skipped=Run(evaluator,filtered);
+  Check(skipped.completed && skipped.details.reason.Contains("上位追加点2足") && filtered.signalCount.count==0,"added points block without consuming the signal");
+  mode=0;afterSkip=Run(evaluator,filtered);
+  Check(afterSkip.status==ZIGZAG_MONITOR_ENTRY && filtered.signalCount.count==1,"first signal after added points clear");
   filtered.releaseAnalysisResources();
   string[] shortReasons={"H4逆方向","H4 NONE","H4取得不可"};
   for(int i=0;i<shortReasons.Length;i++){

@@ -200,12 +200,13 @@ public class Fixture {
                   + panel.API + panel.table_fixture() + panel.panel_data_fixture() + correction_validator_fixture() + r'''
 public class AlertCorrectionTimeFrame { public static string label(int first,int second) {return second==0?"H1":"H1+M15";} }
 public class Context {public string symbolName="USDJPY",timeFrameLabel="H1";public int timeFrame=5;}
-public class Elliot {public long currentOhlcBarTime=600;public bool isBuy;public Context marketContext=new Context();}
+public class ZigZagPoint {public bool isAddedPoint;}
+public class Elliot {public ZigZagPoint point=new ZigZagPoint();public ZigZagPoint getLatestPoint(){return point;}public long currentOhlcBarTime=600;public bool isBuy;public Context marketContext=new Context();}
 public class Clock {public long serverTime=610;}
 public class Warning {public object conversion=new object();}
 public class ElliotAll {public int secondCorrectionTimeFrame;public bool isAnalysisSucceeded=true,buildOk=true;public Context marketContext=new Context();public Elliot elliotCurrent=new Elliot(),h1=new Elliot();public Clock tradeTimeInfo=new Clock();public Warning h1RangeWarning=new Warning();public object currencyStrengthExecutionInfo=new object();public string label="original";public Elliot getElliot(int frame){return h1;}}
 public class Judgment {public ElliotAll selected;public bool pending;public int correctionTimeFrame=16385;public string rejectReason="direction mismatch";}
-public class Config {public bool currencyStrengthEnabled=true;public int currencyStrengthVoteWeightMode=1;}
+public class Config {public bool useIndicatorDirectionCorrection=true;public int higherAddedPointLimit=1;public bool currencyStrengthEnabled=true;public int currencyStrengthVoteWeightMode=1;}
 public class ElliotPanelLiveAdapter {
  public static bool build(ElliotAll analysis,object ranks,bool enabled,string label,ElliotPanelData data){
   if(ranks!=ZigZagElliotLivePanelBuilder.strength||!enabled||label!="加重")throw new Exception("mixed rank inputs");
@@ -223,7 +224,11 @@ public class ElliotPanelPairBuilder {
    string fromWeightLabel,object fromConversion,ElliotPanelData fromOriginalData,ElliotPanelData fromCorrectedData){
 ''' + panel.syntax(method(pair, 'build')) + r'''}
 }
+public class Mtf3In3AddedPointPolicy {public static int countHigher(ElliotAll analysis){return analysis.label=="original"?2:1;}}
 public class ZigZagElliotLivePanelBuilder {
+ static string IntegerToString(int value){return value.ToString();}
+ static void applyAddedPoints(ElliotAll fromAnalysis,Config fromConfig,ElliotPanelData fromData){
+''' + panel.syntax(method(live,'applyAddedPoints')).replace('ZigZagPoint *','ZigZagPoint ') + r'''}
  public static object strength,conversion;
 ''' + panel_text_fixture() + r'''
  static void applyRangeWarning(ElliotAll analysis,Config config,int frame,object rate,ElliotPanelData data){
@@ -257,6 +262,7 @@ public class Fixture:MqlApi {
   ZigZagElliotLivePanelBuilder.strength=original.currencyStrengthExecutionInfo;ZigZagElliotLivePanelBuilder.conversion=original.h1RangeWarning.conversion;
   build(original,strategy,config,data);Check(data.available&&data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","both snapshots copied even without entry flag");
   Check(data.original.h1RangeRemainingText=="original"&&data.corrected.h1RangeRemainingText=="corrected","separate range warnings");
+  Check(data.original.metadata.Contains("上位追加点 2/1 超過") && data.corrected.metadata.Contains("上位追加点 1/1"),"counts follow the selected analysis");
   Check(data.reason.Contains("SELL → BUY")&&data.original.title.Contains("元")&&data.corrected.title.Contains("補正後"),"direction and source labels");
   corrected.secondCorrectionTimeFrame=15;build(original,strategy,config,data);
   Check(data.reason.Contains("H1+M15")&&data.secondCorrectionTimeFrame==15,"both targets on panel");

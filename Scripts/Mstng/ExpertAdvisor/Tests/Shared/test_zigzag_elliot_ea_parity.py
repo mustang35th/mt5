@@ -29,6 +29,7 @@ class ZigZagElliotEaParityTests(unittest.TestCase):
         header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
         source = source.replace(header, header + """
     public bool useIndicatorDirectionCorrection;
+    public int higherAddedPointLimit=-1;
     public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled;
     public bool currencyStrengthEnabled,currencyStrengthEntryFilterEnabled;
     public void applyH1EntryPolicy() {}
@@ -49,6 +50,7 @@ public class Compare : MqlApi {
         bool currencyStrengthEnabled=strength,currencyStrengthEntryFilterEnabled=false;
         bool h1CurrencyStrengthEntryFilterEnabled=strength,m15CurrencyStrengthEntryFilterEnabled=strength;
         bool m1CurrencyStrengthEntryFilterEnabled=true,m5CurrencyStrengthEntryFilterEnabled=true;
+        int higherAddedPointLimit=1;
         int m5CurrencyStrengthMinimumRankDifference=1;
 """ + syntax(normal) + """
         return fromConfig;
@@ -65,6 +67,8 @@ public class Compare : MqlApi {
             var ea=EaIndicatorPolicy.create(market,correction,strength);
             if(ea==null || ea.correctionInitializations!=1 || normal.correctionInitializations!=1)
                 throw new Exception("shared correction must be enabled exactly once");
+            if(normal.higherAddedPointLimit!=1 || ea.higherAddedPointLimit!=-1)
+                throw new Exception("only the chart applies the added-point limit");
             if(frame==PERIOD_M5){
                 if(normal.GetType()!=ea.GetType() || !(bool)normal.Args[0] || (bool)ea.Args[0])
                     throw new Exception("M5 strategy or drawing mismatch");
@@ -74,7 +78,7 @@ public class Compare : MqlApi {
                 throw new Exception("strategy or drawing mismatch");
             var left=normal.Args[0]; var right=ea.Args[0];
             foreach(var field in left.GetType().GetFields()){
-                if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference")continue;
+                if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference" || field.Name=="higherAddedPointLimit")continue;
                 if(!Object.Equals(field.GetValue(left),field.GetValue(right)))throw new Exception(field.Name);
             }
             var config=(ExpertAdvisorMtf3In3Config)right;

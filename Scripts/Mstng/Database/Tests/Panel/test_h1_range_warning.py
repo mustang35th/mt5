@@ -103,6 +103,7 @@ public class Fixture {
  static int resolveH1RangeWarningMode(int fromTimeFrame){
 ''' + resolve + r'''}
 ''' + panel_text_fixture() + r'''
+ static void applyAddedPoints(ElliotAll analysis,ZigZagElliotConfig config,ElliotPanelData data){}
  static void applyRangeWarning(ElliotAll fromAnalysis,ZigZagElliotConfig fromConfig,int fromTimeFrame,JpyPipConversion fromConversion,ElliotPanelData fromData){
 ''' + warning + r'''}
  static bool build(ElliotAll fromAnalysis,CurrencyStrengthExecutionInfo fromStrength,ZigZagElliotConfig fromConfig,int fromTimeFrame,JpyPipConversion fromConversion,ElliotPanelData fromData){

@@ -259,6 +259,7 @@ public class AlertCorrectionTimeFrame : Api {
 }
 public class RangeStub {public bool enabled;public void clear(){}}
 public class Owner : Api {
+ public int higherAddedPointLimit=-1;public void setHigherAddedPointLimit(int limit){higherAddedPointLimit=limit;}
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);public Logger logger=new Logger();
  public Policy directionCorrection=new Policy();
  public ElliotAll correctedElliotAll,elliotAll;public int correctedTimeFrame,requestedFrame=PERIOD_D1;
@@ -285,7 +286,7 @@ public class Owner : Api {
         factory = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh'
         source += r'''
 }
-public class Config {public bool useIndicatorDirectionCorrection=true,m1DirectionCorrectionEnabled=true;}
+public class Config {public int higherAddedPointLimit=1;public bool useIndicatorDirectionCorrection=true,m1DirectionCorrectionEnabled=true;}
 public class ExpertAdvisorMtf3In3M1Indicator : Owner {
  public ExpertAdvisorMtf3In3M1Indicator(MarketContext market,bool draw,bool correction,bool requireM5){
   marketContext=market;isDirectionCorrectionEnabled=correction;
@@ -307,6 +308,7 @@ public class Fixture : Api {
   var config=new Config();
   var chart=ZigZagElliotStrategyFactory.create(original.marketContext,config);
   var monitor=ZigZagElliotStrategyFactory.createM1(original.marketContext,config,false);
+  Check(chart.higherAddedPointLimit==1 && monitor.higherAddedPointLimit==1,"both callers use the configured limit");
   Check(chart.directionCorrection.enabled && monitor.directionCorrection.enabled,"both callers opt in");
   var left=chart.selectJudgmentElliotAll(original);
   var right=monitor.selectJudgmentElliotAll(original);
