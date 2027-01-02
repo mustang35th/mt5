@@ -163,7 +163,7 @@ public:
     }
 
     /**
-     * 監視元以外の同じ実銘柄・M1チャートを探す。
+     * 監視元以外の同じ実銘柄・監視足のチャートを探す。
      *
      * @return 参照できた場合true。見つからない場合はIDを0で返す。
      */
@@ -191,7 +191,7 @@ public:
                 return false;
             }
 
-            if (timeFrame == PERIOD_M1) {
+            if (timeFrame == _Period) {
                 fromChartId = chartId;
                 return true;
             }

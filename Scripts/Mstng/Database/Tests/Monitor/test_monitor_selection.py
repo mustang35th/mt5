@@ -30,7 +30,7 @@ def selection_fixture(name='ZigZagElliotMonitorSelection'):
     source = (MONITOR / 'Selection' / (name + '.mqh')).read_text(encoding='utf-8-sig')
     result = 'public class ' + name + ':Api {\n'
     if name == 'ZigZagElliotMonitorPriority':
-        result += 'public static int ZZE_M1_H1_RANGE_FILTER_MODE=1;\n'
+        result += 'public class MonitorFrame {public static int mode=1;public static int rangeMode(){return mode;}}\n'
     for kind, field in re.findall(r'^    (datetime|bool|string|int|double) (\w+);', source, re.M):
         result += 'public ' + syntax(kind) + ' ' + field + ';\n'
     if name + '()' in source:
@@ -142,7 +142,7 @@ public class Fixture:Api {
   b.chartStatus.set(ZIGZAG_MONITOR_CHART_TEMPLATE_FAILED,"手動 ");
   selection.begin(120,states);
   Check(b.chartStatus.getText()=="手動 テンプレ失敗","manual display retained");
-  Check(selection.message.Contains("未完了") && a.chartStatus.getText()=="前回M1見送り","incomplete round visibly expires");
+  Check(selection.message.Contains("未完了") && a.chartStatus.getText()=="前回足見送り","incomplete round visibly expires");
   Check(selection.select(states,evaluator,true)==-1,"old results not reused in new round");
   currentBar=60;selection.reset();selection.begin(60,states);a.result.completed=true;
   foreach(var state in states){state.result.status=2;state.quote=false;}
@@ -157,13 +157,13 @@ public class Fixture:Api {
   Check(priority.getReason().Contains("P50以上"),"reason at P50");
   priority.capture(new H1RangeWarning{hasPips=false});
   Check(priority.getReason()=="H1統計比較不能（後順位）","unknown reason");
-  ZigZagElliotMonitorPriority.ZZE_M1_H1_RANGE_FILTER_MODE=2;
+  ZigZagElliotMonitorPriority.MonitorFrame.mode=2;
   string guide=ZigZagElliotMonitorPriority.getSelectionGuide();
   Check(guide.Contains("P75未満 → P75以上 → 統計比較不能") && guide.Contains("spread/P50"),"configured guide");
   priority.capture(new H1RangeWarning{pips=90,mode=2});priority.spreadPips=2;
   Check(priority.getCategory()==0 && priority.getReason().Contains("P75未満")
       && priority.getSpreadRatio()==0.025,"P75 selection still compares spread/P50");
-  ZigZagElliotMonitorPriority.ZZE_M1_H1_RANGE_FILTER_MODE=1;
+  ZigZagElliotMonitorPriority.MonitorFrame.mode=1;
   foreach(double bad in new[]{0.0,-1.0,double.NaN,double.PositiveInfinity,EMPTY_VALUE}){
    priority.capture(new H1RangeWarning{p50=bad});Check(priority.getCategory()==2,"invalid median is unknown");
   }

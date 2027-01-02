@@ -11,12 +11,12 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
- * 保持済みの通貨状態から、共通のM1枠に対する確認進捗を集計する。
+ * 保持済みの通貨状態から、共通の監視足に対する確認進捗を集計する。
  * 価格履歴の取得やエントリー分析を追加せず、描画に必要な状態だけを保持する。
  */
 class ZigZagElliotMonitorProgress {
 public:
-    /** 集計対象のサーバーM1枠。 */
+    /** 集計対象のサーバー監視足。 */
     datetime targetBarTime;
 
     /** 確認中の正規通貨名。実処理中でなければ空文字。 */
@@ -31,22 +31,22 @@ public:
     /** 有効な監視対象数。 */
     int totalCount;
 
-    /** 対象M1枠の判定完了数。条件未達も含む。 */
+    /** 対象足の判定完了数。条件未達も含む。 */
     int completedCount;
 
-    /** 対象M1枠で確認を試み、データなどを待っている数。 */
+    /** 対象足で確認を試み、データなどを待っている数。 */
     int waitingCount;
 
-    /** 対象M1枠の確認でエラーになった数。 */
+    /** 対象足の確認でエラーになった数。 */
     int errorCount;
 
-    /** 対象M1枠でまだ確認を試みていない数。 */
+    /** 対象足でまだ確認を試みていない数。 */
     int uncheckedCount;
 
     /** 現在確認中の数。完了・待機・未確認と重複しない。 */
     int checkingCount;
 
-    /** 対象M1枠の判定で成立した数。 */
+    /** 対象足の判定で成立した数。 */
     int entryCount;
 
     /** 全通貨確認後の優先候補・選定理由。 */
@@ -79,7 +79,7 @@ public:
     }
 
     /**
-     * 最後に受信したサーバー時刻から、全通貨共通の表示対象M1枠を求める。
+     * 最後に受信したサーバー時刻から、全通貨共通の表示対象足を求める。
      *
      * @return サーバー時刻が未取得なら0。
      */
@@ -89,15 +89,15 @@ public:
             return 0;
         }
 
-        return (datetime)((long)currentTime - (long)currentTime % 60);
+        return (datetime)((long)currentTime - (long)currentTime % PeriodSeconds(_Period));
     }
 
     /**
      * 取得済みの状態だけで現在足の進捗を更新する。
-     * 履歴未取得や旧足の同期待ちは、実際に確認した共通M1枠で待機に分類する。
+     * 履歴未取得や旧足の同期待ちは、実際に確認した共通監視足で待機に分類する。
      *
      * @param fromStates 全監視対象。画面外の通貨も集計する。
-     * @param fromTargetBarTime 集計対象のサーバーM1枠。
+     * @param fromTargetBarTime 集計対象のサーバー監視足。
      */
     void updateCounts(CArrayObj &fromStates, const datetime fromTargetBarTime) {
         this.targetBarTime = fromTargetBarTime;

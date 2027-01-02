@@ -10,9 +10,10 @@
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
- * M5・M1の波動と補正情報の文字列・色・詳細を組み立てる。
+ * 上位足と監視足の波動と補正情報の文字列・色・詳細を組み立てる。
  */
 class MonitorWaveFormatter {
 public:
@@ -28,7 +29,7 @@ public:
             return "未採用";
         }
 
-        string text = MonitorWaveFormatter::getWaveText(fromWaves.m5) + " / " + MonitorWaveFormatter::getWaveText(fromWaves.m1);
+        string text = MonitorWaveFormatter::getWaveText(fromWaves.upper) + " / " + MonitorWaveFormatter::getWaveText(fromWaves.current);
         if (fromWaves.correctionTimeFrame != PERIOD_CURRENT) {
             text += " 補";
         }
@@ -70,16 +71,16 @@ public:
      * 採用状態、両足の詳細、補正対象と分析時刻を説明する。
      */
     static string getWaveTooltip(ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
-        string text = fromState.canonicalSymbolName + " / 波動 M5/M1"
+            const datetime fromCurrentBarTime) {
+        string text = fromState.canonicalSymbolName + " / 波動 " + MonitorFrame::waves()
             + "\n表示：" + MonitorWaveFormatter::getWaveCellText(fromState.result.waves);
         if (!fromState.result.waves.analyzed) {
             text += "\n今回の波動分析結果はまだありません。";
         } else if (!fromState.result.waves.adopted) {
             text += "\n分析結果は判定へ採用されていません。";
         } else {
-            text += MonitorWaveFormatter::getWaveDetails(fromState.result.waves.m5, "M5")
-                + MonitorWaveFormatter::getWaveDetails(fromState.result.waves.m1, "M1");
+            text += MonitorWaveFormatter::getWaveDetails(fromState.result.waves.upper, MonitorFrame::upperLabel())
+                + MonitorWaveFormatter::getWaveDetails(fromState.result.waves.current, MonitorFrame::label());
             if (fromState.result.waves.correctionTimeFrame != PERIOD_CURRENT) {
                 string correctionTimeFrame = AlertCorrectionTimeFrame::label(fromState.result.waves.correctionTimeFrame,
                     fromState.result.waves.secondCorrectionTimeFrame);
@@ -90,14 +91,14 @@ public:
             }
         }
 
-        text += "\n分析対象M1：" + MonitorTimeFormatter::formatServerTime(fromState.result.waves.targetM1BarTime)
-            + " SRV / " + MonitorTimeFormatter::formatJapanTime(fromState.result.waves.targetM1BarTime) + " JST"
+        text += "\n分析対象" + MonitorFrame::label() + "：" + MonitorTimeFormatter::formatServerTime(fromState.result.waves.targetBarTime)
+            + " SRV / " + MonitorTimeFormatter::formatJapanTime(fromState.result.waves.targetBarTime) + " JST"
             + "\n確認時刻：" + MonitorTimeFormatter::formatServerTime(fromState.result.evaluatedAtSrv)
             + " SRV / " + MonitorTimeFormatter::formatJapanTime(fromState.result.evaluatedAtSrv) + " JST";
-        if (fromState.result.waves.targetM1BarTime > 0
-                && fromState.result.waves.targetM1BarTime != fromCurrentM1BarTime) {
-            text += "\n前回の分析結果です。現在の対象M1："
-                + MonitorTimeFormatter::formatServerTime(fromCurrentM1BarTime) + " SRV";
+        if (fromState.result.waves.targetBarTime > 0
+                && fromState.result.waves.targetBarTime != fromCurrentBarTime) {
+            text += "\n前回の分析結果です。現在の対象" + MonitorFrame::label() + "："
+                + MonitorTimeFormatter::formatServerTime(fromCurrentBarTime) + " SRV";
         }
 
         if (fromActive) {

@@ -9,10 +9,11 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
- * 監視したM1で実際に評価した条件と値を保持する。停止位置で未評価と未達を区別する。
+ * 監視足で実際に評価した条件と値を保持する。停止位置で未評価と未達を区別する。
  */
 struct ZigZagElliotMonitorEntryDetails {
     /** 詳細表示用の最初の未達理由。空なら今回の判定・待機状態を表示する。 */
@@ -21,7 +22,7 @@ struct ZigZagElliotMonitorEntryDetails {
     /** 事前判定で長中期の逆行1を許容した場合true。 */
     bool longMediumPullback;
 
-    /** 安定したM1判定で確定した同一シグナルの回数。未評価の場合0。 */
+    /** 安定した監視足の判定で確定した同一シグナルの回数。未評価の場合0。 */
     int signalCount;
 
     /** 共通戦略のシグナル条件が止まった位置。 */
@@ -30,10 +31,10 @@ struct ZigZagElliotMonitorEntryDetails {
     /** 採用した分析のスプレッド（pips）。 */
     double spreadPips;
 
-    /** 採用したM1のGMMAトレンド判定に使ったカウント。 */
+    /** 採用した監視足のGMMAトレンド判定に使ったカウント。 */
     int gmmaTrendCount;
 
-    /** 採用したM1のGMMAクロス判定に使ったカウント。 */
+    /** 採用した監視足のGMMAクロス判定に使ったカウント。 */
     int gmmaCrossCount;
 
     /**
@@ -57,12 +58,28 @@ struct ZigZagElliotMonitorEntryDetails {
     }
 
     /**
-     * 元分析前に、対象M5時刻の有効な中短期順位だけを確認する。
+     * 元分析前に、対象M5の中短期順位を確認し、M5監視では長中期の方向一致も求める。
      * 順位方向が一致すれば候補方向は一意になる。
      */
     bool checkStrength(const CurrencyStrengthExecutionInfo &fromInfo) {
         this.reason = "";
         this.longMediumPullback = false;
+        if (_Period == PERIOD_M5) {
+            if (!fromInfo.isExactM5Bar()) {
+                this.reason = "対象M5の長中期・中短期順位が未取得・不正";
+
+                return false;
+            }
+
+            if (!fromInfo.isDirectionAligned(true) && !fromInfo.isDirectionAligned(false)) {
+                this.reason = "長中期・中短期の方向不一致または同順位";
+
+                return false;
+            }
+
+            return true;
+        }
+
         if (!fromInfo.isExactMediumShortM5Bar()) {
             this.reason = "対象M5の通貨順位が未取得・不正";
 
@@ -83,7 +100,7 @@ struct ZigZagElliotMonitorEntryDetails {
      *
      * @param fromAdopted 戦略が実際に採用した元または補正分析。未採用ならNULL。
      * @param fromStep 共通戦略の停止位置。
-     * @param fromDirectionMatched 通貨強弱の候補方向とM1の方向が一致する場合true。
+     * @param fromDirectionMatched 通貨強弱の候補方向と監視足の方向が一致する場合true。
      */
     void capture(ElliotAll *fromAdopted, const Mtf3In3JudgeStep fromStep,
             const bool fromDirectionMatched) {
@@ -107,7 +124,7 @@ struct ZigZagElliotMonitorEntryDetails {
         }
 
         if (fromStep == MTF3IN3_JUDGE_NOT_EVALUATED && !fromDirectionMatched) {
-            this.reason = "強弱とM1方向が逆";
+            this.reason = "強弱と" + MonitorFrame::label() + "方向が逆";
             return;
         }
 
@@ -129,42 +146,42 @@ struct ZigZagElliotMonitorEntryDetails {
     }
 
     /**
-     * M1 ZigZagの条件に到達したか返す。
+     * 監視足 ZigZagの条件に到達したか返す。
      */
     bool zigZagEvaluated() const {
         return this.judgeStep >= MTF3IN3_JUDGE_ZIGZAG;
     }
 
     /**
-     * M1 ZigZagを判定して通過したか返す。
+     * 監視足 ZigZagを判定して通過したか返す。
      */
     bool zigZagMatched() const {
         return this.judgeStep > MTF3IN3_JUDGE_ZIGZAG;
     }
 
     /**
-     * M1 GMMAトレンドの条件に到達したか返す。
+     * 監視足 GMMAトレンドの条件に到達したか返す。
      */
     bool gmmaTrendEvaluated() const {
         return this.judgeStep >= MTF3IN3_JUDGE_GMMA_TREND;
     }
 
     /**
-     * M1 GMMAトレンドを判定して通過したか返す。
+     * 監視足 GMMAトレンドを判定して通過したか返す。
      */
     bool gmmaTrendMatched() const {
         return this.judgeStep > MTF3IN3_JUDGE_GMMA_TREND;
     }
 
     /**
-     * M1 GMMAクロスの条件に到達したか返す。
+     * 監視足 GMMAクロスの条件に到達したか返す。
      */
     bool gmmaCrossEvaluated() const {
         return this.judgeStep >= MTF3IN3_JUDGE_GMMA_CROSS;
     }
 
     /**
-     * M1 GMMAクロスを判定して通過したか返す。
+     * 監視足 GMMAクロスを判定して通過したか返す。
      */
     bool gmmaCrossMatched() const {
         return this.judgeStep > MTF3IN3_JUDGE_GMMA_CROSS;
@@ -172,29 +189,29 @@ struct ZigZagElliotMonitorEntryDetails {
 
 private:
     /**
-     * M1で最初に未達となったシグナル条件の表示名を返す。
+     * 監視足で最初に未達となったシグナル条件の表示名を返す。
      */
     string getJudgeReason() const {
         switch (this.judgeStep) {
             case MTF3IN3_JUDGE_SPREAD:
                 return "スプレッド超過";
             case MTF3IN3_JUDGE_WAVE_DIRECTION:
-                return "M1波方向不一致";
+                return MonitorFrame::label() + "波方向不一致";
             case MTF3IN3_JUDGE_ANALYSIS_DIRECTION:
             case MTF3IN3_JUDGE_DIRECTION_ALIGNMENT:
                 return "時間足の方向不一致";
             case MTF3IN3_JUDGE_ZIGZAG:
-                return "M1 ZigZag追加中";
+                return MonitorFrame::label() + " ZigZag追加中";
             case MTF3IN3_JUDGE_WAVE:
-                return "D1方向・M5/M1波動未達";
+                return "D1方向・" + MonitorFrame::waves() + "波動未達";
             case MTF3IN3_JUDGE_GMMA_TREND:
-                return "M1 GMMAトレンド未達";
+                return MonitorFrame::label() + " GMMAトレンド未達";
             case MTF3IN3_JUDGE_GMMA_CROSS:
-                return "M1 GMMAクロス未達";
+                return MonitorFrame::label() + " GMMAクロス未達";
             case MTF3IN3_JUDGE_EMA200:
                 return "H1 EMA200方向未達・取得不可";
             case MTF3IN3_JUDGE_NOT_EVALUATED:
-                return "M1判定未実行";
+                return MonitorFrame::label() + "判定未実行";
             default:
                 return "";
         }

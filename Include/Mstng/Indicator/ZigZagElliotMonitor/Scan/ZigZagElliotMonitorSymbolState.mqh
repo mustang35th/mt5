@@ -29,16 +29,16 @@ public:
     /** 口座で解決した実際の銘柄名。未解決の場合は空文字。 */
     string symbolName;
 
-    /** M1の分析対象。 */
+    /** 監視足の分析対象。 */
     MarketContext marketContext;
 
     /** 初回または再開後の確認が完了した場合true。 */
     bool baselineReady;
 
-    /** 対象M1・固定M5・再試行期限・処理済み足。 */
+    /** 監視足・固定M5・再試行期限・処理済み足。 */
     ZigZagElliotMonitorEvaluationState evaluationState;
 
-    /** 最後に確認を開始した時点の共通サーバーM1枠。進捗表示専用。 */
+    /** 最後に確認を開始した時点の共通サーバー監視枠。進捗表示専用。 */
     datetime lastAttemptBarTime;
 
     /** 一覧に保持する直近の判定結果。 */
@@ -68,7 +68,7 @@ public:
     /** 同じ通貨で再利用する元分析。評価終了後は波動結果を保持しない。 */
     ElliotAll *analysis;
 
-    /** 同じ通貨で再利用するM1判定。補正結果と借用参照は評価終了時に解除する。 */
+    /** 同じ通貨で再利用する監視足の判定。補正結果と借用参照は評価終了時に解除する。 */
     ExpertAdvisorMTF_3in3 *strategy;
 
     /**
@@ -81,7 +81,7 @@ public:
             const string fromSymbolName) {
         this.canonicalSymbolName = fromCanonicalSymbolName;
         this.symbolName = fromSymbolName;
-        this.marketContext.setTimeFrame(PERIOD_M1);
+        this.marketContext.setTimeFrame(_Period);
         if (fromSymbolName != "") {
             this.marketContext.setSymbolName(fromSymbolName);
         }
@@ -132,7 +132,7 @@ public:
     }
 
     /**
-     * 分析の直前に元分析と通常版共通のM1判定を準備する。監視用の矢印は描画しない。
+     * 分析の直前に元分析と通常版共通の判定クラスを準備する。監視用の矢印は描画しない。
      * 一部の生成に失敗した場合は次回不足分だけ再作成する。
      */
     bool prepareAnalysisObjects(const ZigZagElliotConfig &fromEntryConfig) {
@@ -141,7 +141,7 @@ public:
         }
 
         if (this.strategy == NULL) {
-            this.strategy = ZigZagElliotStrategyFactory::createM1(this.marketContext, fromEntryConfig, false);
+            this.strategy = ZigZagElliotStrategyFactory::create(this.marketContext, fromEntryConfig, false);
         }
 
         return this.analysis != NULL && this.strategy != NULL;

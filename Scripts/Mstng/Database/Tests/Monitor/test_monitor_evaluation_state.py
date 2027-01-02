@@ -51,6 +51,10 @@ public class State {
 public class MqlTick {public double bid=150,ask=151;public long time=3600;}
 public class Config {public int retrySeconds=5;}
 public class Fixture {
+ static int _Period=PERIOD_M1;
+ int PeriodSeconds(int frame){return frame*60;}
+ class MonitorFrame {public static double spreadLimit(){''' + syntax(method(
+            (MONITOR / 'ZigZagElliotMonitorFrame.mqh').read_text(encoding='utf-8-sig'), 'spreadLimit')) + r'''}}
  const int PERIOD_M1=1,PERIOD_M5=5,ZIGZAG_MONITOR_ENTRY=2;bool initialized=true;Config config=new Config();
  ulong now=1000,evaluationStartedMicros=100;long bar=3600,server=3600,m5=3600;MqlTick quote=new MqlTick();
  ulong GetTickCount64(){return now;}ulong GetMicrosecondCount(){return 2100;}long TimeCurrent(){return server;}
@@ -106,6 +110,11 @@ public class Fixture {
   state.result.status=2;state.result.completed=false;Check(!prepareAutoDisplay(state,3600),"incomplete excluded");
   state.result.completed=true;state.marketContext.pipSize=0;Check(!prepareAutoDisplay(state,3600),"unknown pip size not zero spread");
   state.marketContext.pipSize=0.01;quote.ask=double.NaN;Check(!prepareAutoDisplay(state,3600),"invalid quote rejected");
+  _Period=PERIOD_M5;bar=3840;server=quote.time=3899;quote.ask=150.05;
+  Check(prepareAutoDisplay(state,3600),"M5 allows 5 pips at final second regardless of M1");
+  quote.ask=150.0501;Check(!prepareAutoDisplay(state,3600),"M5 rejects more than 5 pips");
+  server=3900;Check(!getFreshQuote(state,new MqlTick()),"next M5 rejects old selection");
+  _Period=PERIOD_M1;bar=3600;
   var other=new State();Check(other.evaluationState.isRetryDue(0) && other.evaluationState.getEvaluationBarTime()==0,"symbols own independent timing");
   other.symbolName="";now=100;Check(begin(other) && other.evaluationState.getEvaluationBarTime()==0,"unresolved symbol is throttled without pinning bar");
   now=5099;Check(!begin(other),"unresolved symbol waits");now=5100;Check(begin(other),"unresolved symbol retries at deadline");
@@ -123,6 +132,10 @@ public class Result {public long barTime;public int status;}
 public class State {public string canonicalSymbolName;public long lastAttemptBarTime;public EvaluationState evaluationState=new EvaluationState();public Result result=new Result();}
 public class States:List<State>{public int Total(){return Count;}public State At(int index){return this[index];}}
 public class Progress {
+ int _Period=1;long server=3899;
+ int PeriodSeconds(int frame){return frame*60;}
+ long TimeCurrent(){return server;}
+ long getCurrentBarTime(){''' + syntax(method(progress, 'getCurrentBarTime')) + r'''}
  const int ZIGZAG_MONITOR_ENTRY=2,ZIGZAG_MONITOR_ERROR=3;
  long targetBarTime;string activeSymbol="";int totalCount,completedCount,waitingCount,errorCount,uncheckedCount,checkingCount,entryCount;
  void clearCounts(){
@@ -131,6 +144,9 @@ public class Progress {
 '''+body+r'''}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  public string Run(){
+  Check(getCurrentBarTime()==3840,"M1 progress rolls each minute");
+  _Period=5;Check(getCurrentBarTime()==3600,"M5 progress keeps one five-minute round");
+  server=3900;Check(getCurrentBarTime()==3900,"new M5 round starts on boundary");
   var done=new State{canonicalSymbolName="USDJPY"};done.evaluationState.complete(true,3600);done.result.barTime=3600;done.result.status=2;
   var wait=new State{canonicalSymbolName="EURJPY",lastAttemptBarTime=3600};var error=new State{canonicalSymbolName="GBPJPY",lastAttemptBarTime=3600};error.result.status=3;
   var states=new States{done,wait,error,new State(),null};updateCounts(states,3600);

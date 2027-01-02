@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSort.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * 監視一覧の見出し、並び順と監視対象のコンボ、表示切替を管理する。
@@ -345,7 +346,7 @@ private:
      */
     void drawToolbar(const int fromStateCount, const bool fromMonitoring, const bool fromAutoOpen) {
         string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
-            + StringFormat(" / 対象%d / M1", fromStateCount);
+            + StringFormat(" / 対象%d / ", fromStateCount) + MonitorFrame::label();
 
         string monitorText = "監視：OFF";
         color monitorColor = C'70,75,83';
@@ -369,7 +370,7 @@ private:
         }
 
         this.registry.drawLabel("Title", this.layout.contentLeft, this.layout.panelTop + 11, this.layout.titleWidth,
-            this.layout.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
+            this.layout.bodyFontSize + 2, clrWhiteSmoke, title, title + "\n" + MonitorFrame::label() + "新バーごとに現行" + MonitorFrame::label() + "条件のエントリー判定を監視します。");
         string viewText = "監視一覧";
         if (this.detailView) {
             viewText = "判定内訳";
@@ -380,11 +381,11 @@ private:
         this.drawButton("MonitorButton", this.layout.monitorButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
             monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
         this.drawButton("AutoButton", this.layout.autoButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            autoText, autoColor, "同じM1の全通貨確認後、ENTRY優先候補を1ペア自動表示します。ONへの切替は次の選定から反映します。");
+            autoText, autoColor, "同じ" + MonitorFrame::label() + "の全通貨確認後、ENTRY優先候補を1ペア自動表示します。ONへの切替は次の選定から反映します。");
         this.drawButton("EntryPriorityButton", this.layout.entryPriorityButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
             entryPriorityText, entryPriorityColor,
-            "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
-                + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
+            "ONは今回の" + MonitorFrame::label() + "で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
+                + "\nOFFは全通貨を選択列で並べます。前回" + MonitorFrame::label() + "のENTRYは優先しません。");
     }
 
     /**

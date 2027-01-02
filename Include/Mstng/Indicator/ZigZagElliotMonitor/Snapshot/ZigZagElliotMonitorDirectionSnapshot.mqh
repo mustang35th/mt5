@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\AlertCorrectionTimeFrame.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * 1時間足の補正前BUY・SELLと、採用分析の比較用方向を値だけで保持する。
@@ -35,17 +36,17 @@ struct ZigZagElliotMonitorDirectionInfo {
 };
 
 /**
- * 安定したM1確認で取得したD1からM1までの補正前方向を表示用に保存する。
+ * 安定した監視足の確認で取得したD1から監視足までの補正前方向を表示用に保存する。
  * 採用分析がない場合も元方向を保持し、分析オブジェクトの寿命には依存しない。
  */
 struct ZigZagElliotMonitorDirectionSnapshot {
     /** 有効な元分析から方向の確認を行った場合true。 */
     bool analyzed;
 
-    /** 今回の確認対象M1開始サーバー時刻。 */
-    datetime targetM1BarTime;
+    /** 今回の監視足の開始サーバー時刻。 */
+    datetime targetBarTime;
 
-    /** D1・H4・H1・M15・M5・M1の順に保持する方向情報。 */
+    /** D1から監視足までの順に保持する方向情報。 */
     ZigZagElliotMonitorDirectionInfo items[6];
 
     /**
@@ -60,7 +61,7 @@ struct ZigZagElliotMonitorDirectionSnapshot {
      */
     void reset() {
         this.analyzed = false;
-        this.targetM1BarTime = 0;
+        this.targetBarTime = 0;
         ENUM_TIMEFRAMES timeFrames[6] = {
             PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
         };
@@ -80,32 +81,32 @@ struct ZigZagElliotMonitorDirectionSnapshot {
      *
      * @param fromOriginal 補正前の分析。NULL・未完了・対象不正の場合は未分析のまま保持する。
      * @param fromAdopted 戦略が採用した分析。NULLの場合も元方向は保存する。
-     * @param fromTargetM1BarTime 今回の確認対象M1開始サーバー時刻。
+     * @param fromTargetBarTime 今回の監視足の開始サーバー時刻。
      * @param fromCorrectionTimeFrame 採用した補正の1足目。
      * @param fromSecondCorrectionTimeFrame 2足補正のときに採用した2足目。
      */
     void capture(ElliotAll *fromOriginal, ElliotAll *fromAdopted,
-            const datetime fromTargetM1BarTime, const ENUM_TIMEFRAMES fromCorrectionTimeFrame,
+            const datetime fromTargetBarTime, const ENUM_TIMEFRAMES fromCorrectionTimeFrame,
             const ENUM_TIMEFRAMES fromSecondCorrectionTimeFrame = PERIOD_CURRENT) {
         this.reset();
         if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
-                || fromOriginal.marketContext.timeFrame != PERIOD_M1
+                || fromOriginal.marketContext.timeFrame != _Period
                 || fromOriginal.marketContext.symbolName == ""
-                || fromTargetM1BarTime <= 0 || fromTargetM1BarTime % 60 != 0) {
+                || fromTargetBarTime <= 0 || fromTargetBarTime % PeriodSeconds(_Period) != 0) {
             return;
         }
 
         this.analyzed = true;
-        this.targetM1BarTime = fromTargetM1BarTime;
+        this.targetBarTime = fromTargetBarTime;
         Mtf3In3HigherTimeFrameDecision decision;
-        Elliot *originalM1 = fromOriginal.getElliot(PERIOD_M1);
-        bool originalM1Valid = decision.isDirectionStateValid(originalM1, PERIOD_M1)
-            && originalM1.marketContext.symbolName == fromOriginal.marketContext.symbolName;
+        Elliot *originalEntry = fromOriginal.getElliot(_Period);
+        bool originalEntryValid = decision.isDirectionStateValid(originalEntry, _Period)
+            && originalEntry.marketContext.symbolName == fromOriginal.marketContext.symbolName;
         bool adoptedAnalysisAvailable = fromAdopted != NULL && fromAdopted.isAnalysisSucceeded
-            && fromAdopted.marketContext.timeFrame == PERIOD_M1
+            && fromAdopted.marketContext.timeFrame == _Period
             && fromAdopted.marketContext.symbolName == fromOriginal.marketContext.symbolName;
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < MonitorFrame::directionCount(); i++) {
             ENUM_TIMEFRAMES timeFrame = this.items[i].timeFrame;
             Elliot *original = fromOriginal.getElliot(timeFrame);
             if (!decision.isDirectionStateValid(original, timeFrame)
@@ -125,10 +126,10 @@ struct ZigZagElliotMonitorDirectionSnapshot {
             }
 
             bool corrected = (timeFrame == fromCorrectionTimeFrame || timeFrame == fromSecondCorrectionTimeFrame)
-                && AlertCorrectionTimeFrame::isAllowed(PERIOD_M1, timeFrame);
+                && AlertCorrectionTimeFrame::isAllowed(_Period, timeFrame);
             if (corrected) {
-                if (!originalM1Valid
-                        || !decision.isCorrectedDirectionStateValid(adopted, original, timeFrame, originalM1.isBuy)) {
+                if (!originalEntryValid
+                        || !decision.isCorrectedDirectionStateValid(adopted, original, timeFrame, originalEntry.isBuy)) {
                     continue;
                 }
             } else if (!decision.isDirectionStateValid(adopted, timeFrame)) {

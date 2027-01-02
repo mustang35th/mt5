@@ -22,12 +22,13 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTargetRegistry.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSelection.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\PriceHistorySymbolResolver.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
- * 通貨ペアを1件ずつ監視し、同じM1枠の全件完了後に優先ENTRYを1件表示する。
+ * 通貨ペアを1件ずつ監視し、同じ監視足の全件完了後に優先ENTRYを1件表示する。
  */
 class ZigZagElliotMonitorController : public ZigZagElliotMonitorScanRunner {
 public:
@@ -151,7 +152,7 @@ public:
             if (ZigZagElliotMonitorAutoDisplay::update(*this.selectedStates, this.selection, this.evaluator,
                     this.chartManager, this.autoOpen)) {
                 changed = true;
-                this.logger.info(__FUNCTION__, "M1表示選定 " + TimeToString(this.selection.barTime)
+                this.logger.info(__FUNCTION__, MonitorFrame::label() + "表示選定 " + TimeToString(this.selection.barTime)
                     + " " + this.selection.message);
             }
         }
@@ -279,7 +280,7 @@ private:
     /** 対象管理から借用する選択中一覧。切替成功時に更新し、破棄前に解除する。 */
     CArrayObj *selectedStates;
 
-    /** 既存M1判定を呼び出す担当。 */
+    /** 通常版と同じ判定を呼び出す担当。 */
     ZigZagElliotMonitorEvaluator evaluator;
 
     /** チャート起動と重複管理の担当。 */
@@ -288,7 +289,7 @@ private:
     /** 一覧描画の担当。 */
     DrawZigZagElliotMonitor view;
 
-    /** 今回のM1足の進捗と直近の確認時間。判定条件には使用しない。 */
+    /** 今回の監視足の進捗と直近の確認時間。判定条件には使用しない。 */
     ZigZagElliotMonitorProgress progress;
 
     /** 監視実行状態。 */
@@ -309,7 +310,7 @@ private:
     /** 画面変更の予約と1秒の監視周期。 */
     ElliotChartRedrawSchedule chartRedrawSchedule;
 
-    /** 同じM1枠の全件完了後に表示する1通貨の選定担当。 */
+    /** 同じ監視足の全件完了後に表示する1通貨の選定担当。 */
     ZigZagElliotMonitorSelection selection;
 
     /** 最後に判定・データ確認を試みたサーバー時刻。 */
@@ -365,7 +366,7 @@ private:
     }
 
     /**
-     * 通貨名に紐付くボタンから、判定状態と独立してM1チャートを表示する。
+     * 通貨名に紐付くボタンから、判定状態と独立して監視足のチャートを表示する。
      * 表示順が変わっても押した通貨を使い、成立時刻・回数・初回状態は変更しない。
      */
     void openManualChart(const string fromObjectName) {

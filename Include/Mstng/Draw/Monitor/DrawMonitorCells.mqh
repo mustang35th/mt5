@@ -15,6 +15,7 @@
 #include <Mstng\Draw\Monitor\MonitorWaveFormatter.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * 通常・詳細表示のセルと分割ラベルを描画し、不要になった行と波動部品を削除する。
@@ -113,7 +114,7 @@ private:
     }
 
     /**
-     * 採用した方向と、戦略の評価が到達したM1条件の値を描画する。
+     * 採用した方向と、戦略の評価が到達した監視足の条件の値を描画する。
      */
     void drawEntryDetailCells(const string fromRowPrefix, const int fromTop,
             const ZigZagElliotMonitorResult &fromResult, const bool fromFresh, const string fromTooltip) {
@@ -146,11 +147,11 @@ private:
         this.drawEntryValue(fromRowPrefix, 9, fromTop, fromFresh,
             fromResult.details.gmmaTrendEvaluated(), fromResult.details.gmmaTrendMatched(),
             MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaTrendCount),
-            "M1のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
+            MonitorFrame::label() + "のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
         this.drawEntryValue(fromRowPrefix, 10, fromTop, fromFresh,
             fromResult.details.gmmaCrossEvaluated(), fromResult.details.gmmaCrossMatched(),
             MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaCrossCount),
-            "M1のGMMAクロス。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
+            MonitorFrame::label() + "のGMMAクロス。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
 
         string zigZagText = "追加中";
         if (fromResult.details.zigZagMatched()) {
@@ -159,10 +160,10 @@ private:
 
         this.drawEntryValue(fromRowPrefix, 6, fromTop, fromFresh,
             fromResult.details.zigZagEvaluated(), fromResult.details.zigZagMatched(), zigZagText,
-            "M1の最新ZigZagポイント", fromTooltip);
+            MonitorFrame::label() + "の最新ZigZagポイント", fromTooltip);
         this.drawEntryValue(fromRowPrefix, 5, fromTop, fromFresh,
             fromResult.details.spreadEvaluated(), fromResult.details.spreadMatched(),
-            DoubleToString(fromResult.details.spreadPips, 1), "判定時のスプレッド（上限3 pips）", fromTooltip);
+            DoubleToString(fromResult.details.spreadPips, 1), "判定時のスプレッド（上限" + DoubleToString(MonitorFrame::spreadLimit(), 0) + " pips）", fromTooltip);
     }
 
     /**
@@ -191,16 +192,16 @@ private:
     }
 
     /**
-     * 補正前のD1・H4・H1・M15・M5・M1方向を、成立状態と独立して表示する。
+     * 補正前のD1から監視足までの方向を、成立状態と独立して表示する。
      */
     void drawDirectionCells(const string fromRowPrefix, const int fromTop,
             ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
+            const datetime fromCurrentBarTime) {
         int directionColumns[6] = {2, 9, 10, 11, 12, 13};
         ENUM_TIMEFRAMES timeFrames[6] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
-        bool fresh = !fromActive && fromCurrentM1BarTime > 0
-            && fromState.result.directions.targetM1BarTime == fromCurrentM1BarTime;
-        for (int i = 0; i < 6; i++) {
+        bool fresh = !fromActive && fromCurrentBarTime > 0
+            && fromState.result.directions.targetBarTime == fromCurrentBarTime;
+        for (int i = 0; i < MonitorFrame::directionCount(); i++) {
             ZigZagElliotMonitorDirectionInfo directionInfo = fromState.result.directions.items[i];
             bool available = fromState.result.directions.analyzed && directionInfo.available
                 && directionInfo.timeFrame == timeFrames[i];
@@ -230,26 +231,26 @@ private:
                 this.layout.columnLeft[columnIndex], fromTop, this.layout.columnWidth[columnIndex] - 5,
                 this.layout.bodyFontSize, directionColor, text,
                 MonitorEntryFormatter::getDirectionTooltip(fromState, directionInfo, timeFrames[i], fromActive,
-                    fromCurrentM1BarTime));
+                    fromCurrentBarTime));
         }
     }
 
     /**
-     * M5・M1の採用波動を、各足の方向色で同じ論理列内へ表示する。
+     * 上位足と監視足の採用波動を、各足の方向色で同じ論理列内へ表示する。
      * 狭い列と未分析・未採用は単一セルにし、全文をツールチップへ残す。
      */
     void drawWaveCell(const string fromRowPrefix, const int fromTop,
             ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
+            const datetime fromCurrentBarTime) {
         int cellWidth = (int)MathMax(0, this.layout.columnWidth[8] - 5);
-        string tooltip = MonitorWaveFormatter::getWaveTooltip(fromState, fromActive, fromCurrentM1BarTime);
+        string tooltip = MonitorWaveFormatter::getWaveTooltip(fromState, fromActive, fromCurrentBarTime);
         string fullText = MonitorWaveFormatter::getWaveCellText(fromState.result.waves);
         if (this.detailView && !fromState.result.waves.analyzed) {
             fullText = "—";
         }
 
-        bool fresh = !fromActive && fromCurrentM1BarTime > 0
-            && fromState.result.waves.targetM1BarTime == fromCurrentM1BarTime;
+        bool fresh = !fromActive && fromCurrentBarTime > 0
+            && fromState.result.waves.targetBarTime == fromCurrentBarTime;
         if (!fromState.result.waves.analyzed || !fromState.result.waves.adopted
                 || cellWidth < this.layout.bodyFontSize * 8) {
             this.removeWaveParts(fromRowPrefix);
@@ -268,25 +269,25 @@ private:
 
         int separatorWidth = this.layout.bodyFontSize + 4;
         int waveWidth = cellWidth - separatorWidth - correctionWidth;
-        int m5Width = waveWidth / 2;
-        int m1Width = waveWidth - m5Width;
-        int separatorLeft = this.layout.columnLeft[8] + m5Width;
-        int m1Left = separatorLeft + separatorWidth;
-        this.registry.drawLabel(fromRowPrefix + "Column8M5", this.layout.columnLeft[8], fromTop,
-            m5Width, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m5, fresh),
-            MonitorWaveFormatter::getWaveText(fromState.result.waves.m5), tooltip);
+        int upperWidth = waveWidth / 2;
+        int currentWidth = waveWidth - upperWidth;
+        int separatorLeft = this.layout.columnLeft[8] + upperWidth;
+        int currentLeft = separatorLeft + separatorWidth;
+        this.registry.drawLabel(fromRowPrefix + "Column8Upper", this.layout.columnLeft[8], fromTop,
+            upperWidth, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.upper, fresh),
+            MonitorWaveFormatter::getWaveText(fromState.result.waves.upper), tooltip);
         this.registry.drawLabel(fromRowPrefix + "Column8Separator", separatorLeft, fromTop,
             separatorWidth, this.layout.bodyFontSize, C'119,132,148', "/", tooltip);
-        this.registry.drawLabel(fromRowPrefix + "Column8M1", m1Left, fromTop,
-            m1Width, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m1, fresh),
-            MonitorWaveFormatter::getWaveText(fromState.result.waves.m1), tooltip);
+        this.registry.drawLabel(fromRowPrefix + "Column8Current", currentLeft, fromTop,
+            currentWidth, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.current, fresh),
+            MonitorWaveFormatter::getWaveText(fromState.result.waves.current), tooltip);
         if (corrected) {
             color correctionColor = C'119,132,148';
             if (fresh) {
                 correctionColor = clrGold;
             }
 
-            this.registry.drawLabel(fromRowPrefix + "Column8Correction", m1Left + m1Width, fromTop,
+            this.registry.drawLabel(fromRowPrefix + "Column8Correction", currentLeft + currentWidth, fromTop,
                 correctionWidth, this.layout.bodyFontSize, correctionColor, "補", tooltip);
         } else {
             this.registry.removeObject(this.objectPrefix + fromRowPrefix + "Column8Correction");
@@ -316,7 +317,7 @@ private:
             showPullback = fromState.result.details.longMediumPullback && !fromPreviousEvaluation;
         }
 
-        if (fromLongMedium && !fromActive && showPullback
+        if (_Period == PERIOD_M1 && fromLongMedium && !fromActive && showPullback
                 && fromState.result.strength.targetM5BarTime == fromCurrentM5BarTime
                 && (this.detailView || fromState.result.strength.longMediumGapDirection.isM1LongMediumPullbackAllowed(fromState.result.isBuy))) {
             tooltip = fromState.result.strength.longMediumGapDirection.getM1LongMediumPullbackText() + "\n" + tooltip;
@@ -358,9 +359,9 @@ private:
      */
     void removeWaveParts(const string fromRowPrefix) {
         string wavePrefix = this.objectPrefix + fromRowPrefix + "Column8";
-        this.registry.removeObject(wavePrefix + "M5");
+        this.registry.removeObject(wavePrefix + "Upper");
         this.registry.removeObject(wavePrefix + "Separator");
-        this.registry.removeObject(wavePrefix + "M1");
+        this.registry.removeObject(wavePrefix + "Current");
         this.registry.removeObject(wavePrefix + "Correction");
     }
 };

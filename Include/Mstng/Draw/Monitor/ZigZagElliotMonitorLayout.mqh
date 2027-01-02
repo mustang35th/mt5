@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_MONITOR_LAYOUT_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_MONITOR_LAYOUT_MQH
 
-
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * 監視一覧の列幅・行数・ボタンとフッターの配置を計算し、入力が同じ間は保持する。
@@ -175,13 +175,18 @@ public:
         }
 
         int directionBudget = (int)MathMin(textWidth, dataWidth * 28 / 100);
-        int directionWidth = (int)MathMin(this.bodyFontSize * 6, directionBudget / 6);
+        int directionCount = MonitorFrame::directionCount();
+        int directionWidth = (int)MathMin(this.bodyFontSize * 6, directionBudget / directionCount);
         this.columnWidth[2] = directionWidth;
         for (int i = 9; i < 14; i++) {
             this.columnWidth[i] = directionWidth;
         }
 
-        textWidth -= directionWidth * 6;
+        if (_Period == PERIOD_M5) {
+            this.columnWidth[13] = 0;
+        }
+
+        textWidth -= directionWidth * directionCount;
         this.columnWidth[8] = textWidth * 13 / 100;
         textWidth -= this.columnWidth[8];
         this.columnWidth[0] = textWidth * 13 / 94;

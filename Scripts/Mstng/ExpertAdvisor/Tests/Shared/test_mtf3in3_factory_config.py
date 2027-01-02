@@ -145,8 +145,13 @@ public class MonitorCaller : MqlApi {
     public ExpertAdvisorMTF_3in3 Run(MarketContext context,ExpertAdvisorMtf3In3Config fromEntryConfig) {
         this.marketContext=context;
 '''
+    frame = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorFrame.mqh").read_text(encoding="utf-8-sig")
+    init = method((ROOT / "Indicators/ZigZagElliotMonitor.mq5").read_text(encoding="utf-8-sig"), "OnInit")
+    assert init.index("!MonitorFrame::supported(_Period)") < init.index("new ZigZagElliotMonitorController")
+    allowed = syntax(method(frame, "supported")).strip().removeprefix("return ").removesuffix(";")
+    source += "if (!(" + allowed.replace("fromFrame", "context.timeFrame") + ")) return null;\n"
     prepare = method(monitor, "prepareAnalysisObjects")
-    start = prepare.index("this.strategy = ZigZagElliotStrategyFactory::createM1(")
+    start = prepare.index("this.strategy = ZigZagElliotStrategyFactory::create(")
     source += syntax(prepare[start:prepare.index(";", start) + 1]) + "\nreturn this.strategy; } }\n"
     return source
 
@@ -279,9 +284,10 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
             foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1}) {
                 var context=new MarketContext(frame);
                 Check(new NormalCaller().Run(context,input).correctionInitializations==expected,"normal correction policy");
-                if(frame==PERIOD_M1) {
+                if(frame==PERIOD_M1 || frame==PERIOD_M5) {
                     Check(new MonitorCaller().Run(context,input).correctionInitializations==expected,"monitor correction policy");
-                } else {
+                }
+                if(frame!=PERIOD_M1) {
                     var ea=frame==PERIOD_M5?ZigZagElliotStrategyFactory.createM5(context,false):
                         frame==PERIOD_M15?ZigZagElliotStrategyFactory.createM15(context,input,false):
                         ZigZagElliotStrategyFactory.createH1(context,input,false);
@@ -322,8 +328,12 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
                     var monitored=monitor.Run(context,input);
                     var displayed=normal.Run(context,input);
                     Check(monitored.GetType()==displayed.GetType(),"monitor and normal M1 share the current strategy class");
+                } else if(frame==PERIOD_M5) {
+                    input.m5D1ToM5EntryPolicyEnabled=true;
+                    CheckArgs(monitor.Run(context,input),"ExpertAdvisorMtf3In3M5Indicator",context,false);
+                    Check(monitor.Run(context,input).GetType()==normal.Run(context,input).GetType(),"shared M5 strategy");
                 } else {
-                    Check(monitor.Run(context,input)==null,"monitor rejects non-M1 context: "+frame);
+                    Check(monitor.Run(context,input)==null,"monitor rejects unsupported context: "+frame);
                 }
             }
             MarketContext h1=new MarketContext(PERIOD_H1);

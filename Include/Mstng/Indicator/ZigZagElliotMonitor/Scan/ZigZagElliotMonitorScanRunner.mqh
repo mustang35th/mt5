@@ -12,7 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorScanCycle.mqh>
 
 /**
- * 同じM1の間だけ走査し、時間制限または重い分析の後で次回へ引き継ぐ。
+ * 同じ監視足の間だけ走査し、時間制限または重い分析の後で次回へ引き継ぐ。
  * 個別の判定結果反映と通知は派生クラスに任せる。
  */
 class ZigZagElliotMonitorScanRunner : public ZigZagElliotMonitorEvaluationObserver {

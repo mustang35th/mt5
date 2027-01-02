@@ -19,6 +19,7 @@ def readiness_fixture():
     fixture = r'''
 using System;using System.Collections.Generic;
 public class Api {
+ public static int _Period=PERIOD_M1;
  public const int PERIOD_CURRENT=0,PERIOD_MN1=8,PERIOD_W1=7,PERIOD_D1=6,PERIOD_H4=5,PERIOD_H1=4,PERIOD_M15=3,PERIOD_M5=2,PERIOD_M1=1;
  public const int SERIES_SYNCHRONIZED=1,INVALID_HANDLE=-1;
  public const double EMPTY_VALUE=double.MaxValue;
@@ -74,6 +75,8 @@ public class Readiness:Api {
     frames = (ROOT / 'Include/Mstng/Elliot/ElliotTimeFrameRange.mqh').read_text(encoding='utf-8-sig')
     fixture += 'class ElliotTimeFrameRange:Api {public static int requiredBars(int fromTimeFrame){' + method(frames, 'requiredBars') + '}'
     fixture += 'public static int size(){' + method(frames, 'size') + '}'
+    for name in ('indexOf', 'countThrough'):
+        fixture += 'public static int ' + name + '(int fromTimeFrame){' + syntax(method(frames, name)) + '}'
     order = method(frames, 'at').replace('static ENUM_TIMEFRAMES supportedTimeFrames[]', 'int[] supportedTimeFrames')
     fixture += 'public static int at(int fromIndex){' + order + '}}'
     signatures = {
@@ -103,6 +106,8 @@ public class Fixture:Api {
   Check(!ready.prepareHistory("CHFJPY") && rateCalls.Count==2,"short copy fails but later frames still requested");
   Reset();synced[8]=false;syncAfterCopy[8]=false;
   Check(!ready.prepareHistory("CHFJPY"),"copied bars without synchronization remain waiting");
+  Reset();_Period=PERIOD_M5;synced[1]=false;copied[1]=0;synced[2]=false;
+  Check(ready.prepareHistory("CHFJPY") && string.Join(",",rateCalls.ToArray())=="2:206","M5 skips missing M1 history");
   return "PASS history readiness";
  }
 }

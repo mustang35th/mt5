@@ -218,7 +218,7 @@
 
 ## v3.96のM1補正方式の共通化
 
-通常版と[Monitor 1.46](../ZigZagElliotMonitor/ZigZagElliotMonitor.md)で、判定クラスの生成時に補正方式を設定します。通常版の条件と補正ON／OFFの設定は維持し、Monitorでも通常版M1の初期設定と同じ最大2足の補正を使用します。
+通常版と[Monitor 1.62](../ZigZagElliotMonitor/ZigZagElliotMonitor.md)で、判定クラスの生成時に補正方式を設定します。通常版の条件と補正ON／OFFの設定は維持し、Monitorでも通常版M1・M5の初期設定と同じ最大2足の補正を使用します。
 
 ## v3.95の補正表示の管理
 

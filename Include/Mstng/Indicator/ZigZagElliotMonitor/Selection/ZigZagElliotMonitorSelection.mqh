@@ -12,12 +12,12 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 
 /**
- * 共通M1枠の全対象が完了してから表示候補を1件選ぶ。
- * 未完了の枠は次のM1へ持ち越さず、表示の優先度とENTRY判定を分離する。
+ * 共通監視足の全対象が完了してから表示候補を1件選ぶ。
+ * 未完了の枠は次の監視足へ持ち越さず、表示の優先度とENTRY判定を分離する。
  */
 class ZigZagElliotMonitorSelection {
 public:
-    /** 対象の共通M1枠。 */
+    /** 対象の共通監視足。 */
     datetime barTime;
 
     /** 選定済み・見送り済みならtrue。同一枠では繰り返さない。 */
@@ -56,7 +56,7 @@ public:
 
         this.message = "全通貨確認中";
         if (this.barTime > 0 && !this.finished) {
-            this.message = "前回M1は未完了のため見送り ・ 全通貨確認中";
+            this.message = "前回足は未完了のため見送り ・ 全通貨確認中";
         }
 
         for (int i = 0; i < fromStates.Total(); i++) {

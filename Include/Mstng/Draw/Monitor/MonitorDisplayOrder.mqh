@@ -118,7 +118,7 @@ struct MonitorDisplayOrder {
     }
 
 private:
-    /** 表示順が有効な対象M1。 */
+    /** 表示順が有効な対象足。 */
     datetime barTime;
 
     /** 全通貨の索引を構築できた場合だけ再利用する。 */

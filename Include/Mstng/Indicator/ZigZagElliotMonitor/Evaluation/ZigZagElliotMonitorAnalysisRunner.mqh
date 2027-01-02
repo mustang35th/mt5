@@ -16,9 +16,10 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorResultBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
- * 準備が整った通貨の波動分析とM1判定を実行し、安定した判定だけ回数へ反映する。
+ * 準備が整った通貨の波動分析と監視足の判定を実行し、安定した判定だけ回数へ反映する。
  */
 class ZigZagElliotMonitorAnalysisRunner {
 public:
@@ -32,7 +33,7 @@ public:
         if (!fromState.prepareAnalysisObjects(fromConfig.entryConfig)) {
             fromState.clearAnalysisResults();
             fromResult.status = ZIGZAG_MONITOR_ERROR;
-            fromResult.message = "M1判定の作成に失敗しました";
+            fromResult.message = MonitorFrame::label() + "判定の作成に失敗しました";
             fromResult.shortMessage = "分析エラー";
 
             return;
@@ -85,7 +86,7 @@ public:
                         conversion.clear();
                         H1RangeWarning range;
                         H1RangeWarningAnalyzer::build(judgment.selected, true, 0.0,
-                            signalIsBuy, conversion, range, ZZE_M1_H1_RANGE_FILTER_MODE);
+                            signalIsBuy, conversion, range, MonitorFrame::rangeMode());
                         fromResult.priority.capture(range);
                     }
                 } else {

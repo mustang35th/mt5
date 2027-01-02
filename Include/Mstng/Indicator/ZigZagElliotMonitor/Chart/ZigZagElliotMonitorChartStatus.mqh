@@ -47,7 +47,7 @@ public:
     }
 
     /**
-     * 前のM1で未選定のまま残った候補だけを識別する。
+     * 前の監視足で未選定のまま残った候補だけを識別する。
      */
     bool isWaiting() {
         return this.status == ZIGZAG_MONITOR_CHART_WAIT;
@@ -91,7 +91,7 @@ public:
             case ZIGZAG_MONITOR_CHART_RECHECK_FAILED: return "起動直前の再確認で見送り";
             case ZIGZAG_MONITOR_CHART_WAIT: return "選定待ち";
             case ZIGZAG_MONITOR_CHART_OFF: return "自動表示OFF";
-            case ZIGZAG_MONITOR_CHART_EXPIRED: return "前回M1見送り";
+            case ZIGZAG_MONITOR_CHART_EXPIRED: return "前回足見送り";
             case ZIGZAG_MONITOR_CHART_EXCLUDED: return "選定除外（気配・足・spread）";
             case ZIGZAG_MONITOR_CHART_CANDIDATE: return "候補（非選定）";
             case ZIGZAG_MONITOR_CHART_BEST_OFF: return "優先候補（自動表示OFF）";

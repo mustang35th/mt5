@@ -4,9 +4,9 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
-// 複数通貨ペアのM1エントリーを監視・通知し、同じM1の全件完了後に優先候補を1ペア自動表示する。
+// 複数通貨ペアのM1・M5エントリーを監視・通知し、同じ監視足の全件完了後に優先候補を1ペア自動表示する。
 // 通常版と同じくH1・H4 EMA200一致をシグナル条件とし、初回成立後にH1親波値幅でENTRYを判定する。
-// 通常版M1と同じく、元のH4・H1 EMA200がM1方向と一致するときだけD1～M15の最大2足を補正する。
+// 通常版と同じく、元のH4・H1 EMA200が監視足の方向と一致するときだけD1～M15の最大2足を補正する。
 // 表示優先度はH1親波P50未満、P50以上、比較不能の順。同区分はspread/P50、同点は直前表示を優先する。
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link "https://www.mql5.com"
@@ -23,13 +23,14 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorController.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 
 #property version   ZIGZAG_ELLIOT_MONITOR_VERSION
 
-input group "01. 通貨ペア・M1監視"
+input group "01. 通貨ペア・M1・M5監視"
 input(name="起動時の監視対象") ENUM_ZIGZAG_MONITOR_TARGET monitorTargetMode = ZIGZAG_MONITOR_TARGET_GMO;
 input(name="監視を開始") bool monitoringEnabled = true;
 input(name="ENTRY通知") ENUM_ZIGZAG_MONITOR_NOTIFY entryNotificationMode = ZIGZAG_MONITOR_NOTIFY_POPUP;
@@ -63,7 +64,7 @@ ZigZagElliotMonitorController *monitorController = NULL;
 ZigZagElliotVersionLabel gVersionLabel;
 
 /**
- * 通常チャートで選択した通貨ペアのM1監視を初期化する。
+ * 通常チャートで選択した通貨ペアのM1・M5監視を初期化する。
  */
 int OnInit() {
     Logger logger(LOG_INFO);
@@ -86,6 +87,13 @@ int OnInit() {
     }
 
     IndicatorSetString(INDICATOR_SHORTNAME, "ZigZagElliotMonitor");
+    if (!MonitorFrame::supported(_Period)) {
+        logger.info(__FUNCTION__, "監視停止。M1またはM5を選択してください。");
+        gVersionLabel.show("ZigZagElliotMonitor", ZIGZAG_ELLIOT_MONITOR_VERSION + "  監視停止（M1・M5専用）");
+
+        return INIT_SUCCEEDED;
+    }
+
     ZigZagElliotMonitorConfig config;
     config.targetMode = monitorTargetMode;
     config.monitoringEnabled = monitoringEnabled;

@@ -14,9 +14,10 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
- * 1通貨ずつ通常版M1条件を評価し、分析資源への参照を残さず結果を返す。
+ * 1通貨ずつ通常版と共通の判定条件を評価し、分析資源への参照を残さず結果を返す。
  * 判定中の足交代・気配不足は破棄し、同じ足で確認できた判定だけ回数へ反映する。
  */
 class ZigZagElliotMonitorEvaluator {
@@ -31,14 +32,15 @@ public:
     }
 
     /**
-     * M1初期条件の監視設定を保持する。
+     * 監視足に応じた初期設定を保持する。
      *
      * @return 対応する設定で初期化できた場合true。
      */
     bool initialize(ZigZagElliotMonitorConfig &fromConfig) {
         this.destroy();
         if (fromConfig.retrySeconds < 1 || !fromConfig.entryConfig.useIndicatorDirectionCorrection
-                || !fromConfig.entryConfig.m1DirectionCorrectionEnabled
+                || (_Period == PERIOD_M1 && !fromConfig.entryConfig.m1DirectionCorrectionEnabled)
+                || (_Period == PERIOD_M5 && !fromConfig.entryConfig.m5D1ToM5EntryPolicyEnabled)
                 || !fromConfig.entryConfig.currencyStrengthEnabled
                 || !fromConfig.entryConfig.currencyStrengthEntryFilterEnabled
                 || fromConfig.entryConfig.m1CurrencyStrengthGapDirectionMode
@@ -61,7 +63,7 @@ public:
     }
 
     /**
-     * M1新バーまたは同じ足のデータ待機を評価する。
+     * 監視足の新バーまたは同じ足のデータ待機を評価する。
      *
      * @param fromState 呼び出し元が所有する通貨ごとの継続状態。
      * @param fromResult 分析オブジェクトに依存しない今回の結果。
@@ -100,7 +102,7 @@ public:
     }
 
     /**
-     * 全通貨確認後に同じM1の最新気配と3pips以内のスプレッドを確認する。
+     * 全通貨確認後に気配の有効期限と監視足別のスプレッド上限を再確認する。
      * 再分析・シグナル回数加算は行わず、選定用スプレッドだけ更新する。
      */
     bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState &fromState, const datetime fromBarTime) {
@@ -117,7 +119,7 @@ private:
     /** 開始表示の更新後に記録した、現在の確認処理の開始時刻。 */
     ulong evaluationStartedMicros;
 
-    /** 通常版M1条件と監視の再確認間隔。 */
+    /** 通常版と共通の判定条件と監視の再確認間隔。 */
     ZigZagElliotMonitorConfig config;
 
     /** Monitor内の通貨間で現在順位を共有する所有インスタンス。 */
@@ -135,7 +137,7 @@ private:
         ulong nowTick = GetTickCount64();
         datetime currentBarTime = 0;
         if (fromState.symbolName != "") {
-            currentBarTime = iTime(fromState.symbolName, PERIOD_M1, 0);
+            currentBarTime = iTime(fromState.symbolName, _Period, 0);
         }
 
         if (!fromState.evaluationState.tryBegin(currentBarTime, nowTick, this.config.retrySeconds)) {
@@ -167,7 +169,7 @@ private:
         }
 
         if (fromResult.barTime <= 0) {
-            fromResult.setPending("M1価格履歴の取得待ち", "履歴待ち");
+            fromResult.setPending(MonitorFrame::label() + "価格履歴の取得待ち", "履歴待ち");
 
             return false;
         }
@@ -205,7 +207,7 @@ private:
             return false;
         }
 
-        // データ取得中に別のM1へ移った場合は、古い順位で確定させない。
+        // データ取得中に別の監視足へ移った場合は、古い順位で確定させない。
         if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, fromQuote)) {
             fromResult.setPending("取得中に足が更新されました", "足更新待ち");
 
@@ -227,7 +229,7 @@ private:
     bool prepareAnalysis(ZigZagElliotMonitorSymbolState &fromState, ZigZagElliotMonitorResult &fromResult,
             MqlTick &fromQuote) {
         if (!this.analysisReadiness.prepareHistory(fromState.symbolName)) {
-            fromResult.setPending("MN1～M1の分析履歴の準備待ち", "履歴待ち");
+            fromResult.setPending("MN1～" + MonitorFrame::label() + "の分析履歴の準備待ち", "履歴待ち");
 
             return false;
         }
@@ -256,7 +258,7 @@ private:
     }
 
     /**
-     * 今回の結果を値で確定し、完了したM1だけ処理済みにする。
+     * 今回の結果を値で確定し、完了した監視足だけ処理済みにする。
      */
     bool finish(ZigZagElliotMonitorSymbolState &fromState,
             ZigZagElliotMonitorResult &fromResult) {

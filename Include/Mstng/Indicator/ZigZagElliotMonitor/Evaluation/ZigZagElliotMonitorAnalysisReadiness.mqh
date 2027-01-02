@@ -13,7 +13,7 @@
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
- * MonitorのMN1～M1の価格履歴と指標バッファの分析準備を確認する。
+ * MonitorのMN1～監視足の価格履歴と指標バッファの分析準備を確認する。
  * ハンドルプールは借用し、生成・解放や判定対象時刻・回数の更新は行わない。
  */
 class ZigZagElliotMonitorAnalysisReadiness {
@@ -23,7 +23,8 @@ public:
      */
     bool prepareHistory(const string fromSymbolName) {
         bool ready = true;
-        for (int i = 0; i < ElliotTimeFrameRange::size(); i++) {
+        int frameCount = ElliotTimeFrameRange::countThrough(_Period);
+        for (int i = 0; i < frameCount; i++) {
             ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
             int requiredBars = ElliotTimeFrameRange::requiredBars(timeFrame);
 
@@ -58,7 +59,8 @@ public:
 
         string labels[] = {"Stochastic短期", "Stochastic中期", "Stochastic長期", "GMMA30", "GMMA60", "ATR", "EMA200"};
         bool ready = true;
-        for (int i = 0; i < ElliotTimeFrameRange::size(); i++) {
+        int frameCount = ElliotTimeFrameRange::countThrough(_Period);
+        for (int i = 0; i < frameCount; i++) {
             ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
             int bars = Bars(fromSymbolName, timeFrame);
             if (bars <= 0) {

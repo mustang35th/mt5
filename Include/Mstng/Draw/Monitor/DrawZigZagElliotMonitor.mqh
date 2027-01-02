@@ -20,9 +20,10 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
- * 選択した対象通貨のM1判定とチャート表示状況を、独立した固定パネルに表示する。
+ * 選択した対象通貨の監視足の判定とチャート表示状況を、独立した固定パネルに表示する。
  * 現在の判定と保持された直近成立時刻を区別し、描画変更だけを呼び出し元へ通知する。
  */
 class DrawZigZagElliotMonitor {
@@ -88,7 +89,7 @@ public:
      * @param fromOpenCount 監視機能が現在保持しているチャート枚数。
      * @param fromMaxOpenCharts チャート表示枚数の上限。
      * @param fromLastEvaluationTime 最後に判定・データ確認を試みたサーバー時刻。
-     * @param fromProgress 共通の対象M1に対する進捗と確認処理の状況。
+     * @param fromProgress 共通の対象足に対する進捗と確認処理の状況。
      * @param fromTargetMode コントローラーが監視している通貨ペア範囲。
      * @param fromForceRows 全可視行を更新する場合true。通常の巡回では変更行だけ更新する。
      * @return 描画オブジェクトを変更した場合true。
@@ -284,7 +285,7 @@ private:
 
     /**
      * 値変更・行移動・確認中の切替があった可視行だけ描画する。
-     * 新しいM1・レイアウト変更時は全行を更新し、失敗行は次回再試行する。
+     * 新しい監視足・レイアウト変更時は全行を更新し、失敗行は次回再試行する。
      */
     void drawChangedRows(CArrayObj &fromStates, int &fromIndexes[],
             const ZigZagElliotMonitorProgress &fromProgress, const bool fromForceRows) {
@@ -329,7 +330,7 @@ private:
         string tooltip = MonitorEntryFormatter::buildTooltip(fromState, fromProgress, this.header.detailView);
         bool fresh = !style.active && fromProgress.targetBarTime > 0 && fromState.result.barTime == fromProgress.targetBarTime;
         if (this.header.detailView && fresh && fromState.result.details.judgeStep > MTF3IN3_JUDGE_WAVE) {
-            string waveReason = "M5/M1 主波1・3・5";
+            string waveReason = MonitorFrame::waves() + " 主波1・3・5";
             style.statusText += " / " + waveReason;
             tooltip = waveReason + "\n" + tooltip;
         }
@@ -345,7 +346,7 @@ private:
         this.cells.draw(rowPrefix, rowTop + 2, fromState, style.active, fresh, fromProgress.targetBarTime, tooltip);
         this.registry.drawButton("Open" + fromState.canonicalSymbolName, this.layout.columnLeft[7], rowTop + 1,
             (int)MathMax(1, this.layout.columnWidth[7] - 5), "表示", C'42,75,116',
-            fromState.canonicalSymbolName + "のM1チャートを表示して前面へ移動します。"
+            fromState.canonicalSymbolName + "の" + MonitorFrame::label() + "チャートを表示して前面へ移動します。"
                 + "\nエントリー成立・監視・自動表示のON/OFFに関係なく操作できます。",
             this.layout.rowHeight - 3, this.layout.bodyFontSize);
     }

@@ -10,7 +10,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 
 /**
- * 1通貨の評価対象M1・固定M5・再試行期限・処理済み足を管理する。
+ * 1通貨の評価対象足・固定M5・再試行期限・処理済み足を管理する。
  * 時計や価格系列は呼出側で取得し、進捗表示・シグナル回数・分析資源は所有しない。
  */
 class ZigZagElliotMonitorEvaluationState {
@@ -34,7 +34,7 @@ public:
 
     /**
      * 処理済み足と再試行間隔内を除き、今回の評価を受け付ける。
-     * 別の正のM1時刻なら再試行期限を待たず対象M5を固定し直す。
+     * 別の正の監視足の時刻なら再試行期限を待たず対象M5を固定し直す。
      * 足時刻が未取得の場合も再試行期限を更新し、既存の対象時刻は保持する。
      */
     bool tryBegin(const datetime fromBarTime, const ulong fromNowTick, const int fromRetrySeconds) {
@@ -81,27 +81,27 @@ public:
     }
 
     /**
-     * 現在評価しているM1バー開始時刻を返す。
+     * 現在評価している監視足の開始時刻を返す。
      */
     datetime getEvaluationBarTime() const {
         return this.evaluationBarTime;
     }
 
     /**
-     * M1評価へ固定したM5開始時刻を返す。
+     * 監視足評価へ固定したM5開始時刻を返す。
      */
     datetime getTargetM5BarTime() const {
         return this.targetM5BarTime;
     }
 
 private:
-    /** 判定を完了したM1バー開始時刻。 */
+    /** 判定を完了した監視足の開始時刻。 */
     datetime lastProcessedBarTime;
 
-    /** 現在評価しているM1バー開始時刻。 */
+    /** 現在評価している監視足の開始時刻。 */
     datetime evaluationBarTime;
 
-    /** 今回のM1評価へ固定したM5開始時刻。 */
+    /** 今回の監視足評価へ固定したM5開始時刻。 */
     datetime targetM5BarTime;
 
     /** 次に不足データを再確認できる経過ミリ秒。 */

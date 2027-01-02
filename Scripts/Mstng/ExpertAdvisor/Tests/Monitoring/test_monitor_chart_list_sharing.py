@@ -55,6 +55,8 @@ public class Config {public int maxOpenCharts=3;public string templateName="test
 public class Logger {public void error(string name,string message){}public void info(string name,string message){}}
 public class Manager {
  public string openChart(string symbol,bool front){return ZigZagElliotMonitorChartStatus.label(openResult(symbol,front));}
+ public int _Period=1;
+ public Dictionary<long,int> periods=new Dictionary<long,int>();
  public const int PERIOD_M1=1,PERIOD_CURRENT=0,ERR_CHART_NOT_FOUND=4103;
  public bool initialized=true,chartListSharing,chartListReady;
  public long monitorChartId=1;
@@ -73,8 +75,8 @@ public class Manager {
  public long ChartFirst(){scans++;if(failScan){error=1;return -1;}return live.Count==0?-1:live[0];}
  public long ChartNext(long id){int index=live.IndexOf(id);return index<0||index+1==live.Count?-1:live[index+1];}
  public string ChartSymbol(long id){if(!live.Contains(id)){error=1;return "";}return symbols[id];}
- public int ChartPeriod(long id){if(!live.Contains(id)){error=1;return 0;}return 1;}
- public long ChartOpen(string name,int period){opens++;if(failOpen){error=2;return 0;}long id=nextId++;live.Add(id);symbols[id]=name;return id;}
+ public int ChartPeriod(long id){if(!live.Contains(id)){error=1;return 0;}return periods.ContainsKey(id)?periods[id]:1;}
+ public long ChartOpen(string name,int period){opens++;if(failOpen){error=2;return 0;}long id=nextId++;live.Add(id);symbols[id]=name;periods[id]=period;return id;}
  public bool ChartApplyTemplate(long id,string name){return !failTemplate;}
  public void bringToFront(long id,bool force){}
 ''' + methods + r'''
@@ -82,6 +84,9 @@ public class Manager {
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
+  var five=new Manager{_Period=5};
+  Check(five.openChart("EURJPY",false)=="テンプレ受付" && five.periods[10]==5 && five.ChartPeriod(2)==1,"M5 opens without changing M1");
+  Check(five.openChart("EURJPY",false)=="既存表示" && five.opens==1,"M5 reuses matching chart");
   var manager=new Manager();manager.managedChartIds=new long[]{2};
   manager.beginChartListSharing();Check(manager.getOpenCount()==1 && manager.getOpenCount()==1 && manager.scans==1,"one scan within scope");
   Check(manager.openChart("EURJPY",false)=="既存表示" && manager.scans==1 && manager.opens==0,"existing chart shares snapshot");

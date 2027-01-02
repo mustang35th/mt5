@@ -10,12 +10,13 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartRegistry.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
- * M1成立結果と手動操作のチャート表示、および自動表示の重複起動を管理する。
+ * 監視足の成立結果と手動操作のチャート表示、および自動表示の重複起動を管理する。
  * 自分が開いたチャートだけを上限に数え、終了時もチャートは閉じない。
  */
 class ZigZagElliotMonitorChartManager {
@@ -87,7 +88,7 @@ public:
             direction = "BUY";
         }
 
-        string signalKey = fromSymbolName + "|M1|" + IntegerToString((long)fromResult.signalTime) + "|" + direction;
+        string signalKey = fromSymbolName + "|" + MonitorFrame::label() + "|" + IntegerToString((long)fromResult.signalTime) + "|" + direction;
         if (this.isSignalProcessed(signalKey)) {
             return ZIGZAG_MONITOR_CHART_PROCESSED;
         }
@@ -103,7 +104,7 @@ public:
     }
 
     /**
-     * 成立条件や自動表示設定に関係なく、指定通貨のM1を手動で前面表示する。
+     * 成立条件や自動表示設定に関係なく、指定通貨の監視足を手動で前面表示する。
      * 自動表示の処理済みシグナルには触れず、閉じたチャートも再表示できる。
      */
     ENUM_ZIGZAG_MONITOR_CHART_STATUS openManual(const string fromSymbolName) {
@@ -221,7 +222,7 @@ private:
         }
 
         ResetLastError();
-        long chartId = ChartOpen(fromSymbolName, PERIOD_M1);
+        long chartId = ChartOpen(fromSymbolName, _Period);
         int errorCode = GetLastError();
         if (!this.registry.finishOpen(chartId)) {
             this.logger.error(__FUNCTION__, "ChartOpen失敗。symbol=" + fromSymbolName + " error=" + IntegerToString(errorCode));
@@ -248,7 +249,7 @@ private:
     }
 
     /**
-     * 同じ実銘柄・M1・基準時刻・方向を既に処理したか確認する。
+     * 同じ実銘柄・監視足・基準時刻・方向を既に処理したか確認する。
      */
     bool isSignalProcessed(const string fromSignalKey) {
         for (int i = ArraySize(this.processedSignalKeys) - 1; i >= 0; i--) {

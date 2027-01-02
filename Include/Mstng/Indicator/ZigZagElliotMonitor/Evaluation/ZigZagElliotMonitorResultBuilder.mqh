@@ -12,6 +12,7 @@
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
@@ -35,15 +36,19 @@ public:
         fromResult.directions.capture(fromOriginal, adopted, fromResult.barTime,
             fromResult.waves.correctionTimeFrame, fromResult.waves.secondCorrectionTimeFrame);
 
-        fromResult.details.capture(adopted, fromStep,
-            fromExecutionInfo.isMediumShortDirectionAligned(fromSignalIsBuy));
+        bool strengthMatched = fromExecutionInfo.isMediumShortDirectionAligned(fromSignalIsBuy);
+        if (_Period == PERIOD_M5) {
+            strengthMatched = fromExecutionInfo.isDirectionAligned(fromSignalIsBuy);
+        }
+
+        fromResult.details.capture(adopted, fromStep, strengthMatched);
         fromResult.signalTime = fromSignalTime;
         fromResult.isBuy = fromSignalIsBuy;
         fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
         fromResult.completed = true;
-        fromResult.message = "M1エントリー条件未達";
+        fromResult.message = MonitorFrame::label() + "エントリー条件未達";
         fromResult.reasonCode = ZIGZAG_MONITOR_REASON_M1;
-        fromResult.shortMessage = "M1未達";
+        fromResult.shortMessage = MonitorFrame::label() + "未達";
 
         if (adopted == NULL) {
             ZigZagElliotMonitorResultBuilder::applyCorrectionRejection(
@@ -69,7 +74,7 @@ public:
     }
 
     /**
-     * 判定済みのM1未達に準備方向を表示する。ENTRY・再試行・回数には影響させない。
+     * 判定済みの監視足の条件未達に準備方向を表示する。ENTRY・再試行・回数には影響させない。
      */
     static void applyPreparation(const int fromDirection, ZigZagElliotMonitorResult &fromResult) {
         if (fromDirection == 0) {
@@ -123,13 +128,13 @@ private:
             fromResult.details.reason = "D1・H4・H1・M15のうち逆方向が3足以上";
         } else if (frame != "") {
             fromResult.shortMessage = frame + "補正不可";
-            fromResult.details.reason = "補正前の" + frame + " EMA200がM1方向と不一致または取得不可";
+            fromResult.details.reason = "補正前の" + frame + " EMA200が" + MonitorFrame::label() + "方向と不一致または取得不可";
         } else if (fromReason == ElliotCorrectionReason::CORRECTION_DIRECTION_INVALID) {
             fromResult.shortMessage = "方向不正";
             fromResult.details.reason = "補正前の売買方向を確認できません";
         } else if (fromReason == ElliotCorrectionReason::CORRECTION_INPUT_INVALID) {
             fromResult.shortMessage = "元分析不正";
-            fromResult.details.reason = "補正前のM1分析が無効です";
+            fromResult.details.reason = "補正前の" + MonitorFrame::label() + "分析が無効です";
         } else if (fromReason == ElliotCorrectionReason::CORRECTION_DISABLED) {
             fromResult.shortMessage = "補正無効";
             fromResult.details.reason = "方向補正が無効です";

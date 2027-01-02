@@ -7,13 +7,14 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_CONFIG_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CONFIG_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 
 /**
- * 選択した通貨ペアのM1監視とチャート表示の設定。
+ * 選択した通貨ペアのM1・M5監視とチャート表示の設定。
  */
 class ZigZagElliotMonitorConfig {
 public:
@@ -23,7 +24,7 @@ public:
     /** 起動時から監視を実行する場合true。 */
     bool monitoringEnabled;
 
-    /** 新規M1エントリーの通知方法。 */
+    /** 新規エントリーの通知方法。 */
     ENUM_ZIGZAG_MONITOR_NOTIFY entryNotificationMode;
 
     /** 新規成立時にチャートを自動表示する場合true。 */
@@ -47,11 +48,11 @@ public:
     /** 監視パネルのタイトル先頭に表示する端末名。 */
     string terminalDisplayName;
 
-    /** 既存のM1判定と通貨強弱取得に使用する設定。 */
+    /** 既存の監視足判定と通貨強弱取得に使用する設定。 */
     ZigZagElliotConfig entryConfig;
 
     /**
-     * 通常版M1の初期条件と、最小構成の表示設定を準備する。
+     * 通常版の初期条件と、最小構成の表示設定を準備する。
      */
     ZigZagElliotMonitorConfig() {
         this.targetMode = ZIGZAG_MONITOR_TARGET_GMO;
@@ -64,10 +65,9 @@ public:
         this.retrySeconds = ZZE_M1_RETRY_SECONDS;
         this.fontSize = 10;
         this.terminalDisplayName = "";
-        this.entryConfig.useIndicatorDirectionCorrection = true;
+        ZigZagElliotTimeFramePolicy::applyEntryInputs(this.entryConfig, _Period, true, true, true);
+        ZigZagElliotTimeFramePolicy::apply(this.entryConfig, _Period, true, true, true, 1);
         this.entryConfig.m1DirectionCorrectionEnabled = true;
-        this.entryConfig.currencyStrengthEnabled = true;
-        this.entryConfig.currencyStrengthEntryFilterEnabled = true;
         this.entryConfig.m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF;
         this.entryConfig.currencyStrengthRankVisible = false;
         this.entryConfig.currencyStrengthGapMailEnabled = false;

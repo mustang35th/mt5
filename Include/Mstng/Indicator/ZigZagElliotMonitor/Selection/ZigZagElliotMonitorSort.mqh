@@ -117,17 +117,17 @@ public:
      *
      * @param fromCurrent 移動を検討する通貨。
      * @param fromPrevious 比較相手の通貨。
-     * @param fromTargetM1BarTime 一覧が現在扱っている共通M1開始時刻。
+     * @param fromTargetBarTime 一覧が現在扱っている共通監視足の開始時刻。
      * @return 対象通貨を比較相手より前に表示する場合true。
      */
     bool comesBefore(const ZigZagElliotMonitorSymbolState &fromCurrent,
             const ZigZagElliotMonitorSymbolState &fromPrevious,
-            const datetime fromTargetM1BarTime) const {
+            const datetime fromTargetBarTime) const {
         if (this.columnIndex == monitorSortJudgment) {
-            return this.isJudgmentBefore(fromCurrent, fromPrevious, fromTargetM1BarTime);
+            return this.isJudgmentBefore(fromCurrent, fromPrevious, fromTargetBarTime);
         }
 
-        int entryOrder = this.compareEntryPriority(fromCurrent, fromPrevious, fromTargetM1BarTime);
+        int entryOrder = this.compareEntryPriority(fromCurrent, fromPrevious, fromTargetBarTime);
         if (entryOrder != 0) {
             return entryOrder < 0;
         }
@@ -144,8 +144,8 @@ public:
 
         if (this.columnIndex == monitorSortLongMedium || this.columnIndex == monitorSortMediumShort) {
             bool longMedium = this.columnIndex == monitorSortLongMedium;
-            bool currentAvailable = this.hasCurrentRanks(fromCurrent, longMedium, fromTargetM1BarTime);
-            bool previousAvailable = this.hasCurrentRanks(fromPrevious, longMedium, fromTargetM1BarTime);
+            bool currentAvailable = this.hasCurrentRanks(fromCurrent, longMedium, fromTargetBarTime);
+            bool previousAvailable = this.hasCurrentRanks(fromPrevious, longMedium, fromTargetBarTime);
             if (currentAvailable != previousAvailable) {
                 return currentAvailable;
             }
@@ -183,18 +183,18 @@ private:
     bool entryPriority;
 
     /**
-     * 対象M1足でエントリーした通貨を先にする。優先しない場合は同順位とする。
+     * 対象足でエントリーした通貨を先にする。優先しない場合は同順位とする。
      * @return 現在行が先なら負、直前行が先なら正、同順位なら0。
      */
     int compareEntryPriority(const ZigZagElliotMonitorSymbolState &fromCurrent,
             const ZigZagElliotMonitorSymbolState &fromPrevious,
-            const datetime fromTargetM1BarTime) const {
+            const datetime fromTargetBarTime) const {
         if (!this.entryPriority) {
             return 0;
         }
 
-        bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetM1BarTime);
-        bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetM1BarTime);
+        bool currentEntry = fromCurrent.result.isCurrentEntry(fromTargetBarTime);
+        bool previousEntry = fromPrevious.result.isCurrentEntry(fromTargetBarTime);
         if (currentEntry == previousEntry) {
             return 0;
         }
@@ -211,9 +211,9 @@ private:
      */
     bool isJudgmentBefore(const ZigZagElliotMonitorSymbolState &fromCurrent,
             const ZigZagElliotMonitorSymbolState &fromPrevious,
-            const datetime fromTargetM1BarTime) const {
-        int currentAge = this.getJudgmentAge(fromCurrent, fromTargetM1BarTime);
-        int previousAge = this.getJudgmentAge(fromPrevious, fromTargetM1BarTime);
+            const datetime fromTargetBarTime) const {
+        int currentAge = this.getJudgmentAge(fromCurrent, fromTargetBarTime);
+        int previousAge = this.getJudgmentAge(fromPrevious, fromTargetBarTime);
         if (currentAge != previousAge) {
             return currentAge < previousAge;
         }
@@ -224,7 +224,7 @@ private:
             return nameComparison < 0;
         }
 
-        int entryOrder = this.compareEntryPriority(fromCurrent, fromPrevious, fromTargetM1BarTime);
+        int entryOrder = this.compareEntryPriority(fromCurrent, fromPrevious, fromTargetBarTime);
         if (entryOrder != 0) {
             return entryOrder < 0;
         }
@@ -240,16 +240,16 @@ private:
 
     /**
      * 結果自身の時刻から、現在足0・前回足1・未確認2を返す。
-     * 足未取得の待機・エラーだけは結果の確認時刻をM1へ丸めて使う。
+     * 足未取得の待機・エラーだけは結果の確認時刻を監視足へ丸めて使う。
      * 分析開始時に先行更新されるlastAttemptBarTimeは参照しない。
      */
     int getJudgmentAge(const ZigZagElliotMonitorSymbolState &fromState,
-            const datetime fromTargetM1BarTime) const {
+            const datetime fromTargetBarTime) const {
         if (fromState.result.evaluatedAtSrv <= 0) {
             return 2;
         }
 
-        if (fromTargetM1BarTime <= 0) {
+        if (fromTargetBarTime <= 0) {
             return 1;
         }
 
@@ -260,10 +260,10 @@ private:
                 return 1;
             }
 
-            resultBarTime = fromState.result.evaluatedAtSrv - fromState.result.evaluatedAtSrv % 60;
+            resultBarTime = fromState.result.evaluatedAtSrv - fromState.result.evaluatedAtSrv % PeriodSeconds(_Period);
         }
 
-        if (resultBarTime == fromTargetM1BarTime) {
+        if (resultBarTime == fromTargetBarTime) {
             return 0;
         }
 
@@ -283,15 +283,15 @@ private:
     }
 
     /**
-     * 指定期間の順位が共通M1枠に対応するM5枠で取得済みか確認する。
+     * 指定期間の順位が共通監視足に対応するM5枠で取得済みか確認する。
      */
     bool hasCurrentRanks(const ZigZagElliotMonitorSymbolState &fromState,
-            const bool fromLongMedium, const datetime fromTargetM1BarTime) const {
-        if (fromTargetM1BarTime <= 0) {
+            const bool fromLongMedium, const datetime fromTargetBarTime) const {
+        if (fromTargetBarTime <= 0) {
             return false;
         }
 
-        datetime targetM5BarTime = M5BarTime::getBarTime(fromTargetM1BarTime);
+        datetime targetM5BarTime = M5BarTime::getBarTime(fromTargetBarTime);
 
         return fromState.result.strength.targetM5BarTime == targetM5BarTime
             && fromState.result.strength.hasRanks(fromLongMedium);

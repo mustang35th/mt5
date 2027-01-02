@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorPriority.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * 一覧の空表示、今回の判定進捗、直近の処理状況と自動表示の選定理由を描画する。
@@ -19,7 +20,7 @@
 class DrawMonitorSummary {
 public:
     /**
-     * 対象M1の判定件数と一覧に保持した前回分を含む件数を区別して表示する。
+     * 対象足の判定件数と一覧に保持した前回分を含む件数を区別して表示する。
      */
     static void draw(DrawMonitorObjectRegistry &fromRegistry, const ZigZagElliotMonitorLayout &fromLayout,
             const string fromObjectPrefix, const int fromStateCount, const int fromConfirmedCount,
@@ -41,14 +42,14 @@ public:
             fromRegistry.removeObject(fromObjectPrefix + "Empty");
         }
 
-        string summary = "対象M1 " + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime)
+        string summary = "対象" + MonitorFrame::label() + " " + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime)
             + StringFormat(" SRV  ・ 判定済み %d / %d  ・ ENTRY %d",
                 fromProgress.completedCount, fromProgress.totalCount, fromProgress.entryCount);
         string progressCounts = StringFormat("待機 %d  ・ 未確認 %d  ・ エラー %d  ・ 確認中 %d",
             fromProgress.waitingCount, fromProgress.uncheckedCount,
             fromProgress.errorCount, fromProgress.checkingCount);
         string summaryTooltip = summary + "\n" + progressCounts
-            + "\n判定済みは、この対象M1の成立・不成立が確定した通貨数です。"
+            + "\n判定済みは、この対象" + MonitorFrame::label() + "の成立・不成立が確定した通貨数です。"
             + StringFormat("\n起動・監視再開後の確認済み %d / %d", fromConfirmedCount, fromStateCount)
             + StringFormat("\n保持中のENTRY表示 %d（前回の対象足を含む）", fromEntryCount);
         if (fromLayout.visibleRowCount < fromStateCount) {
@@ -76,7 +77,7 @@ public:
             } else if (fromProgress.waitingCount > 0 || fromProgress.errorCount > 0) {
                 activityText += "  ・ データ再確認待ち";
             } else {
-                activityText += "  ・ 次のM1足待ち";
+                activityText += "  ・ 次の" + MonitorFrame::label() + "足待ち";
             }
         }
 

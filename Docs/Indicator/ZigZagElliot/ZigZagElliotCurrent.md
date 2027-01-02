@@ -92,7 +92,7 @@
 
 D1はBuySell補正の対象にできます。その場合は再分析したD1 Waveの▲／▼を確認します。D1の波番号を第1・3・5波に限定する条件ではありません。M5・M1の対象主波は副次波の有無を問いません。A・C波は対象外です。
 
-通常版M1・M5・M15とMonitorのM1では、[共通定数](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh) でH4確認とH1値幅制限を時間足別に設定します。どちらも初期ONです。H4を補正した場合も元のEMA200を確認します。H1とH4の線の上下関係は問いません。
+通常版M1・M5・M15とMonitorのM1・M5では、[共通定数](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh) でH4確認とH1値幅制限を時間足別に設定します。どちらも初期ONです。H4を補正した場合も元のEMA200を確認します。H1とH4の線の上下関係は問いません。
 
 | M1・M5・M15で他のシグナル条件を満たした場合 | isAlert | isEntry | 初回の消費 | アラートDB（保存有効時） |
 |---|---|---|---|---|
@@ -112,7 +112,7 @@ M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ�
 
 | 対象 | 通常版との関係 |
 |---|---|
-| [Monitor](../ZigZagElliotMonitor/ZigZagElliotMonitor.md) | M1固定。通常版と[共通の`createIndicator()`](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh)で`ExpertAdvisorMtf3In3M1Indicator`を生成。両方ともGMMAはM1のみ確認し、矢印は通常版だけ描画。中短期順位と補正分析の準備待ちは通常チャートM1と共通。通常版3.96とMonitor 1.46では元のH4・H1 EMA200がM1方向と一致したときにD1・H4・H1・M15の最大2足を補正。M5は補正対象外。巡回・気配確認・通知経路が異なるため、判定時刻や結果には差が出る場合がある |
+| [Monitor](../ZigZagElliotMonitor/ZigZagElliotMonitor.md) | 監視元のM1・M5に合わせて通常版と[共通の`createIndicator()`](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh)で各足の判定クラスを生成。補正は最大2足、矢印はOFF。必要順位はM1が中短期、M5が長中期・中短期。巡回・気配確認・通知経路が異なるため、判定時刻や結果には差が出る場合がある |
 | [List](ZigZagElliotList.md) | 一覧の抽出・並び替えとAlert収集は別機能。通常版のM1/M5専用判定を全モードで使うものではない。各一覧モードと生成設定を個別に確認する |
 | M5 EA・共通Factory | M5ポリシーを共有する箇所はあるが、共通M5クラスと通常版M5派生クラスは別。通常版固有のD1 Wave方向・H4 EMA200・H1親波の値幅制限・FE条件外はEAに適用しない |
 | [AlertHistory](ZigZagElliotAlertHistory.md) | 保存したアラートを表示・検証する。表示中のデータは保存時の条件・分析であり、現行条件で判定し直した結果ではない |
@@ -266,7 +266,7 @@ JPY換算は金額ではなく、円建ての1 pip価格幅（0.01円）へ値�
 
 ## M1の順位待ち・補正待ち
 
-通常チャートのM1とMonitorでは、次の場合に初回シグナルを消費せず、同じM1足の間は前回の試行開始から最短5秒で再確認します。
+通常チャートのM1とMonitorのM1では、次の場合に初回シグナルを消費せず、同じM1足の間は前回の試行開始から最短5秒で再確認します。
 
 | 状態 | 再試行する条件 |
 |---|---|

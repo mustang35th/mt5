@@ -77,7 +77,7 @@ public:
      * 固定したM5時刻の順位を取得し、参考表示用に両期間の増減を付加する。
      * 増減の不明・取得待ちはエントリー判定を止めない。
      *
-     * @param fromTargetM5BarTime 今回のM1評価に固定したM5開始時刻。
+     * @param fromTargetM5BarTime 今回の監視足評価に固定したM5開始時刻。
      * @param fromInfo 取得状態を含む結果の値コピー。
      * @return 有効な現在順位が対象M5時刻と一致した場合true。
      */
@@ -91,11 +91,12 @@ public:
             return false;
         }
 
-        this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo, true);
+        this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo, _Period == PERIOD_M1);
         fromInfo.longMediumGapDirectionFilterEnabled = false;
         fromInfo.mediumShortGapDirectionFilterEnabled = false;
         fromInfo.gapDirectionMailEnabled = false;
-        if (!fromInfo.hasMediumShortRanksAt(fromTargetM5BarTime)) {
+        if (!fromInfo.hasMediumShortRanksAt(fromTargetM5BarTime)
+                || (_Period == PERIOD_M5 && !fromInfo.isExactM5Bar())) {
             return false;
         }
 

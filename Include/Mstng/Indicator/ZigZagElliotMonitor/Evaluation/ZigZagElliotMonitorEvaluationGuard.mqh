@@ -11,6 +11,7 @@
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
 /**
@@ -19,7 +20,7 @@
 class ZigZagElliotMonitorEvaluationGuard {
 public:
     /**
-     * 対象M1・M5が現在枠のままで、30秒以内の有効な気配があるか確認する。
+     * 対象足・順位用M5が現在枠のままで、30秒以内の有効な気配があるか確認する。
      */
     static bool getFreshQuote(ZigZagElliotMonitorSymbolState &fromState, MqlTick &fromQuote) {
         datetime serverTime = TimeTradeServer();
@@ -28,10 +29,11 @@ public:
         }
 
         if (fromState.evaluationState.getEvaluationBarTime() <= 0 || serverTime < fromState.evaluationState.getEvaluationBarTime()
-                || serverTime >= fromState.evaluationState.getEvaluationBarTime() + 60
+                || serverTime >= fromState.evaluationState.getEvaluationBarTime() + PeriodSeconds(_Period)
                 || M5BarTime::getBarTime(serverTime) != fromState.evaluationState.getTargetM5BarTime()
-                || iTime(fromState.symbolName, PERIOD_M1, 0) != fromState.evaluationState.getEvaluationBarTime()
-                || iTime(fromState.symbolName, PERIOD_M5, 0) != fromState.evaluationState.getTargetM5BarTime()
+                || iTime(fromState.symbolName, _Period, 0) != fromState.evaluationState.getEvaluationBarTime()
+                || (_Period == PERIOD_M1 && iTime(fromState.symbolName, PERIOD_M5, 0)
+                    != fromState.evaluationState.getTargetM5BarTime())
                 || !SymbolInfoTick(fromState.symbolName, fromQuote)) {
             return false;
         }
@@ -39,12 +41,12 @@ public:
         return MathIsValidNumber(fromQuote.bid) && MathIsValidNumber(fromQuote.ask)
             && fromQuote.bid > 0.0 && fromQuote.ask >= fromQuote.bid
             && fromQuote.time >= fromState.evaluationState.getEvaluationBarTime()
-            && fromQuote.time < fromState.evaluationState.getEvaluationBarTime() + 60
+            && fromQuote.time < fromState.evaluationState.getEvaluationBarTime() + PeriodSeconds(_Period)
             && fromQuote.time <= serverTime + 2 && serverTime - fromQuote.time <= 30;
     }
 
     /**
-     * 全通貨確認後に同じM1の最新気配と3pips以内のスプレッドを確認する。
+     * 全通貨確認後に気配の有効期限と監視足別のスプレッド上限を再確認する。
      * 再分析・シグナル回数加算は行わず、選定用スプレッドだけ更新する。
      */
     static bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState &fromState, const datetime fromBarTime) {
@@ -63,7 +65,7 @@ public:
 
         // 3pips超を丸めて通さないよう、表示用のpips丸めは行わない。
         double spread = (quote.ask - quote.bid) / pipSize;
-        if (!MathIsValidNumber(spread) || spread < 0.0 || spread > 3.0 + 0.000000001) {
+        if (!MathIsValidNumber(spread) || spread < 0.0 || spread > MonitorFrame::spreadLimit() + 0.000000001) {
             return false;
         }
 
@@ -73,7 +75,7 @@ public:
     }
 
     /**
-     * 対象M1・M5枠、最新気配の鮮度と元分析の参照・時刻を確認する。
+     * 対象足・順位用M5枠、最新気配の鮮度と元分析の参照・時刻を確認する。
      * 同じ足の通常のティック変動は許容し、採用した開始時気配で判定する。
      * 補正再分析の内部にある元OHLC照合は、既存クラスの規則を維持する。
      */
@@ -82,14 +84,15 @@ public:
         MqlTick currentQuote;
         if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
                 || fromOriginal.marketContext.symbolName != fromState.symbolName
-                || fromOriginal.marketContext.timeFrame != PERIOD_M1
+                || fromOriginal.marketContext.timeFrame != _Period
                 || fromOriginal.elliotCurrent == NULL
-                || fromOriginal.elliotCurrent != fromOriginal.getElliot(PERIOD_M1)
+                || fromOriginal.elliotCurrent != fromOriginal.getElliot(_Period)
                 || !ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, currentQuote)) {
             return false;
         }
 
-        for (int i = 0; i < ElliotTimeFrameRange::size(); i++) {
+        int frameCount = ElliotTimeFrameRange::countThrough(_Period);
+        for (int i = 0; i < frameCount; i++) {
             ENUM_TIMEFRAMES timeFrame = ElliotTimeFrameRange::at(i);
             Elliot *elliot = fromOriginal.getElliot(timeFrame);
             if (elliot == NULL || elliot.getLatestPoint() == NULL || elliot.getLatestWave() == NULL
@@ -100,7 +103,7 @@ public:
                 return false;
             }
 
-            if ((timeFrame == PERIOD_M1 && elliot.currentOhlcBarTime != fromState.evaluationState.getEvaluationBarTime())
+            if ((timeFrame == _Period && elliot.currentOhlcBarTime != fromState.evaluationState.getEvaluationBarTime())
                     || (timeFrame == PERIOD_M5 && elliot.currentOhlcBarTime != fromState.evaluationState.getTargetM5BarTime())) {
                 return false;
             }

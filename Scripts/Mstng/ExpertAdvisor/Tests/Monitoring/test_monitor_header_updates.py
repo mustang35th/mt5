@@ -13,7 +13,7 @@ DRAW = ROOT / 'Include/Mstng/Draw/Monitor/DrawZigZagElliotMonitor.mqh'
 
 
 class MonitorHeaderUpdateTests(unittest.TestCase):
-    def test_summary_separates_current_entries_and_uses_m1_policy(self):
+    def test_summary_separates_current_entries_and_uses_chart_policy(self):
         summary = DRAW.with_name("DrawMonitorSummary.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("fromProgress.completedCount, fromProgress.totalCount, fromProgress.entryCount", summary)
         self.assertIn("前回の対象足を含む）\", fromEntryCount", summary)
@@ -22,7 +22,7 @@ class MonitorHeaderUpdateTests(unittest.TestCase):
         self.assertNotIn("P50未満", summary)
         priority = ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/Selection/ZigZagElliotMonitorPriority.mqh"
         guide = method(priority.read_text(encoding="utf-8-sig"), "getSelectionGuide")
-        self.assertIn("range.mode = ZZE_M1_H1_RANGE_FILTER_MODE;", guide)
+        self.assertIn("range.mode = MonitorFrame::rangeMode();", guide)
         self.assertIn("getCategoryText(i, thresholdLabel)", guide)
         self.assertIn("spread/P50", guide)
 
@@ -71,6 +71,7 @@ public class Columns {
         source = DRAW.with_name("DrawMonitorHeader.mqh").read_text(encoding="utf-8-sig")
         source = source.replace("this.registry.", "this.").replace("this.layout.", "this.")
         layout = DRAW.with_name("ZigZagElliotMonitorLayout.mqh").read_text(encoding="utf-8-sig")
+        frame = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorFrame.mqh").read_text(encoding="utf-8-sig")
         fields = source[source.index('private:'):]
         int_fields = re.findall(r'^    int (\w+);', fields + layout, re.M)
         methods = ''
@@ -99,6 +100,11 @@ public class SortOrder {
 }
 public class ZigZagElliotMonitorTarget { public static string getLabel(int target){return "Target"+target;} }
 public class View {
+ public static int _Period=1; const int PERIOD_M5=5;
+ class MonitorFrame {
+  public static int directionCount(){''' + method(frame, 'directionCount') + r'''}
+  public static string label(){''' + method(frame, 'label') + r'''}
+ }
  public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2,TERMINAL_SCREEN_DPI=3,OBJPROP_STATE=4,clrWhiteSmoke=5;
  public int chartWidth=1400,chartHeight=1000,dpi=96,targetMode;
  public long chartId;public bool initialized=true,detailView,rowDrawFailed,failHeader;
@@ -126,6 +132,9 @@ public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  static void Header(View view,int count,bool monitoring=true,bool autoOpen=true){view.drawPanelHeader(count,monitoring,autoOpen);}
  public static string Run(){
+  View._Period=5;var five=new View();five.requestedFontSize=10;five.prepareLayout(28);Header(five,28);
+  Check(five.texts["Title"].EndsWith("M5") && five.columnWidth[13]==0 && five.columnLeft[12]+five.columnWidth[12]==five.columnLeft[8],"M5 title and columns");
+  View._Period=1;
   var view=new View();view.requestedFontSize=10;view.prepareLayout(28);Header(view,28);
   Check(view.headerDraws==1 && view.drawn.Count==6,"initial panel title buttons headers");
   string key=view.layoutInputKey;int width=view.columnWidth[0];view.columnWidth[0]=-999;

@@ -1,0 +1,86 @@
+﻿//+------------------------------------------------------------------+
+//|                                     ZigZagElliotMonitorFrame.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_FRAME_MQH
+#define MSTNG_ZIGZAG_ELLIOT_MONITOR_FRAME_MQH
+
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+
+/**
+ * 監視元のチャート足に対応する表示と選定条件を返す。時間足変更時は再初期化される。
+ */
+class MonitorFrame {
+public:
+    /**
+     * 専用判定を利用できる監視足だけを許可する。
+     */
+    static bool supported(const ENUM_TIMEFRAMES fromFrame) {
+        return fromFrame == PERIOD_M1 || fromFrame == PERIOD_M5;
+    }
+
+    /**
+     * 一覧、通知とシグナル識別に使う監視足名を返す。
+     */
+    static string label() {
+        if (_Period == PERIOD_M5) {
+            return "M5";
+        }
+
+        return "M1";
+    }
+
+    /**
+     * 波動条件の上位足名を返す。
+     */
+    static string upperLabel() {
+        if (_Period == PERIOD_M5) {
+            return "M15";
+        }
+
+        return "M5";
+    }
+
+    /**
+     * 判定する主波の組を返す。
+     */
+    static string waves() {
+        return upperLabel() + "/" + label();
+    }
+
+    /**
+     * 一覧に表示するD1から監視足までの方向列数を返す。
+     */
+    static int directionCount() {
+        if (_Period == PERIOD_M5) {
+            return 5;
+        }
+
+        return 6;
+    }
+
+    /**
+     * 自動表示直前のスプレッド再確認に使う上限（pips）を返す。
+     */
+    static double spreadLimit() {
+        if (_Period == PERIOD_M5) {
+            return 5.0;
+        }
+
+        return 3.0;
+    }
+
+    /**
+     * 通常版と同じH1値幅の閾値区分を使う。
+     */
+    static H1RangeWarningMode rangeMode() {
+        ZigZagElliotEntryPolicy policy;
+        policy.load(_Period);
+
+        return policy.rangeMode;
+    }
+};
+
+#endif // MSTNG_ZIGZAG_ELLIOT_MONITOR_FRAME_MQH

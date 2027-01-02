@@ -26,6 +26,7 @@ class MonitorPolicyTests(unittest.TestCase):
         source = r'''
 using System;
 public class Api {
+ public const int PERIOD_M1=1,PERIOD_M5=5; public static int _Period=PERIOD_M1;
  public const int CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND=1,CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR=2;
 }
 public class Pair {
@@ -55,7 +56,7 @@ public class CurrencyStrengthExecutionInfo : Api {
 }
 public class CurrentProvider : Api {
  public int status=CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;public Pair pair=new Pair();public long offset;
- public void load(object context,long target,CurrencyStrengthExecutionInfo result,bool mediumShortOnly){if(!mediumShortOnly)throw new Exception("M1 must request medium-short validity");result.status=status;result.pairRankInfo=pair;pair.m5BarTime=target+offset;}
+ public void load(object context,long target,CurrencyStrengthExecutionInfo result,bool mediumShortOnly){if(mediumShortOnly!=(_Period==PERIOD_M1))throw new Exception("wrong rank period");result.status=status;result.pairRankInfo=pair;pair.m5BarTime=target+offset;}
 }
 public class GapProvider {
  public int calls,direction;public bool waiting;
@@ -82,7 +83,7 @@ public class Provider : Api {
         source += wrap(MONITOR / 'Evaluation/ZigZagElliotMonitorStrengthProvider.mqh', 'load',
                        'bool load(long fromTargetM5BarTime,CurrencyStrengthExecutionInfo fromInfo)')
         source += '''}
-public class Details {public string reason;public bool longMediumPullback;
+public class Details : Api {public string reason;public bool longMediumPullback;
 '''
         source += wrap(MONITOR / 'Evaluation/ZigZagElliotMonitorEntryDetails.mqh', 'checkStrength',
                        'bool checkStrength(CurrencyStrengthExecutionInfo fromInfo)')
@@ -127,6 +128,15 @@ public class Fixture {
   provider.executionProvider.pair.quoteMediumShortTermAverageRank=3;
   Check(provider.load(3600,info) && details.checkStrength(info),"opposite long-medium direction is reference only");
   Check(!provider.load(3601,info) && !provider.load(0,info),"invalid target rejected");
+  Api._Period=Api.PERIOD_M5;
+  Check(provider.load(3600,info) && !details.checkStrength(info),"M5 rejects opposing rank directions");
+  provider.executionProvider.pair.baseLongMediumTermAverageRank=0;
+  Check(!provider.load(3600,info),"M5 waits for missing long-medium ranks");
+  provider.executionProvider.pair.baseLongMediumTermAverageRank=1;
+  Check(provider.load(3600,info) && !details.checkStrength(info),"M5 rejects tied long-medium ranks");
+  provider.executionProvider.pair.quoteLongMediumTermAverageRank=2;
+  Check(provider.load(3600,info) && details.checkStrength(info),"M5 accepts both aligned ranks");
+  provider.executionProvider.offset=-300;Check(!provider.load(3600,info),"M5 rejects stale ranks");
   provider.executionProvider=null;Check(!provider.load(3600,info),"missing current provider rejected");
   return "PASS monitor current-rank policy";
  }
@@ -138,7 +148,9 @@ public class Fixture {
     def test_monitor_defaults_and_initialization_disable_gap_filter(self):
         config = (MONITOR / 'ZigZagElliotMonitorConfig.mqh').read_text(encoding='utf-8-sig')
         evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
-        self.assertIn('this.entryConfig.useIndicatorDirectionCorrection = true;', config)
+        self.assertIn('ZigZagElliotTimeFramePolicy::applyEntryInputs(this.entryConfig, _Period, true, true, true)', config)
+        self.assertIn('ZigZagElliotTimeFramePolicy::apply(this.entryConfig, _Period, true, true, true, 1)', config)
+        self.assertIn('!fromConfig.entryConfig.m5D1ToM5EntryPolicyEnabled', method(evaluator, 'initialize'))
         self.assertIn('!fromConfig.entryConfig.useIndicatorDirectionCorrection', method(evaluator, 'initialize'))
         self.assertIn('m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF', config)
         self.assertIn('!= M1_CURRENCY_STRENGTH_GAP_OFF', method(evaluator, 'initialize'))
@@ -153,7 +165,7 @@ public class Fixture {
         waves = (MONITOR / 'Snapshot/ZigZagElliotMonitorWaveSnapshot.mqh').read_text(encoding='utf-8-sig')
         waves = waves.split('struct ZigZagElliotMonitorWaveSnapshot {')[1]
         reset = syntax(method(waves, 'reset'))
-        capture = syntax(method(waves, 'capture'))
+        capture = syntax(method(waves, 'capture')).replace('ENUM_TIMEFRAMES', 'int')
         rules = ROOT / 'Include/Mstng/Common/AlertCorrectionTimeFrame.mqh'
         source = '''
 using System;
@@ -165,18 +177,21 @@ public class Analysis {
  public int secondCorrectionTimeFrame;
  public int getElliot(int frame){return frame;}
 }
-public class Wave {public void reset(){} public void capture(int frame){}}
+public class Wave {public int value;public void reset(){value=0;} public void capture(int frame){value=frame;}}
 public class Snapshot:Fixture {
- public int correctionTimeFrame,secondCorrectionTimeFrame,targetM1BarTime;
+ public int correctionTimeFrame,secondCorrectionTimeFrame,targetBarTime;
  public bool adopted,analyzed;
- Wave m5=new Wave(),m1=new Wave();
+ public Wave upper=new Wave(),current=new Wave();
  void reset(){''' + reset + '''}
- public void capture(Analysis fromAnalysis,int fromTargetM1BarTime,int fromCorrectionTimeFrame){''' + capture + '''}
+ public void capture(Analysis fromAnalysis,int fromTargetBarTime,int fromCorrectionTimeFrame){''' + capture + '''}
 }
 public class Fixture {
  public const int PERIOD_CURRENT=0,PERIOD_D1=16408,PERIOD_H4=16388,PERIOD_H1=16385,PERIOD_M15=15,PERIOD_M5=5,PERIOD_M1=1;
+ public static int _Period=PERIOD_M1;
  static bool Marked(int timeFrame,int fromCorrectionTimeFrame,int fromSecondCorrectionTimeFrame=0) { return ''' + expression + '''; }
  public static string Run() {
+  foreach(int period in new[]{PERIOD_M1,PERIOD_M5}) {
+  _Period=period;
   foreach(int frame in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15}) {
    if(!Marked(frame,frame) || Marked(frame,PERIOD_M1)) throw new Exception("adopted higher correction marker");
   }
@@ -184,6 +199,7 @@ public class Fixture {
   int[] frames={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1};
   for(int i=0;i<4;i++)for(int j=i+1;j<4;j++){
    snapshot.capture(new Analysis{secondCorrectionTimeFrame=frames[j]},60,frames[i]);
+   if(snapshot.upper.value!=(period==PERIOD_M1?5:15) || snapshot.current.value!=period)throw new Exception("wave pair");
    foreach(int frame in frames){
     if(Marked(frame,snapshot.correctionTimeFrame,snapshot.secondCorrectionTimeFrame)!=(frame==frames[i]||frame==frames[j]))
       throw new Exception("adopted pair markers");
@@ -194,6 +210,7 @@ public class Fixture {
    if(snapshot.adopted || snapshot.secondCorrectionTimeFrame!=0 || snapshot.correctionTimeFrame!=0)throw new Exception("stale rejection");
   }
   if(Marked(PERIOD_M5,PERIOD_M5) || Marked(PERIOD_M1,PERIOD_M1)) throw new Exception("lower frame cannot be corrected");
+  }
   return "PASS";
  }
 }

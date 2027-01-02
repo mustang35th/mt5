@@ -10,6 +10,7 @@
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * エントリーの方向、判定内訳と通貨行の説明を組み立てる。
@@ -26,7 +27,7 @@ public:
             return tooltip + "\n元方向：未分析";
         }
 
-        for (int i = 0; i < ArraySize(fromDirections.items); i++) {
+        for (int i = 0; i < MonitorFrame::directionCount(); i++) {
             string periodText = EnumToString(fromDirections.items[i].timeFrame);
             StringReplace(periodText, "PERIOD_", "");
             string text = "—";
@@ -49,7 +50,7 @@ public:
     static string getDirectionTooltip(ZigZagElliotMonitorSymbolState *fromState,
             const ZigZagElliotMonitorDirectionInfo &fromDirection,
             const ENUM_TIMEFRAMES fromTimeFrame, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
+            const datetime fromCurrentBarTime) {
         string timeFrameText = EnumToString(fromTimeFrame);
         StringReplace(timeFrameText, "PERIOD_", "");
         string text = fromState.canonicalSymbolName + " / " + timeFrameText + "方向"
@@ -88,15 +89,15 @@ public:
             reason = fromState.result.shortMessage;
         }
 
-        text += "\n分析対象M1：" + MonitorTimeFormatter::formatServerTime(fromState.result.directions.targetM1BarTime)
-            + " SRV / " + MonitorTimeFormatter::formatJapanTime(fromState.result.directions.targetM1BarTime) + " JST"
+        text += "\n分析対象" + MonitorFrame::label() + "：" + MonitorTimeFormatter::formatServerTime(fromState.result.directions.targetBarTime)
+            + " SRV / " + MonitorTimeFormatter::formatJapanTime(fromState.result.directions.targetBarTime) + " JST"
             + "\n確認時刻：" + MonitorTimeFormatter::formatServerTime(fromState.result.evaluatedAtSrv)
             + " SRV / " + MonitorTimeFormatter::formatJapanTime(fromState.result.evaluatedAtSrv) + " JST"
             + "\n判定理由：" + reason;
-        if (fromState.result.directions.targetM1BarTime > 0
-                && fromState.result.directions.targetM1BarTime != fromCurrentM1BarTime) {
-            text += "\n前回のM1の保存値です。現在の対象M1："
-                + MonitorTimeFormatter::formatServerTime(fromCurrentM1BarTime) + " SRV";
+        if (fromState.result.directions.targetBarTime > 0
+                && fromState.result.directions.targetBarTime != fromCurrentBarTime) {
+            text += "\n前回の" + MonitorFrame::label() + "の保存値です。現在の対象" + MonitorFrame::label() + "："
+                + MonitorTimeFormatter::formatServerTime(fromCurrentBarTime) + " SRV";
         }
 
         if (fromActive) {
@@ -122,10 +123,10 @@ public:
             }
         }
 
-        text += "\n現在の対象M1：" + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime) + " SRV"
-            + "\n直近の確認対象M1：" + MonitorTimeFormatter::formatServerTime(fromState.lastAttemptBarTime) + " SRV"
+        text += "\n現在の対象" + MonitorFrame::label() + "：" + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime) + " SRV"
+            + "\n直近の確認対象" + MonitorFrame::label() + "：" + MonitorTimeFormatter::formatServerTime(fromState.lastAttemptBarTime) + " SRV"
             + "\n判定：" + fromState.result.message
-            + "\nM1判定足：" + MonitorTimeFormatter::formatServerTime(fromState.result.barTime) + " SRV"
+            + "\n" + MonitorFrame::label() + "判定足：" + MonitorTimeFormatter::formatServerTime(fromState.result.barTime) + " SRV"
             + "\n強弱対象：" + MonitorTimeFormatter::formatServerTime(fromState.result.targetM5BarTime) + " SRV"
             + "\n確認時刻：" + MonitorTimeFormatter::formatServerTime(fromState.result.evaluatedAtSrv) + " SRV"
             + "\n確認処理時間：" + MonitorTimeFormatter::formatDuration(fromState.result.durationMs);
@@ -133,7 +134,7 @@ public:
             text += "\n現在確認中です。判定・処理時間は直前に完了した確認の記録です。";
         } else if (fromState.result.evaluatedAtSrv > 0
                 && fromState.lastAttemptBarTime != fromProgress.targetBarTime) {
-            text += "\n前回の対象足の結果です。現在の対象M1の結果ではありません。";
+            text += "\n前回の対象足の結果です。現在の対象" + MonitorFrame::label() + "の結果ではありません。";
         }
 
         if (fromState.lastEntryTime > 0) {

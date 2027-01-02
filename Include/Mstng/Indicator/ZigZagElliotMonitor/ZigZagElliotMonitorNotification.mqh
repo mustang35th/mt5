@@ -8,11 +8,12 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_NOTIFICATION_MQH
 
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /**
- * M1エントリー成立時の端末内通知方式。
+ * 監視足のエントリー成立時の端末内通知方式。
  */
 enum ENUM_ZIGZAG_MONITOR_NOTIFY {
     ZIGZAG_MONITOR_NOTIFY_POPUP = 0, // ポップアップ
@@ -21,7 +22,7 @@ enum ENUM_ZIGZAG_MONITOR_NOTIFY {
 };
 
 /**
- * 監視で成立したM1エントリーを、判定時の波動・通貨強弱とともに端末へ通知する。
+ * 監視足で成立したエントリーを、判定時の波動・通貨強弱とともに端末へ通知する。
  */
 class ZigZagElliotMonitorNotification {
 public:
@@ -44,13 +45,13 @@ public:
             return;
         }
 
-        string message = "[M1 ENTRY] " + fromSymbol + " " + Constant::getBuySell(fromResult.isBuy);
+        string message = "[" + MonitorFrame::label() + " ENTRY] " + fromSymbol + " " + Constant::getBuySell(fromResult.isBuy);
         if (fromGmo) {
             message += " [G]";
         }
 
         message += "  " + TimeToString(TimeJapanUtil::getJapanTime(fromResult.evaluatedAtSrv), TIME_SECONDS) + " JST"
-            + "\n波動 M5 " + formatWave(fromResult.waves.m5) + " / M1 " + formatWave(fromResult.waves.m1)
+            + "\n波動 " + MonitorFrame::upperLabel() + " " + formatWave(fromResult.waves.upper) + " / " + MonitorFrame::label() + " " + formatWave(fromResult.waves.current)
             + "\n順位差（直近変化） 長中期 " + formatStrength(fromResult.strength, true)
             + " / 中短期 " + formatStrength(fromResult.strength, false);
         if (fromResult.details.longMediumPullback) {

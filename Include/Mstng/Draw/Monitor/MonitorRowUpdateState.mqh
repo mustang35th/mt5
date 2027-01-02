@@ -10,7 +10,7 @@
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
 
 /**
- * 対象M1・レイアウト・各行の通貨と確認状態から一覧の再描画範囲を決める。
+ * 対象足・レイアウト・各行の通貨と確認状態から一覧の再描画範囲を決める。
  */
 class MonitorRowUpdateState {
 public:
@@ -70,7 +70,7 @@ private:
     /** 各可視行へ最後に描画した確認中状態。 */
     bool rowActive[];
 
-    /** 最後に行へ反映した対象M1時刻。 */
+    /** 最後に行へ反映した対象足の時刻。 */
     datetime rowTargetBarTime;
 
     /** 最後に行へ反映した位置・幅・文字サイズ・表示モード・DPI。 */

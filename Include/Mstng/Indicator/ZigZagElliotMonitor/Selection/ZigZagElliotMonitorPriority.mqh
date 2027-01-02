@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 
 /**
  * 自動表示の候補区分。小さい値から優先し、説明にも同じ順番を使う。
@@ -21,7 +22,7 @@ enum ZigZagElliotMonitorPriorityCategory {
 
 /**
  * ENTRY候補の表示優先度。採用H1親波の値幅と同じ銘柄・波番号の統計を値で保持する。
- * M1の閾値未満、閾値以上、比較不能の順。同区分ではスプレッド/P50を比較する。
+ * 監視足の閾値未満、閾値以上、比較不能の順。同区分ではスプレッド/P50を比較する。
  * 売買条件や利益予測には使用しない。
  */
 struct ZigZagElliotMonitorPriority {
@@ -37,7 +38,7 @@ struct ZigZagElliotMonitorPriority {
     /** 同じ親波番号の中央値。元通貨pips。 */
     double p50;
 
-    /** M1のENTRY判定に使う閾値。元通貨pips。 */
+    /** 監視足のENTRY判定に使う閾値。元通貨pips。 */
     double threshold;
 
     /** 選定理由に表示する閾値方式。 */
@@ -137,11 +138,11 @@ struct ZigZagElliotMonitorPriority {
     }
 
     /**
-     * 候補の有無にかかわらず、M1共通設定の閾値と選定順を説明する。
+     * 候補の有無にかかわらず、監視足共通設定の閾値と選定順を説明する。
      */
     static string getSelectionGuide() {
         H1RangeWarning range;
-        range.mode = ZZE_M1_H1_RANGE_FILTER_MODE;
+        range.mode = MonitorFrame::rangeMode();
         string thresholdLabel = range.modeText();
         string categories = "";
         for (int i = ZIGZAG_MONITOR_PRIORITY_BELOW; i <= ZIGZAG_MONITOR_PRIORITY_UNKNOWN; i++) {

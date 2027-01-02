@@ -109,6 +109,7 @@ public class Evaluator : Api {
 public class Logger {public void info(string method,string message){}}
 ''' + applier + auto + r'''
 public class Controller : Api {
+ public class MonitorFrame {public static string label(){return "M1";}}
  public bool initialized=true,executing,monitoring=true,autoOpen=true;
  public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();
  public ZigZagElliotMonitorSelection selection=new ZigZagElliotMonitorSelection();public Logger logger=new Logger();
