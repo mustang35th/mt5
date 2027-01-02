@@ -50,7 +50,7 @@ public class Compare : MqlApi {
         bool currencyStrengthEnabled=strength,currencyStrengthEntryFilterEnabled=false;
         bool h1CurrencyStrengthEntryFilterEnabled=strength,m15CurrencyStrengthEntryFilterEnabled=strength;
         bool m1CurrencyStrengthEntryFilterEnabled=true,m5CurrencyStrengthEntryFilterEnabled=true;
-        int higherAddedPointLimit=1;
+        const int indicatorHigherAddedPointLimit=1;
         int m5CurrencyStrengthMinimumRankDifference=1;
 """ + syntax(normal) + """
         return fromConfig;

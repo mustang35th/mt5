@@ -6,7 +6,7 @@
 
 /**
  * ENTRY判定条件：通常版ZigZagElliot（H1 → M15 → M5 → M1）。
- * 【固定】は通常版の固定条件、【設定可能】はinputで変更できる条件。ON/OFFは初期値を示す。
+ * エントリー条件と方向補正は通常版の固定条件。表示項目の初期値は個別に示す。
  * 各項目は比較しやすい順に記載しており、コードの実行順ではない。
  *
  * ■ 読み方・共通ルール
@@ -16,7 +16,7 @@
  *   シグナル成立だけではENTRYにならない。このインジケーター自体は発注しない。
  * ・回数は補正前の現在足の基準ポイント（getLatestPoint2）の時刻と売買方向で管理する。
  *   通常版では初回シグナルだけをENTRY判定の対象とする。
- * ・ZigZag追加点：現在足は不可。採用分析の直上足からD1までは合計1足まで（設定変更可）。
+ * ・ZigZag追加点：現在足は不可。採用分析の直上足からD1までは合計1足まで。
  *   上限超過では初回を消費せず次の現在足で判定する。方向補正の足数とは別に数える。
  * ・上位足補正：元のH4・H1の実測EMA200がともに現在足の売買方向と一致する場合のみ許可。
  *   逆方向の1～2足をまとめて現在足方向に補正し、上位から現在足まで一度だけ再分析する。
@@ -31,9 +31,9 @@
  *
  * ■ H1エントリー条件
  *
- * 【方向一致・補正】設定可能：補正ON
+ * 【方向一致・補正】固定：補正ON
  * ・元H1を基準にD1・H4のうち逆方向の2足まで補正し、採用したD1・H4・H1の売買方向が一致。
- * ・補正OFFでは元分析で一致が必要。MN1・W1は参考表示のみ。
+ * ・MN1・W1は参考表示のみ。
  *
  * 【エリオット波動】固定
  * ・採用したD1・H1の波動方向も売買と一致。買いは▲、売りは▼。
@@ -64,9 +64,9 @@
  *
  * ■ M15エントリー条件
  *
- * 【方向一致・補正】設定可能：補正ON
+ * 【方向一致・補正】固定：補正ON
  * ・D1・H4・H1のうち、元M15と逆方向の2足まで補正可能。
- * ・採用分析ではD1・H4・H1・M15がすべて同方向。補正OFFでは元分析で一致が必要。
+ * ・採用分析ではD1・H4・H1・M15がすべて同方向。
  *
  * 【エリオット波動】固定
  * ・H1・M15の主波がそれぞれ第1波・第3波・第5波。副次波の有無は問わない。
@@ -121,9 +121,9 @@
  * 【ポイント・スプレッド】固定
  * ・M5の最新ZigZagポイントが追加点ではないこと。スプレッド5pips以下。
  *
- * 【エントリー回数】固定／H1表示波の回数制限のみ設定可能：OFF
+ * 【エントリー回数】固定
  * ・元M5の基準ポイント時刻・売買方向ごとの初回シグナルが対象。
- * ・H1表示波の回数制限をONにすると、同じH1表示波での再ENTRYも禁止する。
+ * ・H1表示波ごとの再ENTRY制限はOFF。
  *
  * 【H1値幅によるENTRY制限】M5用定数：ON／P50
  * ・採用したH1親波（1・3・5）が売買と同方向で、親区間全体の通常pipsが銘柄・親波番号別の
@@ -137,11 +137,10 @@
  *
  * ■ M1エントリー条件
  *
- * 【方向一致・補正】設定可能：補正ON
+ * 【方向一致・補正】固定：補正ON
  * ・M5は補正前から元M1と同方向が必要。
  * ・D1・H4・H1・M15のうち、元M1と逆方向の2足まで補正可能。
  * ・採用分析ではD1・H4・H1・M15・M5・M1がすべて同方向。
- * ・補正OFFでは、補正前から全6足の方向一致が必要。
  *
  * 【エリオット波動】固定
  * ・M5・M1の主波が、それぞれ第1波・第3波・第5波のいずれか。
@@ -322,25 +321,16 @@ const bool currencyStrengthRankDeltaBandVisible = false;
 /** 既存のアラートRunの初期設定と照合するための旧固定値。P50判定には使用しない。 */
 const double h1RangeWarningJpyPips = 100.0;
 
-input group "01. エントリー条件・方向補正"
-
-/** 判定足より上の時間足で許容する最新ZigZag追加点の数。 */
-input(name="上位足のZigZag追加点上限（D1まで）")
-ZigZagElliotAddedPointLimit higherAddedPointLimit = ZZE_ADDED_POINT_ONE;
-
 /** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向の最大2足を補正する。 */
-input(name="H1・M15の方向補正（最大2足）")
-bool h1DirectionCorrectionEnabled = true;
+const bool h1DirectionCorrectionEnabled = true;
 
 /** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向の最大2足を補正する。 */
-input(name="M1の方向補正（最大2足）")
-bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
+const bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
 
-/** H1表示波ごとのエントリー回数制限を使用する場合true。 */
-input(name="H1表示波の回数制限")
-bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
+/** M5のH1表示波ごとのエントリー回数制限は無効とする。 */
+const bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
 
-input group "02. チャート・波動表示"
+input group "01. チャート・波動表示"
 
 /** 同方向のH1親波の値幅がP50以上の場合に注意を表示する。成立条件は変更しない。 */
 input(name="H1値幅注意を表示（P50）") bool h1RangeWarningEnabled = true;
@@ -359,7 +349,7 @@ input(name="副次波の親情報") ZigZagElliotParentInfoMode parentInfoMode = 
 /** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
 input(name="保存パネルの自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
 
-input group "03. 右側情報・順位パネル"
+input group "02. 右側情報・順位パネル"
 
 /** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
 input(name="表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
@@ -370,7 +360,7 @@ input(name="右余白（px・最小5）") int currencyStrengthRankPanelXDistance
 /** 通貨強弱順位パネルを表示する場合true。 */
 input(name="通貨強弱順位パネルを表示") bool currencyStrengthRankVisible = true;
 
-input group "04. 保存アラート表示"
+input group "03. 保存アラート表示"
 
 /** 保存アラートの表示とRunの選択。M1はENTRYのみ表示する。 */
 input(name="保存アラート（H1・M15・M5・M1）")
@@ -388,7 +378,7 @@ input(name="表示終了日（当日を含む、0=制限なし）") datetime dat
 /** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
 input(name="ENTRY成立のみ表示（M1は常にENTRYのみ）") bool databaseAlertDisplayEntryOnly = false;
 
-input group "05. 保存波動表示"
+input group "04. 保存波動表示"
 
 /** D1・H4・H1・M15・M5・M1での保存波動の表示と参照元。 */
 input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode = ZZE_SAVED_WAVE_AUTO;
@@ -396,7 +386,7 @@ input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode
 /** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
 input(name="M5観測Run ID（0=最新）") long m5ObservationDisplayRunId = 0;
 
-input group "06. DB共通・保存設定"
+input group "05. DB共通・保存設定"
 
 /** MTF_3in3アラートをデータベースへ保存する場合true。 */
 input(name="アラートをDBに保存") bool mtf3In3AlertDatabaseEnabled = true;
@@ -411,20 +401,20 @@ input(name="LIVE DBの年別自動切替") bool liveDatabaseYearly = ZZE_DATABAS
 /** LIVE DBの年別切替を開始するサーバー暦年。 */
 input(name="LIVE DBの年別開始年") int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
-input group "07. 通貨強弱DB"
+input group "06. 通貨強弱DB"
 
 /** 通貨強弱DB参照プロファイル。 */
 input(name="参照元（LIVE／TESTER）")
 CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 
-input group "08. メール設定"
+input group "07. メール設定"
 
 /** Mail内容を検証用ファイルへ出力する場合true。 */
 input(name="メール検証ファイルを出力")
 bool mailValidationFileEnabled = false;
 
-input group "09. テスター・判定検証"
+input group "08. テスター・判定検証"
 
 /** テスターでAlert DB保存を開始するサーバー時刻。0は日時制限なし。 */
 input(name="テスターのDB保存開始日時（サーバー時刻、0=制限なし）")
@@ -513,7 +503,7 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
 void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
     ZigZagElliotTimeFramePolicy::applyEntryInputs(fromConfig, _Period, h1DirectionCorrectionEnabled,
         currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);
-    fromConfig.higherAddedPointLimit = higherAddedPointLimit;
+    fromConfig.higherAddedPointLimit = indicatorHigherAddedPointLimit;
     fromConfig.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
     fromConfig.h1DisplayWaveEntryLimitEnabled = h1DisplayWaveEntryLimitEnabled;
     if (_Period == PERIOD_H1) {

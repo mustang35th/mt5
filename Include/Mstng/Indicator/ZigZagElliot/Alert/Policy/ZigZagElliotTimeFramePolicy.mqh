@@ -9,7 +9,10 @@
 
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
-/** 通常版のinput初期値とMonitorの監視条件。 */
+/** 通常版とMonitorでは判定足の直上からD1まで、最新点が追加点の時間足を1足まで許容する。 */
+const ZigZagElliotAddedPointLimit indicatorHigherAddedPointLimit = ZZE_ADDED_POINT_ONE;
+
+/** 通常版とMonitorの共通判定条件。 */
 #define ZZE_DEFAULT_M1_CORRECTION true
 #define ZZE_DEFAULT_H1_WAVE_LIMIT false
 #define ZZE_DEFAULT_M1_STRENGTH_FILTER true

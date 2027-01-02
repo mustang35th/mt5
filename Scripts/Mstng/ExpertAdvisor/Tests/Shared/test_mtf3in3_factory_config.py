@@ -277,12 +277,26 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
         }
         ''', callers=True)
 
-    def test_added_point_limit_defaults_for_indicators_and_shared_config(self):
+    def test_indicators_share_fixed_entry_settings_without_changing_ea_defaults(self):
+        directory = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
+        policy = (directory / "Alert/Policy/ZigZagElliotTimeFramePolicy.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("const ZigZagElliotAddedPointLimit indicatorHigherAddedPointLimit = ZZE_ADDED_POINT_ONE;", policy)
+        self.assertIn("#define ZZE_DEFAULT_M1_CORRECTION true", policy.splitlines())
+        self.assertIn("#define ZZE_DEFAULT_H1_WAVE_LIMIT false", policy.splitlines())
         for name, target in (("ZigZagElliot", "fromConfig"), ("ZigZagElliotMonitor", "config.entryConfig")):
             source = (ROOT / "Indicators" / (name + ".mq5")).read_text(encoding="utf-8-sig")
-            self.assertIn("higherAddedPointLimit = ZZE_ADDED_POINT_ONE;", source)
-            self.assertIn(target + ".higherAddedPointLimit = higherAddedPointLimit;", source)
-        config = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh"
+            inputs = re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', source)
+            self.assertNotIn("higherAddedPointLimit", inputs)
+            self.assertIn(target + ".higherAddedPointLimit = indicatorHigherAddedPointLimit;", source)
+            if name == "ZigZagElliot":
+                entry = method(source, "applyEntrySettings")
+                for key, value in (("h1DirectionCorrectionEnabled", "true"),
+                                   ("m1DirectionCorrectionEnabled", "ZZE_DEFAULT_M1_CORRECTION"),
+                                   ("h1DisplayWaveEntryLimitEnabled", "ZZE_DEFAULT_H1_WAVE_LIMIT")):
+                    self.assertNotIn(key, inputs)
+                    self.assertIn(f"const bool {key} = {value};", source)
+                    self.assertIn(key, entry)
+        config = directory / "ZigZagElliotConfig.mqh"
         self.assertIn("this.higherAddedPointLimit = ZZE_ADDED_POINT_UNLIMITED;", config.read_text(encoding="utf-8-sig"))
 
     def test_indicator_correction_initialization_is_shared_and_does_not_leak_to_eas(self):
