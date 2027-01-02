@@ -43,15 +43,15 @@ string chartTemplateName = "\\Profiles\\Templates\\ZigZagElliot-4.tpl";
 input(name="自動表示時にチャートを前面へ") bool bringToFront = true;
 input(name="一覧の文字サイズ") int monitorFontSize = 10;
 
-input group "02. 通貨強弱DB"
-input(name="参照元（LIVE/TESTER）")
+input group "02. 通貨強弱DB・集計"
+input(name="参照元（LIVE／TESTER）")
 CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 input(name="投票方式") CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
     CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-input(name="DBファイル名") string currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
+input(name="通貨強弱DBファイル名") string currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
 input(name="年別DBを使用") bool currencyStrengthDatabaseSplitByYear = true;
-input(name="Commonフォルダを使用") bool currencyStrengthDatabaseUseCommonFolder = true;
+input(name="通貨強弱DBにCommonフォルダを使用") bool currencyStrengthDatabaseUseCommonFolder = true;
 
 input group "03. パネル表示"
 input(name="端末表示名") string terminalDisplayName = "";

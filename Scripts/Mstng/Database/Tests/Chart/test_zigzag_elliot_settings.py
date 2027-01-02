@@ -44,6 +44,36 @@ class SettingsTests(unittest.TestCase):
                            'entryVerticalLineEnabled = false'):
             self.assertIn('this.' + assignment + ';', defaults)
 
+    def test_normal_databases_use_common_folder(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
+        self.assertIn('const bool databaseUseCommonFolder = true;', indicator.splitlines())
+        for name in ('mtf3In3AlertDatabaseUseCommonFolder', 'currencyStrengthDatabaseUseCommonFolder',
+                     'm5ObservationDisplayUseCommonFolder'):
+            self.assertNotIn(name, inputs)
+        self.assertIn('fromConfig.mtf3In3AlertDatabaseUseCommonFolder = databaseUseCommonFolder;',
+                      method(indicator, 'applyDatabaseSettings'))
+        self.assertIn('fromConfig.m5ObservationDisplayUseCommonFolder = databaseUseCommonFolder;',
+                      method(indicator, 'applyObservationSettings'))
+        self.assertIn('currencyStrengthDatabaseSplitByYear, databaseUseCommonFolder,',
+                      method(indicator, 'applyStrengthSettings'))
+
+    def test_normal_strength_fallback_and_refresh_are_fixed(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
+        self.assertNotIn('currencyStrengthEntryFilterEnabled', inputs)
+        self.assertNotIn('currencyStrengthRefreshSeconds', inputs)
+        self.assertIn('const bool currencyStrengthEntryFilterEnabled = false;', indicator.splitlines())
+        self.assertIn('const int currencyStrengthRefreshSeconds = 15;', indicator.splitlines())
+        entry = method(indicator, 'applyEntrySettings')
+        self.assertIn('currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);', entry)
+        for frame in ('h1', 'm15', 'm5', 'm1'):
+            key = frame + 'CurrencyStrengthEntryFilterEnabled'
+            self.assertIn(key, inputs)
+            self.assertIn(key, entry)
+        self.assertIn('fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;',
+                      method(indicator, 'applyStrengthSettings'))
+
     def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
@@ -115,6 +145,56 @@ public class Fixture {
   csv.failOpen=false;csv.failWrite=true;
   Check(csv.initializeOutput(csv,false,true,csv) && !csv.writeCsv(csv,5,csv),"write failure");
   Check(csv.writeCsv(csv,5,csv) && csv.writes==4 && csv.closes==5 && csv.errors==2,"failed output stays closed");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
+    def test_combined_display_modes_preserve_defaults_and_sources(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Chart/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
+        inputs = dict(re.findall(r'input\([^)]*\)\s*\w+\s+(\w+)\s*=\s*(\w+);', indicator))
+        self.assertEqual(inputs['parentInfoMode'], 'ZZE_PARENT_VISIBLE_RANGE')
+        self.assertEqual(inputs['savedAlertMode'], 'ZZE_SAVED_ALERT_HIDDEN')
+        self.assertEqual(inputs['savedWaveMode'], 'ZZE_SAVED_WAVE_AUTO')
+        for old in ('elliotParentInfoVisible', 'elliotParentDisplayRange', 'databaseAlertDisplayEnabled',
+                    'databaseAlertDisplayRunScope', 'm5ObservationDisplayEnabled', 'm5ObservationDisplayTesterData'):
+            self.assertNotIn(old, inputs)
+
+        modes = re.findall(r'\b(ZZE_(?:PARENT|SAVED_ALERT|SAVED_WAVE)_\w+)\s*=\s*(\d+)', indicator)
+        constants = ''.join('const int ' + name + '=' + value + ';\n' for name, value in modes)
+        # Only exercise the mapping from each combined input to the existing configuration fields.
+        def mapping(name, start, end):
+            body = method(indicator, name)
+            return body[body.index('fromConfig.' + start):body.index('fromConfig.' + end)]
+
+        fixture = r'''
+using System;
+public class Fixture {
+ const int DATABASE_ALERT_RUN_SELECTED=0,DATABASE_ALERT_RUN_ALL=1;
+ const int ELLIOT_PARENT_LATEST_POINT=0,ELLIOT_PARENT_LATEST_WAVE=1,ELLIOT_PARENT_VISIBLE_RANGE=2;
+''' + constants + r'''
+ public bool elliotParentInfoVisible,databaseAlertDisplayEnabled,m5ObservationDisplayEnabled,m5ObservationDisplayTesterData;
+ public int elliotParentDisplayRange,databaseAlertDisplayRunScope;
+ static string Mode(bool fromUseTesterData,bool tester){
+''' + method(source, 'resolveMode').replace('Util::isStrategyTester()', 'tester') + r'''
+ }
+ public static string Run(){
+  var fromConfig=new Fixture();
+  for(int parentInfoMode=0;parentInfoMode<4;parentInfoMode++)
+  for(int savedAlertMode=0;savedAlertMode<3;savedAlertMode++)
+  for(int savedWaveMode=0;savedWaveMode<3;savedWaveMode++){
+''' + mapping('applyDisplaySettings', 'elliotParentInfoVisible', 'elliotHigherTimeFrameDisplayCount') + r'''
+''' + mapping('applyDatabaseSettings', 'databaseAlertDisplayEnabled', 'databaseAlertDisplayRunId') + r'''
+''' + mapping('applyObservationSettings', 'm5ObservationDisplayEnabled', 'm5ObservationDisplayFileName') + r'''
+   if(fromConfig.elliotParentInfoVisible!=(parentInfoMode!=0) ||
+      fromConfig.elliotParentDisplayRange!=(parentInfoMode==0?2:parentInfoMode-1))throw new Exception("parent");
+   if(fromConfig.databaseAlertDisplayEnabled!=(savedAlertMode!=0) ||
+      fromConfig.databaseAlertDisplayRunScope!=(savedAlertMode==2?1:0))throw new Exception("alert");
+   if(fromConfig.m5ObservationDisplayEnabled!=(savedWaveMode!=0) ||
+      Mode(fromConfig.m5ObservationDisplayTesterData,false)!=(savedWaveMode==2?"TESTER":"LIVE") ||
+      Mode(fromConfig.m5ObservationDisplayTesterData,true)!="TESTER")throw new Exception("observation");
+  }
   return "PASS";
  }
 }'''

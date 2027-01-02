@@ -60,8 +60,13 @@ def warning_adapter_fixture():
 
 
 class H1RangeWarningTests(unittest.TestCase):
-    def test_live_builder_passes_selected_threshold_mode(self):
+    def test_live_builder_uses_p50_without_threshold_inputs(self):
         indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
+        inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
+        self.assertIn("h1RangeWarningEnabled", inputs)
+        self.assertNotIn("h1RangeWarningMode", inputs)
+        self.assertNotIn("h1RangeWarningJpyPips", inputs)
+        self.assertIn("const double h1RangeWarningJpyPips = 100.0;", indicator)
         init = method(indicator, "OnInit")
         self.assertEqual(indicator.count("resolveH1RangeWarningMode(_Period)"), 1)
         order = [init.index(token) for token in (
@@ -70,7 +75,11 @@ class H1RangeWarningTests(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         policy = (BASE / "Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         load = method(policy, "load")
-        resolve = syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
+        constants = re.findall(r"^const (?:bool|H1RangeWarningMode) ZZE_.*?;", policy, re.M)
+        policy_code = warning_syntax("\n".join(constants).replace("H1RangeWarningMode", "int"))
+        for frame in ("M1", "M5", "M15", "H1"):
+            policy_code += "\nvoid load" + frame + "(){" + method(policy, "load" + frame) + "}\n"
+        resolve = warning_syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
             "ZigZagElliotEntryPolicy policy;", "var policy = new ZigZagElliotEntryPolicy();")
         builder = (BASE / "Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(builder, "build"))
@@ -92,14 +101,11 @@ public class Fixture {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
  class ZigZagElliotEntryPolicy {
   public int rangeMode;
-  void loadM1(){rangeMode=1;}
-  void loadM5(){rangeMode=2;}
-  void loadM15(){rangeMode=3;}
-  void loadH1(){rangeMode=1;}
+  bool requireH4Ema200,limitH1Range;
+''' + policy_code + r'''
   public bool load(int fromTimeFrame){
 ''' + load + r'''}
  }
- static int h1RangeWarningMode;
  static int resolveH1RangeWarningMode(int fromTimeFrame){
 ''' + resolve + r'''}
 ''' + panel_text_fixture() + r'''
@@ -110,14 +116,11 @@ public class Fixture {
 ''' + body + r'''}
  public static string Run(){
   var data=new ElliotPanelData();var config=new ZigZagElliotConfig();
-  foreach(int mode in new[]{0,1,2,3}){
-   h1RangeWarningMode=mode;
-   if(resolveH1RangeWarningMode(16388)!=mode)throw new Exception("H4 input fallback changed");
-   foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1}){
-    config.h1RangeWarningMode=resolveH1RangeWarningMode(frame);
-    int expected=frame==PERIOD_M1||frame==PERIOD_H1?1:frame==PERIOD_M5?2:3;
-    if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,frame,new JpyPipConversion(),data) || data.receivedMode!=expected)throw new Exception("selected mode lost");
-   }
+  foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1,30,16388,16408}){
+   config.h1RangeWarningMode=resolveH1RangeWarningMode(frame);
+   if(config.h1RangeWarningMode!=1)throw new Exception("expected P50 for frame "+frame);
+   if(frame<=PERIOD_H1 && (!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,frame,new JpyPipConversion(),data)
+      || data.receivedMode!=1))throw new Exception("P50 lost in panel for frame "+frame);
   }
   if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,16388,new JpyPipConversion(),data) || data.receivedMode!=-1)throw new Exception("H4 scope changed");
   ElliotPanelLiveAdapter.ready=false;

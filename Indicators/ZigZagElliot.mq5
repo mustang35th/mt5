@@ -25,7 +25,7 @@
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
- * ・H1値幅注意【初期ON】はM1・M5・M15・H1でENTRYと同じ閾値を使う。注意をOFFにしてもENTRY制限は有効。
+ * ・H1値幅注意【初期ON】は全時間足でP50を使う。注意をOFFにしてもENTRY制限は有効。
  * ・通常版M1・M5の背景は準備（ZigZag・GMMA待ち）とENTRYを青／赤の濃淡で表示する。
  *   H1値幅制限による見送りだけは暗いオレンジ、その他の見送り・未成立は黒。
  *
@@ -213,11 +213,49 @@
 
 #property version   ZIGZAG_ELLIOT_PROGRAM_VERSION
 
-input group "01. Alert出力"
+#property indicator_type1   DRAW_LINE
+#property indicator_type2   DRAW_LINE
+#property indicator_type3   DRAW_LINE
+#property indicator_type4   DRAW_LINE
+#property indicator_type5   DRAW_LINE
+#property indicator_type6   DRAW_LINE
+#property indicator_type7   DRAW_LINE
 
-/** Mail内容を検証用ファイルへ出力する場合true。 */
-input(name="メール検証ファイルを出力")
-bool mailValidationFileEnabled = false;
+/**
+ * 右側情報欄の表示幅。
+ */
+enum ElliotInfoWidth {
+    ELLIOT_INFO_COMPACT,  // コンパクト（240px）
+    ELLIOT_INFO_STANDARD  // 標準（280px）
+};
+
+/**
+ * 副次波ラベルに添える親情報の表示範囲。
+ */
+enum ZigZagElliotParentInfoMode {
+    ZZE_PARENT_HIDDEN = 0,        // 非表示
+    ZZE_PARENT_LATEST_POINT = 1,  // 最新点のみ
+    ZZE_PARENT_LATEST_WAVE = 2,   // 最新Wave内
+    ZZE_PARENT_VISIBLE_RANGE = 3  // 表示範囲内
+};
+
+/**
+ * 保存アラートの表示対象。指定RunでIDが0の場合は最新Runを使う。
+ */
+enum ZigZagElliotSavedAlertMode {
+    ZZE_SAVED_ALERT_HIDDEN = 0,    // 非表示
+    ZZE_SAVED_ALERT_SELECTED = 1,  // 指定Run／最新Run
+    ZZE_SAVED_ALERT_ALL = 2        // 期間内の全Run
+};
+
+/**
+ * 保存波動の表示とM5観測の参照元。
+ */
+enum ZigZagElliotSavedWaveMode {
+    ZZE_SAVED_WAVE_HIDDEN = 0,  // 非表示
+    ZZE_SAVED_WAVE_AUTO = 1,    // 自動（通常LIVE／テスターTESTER）
+    ZZE_SAVED_WAVE_TESTER = 2   // TESTER記録
+};
 
 /** MTF_3in3アラート検証CSVの出力は無効に固定する。 */
 const bool mtf3In3AlertCsvEnabled = false;
@@ -225,89 +263,9 @@ const bool mtf3In3AlertCsvEnabled = false;
 /** テスター用Elliott分析CSVの出力は無効に固定する。 */
 const bool testerAnalysisCsvEnabled = false;
 
-input group "02. Alert DB"
-
-/** MTF_3in3アラートをデータベースへ保存する場合true。 */
-input(name="DB保存を有効化") bool mtf3In3AlertDatabaseEnabled = true;
-
-/** MTF_3in3アラートデータベースファイル名。 */
-input(name="Alert DBファイル名") string mtf3In3AlertDatabaseFileName =
-    ZZE_DATABASE_ALERT;
-
-/** H1観測と共通の保存先をサーバー暦年で分割する。 */
-input(name="Alert DBの年別自動切替（LIVE）") bool alertYearly = ZZE_DATABASE_YEARLY;
-input(name="Alert DBの年別開始年") int alertFirstYear = ZZE_DATABASE_FIRST_YEAR;
-
-/** MTF_3in3アラートデータベースで共通フォルダを使用する場合true。 */
-input(name="Commonフォルダを使用")
-bool mtf3In3AlertDatabaseUseCommonFolder = true;
-
-/** テスターでAlert DB保存を開始するサーバー時刻。0は日時制限なし。 */
-input(name="テスターDB保存開始日時（サーバー時刻、0=制限なし）")
-datetime mtf3In3AlertTesterSaveStartTime = 0;
-
-/** M5テスターで既存補正判定を記録。LIVE・最適化では無効。 */
-input(name="M5テスター補正検証を保存") bool correctionHistoryEnabled = false;
-
-/** TESTERの補正収集・保存観測比較の専用DB。既存SETと入力名を共用する。 */
-input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFileName =
-    ZZE_DATABASE_CORRECTION_TEST;
-
-input group "03. H1・M15・M5・M1エントリー追加条件"
-input(name="上位足のZigZag追加点上限（D1まで）")
-ZigZagElliotAddedPointLimit higherAddedPointLimit = ZZE_ADDED_POINT_ONE;
-
-/** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向の最大2足を補正する。 */
-input(name="H1・M15の上位足方向補正（最大2足）")
-bool h1DirectionCorrectionEnabled = true;
-
-/** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向の最大2足を補正する。 */
-input(name="M1の上位足方向補正（最大2足）")
-bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
-
-/** H1表示波ごとのエントリー回数制限を使用する場合true。 */
-input(name="H1表示波の回数制限")
-bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
-
-input group "03a. H1値幅の注意"
-
-/** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
-input(name="H1値幅のエントリー注意") bool h1RangeWarningEnabled = true;
-
-/** M1・M5・M15・H1以外の注意方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
-input(name="H1値幅注意の閾値方式（M1・M5・M15・H1はENTRY連動）") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
-
-/** 検証用初期値。H1ポイント間値幅のJPY換算pips以上で注意する。 */
-input(name="H1値幅注意の固定閾値（固定方式のみ・JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
-
-input group "04. 通貨強弱"
-
-/** 通貨強弱を利用する場合true。 */
-input(name="通貨強弱を使用") bool currencyStrengthEnabled = true;
-
-/** 専用設定のない時間足で通貨強弱の方向一致を使用する場合true。 */
-input(name="エントリー条件に使用（M1・M5・M15・H1以外）")
-bool currencyStrengthEntryFilterEnabled = false;
-
-/** 通常版H1で長中期の方向一致だけを使用する場合true。 */
-input(name="H1エントリー条件に使用（長中期の方向一致）")
-bool h1CurrencyStrengthEntryFilterEnabled = true;
-
-/** M1で中短期の方向一致だけをエントリー条件として使用する場合true。 */
-input(name="M1エントリー条件に使用（中短期の方向一致）")
-bool m1CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M1_STRENGTH_FILTER;
-
 /** 通常版M1では通貨強弱の順位差増減を条件に使用しない。 */
 const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode =
     M1_CURRENCY_STRENGTH_GAP_OFF;
-
-/** M15で長中期・中短期の方向一致だけを必須にする場合true。 */
-input(name="M15エントリー条件に使用（長中期・中短期の方向一致）")
-bool m15CurrencyStrengthEntryFilterEnabled = true;
-
-/** M5で長中期・中短期の方向一致だけを必須にする場合true。 */
-input(name="M5エントリー条件に使用")
-bool m5CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M5_STRENGTH_FILTER;
 
 /** M5は方向一致のみ。同順位を除外する最小差を保存用に固定する。 */
 const int m5CurrencyStrengthMinimumRankDifference = ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE;
@@ -318,32 +276,132 @@ const bool m5LongMediumGapDirectionEnabled = false;
 /** M15では順位差の増減方向をENTRY条件に使用しない。 */
 const bool m15LongMediumGapDirectionEnabled = false;
 
-/** エントリー条件の有効化と独立して、両期間の増減をメールに表示する場合true。 */
-input(name="メールに順位差の増減を表示（長中期・中短期）")
-bool currencyStrengthGapMailEnabled = true;
+/** H1・M15・M5・M1は個別設定を使い、その他の時間足では方向一致を条件にしない。 */
+const bool currencyStrengthEntryFilterEnabled = false;
 
-/** 通貨強弱順位パネルを表示する場合true。 */
-input(name="順位パネルを表示") bool currencyStrengthRankVisible = true;
+/** 通常版のアラート・通貨強弱・M5観測・補正DBはCommonフォルダを使用する。 */
+const bool databaseUseCommonFolder = true;
+
+/** 通常版の通貨強弱情報の再取得間隔（秒）。 */
+const int currencyStrengthRefreshSeconds = 15;
 
 /** メインチャート下部の長中期・中短期の順位差増減帯は非表示に固定する。 */
 const bool currencyStrengthRankDeltaBandVisible = false;
 
+/** 既存のアラートRunの初期設定と照合するための旧固定値。P50判定には使用しない。 */
+const double h1RangeWarningJpyPips = 100.0;
+
+input group "01. エントリー条件・方向補正"
+
+/** 判定足より上の時間足で許容する最新ZigZag追加点の数。 */
+input(name="上位足のZigZag追加点上限（D1まで）")
+ZigZagElliotAddedPointLimit higherAddedPointLimit = ZZE_ADDED_POINT_ONE;
+
+/** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向の最大2足を補正する。 */
+input(name="H1・M15の方向補正（最大2足）")
+bool h1DirectionCorrectionEnabled = true;
+
+/** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向の最大2足を補正する。 */
+input(name="M1の方向補正（最大2足）")
+bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
+
+/** H1表示波ごとのエントリー回数制限を使用する場合true。 */
+input(name="H1表示波の回数制限")
+bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
+
+input group "02. 通貨強弱条件"
+
+/** 通貨強弱を利用する場合true。 */
+input(name="通貨強弱を使用") bool currencyStrengthEnabled = true;
+
+/** 通常版H1で長中期の方向一致だけを使用する場合true。 */
+input(name="H1　長中期の方向一致")
+bool h1CurrencyStrengthEntryFilterEnabled = true;
+
+/** M15で長中期・中短期の方向一致だけを必須にする場合true。 */
+input(name="M15　長中期・中短期の方向一致")
+bool m15CurrencyStrengthEntryFilterEnabled = true;
+
+/** M5で長中期・中短期の方向一致だけを必須にする場合true。 */
+input(name="M5　長中期・中短期の方向一致")
+bool m5CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M5_STRENGTH_FILTER;
+
+/** M1で中短期の方向一致だけをエントリー条件として使用する場合true。 */
+input(name="M1　中短期の方向一致")
+bool m1CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M1_STRENGTH_FILTER;
+
+input group "03. チャート・波動表示"
+
+/** 同方向のH1親波の値幅がP50以上の場合に注意を表示する。成立条件は変更しない。 */
+input(name="H1値幅注意を表示（P50）") bool h1RangeWarningEnabled = true;
+
+/** 新規ENTRYとDB表示対象の保存済みENTRYへ縦線を表示する場合true。 */
+input(name="ENTRY縦線を表示") bool entryVerticalLineEnabled = true;
+
+/** チャートへ波動ラベルを表示する上位時間足数。 */
+input(name="波動ラベルの上位足数")
+ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount =
+    ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;
+
+/** 現在足と上位足の副次波に添える親情報の表示範囲。 */
+input(name="副次波の親情報") ZigZagElliotParentInfoMode parentInfoMode = ZZE_PARENT_VISIBLE_RANGE;
+
+/** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
+input(name="保存パネルの自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
+
+input group "04. 右側情報・順位パネル"
+
+/** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
+input(name="表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
+
 /** 価格・時計・通貨強弱・操作ボタンで共用する右端からの余白。 */
-input(name="右側情報の右余白（px・最小5）") int currencyStrengthRankPanelXDistance = 5;
+input(name="右余白（px・最小5）") int currencyStrengthRankPanelXDistance = 5;
 
-/** 通貨強弱情報の再取得間隔秒。 */
-input(name="再取得間隔（秒）") int currencyStrengthRefreshSeconds = 15;
+/** 通貨強弱順位パネルを表示する場合true。 */
+input(name="通貨強弱順位パネルを表示") bool currencyStrengthRankVisible = true;
 
-input group "05. 通貨強弱DB・集計"
+input group "05. 保存アラート表示"
 
-/** 通貨強弱DB参照プロファイル。 */
-input(name="参照元（LIVE/TESTER）")
-CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
-    CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
+/** 保存アラートの表示とRunの選択。M1はENTRYのみ表示する。 */
+input(name="保存アラート（H1・M15・M5・M1）")
+ZigZagElliotSavedAlertMode savedAlertMode = ZZE_SAVED_ALERT_HIDDEN;
 
-/** 通貨強弱の投票ウェイト方式。 */
-input(name="投票方式") CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
-    CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
+/** 指定Run／最新Runで使用。0は現在の条件に一致する最新Run。 */
+input(name="アラートRun ID（0=最新、全Runでは無効）") long databaseAlertDisplayRunId = 0;
+
+/** 表示開始サーバー日付。時刻部分は使用しない。 */
+input(name="表示開始日（サーバー日付、0=制限なし）") datetime databaseAlertDisplayStartDate = 0;
+
+/** 表示終了サーバー日付。当日を含む。 */
+input(name="表示終了日（当日を含む、0=制限なし）") datetime databaseAlertDisplayEndDate = 0;
+
+/** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
+input(name="ENTRY成立のみ表示（M1は常にENTRYのみ）") bool databaseAlertDisplayEntryOnly = false;
+
+input group "06. 保存波動表示"
+
+/** D1・H4・H1・M15・M5・M1での保存波動の表示と参照元。 */
+input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode = ZZE_SAVED_WAVE_AUTO;
+
+/** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
+input(name="M5観測Run ID（0=最新）") long m5ObservationDisplayRunId = 0;
+
+input group "07. アラートDB"
+
+/** MTF_3in3アラートをデータベースへ保存する場合true。 */
+input(name="アラートをDBに保存") bool mtf3In3AlertDatabaseEnabled = true;
+
+/** MTF_3in3アラートデータベースファイル名。 */
+input(name="アラートDBファイル名") string mtf3In3AlertDatabaseFileName =
+    ZZE_DATABASE_ALERT;
+
+/** H1観測と共通の保存先をサーバー暦年で分割する。 */
+input(name="アラートDBの年別自動切替（LIVE）") bool alertYearly = ZZE_DATABASE_YEARLY;
+
+/** 年別DBへの切替を開始するサーバー暦年。 */
+input(name="アラートDBの年別開始年") int alertFirstYear = ZZE_DATABASE_FIRST_YEAR;
+
+input group "08. 通貨強弱DB・集計"
 
 /** 通貨強弱DBファイル名。 */
 input(name="通貨強弱DBファイル名") string currencyStrengthDatabaseFileName =
@@ -352,70 +410,20 @@ input(name="通貨強弱DBファイル名") string currencyStrengthDatabaseFileN
 /** 通貨強弱DBを年単位で分割する場合true。 */
 input(name="年別DBを使用") bool currencyStrengthDatabaseSplitByYear = true;
 
-/** 通貨強弱DBで共通フォルダを使用する場合true。 */
-input(name="Commonフォルダを使用")
-bool currencyStrengthDatabaseUseCommonFolder = true;
+/** 通貨強弱DB参照プロファイル。 */
+input(name="参照元（LIVE／TESTER）")
+CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
+    CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 
-input group "06. チャート表示"
+/** 通貨強弱の投票ウェイト方式。 */
+input(name="投票方式") CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
+    CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
 
-/** 新規ENTRYとDB表示対象の保存済みENTRYへ縦線を表示する場合true。 */
-input(name="ENTRY発生足に縦線を表示") bool entryVerticalLineEnabled = true;
-
-/** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
-input(name="保存表示の自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
-
-/** チャートへ波動ラベルを表示する上位時間足数。 */
-input(name="波動ラベルの上位足数")
-ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount =
-    ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;
-
-/** 現在足・上位足の副次波に各時間足の親波情報を添える。 */
-input(name="副次波の親情報を表示") bool elliotParentInfoVisible = true;
-
-/** 親区間ごとのラベルを表示する波動の範囲。 */
-input(name="親情報の表示範囲") ElliotParentDisplayRange elliotParentDisplayRange =
-    ELLIOT_PARENT_VISIBLE_RANGE;
-
-#property indicator_type1   DRAW_LINE
-#property indicator_type2   DRAW_LINE
-#property indicator_type3   DRAW_LINE
-#property indicator_type4   DRAW_LINE
-#property indicator_type5   DRAW_LINE
-#property indicator_type6   DRAW_LINE
-#property indicator_type7   DRAW_LINE
-
-input group "07. DBアラート表示（M1／M5／M15／H1）"
-
-/** 保存アラートを重ねて表示する。M1はENTRYのみ、クリックで保存詳細を表示する。 */
-input(name="DBアラートを表示") bool databaseAlertDisplayEnabled = false;
-/** 一つのRunまたは期間内の全Runを表示する。 */
-input(name="表示Run対象") ZigZagElliotDatabaseAlertRunScope databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;
-/** 指定Run／最新Runで使用。0は現在の条件に一致する最新Run。 */
-input(name="表示Run ID（全Runでは無効、0=最新Run）") long databaseAlertDisplayRunId = 0;
-/** 表示開始サーバー日付。時刻部分は使用しない。 */
-input(name="表示開始日（サーバー日付、0=制限なし）") datetime databaseAlertDisplayStartDate = 0;
-/** 表示終了サーバー日付。当日を含む。 */
-input(name="表示終了日（当日を含む、0=制限なし）") datetime databaseAlertDisplayEndDate = 0;
-/** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
-input(name="ENTRY成立のみ表示") bool databaseAlertDisplayEntryOnly = false;
-
-input group "08. M5観測の保存波動（M1／M5／M15／H1／H4／D1）"
-
-/** M5観測の状態欄とローソク足クリックによる保存波動の表示を有効にする場合true。 */
-input(name="M5観測の保存波動を表示") bool m5ObservationDisplayEnabled = true;
+input group "09. M5観測DB・補正DB"
 
 /** 読み取り専用で参照するM5観測DB。 */
 input(name="M5観測DBファイル名") string m5ObservationDisplayFileName =
     ZZE_DATABASE_M5_OBSERVATION;
-
-/** M5観測DBで共通フォルダを使用する場合true。 */
-input(name="M5観測DBのCommonフォルダを使用") bool m5ObservationDisplayUseCommonFolder = true;
-
-/** 通常チャートでもTESTERの記録を選択する場合true。 */
-input(name="TESTERのM5記録を表示（通常チャート）") bool m5ObservationDisplayTesterData = false;
-
-/** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
-input(name="M5観測Run ID（0=最新Run）") long m5ObservationDisplayRunId = 0;
 
 /** LIVE保存観測の年別参照。 */
 input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = ZZE_DATABASE_YEARLY;
@@ -426,24 +434,32 @@ input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = ZZE_DATA
 /** 年別開始年前の既存DBを参照する。 */
 input(name="M5観測の旧DBを参照") bool m5ObservationReadLegacy = true;
 
-/** LIVEの保存観測に紐づく補正DB。閲覧時はM5観測DBのCommon設定を使う。 */
+/** LIVEの保存観測に紐づく補正DB。M5観測DBと同じCommonフォルダを参照する。 */
 input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFileName =
     ZZE_DATABASE_CORRECTION_LIVE;
 
-/**
- * 右側情報欄の表示幅。
- */
-enum ElliotInfoWidth {
-    ELLIOT_INFO_COMPACT,  // コンパクト（240px）
-    ELLIOT_INFO_STANDARD  // 標準（280px）
-};
+input group "10. メール設定"
 
-input group "09. 右側情報"
+/** エントリー条件の有効化と独立して、両期間の増減をメールに表示する場合true。 */
+input(name="メールに順位差の増減を表示（長中期・中短期）")
+bool currencyStrengthGapMailEnabled = true;
 
-/** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
-input(name="右側情報の表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
+/** Mail内容を検証用ファイルへ出力する場合true。 */
+input(name="メール検証ファイルを出力")
+bool mailValidationFileEnabled = false;
 
-input group "10. 判定検証"
+input group "11. テスター・判定検証"
+
+/** テスターでAlert DB保存を開始するサーバー時刻。0は日時制限なし。 */
+input(name="テスターのDB保存開始日時（サーバー時刻、0=制限なし）")
+datetime mtf3In3AlertTesterSaveStartTime = 0;
+
+/** M5テスターで既存補正判定を記録。LIVE・最適化では無効。 */
+input(name="M5テスターの補正検証を保存") bool correctionHistoryEnabled = false;
+
+/** TESTERの補正収集・保存観測比較の専用DB。既存SETと入力名を共用する。 */
+input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFileName =
+    ZZE_DATABASE_CORRECTION_TEST;
 
 /** M1・M5の判定比較に使う詳細ログ。 */
 input(name="判定比較ログを出力") bool decisionLogEnabled = false;
@@ -453,7 +469,7 @@ ZigZagElliotController *gController = NULL;
 
 /**
  * M1・M5・M15・H1のパネル、メール、保存用の注意閾値をENTRY判定と揃える。
- * その他の時間足では入力設定を使用する。
+ * その他の時間足でも同じ銘柄・親波番号の中央値（P50）を使用する。
  */
 H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame) {
     ZigZagElliotEntryPolicy policy;
@@ -461,7 +477,7 @@ H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame
         return policy.rangeMode;
     }
 
-    return h1RangeWarningMode;
+    return H1_RANGE_WARNING_P50;
 }
 
 /**
@@ -484,11 +500,16 @@ void applyDatabaseSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;
     fromConfig.mtf3In3AlertDatabaseEnabled = mtf3In3AlertDatabaseEnabled;
     fromConfig.mtf3In3AlertDatabaseFileName = mtf3In3AlertDatabaseFileName;
-    fromConfig.mtf3In3AlertDatabaseUseCommonFolder = mtf3In3AlertDatabaseUseCommonFolder;
+    fromConfig.mtf3In3AlertDatabaseUseCommonFolder = databaseUseCommonFolder;
     fromConfig.mtf3In3AlertTesterSaveStartTime = mtf3In3AlertTesterSaveStartTime;
-    fromConfig.databaseAlertDisplayEnabled = databaseAlertDisplayEnabled;
+
+    fromConfig.databaseAlertDisplayEnabled = savedAlertMode != ZZE_SAVED_ALERT_HIDDEN;
+    fromConfig.databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;
+    if (savedAlertMode == ZZE_SAVED_ALERT_ALL) {
+        fromConfig.databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_ALL;
+    }
+
     fromConfig.databaseAlertDisplayRunId = databaseAlertDisplayRunId;
-    fromConfig.databaseAlertDisplayRunScope = databaseAlertDisplayRunScope;
     fromConfig.databaseAlertDisplayStartDate = databaseAlertDisplayStartDate;
     fromConfig.databaseAlertDisplayEndDate = databaseAlertDisplayEndDate;
     fromConfig.databaseAlertDisplayEntryOnly = databaseAlertDisplayEntryOnly;
@@ -498,10 +519,11 @@ void applyDatabaseSettings(ZigZagElliotConfig &fromConfig) {
  * 保存M5観測の表示と補正DBの参照先を反映する。
  */
 void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
-    fromConfig.m5ObservationDisplayEnabled = m5ObservationDisplayEnabled;
+    fromConfig.m5ObservationDisplayEnabled = savedWaveMode != ZZE_SAVED_WAVE_HIDDEN;
+    fromConfig.m5ObservationDisplayTesterData = savedWaveMode == ZZE_SAVED_WAVE_TESTER;
+
     fromConfig.m5ObservationDisplayFileName = m5ObservationDisplayFileName;
-    fromConfig.m5ObservationDisplayUseCommonFolder = m5ObservationDisplayUseCommonFolder;
-    fromConfig.m5ObservationDisplayTesterData = m5ObservationDisplayTesterData;
+    fromConfig.m5ObservationDisplayUseCommonFolder = databaseUseCommonFolder;
     fromConfig.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
     fromConfig.m5ObservationYearly = m5ObservationYearly;
     fromConfig.m5ObservationFirstYear = m5ObservationFirstYear;
@@ -541,7 +563,7 @@ void applyStrengthSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.currencyStrengthRankPanelXDistance = currencyStrengthRankPanelXDistance;
     fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;
     ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,
-        currencyStrengthDatabaseSplitByYear, currencyStrengthDatabaseUseCommonFolder,
+        currencyStrengthDatabaseSplitByYear, databaseUseCommonFolder,
         currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);
 }
 
@@ -549,8 +571,14 @@ void applyStrengthSettings(ZigZagElliotConfig &fromConfig) {
  * 波動ラベル・エントリー縦線・パネルの表示条件を反映する。
  */
 void applyDisplaySettings(ZigZagElliotConfig &fromConfig) {
-    fromConfig.elliotParentInfoVisible = elliotParentInfoVisible;
-    fromConfig.elliotParentDisplayRange = elliotParentDisplayRange;
+    fromConfig.elliotParentInfoVisible = parentInfoMode != ZZE_PARENT_HIDDEN;
+    fromConfig.elliotParentDisplayRange = ELLIOT_PARENT_VISIBLE_RANGE;
+    if (parentInfoMode == ZZE_PARENT_LATEST_POINT) {
+        fromConfig.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
+    } else if (parentInfoMode == ZZE_PARENT_LATEST_WAVE) {
+        fromConfig.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_WAVE;
+    }
+
     fromConfig.elliotHigherTimeFrameDisplayCount = elliotHigherTimeFrameDisplayCount;
     fromConfig.entryVerticalLineEnabled = entryVerticalLineEnabled;
     fromConfig.savedPanelAutoReturnSeconds = savedPanelAutoReturnSeconds;
