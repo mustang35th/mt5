@@ -44,16 +44,20 @@ class SettingsTests(unittest.TestCase):
                            'entryVerticalLineEnabled = false'):
             self.assertIn('this.' + assignment + ';', defaults)
 
-    def test_chart_input_groups_keep_database_source_and_validation_switches(self):
+    def test_chart_input_groups_and_argument_order(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
-        groups = re.split(r'^input group "[^"]+"', indicator, flags=re.M)[1:]
-        keys = [re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', group) for group in groups]
-        self.assertEqual([len(group) for group in keys], [2, 5, 2, 3, 5])
-        self.assertEqual(keys[0], ['savedPanelAutoReturnSeconds', 'currencyStrengthRankPanelXDistance'])
+        groups = re.split(r'^input group "([^"]+)"', indicator, flags=re.M)[1:]
+        self.assertEqual(groups[::2], ['01. 保存波動・パネル', '02. 保存アラート', '03. DB設定', '04. バックテスト'])
+        keys = [re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', group) for group in groups[1::2]]
+        self.assertEqual(keys, [
+            ['savedWaveMode', 'm5ObservationDisplayRunId', 'savedPanelAutoReturnSeconds',
+             'currencyStrengthRankPanelXDistance'],
+            ['savedAlertMode', 'databaseAlertDisplayRunId', 'databaseAlertDisplayStartDate',
+             'databaseAlertDisplayEndDate', 'databaseAlertDisplayEntryOnly'],
+            ['mtf3In3AlertDatabaseEnabled', 'mtf3In3AlertDatabaseFileName', 'currencyStrengthDatabaseProfile'],
+            ['mtf3In3AlertTesterSaveStartTime', 'correctionHistoryEnabled'],
+        ])
         self.assertNotIn('infoWidth', indicator)
-        self.assertEqual(keys[3], ['mtf3In3AlertDatabaseEnabled', 'mtf3In3AlertDatabaseFileName',
-                                   'currencyStrengthDatabaseProfile'])
-        self.assertIn('mailValidationFileEnabled', keys[4])
         self.assertRegex(indicator, r'CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile\s*='
                                     r'\s*CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;')
 
@@ -82,7 +86,10 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('const bool liveDatabaseYearly = ZZE_DATABASE_YEARLY;', indicator)
         self.assertIn('const int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;', indicator)
         self.assertEqual(inputs['mtf3In3AlertDatabaseFileName'], 'ZZE_DATABASE_ALERT')
-        self.assertEqual(inputs['correctionHistoryDatabaseFileName'], 'ZZE_DATABASE_CORRECTION_TEST')
+        self.assertNotIn('correctionHistoryDatabaseFileName', inputs)
+        self.assertIn('const string correctionHistoryDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;', indicator)
+        self.assertIn('fromConfig.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;',
+                      method(indicator, 'applyDatabaseSettings'))
         for key in ('alertYearly', 'alertFirstYear', 'm5ObservationYearly', 'm5ObservationFirstYear',
                     'm5ObservationReadLegacy', 'm5ObservationDisplayFileName', 'm5ObservationCorrectionLiveFileName',
                     'currencyStrengthDatabaseFileName', 'currencyStrengthDatabaseSplitByYear'):
@@ -151,7 +158,13 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn('currencyStrengthRankVisible', inputs)
         self.assertIn('const bool currencyStrengthRankVisible = true;', indicator)
         self.assertIn('fromConfig.currencyStrengthRankVisible = currencyStrengthRankVisible;', strength)
-        self.assertIn('mailValidationFileEnabled', inputs)
+
+    def test_normal_validation_outputs_are_fixed_off(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        settings = method(indicator, 'applyAlertSettings')
+        for key in ('mailValidationFileEnabled', 'decisionLogEnabled'):
+            self.assertIn(f'const bool {key} = false;', indicator.splitlines())
+            self.assertIn(f'fromConfig.{key} = {key};', settings)
 
     def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')

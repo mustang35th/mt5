@@ -332,15 +332,30 @@ const ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount =
 /** 通貨強弱順位パネルを表示する。 */
 const bool currencyStrengthRankVisible = true;
 
-input group "01. チャート・パネル表示"
+/** 通常版ではメール内容の検証用ファイルを出力しない。 */
+const bool mailValidationFileEnabled = false;
+
+/** TESTERの補正収集・保存観測比較には共通の標準DBを使用する。 */
+const string correctionHistoryDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
+
+/** 通常版ではM1・M5の判定比較ログを出力しない。 */
+const bool decisionLogEnabled = false;
+
+input group "01. 保存波動・パネル"
+
+/** D1・H4・H1・M15・M5・M1での保存波動の表示と参照元。 */
+input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode = ZZE_SAVED_WAVE_AUTO;
+
+/** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
+input(name="M5観測Run ID（0=最新）") long m5ObservationDisplayRunId = 0;
 
 /** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
-input(name="保存パネルの自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
+input(name="自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
 
 /** 価格・時計・通貨強弱・操作ボタンで共用する右端からの余白。 */
 input(name="右余白（px・最小5）") int currencyStrengthRankPanelXDistance = 5;
 
-input group "02. 保存アラート表示"
+input group "02. 保存アラート"
 
 /** 保存アラートの表示とRunの選択。M1はENTRYのみ表示する。 */
 input(name="保存アラート（H1・M15・M5・M1）")
@@ -358,15 +373,7 @@ input(name="表示終了日（当日を含む、0=制限なし）") datetime dat
 /** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
 input(name="ENTRY成立のみ表示（M1は常にENTRYのみ）") bool databaseAlertDisplayEntryOnly = false;
 
-input group "03. 保存波動表示"
-
-/** D1・H4・H1・M15・M5・M1での保存波動の表示と参照元。 */
-input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode = ZZE_SAVED_WAVE_AUTO;
-
-/** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
-input(name="M5観測Run ID（0=最新）") long m5ObservationDisplayRunId = 0;
-
-input group "04. DB保存・参照設定"
+input group "03. DB設定"
 
 /** MTF_3in3アラートをデータベースへ保存する場合true。 */
 input(name="アラートをDBに保存") bool mtf3In3AlertDatabaseEnabled = true;
@@ -380,25 +387,14 @@ input(name="通貨強弱DB参照元（LIVE／TESTER）")
 CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 
-input group "05. テスター・判定検証"
-
-/** Mail内容を検証用ファイルへ出力する場合true。 */
-input(name="メール検証ファイルを出力")
-bool mailValidationFileEnabled = false;
+input group "04. バックテスト"
 
 /** テスターでAlert DB保存を開始するサーバー時刻。0は日時制限なし。 */
-input(name="テスターのDB保存開始日時（サーバー時刻、0=制限なし）")
+input(name="アラートDB保存開始日時（サーバー時刻、0=制限なし）")
 datetime mtf3In3AlertTesterSaveStartTime = 0;
 
 /** M5テスターで既存補正判定を記録。LIVE・最適化では無効。 */
-input(name="M5テスターの補正検証を保存") bool correctionHistoryEnabled = false;
-
-/** TESTERの補正収集・保存観測比較の専用DB。既存SETと入力名を共用する。 */
-input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFileName =
-    ZZE_DATABASE_CORRECTION_TEST;
-
-/** M1・M5の判定比較に使う詳細ログ。 */
-input(name="判定比較ログを出力") bool decisionLogEnabled = false;
+input(name="M5補正検証を保存") bool correctionHistoryEnabled = false;
 
 /** ZigZagElliot全体制御。 */
 ZigZagElliotController *gController = NULL;
