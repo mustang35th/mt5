@@ -569,6 +569,8 @@ public class Controller : Api {
  bool deferFallback;
  const int fallbackCalculateUs=1,fallbackCalculateMaxUs=2;
  void flushFallbackDraw(bool fromTimer,long fromBar){}
+ public int optionPolls;
+ void pollPanelOptions(){optionPolls++;}
  void restoreLivePanelIfDue(){idleReturnChecks++;}
  bool expireChartCorrection(long bar){return false;}
  public Dependency historyReadiness=new Dependency();
@@ -1157,7 +1159,8 @@ public class Fixture : Api {
   controller.chartChangeBatchingEnabled=false;int timers=controller.chartController.timerCalls;
   now=23000;controller.onTimer();Check(controller.chartController.timerCalls==timers+1,"fallback regular timer retains legacy path");
   controller.timerMode=false;int idleChecks=controller.idleReturnChecks;timers=controller.chartController.timerCalls;
-  controller.onTimer();Check(controller.idleReturnChecks==idleChecks+1 && controller.chartController.timerCalls==timers,"visual timer checks panel without analysis updates");
+  Check(controller.optionPolls==0,"no polling on live charts");
+  controller.onTimer();Check(controller.optionPolls==1 && controller.idleReturnChecks==idleChecks+1 && controller.chartController.timerCalls==timers,"visual timer checks panel without analysis updates");
   Check(!controller.normalTimerEvent,"early timer return clears the previous classification");
   return "OK";
  }

@@ -109,6 +109,19 @@ public:
     }
 
     /**
+     * 前の条件の印が読込失敗時にも残らないよう、表示用の配列を空にしてから再取得する。
+     */
+    void setEntryOnly(const bool fromEntryOnly) {
+        if (this.marketContext.timeFrame == PERIOD_M1 || this.search.config.entryOnly == fromEntryOnly) {
+            return;
+        }
+
+        this.search.config.entryOnly = fromEntryOnly;
+        this.markerReadState.restartFilteredRead();
+        ArrayFree(this.markers);
+    }
+
+    /**
      * この表示が所有する保存ENTRY線の削除だけを描画側へ伝える。
      */
     void noticeEntryDeletion(const string fromName) {

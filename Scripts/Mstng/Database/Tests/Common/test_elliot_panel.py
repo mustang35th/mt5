@@ -1691,6 +1691,8 @@ public class LayoutFixture : MqlApi {
         body = syntax(method(controller, "onChartEvent")).replace("ZigZagElliotChartEventController.", "this.")
         body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
         handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
+        handlers += "void syncPanelOptions(){" + syntax(method(controller, "syncPanelOptions")).replace(
+            "(int)this.config.databaseAlertDisplayEntryOnly", "Convert.ToInt32(this.config.databaseAlertDisplayEntryOnly)") + "}"
         handlers += "void toggleInfoWidth(){" + syntax(method(controller, "toggleInfoWidth")).replace("ElliotAll *", "ElliotAll ") + "}"
         handlers += "void suppressBarClick(int fromX,int fromY){" + syntax(method(controller, "suppressBarClick")) + "}"
         handlers += "bool consumeCloseClick(int fromX,int fromY){" + syntax(method(controller, "consumeCloseClick")) + "}"
@@ -1798,6 +1800,20 @@ public class EventFixture : MqlApi {
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
     EventDependency databaseAlertDisplayController=null;
     EventFixture savedDisplays {get{return this;}}
+    public int savedPanelAutoReturnSeconds=-1, reads=0, timeFrame=5;
+    public bool databaseAlertDisplayEntryOnly,filtered,enabled;
+    string symbolName="USDJPY";
+    EventFixture config {get{return this;}}
+    EventFixture marketContext {get{return this;}}
+    bool hasAlerts(){return enabled;}
+    EventFixture getAlerts(){return this;}
+    void setEntryOnly(bool value){filtered=value;}
+    long iTime(string symbol,int frame,int shift){return 100;}
+    void updateAlerts(long bar,object chart){reads++;}
+    void restoreAnalysisLayers(object strength,object panel){}
+    class ElliotChartDisplaySettings {
+        public static void savePanelOption(string key,int value,object logger){}
+    }
     public string observationDeletion;
     void noticeObservationDeletion(string name) { observationDeletion=name; }
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
@@ -1946,6 +1962,23 @@ public class EventFixture : MqlApi {
         Check(DrawPasses==1 && RedrawCalls==1,"same choice does not drop pending work");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonLatest");
         Check(!EventDependency.originalWaves && EventDependency.switches==2,"latest restores corrected");
+        Check(!Objects.ContainsKey("Panel-AlertFilter") && !Objects.ContainsKey("Panel-AutoReturn"),"optional controls hidden");
+        panel.setSavedAutoReturnSeconds(60);panel.enableAlertFilter(false);controller.enabled=true;
+        panel.showSaved(Data("OBS",true));savedTime=panel.getSavedTime();
+        Check(Text("Panel-AutoReturn")=="自動:60秒" && Text("Panel-AlertFilter")=="保存:全件","initial panel buttons");
+        Check(Number("Panel-AutoReturn",OBJPROP_XDISTANCE)+100<Number("Panel-AlertFilter",OBJPROP_XDISTANCE),"separate buttons");
+        foreach(int seconds in new int[]{120,300,0,60}){
+            controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-AutoReturn");
+            Check(controller.savedPanelAutoReturnSeconds==seconds && panel.getSavedTime()==savedTime,"cycle and keep selection");
+            Check(Text("Panel-AutoReturn")==(seconds==0?"自動:OFF":"自動:"+seconds+"秒"),"cycle label");
+        }
+        Check(controller.reads==0,"timer change never reloads alerts");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-AlertFilter");
+        Check(controller.filtered && controller.reads==1 && Text("Panel-AlertFilter")=="保存:ENTRY","filter on");
+        panel.showLive();
+        Check(!Objects.ContainsKey("Panel-AutoReturn") && Text("Panel-AlertFilter")=="保存:ENTRY","live keeps filter");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-AlertFilter");
+        Check(!controller.filtered && controller.reads==2 && Text("Panel-AlertFilter")=="保存:全件","filter off");
         controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-ComparisonOriginal");
         controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
         Check(panel.isSavedMode() && !EventDependency.originalWaves && EventDependency.switches==4,"saved view isolates current chart");

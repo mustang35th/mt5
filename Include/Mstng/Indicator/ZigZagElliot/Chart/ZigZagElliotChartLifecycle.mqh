@@ -132,6 +132,10 @@ protected:
     void connectElliotPanel() {
         this.chartController.setElliotPanel(this.elliotPanel);
         this.elliotPanel.setSavedAutoReturnSeconds(this.config.savedPanelAutoReturnSeconds);
+        if (this.savedDisplays.hasAlerts() && this.marketContext.timeFrame != PERIOD_M1) {
+            this.elliotPanel.enableAlertFilter(this.config.databaseAlertDisplayEntryOnly);
+        }
+
         this.elliotPanel.setDistributedChecks(this.timerMode);
         this.subscribeDeleteEvents();
         this.savedDisplays.connectPanel(this.elliotPanel);

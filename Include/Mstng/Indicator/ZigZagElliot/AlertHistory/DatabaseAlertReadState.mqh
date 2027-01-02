@@ -172,6 +172,15 @@ public:
     }
 
     /**
+     * フィルター変更時は選択Runを維持し、同じ表示足でも予約を破棄して全期間を再取得する。
+     */
+    void restartFilteredRead() {
+        this.pendingBar = 0;
+        this.lastBarTime = 0;
+        this.invalidate();
+    }
+
+    /**
      * 失敗・参照条件変更時に差分再利用を無効にし、次回を全体読込にする。
      * 最後に正常反映したSnapshot情報と、全体照合時刻は維持する。
      */

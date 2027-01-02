@@ -53,7 +53,6 @@ public:
         this.clockPending = false;
         this.drawState.initialize();
         this.dataState.initialize();
-        this.savedAutoReturnSeconds = 0;
         this.distributedChecks = false;
         this.redrawAfterRecovery = false;
         this.hiddenCleanupComplete = false;
@@ -263,12 +262,31 @@ public:
     }
 
     /**
-     * 保存・比較表示の説明へ無操作秒数を付ける。時間管理は通常版の呼出側が行う。
+     * 通常版の保存アラート表示中のみ、絞り込みボタンを有効にする。
+     */
+    void enableAlertFilter(const bool fromEntryOnly) {
+        this.controls.alertFilterEnabled = true;
+        this.controls.alertEntryOnly = fromEntryOnly;
+        this.drawState.invalidateDraw();
+    }
+
+    /**
+     * 保存アラートの表示をENTRYに限定する場合true。
+     */
+    bool isAlertEntryOnly() { return this.controls.alertEntryOnly; }
+
+    /**
+     * 保存・比較表示の自動復帰ボタンと説明に無操作秒数を設定する。時間管理は通常版の呼出側が行う。
      */
     void setSavedAutoReturnSeconds(const int fromSeconds) {
         this.drawState.invalidateDraw();
-        this.savedAutoReturnSeconds = MathMax(0, fromSeconds);
+        this.controls.autoReturnSeconds = MathMax(0, fromSeconds);
     }
+
+    /**
+     * 手動切替後の無操作秒数を返す。
+     */
+    int getSavedAutoReturnSeconds() { return this.controls.autoReturnSeconds; }
 
     /**
      * 通常版の定期更新でのみ背景・ボタン・文字の存在確認を分散する。
@@ -585,9 +603,6 @@ private:
     /** 長中期・中短期の通貨強弱欄。 */
     ElliotPanelStrengthView strengthView;
 
-    /** 通常版だけが指定する自動復帰説明の秒数。0は説明なし。 */
-    int savedAutoReturnSeconds;
-
     /** チャート単位の表示幅設定。 */
     ElliotPanelWidthPreference widthPreference;
 
@@ -650,6 +665,7 @@ private:
 
         ElliotPanelHeaderLayout header;
         header.prepare(layout, false, false);
+        header.reserveOptions(layout.contentLeft, this.controls);
         this.headerView.drawClock(data, layout, this.elements, header, false);
         if (!this.elements.drawingSucceeded) {
             this.retryDraw(false);
@@ -770,7 +786,7 @@ private:
             this.drawDetails(fromData, fromLayout, fromSelectedIndex);
         }
 
-        string hint = ElliotPanelMessage::getHint(fromData.hint, fromLayout, this.controls, this.savedAutoReturnSeconds);
+        string hint = ElliotPanelMessage::getHint(fromData.hint, fromLayout, this.controls, this.controls.autoReturnSeconds);
         this.elements.drawText("Hint", hint, fromLayout.contentLeft,
             fromLayout.hintTop, fromLayout.contentWidth, 9, clrSilver);
     }

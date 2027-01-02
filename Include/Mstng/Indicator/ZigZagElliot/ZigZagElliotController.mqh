@@ -18,6 +18,7 @@
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartDisplaySettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
@@ -162,6 +163,7 @@ public:
                 if (ZigZagElliotChartEventController::processObjectClick(fromObjectName, this.savedDisplays,
                         this.savedObjectCleanup, this.elliotPanel, this.chartController, this.analysisController,
                         this.currencyStrengthController)) {
+                    this.syncPanelOptions();
                     this.recordSavedPanelInteraction();
                 }
 
@@ -260,6 +262,10 @@ public:
      */
     void onTimer() {
         this.normalTimerEvent = false;
+        if (!this.timerMode) {
+            this.pollPanelOptions();
+        }
+
         this.restoreLivePanelIfDue();
         if (!this.timerMode) {
             return;
@@ -505,6 +511,61 @@ private:
             this.logger, request.advanceM1);
 
         return result == scheduledAnalysisDrawn;
+    }
+
+    /**
+     * 通常チャートでは押下をポーリングせず、テスターでも操作対象の表示中だけ確認する。
+     */
+    void pollPanelOptions() {
+        if (this.elliotPanel == NULL || !this.elliotPanel.isVisible()) {
+            return;
+        }
+
+        if (this.elliotPanel.isAutoReturnTarget()) {
+            this.pollPanelButton("AutoReturn");
+        }
+
+        if (this.savedDisplays.hasAlerts() && this.marketContext.timeFrame != PERIOD_M1) {
+            this.pollPanelButton("AlertFilter");
+        }
+    }
+
+    /**
+     * ビジュアルテスターではパネルタイマーで押下を拾い、通常チャートと同じ操作を行う。
+     */
+    void pollPanelButton(const string fromKey) {
+        string name = this.elliotPanel.getObjectPrefix() + fromKey;
+        if (ObjectGetInteger(0, name, OBJPROP_STATE) != 0) {
+            this.onChartEvent(CHARTEVENT_OBJECT_CLICK, name);
+        }
+    }
+
+    /**
+     * 自動復帰秒数を反映し、保存アラートの表示条件が変わった場合だけその場で再取得する。
+     */
+    void syncPanelOptions() {
+        if (this.elliotPanel == NULL) {
+            return;
+        }
+
+        int seconds = this.elliotPanel.getSavedAutoReturnSeconds();
+        if (this.config.savedPanelAutoReturnSeconds != seconds) {
+            this.config.savedPanelAutoReturnSeconds = seconds;
+            ElliotChartDisplaySettings::savePanelOption("AutoReturn", seconds, this.logger);
+        }
+
+        if (!this.savedDisplays.hasAlerts() || this.marketContext.timeFrame == PERIOD_M1
+                || this.config.databaseAlertDisplayEntryOnly == this.elliotPanel.isAlertEntryOnly()) {
+            return;
+        }
+
+        this.config.databaseAlertDisplayEntryOnly = this.elliotPanel.isAlertEntryOnly();
+        ElliotChartDisplaySettings::savePanelOption("AlertEntryOnly", (int)this.config.databaseAlertDisplayEntryOnly, this.logger);
+        this.savedDisplays.getAlerts().setEntryOnly(this.config.databaseAlertDisplayEntryOnly);
+        this.savedDisplays.updateAlerts(iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0),
+            this.chartController);
+        this.savedDisplays.restoreAnalysisLayers(this.currencyStrengthController, this.elliotPanel);
+        DrawChartRedrawBatch::request();
     }
 
     /**

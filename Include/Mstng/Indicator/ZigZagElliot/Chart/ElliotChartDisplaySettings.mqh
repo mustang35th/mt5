@@ -54,6 +54,40 @@ public:
     }
 
     /**
+     * 端末に保存した復帰秒数を読み込む。テスターと未設定・不正値では60秒から開始する。
+     */
+    static int loadAutoReturnSeconds() {
+        int seconds = 0;
+        if (!Util::isStrategyTester()
+                && CurrencyStrengthDisplaySettings::load(panelKey("AutoReturn"), 0, 300, seconds)
+                && (seconds == 0 || seconds == 60 || seconds == 120 || seconds == 300)) {
+            return seconds;
+        }
+
+        return 60;
+    }
+
+    /**
+     * 保存アラートの絞り込みを復元する。M1の強制条件は読込側で独立して適用する。
+     */
+    static bool loadAlertEntryOnly() {
+        int entryOnly = 0;
+
+        return !Util::isStrategyTester()
+            && CurrencyStrengthDisplaySettings::load(panelKey("AlertEntryOnly"), 0, 1, entryOnly) && entryOnly == 1;
+    }
+
+    /**
+     * 変更したボタンの状態だけを保存し、テスターの操作は端末へ書き込まない。
+     */
+    static void savePanelOption(const string fromOption, const int fromValue, Logger &fromLogger) {
+        if (!Util::isStrategyTester()) {
+            CurrencyStrengthDisplaySettings::save(panelKey(fromOption), fromValue, fromLogger,
+                __FUNCTION__, "panel option save failed error=%d");
+        }
+    }
+
+    /**
      * 波動パネルの幅とは独立して右側情報欄の幅を切り替える。
      */
     void toggleInfoWidth(Logger &fromLogger) {
@@ -107,6 +141,13 @@ public:
     }
 
 private:
+    /**
+     * 時間足の変更後も同じチャート内で選択を引き継ぐ。
+     */
+    static string panelKey(const string fromOption) {
+        return "Mstng.ZZE." + fromOption + "." + IntegerToString(ChartID());
+    }
+
     /**
      * 時間足を変更しても同一チャートでは同じ設定を使用する。
      */

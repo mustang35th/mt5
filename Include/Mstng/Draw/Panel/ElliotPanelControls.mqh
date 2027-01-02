@@ -41,6 +41,15 @@ public:
     /** 表示中の場合true。 */
     bool visible;
 
+    /** 通常版の自動復帰秒数。0は復帰なし、-1はボタン対象外。 */
+    int autoReturnSeconds;
+
+    /** 保存アラートの表示対象を変更できる場合true。 */
+    bool alertFilterEnabled;
+
+    /** 保存アラートをENTRY成立分に絞る場合true。 */
+    bool alertEntryOnly;
+
     /** 通常版で幅の切り替えを許可する。 */
     bool widthSwitch;
 
@@ -85,6 +94,9 @@ public:
      */
     ElliotPanelControls() {
         this.visible = true;
+        this.autoReturnSeconds = -1;
+        this.alertFilterEnabled = false;
+        this.alertEntryOnly = false;
         this.widthSwitch = false;
         this.compact = false;
         this.expanded = false;
@@ -307,6 +319,29 @@ private:
      */
     ENUM_ELLIOT_PANEL_ACTION handleDisplayMode(const string fromKey,
             const ElliotPanelData &fromSavedData, bool &fromRedraw) {
+        if (fromKey == "AutoReturn" && this.autoReturnSeconds >= 0 && (this.savedMode || this.isManualComparison())) {
+            if (this.autoReturnSeconds == 60) {
+                this.autoReturnSeconds = 120;
+            } else if (this.autoReturnSeconds == 120) {
+                this.autoReturnSeconds = 300;
+            } else if (this.autoReturnSeconds == 300) {
+                this.autoReturnSeconds = 0;
+            } else {
+                this.autoReturnSeconds = 60;
+            }
+
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "AlertFilter" && this.alertFilterEnabled) {
+            this.alertEntryOnly = !this.alertEntryOnly;
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
         if (fromKey == "Close") {
             this.selectLiveMode(ELLIOT_PANEL_ANALYSIS_CURRENT);
             this.visible = false;

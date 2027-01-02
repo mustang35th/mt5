@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_PANEL_HEADER_LAYOUT_MQH
 #define MSTNG_ELLIOT_PANEL_HEADER_LAYOUT_MQH
 
+#include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelCorrectionFilter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 
@@ -47,6 +48,30 @@ public:
 
     /** 狭い幅で絞り込みの展開を閉じる場合true。 */
     bool closeFilter;
+
+    /** 自動復帰ボタンの左端。非表示は0。 */
+    int autoReturnLeft;
+
+    /** 保存アラート絞り込みボタンの左端。非表示は0。 */
+    int alertFilterLeft;
+
+    /**
+     * 補足行の右側をボタンに割り当てる。時刻のみ更新するときも同じ幅を使用する。
+     */
+    void reserveOptions(const int fromLeft, const ElliotPanelControls &fromControls) {
+        this.alertFilterLeft = 0;
+        this.autoReturnLeft = 0;
+        if (fromControls.alertFilterEnabled && this.metadataWidth >= 110) {
+            this.metadataWidth -= 104;
+            this.alertFilterLeft = fromLeft + this.metadataWidth + 4;
+        }
+
+        if (fromControls.autoReturnSeconds >= 0 && (fromControls.savedMode || fromControls.isManualComparison())
+                && this.metadataWidth >= 110) {
+            this.metadataWidth -= 104;
+            this.autoReturnLeft = fromLeft + this.metadataWidth + 4;
+        }
+    }
 
     /**
      * パネルの基本配置に、保存モードと補正比較の有無を反映する。

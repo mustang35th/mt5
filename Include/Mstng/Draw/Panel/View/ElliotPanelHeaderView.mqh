@@ -94,7 +94,29 @@ public:
             this.drawSavedFilter(fromLayout, fromElements, fromControls, header.filterTop, header.filterWidth);
         }
 
-        this.drawClock(fromData, fromLayout, fromElements, header, fromHasSavedComparison && fromControls.savedFilterOpen);
+        bool hideMetadata = fromHasSavedComparison && fromControls.savedFilterOpen;
+        header.reserveOptions(fromLayout.contentLeft, fromControls);
+        if (!hideMetadata && header.alertFilterLeft > 0) {
+            string filter = "保存:全件";
+            if (fromControls.alertEntryOnly) {
+                filter = "保存:ENTRY";
+            }
+
+            fromElements.drawButton("AlertFilter", filter, "保存アラートの表示を全件とENTRY成立のみに切り替えます。保存条件は変わりません。",
+                header.alertFilterLeft, fromLayout.metadataTop - 2, 100, true);
+        }
+
+        if (!hideMetadata && header.autoReturnLeft > 0) {
+            string label = "自動:OFF";
+            if (fromControls.autoReturnSeconds > 0) {
+                label = "自動:" + IntegerToString(fromControls.autoReturnSeconds) + "秒";
+            }
+
+            fromElements.drawButton("AutoReturn", label, "無操作で最新へ戻るまでの時間を60秒、120秒、300秒、OFFの順に切り替えます。",
+                header.autoReturnLeft, fromLayout.metadataTop - 2, 100, true);
+        }
+
+        this.drawClock(fromData, fromLayout, fromElements, header, hideMetadata);
     }
 
     /**

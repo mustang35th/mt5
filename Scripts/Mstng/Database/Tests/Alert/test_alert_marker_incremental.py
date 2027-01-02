@@ -454,6 +454,11 @@ public class Fixture {
    Check(state.cacheValid && state.getResolvedRunId()==7 && state.getSourceServer()=="A","queue preserves current snapshot");
    Check(!state.requestUpdate(600,620,"",21000) && state.takePendingBar(30000,false)==0,"cancel when disconnected");
    Check(state.requestUpdate(600,609,"A",31000) && state.takePendingBar(10,false)==600,"time and tick rewind");
+   Check(state.requestUpdate(900,920,"A",32000),"queue next bar before filter change");
+   state.restartFilteredRead();
+   Check(!state.hasPendingUpdate() && state.getResolvedRunId()==7,"filter keeps selected Run only");
+   Check(state.requestUpdate(600,620,"A",33000) && state.getRefreshTime(33000,"LIVE",false,60)==0,
+      "same bar refreshes whole period after filter change");
   }
   Check(slots.Count==3,"all three timer slots used");
   return "OK";

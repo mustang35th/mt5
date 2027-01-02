@@ -47,13 +47,12 @@ class SettingsTests(unittest.TestCase):
     def test_chart_input_groups_and_argument_order(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         groups = re.split(r'^input group "([^"]+)"', indicator, flags=re.M)[1:]
-        self.assertEqual(groups[::2], ['01. 保存波動・パネル', '02. 保存アラート', '03. DB設定', '04. バックテスト'])
+        self.assertEqual(groups[::2], ['01. 保存波動・表示位置', '02. 保存アラートの表示', '03. DB保存・参照', '04. バックテスト'])
         keys = [re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', group) for group in groups[1::2]]
         self.assertEqual(keys, [
-            ['savedWaveMode', 'm5ObservationDisplayRunId', 'savedPanelAutoReturnSeconds',
-             'currencyStrengthRankPanelXDistance'],
+            ['savedWaveMode', 'm5ObservationDisplayRunId', 'currencyStrengthRankPanelXDistance'],
             ['savedAlertMode', 'databaseAlertDisplayRunId', 'databaseAlertDisplayStartDate',
-             'databaseAlertDisplayEndDate', 'databaseAlertDisplayEntryOnly'],
+             'databaseAlertDisplayEndDate'],
             ['mtf3In3AlertDatabaseEnabled', 'testerDatabaseTarget', 'currencyStrengthDatabaseProfile'],
             ['mtf3In3AlertTesterSaveStartTime', 'correctionHistoryEnabled'],
         ])
