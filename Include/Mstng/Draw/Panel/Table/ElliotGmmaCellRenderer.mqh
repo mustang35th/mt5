@@ -30,6 +30,10 @@ public:
         bool success = true;
         string names[] = {"Trend", "Cross"};
         string labels[] = {"傾き", "交差後"};
+        if (fromLayout.compactWave) {
+            labels[1] = "交差";
+        }
+
         string descriptions[] = {"GMMA Trend：EMA30・EMA60の傾きが同方向に続いた本数。正：両方上昇／負：両方下降。",
             "GMMA Cross：EMA30・EMA60の交差後の継続本数（上下関係の切替足を1本目）。正：EMA30 >= EMA60／負：EMA30 < EMA60。取得範囲内に交差がなければ集計上限まで。"};
         for (int i = 0; i < 2; i++) {
@@ -37,7 +41,7 @@ public:
             string tooltip = descriptions[i];
             color textColor = fromLayout.headerColor;
             if (!fromHeader) {
-                text = ElliotTableFormatter::gmmaCellText(fromRow, i);
+                text = ElliotTableFormatter::gmmaCellText(fromRow, i, fromLayout.compactWave);
                 tooltip = ElliotTableFormatter::gmmaCellTooltip(fromRow, i);
                 textColor = ElliotTableFormatter::gmmaCellColor(fromRow, i, fromPalette);
             }

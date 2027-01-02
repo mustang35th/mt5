@@ -1121,8 +1121,17 @@ class ElliotPanelViewTests(unittest.TestCase):
         live.frames[4].row.subWave="iii";live.frames[4].row.isAdded=1;
         live.frames[4].row.isConfirmed=0;live.frames[4].jpyPipsText="42.2p";
         live.h1RangeRemainingText="残り23.0p";
+        var gmma=live.frames[4].row;
+        gmma.hasGmmaTrendCount=true;gmma.gmmaTrendCount=1000;
+        gmma.hasGmmaCrossCount=true;gmma.gmmaCrossCount=-1000;
         panel.updateLive(live);
-        Check(Number("Panel-Background",OBJPROP_XSIZE)==680 && Text("Panel-Width")=="通常幅","initial width");
+        string trend="Panel-Row16385-GmmaTrend",cross="Panel-Row16385-GmmaCross";
+        Check(Text("Panel-HeaderGmmaTrend")=="傾き" && Text("Panel-HeaderGmmaCross")=="交差","compact headings");
+        Check(Text(trend)=="+1K" && Text(cross)=="-1K","compact limits");
+        Check(Objects[trend].texts[OBJPROP_TOOLTIP].Contains("+1000")
+            && Objects[cross].texts[OBJPROP_TOOLTIP].Contains("-1000"),"unabridged GMMA tooltips");
+        Check(Number(trend,OBJPROP_COLOR)==clrAqua && Number(cross,OBJPROP_COLOR)==clrHotPink,"compact GMMA colors");
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==648 && Text("Panel-Width")=="通常幅","initial width");
         string wave="Panel-Row16385-ElliotMainWave";
         Check(Text(wave)=="▼3.iii" && Text(wave+"Pending")=="未" && Text(wave+"Added")=="★","flags and subwave");
         Check(Number(wave+"Pending",OBJPROP_COLOR)==clrYellow && Number(wave,OBJPROP_COLOR)!=clrYellow
@@ -1149,11 +1158,16 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(Number("Panel-Background",OBJPROP_XSIZE)==1044 && Text("Panel-Width")=="コンパクト","wide");
         Check(Objects.ContainsKey("Panel-Row16385-ParentFibonacci") && Objects.ContainsKey("Panel-StatisticsMainHeader1"),"restore columns");
         Check(panel.getSelectedTimeFrame()==PERIOD_H1 && Text("Panel-Expand").Contains("一覧"),"keep detail");
-        panel.showSaved(Data("USDJPY",true));
+        Check(Text("Panel-HeaderGmmaCross")=="交差後" && Text(trend)=="+1000" && Text(cross)=="-1000","full GMMA restored");
+        var history=Data("USDJPY",true);
+        history.frames[4].row.hasGmmaTrendCount=true;history.frames[4].row.gmmaTrendCount=-999;
+        history.frames[4].row.hasGmmaCrossCount=true;history.frames[4].row.gmmaCrossCount=1000;
+        panel.showSaved(history);
         panel.onObjectClick("Panel-StatisticsFrameH4");
         panel.onObjectClick("Panel-Width");
         Check(Text("Panel-StatisticsFrameH4")=="[H4]" && Objects.ContainsKey("Panel-Previous") && Objects.ContainsKey("Panel-Next"),"saved controls");
-        Check(Number("Panel-Background",OBJPROP_XSIZE)==680 && !Objects.ContainsKey("Panel-StatisticsSubHeader1"),"saved compact");
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==648 && !Objects.ContainsKey("Panel-StatisticsSubHeader1"),"saved compact");
+        Check(Text(trend)=="-999" && Text(cross)=="+1K" && Text("Panel-HeaderGmmaCross")=="交差","saved compact GMMA");
         Check(!Objects.ContainsKey("Panel-Row16385-ElliotPrice"),"removed expanded column");
         panel.onObjectClick("Panel-Width");
         panel.clear();
@@ -1161,7 +1175,7 @@ class ElliotPanelViewTests(unittest.TestCase):
         panel.enableWidthSwitch("chart1");panel.updateLive(live);
         Check(Number("Panel-Background",OBJPROP_XSIZE)==1044,"restore same chart");
         panel.enableWidthSwitch("chart2");panel.updateLive(live);
-        Check(Number("Panel-Background",OBJPROP_XSIZE)==680,"independent chart");
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==648,"independent chart");
         Width=664;panel.draw();
         Check(Number("Panel-Background",OBJPROP_XSIZE)==640 && Objects.ContainsKey("Panel-HeaderElliotMainWave"),"minimum width");
         live.frames[4].row.subWave=new string('i',30);panel.updateLive(live);
@@ -1426,12 +1440,14 @@ public class LayoutFixture : MqlApi {
             for(int i=0;i<5;i++) Check(layout.columnXs[i]==positions[i] && layout.columnWidths[i]==widths[i],"stable column boundary "+width+"/"+i);
             Check(layout.gmmaColumnXs[0]==124 && layout.gmmaColumnXs[1]==180 && layout.gmmaColumnWidths[0]==56 && layout.gmmaColumnWidths[1]==56,"GMMA columns follow EMA with no movement gap");
         }
-        foreach(int width in new int[]{639,640,679,680,681,1044}) {
+        foreach(int width in new int[]{639,640,647,648,649,680,1044}) {
             Check(layout.setChartSize(width+24,1000,12,12,true),"compact chart width "+width);
             layout.calculate(8,true,0,true);
-            int actual=Math.Min(width,680);
+            int actual=Math.Min(width,648);
             Check(layout.panelWidth==actual && layout.showTable==(width>=640),"compact availability and cap");
-            Check(layout.columnXs[4]==236 && layout.columnWidths[4]==actual-398,"compact wave width");
+            Check(layout.gmmaColumnXs[0]==124 && layout.gmmaColumnXs[1]==164
+                && layout.gmmaColumnWidths[0]==40 && layout.gmmaColumnWidths[1]==40,"compact GMMA columns");
+            Check(layout.columnXs[4]==204 && layout.columnWidths[4]==actual-366,"compact wave width");
             Check(layout.parentColumnWidths[0]==56 && layout.parentColumnWidths[1]==0 && layout.parentColumnWidths[2]==82,
                 "compact parent widths");
             Check(layout.parentColumnXs[0]==layout.columnXs[4]+layout.columnWidths[4]
@@ -2412,6 +2428,7 @@ public class SplitFormatterFixture {
         Check(ElliotTableFormatter.gmmaCellText(row,0)=="-2147483648" && ElliotTableFormatter.gmmaCellText(row,1)=="+2147483647","GMMA formatter preserves the full signed integer range");
         Check(ElliotTableFormatter.gmmaCellColor(row,0,palette)==palette.downColor && ElliotTableFormatter.gmmaCellColor(row,1,palette)==palette.upColor,"GMMA extreme counts retain sign colors without overflow");
         Check(ElliotTableFormatter.gmmaCellTooltip(row,1).Contains("+2147483647"),"GMMA tooltip preserves the full unclipped signed value");
+        Check(ElliotTableFormatter.gmmaCellText(row,0,true)=="<-1K" && ElliotTableFormatter.gmmaCellText(row,1,true)==">+1K","out-of-range GMMA");
         Check(ElliotTableFormatter.gmmaCellText(row,-1)=="" && ElliotTableFormatter.gmmaCellTooltip(row,2)=="","invalid GMMA columns are not displayed");
         row.clear();
         Check(!row.hasGmmaTrendCount && !row.hasGmmaCrossCount && row.gmmaTrendCount==0 && row.gmmaCrossCount==0,"row reset clears both previous GMMA values and availability flags");

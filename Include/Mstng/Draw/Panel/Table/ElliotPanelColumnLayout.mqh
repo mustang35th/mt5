@@ -18,7 +18,7 @@ public:
      */
     static int maximumWidth(const bool fromCompact) {
         if (fromCompact) {
-            return 680;
+            return 648;
         }
 
         return 1044;
@@ -40,6 +40,8 @@ public:
         fromParentWidths[1] = 88;
         fromParentWidths[2] = 72;
         if (fromCompact) {
+            fromGmmaWidths[0] = 40;
+            fromGmmaWidths[1] = 40;
             fromParentWidths[1] = 0;
             fromParentWidths[2] = 82;
         }

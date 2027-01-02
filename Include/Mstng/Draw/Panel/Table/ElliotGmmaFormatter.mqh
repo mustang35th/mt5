@@ -18,8 +18,10 @@ public:
      * GMMAのTrend・Cross継続本数を符号付きで表示し、取得済みゼロと欠損を区別する。
      *
      * @param fromColumn Trendは0、Crossは1。
+     * @param fromCompact コンパクト表示では符号付きの本数を4文字以内に収める。
      */
-    static string gmmaCellText(const ElliotTableRowData &fromRow, const int fromColumn) {
+    static string gmmaCellText(const ElliotTableRowData &fromRow, const int fromColumn,
+            const bool fromCompact = false) {
         if (fromColumn < 0 || fromColumn > 1) {
             return "";
         }
@@ -31,6 +33,19 @@ public:
 
         if (count == 0) {
             return "0";
+        }
+
+        if (fromCompact && (count == 1000 || count == -1000)) {
+            return StringFormat("%+d", count / 1000) + "K";
+        }
+
+        // 集計上限を超える保存値も、1,000本と区別して表示する。
+        if (fromCompact && count > 1000) {
+            return ">+1K";
+        }
+
+        if (fromCompact && count < -1000) {
+            return "<-1K";
         }
 
         return StringFormat("%+d", count);

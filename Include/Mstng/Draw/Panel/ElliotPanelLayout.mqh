@@ -150,7 +150,7 @@ public:
     /** 表の文字サイズ。 */
     int tableFontSize;
 
-    /** 通常版で680pxの波動一覧を使用する。 */
+    /** 通常版で最大648pxのコンパクトな波動一覧を使用する。 */
     bool compact;
 
     /** Elliot欄を項目別表示する場合true。 */

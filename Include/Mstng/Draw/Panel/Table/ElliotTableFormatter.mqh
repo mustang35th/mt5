@@ -103,9 +103,11 @@ public:
      * GMMAのTrend・Cross継続本数を符号付きで表示し、取得済みゼロと欠損を区別する。
      *
      * @param fromColumn Trendは0、Crossは1。
+     * @param fromCompact コンパクト表示では符号付きの本数を4文字以内に収める。
      */
-    static string gmmaCellText(const ElliotTableRowData &fromRow, const int fromColumn) {
-        return ElliotGmmaFormatter::gmmaCellText(fromRow, fromColumn);
+    static string gmmaCellText(const ElliotTableRowData &fromRow, const int fromColumn,
+            const bool fromCompact = false) {
+        return ElliotGmmaFormatter::gmmaCellText(fromRow, fromColumn, fromCompact);
     }
 
     /**
