@@ -50,21 +50,23 @@ public:
     /**
      * 右上の3行と任意の再読込ボタンを反映する。同値の項目は更新しない。
      *
+     * @param fromVerify 正常描画済みの行も存在確認する場合true。
      * @return 全表示の反映に成功した場合true。
      */
     bool draw(const int fromSubWindow, const string fromTitle,
             const string fromValue, const color fromValueColor,
-            const string fromSource, const string fromTooltip, const bool fromShowReload) {
+            const string fromSource, const string fromTooltip, const bool fromShowReload,
+            const bool fromVerify = true) {
         if (fromSubWindow <= 0) {
             return false;
         }
 
-        bool succeeded = this.updateItem(0, fromSubWindow, fromTitle, clrWhiteSmoke, fromTooltip);
-        succeeded = this.updateItem(1, fromSubWindow, fromValue, fromValueColor, fromTooltip) && succeeded;
-        succeeded = this.updateItem(2, fromSubWindow, fromSource, clrSilver, fromTooltip) && succeeded;
+        bool succeeded = this.updateItem(0, fromSubWindow, fromTitle, clrWhiteSmoke, fromTooltip, fromVerify);
+        succeeded = this.updateItem(1, fromSubWindow, fromValue, fromValueColor, fromTooltip, fromVerify) && succeeded;
+        succeeded = this.updateItem(2, fromSubWindow, fromSource, clrSilver, fromTooltip, fromVerify) && succeeded;
         if (fromShowReload) {
             succeeded = this.updateItem(3, fromSubWindow, "再読込", clrSilver,
-                "表示期間全体を再取得します。\n" + fromTooltip) && succeeded;
+                "表示期間全体を再取得します。\n" + fromTooltip, fromVerify) && succeeded;
         } else if (this.lastSubWindows[3] >= 0) {
             succeeded = this.removeItem(3) && succeeded;
         }
@@ -205,9 +207,14 @@ private:
      * 必要なら再作成し、文字・色・説明の変更項目を更新する。
      */
     bool updateItem(const int fromIndex, const int fromSubWindow,
-            const string fromText, const color fromColor, const string fromTooltip) {
+            const string fromText, const color fromColor, const string fromTooltip, const bool fromVerify) {
         string objectName = this.objectNames[fromIndex];
-        int objectWindow = ObjectFind(this.chartId, objectName);
+        int objectWindow = fromSubWindow;
+        if (fromVerify || !this.created[fromIndex] || !this.valuesReady[fromIndex]
+                || this.lastSubWindows[fromIndex] != fromSubWindow) {
+            objectWindow = ObjectFind(this.chartId, objectName);
+        }
+
         if (objectWindow != fromSubWindow || !this.created[fromIndex]) {
             this.created[fromIndex] = false;
             this.valuesReady[fromIndex] = false;

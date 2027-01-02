@@ -66,10 +66,7 @@ public:
      * 少数ずつ行う存在確認が必要か返す。チャートAPIは期限に達した場合だけ呼び出す。
      */
     bool needsObjectCheck() {
-        ulong now = GetTickCount64();
-
-        return ArraySize(this.items) > 0 && (!this.hasObjectCheckTime || now < this.lastObjectCheckTicks
-            || now - this.lastObjectCheckTicks >= 1000);
+        return ArraySize(this.items) > 0 && this.objectCheckDue(GetTickCount64());
     }
 
     /**
@@ -477,7 +474,23 @@ private:
     }
 
     /**
-     * 1秒ごとに最大16個を巡回し、外部操作で消去されたラベルがあれば再配置する。
+     * 正常時は2秒、復旧中は1秒ごとに確認する。タイマーと描画で期限を共有する。
+     */
+    bool objectCheckDue(const ulong fromNow) {
+        if (!this.hasObjectCheckTime || fromNow < this.lastObjectCheckTicks) {
+            return true;
+        }
+
+        ulong interval = 2000;
+        if (this.objectCheckFailed) {
+            interval = 1000;
+        }
+
+        return fromNow - this.lastObjectCheckTicks >= interval;
+    }
+
+    /**
+     * 最大16個を巡回し、外部操作で消去されたラベルがあれば再配置する。
      * 不完全な確認結果は正常描画まで維持し、失敗した位置から再確認する。
      */
     bool objectsReady(const int fromSubWindow) {
@@ -489,8 +502,7 @@ private:
         }
 
         ulong now = GetTickCount64();
-        if (this.hasObjectCheckTime && now >= this.lastObjectCheckTicks
-                && now - this.lastObjectCheckTicks < 1000) {
+        if (!this.objectCheckDue(now)) {
             return !this.objectCheckFailed;
         }
 

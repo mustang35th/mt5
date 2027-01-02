@@ -30,6 +30,7 @@ public class Controller : Api {
  public class Exchange {public void cleanup(bool force){}}public Exchange exchange=new Exchange();
  public class Visibility {public bool hidden,next;public void refresh(ulong tick){hidden=next;}public bool canDefer(){return hidden;}public void reset(){hidden=false;}}
  public Visibility visibility=new Visibility();
+ public ulong lastObjectAudit=42;
  public bool isTester;public Schedule drawSchedule=new Schedule();public Panel panel=new Panel();
  public int draws,reloads,currentPosition,lastDrawPosition,currentData,lastDrawData;public bool checkViewport;
  void reloadHistory(){reloads++;currentData++;}
@@ -57,7 +58,7 @@ public class Fixture : Api {
   before=item.draws;for(int i=1500;i<11400;i+=100){now=(ulong)i;item.onTimer();}Check(item.draws==before,"idle timer does no viewport work before ten seconds");
   now=11400;item.onTimer();Check(item.draws==before+1,"ten-second object recovery retained");
   now=11401;Scroll(item,8);before=item.draws;item.onChartEvent(CHARTEVENT_OBJECT_CLICK,0,0,"reload");
-  Check(item.reloads==1 && item.draws==before+1 && !item.drawSchedule.isPending(),"manual reload immediately draws and cancels pending batch");
+  Check(item.lastObjectAudit==0 && item.reloads==1 && item.draws==before+1 && !item.drawSchedule.isPending(),"manual reload immediately draws and cancels pending batch");
   now=11600;item.onTimer();Check(item.draws==before+1,"reload not followed by redundant pending draw");
   item.onChartEvent(99,0,0,"");item.onChartEvent(CHARTEVENT_OBJECT_CLICK,0,0,"unrelated");Check(!item.drawSchedule.isPending() && item.draws==before+1,"unrelated events ignored");
   var tester=new Controller{isTester=true};Scroll(tester,7);tester.Tick();tester.onTimer();Check(tester.draws==2 && !tester.drawSchedule.isPending(),"tester uses immediate draw and no timer work");

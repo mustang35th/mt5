@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.34"
 #property indicator_separate_window
 #property indicator_buffers 7
 #property indicator_plots   5
@@ -26,6 +25,8 @@
 #property indicator_type5   DRAW_NONE
 
 #include <Mstng\Indicator\CurrencyStrengthRankDeltaHistory\CurrencyStrengthRankDeltaHistoryController.mqh>
+
+#property version   CURRENCY_STRENGTH_RANK_DELTA_HISTORY_VERSION
 
 input group "01. 履歴表示・更新"
 

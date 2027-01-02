@@ -1,4 +1,10 @@
-# CurrencyStrengthAllRankHistory v1.21
+# CurrencyStrengthAllRankHistory v1.23
+
+## 全通貨版とペア版の診断（v1.23）
+
+全通貨版は `allRank`、ペア版（CurrencyStrengthRankHistory v1.62）は `pairRank` とバージョン、対象期間を起動ログに出力します。
+
+ペア版は通常チャートで約5分ごとと終了時に、履歴取得 `history`、バッファ更新 `buffers`、計算時の表示処理 `display`、定期確認 `timer`、画面変更時の再配置 `viewport` を呼出回数・合計μs・最長μsの順に記録します。`failures` は履歴更新失敗回数、`missing` は更新成功後も対象M5時刻のデータがない回数です。同じ足の再確認も含みます。
 
 ## 順位の検査と表示位置（v1.21）
 

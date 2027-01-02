@@ -32,6 +32,10 @@ public:
      * LIVE診断値を未計測へ戻す。
      */
     void resetLiveTiming() {
+        state.liveSaveStatus = "NOT_ATTEMPTED";
+        state.liveBarSaved = false;
+        state.liveSaveRetryTick = 0;
+        state.liveSaveRetryCount = 0;
         this.liveTimingRevision = 0;
         this.liveCalculationMeasured = false;
         this.liveCalculationMilliseconds = 0.0;
@@ -59,6 +63,7 @@ public:
      * 集計を開始する前に前回の測定を解除する。
      */
     void beginExecution() {
+        state.liveSaveStatus = "NOT_ATTEMPTED";
         this.liveCalculationMeasured = false;
         this.liveCalculationMilliseconds = 0.0;
     }
@@ -118,7 +123,7 @@ private:
      * 直近実集計と直近完了Timerの計測値を既存ヘッダーの説明へ反映する。
      * Timer内から呼ぶ場合、Timer全体・同診断反映は前回完了分を表示する。
      *
-     * @param fromTrigger INIT・TIMER・TICK・H1_RETRY。
+     * @param fromTrigger INIT・TIMER・TICK・H1_RETRY・SAVE_RETRY。
      * @return 説明文の生成と反映にかかったミリ秒。
      */
     double updateLiveTimingTooltip(const string fromTrigger) {
@@ -140,9 +145,9 @@ private:
         }
 
         string tooltip = StringFormat(
-            "集計 %sms / 更新全体 %.1fms\n直近完了Timer %sms / 同診断反映 %sms\n最終 %s %s",
+            "集計 %sms / 更新全体 %.1fms\n直近完了Timer %sms / 同診断反映 %sms\n最終 %s %s / DB %s",
             calculationText, this.liveExecutionMilliseconds,
-            timerText, timerHeaderText, fromTrigger, getLiveTimingResult()
+            timerText, timerHeaderText, fromTrigger, getLiveTimingResult(), state.liveSaveStatus
         );
         state.drawSnapshotHeader.updateTimingTooltip(tooltip);
 
@@ -156,7 +161,7 @@ private:
      * 実集計が発生した回だけ、最大60秒に1回のINFO診断を出力する。
      * Timer内では診断反映を含む計測完了後に呼び、ログ出力自体は計測しない。
      *
-     * @param fromTrigger INIT・TIMER・TICK・H1_RETRY。
+     * @param fromTrigger INIT・TIMER・TICK・H1_RETRY・SAVE_RETRY。
      * @param fromHeaderMilliseconds 今回の診断ヘッダー反映の所要ミリ秒。
      */
     void logLiveTiming(const string fromTrigger, const double fromHeaderMilliseconds) {
@@ -178,13 +183,20 @@ private:
             timerText = DoubleToString(this.liveTimerMilliseconds, 1);
         }
 
+        string calculationResult = "FAILED";
+        if (this.liveCalculationMeasured && state.scoreSnapshotReady) {
+            calculationResult = "SUCCEEDED";
+        }
+
         state.logger.info(__FUNCTION__, StringFormat(
-            "CSE_TIMING trigger=%s result=%s bar=%s calcMs=%s executeMs=%.1f completedTimerMs=%s headerMs=%.1f maxCalcMs=%.1f maxExecuteMs=%.1f maxTimerMs=%.1f maxHeaderMs=%.1f",
+            "CSE_TIMING trigger=%s result=%s bar=%s calcMs=%s executeMs=%.1f completedTimerMs=%s headerMs=%.1f maxCalcMs=%.1f maxExecuteMs=%.1f maxTimerMs=%.1f maxHeaderMs=%.1f"
+            " calc=%s save=%s validPairs=%d retry=%d",
             fromTrigger, getLiveTimingResult(),
             TimeToString(state.lastLiveAttemptM5BarTime, TIME_DATE | TIME_SECONDS),
             calculationText, this.liveExecutionMilliseconds, timerText, fromHeaderMilliseconds,
             this.maxLiveCalculationMilliseconds, this.maxLiveExecutionMilliseconds,
-            this.maxLiveTimerMilliseconds, this.maxLiveHeaderMilliseconds
+            this.maxLiveTimerMilliseconds, this.maxLiveHeaderMilliseconds,
+            calculationResult, state.liveSaveStatus, state.calculator.validPairCount, state.liveSaveRetryCount
         ));
     }
 

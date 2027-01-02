@@ -20,6 +20,7 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Strength\CurrencyStrengthVersion.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthHistoryRefreshPolicy.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthHistoryTime.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
@@ -69,6 +70,7 @@ public:
         this.fillDirty = true;
         this.rankLabelsDirty = true;
         this.displayCleanupPending = true;
+        this.lastObjectAudit = 0;
         this.panelTitle = "";
         this.panelValue = "順位データ待ち";
         this.panelSource = "未取得";
@@ -163,7 +165,7 @@ public:
                 fromFileName, fromSplitByYear, fromUseCommonFolder, (int)fromProfile, (int)fromWeightMode, fromDays);
             visibility.refresh(GetTickCount64());
             timing.reset();
-            logger.info(__FUNCTION__, "rankGap v1.27 " + panelTitle);
+            logger.info(__FUNCTION__, "rankGap v" + CURRENCY_STRENGTH_RANK_DELTA_HISTORY_VERSION + " " + panelTitle);
         }
 
         return INIT_SUCCEEDED;
@@ -256,7 +258,7 @@ public:
     }
 
     /**
-     * 予約描画・10秒ごとの表示確認・1秒ごとのラベル部分巡回を処理する。DBは取得しない。
+     * 予約描画・10秒ごとの表示確認・通常2秒ごとのラベル部分巡回を処理する。DBは取得しない。
      */
     void onTimer() {
         if (isTester) {
@@ -292,6 +294,7 @@ public:
         if (fromEventId == CHARTEVENT_OBJECT_CLICK && panel != NULL
                 && panel.handleReloadClick(fromStringValue)) {
             visibility.reset();
+            lastObjectAudit = 0;
             reloadHistory();
             drawSchedule.reset(GetTickCount64());
             drawDisplay(true);
@@ -410,6 +413,9 @@ private:
     /** 初回描画前に以前の表示を回収する必要がある場合true。 */
     bool displayCleanupPending;
 
+    /** Canvas・状態欄の存在をまとめて確認した時刻。 */
+    ulong lastObjectAudit;
+
     /** 再試行用に保持するパネル見出し。 */
     string panelTitle;
 
@@ -463,16 +469,31 @@ private:
         }
 
         ulong started = GetMicrosecondCount();
-        bool checkPanelBounds = panelDirty || fromCheckViewport;
-        if (fromCheckViewport) {
-            panelDirty = true;
+        int subWindow = ChartWindowFind();
+        timing.window.record(started);
+        if (subWindow <= 0 || !prepareDisplay(subWindow)) {
+            timing.display.record(started);
+
+            return;
         }
 
+        // 連続スクロール中の同期照会を抑える。通常の10秒確認と手動再読込は維持する。
+        ulong now = GetTickCount64();
+        bool verify = isTester || lastObjectAudit == 0 || now < lastObjectAudit
+            || (fromCheckViewport && now - lastObjectAudit >= 2000);
+        bool checkPanelBounds = panelDirty || fromCheckViewport;
+
         coordinates.beginFrame();
-        drawFill(fromCheckViewport);
-        drawPanel();
-        drawRankLabels(checkPanelBounds);
+        drawFill(subWindow, fromCheckViewport, verify);
+        drawPanel(subWindow, fromCheckViewport, verify);
+        drawRankLabels(subWindow, checkPanelBounds);
+        if (verify && fromCheckViewport && !panelDirty && !fillDirty) {
+            lastObjectAudit = now;
+        }
+
+        ulong flushStarted = GetMicrosecondCount();
         redrawRequest.flush(ChartID());
+        timing.flush.record(flushStarted);
         timing.display.record(started);
     }
 
@@ -758,7 +779,10 @@ private:
      * 最新のチャート足に描画したM5時刻を基準に、両通貨の順位差と取得元を説明する。
      */
     void updatePanelText(const datetime fromTargetTime) {
-        panelDirty = true;
+        string previousValue = panelValue;
+        string previousSource = panelSource;
+        string previousTooltip = panelTooltip;
+        color previousColor = panelValueColor;
         datetime sampleTime = floorToM5(lastBarTime);
         int baseRank = 0;
         int quoteRank = 0;
@@ -827,6 +851,10 @@ private:
         if (reloadMessage != "") {
             panelTooltip += "\n再読込：" + reloadMessage;
         }
+
+        // 前回失敗・描画予約中の変更は、同じ内容を受けても解除しない。
+        panelDirty = panelDirty || panelValue != previousValue || panelValueColor != previousColor
+            || panelSource != previousSource || panelTooltip != previousTooltip;
     }
 
     /**
@@ -834,12 +862,12 @@ private:
      *
      * @return 描画を開始できる場合true。
      */
-    bool prepareDisplay() {
+    bool prepareDisplay(const int fromSubWindow) {
         if (!displayCleanupPending) {
             return true;
         }
 
-        if (!DrawCurrencyStrengthRankDeltaCleanup::prepare(ChartID(), ChartWindowFind())) {
+        if (!DrawCurrencyStrengthRankDeltaCleanup::prepare(ChartID(), fromSubWindow)) {
             return false;
         }
 
@@ -852,36 +880,43 @@ private:
     /**
      * データ変更時と画面確認時だけ塗りを反映し、失敗時は次回に再試行する。
      */
-    void drawFill(const bool fromCheckViewport = false) {
-        if (fill == NULL || (!fillDirty && !fromCheckViewport) || !prepareDisplay()) {
+    void drawFill(const int fromSubWindow, const bool fromCheckViewport, const bool fromVerify) {
+        if (fill == NULL || (!fillDirty && !fromCheckViewport)) {
             return;
         }
 
-        fillDirty = !fill.draw(ChartWindowFind(), gapBuffer, barTimeBuffer, fillDirty, GetPointer(coordinates));
+        ulong started = GetMicrosecondCount();
+        fillDirty = !fill.draw(fromSubWindow, gapBuffer, barTimeBuffer, fillDirty,
+            GetPointer(coordinates), fromVerify);
+        timing.fill.record(started);
     }
 
     /**
      * 長中期の数値ラベルをデータ変更時と画面確認時だけ反映する。
      */
-    void drawRankLabels(const bool fromCheckViewport = false) {
-        if (rankLabels == NULL || (!rankLabelsDirty && !fromCheckViewport) || !prepareDisplay()) {
+    void drawRankLabels(const int fromSubWindow, const bool fromCheckViewport) {
+        if (rankLabels == NULL || (!rankLabelsDirty && !fromCheckViewport)) {
             return;
         }
 
-        rankLabelsDirty = !rankLabels.draw(ChartWindowFind(), gapBuffer,
+        ulong started = GetMicrosecondCount();
+        rankLabelsDirty = !rankLabels.draw(fromSubWindow, gapBuffer,
             baseRankBuffer, quoteRankBuffer, barTimeBuffer, rankLabelsDirty, GetPointer(coordinates));
+        timing.labels.record(started);
     }
 
     /**
      * 内容変更時と定期確認時だけパネルを反映し、失敗時は次回に再試行する。
      */
-    void drawPanel() {
-        if (!panelDirty || panel == NULL || !prepareDisplay()) {
+    void drawPanel(const int fromSubWindow, const bool fromCheckViewport, const bool fromVerify) {
+        if ((!panelDirty && !fromCheckViewport) || panel == NULL) {
             return;
         }
 
-        panelDirty = !panel.draw(ChartWindowFind(), panelTitle, panelValue, panelValueColor,
-            panelSource, panelTooltip, !isTester);
+        ulong started = GetMicrosecondCount();
+        panelDirty = !panel.draw(fromSubWindow, panelTitle, panelValue, panelValueColor,
+            panelSource, panelTooltip, !isTester, fromVerify);
+        timing.panel.record(started);
     }
 
     /**

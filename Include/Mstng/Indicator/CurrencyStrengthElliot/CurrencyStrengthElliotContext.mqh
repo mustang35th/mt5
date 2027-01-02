@@ -149,6 +149,18 @@ public:
     /** 通常チャートの前回試行足。 */
     datetime lastLiveAttemptM5BarTime;
 
+    /** LIVE集計と独立した直近の保存状況。 */
+    string liveSaveStatus;
+
+    /** 現在足で一度でも保存済みの場合true。再集計失敗と未保存を区別する。 */
+    bool liveBarSaved;
+
+    /** 同じM5足内での追加再試行予定。0は予約なし。 */
+    ulong liveSaveRetryTick;
+
+    /** 現在足で予約した追加再試行の回数。 */
+    int liveSaveRetryCount;
+
     /** テスターの前回試行足。 */
     datetime lastTesterAttemptM5BarTime;
 

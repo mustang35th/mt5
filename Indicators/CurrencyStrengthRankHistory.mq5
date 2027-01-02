@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.61"
 #property indicator_separate_window
 #property indicator_buffers 8
 #property indicator_plots   6
@@ -53,6 +52,8 @@
 #property indicator_color6  C'0,51,51', C'51,21,36'
 
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthRankHistoryController.mqh>
+
+#property version   CURRENCY_STRENGTH_RANK_HISTORY_VERSION
 
 input group "01. 履歴表示・更新"
 

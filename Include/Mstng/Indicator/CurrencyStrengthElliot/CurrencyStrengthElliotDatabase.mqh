@@ -99,68 +99,38 @@ public:
             calculatedAt = TimeLocal();
         }
 
-        bool saveDatabase = shouldSaveDatabase(m5BarTime);
-
-        if (isTester) {
+        if (!isTester) {
             if (!state.config.databaseEnabled) {
-                if (isComplete) {
-                    return currencyStrengthExecutionSucceeded;
-                }
+                state.liveSaveStatus = "DISABLED";
 
-                return currencyStrengthExecutionNotReady;
-            }
-
-            if (this.persistenceService == NULL
-                    || m5BarTime <= 0) {
-                return currencyStrengthExecutionFailed;
-            }
-
-            if (!state.config.databaseSavePartialRuns && !isComplete) {
-                return currencyStrengthExecutionNotReady;
-            }
-
-            saveDatabase = true;
-        }
-
-        if (saveDatabase) {
-            string activeCalculationVersion =
-                CurrencyStrengthCalculationProfile::getCalculationVersion(
-                    isTester,
-                    state.config.voteWeightMode
-                );
-            string sourceMode = CurrencyStrengthCalculationProfile::getSourceMode(
-                isTester
-            );
-
-            if (this.persistenceService.save(
-                calculatedAt,
-                m5BarTime,
-                activeCalculationVersion,
-                sourceMode,
-                AccountInfoString(ACCOUNT_SERVER),
-                AccountInfoInteger(ACCOUNT_LOGIN),
-                ChartID(),
-                state.calculator
-            )) {
-                this.lastSavedM5BarTime = m5BarTime;
-
-                if (isTester) {
-                    state.testerPersistedSnapshotCount++;
-                }
-            } else {
-                state.logger.error(__FUNCTION__, "currency strength database save failed");
-
-                if (isTester) {
-                    return currencyStrengthExecutionFailed;
-                }
-            }
-        }
-
-        if (isTester) {
-            if (state.config.databaseSavePartialRuns && state.config.databaseEnabled) {
                 return currencyStrengthExecutionSucceeded;
             }
 
+            if (!state.config.databaseSaveEveryRefresh && this.lastSavedM5BarTime == m5BarTime
+                    && m5BarTime > 0) {
+                state.liveSaveStatus = "ALREADY_SAVED";
+                cleanupDatabase(calculatedAt);
+
+                return currencyStrengthExecutionSucceeded;
+            }
+
+            if (!state.config.databaseSavePartialRuns && !isComplete) {
+                state.liveSaveStatus = "WAIT_PAIRS";
+
+                return currencyStrengthExecutionNotReady;
+            }
+
+            // 初期接続に失敗しても次の集計で年別DBを開き直す。
+            if (this.persistenceService == NULL && !initializeDatabase()) {
+                releaseDatabaseResources();
+                state.liveSaveStatus = "OPEN_FAILED";
+                state.logger.error(__FUNCTION__, "currency strength database reopen failed");
+
+                return currencyStrengthExecutionFailed;
+            }
+        }
+
+        if (isTester && !state.config.databaseEnabled) {
             if (isComplete) {
                 return currencyStrengthExecutionSucceeded;
             }
@@ -168,7 +138,46 @@ public:
             return currencyStrengthExecutionNotReady;
         }
 
-        cleanupDatabase(calculatedAt);
+        if (this.persistenceService == NULL || state.calculator == NULL || m5BarTime <= 0) {
+            if (!isTester) {
+                state.liveSaveStatus = "INVALID_INPUT";
+            }
+
+            return currencyStrengthExecutionFailed;
+        }
+
+        if (isTester && !state.config.databaseSavePartialRuns && !isComplete) {
+            return currencyStrengthExecutionNotReady;
+        }
+
+        string activeCalculationVersion = CurrencyStrengthCalculationProfile::getCalculationVersion(
+            isTester, state.config.voteWeightMode);
+        string sourceMode = CurrencyStrengthCalculationProfile::getSourceMode(isTester);
+        if (!this.persistenceService.save(
+            calculatedAt,
+            m5BarTime,
+            activeCalculationVersion,
+            sourceMode,
+            AccountInfoString(ACCOUNT_SERVER),
+            AccountInfoInteger(ACCOUNT_LOGIN),
+            ChartID(),
+            state.calculator
+        )) {
+            state.logger.error(__FUNCTION__, "currency strength database save failed");
+            if (!isTester) {
+                state.liveSaveStatus = "SAVE_FAILED";
+            }
+
+            return currencyStrengthExecutionFailed;
+        }
+
+        this.lastSavedM5BarTime = m5BarTime;
+        if (isTester) {
+            state.testerPersistedSnapshotCount++;
+        } else {
+            state.liveSaveStatus = "SAVED";
+            cleanupDatabase(calculatedAt);
+        }
 
         return currencyStrengthExecutionSucceeded;
     }
@@ -185,32 +194,6 @@ private:
 
     /** 期限切れデータの最終削除時刻。 */
     datetime lastDatabaseCleanupTime;
-
-    /**
-     * 現在の集計結果をデータベースへ保存するか判定する。
-     *
-     * @param fromM5BarTime M5現在足の開始時刻。
-     * @return 保存対象の場合true。
-     */
-    bool shouldSaveDatabase(const datetime fromM5BarTime) {
-        if (this.persistenceService == NULL
-                || state.calculator == NULL
-                || fromM5BarTime <= 0) {
-            return false;
-        }
-
-        if (!state.config.databaseSavePartialRuns
-                && state.calculator.validPairCount
-                    != state.calculator.getExpectedPairCount()) {
-            return false;
-        }
-
-        if (state.config.databaseSaveEveryRefresh) {
-            return true;
-        }
-
-        return fromM5BarTime != this.lastSavedM5BarTime;
-    }
 
     /**
      * 保持期間を超えた通貨強弱集計を1日1回削除する。

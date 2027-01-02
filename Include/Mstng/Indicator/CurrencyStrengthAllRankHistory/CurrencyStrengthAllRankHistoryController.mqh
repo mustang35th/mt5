@@ -10,6 +10,7 @@
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankLabels.mqh>
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankSelection.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthRankHistoryControllerBase.mqh>
+#include <Mstng\Strength\CurrencyStrengthVersion.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -76,6 +77,8 @@ public:
             return INIT_FAILED;
         }
 
+        context.logger.info(__FUNCTION__, "allRank v" + CURRENCY_STRENGTH_ALL_RANK_HISTORY_VERSION
+            + " " + context.getRankPeriodLabel());
         context.timing.reset();
 
         return INIT_SUCCEEDED;

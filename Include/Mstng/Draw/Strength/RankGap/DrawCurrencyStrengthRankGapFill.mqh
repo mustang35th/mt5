@@ -53,10 +53,12 @@ public:
      * @param fromBarTime 同じ添字に対応するチャート足時刻。欠損は0。
      * @param fromDataChanged 前回描画後にバッファが変更された場合true。
      * @param fromCoordinates 今回の描画処理で共有する座標。NULLの場合はこの描画だけで取得する。
+     * @param fromVerify 正常描画済みの画像も存在確認する場合true。
      * @return 描画済み、または変更不要の場合true。失敗時は再試行が必要。
      */
     bool draw(const int fromSubWindow, const double &fromGap[], const double &fromBarTime[],
-            const bool fromDataChanged, DrawCurrencyStrengthRankGapCoordinates *fromCoordinates = NULL) {
+            const bool fromDataChanged, DrawCurrencyStrengthRankGapCoordinates *fromCoordinates = NULL,
+            const bool fromVerify = true) {
         if (fromSubWindow < 1) {
             return false;
         }
@@ -76,8 +78,11 @@ public:
         int offset = coordinates.viewport.offset;
         int count = MathMin(ArraySize(fromGap), ArraySize(fromBarTime));
         string viewKey = coordinates.viewport.key(count);
-        bool objectReady = this.created && this.windowIndex == fromSubWindow
-            && ObjectFind(this.chartId, this.objectName) == fromSubWindow;
+        bool objectReady = this.created && this.windowIndex == fromSubWindow;
+        if (objectReady && (fromVerify || this.lastViewKey == "")) {
+            objectReady = ObjectFind(this.chartId, this.objectName) == fromSubWindow;
+        }
+
         if (objectReady && !fromDataChanged && this.lastViewKey == viewKey) {
             return true;
         }

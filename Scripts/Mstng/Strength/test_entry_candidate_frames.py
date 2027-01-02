@@ -241,9 +241,9 @@ public class Fixture {
  bool save(long at,long bar,string version,string mode,string server,int login,int chart,Fixture calc){
   saves++;savedAt=at;return !fail;
  }
- bool shouldSaveDatabase(long fromM5BarTime){
-""" + method(db, "shouldSaveDatabase") + """
- }
+ string liveSaveStatus="";
+ bool initializeDatabase(){if(!fail)persistenceService=this;return !fail;}
+ void releaseDatabaseResources(){persistenceService=null;}
  int snapshot(long m5BarTime,bool isTester,bool isComplete){
 """ + save.replace("state.config.voteWeightMode", "voteWeightMode") + """
  }
@@ -251,7 +251,7 @@ public class Fixture {
   persistenceService=calculator=state=config=logger=this;
   if(snapshot(300,false,true)!=1 || saves!=1 || savedAt!=600)throw new Exception("live");
   snapshot(300,false,true);
-  if(saves!=1 || cleanups!=2)throw new Exception("duplicate");
+  if(saves!=1 || cleanups!=2 || liveSaveStatus!="ALREADY_SAVED")throw new Exception("duplicate");
   databaseSaveEveryRefresh=true;
   snapshot(300,false,true);
   if(saves!=2)throw new Exception("refresh");
@@ -264,6 +264,83 @@ public class Fixture {
    throw new Exception("tester");
   databaseEnabled=false;persistenceService=null;
   if(snapshot(1200,true,false)!=3 || snapshot(1200,true,true)!=1 || saves!=4)throw new Exception("disabled");
+  if(snapshot(1200,false,true)!=1 || liveSaveStatus!="DISABLED" || saves!=4)throw new Exception("disabled live");
+  databaseEnabled=true;databaseSavePartialRuns=false;databaseSaveEveryRefresh=false;fail=true;
+  if(snapshot(1200,false,validPairCount==getExpectedPairCount())!=3 || liveSaveStatus!="WAIT_PAIRS" || saves!=4)throw new Exception("wait");
+  validPairCount=28;
+  if(snapshot(1200,false,validPairCount==getExpectedPairCount())!=2 || liveSaveStatus!="OPEN_FAILED")throw new Exception("open");
+  fail=false;
+  if(snapshot(1200,false,true)!=1 || liveSaveStatus!="SAVED" || saves!=5)throw new Exception("reopen");
+  fail=true;
+  if(snapshot(1500,false,true)!=2 || liveSaveStatus!="SAVE_FAILED" || lastSavedM5BarTime!=1200)throw new Exception("failed write");
+  fail=false;
+  if(snapshot(1500,false,true)!=1 || liveSaveStatus!="SAVED" || lastSavedM5BarTime!=1500 || saves!=7)throw new Exception("write retry");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+
+    def test_live_retry_budget_and_bar_change(self):
+        live = (BASE / "Indicator/CurrencyStrengthElliot/CurrencyStrengthElliotLive.mqh").read_text(encoding="utf-8-sig")
+        fixture = r"""
+using System;
+public class Fixture {
+ const int PERIOD_M5=5,TIME_DATE=1,TIME_SECONDS=2,liveH1RetrySeconds=2;
+ const int currencyStrengthExecutionFailed=2,currencyStrengthExecutionSucceeded=1;
+ const string _Symbol="USDJPY",__FUNCTION__="test";
+ Fixture state,logger,config,calculator,timing,snapshot;
+ ulong now=2000,nextRegularTimerTick=62000,lastLiveAttemptTick,entryEmaRetryTick=0,liveSaveRetryTick;
+ long bar=300,lastLiveAttemptM5BarTime,pendingH1M5BarTime=0;
+ int liveSaveRetryCount,validPairCount=28,readyH1PairCount=28,refreshSeconds=60,attempts;
+ string liveSaveStatus="",log="";
+ bool databaseEnabled=true,ok,liveBarSaved,databaseSaveEveryRefresh=false;
+ long iTime(string symbol,int period,int shift){return bar;}
+ int PeriodSeconds(int period){return 300;}
+ string TimeToString(long stamp,int flags){return stamp.ToString();}
+ string IntegerToString(long number){return number.ToString();}
+ bool isStrategyTester(){return false;}
+ ulong GetTickCount64(){return now;}
+ ulong GetMicrosecondCount(){return 0;}
+ void info(string method,string msg){log+=msg+"\n";}
+ void beginExecution(){}
+ void updateLiveTimer(){}
+ void recordStatus(int result){}
+ void finishExecution(ulong tick,string trigger){}
+ int execute(long target){
+  if(target!=bar)throw new Exception("wrong target");
+  attempts++;
+  if(ok){liveSaveStatus="SAVED";return 1;}
+  liveSaveStatus="SAVE_FAILED";return 2;
+ }
+"""
+        for name, signature in (("scheduleSaveRetry", ""), ("checkLiveBarChange", "long fromBar"),
+                                ("processLiveSnapshot", "bool fromForceRefresh,string fromTrigger")):
+            body = method(live, name).replace("datetime ", "long ").replace("Util::", "").replace("MathMin", "Math.Min")
+            fixture += "void "+name+"("+signature+"){"+body.replace("CurrencyStrengthExecutionStatus ", "int ")+"}\n"
+        fixture += """
+ public string Run(){
+  state=config=logger=calculator=timing=snapshot=this;
+  processLiveSnapshot(false,"TICK");
+  if(liveSaveRetryTick!=7000)throw new Exception("5 seconds");
+  now=5000;processLiveSnapshot(false,"TICK");
+  if(attempts!=1)throw new Exception("tick storm");
+  now=7000;processLiveSnapshot(true,"SAVE_RETRY");
+  if(liveSaveRetryTick!=22000)throw new Exception("15 seconds");
+  now=22000;processLiveSnapshot(true,"SAVE_RETRY");
+  if(liveSaveRetryTick!=52000)throw new Exception("30 seconds");
+  now=52000;processLiveSnapshot(true,"SAVE_RETRY");
+  if(liveSaveRetryTick!=0||liveSaveRetryCount!=3)throw new Exception("bounded");
+  now=53000;bar=900;processLiveSnapshot(false,"TICK");
+  if(!log.Contains("CSE_SAVE_PENDING bar=300")||!log.Contains("intervals=1")||liveSaveRetryCount!=1)
+    throw new Exception("gap and reset");
+  now=58000;ok=true;processLiveSnapshot(true,"SAVE_RETRY");
+  if(liveSaveRetryTick!=0||attempts!=6)throw new Exception("recovered");
+  now=60000;ok=false;processLiveSnapshot(true,"TIMER");
+  if(!liveBarSaved || liveSaveRetryTick!=0)throw new Exception("already saved");
+  now=61000;bar=1200;log="";processLiveSnapshot(false,"TICK");
+  if(liveSaveRetryTick!=0||log.Contains("CSE_BAR_GAP")||log.Contains("CSE_SAVE_PENDING"))
+    throw new Exception("normal refresh earlier");
   return "PASS";
  }
 }

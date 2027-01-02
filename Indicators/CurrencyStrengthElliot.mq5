@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.47"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -14,6 +13,8 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotController.mqh>
+
+#property version   CURRENCY_STRENGTH_ELLIOT_VERSION
 
 input group "01. 画面表示"
 

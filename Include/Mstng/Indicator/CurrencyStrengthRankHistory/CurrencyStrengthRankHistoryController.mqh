@@ -13,9 +13,11 @@
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankContext.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankHistoryProvider.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankLabels.mqh>
+#include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthPairRankTiming.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthRankHistoryControllerBase.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Strength\CurrencyStrengthVersion.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -213,6 +215,13 @@ public:
             context.logger.error(__FUNCTION__, "rank ribbon mouse events unavailable; retrying from timer");
         }
 
+        if (!isTester) {
+            timing.reset();
+        }
+
+        context.logger.info(__FUNCTION__, "pairRank v" + CURRENCY_STRENGTH_RANK_HISTORY_VERSION
+            + " " + context.getRankPeriodLabel());
+
         return INIT_SUCCEEDED;
     }
 
@@ -220,6 +229,7 @@ public:
      * インジケータで使用したリソースを解放する。
      */
     void shutdown() {
+        timing.report(context.logger, context.getRankPeriodLabel(), true);
         this.rankRibbonMouseMoveSubscription.release();
         context.rankRibbonTooltipDirty = false;
         EventKillTimer();
@@ -309,7 +319,8 @@ public:
         datetime changedStartM5BarTime = targetM5BarTime;
 
         if (provider.shouldRefreshRankPoints(targetM5BarTime, isTester)) {
-            provider.refreshRankPoints(
+            ulong historyStarted = GetMicrosecondCount();
+            bool loaded = provider.refreshRankPoints(
                 displayStartM5BarTime,
                 targetM5BarTime,
                 changedStartM5BarTime,
@@ -317,6 +328,12 @@ public:
                 sourceChanged,
                 ribbonChanged
             );
+            timing.history.record(historyStarted);
+            if (!loaded) {
+                timing.failures++;
+            } else if (provider.findRankPointIndex(targetM5BarTime) < 0) {
+                timing.missing++;
+            }
         }
 
         bool fullRefresh = needsFullRefresh(ratesTotal, previousCalculated, displayStartM5BarTime);
@@ -327,8 +344,14 @@ public:
         }
 
         if (updateBuffers) {
+            ulong bufferStarted = GetMicrosecondCount();
             refreshBuffers(buffers, ratesTotal, previousCalculated, time, displayStartM5BarTime,
                 targetM5BarTime, fullRefresh, bufferChanged, changedStartM5BarTime);
+            timing.buffers.record(bufferStarted);
+        }
+
+        ulong displayStarted = GetMicrosecondCount();
+        if (updateBuffers) {
             labels.drawLatestRankLabels(ratesTotal, time, displayStartM5BarTime);
         } else if (sourceChanged || provider.rankSourceStatusDirty) {
             labels.drawLatestRankSourceLabel();
@@ -341,6 +364,7 @@ public:
         }
 
         context.chartRedrawRequest.flush(ChartID());
+        timing.display.record(displayStarted);
 
         return ratesTotal;
     }
@@ -350,6 +374,7 @@ public:
      * 画面変更・新足・履歴変更時の更新は各イベントで行う。
      */
     void onTimer() {
+        ulong timerStarted = GetMicrosecondCount();
         if (!Util::isStrategyTester() && context.showRibbon) {
             this.rankRibbonMouseMoveSubscription.acquire(ChartID());
         }
@@ -370,6 +395,8 @@ public:
 
         drawRankAndRibbon(false, subWindow);
         context.chartRedrawRequest.flush(ChartID());
+        timing.timer.record(timerStarted);
+        timing.report(context.logger, context.getRankPeriodLabel(), false);
     }
 
     /**
@@ -444,6 +471,7 @@ public:
             return;
         }
 
+        ulong viewportStarted = GetMicrosecondCount();
         int subWindow = ChartWindowFind();
         labels.rankPeriodLabelReady = labels.drawRankPeriodLabel(subWindow);
         labels.rankReloadButtonReady = labels.drawRankReloadButton(subWindow);
@@ -451,9 +479,13 @@ public:
         labels.drawCachedLatestRankLabels(subWindow);
         drawRankAndRibbon(false, subWindow);
         context.chartRedrawRequest.flush(ChartID());
+        timing.viewport.record(viewportStarted);
     }
 
 private:
+    /** 通貨ペアの順位取得と表示の計測。 */
+    CurrencyStrengthPairRankTiming timing;
+
     /** 設定と共有状態。 */
     CurrencyStrengthPairRankContext context;
 

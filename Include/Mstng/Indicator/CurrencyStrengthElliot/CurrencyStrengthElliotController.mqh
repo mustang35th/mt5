@@ -17,6 +17,7 @@
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotSnapshot.mqh>
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotTester.mqh>
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotTiming.mqh>
+#include <Mstng\Strength\CurrencyStrengthVersion.mqh>
 
 /**
  * 初期化、MT5イベントの振り分けと終了処理。
@@ -244,6 +245,7 @@ public:
         state.testerPersistedSnapshotCount = 0;
         state.lastRetryPreparationFailureReason = "";
 
+        state.logger.info(__FUNCTION__, "CurrencyStrengthElliot v" + CURRENCY_STRENGTH_ELLIOT_VERSION);
         timing.resetLiveTiming();
 
         if (isTester) {

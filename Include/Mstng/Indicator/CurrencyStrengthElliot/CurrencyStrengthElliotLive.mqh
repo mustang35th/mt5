@@ -46,6 +46,8 @@ public:
         if (timerTick < state.nextRegularTimerTick) {
             if (state.pendingH1M5BarTime > 0) {
                 processLiveSnapshot(false, "H1_RETRY");
+            } else if (state.liveSaveRetryTick > 0 && timerTick >= state.liveSaveRetryTick) {
+                processLiveSnapshot(true, "SAVE_RETRY");
             }
 
             retryEntryEma();
@@ -75,7 +77,7 @@ public:
      * タイマーからの呼び出しでは、同じM5足でも定期更新と失敗再試行を行う。
      *
      * @param fromForceRefresh 同じM5足でも定期更新する場合true。
-     * @param fromTrigger 診断用の呼出元。INIT・TIMER・TICK・H1_RETRY。
+     * @param fromTrigger 診断用の呼出元。INIT・TIMER・TICK・H1_RETRY・SAVE_RETRY。
      */
     void processLiveSnapshot(const bool fromForceRefresh, const string fromTrigger = "TICK") {
         if (Util::isStrategyTester()) {
@@ -100,13 +102,42 @@ public:
             }
         }
 
-        bool wasWaitingForH1 = state.pendingH1M5BarTime > 0;
+        bool hadRetry = state.pendingH1M5BarTime > 0 || state.liveSaveRetryTick > 0;
+        if (currentM5BarTime != state.lastLiveAttemptM5BarTime) {
+            checkLiveBarChange(currentM5BarTime);
+            state.liveBarSaved = false;
+            state.liveSaveRetryCount = 0;
+        }
+
+        string previousSaveStatus = state.liveSaveStatus;
+        state.liveSaveRetryTick = 0;
         state.lastLiveAttemptM5BarTime = currentM5BarTime;
         state.lastLiveAttemptTick = nowTick;
         timing.beginExecution();
         ulong executionStartMicroseconds = GetMicrosecondCount();
-        timing.recordStatus(snapshot.execute(currentM5BarTime));
-        if (state.pendingH1M5BarTime > 0 || wasWaitingForH1 || state.entryEmaRetryTick > 0) {
+        CurrencyStrengthExecutionStatus result = snapshot.execute(currentM5BarTime);
+        timing.recordStatus(result);
+        if (state.pendingH1M5BarTime > 0) {
+            state.liveSaveStatus = "WAIT_H1";
+        } else if (state.config.databaseEnabled && result != currencyStrengthExecutionSucceeded) {
+            if (state.liveSaveStatus == "NOT_ATTEMPTED") {
+                state.liveSaveStatus = "CALC_FAILED";
+            }
+
+            if (!state.liveBarSaved || state.config.databaseSaveEveryRefresh) {
+                scheduleSaveRetry();
+            }
+        } else if (state.liveSaveStatus == "SAVED" || state.liveSaveStatus == "ALREADY_SAVED") {
+            state.liveBarSaved = true;
+        }
+
+        if (state.config.databaseEnabled && state.liveSaveStatus != previousSaveStatus
+                && (state.liveSaveRetryCount > 0 || result == currencyStrengthExecutionFailed)) {
+            state.logger.info(__FUNCTION__, "CSE_SAVE bar=" + TimeToString(currentM5BarTime, TIME_DATE | TIME_SECONDS)
+                + " save=" + state.liveSaveStatus + " retry=" + IntegerToString(state.liveSaveRetryCount));
+        }
+
+        if (state.pendingH1M5BarTime > 0 || hadRetry || state.entryEmaRetryTick > 0 || state.liveSaveRetryTick > 0) {
             updateLiveTimer();
         }
 
@@ -132,6 +163,53 @@ private:
 
     /** 通常チャートの処理時間の記録と表示。 */
     CurrencyStrengthElliotTiming *timing;
+
+    /**
+     * 前回の未保存と、休場を含むチャート足の時間差を区別する。存在しない足には書き込まない。
+     */
+    void checkLiveBarChange(const datetime fromBar) {
+        datetime previous = state.lastLiveAttemptM5BarTime;
+        if (!state.config.databaseEnabled || previous <= 0 || fromBar <= previous) {
+            return;
+        }
+
+        if (!state.liveBarSaved) {
+            state.logger.info(__FUNCTION__, "CSE_SAVE_PENDING bar=" + TimeToString(previous, TIME_DATE | TIME_SECONDS)
+                + " last=" + state.liveSaveStatus + " retry=" + IntegerToString(state.liveSaveRetryCount)
+                + " readyH1=" + IntegerToString(state.readyH1PairCount)
+                + " validPairs=" + IntegerToString(state.calculator.validPairCount));
+        }
+
+        int seconds = PeriodSeconds(PERIOD_M5);
+        if (seconds > 0 && fromBar - previous > seconds) {
+            state.logger.info(__FUNCTION__, "CSE_BAR_GAP symbol=" + _Symbol
+                + " previous=" + TimeToString(previous, TIME_DATE | TIME_SECONDS)
+                + " current=" + TimeToString(fromBar, TIME_DATE | TIME_SECONDS)
+                + " intervals=" + IntegerToString((fromBar - previous) / seconds - 1));
+        }
+    }
+
+    /**
+     * 通常更新より早く再確認できる場合だけ、同じ足で最大3回追加集計する。
+     */
+    void scheduleSaveRetry() {
+        if (state.liveSaveRetryCount >= 3) {
+            return;
+        }
+
+        ulong delay = 5000;
+        if (state.liveSaveRetryCount == 1) {
+            delay = 15000;
+        } else if (state.liveSaveRetryCount == 2) {
+            delay = 30000;
+        }
+
+        ulong due = GetTickCount64() + delay;
+        if (due < state.nextRegularTimerTick) {
+            state.liveSaveRetryTick = due;
+            state.liveSaveRetryCount++;
+        }
+    }
 
     /**
      * EMAの履歴準備待ちだけを再試行する。集計時刻をまたいだときは通常の新足処理に任せる。
@@ -160,7 +238,7 @@ private:
     }
 
     /**
-     * H1票またはEMA取得待ちでは短周期にし、通常集計の周期は維持する。
+     * H1票・EMA取得待ち・保存再試行では短周期にし、通常集計の周期は維持する。
      */
     void updateLiveTimer() {
         ulong nowTick = GetTickCount64();
@@ -171,6 +249,15 @@ private:
 
         if (state.pendingH1M5BarTime > 0 || state.entryEmaRetryTick > 0) {
             seconds = MathMin(seconds, liveH1RetrySeconds);
+        }
+
+        if (state.liveSaveRetryTick > 0) {
+            int remaining = 1;
+            if (state.liveSaveRetryTick > nowTick) {
+                remaining = (int)((state.liveSaveRetryTick - nowTick + 999) / 1000);
+            }
+
+            seconds = MathMin(seconds, remaining);
         }
 
         if (seconds == state.liveTimerSeconds) {

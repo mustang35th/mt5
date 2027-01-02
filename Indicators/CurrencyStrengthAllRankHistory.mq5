@@ -6,7 +6,6 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.22"
 #property indicator_separate_window
 #property indicator_buffers 16
 #property indicator_plots   16
@@ -90,6 +89,8 @@
 #property indicator_type16  DRAW_NONE
 
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankHistoryController.mqh>
+
+#property version   CURRENCY_STRENGTH_ALL_RANK_HISTORY_VERSION
 
 input CurrencyStrengthAllRankPeriod rankPeriod =
     CURRENCY_STRENGTH_ALL_RANK_PERIOD_LONG_MEDIUM;
