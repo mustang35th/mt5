@@ -23,7 +23,7 @@
  *   逆方向が3足以上、EMA200が逆方向・NONE・未取得の場合は補正しない。
  *   補正後も全条件を満たすこと。実測のEMA200・GMMAは補正で書き換えない。
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
- * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
+ * ・H1・M15・M5・M1では、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
  * ・H1値幅注意【初期ON】は全時間足でP50を使う。注意をOFFにしてもENTRY制限は有効。
  * ・通常版M1・M5の背景は準備（ZigZag・GMMA待ち）とENTRYを青／赤の濃淡で表示する。
@@ -45,7 +45,7 @@
  * 【GMMA】固定
  * ・H1のトレンド・クロス継続値が、買いは両方2以上、売りは両方-2以下。
  *
- * 【通貨強弱】設定可能：ON
+ * 【通貨強弱】固定：ON
  * ・長中期だけを使用し、買いは基軸通貨が決済通貨より強いこと。売りは逆。
  *
  * 【ポイント・スプレッド】固定
@@ -78,7 +78,7 @@
  * 【GMMA】固定
  * ・M15のトレンド・クロス継続値が、買いは両方2以上、売りは両方-2以下。
  *
- * 【通貨強弱】設定可能：ON
+ * 【通貨強弱】固定：ON
  * ・長中期・中短期の両方で、買いは基軸通貨が決済通貨より強いこと。売りは逆。
  * ・同順位・欠損・不正・対象時刻の不一致は通過不可。
  *
@@ -114,7 +114,7 @@
  * 【GMMA】固定
  * ・M5のトレンド・クロス継続値が、買いは両方2以上、売りは両方-2以下。
  *
- * 【通貨強弱】設定可能：ON
+ * 【通貨強弱】固定：ON
  * ・長中期・中短期の両方で、買いは基軸通貨が決済通貨より強いこと。売りは逆。
  * ・同順位・欠損・不正・対象時刻の不一致は通過不可。
  *
@@ -159,7 +159,7 @@
  * ・売り：M1のトレンド・クロス継続値が、両方-2以下。
  * ・M5 GMMAの表・DB表示は維持する。
  *
- * 【通貨強弱】設定可能：ON
+ * 【通貨強弱】固定：ON
  * ・中短期のみ。買いは基軸通貨が決済通貨より強いこと。売りは逆。
  * ・中短期の同順位・欠損・不正・対象時刻の不一致は通過不可。
  * ・長中期の方向・欠損は判定を妨げない。長中期は表示・メール・DB記録の参考情報。
@@ -276,11 +276,42 @@ const bool m5LongMediumGapDirectionEnabled = false;
 /** M15では順位差の増減方向をENTRY条件に使用しない。 */
 const bool m15LongMediumGapDirectionEnabled = false;
 
-/** H1・M15・M5・M1は個別設定を使い、その他の時間足では方向一致を条件にしない。 */
+/** 通常版は通貨強弱を常に使用する。 */
+const bool currencyStrengthEnabled = true;
+
+/** H1では長中期の方向一致を必須とする。 */
+const bool h1CurrencyStrengthEntryFilterEnabled = true;
+
+/** M15では長中期・中短期の方向一致を必須とする。 */
+const bool m15CurrencyStrengthEntryFilterEnabled = true;
+
+/** M5では長中期・中短期の方向一致を必須とする。 */
+const bool m5CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M5_STRENGTH_FILTER;
+
+/** M1では中短期の方向一致を必須とする。 */
+const bool m1CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M1_STRENGTH_FILTER;
+
+/** 通常版は加重方式の通貨強弱順位を参照する。 */
+const CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
+    CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
+
+/** ENTRY条件とは独立して、長中期・中短期の順位差の増減をメールに表示する。 */
+const bool currencyStrengthGapMailEnabled = true;
+
+/** H1・M15・M5・M1以外の時間足では方向一致を条件にしない。 */
 const bool currencyStrengthEntryFilterEnabled = false;
 
 /** 通常版のアラート・通貨強弱・M5観測・補正DBはCommonフォルダを使用する。 */
 const bool databaseUseCommonFolder = true;
+
+/** 年別切替の開始年前は従来のM5観測DBを参照する。 */
+const bool m5ObservationReadLegacy = true;
+
+/** 通貨強弱の保存側と同じ年なしの標準ファイル名。 */
+const string currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
+
+/** 通貨強弱DBはLIVE DBの年別切替設定にかかわらず年別ファイルを参照する。 */
+const bool currencyStrengthDatabaseSplitByYear = true;
 
 /** 通常版の通貨強弱情報の再取得間隔（秒）。 */
 const int currencyStrengthRefreshSeconds = 15;
@@ -309,28 +340,7 @@ bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
 input(name="H1表示波の回数制限")
 bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
 
-input group "02. 通貨強弱条件"
-
-/** 通貨強弱を利用する場合true。 */
-input(name="通貨強弱を使用") bool currencyStrengthEnabled = true;
-
-/** 通常版H1で長中期の方向一致だけを使用する場合true。 */
-input(name="H1　長中期の方向一致")
-bool h1CurrencyStrengthEntryFilterEnabled = true;
-
-/** M15で長中期・中短期の方向一致だけを必須にする場合true。 */
-input(name="M15　長中期・中短期の方向一致")
-bool m15CurrencyStrengthEntryFilterEnabled = true;
-
-/** M5で長中期・中短期の方向一致だけを必須にする場合true。 */
-input(name="M5　長中期・中短期の方向一致")
-bool m5CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M5_STRENGTH_FILTER;
-
-/** M1で中短期の方向一致だけをエントリー条件として使用する場合true。 */
-input(name="M1　中短期の方向一致")
-bool m1CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M1_STRENGTH_FILTER;
-
-input group "03. チャート・波動表示"
+input group "02. チャート・波動表示"
 
 /** 同方向のH1親波の値幅がP50以上の場合に注意を表示する。成立条件は変更しない。 */
 input(name="H1値幅注意を表示（P50）") bool h1RangeWarningEnabled = true;
@@ -349,7 +359,7 @@ input(name="副次波の親情報") ZigZagElliotParentInfoMode parentInfoMode = 
 /** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
 input(name="保存パネルの自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
 
-input group "04. 右側情報・順位パネル"
+input group "03. 右側情報・順位パネル"
 
 /** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
 input(name="表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
@@ -360,7 +370,7 @@ input(name="右余白（px・最小5）") int currencyStrengthRankPanelXDistance
 /** 通貨強弱順位パネルを表示する場合true。 */
 input(name="通貨強弱順位パネルを表示") bool currencyStrengthRankVisible = true;
 
-input group "05. 保存アラート表示"
+input group "04. 保存アラート表示"
 
 /** 保存アラートの表示とRunの選択。M1はENTRYのみ表示する。 */
 input(name="保存アラート（H1・M15・M5・M1）")
@@ -378,7 +388,7 @@ input(name="表示終了日（当日を含む、0=制限なし）") datetime dat
 /** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
 input(name="ENTRY成立のみ表示（M1は常にENTRYのみ）") bool databaseAlertDisplayEntryOnly = false;
 
-input group "06. 保存波動表示"
+input group "05. 保存波動表示"
 
 /** D1・H4・H1・M15・M5・M1での保存波動の表示と参照元。 */
 input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode = ZZE_SAVED_WAVE_AUTO;
@@ -386,7 +396,7 @@ input(name="保存波動（M5観測）") ZigZagElliotSavedWaveMode savedWaveMode
 /** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
 input(name="M5観測Run ID（0=最新）") long m5ObservationDisplayRunId = 0;
 
-input group "07. アラートDB"
+input group "06. DB共通・保存設定"
 
 /** MTF_3in3アラートをデータベースへ保存する場合true。 */
 input(name="アラートをDBに保存") bool mtf3In3AlertDatabaseEnabled = true;
@@ -395,60 +405,26 @@ input(name="アラートをDBに保存") bool mtf3In3AlertDatabaseEnabled = true
 input(name="アラートDBファイル名") string mtf3In3AlertDatabaseFileName =
     ZZE_DATABASE_ALERT;
 
-/** H1観測と共通の保存先をサーバー暦年で分割する。 */
-input(name="アラートDBの年別自動切替（LIVE）") bool alertYearly = ZZE_DATABASE_YEARLY;
+/** アラート・M5観測・LIVE補正DBをサーバー暦年で切り替える。 */
+input(name="LIVE DBの年別自動切替") bool liveDatabaseYearly = ZZE_DATABASE_YEARLY;
 
-/** 年別DBへの切替を開始するサーバー暦年。 */
-input(name="アラートDBの年別開始年") int alertFirstYear = ZZE_DATABASE_FIRST_YEAR;
+/** LIVE DBの年別切替を開始するサーバー暦年。 */
+input(name="LIVE DBの年別開始年") int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
-input group "08. 通貨強弱DB・集計"
-
-/** 通貨強弱DBファイル名。 */
-input(name="通貨強弱DBファイル名") string currencyStrengthDatabaseFileName =
-    "mstng-currency-strength.sqlite";
-
-/** 通貨強弱DBを年単位で分割する場合true。 */
-input(name="年別DBを使用") bool currencyStrengthDatabaseSplitByYear = true;
+input group "07. 通貨強弱DB"
 
 /** 通貨強弱DB参照プロファイル。 */
 input(name="参照元（LIVE／TESTER）")
 CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 
-/** 通貨強弱の投票ウェイト方式。 */
-input(name="投票方式") CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
-    CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-
-input group "09. M5観測DB・補正DB"
-
-/** 読み取り専用で参照するM5観測DB。 */
-input(name="M5観測DBファイル名") string m5ObservationDisplayFileName =
-    ZZE_DATABASE_M5_OBSERVATION;
-
-/** LIVE保存観測の年別参照。 */
-input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = ZZE_DATABASE_YEARLY;
-
-/** サーバー暦年での切替開始年。 */
-input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = ZZE_DATABASE_FIRST_YEAR;
-
-/** 年別開始年前の既存DBを参照する。 */
-input(name="M5観測の旧DBを参照") bool m5ObservationReadLegacy = true;
-
-/** LIVEの保存観測に紐づく補正DB。M5観測DBと同じCommonフォルダを参照する。 */
-input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFileName =
-    ZZE_DATABASE_CORRECTION_LIVE;
-
-input group "10. メール設定"
-
-/** エントリー条件の有効化と独立して、両期間の増減をメールに表示する場合true。 */
-input(name="メールに順位差の増減を表示（長中期・中短期）")
-bool currencyStrengthGapMailEnabled = true;
+input group "08. メール設定"
 
 /** Mail内容を検証用ファイルへ出力する場合true。 */
 input(name="メール検証ファイルを出力")
 bool mailValidationFileEnabled = false;
 
-input group "11. テスター・判定検証"
+input group "09. テスター・判定検証"
 
 /** テスターでAlert DB保存を開始するサーバー時刻。0は日時制限なし。 */
 input(name="テスターのDB保存開始日時（サーバー時刻、0=制限なし）")
@@ -522,13 +498,13 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.m5ObservationDisplayEnabled = savedWaveMode != ZZE_SAVED_WAVE_HIDDEN;
     fromConfig.m5ObservationDisplayTesterData = savedWaveMode == ZZE_SAVED_WAVE_TESTER;
 
-    fromConfig.m5ObservationDisplayFileName = m5ObservationDisplayFileName;
+    fromConfig.m5ObservationDisplayFileName = ZZE_DATABASE_M5_OBSERVATION;
     fromConfig.m5ObservationDisplayUseCommonFolder = databaseUseCommonFolder;
     fromConfig.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
-    fromConfig.m5ObservationYearly = m5ObservationYearly;
-    fromConfig.m5ObservationFirstYear = m5ObservationFirstYear;
+    fromConfig.m5ObservationYearly = liveDatabaseYearly;
+    fromConfig.m5ObservationFirstYear = liveDatabaseFirstYear;
     fromConfig.m5ObservationReadLegacy = m5ObservationReadLegacy;
-    fromConfig.m5ObservationCorrectionLiveFileName = m5ObservationCorrectionLiveFileName;
+    fromConfig.m5ObservationCorrectionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;
 }
 
 /**
@@ -626,9 +602,10 @@ int OnInit() {
     ZigZagElliotConfig config;
     applyInputSettings(config);
     config.h1RangeWarningMode = rangeMode;
-    bool useAlertYears = alertYearly && !Util::isStrategyTester()
+
+    bool useAlertYears = liveDatabaseYearly && !Util::isStrategyTester()
         && (config.mtf3In3AlertDatabaseEnabled || config.databaseAlertDisplayEnabled);
-    if (!DatabaseYear::configure(useAlertYears, alertFirstYear, config.alertFirstYear)) {
+    if (!DatabaseYear::configure(useAlertYears, liveDatabaseFirstYear, config.alertFirstYear)) {
         return INIT_PARAMETERS_INCORRECT;
     }
 

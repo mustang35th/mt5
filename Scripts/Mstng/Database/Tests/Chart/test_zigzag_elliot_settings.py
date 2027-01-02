@@ -58,7 +58,45 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('currencyStrengthDatabaseSplitByYear, databaseUseCommonFolder,',
                       method(indicator, 'applyStrengthSettings'))
 
-    def test_normal_strength_fallback_and_refresh_are_fixed(self):
+    def test_live_database_year_settings_are_shared(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        inputs = dict(re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)\s*=\s*([^;]+);', indicator))
+        self.assertEqual(inputs['liveDatabaseYearly'], 'ZZE_DATABASE_YEARLY')
+        self.assertEqual(inputs['liveDatabaseFirstYear'], 'ZZE_DATABASE_FIRST_YEAR')
+        self.assertEqual(inputs['mtf3In3AlertDatabaseFileName'], 'ZZE_DATABASE_ALERT')
+        self.assertEqual(inputs['correctionHistoryDatabaseFileName'], 'ZZE_DATABASE_CORRECTION_TEST')
+        for key in ('alertYearly', 'alertFirstYear', 'm5ObservationYearly', 'm5ObservationFirstYear',
+                    'm5ObservationReadLegacy', 'm5ObservationDisplayFileName', 'm5ObservationCorrectionLiveFileName',
+                    'currencyStrengthDatabaseFileName', 'currencyStrengthDatabaseSplitByYear'):
+            self.assertNotIn(key, inputs)
+        init = method(indicator, 'OnInit')
+        self.assertIn('useAlertYears = liveDatabaseYearly && !Util::isStrategyTester()', init)
+        self.assertIn('DatabaseYear::configure(useAlertYears, liveDatabaseFirstYear, config.alertFirstYear)', init)
+        observation = method(indicator, 'applyObservationSettings')
+        self.assertIn('fromConfig.m5ObservationYearly = liveDatabaseYearly;', observation)
+        self.assertIn('fromConfig.m5ObservationFirstYear = liveDatabaseFirstYear;', observation)
+        self.assertIn('const bool m5ObservationReadLegacy = true;', indicator)
+        self.assertIn('fromConfig.m5ObservationReadLegacy = m5ObservationReadLegacy;', observation)
+
+    def test_fixed_database_paths_match_writers(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        writer = (ROOT / 'Indicators/ZigZagElliotM5ObservationAll.mq5').read_text(encoding='utf-8-sig')
+        observation = method(indicator, 'applyObservationSettings')
+        for field, source, default in (
+                ('m5ObservationDisplayFileName', 'observationDatabaseFileName', 'ZZE_DATABASE_M5_OBSERVATION'),
+                ('m5ObservationCorrectionLiveFileName', 'observationCorrectionLiveDatabaseFileName',
+                 'ZZE_DATABASE_CORRECTION_LIVE')):
+            self.assertIn(f'fromConfig.{field} = {default};', observation)
+            self.assertIn(f'{source} = {default};', writer)
+        strength = (ROOT / 'Indicators/CurrencyStrengthElliot.mq5').read_text(encoding='utf-8-sig')
+        self.assertIn('const bool currencyStrengthDatabaseSplitByYear = true;', indicator)
+        self.assertIn('bool databaseSplitByYear = true;', strength)
+        name = re.search(r'const string currencyStrengthDatabaseFileName = "([^"]+)";', indicator).group(1)
+        self.assertIn(f'string databaseFileName = "{name}";', strength)
+        self.assertIn('ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,',
+                      method(indicator, 'applyStrengthSettings'))
+
+    def test_normal_strength_filters_vote_mail_and_refresh_are_fixed(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
         self.assertNotIn('currencyStrengthEntryFilterEnabled', inputs)
@@ -67,12 +105,24 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('const int currencyStrengthRefreshSeconds = 15;', indicator.splitlines())
         entry = method(indicator, 'applyEntrySettings')
         self.assertIn('currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);', entry)
-        for frame in ('h1', 'm15', 'm5', 'm1'):
-            key = frame + 'CurrencyStrengthEntryFilterEnabled'
-            self.assertIn(key, inputs)
+        policy = (DIRECTORY / 'Alert/Policy/ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
+        for key in ('currencyStrengthEnabled', 'currencyStrengthGapMailEnabled',
+                    'h1CurrencyStrengthEntryFilterEnabled', 'm15CurrencyStrengthEntryFilterEnabled',
+                    'm5CurrencyStrengthEntryFilterEnabled', 'm1CurrencyStrengthEntryFilterEnabled'):
+            self.assertNotIn(key, inputs)
+            value = re.search(rf'const bool {key} = (\w+);', indicator).group(1)
+            if value != 'true':
+                self.assertIn(f'#define {value} true', policy.splitlines())
             self.assertIn(key, entry)
-        self.assertIn('fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;',
-                      method(indicator, 'applyStrengthSettings'))
+        strength = method(indicator, 'applyStrengthSettings')
+        self.assertNotIn('currencyStrengthVoteWeightMode', inputs)
+        self.assertRegex(indicator, r'const CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode\s*='
+                                    r'\s*CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;')
+        self.assertIn('currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);', strength)
+        self.assertIn('fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;', strength)
+        self.assertIn('currencyStrengthDatabaseProfile', inputs)
+        self.assertIn('currencyStrengthRankVisible', inputs)
+        self.assertIn('mailValidationFileEnabled', inputs)
 
     def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
