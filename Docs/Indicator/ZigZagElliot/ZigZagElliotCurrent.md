@@ -58,10 +58,10 @@ H1値幅注意（P50）、ENTRY縦線、通貨強弱順位パネルは常に有�
 | アラート | 変更可（初期値 `mstng-zigzag-elliot-alert.sqlite`） | LIVE共通 |
 | M5観測 | `mstng-zigzag-elliot-m5-observation.sqlite` 固定 | LIVE共通 |
 | LIVE補正 | `mstng-zigzag-elliot-correction-live.sqlite` 固定 | LIVE共通 |
-| 通貨強弱 | `mstng-currency-strength.sqlite` 固定（年なしの基準名） | 常に年別。LIVE共通の開始年は使用しない |
+| 通貨強弱 | `mstng-currency-strength.sqlite` 固定（年なしの基準名） | 常に年別。2026年までは年付きファイル、2027年から年別フォルダ（TESTERも同じ） |
 | TESTER補正 | 「05. テスター・判定検証」で変更可 | 対象外 |
 
-保存側の設定は連動しないため、既定値を変更していた場合はH1・M5観測の保存側と年別設定を合わせ、M5観測・LIVE補正・通貨強弱の保存先が上記の標準名と一致するか確認してください。
+保存側・履歴側・Monitorも独自DB名を含めて年別設定を固定します。DB名とCommonフォルダの指定は自動連動しません。通常版から保存波動や通貨強弱を参照する場合は上表の標準名と同じ保存先を使用してください。年別設定をOFFにしていた旧DBの移動・統合は行いません。
 
 ### v4.57のDBフォルダ
 

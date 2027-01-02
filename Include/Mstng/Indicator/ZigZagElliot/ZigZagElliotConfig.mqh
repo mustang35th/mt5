@@ -11,6 +11,7 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
@@ -432,9 +433,8 @@ private:
             CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
         this.currencyStrengthVoteWeightMode =
             CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-        this.currencyStrengthDatabaseFileName =
-            "mstng-currency-strength.sqlite";
-        this.currencyStrengthDatabaseSplitByYear = true;
+        this.currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
+        this.currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
         this.currencyStrengthDatabaseUseCommonFolder = true;
     }
 

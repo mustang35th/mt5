@@ -30,8 +30,8 @@ input string observationDatabaseFileName =
 input bool observationDatabaseUseCommonFolder = true;
 
 /** Alert DBと同じ開始年にする。 */
-input(name="H1観測DBの年別自動切替（LIVE）") bool observationYearly = ZZE_DATABASE_YEARLY;
-input(name="H1観測DBの年別開始年") int observationFirstYear = ZZE_DATABASE_FIRST_YEAR;
+const bool observationYearly = ZZE_DATABASE_YEARLY;
+const int observationFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 /** 28通貨のH1境界を確認する間隔秒。 */
 input int observationTimerSeconds = ZZE_OBSERVATION_TIMER_SECONDS;

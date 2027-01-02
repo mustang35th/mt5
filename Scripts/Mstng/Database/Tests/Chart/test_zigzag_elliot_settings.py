@@ -78,7 +78,7 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn('liveDatabaseFirstYear', inputs)
         defaults = (ROOT / 'Include/Mstng/Database/ZigZagElliotDatabaseDefaults.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('#define ZZE_DATABASE_YEARLY true', defaults.splitlines())
-        self.assertIn('#define ZZE_DATABASE_FIRST_YEAR 2027', defaults.splitlines())
+        self.assertIn('#define ZZE_DATABASE_FIRST_YEAR MSTNG_DATABASE_FIRST_FOLDER_YEAR', defaults.splitlines())
         self.assertIn('const bool liveDatabaseYearly = ZZE_DATABASE_YEARLY;', indicator)
         self.assertIn('const int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;', indicator)
         self.assertEqual(inputs['mtf3In3AlertDatabaseFileName'], 'ZZE_DATABASE_ALERT')
@@ -106,11 +106,20 @@ class SettingsTests(unittest.TestCase):
                  'ZZE_DATABASE_CORRECTION_LIVE')):
             self.assertIn(f'fromConfig.{field} = {default};', observation)
             self.assertIn(f'{source} = {default};', writer)
-        strength = (ROOT / 'Indicators/CurrencyStrengthElliot.mq5').read_text(encoding='utf-8-sig')
-        self.assertIn('const bool currencyStrengthDatabaseSplitByYear = true;', indicator)
-        self.assertIn('bool databaseSplitByYear = true;', strength)
-        name = re.search(r'const string currencyStrengthDatabaseFileName = "([^"]+)";', indicator).group(1)
-        self.assertIn(f'string databaseFileName = "{name}";', strength)
+        defaults = (ROOT / 'Include/Mstng/Database/CurrencyStrengthDatabaseDefaults.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('#define CURRENCY_STRENGTH_DATABASE_FILE "mstng-currency-strength.sqlite"', defaults)
+        self.assertIn('#define CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR true', defaults)
+        self.assertIn('const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;', indicator)
+        self.assertIn('const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;', indicator)
+        for program in ('CurrencyStrengthElliot', 'CurrencyStrengthRankHistory', 'CurrencyStrengthRankDeltaHistory',
+                        'CurrencyStrengthAllRankHistory', 'ZigZagElliotMonitor'):
+            with self.subTest(program=program):
+                source = (ROOT / f'Indicators/{program}.mq5').read_text(encoding='utf-8-sig')
+                self.assertIn('= CURRENCY_STRENGTH_DATABASE_FILE;', source)
+                flag = 'currencyStrengthDatabaseSplitByYear' if program == 'ZigZagElliotMonitor' else 'databaseSplitByYear'
+                self.assertIn(f'const bool {flag} = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;', source)
+                self.assertNotRegex(source, r'(?m)^input.*SplitByYear\b')
+                self.assertIn(flag, method(source, 'OnInit'))
         self.assertIn('ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,',
                       method(indicator, 'applyStrengthSettings'))
 

@@ -11,6 +11,7 @@
 #define MSTNG_CURRENCY_STRENGTH_DATABASE_FILE_RESOLVER_MQH
 
 #include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\DatabaseYearDefaults.mqh>
 
 /**
  * 通貨強弱データベースの年別ファイル名を解決するクラス。
@@ -57,7 +58,7 @@ public:
     }
 
     /**
-     * 指定年に対応するデータベースファイル名を解決する。
+     * 保存・検索・保持期限処理で共通のパスを返す。開始年前は従来の年付きファイル名を維持する。
      *
      * @param fromBaseFileName 年を付与する前のファイル名。
      * @param fromYear 保存対象年。
@@ -73,6 +74,12 @@ public:
 
         if (fromBaseFileName == "" || fromYear < 1970) {
             return false;
+        }
+
+        if (fromYear >= MSTNG_DATABASE_FIRST_FOLDER_YEAR) {
+            fromResolvedFileName = DatabaseYear::path(fromBaseFileName, fromYear);
+
+            return true;
         }
 
         int separatorPosition = findLastSeparatorPosition(fromBaseFileName);

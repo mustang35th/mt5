@@ -88,6 +88,7 @@
 #property indicator_label16 "CHF Actual Rank"
 #property indicator_type16  DRAW_NONE
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Indicator\CurrencyStrengthAllRankHistory\CurrencyStrengthAllRankHistoryController.mqh>
 
 #property version   CURRENCY_STRENGTH_ALL_RANK_HISTORY_VERSION
@@ -102,8 +103,8 @@ input CurrencyStrengthRankDatabaseProfile databaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 input CurrencyStrengthVoteWeightMode voteWeightMode =
     CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-input string databaseFileName = "mstng-currency-strength.sqlite";
-input bool databaseSplitByYear = true;
+input string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
+const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 input bool databaseUseCommonFolder = true;
 
 /** イベントの委譲先。 */

@@ -8,7 +8,7 @@
 | DBMS | MetaTrader 5組み込みSQLite |
 | LIVE集計ルール | `pair-direction-closed-v1`、`pair-direction-weighted-closed-v1` |
 | TESTER集計ルール | `pair-direction-closed-v1`、`pair-direction-weighted-closed-v1` |
-| 最終更新日 | 2027-01-01 |
+| 最終更新日 | 2027-01-02 |
 | 実装 | `CurrencyStrengthElliot`、`CurrencyStrengthYearlyPersistenceService`、`CurrencyStrengthPersistenceService`、`CurrencyStrengthYearlyRankQueryService`、3 Entity・3 DAO |
 
 本書は、通貨強弱集計で使用する3テーブル、1ビュー、インデックス、保存処理および既存DB移行処理を定義します。
@@ -20,22 +20,27 @@
 | 項目 | 既定値 |
 |---|---|
 | ベースファイル名 | `mstng-currency-strength.sqlite` |
-| 年別分割 | `databaseSplitByYear = true` |
-| 実ファイル名 | `mstng-currency-strength-YYYY.sqlite` |
+| 年別分割 | インジケータはON固定。EAの単一DB指定は維持 |
+| 2026年まで | `mstng-currency-strength-YYYY.sqlite` |
+| 2027年から | `YYYY\mstng-currency-strength.sqlite` |
 | DB保存有無 | `databaseEnabled = true` |
 | Commonフォルダ使用 | `databaseUseCommonFolder = true` |
 | オープンモード | READWRITE、CREATE、Common使用時はCOMMON |
 
-既定では、保存対象Runの`m5_bar_time`からブローカー時刻の西暦年を取得し、ベースファイル名の拡張子直前へ`-YYYY`を追加します。たとえば2026年のRunは`mstng-currency-strength-2026.sqlite`へ保存します。`calculated_at`が翌年でも`m5_bar_time`が前年なら前年DBが保存先です。Run、196件のPairVote、8件のResultは必ず同じ年DBへ1トランザクションで保存します。
+LIVE・TESTERとも保存対象Runの`m5_bar_time`からサーバー年を取得します。2026年までは従来どおりファイル名に年を付け、2027年からは年別フォルダに基準名のまま保存します。独自名も同じ規則を使います。`calculated_at`が翌年でも`m5_bar_time`が前年なら前年DBが保存先です。Run、196件のPairVote、8件のResultは必ず同じ年DBへ1トランザクションで保存します。
 
-保存場所は次のとおりです。
+保存・順位検索・保持期限処理は `CurrencyStrengthDatabaseFileResolver` で同じパスを解決します。開始年は `DatabaseYearDefaults.mqh` でZigZagElliotと共有します。フォルダを作成するのは保存側だけです。年をまたぐ検索では各年のパスを使い、DBがない年を飛ばします。
 
-- Commonフォルダ使用時: `%APPDATA%\MetaQuotes\Terminal\Common\Files\mstng-currency-strength-2026.sqlite`
-- Commonフォルダ未使用時: 対象ターミナルの`MQL5\Files\mstng-currency-strength-2026.sqlite`
+旧方式で2027年以降に作成した年付きファイルは自動移行・合算しません。新旧の書き込み先が分かれないよう、保存側・参照側をそろえて更新してください。
 
-年が変わる場合は、新年DBのオープンとテーブル準備に成功してから旧年DBを閉じます。同じ年へ再保存する場合は同じDB接続と既存の自然キーUpsertを使用します。`databaseSplitByYear = false`にすると、従来どおり`databaseFileName`をそのまま単一DBとして使用します。
+2027年の保存例です。
 
-年別DBの`run_id`はファイル内でのみ一意です。複数年を扱う処理では、Runを`年またはDBファイル名 + run_id`で識別します。既存の単一DB`mstng-currency-strength.sqlite`は自動移行しません。年別分割を有効にした後も旧ファイルは残るため、必要な履歴移行は別途実施します。
+- Commonフォルダ使用時: `%APPDATA%\MetaQuotes\Terminal\Common\Files\2027\mstng-currency-strength.sqlite`
+- Commonフォルダ未使用時: 対象ターミナルの`MQL5\Files\2027\mstng-currency-strength.sqlite`
+
+年が変わる場合は、新年DBのオープンとテーブル準備に成功してから旧年DBを閉じます。同じ年へ再保存する場合は同じDB接続と既存の自然キーUpsertを使用します。EAなどで年別参照を無効にした場合は、従来どおり`databaseFileName`をそのまま単一DBとして使用します。
+
+年別DBの`run_id`はファイル内でのみ一意です。複数年を扱う処理では、Runを`年または年別フォルダを含むDBパス + run_id`で識別します。既存の単一DB`mstng-currency-strength.sqlite`は自動移行しません。年別分割を有効にした後も旧ファイルは残るため、必要な履歴移行は別途実施します。
 
 ### 2.2 スモークテスト用
 
@@ -145,7 +150,6 @@ READY強調ONでは手動・候補ペアの選択を解除し、候補一覧の�
 | 03. 計算・更新 | 通常チャートの更新間隔（秒） | `refreshSeconds` | `60` |
 | 04. DB保存 | 集計結果をDBに保存 | `databaseEnabled` | `true` |
 | 04. DB保存 | DBファイル名 | `databaseFileName` | `mstng-currency-strength.sqlite` |
-| 04. DB保存 | DBファイルを年ごとに分ける | `databaseSplitByYear` | `true` |
 | 04. DB保存 | MT5共通フォルダに保存 | `databaseUseCommonFolder` | `true` |
 | 05. DB詳細設定 | 同じM5足も再保存（LIVE） | `databaseSaveEveryRefresh` | `false` |
 | 05. DB詳細設定 | 一部ペアが未取得でも保存 | `databaseSavePartialRuns` | `false` |
@@ -729,7 +733,6 @@ ON currency_strength_results(run_id, currency_name);
 | 入力 | 既定値 | 動作 |
 |---|---:|---|
 | `refreshSeconds` | 60 | 初期化直後と60秒ごとに定期再集計 |
-| `databaseSplitByYear` | true | `m5_bar_time`の年ごとにDBファイルを分割 |
 | `databaseSaveEveryRefresh` | false | 同じM5足では保存しない |
 | `databaseSavePartialRuns` | false | 28ペアすべて有効な場合だけ保存 |
 | `databaseSaveStartTime` | `2026.07.16 00:00` | TESTERのDB保存開始時刻。0はテスト開始時刻から保存 |
@@ -1194,7 +1197,7 @@ HAVING COUNT(*) > 1;
 - LIVE優先の範囲検索で2025年のLIVEと2026年のTESTERを時刻順にマージすること
 - READONLYの2027年照会前後で2027年DBファイルが作成されないこと
 
-既定のテストファイルは`mstng-currency-strength-yearly-smoke-test-2025.sqlite`と`mstng-currency-strength-yearly-smoke-test-2026.sqlite`です。実行前にこの2ファイルを削除し、実行後は確認用として残します。本番DBのベースファイル名を指定して実行してはいけません。
+既定のテストファイルは`mstng-currency-strength-yearly-smoke-test-2025.sqlite`と`mstng-currency-strength-yearly-smoke-test-2026.sqlite`です。実行前にこの2ファイルと未作成確認用の`2027\mstng-currency-strength-yearly-smoke-test.sqlite`を削除し、実行後は確認用として残します。本番DBのベースファイル名を指定して実行してはいけません。
 
 `Scripts/Mstng/Strength/CurrencyStrengthCalculationSmokeTest.mq5`は、UNIFORMとWEIGHTEDの4種類の一致度ウェイトおよび集計ルール識別子を固定値で検証します。その後、選択した`voteWeightMode`について、開始時に固定したM5基準時刻より前の確定足を使って28通貨ペアを実判定します。5種類の平均を時間足別スコアから再計算し、8通貨内の競技順位、全通貨の平均合計0、部分集計時の順位0、および選択方式の`calculation_version / LIVE`を渡したDB保存を検証します。このスクリプトはオンラインチャート用であり、TESTERのM5追いつき処理は検証しません。
 
@@ -1220,7 +1223,7 @@ DBは対象M5時刻の年別ファイルをREADONLYで開き、ファイル作�
 | `currencyStrengthRankPanelXDistance` | `48` | チャート右端からの距離 |
 | `currencyStrengthVoteWeightMode` | `WEIGHTED` | 参照する現行方式または加重方式 |
 | `currencyStrengthDatabaseFileName` | `mstng-currency-strength.sqlite` | 年付与前のDBファイル名 |
-| `currencyStrengthDatabaseSplitByYear` | `true` | 年別DBを使用する場合true |
+| `currencyStrengthDatabaseSplitByYear` | `true` | インジケータでは年別DBに固定 |
 | `currencyStrengthDatabaseUseCommonFolder` | `true` | Commonフォルダを使用する場合true |
 
 ## 16. 通貨強弱順位履歴
@@ -1507,7 +1510,7 @@ DB再取得範囲より前の履歴を一時配列へコピーする処理を廃
 | `databaseProfile` | `LIVE_THEN_TESTER` | LIVE優先・TESTER補完、または単一参照元の選択 |
 | `voteWeightMode` | `WEIGHTED` | 参照する現行方式または加重方式 |
 | `databaseFileName` | `mstng-currency-strength.sqlite` | 年付与前のDBファイル名 |
-| `databaseSplitByYear` | `true` | 年別DBを使用する場合true |
+| `databaseSplitByYear` | `true` | 年別DBに固定 |
 | `databaseUseCommonFolder` | `true` | Commonフォルダを使用する場合true |
 
 `CurrencyStrengthAllRankHistory`にも同じ`voteWeightMode`があり、選択した方式の全8通貨順位だけを表示します。右上の期間ラベルにも`長中期 / WEIGHTED`の形式で方式を併記し、UNIFORMとWEIGHTEDのRunを1つの表示内で混在させません。

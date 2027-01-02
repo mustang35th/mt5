@@ -460,7 +460,9 @@ void OnStart() {
             && (year2025FileName
                 != "mstng-currency-strength-yearly-smoke-test-2025.sqlite"
                 || year2026FileName
-                    != "mstng-currency-strength-yearly-smoke-test-2026.sqlite")) {
+                    != "mstng-currency-strength-yearly-smoke-test-2026.sqlite"
+                || year2027FileName
+                    != "2027\\mstng-currency-strength-yearly-smoke-test.sqlite")) {
         logger.error(__FUNCTION__, "Yearly database file name is invalid.");
 
         return;

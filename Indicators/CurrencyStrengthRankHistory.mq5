@@ -51,6 +51,7 @@
 #property indicator_type6   DRAW_FILLING
 #property indicator_color6  C'0,51,51', C'51,21,36'
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankHistory\CurrencyStrengthRankHistoryController.mqh>
 
 #property version   CURRENCY_STRENGTH_RANK_HISTORY_VERSION
@@ -83,10 +84,10 @@ input(name="参照するスコアの計算方式") CurrencyStrengthVoteWeightMod
 input group "03. DB参照先"
 
 /** 年別分割時の年付与前のDBファイル名。保存側の設定に合わせる。 */
-input(name="DBファイル名（年なし）") string databaseFileName = "mstng-currency-strength.sqlite";
+input(name="DBファイル名（年なし）") string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 
-/** サーバー時刻の年ごとに分割されたDBを参照する場合true。保存側の設定に合わせる。 */
-input(name="年別DBファイルを参照") bool databaseSplitByYear = true;
+/** 保存側と共通の年別DBを参照する。 */
+const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 
 /** MT5共通フォルダ内のDBを参照する場合true。保存側の設定に合わせ、テスターでは必須。 */
 input(name="MT5共通フォルダから読み込む") bool databaseUseCommonFolder = true;

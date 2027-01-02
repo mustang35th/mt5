@@ -1,5 +1,16 @@
 # CurrencyStrengthElliot
 
+## 年別DBの固定（v1.49）
+
+保存・各順位履歴・ZigZagElliot・MonitorはM5足のサーバー年で同じ保存先を選びます。LIVE・TESTERとも年を含まない基準名を指定します。
+
+| 対象年 | 標準DB | 独自名の場合 |
+|---|---|---|
+| 2026年まで | `mstng-currency-strength-2026.sqlite` など | `custom-2026.sqlite` など |
+| 2027年から | `2027\mstng-currency-strength.sqlite` など | `2027\custom.sqlite` など |
+
+2026年以前のファイルは移動不要です。旧設定の単一ファイルや旧方式の2027年以降のファイルは自動移行しません。[DB仕様](../../Database/CurrencyStrengthDatabase.md)も参照してください。
+
 ## LIVEの保存状況と再試行（v1.48）
 
 4本のバージョンは `Include/Mstng/Strength/CurrencyStrengthVersion.mqh` に集約し、プロパティと起動ログで同じ値を使います。DBの計算方式識別子は従来どおりです。

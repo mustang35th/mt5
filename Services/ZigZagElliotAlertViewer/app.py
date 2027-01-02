@@ -39,6 +39,7 @@ except ModuleNotFoundError as error:
 
 from alert_corrections import load_alert_analysis_snapshots, load_alert_correction
 from h1_ea_results import EaRequestError, H1EaResultsDatabase
+from m5_currency_strength import FIRST_FOLDER_YEAR
 from m5_observations import M5ObservationDatabase, M5RequestError
 from price_movement import price_movement_snapshot
 
@@ -463,7 +464,7 @@ def default_database_path() -> Path:
 def live_database_path(base: Path, options: argparse.Namespace) -> Path:
     """Resolve one LIVE file at startup so detail IDs stay bound to their original DB."""
     year = getattr(options, "db_year", None)
-    first = getattr(options, "first_year", 2027)
+    first = getattr(options, "first_year", FIRST_FOLDER_YEAR)
     if getattr(options, "open_source_mode", None) == "TESTER" or not first:
         return base
     if year is not None:
@@ -3944,7 +3945,7 @@ def parse_arguments() -> argparse.Namespace:
         help="SQLite database path (default: MetaTrader Common Files)",
     )
     parser.add_argument("--db-year", type=int, help="Server year for default LIVE files (default: latest existing)")
-    parser.add_argument("--first-year", type=int, default=2027, help="First split year, 0 for fixed paths")
+    parser.add_argument("--first-year", type=int, default=FIRST_FOLDER_YEAR, help="First split year, 0 for fixed paths")
     parser.add_argument("--yearly-m5", action="store_true", help="Resolve annual files for the standard LIVE M5 launcher")
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument(
@@ -3959,7 +3960,7 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "--currency-strength-database", default=None,
-        help="optional currency strength SQLite path; default: yearly file beside M5 database",
+        help="optional currency strength SQLite path; default: server-year path relative to the M5 database",
     )
     parser.add_argument(
         "--currency-strength-calculation", choices=("UNIFORM", "WEIGHTED"), default="WEIGHTED",

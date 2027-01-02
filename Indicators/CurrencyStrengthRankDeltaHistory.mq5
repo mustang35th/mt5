@@ -24,6 +24,7 @@
 #property indicator_label5  "Quote Rank"
 #property indicator_type5   DRAW_NONE
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Indicator\CurrencyStrengthRankDeltaHistory\CurrencyStrengthRankDeltaHistoryController.mqh>
 
 #property version   CURRENCY_STRENGTH_RANK_DELTA_HISTORY_VERSION
@@ -53,10 +54,10 @@ input(name="参照するスコアの計算方式") CurrencyStrengthVoteWeightMod
 input group "03. DB参照先"
 
 /** 年別分割時は年なしのDBファイル名。 */
-input(name="DBファイル名（年なし）") string databaseFileName = "mstng-currency-strength.sqlite";
+input(name="DBファイル名（年なし）") string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 
 /** 年別の履歴DBを使用する。 */
-input(name="年別DBファイルを参照") bool databaseSplitByYear = true;
+const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 
 /** MT5共通フォルダ内のDBを使用する。テスターでは必須。 */
 input(name="MT5共通フォルダから読み込む") bool databaseUseCommonFolder = true;

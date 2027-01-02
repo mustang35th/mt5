@@ -15,6 +15,7 @@
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
+#include <Mstng\Database\DatabaseYearDefaults.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
@@ -97,6 +98,11 @@ public:
             }
 
             return true;
+        }
+
+        // 新規接続時のみ保存先を準備する。検索・保持期限処理では作成しない。
+        if (this.splitByYear && resolvedYear >= MSTNG_DATABASE_FIRST_FOLDER_YEAR) {
+            DatabaseYear::prepareFolder(resolvedYear, this.useCommonFolder, this.baseFileName);
         }
 
         CurrencyStrengthDatabaseContext *nextContext =

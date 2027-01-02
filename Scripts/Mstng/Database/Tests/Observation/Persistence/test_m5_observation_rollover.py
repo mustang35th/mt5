@@ -1,7 +1,11 @@
 """Exercise MQL calendar, annual queue routing and panel ranges with deterministic DB doubles."""
+from contextlib import closing
+import json
 import re
 import shutil
+import sqlite3
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,7 +27,7 @@ def method(path, name, args):
     return f"{name}({args}) {{\n{body}\n}}\n"
 
 
-def run_fixture(script):
+def run_fixture(script, cwd=None):
     calendar = ROOT / "Include/Mstng/Database/DatabaseYear.mqh"
     js = """
 const assert=require('node:assert/strict'),NULL=null,__FUNCTION__='year';
@@ -38,9 +42,10 @@ class DatabaseYear {
                        ("endOfRange", "fromYear,fromStart,fromEnd"), ("path", "fromFile,fromYear")]:
         js += "static " + method(calendar, name, args)
     result = subprocess.run(["node", "-"], input=js + "}\n" + script, text=True,
-                            capture_output=True, encoding="utf-8", timeout=10)
+                            capture_output=True, encoding="utf-8", timeout=10, cwd=cwd)
     if result.returncode:
         raise AssertionError(result.stderr)
+    return result.stdout
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is required")
@@ -63,6 +68,113 @@ assert.equal(Y.endOfRange(0,2027,midnight+300),midnight);
 assert.equal(Y.endOfRange(2028,2027,Date.UTC(2030,0,1)/1000),Date.UTC(2029,0,1)/1000);
 assert.equal(Y.validStart(0),false);
 """)
+
+    def test_year_files_and_cross_year_read_with_sqlite(self):
+        database = ROOT / "Include/Mstng/Database"
+        calendar = database / "DatabaseYear.mqh"
+        resolver = database / "CurrencyStrengthDatabaseFileResolver.mqh"
+        defaults = (database / "ZigZagElliotDatabaseDefaults.mqh").read_text(encoding="utf-8-sig")
+        names = dict(re.findall(r'#define ZZE_DATABASE_(\w+) "([^"]+)"', defaults))
+        files = [names[key] for key in ("ALERT", "M5_OBSERVATION", "CORRECTION_LIVE")]
+        shared = (database / "DatabaseYearDefaults.mqh").read_text(encoding="utf-8-sig")
+        first = int(re.search(r"#define MSTNG_DATABASE_FIRST_FOLDER_YEAR (\d+)", shared).group(1))
+        self.assertEqual(first, 2027)
+        strength = (database / "CurrencyStrengthDatabaseDefaults.mqh").read_text(encoding="utf-8-sig")
+        base = re.search(r'#define CURRENCY_STRENGTH_DATABASE_FILE "([^"]+)"', strength).group(1)
+        split = re.search(r"#define CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR (true|false)", strength).group(1)
+        routes = f"const first={first},MSTNG_DATABASE_FIRST_FOLDER_YEAR=first,base={json.dumps(base)},splitByYear={split};\n"
+        prepare = method(calendar, "prepareFolder", "fromYear,fromCommon,fromBaseFile=''")
+        prepare = prepare.replace("string ", "let ").replace("StringReplace(file,", "file=file.replaceAll(")
+        routes += "DatabaseYear.prepareFolder = function " + prepare + ";\n"
+        for name, args in [("findLastCharacterPosition", "fromText,fromSearchText"),
+                           ("findLastSeparatorPosition", "fromText"), ("getYear", "fromTime"),
+                           ("resolveFileNameForYear", "fromBaseFileName,fromYear,fromResolvedFileName"),
+                           ("resolveFileName", "fromBaseFileName,fromSplitByYear,fromM5BarTime,fromResolvedFileName")]:
+            body = method(resolver, name, args).replace("string yearSuffix =", "let yearSuffix =")
+            routes += "function " + body.replace("fromResolvedFileName =", "fromResolvedFileName.value =")
+        service = database / "Service/CurrencyStrengthYearlyPersistenceService.mqh"
+        writer = method(service, "openFor", "fromM5BarTime")
+        writer = writer.replace("string resolvedFileName", "let resolvedFileName")
+        writer = writer.replace("CurrencyStrengthDatabaseContext *", "let ").replace("delete ", "void ")
+        writer = writer.replace('let resolvedFileName = "";', 'let dest = {};')
+        writer = re.sub(r"fromM5BarTime,\s+resolvedFileName", "fromM5BarTime, dest", writer)
+        writer = writer.replace("resolvedFileName", "dest.value")
+        routes += "class Writer {\n" + writer + "}\n"
+        routes += "const files=" + json.dumps(files) + ";\n" + r"""
+const fs=require('node:fs'),FILE_COMMON=1,created=[];
+const FolderCreate=(name,flags)=>{
+ assert.match(name,/^202[78](\\dir\.v1(\\nested)?)?$/);
+ created.push([name,flags]);fs.mkdirSync(name.replaceAll('\\','/'),{recursive:true});
+};
+const CurrencyStrengthDatabaseFileResolver={getYear,resolveFileName,resolveFileNameForYear};
+class CurrencyStrengthDatabaseContext {
+ constructor(file){this.file=file}
+ open(){return fs.existsSync(require('node:path').win32.dirname(this.file).replaceAll('\\','/'))}
+ isReady(){return true}
+}
+const writer=Object.assign(new Writer(),{baseFileName:base,splitByYear,useCommonFolder:true,
+ context:null,maximumOpenedYear:0,logger:{info(){}}});
+const StringFind=(s,t,i=0)=>s.indexOf(t,i),StringSubstr=(s,i,n)=>s.substr(i,n);
+const StringFormat=(format,y)=>format.replace('%04d',String(y));
+const strength=(bar,name=base)=>{
+ const file={};assert(resolveFileName(name,splitByYear,bar,file));return file.value;
+};
+assert.equal(strength(midnight,'custom.sqlite'),'2027\\custom.sqlite');
+assert.equal(strength(midnight-300,'dir.v1\\custom'),'dir.v1\\custom-2026');
+assert.equal(strength(midnight,'dir.v1\\custom'),'2027\\dir.v1\\custom');
+const fixed={};assert(resolveFileName(base,false,midnight,fixed));assert.equal(fixed.value,base);
+assert.equal(DatabaseYear.path('custom.sqlite',DatabaseYear.resolve(midnight,first)),'2027\\custom.sqlite');
+const next=Date.UTC(2028,0,1)/1000;
+for(const bar of [midnight-300,midnight,midnight+300,next-300,next]){
+ const year=DatabaseYear.resolve(bar,first);
+ assert(writer.openFor(bar));
+ assert.equal(writer.activeFileName,strength(bar));
+ console.log(JSON.stringify([bar,...files.map(f=>DatabaseYear.path(f,year)),writer.activeFileName]));
+}
+assert.deepEqual(created,[['2027',1],['2028',1]]);
+writer.useCommonFolder=false;
+writer.baseFileName='dir.v1/nested/custom.sqlite';
+assert(writer.openFor(midnight));
+assert.deepEqual(created.slice(2),[['2027',0],['2027\\dir.v1',0],['2027\\dir.v1\\nested',0]]);
+writer.splitByYear=false;
+writer.baseFileName='fixed.sqlite';
+assert(writer.openFor(midnight));
+assert.equal(writer.activeFileName,writer.baseFileName);
+assert.equal(created.length,5);
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rows = [json.loads(line) for line in run_fixture(routes, root).splitlines()]
+            self.assertEqual([item.name for item in sorted(root.iterdir())], ["2027", "2028"])
+            for (bar, *paths), year in zip(rows, (2026, 2027, 2027, 2027, 2028), strict=True):
+                prefix = "" if year == 2026 else f"{year}\\"
+                strength_path = "mstng-currency-strength-2026.sqlite" if year == 2026 else prefix + base
+                self.assertEqual(paths, [prefix + f for f in files] + [strength_path])
+                for path in paths:
+                    with closing(sqlite3.connect(root / path.replace("\\", "/"))) as db:
+                        db.execute("CREATE TABLE IF NOT EXISTS bars (bar INTEGER PRIMARY KEY)")
+                        db.execute("INSERT INTO bars VALUES (?)", (bar,))
+                        db.commit()
+
+            # Resolve the visible half-open interval again from the reader, including the legacy DB.
+            search = database / "DatabaseYearSearch.mqh"
+            reader = "class Search {\n" + method(search, "initialize", "fromFirst,fromStart,fromEnd,fromRun,fromPinned,fromNow")
+            reader += method(search, "next", "") + "}\n"
+            reader += f"const first={first};\n" + r"""
+const cursor=new Search(),end=Date.UTC(2028,0,1)/1000;
+cursor.initialize(first,midnight-300,end,0,-1,end);
+for(let y=cursor.next();y>=0;y=cursor.next())console.log(y);
+"""
+            years = [int(line) for line in run_fixture(reader).splitlines()]
+            self.assertEqual(years, [2027, 0])
+            groups = [[root / str(y) / name if y else root / name for y in reversed(years)] for name in files]
+            groups.append([root / "mstng-currency-strength-2026.sqlite", root / "2027" / base])
+            for paths in groups:
+                found = []
+                for path in paths:
+                    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                        found.extend(bar for bar, in db.execute("SELECT bar FROM bars ORDER BY bar"))
+                self.assertEqual(found, [row[0] for row in rows[:-1]])
 
     def test_mixed_quotes_recovery_and_lock_release(self):
         methods = method(CTRL, "executeYearly", "") + method(CTRL, "captureByYear", "fromIndex")

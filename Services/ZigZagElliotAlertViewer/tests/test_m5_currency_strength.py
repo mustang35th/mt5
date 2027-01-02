@@ -7,13 +7,14 @@ import re
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 import sys
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from m5_currency_strength import M5CurrencyStrengthReader, CURRENCIES
+from m5_currency_strength import M5CurrencyStrengthReader, CURRENCIES, FIRST_FOLDER_YEAR
 from m5_observations import M5ObservationDatabase
 from test_m5_observations import PROJECT_ROOT, BASE_TIME, create_fixture, add_run, add_observation, insert_row
 
@@ -125,9 +126,30 @@ class CurrencyStrengthTest(unittest.TestCase):
     def test_missing_db_not_created_and_year_follows_server_anchor(self):
         self.observation["anchor_bar_time"] = 1798761600  # 2027-01-01 server clock
         result = self.read()
-        self.assertEqual("mstng-currency-strength-2027.sqlite", result["databaseName"])
+        self.assertEqual("mstng-currency-strength.sqlite", result["databaseName"])
         self.assertEqual("DATABASE_NOT_FOUND", result["status"])
-        self.assertFalse((self.directory / result["databaseName"]).exists())
+        self.assertFalse((self.directory / "2027").exists())
+
+    def test_folder_boundary_matches_mql_and_both_observation_locations(self):
+        defaults = (PROJECT_ROOT / "Include/Mstng/Database/DatabaseYearDefaults.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn(f"#define MSTNG_DATABASE_FIRST_FOLDER_YEAR {FIRST_FOLDER_YEAR}", defaults.splitlines())
+        self.observation["anchor_bar_time"] = 1798761600
+        folder = self.directory / "2027"
+        folder.mkdir()
+        path = folder / "mstng-currency-strength.sqlite"
+        path.write_bytes(self.path.read_bytes())
+        for mode, location in (("TESTER", self.directory), ("LIVE", folder), ("LIVE", self.directory)):
+            with self.subTest(mode=mode, directory=location.name):
+                self.observation["source_mode"] = mode
+                with closing(sqlite3.connect(path)) as connection:
+                    connection.execute("UPDATE currency_strength_runs SET m5_bar_time=?, source_mode=?",
+                                       (self.observation["anchor_bar_time"], mode))
+                    connection.commit()
+                reader = M5CurrencyStrengthReader(location, calculation_mode="UNIFORM")
+                result = reader.read(self.observation, 123456789)
+                self.assertEqual("FOUND", result["status"])
+                self.assertEqual(42, result["runId"])
+        self.assertFalse((folder / "2027").exists())
 
     def test_explicit_file_overrides_year_path(self):
         explicit = self.directory / "chosen.sqlite"

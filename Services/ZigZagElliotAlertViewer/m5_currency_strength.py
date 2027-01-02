@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 
+FIRST_FOLDER_YEAR = 2027
 CALCULATION_VERSIONS = {
     "UNIFORM": "pair-direction-closed-v1",
     "WEIGHTED": "pair-direction-weighted-closed-v1",
@@ -46,9 +47,15 @@ class M5CurrencyStrengthReader:
             if database_path is None and self.directory is not None:
                 year = datetime.fromtimestamp(target, timezone.utc).year
                 directory = self.directory
-                if directory.name == str(year) and observation.get("source_mode") == "LIVE":
-                    directory = directory.parent
-                database_path = directory / f"mstng-currency-strength-{year}.sqlite"
+                if year >= FIRST_FOLDER_YEAR:
+                    # LIVE observations already reside inside the year folder. TESTER may use the root.
+                    if directory.name != str(year):
+                        directory = directory / str(year)
+                    database_path = directory / "mstng-currency-strength.sqlite"
+                else:
+                    if directory.name == str(year) and observation.get("source_mode") == "LIVE":
+                        directory = directory.parent
+                    database_path = directory / f"mstng-currency-strength-{year}.sqlite"
             if database_path is None:
                 return result
             result["databaseName"] = database_path.name

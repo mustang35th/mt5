@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 |---|---|
 | 対象 | `Indicators/ZigZagElliotH1ObservationAll.mq5` |
-| プログラムバージョン | `1.09` |
+| プログラムバージョン | `1.23` |
 | 役割 | 全28通貨のH1新規足時点におけるElliott分析結果を時系列保存する |
 | 基準時間足 | H1 |
 | 保存時間足 | MN1、W1、D1、H4、H1 |
@@ -93,8 +93,6 @@ SQLite
 
 | 入力 | 既定値 | 内容 |
 |---|---:|---|
-| `observationYearly` | `true` | LIVEで年別DBへ自動切替。TESTERは固定 |
-| `observationFirstYear` | `2027` | 分割を開始するサーバー年（1970〜3000） |
 | `observationDatabaseFileName` | `mstng-zigzag-elliot-alert.sqlite` | 観測を書き込むSQLiteファイル名 |
 | `observationDatabaseUseCommonFolder` | `true` | `Terminal\Common\Files`を使用する場合true |
 | `observationTimerSeconds` | `2` | LIVEで28通貨のH1境界を確認する間隔秒 |
@@ -474,11 +472,11 @@ ViewerのH1推移詳細では、`TIMEFRAME COMPARISON`の折りたたみ列`最�
 
 ### 10.1 保存先
 
-既定値ではAlertと同じDBファイルをCommonフォルダへ保存します。保存元・閲覧側の開始年をそろえてください。
+既定値ではAlertと同じDBファイルをCommonフォルダへ保存します。v1.23から独自DB名でもLIVEの年別切替はON、開始年は2027に固定します。
 
 - LIVEは通貨ごとのH1観測対象足の開始時刻（サーバー時刻）で判定します。2026年分までは従来の場所、2027年分は `2027\mstng-zigzag-elliot-alert.sqlite` に保存します。既存データの移動や削除は行いません。
 - 年越し直後に通貨ごとの足が異なる場合は、年別に接続・Run・FIFO・Writerロックを管理します。新しい年から処理し、前年の保存待ちを元のDBで処理し終えてから旧接続を解放します。
-- 自動切替OFFまたはTESTERでは指定ファイルをそのまま使用します。
+- TESTERでは指定ファイルをそのまま使用します。
 
 ```text
 %APPDATA%\MetaQuotes\Terminal\Common\Files\mstng-zigzag-elliot-alert.sqlite

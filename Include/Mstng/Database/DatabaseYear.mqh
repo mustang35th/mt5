@@ -103,7 +103,7 @@ public:
     /**
      * 書込時に年別フォルダーを用意する。作成済みの場合も後続のDB接続で利用可否を判定する。
      */
-    static void prepareFolder(const int fromYear, const bool fromCommon) {
+    static void prepareFolder(const int fromYear, const bool fromCommon, const string fromBaseFile = "") {
         if (fromYear <= 0) {
             return;
         }
@@ -113,7 +113,17 @@ public:
             flags = FILE_COMMON;
         }
 
-        FolderCreate(IntegerToString(fromYear), flags);
+        string folder = IntegerToString(fromYear);
+        FolderCreate(folder, flags);
+
+        // 独自名の相対フォルダも年別フォルダ内に上から順に用意する。
+        string file = fromBaseFile;
+        StringReplace(file, "/", "\\");
+        int separator = StringFind(file, "\\");
+        while (separator > 0) {
+            FolderCreate(folder + "\\" + StringSubstr(file, 0, separator), flags);
+            separator = StringFind(file, "\\", separator + 1);
+        }
     }
 
     /**

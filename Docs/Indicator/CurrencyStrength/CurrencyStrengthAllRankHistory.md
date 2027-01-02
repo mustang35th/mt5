@@ -1,4 +1,6 @@
-# CurrencyStrengthAllRankHistory v1.23
+# CurrencyStrengthAllRankHistory v1.24
+
+全通貨版v1.24とペア版v1.63では、独自DB名も含め年別DBの参照をONに固定します。DB名には年の付かない保存側と同じ基準名を指定してください。
 
 ## 全通貨版とペア版の診断（v1.23）
 

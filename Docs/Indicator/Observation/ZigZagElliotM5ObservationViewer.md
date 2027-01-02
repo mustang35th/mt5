@@ -379,7 +379,7 @@ MQLコードは変更していないため、本作業ではMetaEditorコンパ�
 
 M5 OBSERVATION SNAPSHOTの日時・方向行の下、時間足比較の上に、長中期と中短期の左右通貨順位・順位差・方向を表示する。通常表示と全画面グリッドの両方で使用する。長中期はMN1/W1/D1/H4/H1、中短期はD1/H4/H1/M15/M5。小さい順位ほど強く、順位差は右通貨順位−左通貨順位とする。正はBUY（青）、負はSELL（赤）、0は同順位（灰）。両期間のM5分析方向との一致・逆方向・混在を参考表示する。Entry条件は変更しない。説明ツールチップはタイトルだけに設け、改行する。
 
-ViewerはM5観測DBと同じフォルダの`mstng-currency-strength-YYYY.sqlite`を読み取り専用で参照する。年は観測のServer M5開始時刻から決める。`--currency-strength-database`で固定ファイルを指定できる。計算方式は指定DBの現行運用に合わせWEIGHTEDを初期値とし、`--currency-strength-calculation UNIFORM`で切り替える。
+Viewerは2026年まで`mstng-currency-strength-YYYY.sqlite`、2027年以降は`YYYY\mstng-currency-strength.sqlite`を読み取り専用で参照する。年別フォルダ内の観測DBを開いた場合は同じフォルダの通貨強弱DBを参照する。年は観測のServer M5開始時刻から決める。`--currency-strength-database`で固定ファイルを指定できる。計算方式は指定DBの現行運用に合わせWEIGHTEDを初期値とし、`--currency-strength-calculation UNIFORM`で切り替える。
 
 `currency_strength_runs`を、観測の`anchor_bar_time = m5_bar_time`、`source_mode`、`source_server`、指定`calculation_version`で照合する。親Runの口座を優先し、`OANDA-Japan MT5 Live` に限り、該当する完全集計がない場合は[口座間の順位共有](../../Database/CurrencyStrengthDatabase.md#口座間の順位共有)を適用する。口座番号はAPIレスポンスに返さない。`is_complete=1`、28ペア・196票、8通貨の両期間順位1～8を要求する。選択した口座の同一キーに完全集計が重複している場合は利用不可とする。通貨ペアは8通貨の6文字コードを一意に抽出し、接頭辞・接尾辞を許容する。対象外・曖昧な銘柄は表示しない。
 

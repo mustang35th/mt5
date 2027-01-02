@@ -27,6 +27,9 @@ from m5_observations import (
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PROJECT_ROOT / "Scripts/Mstng/Database/Tests/Common"))
+from timeframe_mapping import frame_ddl
+
 BASE_TIME = int(datetime(2026, 9, 8, 6, tzinfo=timezone.utc).timestamp())
 FRAME_IDS = (49153, 32769, 16408, 16388, 16385, 15, 5)
 FRAME_NAMES = ("MN1", "W1", "D1", "H4", "H1", "M15", "M5")
@@ -48,7 +51,7 @@ def create_fixture(path: Path, metrics: str = "full") -> sqlite3.Connection:
             source = (PROJECT_ROOT / "Include/Mstng/Database/Dao" / filename).read_text(encoding="utf-8-sig")
             beginning = source.index('string sql = "CREATE TABLE')
             ending = source.index('sql += ")";', beginning) + len('sql += ")";')
-            fragments = re.findall(r'(?:string sql =|sql \+=) "(.*)";', source[beginning:ending])
+            fragments = re.findall(r'(?:string sql =|sql \+=) "(.*)";', frame_ddl(source[beginning:ending]))
             connection.execute("".join(fragments))
         if metrics == "partial":
             connection.execute(f"CREATE TABLE {METRICS_TABLE} (observation_id INTEGER PRIMARY KEY, analysis_elapsed_ms INTEGER)")

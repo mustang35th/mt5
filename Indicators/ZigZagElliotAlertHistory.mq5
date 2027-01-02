@@ -29,8 +29,8 @@ input(name="Alert DBファイル名") string alertDatabaseFileName = ZZE_DATABAS
 input(name="Commonフォルダを使用") bool alertDatabaseUseCommonFolder = true;
 
 /** 通常版Alertと共通の年別設定。 */
-input(name="Alert DBの年別自動切替（LIVE）") bool alertYearly = ZZE_DATABASE_YEARLY;
-input(name="Alert DBの年別開始年") int alertFirstYear = ZZE_DATABASE_FIRST_YEAR;
+const bool alertYearly = ZZE_DATABASE_YEARLY;
+const int alertFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 input group "02. アラート選択"
 

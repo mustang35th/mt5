@@ -17,6 +17,7 @@
 #property indicator_label1 "MonitorHidden"
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotVersionLabel.mqh>
@@ -48,8 +49,8 @@ CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
 input(name="投票方式") CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
     CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-input(name="通貨強弱DBファイル名") string currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
-input(name="年別DBを使用") bool currencyStrengthDatabaseSplitByYear = true;
+input(name="通貨強弱DBファイル名") string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
+const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 input(name="通貨強弱DBにCommonフォルダを使用") bool currencyStrengthDatabaseUseCommonFolder = true;
 
 input group "03. パネル表示"

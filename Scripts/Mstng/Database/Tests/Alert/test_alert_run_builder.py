@@ -18,7 +18,7 @@ class AlertRunBuilderTests(unittest.TestCase):
         source = (base / "Elliot/Profile/ZigZagElliotVersion.mqh").read_text(encoding="utf-8-sig")
         versions = dict(re.findall(r'^#define (\w+_VERSION) "(\d+\.\d+)"', source, re.M))
         defaults = (base / "Database/ZigZagElliotDatabaseDefaults.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("#define ZZE_DATABASE_FIRST_YEAR 2027", defaults)
+        self.assertIn("#define ZZE_DATABASE_FIRST_YEAR MSTNG_DATABASE_FIRST_FOLDER_YEAR", defaults)
         self.assertIn("#define ZZE_DATABASE_YEARLY true", defaults)
         for suffix, kind in [("", "PROGRAM"), ("List", "LIST"), ("Monitor", "MONITOR"),
                              ("M5ObservationAll", "M5_OBSERVATION"), ("H1ObservationAll", "H1_OBSERVATION"),
@@ -30,8 +30,9 @@ class AlertRunBuilderTests(unittest.TestCase):
                 self.assertEqual(re.findall(r"^#property\s+version\s+(\S+)", text, re.M), [macro])
                 self.assertNotRegex(text, r'"mstng-zigzag-elliot-[^"]+\.sqlite"')
                 if suffix not in ("List", "Monitor"):
-                    self.assertIn("FirstYear = ZZE_DATABASE_FIRST_YEAR;", text)
-                    self.assertIn("Yearly = ZZE_DATABASE_YEARLY;", text)
+                    self.assertRegex(text, r"(?m)^const int \w+FirstYear = ZZE_DATABASE_FIRST_YEAR;")
+                    self.assertRegex(text, r"(?m)^const bool \w+Yearly = ZZE_DATABASE_YEARLY;")
+                    self.assertNotRegex(text, r"(?m)^input.*(?:FirstYear|Yearly)\b")
 
     def test_modes_version_priority_hash_and_reused_entity(self):
         base = ROOT / "Include/Mstng"

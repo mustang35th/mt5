@@ -323,7 +323,7 @@ npm run build
 
 ### M5詳細の通貨強弱（別DB参照）
 
-M5詳細では、観測と同じServer M5時刻の長中期・中短期順位を読み取り専用で参照します。標準のM5専用起動では、観測DBと同じCommon Files内の`mstng-currency-strength-2026.sqlite`（観測年に追従）を使用します。Viewer再起動後に有効になります。Collectorや観測DBの変更は不要です。
+M5詳細では、観測と同じServer M5時刻の長中期・中短期順位を読み取り専用で参照します。標準のM5専用起動では、Common Filesを基準に、2026年まで`mstng-currency-strength-YYYY.sqlite`、2027年以降は`YYYY\mstng-currency-strength.sqlite`を使用します。観測DBがすでに対象年のフォルダ内にあるときは、同じフォルダを参照します。Viewer再起動後に有効になります。Collectorや観測DBの変更は不要です。
 
 計算方式の初期値はWEIGHTEDです。UNIFORMを使用する場合、またはDBを別フォルダに置いた場合は以下のように指定できます。
 

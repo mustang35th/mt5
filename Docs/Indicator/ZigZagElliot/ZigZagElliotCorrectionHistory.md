@@ -1,10 +1,10 @@
 # M5補正検証の保存・履歴表示
 
-更新日：2026-12-31
+更新日：2027-01-02
 
 ## v1.02 LIVE観測の補正履歴
 
-既定は従来のTESTER補正DBです。通常チャートで `correctionLive=true` にすると `correctionLiveFileName` を使います。従来のファイル名欄に標準LIVE名を指定済みの場合も年別検索に対応します。`correctionYearly=true`、`correctionFirstYear=2027` が既定です。TESTER実行時は固定です。
+既定は従来のTESTER補正DBです。通常チャートで `correctionLive=true` にすると `correctionLiveFileName` を使います。従来のファイル名欄に標準LIVE名を指定済みの場合も年別検索に対応します。v1.16からLIVE補正は独自DB名でも年別切替ON、開始年2027に固定します。TESTER実行時は固定です。
 
 Run ID 0では終了日時を含まない検索期間を新しい年から確認し、該当する最新Runを1つ表示します。終了日時未指定なら新年の該当記録を約1分ごとに確認します。Run ID指定時は開始日時の年に固定します。開始日時未指定なら終了直前、終了日時もなければサーバー現在時刻の年を使います。開始年より前は元のファイルを使います。
 
@@ -46,7 +46,7 @@ Common設定がfalseの場合は実行したテスターエージェントの `M
 
 ## M5ObservationAllの補正も閲覧する
 
-`ZigZagElliotM5ObservationAll` v1.11では、LIVE・TESTERとも28通貨の補正を常時収集します。既定の補正DBはLIVEが`mstng-zigzag-elliot-correction-live.sqlite`、TESTERが`mstng-zigzag-elliot-correction-test.sqlite`です。LIVE観測の閲覧には「LIVE観測の補正DBを表示」をONにし、収集側と同じDB名と年別設定を指定します。通常版と共通の `M5DirectionCorrection` を使い、売買判定は呼びません。履歴パネルでは **観測専用：Judge・Alert・ENTRY 未判定** と表示します。通常版ZigZagElliot自身の検証保存は引き続きM5 TESTER専用です。
+`ZigZagElliotM5ObservationAll` v1.11では、LIVE・TESTERとも28通貨の補正を常時収集します。既定の補正DBはLIVEが`mstng-zigzag-elliot-correction-live.sqlite`、TESTERが`mstng-zigzag-elliot-correction-test.sqlite`です。LIVE観測の閲覧には「LIVE観測の補正DBを表示」をONにし、収集側と同じDB名・Common設定を指定します。通常版と共通の `M5DirectionCorrection` を使い、売買判定は呼びません。履歴パネルでは **観測専用：Judge・Alert・ENTRY 未判定** と表示します。通常版ZigZagElliot自身の検証保存は引き続きM5 TESTER専用です。
 
 元の観測DBは別に保持し、`elliot_correction_observation_links` で元Run・観測ID・ハッシュと関連付けます。補正失敗・M5境界越えでは状態のみ記録します。詳しくは[M5ObservationAllの手順](../Observation/ZigZagElliotM5ObservationAll.md)を参照してください。
 

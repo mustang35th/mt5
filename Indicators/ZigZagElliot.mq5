@@ -197,6 +197,7 @@
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
@@ -295,10 +296,10 @@ const int liveDatabaseFirstYear = ZZE_DATABASE_FIRST_YEAR;
 const bool m5ObservationReadLegacy = true;
 
 /** 通貨強弱の保存側と同じ年なしの標準ファイル名。 */
-const string currencyStrengthDatabaseFileName = "mstng-currency-strength.sqlite";
+const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 
 /** 通貨強弱DBはLIVE DBの年別切替設定にかかわらず年別ファイルを参照する。 */
-const bool currencyStrengthDatabaseSplitByYear = true;
+const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 
 /** 通常版の通貨強弱情報の再取得間隔（秒）。 */
 const int currencyStrengthRefreshSeconds = 15;

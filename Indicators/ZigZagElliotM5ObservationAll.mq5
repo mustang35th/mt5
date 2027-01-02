@@ -29,9 +29,9 @@ input string observationDatabaseFileName = ZZE_DATABASE_M5_OBSERVATION;
 /** 共通フォルダーへ保存する場合true。 */
 input bool observationDatabaseUseCommonFolder = true;
 /** LIVEの通常観測と補正の保存先を年別に切り替える。 */
-input(name="M5観測DBの年別自動切替（LIVE）") bool m5ObservationYearly = ZZE_DATABASE_YEARLY;
+const bool m5ObservationYearly = ZZE_DATABASE_YEARLY;
 /** サーバー暦年での切替開始年。 */
-input(name="M5観測DBの年別開始年") int m5ObservationFirstYear = ZZE_DATABASE_FIRST_YEAR;
+const int m5ObservationFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 input group "02 収集・再試行"
 /** LIVEで28通貨のM5境界を確認する間隔秒。 */

@@ -12,6 +12,7 @@
 #property indicator_label1  "CurrencyStrengthHidden"
 #property indicator_type1   DRAW_NONE
 
+#include <Mstng\Database\CurrencyStrengthDatabaseDefaults.mqh>
 #include <Mstng\Indicator\CurrencyStrengthElliot\CurrencyStrengthElliotController.mqh>
 
 #property version   CURRENCY_STRENGTH_ELLIOT_VERSION
@@ -60,10 +61,10 @@ input group "04. DB保存"
 input(name="集計結果をDBに保存") bool databaseEnabled = true;
 
 /** 年別分割時の年付与前のデータベースファイル名。 */
-input(name="DBファイル名") string databaseFileName = "mstng-currency-strength.sqlite";
+input(name="DBファイル名") string databaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 
-/** 保存対象M5足のサーバー時刻の年ごとにDBファイルを分ける場合true。 */
-input(name="DBファイルを年ごとに分ける") bool databaseSplitByYear = true;
+/** 保存対象M5足のサーバー年でDBファイルを分割する。 */
+const bool databaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
 
 /** MT5共通フォルダへDBを保存する場合true。TESTERでは必須。 */
 input(name="MT5共通フォルダに保存") bool databaseUseCommonFolder = true;

@@ -30,8 +30,10 @@ input(name="Run ID（0=条件に一致する最新Run）") long correctionRunId 
 /** LIVE選択時は検証DBと分離して観測用補正DBを参照する。 */
 input(name="LIVE観測の補正DBを表示") bool correctionLive = false;
 input(name="LIVE補正DBファイル名") string correctionLiveFileName = ZZE_DATABASE_CORRECTION_LIVE;
-input(name="LIVE補正DBの年別自動切替") bool correctionYearly = ZZE_DATABASE_YEARLY;
-input(name="LIVE補正DBの年別開始年") int correctionFirstYear = ZZE_DATABASE_FIRST_YEAR;
+
+/** LIVE観測と共通の年別設定。 */
+const bool correctionYearly = ZZE_DATABASE_YEARLY;
+const int correctionFirstYear = ZZE_DATABASE_FIRST_YEAR;
 
 input group "02. 表示対象"
 /** Run IDが0の場合も収集種別で絞り込んでから最新Runを選択する。 */

@@ -362,7 +362,7 @@ private:
         this.config.mtf3In3AlertDatabaseFileName = DatabaseYear::path(this.baseFile, year);
         this.signalRestorer.configureYear(this.baseFile, this.config.mtf3In3AlertDatabaseUseCommonFolder,
             this.config.alertFirstYear, year);
-        DatabaseYear::prepareFolder(year, this.config.mtf3In3AlertDatabaseUseCommonFolder);
+        DatabaseYear::prepareFolder(year, this.config.mtf3In3AlertDatabaseUseCommonFolder, this.baseFile);
         this.logger.info(__FUNCTION__, "ALERT_DB_YEAR file=" + this.config.mtf3In3AlertDatabaseFileName);
         this.initializeDatabase();
 

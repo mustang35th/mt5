@@ -47,7 +47,11 @@ public:
         this.settings.databaseFileName = DatabaseYear::path(fromSettings.databaseFileName, fromYear);
         this.saver.configure(fromCorrection.isEnabled(),
             DatabaseYear::path(fromCorrection.getFileName(), fromYear), fromSettings.databaseUseCommonFolder);
-        DatabaseYear::prepareFolder(fromYear, fromSettings.databaseUseCommonFolder);
+        DatabaseYear::prepareFolder(fromYear, fromSettings.databaseUseCommonFolder, fromSettings.databaseFileName);
+        if (fromCorrection.isEnabled() && (StringFind(fromCorrection.getFileName(), "\\") >= 0
+                || StringFind(fromCorrection.getFileName(), "/") >= 0)) {
+            DatabaseYear::prepareFolder(fromYear, fromSettings.databaseUseCommonFolder, fromCorrection.getFileName());
+        }
 
         this.writer.clear();
         this.corrections.clear();
