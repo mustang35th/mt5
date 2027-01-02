@@ -208,7 +208,7 @@ private:
 
         return this.providers.getExecutionInfoProvider().load(this.marketContext, executionTime,
             this.executionInfo, ZigZagElliotEntryRanks::mediumShortOnly(this.marketContext.timeFrame), this.longMediumOnly,
-            this.marketContext.timeFrame == PERIOD_M5);
+            ZigZagElliotEntryRanks::retryIncomplete(this.marketContext.timeFrame));
     }
 
     /**

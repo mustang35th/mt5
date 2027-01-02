@@ -9,10 +9,11 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisCheck.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorFrame.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
 /**
@@ -24,15 +25,11 @@ public:
      * 対象足・順位用M5が現在枠のままで、30秒以内の有効な気配があるか確認する。
      */
     static bool getFreshQuote(ZigZagElliotMonitorSymbolState &fromState, MqlTick &fromQuote) {
-        datetime serverTime = TimeTradeServer();
-        if (serverTime <= 0) {
-            serverTime = TimeCurrent();
-        }
-
-        if (fromState.evaluationState.getEvaluationBarTime() <= 0 || serverTime < fromState.evaluationState.getEvaluationBarTime()
-                || serverTime >= fromState.evaluationState.getEvaluationBarTime() + PeriodSeconds(_Period)
+        datetime serverTime = ElliotBarDecision::serverNow();
+        datetime barTime = fromState.evaluationState.getEvaluationBarTime();
+        datetime currentBar = iTime(fromState.symbolName, _Period, 0);
+        if (ElliotBarDecision::resolveWindow(_Period, barTime, currentBar, serverTime) != updateNewBar
                 || M5BarTime::getBarTime(serverTime) != fromState.evaluationState.getTargetM5BarTime()
-                || iTime(fromState.symbolName, _Period, 0) != fromState.evaluationState.getEvaluationBarTime()
                 || (_Period == PERIOD_M1 && iTime(fromState.symbolName, PERIOD_M5, 0)
                     != fromState.evaluationState.getTargetM5BarTime())
                 || !SymbolInfoTick(fromState.symbolName, fromQuote)) {
@@ -41,8 +38,8 @@ public:
 
         return MathIsValidNumber(fromQuote.bid) && MathIsValidNumber(fromQuote.ask)
             && fromQuote.bid > 0.0 && fromQuote.ask >= fromQuote.bid
-            && fromQuote.time >= fromState.evaluationState.getEvaluationBarTime()
-            && fromQuote.time < fromState.evaluationState.getEvaluationBarTime() + PeriodSeconds(_Period)
+            && fromQuote.time >= barTime
+            && fromQuote.time < barTime + PeriodSeconds(_Period)
             && fromQuote.time <= serverTime + 2 && serverTime - fromQuote.time <= 30;
     }
 
@@ -67,7 +64,7 @@ public:
         // 3pips超を丸めて通さないよう、表示用のpips丸めは行わない。
         // 自動表示では最新気配の上限超過を丸めで見逃さない。
         double spread = (quote.ask - quote.bid) / pipSize;
-        if (!MathIsValidNumber(spread) || spread < 0.0 || spread > MonitorFrame::spreadLimit() + 0.000000001) {
+        if (!ZigZagElliotEntryPolicy::acceptsSpread(_Period, spread)) {
             return false;
         }
 

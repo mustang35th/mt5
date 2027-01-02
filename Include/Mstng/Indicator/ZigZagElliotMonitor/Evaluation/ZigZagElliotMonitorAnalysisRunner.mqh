@@ -10,7 +10,6 @@
 #include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotDecisionLog.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ZigZagElliotAnalysisInputs.mqh>
@@ -59,8 +58,7 @@ public:
             fromResult.shortMessage = "再確認待ち";
         } else {
             SignalCount provisionalCount(fromState.marketContext);
-            strategy.analyze(original, GetPointer(provisionalCount), ZZE_ENTRY_SIGNAL_COUNT, EA_CSV_DISABLED);
-            judgment.capture(strategy);
+            judgment.analyzeAndCapture(strategy, original, GetPointer(provisionalCount));
 
             // 補正再分析も終了してから確認し、破棄する評価は本物の回数を消費しない。
             if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
@@ -95,7 +93,8 @@ public:
 
                 if (fromConfig.entryConfig.decisionLogEnabled) {
                     ZigZagElliotDecisionLog::write("Monitor", original, judgment,
-                        fromResult.details.signalCount, fromResult.status == ZIGZAG_MONITOR_ENTRY);
+                        fromResult.details.signalCount, fromResult.status == ZIGZAG_MONITOR_ENTRY,
+                        fromConfig.entryConfig.currencyStrengthDatabaseProfile);
                 }
             }
 

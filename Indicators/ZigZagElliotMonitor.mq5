@@ -43,15 +43,12 @@ string chartTemplateName = "\\Profiles\\Templates\\ZigZagElliot-4.tpl";
 input(name="自動表示時にチャートを前面へ") bool bringToFront = true;
 input(name="一覧の文字サイズ") int monitorFontSize = 10;
 
-input group "02. 通貨強弱DB・集計"
+input group "02. 通貨強弱DB"
 input(name="参照元（LIVE／TESTER）")
 CurrencyStrengthRankDatabaseProfile currencyStrengthDatabaseProfile =
     CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
-input(name="投票方式") CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
-    CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
 const string currencyStrengthDatabaseFileName = CURRENCY_STRENGTH_DATABASE_FILE;
 const bool currencyStrengthDatabaseSplitByYear = CURRENCY_STRENGTH_DATABASE_SPLIT_BY_YEAR;
-input(name="通貨強弱DBにCommonフォルダを使用") bool currencyStrengthDatabaseUseCommonFolder = true;
 
 input group "03. パネル表示"
 input(name="端末表示名") string terminalDisplayName = "";
@@ -103,7 +100,6 @@ int OnInit() {
 
     ZigZagElliotMonitorConfig config;
     config.entryConfig.decisionLogEnabled = decisionLogEnabled;
-    config.entryConfig.higherAddedPointLimit = indicatorHigherAddedPointLimit;
     config.targetMode = monitorTargetMode;
     config.monitoringEnabled = monitoringEnabled;
     config.entryNotificationMode = entryNotificationMode;
@@ -114,8 +110,8 @@ int OnInit() {
     config.fontSize = monitorFontSize;
     config.terminalDisplayName = terminalDisplayName;
     ElliotStrengthDatabaseSettings::apply(config.entryConfig, currencyStrengthDatabaseFileName,
-        currencyStrengthDatabaseSplitByYear, currencyStrengthDatabaseUseCommonFolder,
-        currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);
+        currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,
+        currencyStrengthDatabaseProfile, ZZE_STRENGTH_VOTE_MODE);
     monitorController = new ZigZagElliotMonitorController();
     if (monitorController == NULL || !monitorController.initialize(ChartID(), config)) {
         if (monitorController != NULL) {

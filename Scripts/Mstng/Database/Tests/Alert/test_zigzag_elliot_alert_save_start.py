@@ -157,7 +157,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
 
     def test_decision_trace_is_limited_to_first_completed_live_m1_judgment(self):
         evaluate = compact(method(self.controller, "evaluateSignal"))
-        self.assertLess(evaluate.index("fromJudgment.capture("), evaluate.index("this.recordM1Decision("))
+        self.assertLess(evaluate.index("fromJudgment.analyzeAndCapture("), evaluate.index("this.recordM1Decision("))
         trace = compact(method(self.controller, "recordM1Decision"))
         for guard in ("this.marketContext.timeFrame!=PERIOD_M1", "fromBar<=0", "fromBar==this.lastDecisionBar",
                       "fromJudgment.pending", "Util::isStrategyTester()"):
@@ -171,7 +171,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         execute = method(self.controller, "executeWithResult")
         normalized = compact(execute)
         evaluate = compact(method(self.controller, "evaluateSignal"))
-        analyze = evaluate.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount,ZZE_ENTRY_SIGNAL_COUNT,EA_CSV_DISABLED);")
+        self.assertEqual(evaluate.count("fromJudgment.analyzeAndCapture(this.expertAdvisorMtf3In3,fromElliotAll,this.signalCount);"), 1)
         gate = normalized.index("this.databaseSession.isSaveAllowed(")
         writer = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
         output = method(writer, "processAlert")
@@ -184,8 +184,8 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertNotIn(".analyze(", output)
         judgment = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh").read_text(encoding="utf-8-sig")
         self.assertEqual(method(judgment, "capture").count("fromStrategy.getAlertResult()"), 1)
-        self.assertEqual(evaluate.count("fromJudgment.capture(this.expertAdvisorMtf3In3)"), 1)
-        self.assertLess(analyze, evaluate.index("fromJudgment.capture("))
+        analyze = compact(method(judgment, "analyzeAndCapture"))
+        self.assertEqual(analyze, "fromStrategy.analyze(fromOriginal,fromCount,ZZE_ENTRY_SIGNAL_COUNT,EA_CSV_DISABLED);this.capture(fromStrategy);")
         self.assertNotIn(".getAlertResult()", output)
         self.assertIn("if(isDatabaseSaveAllowed){judgment.captureAlertText(", normalized)
         background = compact(method(self.controller, "applyEntryBackground"))

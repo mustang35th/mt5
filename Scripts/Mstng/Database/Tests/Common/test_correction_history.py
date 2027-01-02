@@ -438,7 +438,7 @@ public class HistoryView:MqlApi {
         self.assertLess(comparison.index('this.comparisonState.build('), comparison.index('this.correctionRecorder.capture('))
         self.assertNotIn('.analyze(', comparison)
         self.assertEqual(execute.count('this.evaluateSignal('), 1)
-        self.assertEqual(source.count('this.expertAdvisorMtf3In3.analyze('), 1)
+        self.assertEqual(source.count('fromJudgment.analyzeAndCapture(this.expertAdvisorMtf3In3,'), 1)
         recorder = RECORDER.read_text(encoding='utf-8-sig')
         capture = method(recorder, 'capture')
         self.assertNotIn('.analyze(', capture)

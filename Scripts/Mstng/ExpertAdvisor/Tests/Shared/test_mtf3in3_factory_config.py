@@ -283,19 +283,16 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
         self.assertIn("const ZigZagElliotAddedPointLimit indicatorHigherAddedPointLimit = ZZE_ADDED_POINT_ONE;", policy)
         self.assertIn("#define ZZE_DEFAULT_M1_CORRECTION true", policy.splitlines())
         self.assertIn("#define ZZE_DEFAULT_H1_WAVE_LIMIT false", policy.splitlines())
-        for name, target in (("ZigZagElliot", "fromConfig"), ("ZigZagElliotMonitor", "config.entryConfig")):
+        entry = method(policy, "applyIndicator")
+        self.assertIn("fromConfig.higherAddedPointLimit = indicatorHigherAddedPointLimit;", entry)
+        self.assertIn("fromConfig.m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;", entry)
+        self.assertIn("fromConfig.h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;", entry)
+        for name in ("ZigZagElliot", "ZigZagElliotMonitor"):
             source = (ROOT / "Indicators" / (name + ".mq5")).read_text(encoding="utf-8-sig")
             inputs = re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', source)
-            self.assertNotIn("higherAddedPointLimit", inputs)
-            self.assertIn(target + ".higherAddedPointLimit = indicatorHigherAddedPointLimit;", source)
-            if name == "ZigZagElliot":
-                entry = method(source, "applyEntrySettings")
-                for key, value in (("h1DirectionCorrectionEnabled", "true"),
-                                   ("m1DirectionCorrectionEnabled", "ZZE_DEFAULT_M1_CORRECTION"),
-                                   ("h1DisplayWaveEntryLimitEnabled", "ZZE_DEFAULT_H1_WAVE_LIMIT")):
-                    self.assertNotIn(key, inputs)
-                    self.assertIn(f"const bool {key} = {value};", source)
-                    self.assertIn(key, entry)
+            for key in ("higherAddedPointLimit", "h1DirectionCorrectionEnabled", "m1DirectionCorrectionEnabled",
+                        "h1DisplayWaveEntryLimitEnabled"):
+                self.assertNotIn(key, inputs)
         config = directory / "ZigZagElliotConfig.mqh"
         self.assertIn("this.higherAddedPointLimit = ZZE_ADDED_POINT_UNLIMITED;", config.read_text(encoding="utf-8-sig"))
 

@@ -66,12 +66,7 @@ public:
         this.fontSize = 10;
         this.terminalDisplayName = "";
 
-        ZigZagElliotTimeFramePolicy::applyEntryInputs(this.entryConfig, _Period, true, true, true);
-        ZigZagElliotTimeFramePolicy::apply(this.entryConfig, _Period, ZZE_DEFAULT_M1_STRENGTH_FILTER,
-            ZZE_DEFAULT_M5_STRENGTH_FILTER, true, ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE);
-        this.entryConfig.m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
-        this.entryConfig.h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
-        this.entryConfig.m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF;
+        ZigZagElliotTimeFramePolicy::applyIndicator(this.entryConfig, _Period);
         this.entryConfig.currencyStrengthRankVisible = false;
         this.entryConfig.currencyStrengthGapMailEnabled = false;
         this.entryConfig.mtf3In3AlertCsvEnabled = false;

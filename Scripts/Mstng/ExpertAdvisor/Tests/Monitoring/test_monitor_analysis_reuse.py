@@ -172,10 +172,11 @@ public class ZigZagElliotAnalysisInputs {
  public static void applyExecutionInfo(ElliotAll fromAnalysis,CurrencyStrengthExecutionInfo fromExecutionInfo,int fromTimerSeconds){
 ''' + adapt(inputs, 'applyExecutionInfo') + r'''}
 }
-public class EntryConfig {public bool h1DisplayWaveEntryLimitEnabled,decisionLogEnabled=true,currencyStrengthEnabled=true,currencyStrengthEntryFilterEnabled=true;}
+public class EntryConfig {public int currencyStrengthDatabaseProfile=3;public bool h1DisplayWaveEntryLimitEnabled,decisionLogEnabled=true,currencyStrengthEnabled=true,currencyStrengthEntryFilterEnabled=true;}
 public class Config {public int retrySeconds=5;public EntryConfig entryConfig=new EntryConfig();}
 public class ZigZagElliotDecisionLog:Api {
- public static void write(string source,ElliotAll original,ZigZagElliotJudgmentResult judgment,int count,bool entry){
+ public static void write(string source,ElliotAll original,ZigZagElliotJudgmentResult judgment,int count,bool entry,int profile){
+  Check(profile==3,"effective strength profile");
   Check(source=="Monitor" && stableCalls==2 && !judgment.pending && original.isAnalysisSucceeded,"stable log only");
   Check(judgment.signalTime==777 && judgment.signalIsBuy && judgment.secondCorrectionTimeFrame==(judgment.selected==null?0:15),"original signal and adopted correction");
   Check(!entry || count==1,"only first confirmed entry");
@@ -214,6 +215,8 @@ public class ZigZagElliotJudgmentResult:Api {
  public void capturePreparation(ExpertAdvisorMTF_3in3 fromStrategy, SignalCount fromSignalCount){
 ''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capturePreparation') + r'''}
  public ElliotAll selected;public bool pending;public int correctionTimeFrame;public string rejectReason,higherPointReason;public Mtf3In3AlertResult result;
+ public void analyzeAndCapture(ExpertAdvisorMTF_3in3 fromStrategy,ElliotAll fromOriginal,SignalCount fromCount){
+''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'analyzeAndCapture') + r'''}
  public void capture(ExpertAdvisorMTF_3in3 fromStrategy){
 ''' + adapt(MONITOR.parent / 'ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh', 'capture') + r'''}
 }

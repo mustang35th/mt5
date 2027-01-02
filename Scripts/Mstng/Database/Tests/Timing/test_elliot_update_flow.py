@@ -46,7 +46,7 @@ def update_methods():
         ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks,ref long fromM1DecisionTime,bool fromLiveM5'),
         ('resolveLiveM5', inputs + 'bool fromRequireRanks,long fromNow'),
         ('resolveLiveM1', inputs + 'bool fromRequireRanks,long fromNow'),
-        ('resolveM1Window', 'long fromStartBarTime,long fromCurrentBarTime,long fromNow'),
+        ('resolveWindow', 'int fromFrame,long fromStartBarTime,long fromCurrentBarTime,long fromNow'),
         ('resolveGapWait', inputs + wait_inputs),
     ):
         body = syntax(method(mapped, name)).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')

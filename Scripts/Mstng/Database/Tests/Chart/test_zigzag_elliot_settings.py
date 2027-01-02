@@ -116,7 +116,7 @@ class SettingsTests(unittest.TestCase):
                       method(indicator, 'applyDatabaseSettings'))
         self.assertIn('fromConfig.m5ObservationDisplayUseCommonFolder = databaseUseCommonFolder;',
                       method(indicator, 'applyObservationSettings'))
-        self.assertIn('currencyStrengthDatabaseSplitByYear, databaseUseCommonFolder,',
+        self.assertIn('currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,',
                       method(indicator, 'applyStrengthSettings'))
 
     def test_live_database_year_settings_are_shared(self):
@@ -183,24 +183,29 @@ class SettingsTests(unittest.TestCase):
         inputs = re.findall(r'input\s*\([^)]*\)\s*\w+\s+(\w+)', indicator)
         self.assertNotIn('currencyStrengthEntryFilterEnabled', inputs)
         self.assertNotIn('currencyStrengthRefreshSeconds', inputs)
-        self.assertIn('const bool currencyStrengthEntryFilterEnabled = false;', indicator.splitlines())
         self.assertIn('const int currencyStrengthRefreshSeconds = 15;', indicator.splitlines())
         entry = method(indicator, 'applyEntrySettings')
-        self.assertIn('currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);', entry)
+        self.assertIn('ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig, _Period);', entry)
+        self.assertIn('const bool currencyStrengthGapMailEnabled = true;', indicator)
+        self.assertIn('fromConfig.currencyStrengthGapMailEnabled = currencyStrengthGapMailEnabled;', entry)
         policy = (DIRECTORY / 'Alert/Policy/ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
+        common = ' '.join(method(policy, 'applyIndicator').split())
+        self.assertIn('applyEntryInputs(fromConfig, fromTimeFrame, true, true, fromTimeFrame == PERIOD_H1);', common)
+        self.assertIn('apply(fromConfig, fromTimeFrame, ZZE_DEFAULT_M1_STRENGTH_FILTER, '
+                      'ZZE_DEFAULT_M5_STRENGTH_FILTER, true, ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE);', common)
         for key in ('currencyStrengthEnabled', 'currencyStrengthGapMailEnabled',
                     'h1CurrencyStrengthEntryFilterEnabled', 'm15CurrencyStrengthEntryFilterEnabled',
                     'm5CurrencyStrengthEntryFilterEnabled', 'm1CurrencyStrengthEntryFilterEnabled'):
             self.assertNotIn(key, inputs)
-            value = re.search(rf'const bool {key} = (\w+);', indicator).group(1)
-            if value != 'true':
-                self.assertIn(f'#define {value} true', policy.splitlines())
-            self.assertIn(key, entry)
         strength = method(indicator, 'applyStrengthSettings')
-        self.assertNotIn('currencyStrengthVoteWeightMode', inputs)
-        self.assertRegex(indicator, r'const CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode\s*='
-                                    r'\s*CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;')
-        self.assertIn('currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);', strength)
+        shared = (DIRECTORY / 'Strength/ElliotStrengthDatabaseSettings.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('const bool ZZE_STRENGTH_USE_COMMON = true;', shared)
+        self.assertIn('ZZE_STRENGTH_VOTE_MODE = CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;', shared)
+        monitor = (ROOT / 'Indicators/ZigZagElliotMonitor.mq5').read_text(encoding='utf-8-sig')
+        for program in (indicator, monitor):
+            self.assertNotRegex(program, r'input\s*\([^)]*\)\s*\w+\s+currencyStrength(?:VoteWeightMode|DatabaseUseCommonFolder)')
+            self.assertIn('currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,', program)
+            self.assertIn('ZZE_STRENGTH_VOTE_MODE);', program)
         self.assertIn('fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;', strength)
         self.assertIn('currencyStrengthDatabaseProfile', inputs)
         self.assertNotIn('currencyStrengthRankVisible', inputs)

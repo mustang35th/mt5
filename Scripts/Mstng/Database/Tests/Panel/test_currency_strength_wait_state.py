@@ -159,7 +159,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(resolve.index('if (fromProcessed)'), resolve.index('resolveLiveM1('))
         self.assertLess(resolve.index('resolveLiveM1('), resolve.index('fromRequirements.needsWait()'))
         self.assertLess(resolve.index('fromRequirements.needsWait()'), resolve.index('resolveGapWait('))
-        for step in ('resolveLiveM1', 'resolveM1Window', 'resolveGapWait'):
+        for step in ('resolveLiveM1', 'resolveWindow', 'resolveGapWait'):
             resolve = resolve.replace(step + '(', method(mapped_decision, step))
         self.assertNotIn('finishAnalysisUpdate', resolve)
         self.assertNotIn('this.finishAnalysisUpdate(', bar)
@@ -172,7 +172,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         execute = entry + update.replace('this.runWaveAnalysis(fromUpdate.executionInfo)', method(source, 'runWaveAnalysis')) + bar
         prepare = execute.index('this.strengthWait.prepare(')
         analyze = execute.index('this.analysisController.analyze(')
-        changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')
+        changed = execute.index('fromStartBarTime != fromCurrentBarTime')
         rank = execute.index('ZigZagElliotEntryRanks::hasRanksAt(')
         self.assertLess(changed, rank)
         defer = execute.index('fromWaitState.evaluate(')

@@ -82,7 +82,8 @@ class H1RangeWarningTests(unittest.TestCase):
         policy_code = warning_syntax("\n".join(constants).replace("H1RangeWarningMode", "int"))
         for frame in ("M1", "M5", "M15", "H1"):
             policy_code += "\nvoid load" + frame + "(){" + method(policy, "load" + frame) + "}\n"
-        resolve = warning_syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
+        self.assertIn("ZigZagElliotEntryPolicy::resolveRangeMode(fromTimeFrame)", method(indicator, "resolveH1RangeWarningMode"))
+        resolve = warning_syntax(method(policy, "resolveRangeMode")).replace(
             "ZigZagElliotEntryPolicy policy;", "var policy = new ZigZagElliotEntryPolicy();")
         builder = (BASE / "Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(builder, "build"))
@@ -462,7 +463,7 @@ public class Fixture {
         self.assertIn("setH1RangeWarningPreparationEnabled(true)", method(controller, "initialize"))
         execute = method(controller.replace("ZigZagElliotAlertExecutionResult executeWithResult(", "bool executeWithResult("), "executeWithResult")
         evaluate = method(controller, "evaluateSignal")
-        self.assertLess(evaluate.index("this.prepareH1RangeWarning("), evaluate.index(".analyze("))
+        self.assertLess(evaluate.index("this.prepareH1RangeWarning("), evaluate.index(".analyzeAndCapture("))
         self.assertNotIn("H1RangeWarningAnalyzer::build", evaluate)
         preparation = method(controller, "prepareH1RangeWarning")
         self.assertLess(preparation.index("h1RangeWarning.clear()"), preparation.index("JpyPipConversionCapture::capture"))

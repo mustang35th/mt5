@@ -207,6 +207,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartDisplaySettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotChartSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
@@ -251,39 +252,8 @@ const bool testerAnalysisCsvEnabled = false;
 const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode =
     M1_CURRENCY_STRENGTH_GAP_OFF;
 
-/** M5は方向一致のみ。同順位を除外する最小差を保存用に固定する。 */
-const int m5CurrencyStrengthMinimumRankDifference = ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE;
-
-/** M5の増減方向はENTRY条件に使用しない。表示・メール用の集計は独立して継続する。 */
-const bool m5LongMediumGapDirectionEnabled = false;
-
-/** M15では順位差の増減方向をENTRY条件に使用しない。 */
-const bool m15LongMediumGapDirectionEnabled = false;
-
-/** 通常版は通貨強弱を常に使用する。 */
-const bool currencyStrengthEnabled = true;
-
-/** H1では長中期の方向一致を必須とする。 */
-const bool h1CurrencyStrengthEntryFilterEnabled = true;
-
-/** M15では長中期・中短期の方向一致を必須とする。 */
-const bool m15CurrencyStrengthEntryFilterEnabled = true;
-
-/** M5では長中期・中短期の方向一致を必須とする。 */
-const bool m5CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M5_STRENGTH_FILTER;
-
-/** M1では中短期の方向一致を必須とする。 */
-const bool m1CurrencyStrengthEntryFilterEnabled = ZZE_DEFAULT_M1_STRENGTH_FILTER;
-
-/** 通常版は加重方式の通貨強弱順位を参照する。 */
-const CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode =
-    CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-
 /** ENTRY条件とは独立して、長中期・中短期の順位差の増減をメールに表示する。 */
 const bool currencyStrengthGapMailEnabled = true;
-
-/** H1・M15・M5・M1以外の時間足では方向一致を条件にしない。 */
-const bool currencyStrengthEntryFilterEnabled = false;
 
 /** 通常版のアラート・通貨強弱・M5観測・補正DBはCommonフォルダを使用する。 */
 const bool databaseUseCommonFolder = true;
@@ -312,15 +282,6 @@ const bool currencyStrengthRankDeltaBandVisible = false;
 /** 既存のアラートRunの初期設定と照合するための旧固定値。P50判定には使用しない。 */
 const double h1RangeWarningJpyPips = 100.0;
 
-/** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向の最大2足を補正する。 */
-const bool h1DirectionCorrectionEnabled = true;
-
-/** M1を基準にM5一致を必須とし、D1・H4・H1・M15の逆方向の最大2足を補正する。 */
-const bool m1DirectionCorrectionEnabled = ZZE_DEFAULT_M1_CORRECTION;
-
-/** M5のH1表示波ごとのエントリー回数制限は無効とする。 */
-const bool h1DisplayWaveEntryLimitEnabled = ZZE_DEFAULT_H1_WAVE_LIMIT;
-
 /** 同方向のH1親波の値幅がP50以上の場合に注意を表示する。成立条件は変更しない。 */
 const bool h1RangeWarningEnabled = true;
 
@@ -340,7 +301,7 @@ const bool mailValidationFileEnabled = false;
 /** TESTERの補正収集・保存観測比較には共通の標準DBを使用する。 */
 const string correctionHistoryDatabaseFileName = ZZE_DATABASE_CORRECTION_TEST;
 
-/** 通常版ではM1・M5の判定比較ログを出力しない。 */
+/** 通常版の比較ログは既定で無効。Monitorの自動表示時だけ設定を引き継ぐ。 */
 const bool decisionLogEnabled = false;
 
 input group "01. 保存波動・表示位置"
@@ -399,12 +360,7 @@ ZigZagElliotController *gController = NULL;
  * その他の時間足でも同じ銘柄・親波番号の中央値（P50）を使用する。
  */
 H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame) {
-    ZigZagElliotEntryPolicy policy;
-    if (policy.load(fromTimeFrame)) {
-        return policy.rangeMode;
-    }
-
-    return H1_RANGE_WARNING_P50;
+    return ZigZagElliotEntryPolicy::resolveRangeMode(fromTimeFrame);
 }
 
 /**
@@ -466,23 +422,8 @@ void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
  * 波動・通貨強弱の共通条件を設定し、続いてチャート時間足の判定条件を反映する。
  */
 void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
-    ZigZagElliotTimeFramePolicy::applyEntryInputs(fromConfig, _Period, h1DirectionCorrectionEnabled,
-        currencyStrengthEnabled, currencyStrengthEntryFilterEnabled);
-    fromConfig.higherAddedPointLimit = indicatorHigherAddedPointLimit;
-    fromConfig.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
-    fromConfig.h1DisplayWaveEntryLimitEnabled = h1DisplayWaveEntryLimitEnabled;
-    if (_Period == PERIOD_H1) {
-        fromConfig.currencyStrengthEntryFilterEnabled = h1CurrencyStrengthEntryFilterEnabled;
-    }
-
-    fromConfig.m5LongMediumGapDirectionEnabled = m5LongMediumGapDirectionEnabled;
-    fromConfig.m15LongMediumGapDirectionEnabled = m15LongMediumGapDirectionEnabled;
-    fromConfig.m1CurrencyStrengthGapDirectionMode = m1CurrencyStrengthGapDirectionMode;
+    ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig, _Period);
     fromConfig.currencyStrengthGapMailEnabled = currencyStrengthGapMailEnabled;
-
-    ZigZagElliotTimeFramePolicy::apply(fromConfig, _Period, m1CurrencyStrengthEntryFilterEnabled,
-        m5CurrencyStrengthEntryFilterEnabled, m15CurrencyStrengthEntryFilterEnabled,
-        m5CurrencyStrengthMinimumRankDifference);
 }
 
 /**
@@ -494,8 +435,8 @@ void applyStrengthSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.currencyStrengthRankPanelXDistance = currencyStrengthRankPanelXDistance;
     fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;
     ElliotStrengthDatabaseSettings::apply(fromConfig, currencyStrengthDatabaseFileName,
-        currencyStrengthDatabaseSplitByYear, databaseUseCommonFolder,
-        currencyStrengthDatabaseProfile, currencyStrengthVoteWeightMode);
+        currencyStrengthDatabaseSplitByYear, ZZE_STRENGTH_USE_COMMON,
+        currencyStrengthDatabaseProfile, ZZE_STRENGTH_VOTE_MODE);
 }
 
 /**
@@ -550,6 +491,12 @@ int OnInit() {
 
     ZigZagElliotConfig config;
     applyInputSettings(config);
+    if (ZigZagElliotChartSettings::consume(config)) {
+        Logger monitorLogger(LOG_INFO);
+        monitorLogger.info(__FUNCTION__, "Monitor自動表示。通貨強弱DB参照元=" + EnumToString(config.currencyStrengthDatabaseProfile)
+            + " decisionLog=" + IntegerToString((int)config.decisionLogEnabled));
+    }
+
     config.h1RangeWarningMode = rangeMode;
 
     bool useAlertYears = liveDatabaseYearly && !Util::isStrategyTester()

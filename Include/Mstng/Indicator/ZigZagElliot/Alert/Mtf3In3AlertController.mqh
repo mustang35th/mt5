@@ -17,7 +17,6 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSignalRestorer.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotAlertExecutionResult.mqh>
@@ -400,13 +399,10 @@ private:
      */
     void evaluateSignal(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment) {
         this.prepareH1RangeWarning(fromElliotAll);
-        // 通常版のCSVは専用Writerが作成する。戦略内部の詳細文字列は使わない。
-        this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount, ZZE_ENTRY_SIGNAL_COUNT, EA_CSV_DISABLED);
-
-        fromJudgment.capture(this.expertAdvisorMtf3In3);
+        fromJudgment.analyzeAndCapture(this.expertAdvisorMtf3In3, fromElliotAll, this.signalCount);
         if (this.config.decisionLogEnabled) {
             ZigZagElliotDecisionLog::write("Indicator", fromElliotAll, fromJudgment,
-                fromJudgment.result.signalCount, fromJudgment.result.isEntry);
+                fromJudgment.result.signalCount, fromJudgment.result.isEntry, this.config.currencyStrengthDatabaseProfile);
         }
 
         this.lastExecution.correctionPending = fromJudgment.pending;

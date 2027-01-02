@@ -33,8 +33,16 @@ class MonitorChartListSharingTests(unittest.TestCase):
             'findExistingChart': 'bool findExistingChart(long[] fromChartIds,string fromSymbolName,ref long fromChartId)',
             'isProtectedChart': 'bool isProtectedChart(long fromChartId)',
             'getOpenCount': 'int getOpenCount()',
-            'openChart': 'ENUM_ZIGZAG_MONITOR_CHART_STATUS openResult(string fromSymbolName,bool fromForceBringToFront)',
+            'openChart': 'ENUM_ZIGZAG_MONITOR_CHART_STATUS openResult(string fromSymbolName,bool fromManual)',
         }
+        handoff = (DIRECTORY.parent / 'ZigZagElliot/Strength/ZigZagElliotChartSettings.mqh').read_text(encoding='utf-8-sig')
+        shared = ''
+        for name, signature in (
+                ('key', 'string key(long fromChartId,string fromSymbol,int fromFrame)'),
+                ('publish', 'string publish(long fromChartId,string fromSymbol,int fromFrame,Entry fromConfig)'),
+                ('consume', 'bool consume(Entry fromConfig)')):
+            body = method(handoff, name).replace('::', '.').replace('(CurrencyStrengthRankDatabaseProfile)', '(int)')
+            shared += 'public static ' + signature + '{' + body.replace('Get(name, stored)', 'Get(name, out stored)') + '}'
         methods = ''
         for name, signature in signatures.items():
             owner = source if name in ('openChart', 'getOpenCount') else registry
@@ -51,7 +59,26 @@ class MonitorChartListSharingTests(unittest.TestCase):
 using System;
 using System.Collections.Generic;
 public class Util { public static bool tester;public static bool isStrategyTester(){return tester;} }
-public class Config {public int maxOpenCharts=3;public string templateName="test.tpl";}
+public class Entry {public int currencyStrengthDatabaseProfile=3;public bool decisionLogEnabled;}
+public class ZigZagElliotChartSettings {
+ public static Dictionary<string,double> values=new Dictionary<string,double>();
+ public static long now=1000;
+ public static string _Symbol="EURJPY";
+ public static int _Period=5;
+ const int PERIOD_M1=1,PERIOD_M5=5;
+ static long ChartID(){return 10;} static long GetTickCount64(){return now;}
+ static string IntegerToString(long value){return value.ToString();}
+ static int StringLen(string value){return value.Length;}
+ static bool MathIsValidNumber(double value){return !double.IsInfinity(value)&&!double.IsNaN(value);}
+ static double MathFloor(double value){return Math.Floor(value);}
+ static bool GlobalVariableTemp(string name){values.Add(name,0);return true;}
+ static int GlobalVariableSet(string name,double value){values[name]=value;return 1;}
+ static bool GlobalVariableGet(string name,out double value){return values.TryGetValue(name,out value);}
+ static bool GlobalVariableCheck(string name){return values.ContainsKey(name);}
+ public static bool GlobalVariableDel(string name){return values.Remove(name);}
+ ''' + shared + r'''
+}
+public class Config {public Entry entryConfig=new Entry();public int maxOpenCharts=3;public string templateName="test.tpl";}
 public class Logger {public void error(string name,string message){}public void info(string name,string message){}}
 public class Manager {
  public string openChart(string symbol,bool front){return ZigZagElliotMonitorChartStatus.label(openResult(symbol,front));}
@@ -77,6 +104,7 @@ public class Manager {
  public string ChartSymbol(long id){if(!live.Contains(id)){error=1;return "";}return symbols[id];}
  public int ChartPeriod(long id){if(!live.Contains(id)){error=1;return 0;}return periods.ContainsKey(id)?periods[id]:1;}
  public long ChartOpen(string name,int period){opens++;if(failOpen){error=2;return 0;}long id=nextId++;live.Add(id);symbols[id]=name;periods[id]=period;return id;}
+ public bool GlobalVariableDel(string name){return ZigZagElliotChartSettings.GlobalVariableDel(name);}
  public bool ChartApplyTemplate(long id,string name){return !failTemplate;}
  public void bringToFront(long id,bool force){}
 ''' + methods + r'''
@@ -84,12 +112,34 @@ public class Manager {
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
+  var target=new Entry();
+  var pending=ZigZagElliotChartSettings.values;
+  for(int profile=0;profile<4;profile++)foreach(bool log in new[]{false,true}){
+   var input=new Entry{currencyStrengthDatabaseProfile=profile,decisionLogEnabled=log};
+   ZigZagElliotChartSettings.publish(10,"EURJPY",5,input);
+   Check(ZigZagElliotChartSettings.publish(10,"EURJPY",5,new Entry())=="","never replace pending settings");
+   ZigZagElliotChartSettings._Symbol="USDJPY";
+   Check(!ZigZagElliotChartSettings.consume(target),"different symbol");
+   ZigZagElliotChartSettings._Symbol="EURJPY";
+   ZigZagElliotChartSettings._Period=1;
+   Check(!ZigZagElliotChartSettings.consume(target),"different frame");
+   ZigZagElliotChartSettings._Period=5;
+   Util.tester=true;Check(!ZigZagElliotChartSettings.consume(target),"tester isolation");Util.tester=false;
+   Check(ZigZagElliotChartSettings.consume(target) && target.currencyStrengthDatabaseProfile==profile
+    && target.decisionLogEnabled==log && !ZigZagElliotChartSettings.consume(target),"consume exactly once");
+  }
+  ZigZagElliotChartSettings.publish(10,"EURJPY",5,new Entry{currencyStrengthDatabaseProfile=1});
+  ZigZagElliotChartSettings.now+=60000;
+  Check(!ZigZagElliotChartSettings.consume(target) && target.currencyStrengthDatabaseProfile==3 && pending.Count==0,"expired");
   var five=new Manager{_Period=5};
+  five.config.entryConfig.currencyStrengthDatabaseProfile=0;
   Check(five.openChart("EURJPY",false)=="テンプレ受付" && five.periods[10]==5 && five.ChartPeriod(2)==1,"M5 opens without changing M1");
   Check(five.openChart("EURJPY",false)=="既存表示" && five.opens==1,"M5 reuses matching chart");
+  Check(ZigZagElliotChartSettings.consume(target) && target.currencyStrengthDatabaseProfile==0,"automatic template profile");
   var manager=new Manager();manager.managedChartIds=new long[]{2};
   manager.beginChartListSharing();Check(manager.getOpenCount()==1 && manager.getOpenCount()==1 && manager.scans==1,"one scan within scope");
   Check(manager.openChart("EURJPY",false)=="既存表示" && manager.scans==1 && manager.opens==0,"existing chart shares snapshot");
+  Check(pending.Count==0,"existing chart unchanged");
   manager.endChartListSharing();Check(!manager.chartListReady && manager.sharedChartIds.Length==0,"end releases snapshot");
   manager.live.Remove(2);manager.beginChartListSharing();Check(manager.getOpenCount()==0 && manager.scans==2,"next scope observes external closure");
   manager.endChartListSharing();manager.getOpenCount();manager.getOpenCount();Check(manager.scans==4,"outside scope always fresh");
@@ -102,6 +152,7 @@ public class Fixture {
   manager.config.maxOpenCharts=3;manager.failOpen=true;Check(manager.openChart("GBPJPY",false)=="起動失敗" && !manager.chartListReady,"failed open invalidates too");
   manager.failOpen=false;Check(manager.getOpenCount()==1,"failed open rolls back reservation");
   manager.failTemplate=true;Check(manager.openChart("GBPJPY",false)=="テンプレ失敗" && manager.getOpenCount()==2,"template failure still counts opened chart");
+  Check(pending.Count==1,"failed template cancels only its own reservation");
   manager.endChartListSharing();manager.beginChartListSharing();manager.failScan=true;
   int scans=manager.scans;Check(manager.getOpenCount()==-1 && manager.getOpenCount()==-1 && manager.scans==scans+2,"scan failure never cached");
   Check(manager.managedChartIds.Length==2 && !manager.chartListReady,"failure never prunes managed IDs");
@@ -118,6 +169,7 @@ public class Fixture {
   Check(manager.getOpenCount()==-1 && manager.managedChartIds.Length==1,"missing monitor never becomes empty success");
   manager.live.Insert(0,1);Check(manager.getOpenCount()==1,"missing monitor recovery");
   manager.endChartListSharing();manager.openChart("CADJPY",true);scans=manager.scans;manager.getOpenCount();
+  Check(pending.Count==1,"manual chart has no reservation");
   Check(manager.scans==scans+1,"manual operation and following count fresh outside scope");
   manager.beginChartListSharing();manager.invalidateChartList();manager.failResize=true;
   Check(manager.getOpenCount()==-1 && !manager.chartListReady,"enumeration allocation failure not cached");

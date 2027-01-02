@@ -57,6 +57,13 @@ public:
     }
 
     /**
+     * M5は両期間の順位が揃うまで未完了データを再取得する。
+     */
+    static bool retryIncomplete(const ENUM_TIMEFRAMES fromFrame) {
+        return fromFrame == PERIOD_M5;
+    }
+
+    /**
      * 必要な順位と対象M5時刻の一致を確認する。H1の長中期限定も維持する。
      */
     static bool hasExact(const CurrencyStrengthExecutionInfo &fromInfo,

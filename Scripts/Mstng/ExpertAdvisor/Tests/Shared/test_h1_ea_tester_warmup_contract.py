@@ -880,9 +880,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     entry = code_only(method(source, "applyEntrySettings"))
                     self.assertNotRegex(entry, r"fromConfig\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode\s*=")
                     compact = re.sub(r"\s+", "", entry)
-                    self.assertIn("ZigZagElliotTimeFramePolicy::apply(fromConfig,_Period,m1CurrencyStrengthEntryFilterEnabled,"
-                                  "m5CurrencyStrengthEntryFilterEnabled,m15CurrencyStrengthEntryFilterEnabled,"
-                                  "m5CurrencyStrengthMinimumRankDifference);", compact)
+                    self.assertIn("ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig,_Period);", compact)
                     policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
                     apply = re.sub(r"\s+", "", code_only(method(policy, "apply")))
                     self.assertLess(apply.index("applyWaveSettings(fromConfig,fromTimeFrame);"),
@@ -963,7 +961,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertIn("applyInputSettings(config);", initialize)
         self.assertIn("applyEntrySettings(fromConfig);", method(indicator, "applyInputSettings"))
         entry = re.sub(r"\s+", "", code_only(method(indicator, "applyEntrySettings")))
-        self.assertIn("ZigZagElliotTimeFramePolicy::applyEntryInputs(fromConfig,_Period,", entry)
+        self.assertIn("ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig,_Period);", entry)
+        self.assertIn("applyEntryInputs(fromConfig, fromTimeFrame,", method(policy, "applyIndicator"))
         self.assertIn("fromConfig.m15H1MaxFibonacciExpansionPercent=getM15H1MaxFibonacciExpansionPercent();", inputs)
         validator = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh")
         self.assertIn("ZigZagElliotConfigValidator::validateInputs(_Period,rangeMode,"
@@ -981,9 +980,9 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
 
     def test_m5_explicit_policies_use_own_flags_and_keep_legacy_defaults(self):
         indicator = re.sub(r"\s+", "", code_only(self.read("Indicators/ZigZagElliot.mq5")))
-        self.assertIn("boolm5CurrencyStrengthEntryFilterEnabled=ZZE_DEFAULT_M5_STRENGTH_FILTER;", indicator)
-        self.assertIn("constintm5CurrencyStrengthMinimumRankDifference=ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE;", indicator)
+        self.assertIn("ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig,_Period);", indicator)
         policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
+        self.assertIn("ZZE_DEFAULT_M5_STRENGTH_FILTER, true, ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE", method(policy, "applyIndicator"))
         self.assertIn("#define ZZE_DEFAULT_M5_STRENGTH_FILTER true", policy)
         self.assertIn("const int ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE = 1;", policy)
         self.assertIn(

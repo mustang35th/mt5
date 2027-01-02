@@ -51,7 +51,7 @@ const H1RangeWarningMode ZZE_H1_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P50;
 
 /**
  * 通常版の売買判定とRun保存で共有する、時間足ごとのエントリー条件。
- * Monitorは通常版M1と同じ設定を使用する。
+ * Monitorは通常版M1・M5と同じ設定を使用する。
  */
 struct ZigZagElliotEntryPolicy {
     /** シグナル成立前にH4実測EMA200の方向一致を要求する。 */
@@ -62,6 +62,41 @@ struct ZigZagElliotEntryPolicy {
 
     /** H1親波の統計閾値方式。 */
     H1RangeWarningMode rangeMode;
+
+    /**
+     * M1・M5のスプレッド上限をpipsで返す。対象外では判定を許可しない。
+     */
+    static double spreadLimit(const ENUM_TIMEFRAMES fromFrame) {
+        if (fromFrame == PERIOD_M1) {
+            return ZZE_M1_SPREAD_LIMIT_PIPS;
+        }
+
+        if (fromFrame == PERIOD_M5) {
+            return ZZE_M5_SPREAD_LIMIT_PIPS;
+        }
+
+        return -1.0;
+    }
+
+    /**
+     * 上限ちょうどを許可する。再取得した気配の差分には浮動小数点誤差だけを許容する。
+     */
+    static bool acceptsSpread(const ENUM_TIMEFRAMES fromFrame, const double fromSpread) {
+        return MathIsValidNumber(fromSpread) && fromSpread >= 0.0
+            && fromSpread <= spreadLimit(fromFrame) + 0.000000001;
+    }
+
+    /**
+     * 判定・表示用のH1値幅注意方式を返す。対象外の表示足でも中央値を使用する。
+     */
+    static H1RangeWarningMode resolveRangeMode(const ENUM_TIMEFRAMES fromTimeFrame) {
+        ZigZagElliotEntryPolicy policy;
+        if (policy.load(fromTimeFrame)) {
+            return policy.rangeMode;
+        }
+
+        return H1_RANGE_WARNING_P50;
+    }
 
     /**
      * 通常版の対象時間足に対応するエントリー設定を読み込む。

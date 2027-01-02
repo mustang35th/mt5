@@ -51,7 +51,7 @@ protected:
      * TodayRateで桁を揃えた判定時スプレッドに、通常版とMonitorの共通上限を適用する。
      */
     virtual bool isSpread() override {
-        return this.elliotAll.todayRate.spread <= ZZE_M5_SPREAD_LIMIT_PIPS;
+        return ZigZagElliotEntryPolicy::acceptsSpread(PERIOD_M5, this.elliotAll.todayRate.spread);
     }
     /**
      * M15・M5の主波条件に加え、採用したD1波動方向が売買方向と一致するか確認する。

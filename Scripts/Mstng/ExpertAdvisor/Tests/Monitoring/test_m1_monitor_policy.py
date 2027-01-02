@@ -31,6 +31,7 @@ class MonitorPolicyTests(unittest.TestCase):
         monitor = method((MONITOR / 'Evaluation/ZigZagElliotMonitorAnalysisRunner.mqh').read_text(
             encoding='utf-8-sig'), 'evaluateAnalysis')
         for body, source in [(normal, 'Indicator'), (monitor, 'Monitor')]:
+            self.assertIn('.currencyStrengthDatabaseProfile);', body)
             self.assertLess(body.index('.decisionLogEnabled)'), body.index('ZigZagElliotDecisionLog::write("' + source + '"'))
         self.assertLess(monitor.index('::applySignalCount('), monitor.index('ZigZagElliotDecisionLog::write('))
         self.assertIn('fromResult.details.signalCount, fromResult.status == ZIGZAG_MONITOR_ENTRY', monitor)
@@ -40,7 +41,7 @@ class MonitorPolicyTests(unittest.TestCase):
         self.assertIn('fromJudgment.pending || Util::isStrategyTester()', log)
         self.assertEqual(re.findall(r'(\w+)=\[?%', log), [
             'source', 'symbol', 'frame', 'barSrv', 'nowSrv', 'signalSrv', 'buy', 'step', 'correction', 'second',
-            'rankM5', 'longMedium', 'mediumShort', 'spread', 'h1', 'h1Mode', 'h1Pips', 'reject', 'reason',
+            'profile', 'targetM5', 'rankM5', 'longMedium', 'mediumShort', 'spread', 'h1', 'h1Mode', 'h1Pips', 'reject', 'reason',
             'judge', 'count', 'rawEntry', 'entry', 'result'])
 
     def test_wave_snapshot_keeps_panel_values_and_resets_missing_monitor_labels(self):
@@ -240,21 +241,19 @@ public class Fixture {
     def test_monitor_defaults_and_initialization_disable_gap_filter(self):
         config = (MONITOR / 'ZigZagElliotMonitorConfig.mqh').read_text(encoding='utf-8-sig')
         evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
-        self.assertIn('ZigZagElliotTimeFramePolicy::applyEntryInputs(this.entryConfig, _Period, true, true, true)', config)
-        self.assertIn('ZigZagElliotTimeFramePolicy::apply(this.entryConfig, _Period, ZZE_DEFAULT_M1_STRENGTH_FILTER, '
-                      'ZZE_DEFAULT_M5_STRENGTH_FILTER, true, ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE)', ' '.join(config.split()))
+        self.assertIn('ZigZagElliotTimeFramePolicy::applyIndicator(this.entryConfig, _Period)', config)
         policy = MONITOR.parent / 'ZigZagElliot/Alert/Policy'
         defaults = (policy / 'ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
         normal = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        self.assertIn('ZigZagElliotTimeFramePolicy::applyIndicator(fromConfig, _Period)', normal)
         for name, value in [('M1_STRENGTH_FILTER', 'true'), ('M5_STRENGTH_FILTER', 'true'),
                             ('M1_CORRECTION', 'true'), ('H1_WAVE_LIMIT', 'false'), ('M5_MIN_RANK_DIFFERENCE', '1')]:
             key = 'ZZE_DEFAULT_' + name
-            self.assertIn(key, normal)
-            self.assertIn(key, config)
+            self.assertIn(key, method(defaults, 'applyIndicator'))
             self.assertRegex(defaults, key + r'\s+(?:= )?' + value + r'\b')
         self.assertIn('!fromConfig.entryConfig.m5D1ToM5EntryPolicyEnabled', method(evaluator, 'initialize'))
         self.assertIn('!fromConfig.entryConfig.useIndicatorDirectionCorrection', method(evaluator, 'initialize'))
-        self.assertIn('m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF', config)
+        self.assertIn('m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF', method(defaults, 'applyIndicator'))
         self.assertIn('!= M1_CURRENCY_STRENGTH_GAP_OFF', method(evaluator, 'initialize'))
         details = (MONITOR / 'Evaluation/ZigZagElliotMonitorEntryDetails.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('ZigZagElliotEntryText::reason(_Period, this.judgeStep)', method(details, 'getJudgeReason'))

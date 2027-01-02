@@ -59,21 +59,14 @@ public:
      * 自動表示直前のスプレッド再確認に使う上限（pips）を返す。
      */
     static double spreadLimit() {
-        if (_Period == PERIOD_M5) {
-            return ZZE_M5_SPREAD_LIMIT_PIPS;
-        }
-
-        return ZZE_M1_SPREAD_LIMIT_PIPS;
+        return ZigZagElliotEntryPolicy::spreadLimit(_Period);
     }
 
     /**
      * 通常版と同じH1値幅の閾値区分を使う。
      */
     static H1RangeWarningMode rangeMode() {
-        ZigZagElliotEntryPolicy policy;
-        policy.load(_Period);
-
-        return policy.rangeMode;
+        return ZigZagElliotEntryPolicy::resolveRangeMode(_Period);
     }
 };
 

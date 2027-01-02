@@ -28,7 +28,8 @@ class ZigZagElliotEaParityTests(unittest.TestCase):
         source = production_fixture().replace("base(context,config)", "base(context,config,draw)")
         header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
         source = source.replace(header, header + """
-    public bool useIndicatorDirectionCorrection;
+    public bool useIndicatorDirectionCorrection,h1DisplayWaveEntryLimitEnabled,m5LongMediumGapDirectionEnabled,m15LongMediumGapDirectionEnabled;
+    public int m1CurrencyStrengthGapDirectionMode;
     public int higherAddedPointLimit=-1;
     public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled;
     public bool currencyStrengthEnabled,currencyStrengthEntryFilterEnabled;
@@ -40,22 +41,34 @@ class ZigZagElliotEaParityTests(unittest.TestCase):
             source += class_fixture(body.replace("ZigZagElliotConfig", "ExpertAdvisorMtf3In3Config"), name)
 
         indicator = read(ROOT / "Indicators/ZigZagElliot.mq5")
-        normal = method(indicator, "applyEntrySettings")
-        normal = re.sub(r"^\s*fromConfig\.(?:m1Direction|h1Display|m5Long|m15Long|m1Currency|currencyStrengthGap).*?;",
-                        "", normal, flags=re.M)
+        self.assertIn("ZigZagElliotTimeFramePolicy::applyIndicator(", method(indicator, "applyEntrySettings"))
+        source = source.replace("public class ZigZagElliotTimeFramePolicy : MqlApi {", """
+public class ZigZagElliotTimeFramePolicy : MqlApi {
+    const bool ZZE_DEFAULT_M1_CORRECTION=true,ZZE_DEFAULT_H1_WAVE_LIMIT=false;
+    const bool ZZE_DEFAULT_M1_STRENGTH_FILTER=true,ZZE_DEFAULT_M5_STRENGTH_FILTER=true;
+    const int indicatorHigherAddedPointLimit=1,ZZE_DEFAULT_M5_MIN_RANK_DIFFERENCE=1,M1_CURRENCY_STRENGTH_GAP_OFF=0;
+""")
         source += """
 public class Compare : MqlApi {
-    static ExpertAdvisorMtf3In3Config settings(int _Period,bool h1DirectionCorrectionEnabled,bool strength) {
-        var fromConfig=new ExpertAdvisorMtf3In3Config();
-        bool currencyStrengthEnabled=strength,currencyStrengthEntryFilterEnabled=false;
-        bool h1CurrencyStrengthEntryFilterEnabled=strength,m15CurrencyStrengthEntryFilterEnabled=strength;
-        bool m1CurrencyStrengthEntryFilterEnabled=true,m5CurrencyStrengthEntryFilterEnabled=true;
-        const int indicatorHigherAddedPointLimit=1;
-        int m5CurrencyStrengthMinimumRankDifference=1;
-""" + syntax(normal) + """
-        return fromConfig;
+    static ExpertAdvisorMtf3In3Config settings(int frame,bool correction,bool strength) {
+        var config=new ExpertAdvisorMtf3In3Config();
+        ZigZagElliotTimeFramePolicy.applyIndicator(config,frame);
+        if(!config.m1DirectionCorrectionEnabled || !config.h1DirectionCorrectionEnabled || !config.currencyStrengthEnabled || !config.currencyStrengthEntryFilterEnabled)
+            throw new Exception("indicator defaults");
+        // Exercise the EA's optional overrides as well as the fixed indicator defaults.
+        config.h1DirectionCorrectionEnabled=correction;
+        config.currencyStrengthEnabled=config.currencyStrengthEntryFilterEnabled=strength;
+        return config;
     }
     public static void Run(){
+        foreach(int frame in new[]{PERIOD_M1,PERIOD_M5}){
+            var shared=settings(frame,true,true);
+            if(!shared.useIndicatorDirectionCorrection || shared.higherAddedPointLimit!=1
+               || shared.h1DisplayWaveEntryLimitEnabled || shared.m5LongMediumGapDirectionEnabled
+               || shared.m1CurrencyStrengthGapDirectionMode!=0 || shared.m5D1ToM5EntryPolicyEnabled!=(frame==PERIOD_M5)
+               || (frame==PERIOD_M5 && shared.m5CurrencyStrengthMinimumRankDifference!=1))
+                throw new Exception("M1/M5 shared entry defaults");
+        }
         var m5=EaIndicatorPolicy.create(new MarketContext(PERIOD_M5));
         if(m5==null || m5.correctionInitializations!=0 || m5.Args.Length!=1 || (bool)m5.Args[0] || EaIndicatorPolicy.create(new MarketContext(PERIOD_H1))!=null)
             throw new Exception("M5 factory");
@@ -78,7 +91,7 @@ public class Compare : MqlApi {
                 throw new Exception("strategy or drawing mismatch");
             var left=normal.Args[0]; var right=ea.Args[0];
             foreach(var field in left.GetType().GetFields()){
-                if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference" || field.Name=="higherAddedPointLimit")continue;
+                if(field.IsStatic || field.Name=="m5CurrencyStrengthMinimumRankDifference" || field.Name=="higherAddedPointLimit" || field.Name=="m1DirectionCorrectionEnabled")continue;
                 if(!Object.Equals(field.GetValue(left),field.GetValue(right)))throw new Exception(field.Name);
             }
             var config=(ExpertAdvisorMtf3In3Config)right;

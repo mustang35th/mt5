@@ -33,6 +33,8 @@ class MonitorEvaluationStateTests(unittest.TestCase):
         policy = MONITOR.parent / 'ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh'
         limits = '\n'.join(line for line in policy.read_text(encoding='utf-8-sig').splitlines()
                            if 'const double ZZE_M' in line and '_SPREAD_LIMIT_PIPS' in line)
+        decision = (MONITOR.parent / 'ZigZagElliot/Analysis/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
+        policy_code = policy.read_text(encoding='utf-8-sig')
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
         begin = method(evaluator, 'beginEvaluation').split('        if (fromObserver != NULL)')[0]
         source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
@@ -56,21 +58,30 @@ public class Config {public int retrySeconds=5;}
 public class Fixture {
  static int _Period=PERIOD_M1;
  int PeriodSeconds(int frame){return frame*60;}
- class MonitorFrame {''' + limits + r'''public static double spreadLimit(){''' + syntax(method(
-            (MONITOR / 'ZigZagElliotMonitorFrame.mqh').read_text(encoding='utf-8-sig'), 'spreadLimit')) + r'''}}
+ class ZigZagElliotEntryPolicy {
+  ''' + limits + r'''
+  public static double spreadLimit(int fromFrame){''' + syntax(method(policy_code, 'spreadLimit')) + r'''}
+  public static bool acceptsSpread(int fromFrame,double fromSpread){''' + syntax(method(policy_code, 'acceptsSpread')) + r'''}
+ }
+ const int updateNewBar=1,updateRankExpired=2,updateRankRefreshWaiting=3;
+ class CurrencyStrengthWaitState {public static long getM5BarTime(long time){return M5BarTime.getBarTime(time);}}
+ long m1Deadline(long fromBar){''' + syntax(method(decision, 'm1Deadline')) + r'''}
+ long serverNow(){''' + syntax(method(decision, 'serverNow')) + r'''}
+ int resolveWindow(int fromFrame,long fromStartBarTime,long fromCurrentBarTime,long fromNow){
+ ''' + syntax(method(decision.replace('ElliotUpdateResult resolveWindow','int resolveWindow'), 'resolveWindow')) + r'''}
  const int PERIOD_M1=1,PERIOD_M5=5,ZIGZAG_MONITOR_ENTRY=2;bool initialized=true;Config config=new Config();
  ulong now=1000,evaluationStartedMicros=100;long bar=3600,server=3600,m5=3600;MqlTick quote=new MqlTick();
  ulong GetTickCount64(){return now;}ulong GetMicrosecondCount(){return 2100;}long TimeCurrent(){return server;}
  long TimeTradeServer(){return server;}long iTime(string symbol,int frame,int shift){return frame==PERIOD_M1?bar:m5;}
  bool SymbolInfoTick(string symbol,MqlTick value){value.time=quote.time;value.bid=quote.bid;value.ask=quote.ask;return true;}
- bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+ static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  bool begin(State fromState){
 '''+syntax(begin)+r'''return true;}
  bool finish(State fromState,Result fromResult){
 '''+syntax(method(evaluator, 'finish'))+r'''}
  bool getFreshQuote(State fromState,MqlTick fromQuote){
-'''+syntax(method(guard, 'getFreshQuote'))+r'''}
+'''+syntax(method(guard, 'getFreshQuote')).replace('ElliotBarDecision.', 'this.')+r'''}
  bool prepareAutoDisplay(State fromState,long fromBarTime){
 '''+syntax(method(evaluator, 'prepareAutoDisplay')).replace('ZigZagElliotMonitorEvaluationGuard.prepareAutoDisplay(', 'checkDisplay(')+r'''}
  bool checkDisplay(State fromState,long fromBarTime){

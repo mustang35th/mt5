@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_CHART_MANAGER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CHART_MANAGER_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotChartSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartRegistry.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
@@ -186,10 +187,10 @@ private:
      * 既存チャートの再利用と新規作成を共通化し、自動・手動で同じ上限を守る。
      *
      * @param fromSymbolName 対象の実銘柄名。
-     * @param fromForceBringToFront 設定に関係なく前面表示する場合true。
+     * @param fromManual 手動表示の場合true。自動表示のみ参照設定を渡す。
      * @return チャート表示の状態。
      */
-    ENUM_ZIGZAG_MONITOR_CHART_STATUS openChart(const string fromSymbolName, const bool fromForceBringToFront) {
+    ENUM_ZIGZAG_MONITOR_CHART_STATUS openChart(const string fromSymbolName, const bool fromManual) {
         long chartIds[];
         if (!this.registry.loadChartIds(chartIds)) {
             this.logger.error(__FUNCTION__, "チャート一覧の参照に失敗しました。symbol=" + fromSymbolName
@@ -206,7 +207,7 @@ private:
         }
 
         if (existingChartId > 0) {
-            this.bringToFront(existingChartId, fromForceBringToFront);
+            this.bringToFront(existingChartId, fromManual);
             return ZIGZAG_MONITOR_CHART_EXISTING;
         }
 
@@ -231,18 +232,30 @@ private:
 
         ENUM_ZIGZAG_MONITOR_CHART_STATUS displayStatus = ZIGZAG_MONITOR_CHART_OPENED;
         if (this.config.templateName != "") {
+            string reservation = "";
+            if (!fromManual) {
+                reservation = ZigZagElliotChartSettings::publish(chartId, fromSymbolName, _Period, this.config.entryConfig);
+                if (reservation == "") {
+                    this.logger.error(__FUNCTION__, "通貨強弱DB設定の引継ぎ予約に失敗。symbol=" + fromSymbolName);
+                }
+            }
+
             ResetLastError();
             if (ChartApplyTemplate(chartId, this.config.templateName)) {
                 // trueはチャートキューへの受付であり、適用完了の確認ではない。
                 displayStatus = ZIGZAG_MONITOR_CHART_TEMPLATE_ACCEPTED;
             } else {
                 errorCode = GetLastError();
+                if (reservation != "") {
+                    GlobalVariableDel(reservation);
+                }
+
                 this.logger.error(__FUNCTION__, "ChartApplyTemplate失敗。symbol=" + fromSymbolName + " error=" + IntegerToString(errorCode));
                 displayStatus = ZIGZAG_MONITOR_CHART_TEMPLATE_FAILED;
             }
         }
 
-        this.bringToFront(chartId, fromForceBringToFront);
+        this.bringToFront(chartId, fromManual);
         this.logger.info(__FUNCTION__, "チャート表示。symbol=" + fromSymbolName + " chartId=" + IntegerToString(chartId) + " status=" + ZigZagElliotMonitorChartStatus::label(displayStatus));
 
         return displayStatus;

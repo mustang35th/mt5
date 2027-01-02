@@ -93,7 +93,7 @@ public:
         }
 
         this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo,
-            ZigZagElliotEntryRanks::mediumShortOnly(_Period), false, _Period == PERIOD_M5);
+            ZigZagElliotEntryRanks::mediumShortOnly(_Period), false, ZigZagElliotEntryRanks::retryIncomplete(_Period));
         fromInfo.longMediumGapDirectionFilterEnabled = false;
         fromInfo.mediumShortGapDirectionFilterEnabled = false;
         fromInfo.gapDirectionMailEnabled = false;

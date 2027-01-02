@@ -9,6 +9,7 @@
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3AddedPointPolicy.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 
 /**
  * 通常版とMonitorの1回の判定結果。採用分析は戦略が所有し、今回の実行中だけ参照する。
@@ -74,6 +75,15 @@ struct ZigZagElliotJudgmentResult {
         this.signalIsBuy = fromOriginal.elliotCurrent.isBuy;
 
         return true;
+    }
+
+    /**
+     * 共通条件で一度だけ判定し、戦略の次回実行前に結果を取得する。
+     * 回数管理は通常版の確定用、Monitorの仮判定用を呼出側で選ぶ。
+     */
+    void analyzeAndCapture(ExpertAdvisorMTF_3in3 *fromStrategy, ElliotAll *fromOriginal, SignalCount *fromCount) {
+        fromStrategy.analyze(fromOriginal, fromCount, ZZE_ENTRY_SIGNAL_COUNT, EA_CSV_DISABLED);
+        this.capture(fromStrategy);
     }
 
     /**

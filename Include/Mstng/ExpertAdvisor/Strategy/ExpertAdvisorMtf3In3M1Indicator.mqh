@@ -46,7 +46,7 @@ protected:
      * TodayRateで桁を揃えた判定時スプレッドに、通常版とMonitorの共通上限を適用する。
      */
     virtual bool isSpread() override {
-        return this.elliotAll.todayRate.spread <= ZZE_M1_SPREAD_LIMIT_PIPS;
+        return ZigZagElliotEntryPolicy::acceptsSpread(PERIOD_M1, this.elliotAll.todayRate.spread);
     }
     /**
      * M5の元方向一致を維持し、D1も逆方向1足の補正対象に含める。

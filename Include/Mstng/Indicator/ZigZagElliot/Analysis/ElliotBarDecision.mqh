@@ -57,6 +57,30 @@ public:
     }
 
     /**
+     * M1・M5は分析開始時と同じ足の開始以上、次足の開始未満だけ判定する。
+     */
+    static ElliotUpdateResult resolveWindow(const ENUM_TIMEFRAMES fromFrame, const datetime fromStartBarTime,
+            const datetime fromCurrentBarTime, const datetime fromNow) {
+        if (fromCurrentBarTime <= 0 || fromStartBarTime != fromCurrentBarTime || fromNow < fromCurrentBarTime) {
+            return updateRankRefreshWaiting;
+        }
+
+        if (fromFrame == PERIOD_M1) {
+            if (fromNow >= m1Deadline(fromCurrentBarTime)) {
+                return updateRankExpired;
+            }
+        } else if (fromFrame == PERIOD_M5) {
+            if (CurrencyStrengthWaitState::getM5BarTime(fromNow) != fromCurrentBarTime) {
+                return updateRankExpired;
+            }
+        } else {
+            return updateRankRefreshWaiting;
+        }
+
+        return updateNewBar;
+    }
+
+    /**
      * 通常チャートのM1・M5は足交代と必要な順位を確認し、従来の増減待ちとは独立に判定する。
      * 方向不明や不一致は取得済みとして通常のアラート判定に渡す。
      * @param fromM1DecisionTime 期限判定に実際に使った時刻。判定していない場合は0。
@@ -101,7 +125,7 @@ private:
     static ElliotUpdateResult resolveLiveM1(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo, const bool fromRequireRanks,
             const datetime fromNow) {
-        ElliotUpdateResult window = resolveM1Window(fromStartBarTime, fromCurrentBarTime, fromNow);
+        ElliotUpdateResult window = resolveWindow(PERIOD_M1, fromStartBarTime, fromCurrentBarTime, fromNow);
         if (window != updateNewBar) {
             return window;
         }
@@ -120,33 +144,13 @@ private:
     static ElliotUpdateResult resolveLiveM5(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo, const bool fromRequireRanks,
             const datetime fromNow) {
-        if (fromStartBarTime != fromCurrentBarTime || fromNow < fromCurrentBarTime) {
-            return updateRankRefreshWaiting;
-        }
-
-        if (CurrencyStrengthWaitState::getM5BarTime(fromNow) > fromCurrentBarTime) {
-            return updateRankExpired;
+        ElliotUpdateResult window = resolveWindow(PERIOD_M5, fromStartBarTime, fromCurrentBarTime, fromNow);
+        if (window != updateNewBar) {
+            return window;
         }
 
         if (fromRequireRanks && !ZigZagElliotEntryRanks::hasRanksAt(fromExecutionInfo, PERIOD_M5, fromCurrentBarTime)) {
             return updateRankDataWaiting;
-        }
-
-        return updateNewBar;
-    }
-
-    /**
-     * 分析中の足交代と時刻の逆転を先に確認し、足の開始から60秒未満だけ順位確認へ進める。
-     */
-    static ElliotUpdateResult resolveM1Window(const datetime fromStartBarTime,
-            const datetime fromCurrentBarTime, const datetime fromNow) {
-        if (fromStartBarTime != fromCurrentBarTime || fromNow < fromCurrentBarTime) {
-            return updateRankRefreshWaiting;
-        }
-
-        // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
-        if (fromNow >= m1Deadline(fromCurrentBarTime)) {
-            return updateRankExpired;
         }
 
         return updateNewBar;

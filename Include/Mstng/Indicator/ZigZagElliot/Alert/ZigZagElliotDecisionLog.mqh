@@ -9,8 +9,10 @@
 
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotEntryRanks.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -22,7 +24,8 @@ public:
      * Monitorの仮判定と回数確定後のENTRYを区別して記録する。
      */
     static void write(const string fromSource, ElliotAll *fromOriginal,
-            const ZigZagElliotJudgmentResult &fromJudgment, const int fromCount, const bool fromEntry) {
+            const ZigZagElliotJudgmentResult &fromJudgment, const int fromCount, const bool fromEntry,
+            const CurrencyStrengthRankDatabaseProfile fromProfile) {
         ENUM_TIMEFRAMES frame = fromOriginal.marketContext.timeFrame;
         if ((frame != PERIOD_M1 && frame != PERIOD_M5) || fromJudgment.pending || Util::isStrategyTester()) {
             return;
@@ -39,12 +42,13 @@ public:
         Logger logger(LOG_INFO);
         logger.info(__FUNCTION__, StringFormat(
             "ZZE_DECISION source=%s symbol=%s frame=%s barSrv=%I64d nowSrv=%I64d signalSrv=%I64d buy=%d step=%s correction=%s second=%s "
-            "rankM5=%I64d longMedium=%s mediumShort=%s spread=%.1f h1=%s h1Mode=%s h1Pips=%.1f "
+            "profile=%d targetM5=%I64d rankM5=%I64d longMedium=%s mediumShort=%s spread=%.1f h1=%s h1Mode=%s h1Pips=%.1f "
             "reject=%s reason=[%s] judge=%d count=%d rawEntry=%d entry=%d result=%s",
             fromSource, fromOriginal.marketContext.symbolName, EnumToString(frame),
-            (long)fromOriginal.elliotCurrent.currentOhlcBarTime, (long)TimeCurrent(),
+            (long)fromOriginal.elliotCurrent.currentOhlcBarTime, (long)ElliotBarDecision::serverNow(),
             (long)fromJudgment.signalTime, (int)fromJudgment.signalIsBuy,
             EnumToString(fromJudgment.step), EnumToString(fromJudgment.correctionTimeFrame), EnumToString(fromJudgment.secondCorrectionTimeFrame),
+            (int)fromProfile, (long)fromOriginal.currencyStrengthExecutionInfo.targetM5BarTime,
             (long)fromOriginal.currencyStrengthExecutionInfo.pairRankInfo.m5BarTime,
             ZigZagElliotEntryRanks::differenceText(fromOriginal.currencyStrengthExecutionInfo, true),
             ZigZagElliotEntryRanks::differenceText(fromOriginal.currencyStrengthExecutionInfo, false),

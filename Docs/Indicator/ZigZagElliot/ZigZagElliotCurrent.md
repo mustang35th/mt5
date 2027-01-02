@@ -4,7 +4,7 @@
 
 [変更履歴](ZigZagElliot.md) / [検証記録](ZigZagElliotVerification.md)
 
-## 入力設定（通常版 v4.67）
+## 入力設定（通常版 v4.68）
 
 通常版の入力は4グループ・12項目です。保存波動の自動復帰と保存アラートの絞り込みは、波動パネルの補足行の右端で切り替えます。
 
@@ -15,7 +15,7 @@
 | 03. DB保存・参照 | 3 | アラートを保存する、TESTER用DB（アラート・保存波動・補正）、通貨強弱DB参照元 |
 | 04. バックテスト | 2 | アラートDB保存開始日時、M5補正の検証結果を保存する |
 
-旧SET・テンプレート・テスターINIの指定にかかわらず、メール検証ファイル出力（`mailValidationFileEnabled`）と判定比較ログ（`decisionLogEnabled`）はOFFです。通常のメール通知には影響しません。TESTER補正DB名（`correctionHistoryDatabaseFileName`）は `mstng-zigzag-elliot-correction-test.sqlite` に固定します。以前の独自名のDBは移動・統合しません。
+旧SET・テンプレート・テスターINIの指定にかかわらず、メール検証ファイル出力（`mailValidationFileEnabled`）と判定比較ログ（`decisionLogEnabled`）は既定でOFFです。判定比較ログのみMonitorからの新規自動表示時に引き継げます。通常のメール通知には影響しません。TESTER補正DB名（`correctionHistoryDatabaseFileName`）は `mstng-zigzag-elliot-correction-test.sqlite` に固定します。以前の独自名のDBは移動・統合しません。
 
 外部の `iCustom` 呼び出しでは、v4.66の3番目（`savedPanelAutoReturnSeconds`）と9番目（`databaseAlertDisplayEntryOnly`）を外します。残す引数の順番は `1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14` です。v4.65以前のアラートDBファイル名は `testerDatabaseTarget` に置き換えてください。旧SET・テンプレート・INIの復帰秒数と絞り込みは自動移行しません。
 
@@ -213,7 +213,11 @@ M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ�
 
 ## 通常版とMonitorの判定比較
 
-通常版v4.65では `ZZE_DECISION` の出力をOFFに固定しています。Monitorの「04. 判定検証」では引き続き「判定比較ログを出力」を選択できます。通常版の過去ログと比較する場合は、M1・M5の実チャートの記録から `symbol`・`frame`・`barSrv` が一致する行を選びます。既存の `M1_DECISION` は従来どおりです。
+Monitor v1.70で「04. 判定検証」の「判定比較ログを出力」をONにすると、[新規自動表示先](../ZigZagElliotMonitor/ZigZagElliotMonitor.md#自動表示先への引き継ぎ)の通常版v4.68も受信時に `ZZE_DECISION` を出力する設定になります。通常版を単独で起動した場合はOFFです。既存の `M1_DECISION` は従来どおりです。
+
+M1・M5の実チャートで `symbol`・`frame`・`barSrv` が一致する行を比較します。`nowSrv` はサーバー推定時刻で、取得できない場合は最終配信時刻を使用します。自動表示前の判定は遡って再出力しません。
+
+- `profile` は設定された参照元（0＝TESTER、1＝LIVE、2＝実行環境、3＝LIVE優先・TESTER補完）です。`targetM5` は要求したM5の開始時刻です。`rankM5` と合わせて照合します。
 
 - `signalSrv` と `buy` は補正前の基準ポイントの時刻と方向です。`correction` と `second` は補正足を表します。
 - `rankM5` は参照した順位の時刻、`longMedium` と `mediumShort` は期間ごとの順位差です。未取得・不正は `NA`、同順位は `0` と記録します。M1は中短期を使い、M5は両期間を使います。

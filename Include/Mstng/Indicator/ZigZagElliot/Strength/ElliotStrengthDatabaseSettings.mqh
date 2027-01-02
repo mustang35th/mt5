@@ -10,6 +10,12 @@
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
+/** 通常版とMonitorの通貨強弱DBは端末共通領域に固定する。 */
+const bool ZZE_STRENGTH_USE_COMMON = true;
+
+/** 両インジケーターで同じ加重順位を参照する。 */
+const CurrencyStrengthVoteWeightMode ZZE_STRENGTH_VOTE_MODE = CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
+
 /**
  * 通常版・Monitor・EAに通貨強弱の参照元を転記する。判定の有効化は呼出元で決める。
  */

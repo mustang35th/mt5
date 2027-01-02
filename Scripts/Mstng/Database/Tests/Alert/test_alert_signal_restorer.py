@@ -297,7 +297,7 @@ public class Session {
         self.assertIn('!this.restoreAlertSignalCount(', prepare)
         self.assertLess(prepare.index('fromJudgment.captureSource('), prepare.index('this.restoreAlertSignalCount('))
         self.assertIn('fromJudgment.signalTime, fromJudgment.signalIsBuy', prepare)
-        self.assertIn('this.expertAdvisorMtf3In3.analyze(', method(source, 'evaluateSignal'))
+        self.assertIn('fromJudgment.analyzeAndCapture(this.expertAdvisorMtf3In3,', method(source, 'evaluateSignal'))
 
 
 if __name__ == '__main__':
