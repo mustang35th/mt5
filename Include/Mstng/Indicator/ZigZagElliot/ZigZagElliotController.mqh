@@ -128,6 +128,9 @@ public:
                 break;
             case CHARTEVENT_OBJECT_DELETE:
                 this.versionLabel.restoreIfDeleted(fromObjectName, this.logger);
+                if (this.chartController != NULL) {
+                    this.chartController.restoreInfoWidthButton(fromObjectName);
+                }
                 ZigZagElliotChartEventController::processObjectDelete(fromObjectName, this.savedDisplays,
                     this.elliotPanel, this.chartController, this.currencyStrengthController);
                 break;
@@ -148,6 +151,12 @@ public:
                 }
                 break;
             case CHARTEVENT_OBJECT_CLICK: {
+                if (this.chartController != NULL && this.chartController.isInfoWidthButton(fromObjectName)) {
+                    this.toggleInfoWidth();
+                    this.suppressBarClick(fromMouseX, fromMouseY);
+                    break;
+                }
+
                 bool wasVisible = this.elliotPanel != NULL && this.elliotPanel.isVisible();
                 this.closeClickDeadline = 0;
                 if (ZigZagElliotChartEventController::processObjectClick(fromObjectName, this.savedDisplays,
@@ -158,9 +167,7 @@ public:
 
                 if (this.elliotPanel != NULL && wasVisible != this.elliotPanel.isVisible()) {
                     if (wasVisible) {
-                        this.closeClickX = fromMouseX;
-                        this.closeClickY = fromMouseY;
-                        this.closeClickDeadline = GetTickCount64() + 300;
+                        this.suppressBarClick(fromMouseX, fromMouseY);
                     }
                     if (this.savedDisplays.hasObservations()) {
                         this.savedDisplays.getObservations().syncSelectionLine();
@@ -362,17 +369,46 @@ private:
     /** 稼働中のプログラム版を示す固定ラベル。 */
     ZigZagElliotVersionLabel versionLabel;
 
-    /** パネルを閉じたクリックのX座標。 */
+    /** 再配置・閉じる操作のクリックのX座標。 */
     int closeClickX;
 
-    /** パネルを閉じたクリックのY座標。 */
+    /** 再配置・閉じる操作のクリックのY座標。 */
     int closeClickY;
 
     /** 同じ操作に続くチャートクリックを除外する期限。0は待機なし。 */
     ulong closeClickDeadline;
 
     /**
-     * 閉じた後はパネルの当たり判定が消えるため、直後の同一座標の通知だけを一度除外する。
+     * 保存データの選択や再取得を経由せず、現在の分析結果と順位を使って再配置する。
+     */
+    void toggleInfoWidth() {
+        ElliotAll *live = NULL;
+        if (this.analysisController != NULL) {
+            live = this.analysisController.getElliotAll();
+        }
+
+        this.chartController.toggleInfoWidth(live);
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.redrawOnTop();
+        }
+        if (this.elliotPanel != NULL) {
+            this.elliotPanel.requestBringToFront();
+        }
+
+        DrawChartRedrawBatch::request();
+    }
+
+    /**
+     * ボタンと同じ操作に続くローソク足のクリック通知を除外する位置を記録する。
+     */
+    void suppressBarClick(const int fromX, const int fromY) {
+        this.closeClickX = fromX;
+        this.closeClickY = fromY;
+        this.closeClickDeadline = GetTickCount64() + 300;
+    }
+
+    /**
+     * 再配置・閉じる操作で当たり判定が変わるため、直後の同一座標の通知だけを一度除外する。
      */
     bool consumeCloseClick(const int fromX, const int fromY) {
         if (this.closeClickDeadline == 0) {
@@ -434,6 +470,9 @@ private:
      */
     void processTesterCalculate(const bool fromAnalysisDataReady) {
         this.execute(analysisTester, fromAnalysisDataReady);
+        if (this.chartController.isInfoWidthPressed()) {
+            this.toggleInfoWidth();
+        }
 
         if (this.analysisController != NULL
                 && this.chartController.syncVerticalFitButtonState(

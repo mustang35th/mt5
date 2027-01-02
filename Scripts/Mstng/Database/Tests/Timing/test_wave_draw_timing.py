@@ -254,7 +254,7 @@ public class Fixture {
         self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()', method(settings, 'initialize'))
-        self.assertEqual(method(settings, 'initializeButtons').count('this.infoRightDistance'), 4)
+        self.assertEqual(method(settings, 'initializeButtons').count('this.infoRightDistance'), 5)
         self.assertIn("this.displaySettings.buildDrawOptions(options, this.panelDisplay, "
                       "this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());",
                       " ".join(redraw.split()))

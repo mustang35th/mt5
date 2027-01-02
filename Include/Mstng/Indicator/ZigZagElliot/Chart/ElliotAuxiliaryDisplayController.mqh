@@ -72,6 +72,18 @@ public:
     }
 
     /**
+     * 情報欄の幅に合わせて残り時間と取得済みEMAの文字を再配置する。
+     */
+    void repositionInfo(const int fromRightDistance) {
+        int distance = DrawZigZagElliotInfoLayout::getXDistance(fromRightDistance);
+        this.timeAxis.repositionRemainingTime(distance);
+        if (this.ema200Indicator != NULL) {
+            this.ema200Indicator.setReservedRightWidth(distance + 12);
+            this.refreshEmaLabels();
+        }
+    }
+
+    /**
      * 横方向の表示範囲が変わったときにEMA200ラベルを再配置する。
      */
     void refreshEmaLabels() {

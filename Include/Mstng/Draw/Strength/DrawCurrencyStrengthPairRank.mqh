@@ -14,6 +14,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawLayerOrder.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Strength\PairRank\CurrencyStrengthRankConnections.mqh>
 #include <Mstng\Draw\Strength\PairRank\CurrencyStrengthRankGrid.mqh>
 #include <Mstng\Draw\Strength\PairRank\CurrencyStrengthRankLabels.mqh>
@@ -425,6 +426,7 @@ private:
     bool create() {
         this.destroyObjects();
 
+        this.layout.panelWidth = DrawZigZagElliotInfoLayout::getWidth();
         this.layout.calculateYDistance();
 
         if (!this.grid.createRankGrid() || !this.connections.createRankConnections()) {

@@ -61,6 +61,16 @@ public:
     }
 
     /**
+     * 時間軸を再作成せず、残り時間の位置を変更する。
+     */
+    void repositionRemainingTime(const int fromXDistance) {
+        if (this.japanTimeAxisView != NULL) {
+            this.japanTimeAxisView.setRemainingXDistance(fromXDistance);
+            this.japanTimeAxisView.updateRemainingTime();
+        }
+    }
+
+    /**
      * 日本時間軸の削除通知を次回の更新へ反映する。
      */
     void noticeAxisDeletion(const string fromName) {

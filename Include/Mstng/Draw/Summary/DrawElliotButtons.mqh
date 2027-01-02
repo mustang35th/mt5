@@ -11,7 +11,7 @@
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 
 /**
- * 波動情報・簡易詳細・上下FIT・再描画ボタンの作成と差分表示を管理する。
+ * 波動情報・簡易詳細・上下FIT・再描画・情報幅ボタンの作成と差分表示を管理する。
  * 表示状態の変更と上下FITの実行は呼び出し元が担当する。
  */
 class DrawElliotButtons {
@@ -32,7 +32,7 @@ public:
     }
 
     /**
-     * 所有する4ボタンを従来の順序で削除する。
+     * 所有する操作ボタンを削除する。
      */
     void clear() {
         this.reset();
@@ -40,6 +40,32 @@ public:
         ObjectDelete(0, this.getElliotInfoModeButtonName());
         ObjectDelete(0, this.getElliotVerticalFitButtonName());
         ObjectDelete(0, this.getWaveRedrawButtonName());
+        ObjectDelete(0, this.getInfoWidthButtonName());
+    }
+
+    /**
+     * 右側情報欄の幅切替ボタン名を返す。
+     */
+    string getInfoWidthButtonName() {
+        return Constant::PREFIX_FIXED + "ElliotInfoWidthButton";
+    }
+
+    /**
+     * 上段右に現在の幅を表示する。押下状態は切替のたびに解除する。
+     */
+    void createInfoWidthButton(const int fromRightDistance) {
+        string name = this.getInfoWidthButtonName();
+        if (!this.createButton(4, name, fromRightDistance, 1, true)) {
+            return;
+        }
+
+        string text = "幅:標準";
+        if (DrawZigZagElliotInfoLayout::isCompact()) {
+            text = "幅:狭";
+        }
+
+        this.updateButtonAppearance(4, name, false, text, clrNavy);
+        ObjectSetString(0, name, OBJPROP_TOOLTIP, "右側情報欄の幅を切替（狭 240px ／ 標準 280px）");
     }
 
     /**
@@ -50,11 +76,11 @@ public:
     }
 
     /**
-     * 既存の3ボタンを移動せず、左隣に再描画ボタンを置く。
+     * 上段左に波動再描画ボタンを置く。
      */
     void createWaveRedrawButton(const int fromRightDistance) {
         string name = this.getWaveRedrawButtonName();
-        if (this.createButton(3, name, fromRightDistance, -1)) {
+        if (this.createButton(3, name, fromRightDistance, 0, true)) {
             this.updateButtonAppearance(3, name, false, "波動再描画", clrNavy);
             ObjectSetString(0, name, OBJPROP_TOOLTIP, "最新の分析結果からZigZag線・波動ラベル・水平線・FEを再描画");
         }
@@ -176,16 +202,16 @@ public:
 
 private:
     /** 各ボタンの文字・配色を反映済みの場合true。 */
-    bool buttonAppearanceReady[4];
+    bool buttonAppearanceReady[5];
 
     /** 最後に反映した状態。 */
-    bool buttonAppearanceStates[4];
+    bool buttonAppearanceStates[5];
 
     /**
      * 共通属性と右端基準の位置を設定する。作成失敗時は表示更新しない。
      */
     bool createButton(const int fromIndex, const string fromObjectName,
-            const int fromRightDistance, const int fromPosition) {
+            const int fromRightDistance, const int fromPosition, const bool fromUpperRow = false) {
         this.buttonAppearanceReady[fromIndex] = false;
 
         ObjectDelete(0, fromObjectName);
@@ -194,19 +220,20 @@ private:
             return false;
         }
 
-        ObjectSetInteger(
-            0,
-            fromObjectName,
-            OBJPROP_CORNER,
-            CORNER_RIGHT_LOWER
-        );
+        const int height = 24;
+        int width = DrawZigZagElliotInfoLayout::getButtonWidth(fromUpperRow);
+        int left = fromPosition * (width + DrawZigZagElliotInfoLayout::getButtonGap());
+        int bottom = 45;
+        if (fromUpperRow) {
+            bottom += height + 4;
+        }
+
+        ObjectSetInteger(0, fromObjectName, OBJPROP_CORNER, CORNER_RIGHT_LOWER);
         ObjectSetInteger(0, fromObjectName, OBJPROP_XDISTANCE,
-            DrawZigZagElliotInfoLayout::getXDistance(fromRightDistance,
-                fromPosition * (DrawZigZagElliotInfoLayout::getButtonWidth()
-                    + DrawZigZagElliotInfoLayout::getButtonGap())));
-        ObjectSetInteger(0, fromObjectName, OBJPROP_YDISTANCE, 45);
-        ObjectSetInteger(0, fromObjectName, OBJPROP_XSIZE, DrawZigZagElliotInfoLayout::getButtonWidth());
-        ObjectSetInteger(0, fromObjectName, OBJPROP_YSIZE, 24);
+            DrawZigZagElliotInfoLayout::getXDistance(fromRightDistance, left));
+        ObjectSetInteger(0, fromObjectName, OBJPROP_YDISTANCE, bottom);
+        ObjectSetInteger(0, fromObjectName, OBJPROP_XSIZE, width);
+        ObjectSetInteger(0, fromObjectName, OBJPROP_YSIZE, height);
         ObjectSetInteger(0, fromObjectName, OBJPROP_FONTSIZE, DrawZigZagElliotInfoLayout::getButtonFontSize());
         ObjectSetInteger(0, fromObjectName, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(0, fromObjectName, OBJPROP_HIDDEN, true);

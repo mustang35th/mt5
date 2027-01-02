@@ -371,7 +371,8 @@ public class Fixture : Api {
    "prefix:fixed-ZigZagElliotRound","prefix:fixed-ZigZagElliotInfo","prefix:fixed-ArrowMTF_3in3",
    "prefix:fixed-CurrencyStrengthPairRank","prefix:fixed-Ema200Label","prefix:fixed-JapanTimeAxis",
    "prefix:fixed-ZigZagElliotProcessingTime","prefix:fixed-TextMTF_3in3",
-   "name:fixed-ElliotInfoButton","name:fixed-ElliotInfoModeButton","name:fixed-ElliotVerticalFitButton","name:fixed-ElliotWaveRedrawButton","redraw"};
+   "name:fixed-ElliotInfoButton","name:fixed-ElliotInfoModeButton","name:fixed-ElliotVerticalFitButton","name:fixed-ElliotWaveRedrawButton",
+   "name:fixed-ElliotInfoWidthButton","redraw"};
   foreach(string entry in expected){
    if(entry.StartsWith("prefix:"))objects[entry.Substring(7)+"sample"]=0;
    if(entry.StartsWith("name:"))objects[entry.Substring(5)]=0;

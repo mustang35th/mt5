@@ -221,10 +221,12 @@ class ChartInfoTests(unittest.TestCase):
   Check(sizes[prefix+"TodayRateSymbol1"]<sizes[prefix+"TodayRateTimeFrame"] && sizes[prefix+"High"]==20,"long symbol and price");
   Check(positions[prefix+"High"]==117 && positions[prefix+"DiffTitle"]==111,"price columns");
   writes=0;render();Check(writes==0,"compact cache");
-  chart.clear();DrawZigZagElliotInfoLayout.configure(false);chart.configure(10,"font");render();
+  DrawZigZagElliotInfoLayout.configure(false);chart.configure(5,"font");render();
   Check(DrawZigZagElliotInfoLayout.getButtonWidth()==88 && DrawZigZagElliotInfoLayout.getButtonGap()==8,"standard buttons");
-  Check(positions[prefix+"TodayRateSymbol1"]==280 && sizes[prefix+"TodayRateSymbol1"]==30,"standard title");
+  Check(positions[prefix+"TodayRateSymbol1"]==275 && sizes[prefix+"TodayRateSymbol1"]==30,"standard title");
   Check(labels[prefix+"SysdateJST"]==time.jstTime+" JST" && labels[prefix+"ServerOffset"]=="(-7h)","standard clock");
+  DrawZigZagElliotInfoLayout.configure(true);chart.configure(5,"font");render();
+  Check(positions[prefix+"High"]==117 && sizes[prefix+"TodayRateSymbol1"]<30 && labels[prefix+"SysdateJST"]==time.jstTime,"compact restored");
 """, ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime", "DrawTodayRate", "DrawSymbolName", "DrawChartInfo"]))
 
     def test_combined_display_and_cleanup(self):

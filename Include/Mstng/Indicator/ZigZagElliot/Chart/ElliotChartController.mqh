@@ -19,6 +19,7 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawChartActivity.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Draw.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
@@ -405,6 +406,49 @@ public:
      */
     void syncElliotPanelState() {
         this.panelDisplay.syncButtons(this.buttons);
+    }
+
+    /**
+     * 右側情報欄の幅ボタンを識別する。
+     */
+    bool isInfoWidthButton(const string fromName) {
+        return fromName == this.buttons.getInfoWidthButtonName();
+    }
+
+    /**
+     * ビジュアルテスターではオブジェクトのクリック通知の代わりに押下状態を読む。
+     */
+    bool isInfoWidthPressed() {
+        return MQLInfoInteger(MQL_VISUAL_MODE)
+            && ObjectGetInteger(0, this.buttons.getInfoWidthButtonName(), OBJPROP_STATE) != 0;
+    }
+
+    /**
+     * 切替時の作り直しによる遅延削除通知では、既にあるボタンを再生成しない。
+     */
+    void restoreInfoWidthButton(const string fromName) {
+        if (this.isInfoWidthButton(fromName) && ObjectFind(0, fromName) < 0) {
+            this.buttons.createInfoWidthButton(this.displaySettings.infoRightDistance);
+            DrawChartRedrawBatch::request();
+        }
+    }
+
+    /**
+     * 余白と各操作状態を保ち、分析済みの波動を新しい情報欄の幅に合わせて描画する。
+     */
+    void toggleInfoWidth(ElliotAll *fromLive) {
+        this.displaySettings.toggleInfoWidth(this.logger);
+        int distance = this.displaySettings.infoRightDistance;
+        this.draw.setInfoRightDistance(distance, true);
+        this.chartTiming.repositionProcessingTime(distance);
+        this.auxiliary.repositionInfo(distance);
+        this.displaySettings.initializeButtons(this.buttons, this.panelDisplay, this.verticalFit.isEnabled());
+
+        if (fromLive != NULL && fromLive.isAnalysisSucceeded) {
+            this.redraw(fromLive);
+        } else {
+            this.drawBidAsk();
+        }
     }
 
     /**

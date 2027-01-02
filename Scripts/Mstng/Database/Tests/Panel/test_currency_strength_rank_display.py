@@ -315,6 +315,9 @@ public class Fixture {
  static string IntegerToString(int value){return value.ToString();}
  static class DrawLayerOrder {public static void invalidate(string reason){}}
  static class DrawZigZagElliotInfoLayout {
+  public static bool compact;
+  public static bool isCompact(){return compact;}
+  public static int getWidth(){if(compact){return 240;} return 280;}
   public static int getXDistance(int x,int offset){return x-offset;}
   public static int getTimeFontSize(){return 10;}
  }
@@ -378,6 +381,12 @@ public class Fixture {
   var rank=info.pairRankInfo;rank.m5BarTime=600;rank.baseLongMediumTermAverageRank=3;
   Action found=()=>updateFound(info);
   found();
+  DrawZigZagElliotInfoLayout.compact=true;
+  if(!pairRankDraw.redrawOnTop() || pairRankDraw.panelWidth!=240 || chart["P_M5BarTime1"]!="600")
+   throw new Exception("compact width keeps cached M5 time");
+  DrawZigZagElliotInfoLayout.compact=false;
+  if(!pairRankDraw.redrawOnTop() || pairRankDraw.panelWidth!=280 || chart["P_BaseLongMediumRank1"]!="USD 3位")
+   throw new Exception("standard width keeps cached rank");
   foreach(string key in new[]{"SourceBadge1","ModeBadge2","LongMediumSignal1","BaseLongMediumRank3",
      "QuoteLongMediumRank4","BaseMediumShortRank2","QuoteMediumShortRank1","M5BarTime1","StateBadge2"}){
    rank.runId++;Retry(found,key);

@@ -414,6 +414,7 @@ public class Dependency : Api {
  public bool isWarmingUp(){return warming;}
  public void updateOnCalculate(bool mode,int previous,int total,long bar){calculateCalls++;}
  public void drawBidAsk(){quotes++;}
+ public bool isInfoWidthPressed(){return false;}
  public bool syncVerticalFitButtonState(object data){return false;}
  public ulong startSlowOperation(){return GetMicrosecondCount();}
  public void completeSlowOperation(int stage,ulong started){}
@@ -470,6 +471,7 @@ public class Band : Api {
 ''' + band_methods + r'''
 }
 public class Controller : Api {
+ void toggleInfoWidth(){}
  public static class DrawChartActivity {
   public static bool pending=false;
   public static ulong pollDisplay(ulong tick){return 0;}

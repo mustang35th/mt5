@@ -200,10 +200,10 @@
 #include <Mstng\Database\DatabaseYear.mqh>
 #include <Mstng\Database\ZigZagElliotDatabaseDefaults.mqh>
 #include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
-#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartDisplaySettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ElliotStrengthDatabaseSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
@@ -219,14 +219,6 @@
 #property indicator_type5   DRAW_LINE
 #property indicator_type6   DRAW_LINE
 #property indicator_type7   DRAW_LINE
-
-/**
- * 右側情報欄の表示幅。
- */
-enum ElliotInfoWidth {
-    ELLIOT_INFO_COMPACT,  // コンパクト（240px）
-    ELLIOT_INFO_STANDARD  // 標準（280px）
-};
 
 /**
  * 保存アラートの表示対象。指定RunでIDが0の場合は最新Runを使う。
@@ -343,9 +335,6 @@ input group "01. チャート・パネル表示"
 
 /** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
 input(name="保存パネルの自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 60;
-
-/** 価格・時計・通貨強弱・操作ボタンで共用する表示幅。 */
-input(name="表示幅") ElliotInfoWidth infoWidth = ELLIOT_INFO_COMPACT;
 
 /** 価格・時計・通貨強弱・操作ボタンで共用する右端からの余白。 */
 input(name="右余白（px・最小5）") int currencyStrengthRankPanelXDistance = 5;
@@ -573,7 +562,7 @@ int OnInit() {
         return INIT_PARAMETERS_INCORRECT;
     }
 
-    DrawZigZagElliotInfoLayout::configure(infoWidth == ELLIOT_INFO_COMPACT);
+    ElliotChartDisplaySettings::restoreInfoWidth();
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();
 

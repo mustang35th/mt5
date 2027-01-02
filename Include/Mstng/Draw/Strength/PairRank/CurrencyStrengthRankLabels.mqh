@@ -37,14 +37,6 @@ public:
         this.lastDecisionColor = clrNONE;
         this.lastDecisionTooltip = "";
         this.fontName = "MS Gothic";
-        this.titleFontSize = 15;
-        this.bodyFontSize = 15;
-        if (DrawZigZagElliotInfoLayout::isCompact()) {
-            // 同順位の「USD1位」「JPY1位」を左右に並べる。
-            this.titleFontSize = 13;
-            this.bodyFontSize = 12;
-        }
-
         this.headerColor = C'180,180,180';
         this.mutedColor = C'130,130,130';
         this.warningColor = clrGold;
@@ -64,6 +56,14 @@ public:
      * @param fromOnlyName 個別削除の復旧時だけ、作成するラベルのオブジェクト名を指定する。
      */
     bool create(const string fromOnlyName = "") {
+        this.titleFontSize = 15;
+        this.bodyFontSize = 15;
+        if (DrawZigZagElliotInfoLayout::isCompact()) {
+            // 同順位の「USD1位」「JPY1位」を左右に並べる。
+            this.titleFontSize = 13;
+            this.bodyFontSize = 12;
+        }
+
         this.onlyName = fromOnlyName;
         this.updateSucceeded = true;
         bool created = this.createBadges() && this.createRankLabels() && this.createTimeAndMode();

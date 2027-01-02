@@ -48,7 +48,9 @@ class SettingsTests(unittest.TestCase):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         groups = re.split(r'^input group "[^"]+"', indicator, flags=re.M)[1:]
         keys = [re.findall(r'input\(name="[^"]+"\)\s*\w+\s+(\w+)', group) for group in groups]
-        self.assertEqual([len(group) for group in keys], [3, 5, 2, 3, 5])
+        self.assertEqual([len(group) for group in keys], [2, 5, 2, 3, 5])
+        self.assertEqual(keys[0], ['savedPanelAutoReturnSeconds', 'currencyStrengthRankPanelXDistance'])
+        self.assertNotIn('infoWidth', indicator)
         self.assertEqual(keys[3], ['mtf3In3AlertDatabaseEnabled', 'mtf3In3AlertDatabaseFileName',
                                    'currencyStrengthDatabaseProfile'])
         self.assertIn('mailValidationFileEnabled', keys[4])

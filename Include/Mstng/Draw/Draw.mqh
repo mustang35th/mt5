@@ -82,19 +82,24 @@ public:
      * 右側情報欄の余白を設定し、変更時だけ固定座標を再反映する。
      *
      * @param fromRightDistance チャート右端から情報欄までの距離
+     * @param fromWidthChanged 右余白が同じでも表示幅が変わった場合true
      */
-    void setInfoRightDistance(int fromRightDistance) {
+    void setInfoRightDistance(int fromRightDistance, const bool fromWidthChanged = false) {
         int rightDistance = fromRightDistance;
         if (rightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
             rightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         }
 
-        if (this.infoRightDistance == rightDistance) {
+        if (!fromWidthChanged && this.infoRightDistance == rightDistance) {
             return;
         }
 
         this.infoRightDistance = rightDistance;
         this.waveReuse.invalidate();
+        if (fromWidthChanged) {
+            this.labelCaches.clear();
+        }
+
         this.invalidateBidAskLabels();
         this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
     }

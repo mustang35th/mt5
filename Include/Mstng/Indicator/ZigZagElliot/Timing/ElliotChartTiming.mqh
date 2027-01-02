@@ -54,6 +54,13 @@ public:
     }
 
     /**
+     * 表示幅変更後も時計と処理時間の左端を揃える。
+     */
+    void repositionProcessingTime(const int fromRightDistance) {
+        this.processingTimeDraw.reposition(DrawZigZagElliotInfoLayout::getXDistance(fromRightDistance));
+    }
+
+    /**
      * 処理時間ラベルの削除を通知する。
      */
     void noticeTimingDeletion(const string fromName) {

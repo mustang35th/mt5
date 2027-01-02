@@ -76,6 +76,91 @@ public class Fixture {
 '''
         self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
 
+    def test_width_button_tracks_chart_setting_and_keeps_tester_isolated(self):
+        base = ROOT / 'Include/Mstng'
+        settings = (base / 'Indicator/ZigZagElliot/Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
+        layout = (base / 'Draw/Info/DrawZigZagElliotInfoLayout.mqh').read_text(encoding='utf-8-sig')
+        buttons = (base / 'Draw/Summary/DrawElliotButtons.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+using System;
+using System.Collections.Generic;
+public class Fixture {
+ public class Logger {}
+ static int chart=1;
+ static string IntegerToString(int value){return value.ToString();}
+ static int ChartID(){return chart;}
+ const string __FUNCTION__="toggleInfoWidth";
+ static class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
+ static class CurrencyStrengthDisplaySettings {
+  public static Dictionary<string,int> saved=new Dictionary<string,int>();
+  public static bool load(string key,int min,int max,ref int width){return saved.TryGetValue(key,out width);}
+  public static void save(string key,int width,Logger logger,string caller,string error){saved[key]=width;}
+ }
+ static class DrawZigZagElliotInfoLayout {
+  static bool compact;
+''' + extracted_methods(layout, ('configure', 'isCompact', 'getWidth', 'getMinimumRightDistance',
+                                  'getXDistance', 'getButtonWidth', 'getButtonGap', 'getButtonFontSize')) + r'''
+ }
+''' + extracted_methods(settings, ('restoreInfoWidth', 'toggleInfoWidth', 'infoWidthKey')).replace(
+            ', width)', ', ref width)') + r'''
+ const int clrNavy=1,OBJPROP_TOOLTIP=2,OBJ_BUTTON=3,OBJPROP_CORNER=4,CORNER_RIGHT_LOWER=5,
+  OBJPROP_XDISTANCE=6,OBJPROP_YDISTANCE=7,OBJPROP_XSIZE=8,OBJPROP_YSIZE=9,OBJPROP_FONTSIZE=10,
+  OBJPROP_SELECTABLE=11,OBJPROP_HIDDEN=12,OBJPROP_BACK=13,OBJPROP_ZORDER=14,OBJPROP_BORDER_COLOR=15,
+  clrWhite=16,OBJPROP_FONT=17;
+ string caption;
+ bool[] buttonAppearanceReady=new bool[5];
+ Dictionary<string,int[]> geometry=new Dictionary<string,int[]>();
+ void ObjectDelete(int id,string name){geometry.Remove(name);}
+ bool ObjectCreate(int id,string name,int type,int window,int time,int price){geometry[name]=new int[18];return true;}
+ void ObjectSetInteger(int id,string name,int key,object value){geometry[name][key]=Convert.ToInt32(value);}
+ string getInfoWidthButtonName(){return "width";}
+ string getWaveRedrawButtonName(){return "redraw";}
+ string getElliotInfoButtonName(){return "info";}
+ string getElliotInfoModeButtonName(){return "mode";}
+ string getElliotVerticalFitButtonName(){return "fit";}
+ void updateElliotInfoButton(bool visible){}
+ void updateElliotInfoModeButton(bool simple){}
+ void updateElliotVerticalFitButton(bool enabled){}
+ void CheckBox(string name,int left,int bottom,int width){
+  int[] box=geometry[name];
+  if(box[OBJPROP_CORNER]!=CORNER_RIGHT_LOWER || box[OBJPROP_XDISTANCE]!=14+left ||
+     box[OBJPROP_YDISTANCE]!=bottom || box[OBJPROP_XSIZE]!=width || box[OBJPROP_YSIZE]!=24)
+   throw new Exception("position: "+name);
+ }
+ void updateButtonAppearance(int index,string name,bool pressed,string text,int color){
+  if(pressed)throw new Exception("pressed");
+  caption=text;
+ }
+ void ObjectSetString(int id,string name,int key,string value){}
+''' + extracted_methods(buttons, ('createButton', 'createInfoWidthButton', 'createWaveRedrawButton',
+                                   'createElliotInfoButton', 'createElliotInfoModeButton', 'createElliotVerticalFitButton')) + r'''
+ void Check(int width,string text){
+  createWaveRedrawButton(14);createInfoWidthButton(14);
+  createElliotInfoModeButton(14,true);createElliotVerticalFitButton(14,false);createElliotInfoButton(14,true);
+  int upper=117,lower=76,gap=6;
+  if(width==280){upper=136;lower=88;gap=8;}
+  CheckBox("redraw",width,73,upper);CheckBox("width",upper,73,upper);
+  CheckBox("mode",width,45,lower);CheckBox("fit",lower*2+gap,45,lower);CheckBox("info",lower,45,lower);
+  if(DrawZigZagElliotInfoLayout.getWidth()!=width || caption!=text)throw new Exception(text);
+ }
+ public static string Run(){
+  var item=new Fixture();var logger=new Logger();
+  restoreInfoWidth();item.Check(240,"幅:狭");
+  item.toggleInfoWidth(logger);item.Check(280,"幅:標準");
+  chart=2;restoreInfoWidth();item.Check(240,"幅:狭");
+  CurrencyStrengthDisplaySettings.saved[infoWidthKey()]=260;
+  restoreInfoWidth();item.Check(240,"幅:狭");
+  chart=1;restoreInfoWidth();item.Check(280,"幅:標準");
+  Util.tester=true;restoreInfoWidth();item.Check(240,"幅:狭");
+  item.toggleInfoWidth(logger);item.toggleInfoWidth(logger);
+  Util.tester=false;restoreInfoWidth();item.Check(280,"幅:標準");
+  item.toggleInfoWidth(logger);restoreInfoWidth();item.Check(240,"幅:狭");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
+
     def test_button_state_and_appearance_updates(self):
         source = (ROOT / 'Include/Mstng/Draw/Summary/DrawElliotButtons.mqh').read_text(encoding='utf-8-sig')
         methods = ''

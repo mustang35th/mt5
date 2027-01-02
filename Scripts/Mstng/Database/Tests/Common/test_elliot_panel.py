@@ -1691,6 +1691,8 @@ public class LayoutFixture : MqlApi {
         body = syntax(method(controller, "onChartEvent")).replace("ZigZagElliotChartEventController.", "this.")
         body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
         handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
+        handlers += "void toggleInfoWidth(){" + syntax(method(controller, "toggleInfoWidth")).replace("ElliotAll *", "ElliotAll ") + "}"
+        handlers += "void suppressBarClick(int fromX,int fromY){" + syntax(method(controller, "suppressBarClick")) + "}"
         handlers += "bool consumeCloseClick(int fromX,int fromY){" + syntax(method(controller, "consumeCloseClick")) + "}"
         handlers += saved_display_fixture(
             "bool hasObservations()",
@@ -1719,6 +1721,11 @@ public class LayoutFixture : MqlApi {
                   + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
 public class EventDependency : MqlApi {
+    public static int widthChanges,rankRedraws;
+    public void restoreInfoWidthButton(string name){}
+    public bool isInfoWidthButton(string name){return name=="Width";}
+    public void toggleInfoWidth(ElliotAll data){if(data!=null)widthChanges++;}
+    public void redrawOnTop(){rankRedraws++;}
     public static string invalidatedName="";
     public int clicks,navigations;public bool canNavigate=true;
     public static string axisDeletion,timingDeletion,rankDeletion;
@@ -1814,6 +1821,10 @@ public class EventFixture : MqlApi {
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");panel.updateLive(Data("USDJPY"));
         EventFixture controller=new EventFixture(panel,Data("SAVED",true));
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Width",120,80);
+        Check(EventDependency.widthChanges==1 && EventDependency.rankRedraws==1 && RedrawCalls==1,"width updates cached views once");
+        controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,80);
+        Check(panel.isLiveMode() && controller.savedInteractionCalls==0,"width click cannot select a saved candle");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CLICK,"",120,81);
         Check(controller.savedInteractionCalls==0 && RedrawCalls==0 && panel.isLiveMode(),"unmatched chart click leaves live panel untouched");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Row15-GmmaTrend");

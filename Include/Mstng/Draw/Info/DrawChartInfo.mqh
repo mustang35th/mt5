@@ -32,6 +32,7 @@ public:
      * 情報欄のフォントと右余白を設定する。
      */
     void configure(const int fromRightDistance, const string &fromFontFace) {
+        this.symbolDraw.reset();
         this.infoLabels.configure(fromRightDistance, fromFontFace);
     }
 

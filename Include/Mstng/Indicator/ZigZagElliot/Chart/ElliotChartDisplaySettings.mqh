@@ -8,10 +8,13 @@
 #define MSTNG_ZZE_ELLIOT_CHART_DISPLAY_SETTINGS_MQH
 
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Strength\CurrencyStrengthDisplaySettings.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 #include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
+#include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * チャートの描画設定と操作ボタンで同じ右余白を使用する。
@@ -38,6 +41,27 @@ public:
         this.elliotParentInfoVisible = false;
         this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
+    }
+
+    /**
+     * チャート単位で情報欄の幅を復元する。未設定・不正値・テスターでは狭い表示から開始する。
+     */
+    static void restoreInfoWidth() {
+        int width = 0;
+        bool standard = !Util::isStrategyTester()
+            && CurrencyStrengthDisplaySettings::load(infoWidthKey(), 240, 280, width) && width == 280;
+        DrawZigZagElliotInfoLayout::configure(!standard);
+    }
+
+    /**
+     * 波動パネルの幅とは独立して右側情報欄の幅を切り替える。
+     */
+    void toggleInfoWidth(Logger &fromLogger) {
+        DrawZigZagElliotInfoLayout::configure(!DrawZigZagElliotInfoLayout::isCompact());
+        if (!Util::isStrategyTester()) {
+            CurrencyStrengthDisplaySettings::save(infoWidthKey(), DrawZigZagElliotInfoLayout::getWidth(),
+                fromLogger, __FUNCTION__, "info width save failed error=%d");
+        }
     }
 
     /**
@@ -79,6 +103,15 @@ public:
         fromButtons.createElliotVerticalFitButton(
             this.infoRightDistance, fromFit);
         fromButtons.createWaveRedrawButton(this.infoRightDistance);
+        fromButtons.createInfoWidthButton(this.infoRightDistance);
+    }
+
+private:
+    /**
+     * 時間足を変更しても同一チャートでは同じ設定を使用する。
+     */
+    static string infoWidthKey() {
+        return "Mstng.ZigZagElliot.InfoWidth." + IntegerToString(ChartID());
     }
 };
 

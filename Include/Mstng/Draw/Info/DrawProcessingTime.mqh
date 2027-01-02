@@ -69,6 +69,20 @@ public:
     }
 
     /**
+     * 計測値やツールチップを保持したまま、見出しと集計行の座標を更新する。
+     */
+    void reposition(const int fromX) {
+        if (!this.initialized || this.positionX == fromX) {
+            return;
+        }
+
+        this.positionX = fromX;
+        this.resetLabelCache();
+        this.displayUpdatePending = true;
+        this.flushDisplay();
+    }
+
+    /**
      * 指定した処理の集計を保持し、まとめ更新中は描画を終了時まで保留する。
      * 手動で削除されたラベルは、次の定期確認を伴う更新時に再作成する。
      * 通常チャートでは、丸め後の表示文字・色・説明が同じ場合は反映を追加しない。

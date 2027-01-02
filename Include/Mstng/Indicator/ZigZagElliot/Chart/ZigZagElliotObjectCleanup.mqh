@@ -96,7 +96,8 @@ public:
         }
 
         string buttonSuffixes[] = {
-            "ElliotInfoButton", "ElliotInfoModeButton", "ElliotVerticalFitButton", "ElliotWaveRedrawButton"
+            "ElliotInfoButton", "ElliotInfoModeButton", "ElliotVerticalFitButton", "ElliotWaveRedrawButton",
+            "ElliotInfoWidthButton"
         };
         for (int i = 0; i < ArraySize(buttonSuffixes); i++) {
             ObjectDelete(0, Constant::PREFIX_FIXED + buttonSuffixes[i]);

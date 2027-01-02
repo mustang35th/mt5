@@ -169,9 +169,15 @@ public:
     static int getStrengthTop() { return getProcessingBottom() + 8; }
 
     /**
-     * 横一列に配置する各操作ボタンの幅を返す。
+     * 情報欄の幅から横の余白を引き、上段は2個、下段は3個で等分する。
      */
-    static int getButtonWidth() { return (getWidth() - 2 * getButtonGap()) / 3; }
+    static int getButtonWidth(const bool fromUpperRow = false) {
+        if (fromUpperRow) {
+            return (getWidth() - getButtonGap()) / 2;
+        }
+
+        return (getWidth() - 2 * getButtonGap()) / 3;
+    }
 
     /**
      * 操作ボタン間の余白を返す。
